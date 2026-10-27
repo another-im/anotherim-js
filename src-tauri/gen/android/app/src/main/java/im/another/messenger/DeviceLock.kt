@@ -91,16 +91,32 @@ object DeviceLock {
   /** Whether the app's window may show over the keyguard: for a call, and only while the messages' tier is closed. */
   fun showsOverLock(inCall: Boolean, mainOpen: Boolean): Boolean = inCall && !mainOpen
 
+  /** How long the window over the keyguard waits before it asks the store's status again (MainActivity.overLockForCall). */
+  const val REASK_MS = 2_000L
+
   /**
-   * Whether the messages' tier is open (`storage status` `unlocked`), told
-   * to [then] from the worker thread. Anything else -- `call`, `locked`, no
-   * backend yet, an error -- is not open: the tier opens only through the
-   * page's prompt, on a backend that answers.
+   * Whether the messages are open, from a `storage status` reply: true for
+   * everything but `call` and `locked` -- `unlocked`, and as well
+   * `plaintext`, `pending-*` (the audit of 2026-10-27, finding 1): a store
+   * that is not split, or not encrypted at all, has no tier closed, and
+   * once the gate opened it the page is the whole app. null where the
+   * backend gave no status (not up yet, an error): not open, and to be
+   * asked again.
+   */
+  fun isOpen(reply: String): Boolean? {
+    val status = DeviceUnlock.answer(reply) as? String ?: return null
+    return status != "call" && status != "locked"
+  }
+
+  /**
+   * Whether the messages are open ([isOpen]), told to [then] from the
+   * worker thread; no answer counts as closed: the window then stays over
+   * the keyguard, and MainActivity asks again while the call is up.
    */
   fun mainOpen(then: (Boolean) -> Unit) {
     worker.execute {
       val reply = NativeCalls.requestOrError("storage", "status", "{}")
-      then(DeviceUnlock.answer(reply) == "unlocked")
+      then(isOpen(reply) == true)
     }
   }
 

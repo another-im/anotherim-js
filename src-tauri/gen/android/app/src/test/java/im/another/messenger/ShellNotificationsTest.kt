@@ -1,5 +1,6 @@
 package im.another.messenger
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Bundle
@@ -167,6 +168,26 @@ class ShellNotificationsTest {
     ShellNotifications.present()
     ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 3)
     assertTrue(words(chat(bob)!!).contains("hello"))
+  }
+
+  @Test fun aMessageReadWhileTheKeyguardIsLockedIsSealedEvenBeforeAnyClose() {
+    // The audit of 2026-10-27, finding 3: in a call the shell may learn of a
+    // timeout lock only at the next SCREEN_ON; the keyguard is the word.
+    val km = shadowOf(app.getSystemService(KeyguardManager::class.java))
+    km.setIsDeviceSecure(true)
+    km.setKeyguardLocked(true)
+    ShellNotifications.showMessage(app, bob, "Bob", "the code is 4711", "ann@x", "bob@x", unread = 1)
+    assertFalse(words(chat(bob)!!).contains("4711"))
+    assertEquals("1 new message", chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // unlocked: words again
+    km.setKeyguardLocked(false)
+    ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 2)
+    assertTrue(words(chat(bob)!!).contains("hello"))
+    // no secure lock (a swipe keyguard): nothing locks the messages, words as before
+    km.setIsDeviceSecure(false)
+    km.setKeyguardLocked(true)
+    ShellNotifications.showMessage(app, bob, "Bob", "and 4712", "ann@x", "bob@x", unread = 3)
+    assertTrue(words(chat(bob)!!).contains("4712"))
   }
 
   @Test fun twoChatsAreGatheredUnderASummaryThatGoesWithTheSecondToLast() {

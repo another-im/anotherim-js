@@ -200,6 +200,7 @@ object PresenceUnlock {
     val next = pending(context)
     if (!next.isFile) return
     if (next.renameTo(file(context))) {
+      Durable.syncDir(context.noBackupFilesDir)
       Log.i(TAG, "the presence key left by an unfinished change is the kept one now")
       hardwareKnown = null
     } else {
@@ -345,7 +346,7 @@ object PresenceUnlock {
       c.updateAAD(AAD)
       val iv = c.iv
       if (iv == null || iv.size != IV_BYTES) return "the presence key's seal has no iv"
-      next.writeBytes(byteArrayOf(VERSION) + iv + c.doFinal(key))
+      Durable.write(next, byteArrayOf(VERSION) + iv + c.doFinal(key))
       given = true
       val err = use(key)
       if (err.isNotEmpty()) {
@@ -354,7 +355,7 @@ object PresenceUnlock {
       }
       // The store has it: a failed rename leaves it under the new name,
       // which [settle] puts in place at the next look.
-      if (!next.renameTo(f)) Log.w(TAG, "the presence key stays under its new name")
+      if (next.renameTo(f)) Durable.syncDir(f.parentFile) else Log.w(TAG, "the presence key stays under its new name")
       hardwareKnown = null
       return ""
     } catch (e: Exception) {
@@ -386,8 +387,22 @@ object PresenceUnlock {
    */
   private fun unseal(context: Context, prompt: Prompt, title: String, subtitle: String): Unsealed {
     settle(context)
+    // A new key [settle] could not put in place is the one sealed under
+    // the current Keystore key (the audit of 2026-10-27, finding 2): read
+    // from its new name, or [turnOnWith] would take it as gone and [make]
+    // would drop the Keystore key that seals it. The kept file only when
+    // that one is no key at all (its file of another version or length).
+    val next = pending(context)
     val f = file(context)
+    if (next.isFile) {
+      val got = unsealFile(context, next, prompt, title, subtitle)
+      if (got !is Unsealed.Gone || !f.isFile) return got
+    }
     if (!f.isFile) return Unsealed.Gone(NO_KEY)
+    return unsealFile(context, f, prompt, title, subtitle)
+  }
+
+  private fun unsealFile(context: Context, f: File, prompt: Prompt, title: String, subtitle: String): Unsealed {
     return try {
       val blob = f.readBytes()
       if (blob.isEmpty() || blob[0] != VERSION) return gone("the presence key's file is of another version")

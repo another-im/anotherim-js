@@ -568,4 +568,61 @@ class DeviceUnlockTest {
     val neither = keyedTo(ByteArray(32))
     assertEquals("incorrect key", DeviceUnlock.open(ctx, neither.request))
   }
+
+  /*
+   * The audit of 2026-10-27, finding 2: a K1 the store took but that cannot
+   * be renamed into place is unsettled; a second `on` in the same process
+   * must not write over it, or lose it to a refusal.
+   */
+  @Test fun aKeyTheStoreTookButThatCannotBeRenamedIsNeverWrittenOver() {
+    val on = Backend()
+    assertEquals("", DeviceUnlock.turnOn(ctx, on.request))
+    val k1 = on.key(0)
+    // the rename into place blocked from now on: a directory where the file goes
+    assertTrue(File(ctx.dir, "store-key.sealed").renameTo(File(ctx.dir, "store-key.sealed.new")))
+    val f = File(ctx.dir, "store-key.sealed")
+    f.mkdirs()
+    File(f, "x").writeText("x")
+    try {
+      // the store opens with it from its new name; the rename fails again
+      assertEquals("", DeviceUnlock.open(ctx, keyedTo(k1).request))
+      assertArrayEquals(k1, DeviceUnlock.key(ctx))
+      // a second `on`, refused before anything was written: k1 is still there
+      val refused = Backend { """{"error":"storage is not unlocked"}""" }
+      DeviceUnlock.turnOn(ctx, refused.request)
+      assertArrayEquals(k1, DeviceUnlock.key(ctx))
+    } finally {
+      f.deleteRecursively()
+    }
+  }
+
+  @Test fun aKeyTheStoreTookJustNowButThatCannotBeRenamedIsNeverWrittenOver() {
+    val f = File(ctx.dir, "store-key.sealed")
+    f.mkdirs()
+    File(f, "x").writeText("x")
+    try {
+      val on = Backend()
+      assertEquals("", DeviceUnlock.turnOn(ctx, on.request))
+      val k1 = on.key(0)
+      assertArrayEquals(k1, DeviceUnlock.key(ctx))
+      val refused = Backend { """{"error":"storage is not unlocked"}""" }
+      DeviceUnlock.turnOn(ctx, refused.request)
+      assertArrayEquals(k1, DeviceUnlock.key(ctx))
+    } finally {
+      f.deleteRecursively()
+    }
+  }
+
+  @Test fun theSealedKeyIsOnTheDiskBeforeTheStoreGetsItAndItsRenameIsSyncedAfter() {
+    // The audit of 2026-10-27, finding 4.
+    val order = ArrayList<String>()
+    Durable.seen = { synchronized(order) { order.add(it) } }
+    try {
+      val on = Backend { m -> synchronized(order) { order.add("give:$m") }; """{"ok":null}""" }
+      assertEquals("", DeviceUnlock.turnOn(ctx, on.request))
+      assertEquals(listOf("file:store-key.sealed.new", "give:set_device_key", "dir:${ctx.dir.name}"), order)
+    } finally {
+      Durable.seen = null
+    }
+  }
 }

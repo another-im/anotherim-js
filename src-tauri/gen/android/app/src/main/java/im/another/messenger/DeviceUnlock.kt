@@ -211,7 +211,12 @@ object DeviceUnlock {
     val f = file(context)
     val next = pending(context)
     if (opened == next) {
-      if (!next.renameTo(f)) Log.w(TAG, "the device key that opened the store stays under its new name")
+      // Stuck under its new name (the audit of 2026-10-27, finding 2): it
+      // is the store's key, and [install] must not write over it.
+      unsettled = !next.renameTo(f)
+      if (!unsettled) Durable.syncDir(f.parentFile)
+      if (unsettled) Log.w(TAG, "the device key that opened the store stays under its new name")
+      return
     } else if (next.exists()) {
       next.delete()
     }
@@ -279,12 +284,15 @@ object DeviceUnlock {
       // settles it there), so one still here beside a kept file is a key
       // no unlock used; with no kept file it is the only one, and kept.
       if (unsettled) return UNSETTLED
-      if (!f.exists() && !next.renameTo(f)) return UNSETTLED
+      if (!f.exists()) {
+        if (!next.renameTo(f)) return UNSETTLED
+        Durable.syncDir(f.parentFile)
+      }
     }
     val key = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
     var given = false
     try {
-      next.writeBytes(byteArrayOf(VERSION) + sealer.seal(key))
+      Durable.write(next, byteArrayOf(VERSION) + sealer.seal(key))
       given = true
       val err = give(key)
       if (err.isNotEmpty()) {
@@ -292,8 +300,14 @@ object DeviceUnlock {
         return err
       }
       // The store has it: a failed rename leaves it under the new name,
-      // which key() and open() read too.
-      if (!next.renameTo(f)) Log.w(TAG, "the device key stays under its new name")
+      // which key() and open() read too, and nothing new is written over
+      // it in this process (the audit of 2026-10-27, finding 2).
+      if (next.renameTo(f)) {
+        Durable.syncDir(f.parentFile)
+      } else {
+        unsettled = true
+        Log.w(TAG, "the device key stays under its new name")
+      }
       return ""
     } catch (e: Exception) {
       val err = e.message ?: e.toString()

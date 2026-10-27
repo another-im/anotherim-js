@@ -59,4 +59,14 @@ class DeviceLockTest {
     assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = false))
     assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = true))
   }
+
+  @Test fun theMessagesAreOpenUnlessTheStoreSaysCallOrLocked() {
+    // The audit of 2026-10-27, finding 1: a plaintext or opened unsplit store is the whole app.
+    for (st in listOf("unlocked", "plaintext", "pending-encrypt", "pending-split")) assertEquals(st, true, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
+    for (st in listOf("call", "locked")) assertEquals(st, false, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
+    // no answer yet: not open, and asked again
+    assertNull(DeviceLock.isOpen("{\"error\":\"no backend\"}"))
+    assertNull(DeviceLock.isOpen("{\"ok\":null}"))
+    assertNull(DeviceLock.isOpen("garbage"))
+  }
 }

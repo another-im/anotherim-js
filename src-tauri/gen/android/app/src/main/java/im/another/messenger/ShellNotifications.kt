@@ -1,6 +1,7 @@
 package im.another.messenger
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -128,7 +129,7 @@ object ShellNotifications {
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
-    val post = if (sealing) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
+    val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
     else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
   }
@@ -143,6 +144,7 @@ object ShellNotifications {
   @Synchronized
   fun sealAll(context: Context) {
     sealing = true
+    SavedFiles.sealAll(context)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     for (n in shade.values.toList()) {
@@ -151,6 +153,20 @@ object ShellNotifications {
       val quiet = channelOf(context, n.key) == QUIET_CHANNEL
       post(context, sealed, true, shade, quiet)
     }
+  }
+
+  /**
+   * Whether the phone is behind a secure keyguard right now (the audit of
+   * 2026-10-27, finding 3): during a call DeviceLock learns of a lock only
+   * when the screen comes on again, and a message read meanwhile (shown at
+   * once on an ambient display) must not carry its words. A keyguard that
+   * is not secure locks nothing, as in DeviceLock.
+   */
+  private fun locked(context: Context): Boolean = try {
+    val km = context.getSystemService(KeyguardManager::class.java)
+    km != null && km.isDeviceSecure && km.isKeyguardLocked
+  } catch (_: RuntimeException) {
+    false
   }
 
   /** The person is back (the phone unlocked): messages read from here on show their words again. */
