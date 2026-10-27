@@ -211,7 +211,11 @@ object DeviceUnlock {
     val f = file(context)
     val next = pending(context)
     if (opened == next) {
-      if (!next.renameTo(f)) Log.w(TAG, "the device key that opened the store stays under its new name")
+      // Stuck under its new name (the audit of 2026-10-27, finding 2): it
+      // is the store's key, and [install] must not write over it.
+      unsettled = !next.renameTo(f)
+      if (unsettled) Log.w(TAG, "the device key that opened the store stays under its new name")
+      return
     } else if (next.exists()) {
       next.delete()
     }
@@ -292,8 +296,12 @@ object DeviceUnlock {
         return err
       }
       // The store has it: a failed rename leaves it under the new name,
-      // which key() and open() read too.
-      if (!next.renameTo(f)) Log.w(TAG, "the device key stays under its new name")
+      // which key() and open() read too, and nothing new is written over
+      // it in this process (the audit of 2026-10-27, finding 2).
+      if (!next.renameTo(f)) {
+        unsettled = true
+        Log.w(TAG, "the device key stays under its new name")
+      }
       return ""
     } catch (e: Exception) {
       val err = e.message ?: e.toString()
