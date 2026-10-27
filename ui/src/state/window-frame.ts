@@ -519,6 +519,31 @@ export function windowFrame(): WindowFrame | null {
     return made;
 }
 
+/**
+ * A Linux window in memory, for the mock-backed page (`?frame`, boot.ts;
+ * the README's desktop picture, tools/screenshots.py): the page draws the
+ * title bar and the floating window's frame as the desktop app does on
+ * GNOME, and the buttons do nothing.
+ */
+export function mockWindowShell(): WindowShell {
+    const status = async (): Promise<FrameStatus> => ({ available: true, platform: 'linux', csd: true, systemTitleBar: false, transparent: true });
+    const none = async () => undefined;
+    return {
+        status,
+        desktop: async () => ({ buttonLayout: DEFAULT_BUTTON_LAYOUT, doubleClick: 'toggle-maximize' }),
+        setSystemTitleBar: status,
+        minimize: none,
+        toggleMaximize: none,
+        close: none,
+        isMaximized: async () => false,
+        isFullscreen: async () => false,
+        startDragging: none,
+        startTouchDragging: none,
+        startResizeDragging: none,
+        onResized: () => undefined,
+    };
+}
+
 /** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
 export function tauriWindowShell(): WindowShell {
     type Wire = {

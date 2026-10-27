@@ -28,7 +28,7 @@ import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
-import { tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
+import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
@@ -243,6 +243,13 @@ export async function main(): Promise<void> {
         // outside the desktop app; the WebKit smoke's screens use it.
         useTrayShell(() => mockTrayShell(params.get('tray') !== 'none'));
         trayOf(store);
+    }
+    if (!inTauri && !(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('frame')) {
+        // The mock as the Linux desktop app's window (`?frame`): its own
+        // title bar buttons and its rounded, shadowed frame, for the
+        // README's desktop picture (tools/screenshots.py).
+        useWindowShell(mockWindowShell);
+        windowFrame();
     }
     let push: Push;
     if (inTauri) {

@@ -15,7 +15,13 @@ describe('the showcase world', () => {
 
     it('replaces the fixtures, none of the test people left', () => {
         expect(mockWorld.showcase).toBe(true);
-        expect(CHATS.map((c) => c.name)).toEqual(['Saturday hike', 'Lena Ots', 'Tomás Varga', 'Book club', 'Mari Kask', 'Jonas Berg']);
+        expect(CHATS.map((c) => c.name)).toEqual([
+            'Ann Kask', 'Lena Ots', 'Saturday hike', 'Tomás Varga', 'Mari Kask', 'Book club', 'Kaito Mori', 'Climbing crew',
+            'Noor Haddad', 'Priya Nair', 'Family', 'Jonas Berg', 'Sofia Reyes', 'Erik Lund', 'Maja Holm',
+        ]);
+        // Our own chat on top, pinned, as the backend marks it; a room muted with its crossed bell.
+        expect(CHATS[0]).toMatchObject({ jid: 'ann@another.im', self: 1, pinned: 2 });
+        expect(CHATS.find((c) => c.name === 'Climbing crew')).toMatchObject({ muted: 1, notify: 'none' });
         expect(ROSTER.some((r) => r.jid.startsWith('pavel@') || r.jid.startsWith('mira@'))).toBe(false);
         expect(Object.keys(HISTORY)).not.toContain('pavel@another.im');
         expect(MOCK_ROOMS['hike@conference.another.im']!.occupants.map((o) => o.nick)).toEqual(['ann', 'Lena', 'Noor']);
@@ -47,7 +53,8 @@ describe('the showcase world', () => {
         const lists = state.get('omemo-trust') as Map<string, Array<{ trust: string; fingerprint: string }>>;
         expect(lists.get('ann@another.im\nlena@example.org')![0]).toMatchObject({ trust: 'trusted' });
         expect(lists.get('ann@another.im\nlena@example.org')![0]!.fingerprint).toHaveLength(66);
-        expect(lists.get('ann@another.im\nhike@conference.another.im')).toEqual([]);
+        expect(lists.get('ann@another.im\nhike@conference.another.im')!.map((k) => (k as unknown as { jid: string }).jid)).toEqual(['lena@example.org', 'noor@example.net']);
+        expect(lists.get('ann@another.im\nclimbing@conference.another.im')).toEqual([]);
         const trust = findMockHandler('omemo.trust_list')!;
         expect(trust({}, { ...ctx, jid: 'noor@example.net' } as MockContext)).toEqual([expect.objectContaining({ trust: 'trusted', verified: true })]);
     });

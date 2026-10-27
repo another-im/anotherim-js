@@ -7,9 +7,9 @@ shell, plus Kotlin for push, calls and files).
 
 Version 0.7.10. Breaking changes are still possible. Licence MPL-2.0.
 
-![A 1:1 chat on the desktop in the Night theme: OMEMO, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
+![The desktop window in the Night theme over a wallpaper: the chat list with pictures, pins, unread and muted rooms, Telegram contacts; a 1:1 chat with OMEMO, a photo, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
 
-<img src="docs/screenshots/phone-room.png" alt="A group chat on a phone in the Day theme, with two @-mentions" width="300"> <img src="docs/screenshots/phone-chats.png" alt="The chat list on a phone in the Night theme: a pinned chat, rooms with unread mentions, a Telegram contact" width="300">
+<img src="docs/screenshots/phone-room.png" alt="A group chat on a phone in the Day theme, with two @-mentions" width="300"> <img src="docs/screenshots/phone-chats.png" alt="The chat list on a phone in the Night theme: pinned chats, rooms with unread mentions, a muted room, Telegram contacts" width="300">
 
 A chat on the desktop; a group chat with @-mentions and the chat list on a
 phone. The people are invented: `make screenshots` draws them from the mock
