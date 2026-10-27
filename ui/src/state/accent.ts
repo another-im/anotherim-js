@@ -201,6 +201,16 @@ function deepEnough(c: string, ground: string, ratio: number): string {
     return x;
 }
 
+/** The lighter of `c` and its shades that stands `ratio` off `ground`. */
+function lightEnough(c: string, ground: string, ratio: number): string {
+    let x = c;
+    for (let i = 0; i < 100 && contrast(x, ground) < ratio; i++) x = shade(x, 0.01);
+    return x;
+}
+
+/** Night's incoming bubble, where the accent is a link or a card's action. */
+export const NIGHT_BUBBLE_IN = '#2c2c2c';
+
 /**
  * Every custom property a chosen accent writes on <html>, for a theme: the
  * accent family and what each theme draws from its accent, the chat-side
@@ -213,10 +223,15 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
     const { accent, onAccent } = readableAccent(hex, theme);
     const accent2 = shade(accent, 0.12);
     const deep = shade(accent, -0.12);
+    // The accent as words: in Night a shade lighter where the fill is too
+    // dark to be read as a link on the incoming bubble at 4.5:1 (0.7.9; a
+    // navy or an olive Auto took), the fill under the words kept.
+    const ink = theme === 'night' ? lightEnough(accent, NIGHT_BUBBLE_IN, TEXT_CONTRAST) : accent;
     const family = {
-        '--accent': accent,
+        '--accent': ink,
         '--accent2': accent2,
         '--accent-deep': deep,
+        '--accent-fill': accent,
         '--text-on-accent': onAccent,
     };
     const filled = {

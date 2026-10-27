@@ -432,7 +432,7 @@ export class AimContactInfo extends LitElement {
 
             .chip.bot {
                 color: var(--text-on-accent);
-                background: var(--accent);
+                background: var(--accent-fill);
             }
 
             .chips {

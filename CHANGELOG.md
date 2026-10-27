@@ -7,6 +7,10 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- A few colours are a shade darker so their words read at WCAG AA
+  4.5:1: Night's buttons and unread badge, Day's chat-side blue, Day's
+  green "Online", and Day's grey words on a picked chat; Night's links
+  in a received message are a shade lighter.
 - The read eye sits right before the encryption shield in your
   bubble's time line, where the shield would be in a chat without one,
   no longer at the bubble's left edge.

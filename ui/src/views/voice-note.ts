@@ -38,7 +38,7 @@ export class AimVoiceNote extends LitElement {
                 width: 36px;
                 height: 36px;
                 border-radius: 50%;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 display: grid;
                 place-items: center;

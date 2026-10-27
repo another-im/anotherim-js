@@ -49,7 +49,8 @@ const OLD_OCEAN = {
     '--receipt-edge': 'transparent',
     '--text-primary': '#29323d',
     '--text-dim': '#5f6d7e',
-    '--accent': '#3b82c4',
+    // Ocean's #3b82c4, darkened to AA in 0.7.9: white on it and it on white 4.5:1.
+    '--accent': '#387ab9',
     '--accent2': '#6aa6dd',
     '--accent-deep': '#2c6aa6',
     '--positive': '#2fae8f',
@@ -63,8 +64,8 @@ const OLD_OCEAN = {
 };
 /** Day's own ground and wallpaper, and the lighter message field, under the chat side's ocean bubbles. */
 const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--field': '#f4f7fb', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
-/** Twilight's, but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
-const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
+/** Twilight's (its accent #5b8def a shade lighter in 0.7.9, to 4.5:1 as a link on the incoming bubble, buttons filled with --accent-fill), but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
+const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#6091ef', '--wallpaper-fill': '#242424' };
 
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components
@@ -113,11 +114,12 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same thirty tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same thirty-one tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(30);
+        expect(reference).toHaveLength(31);
         expect(reference).toContain('--text-on-negative');
+        expect(reference).toContain('--accent-fill');
         expect(reference).toContain('--text-selection');
         expect(reference).toContain('--text-selection-text');
         expect(reference).toContain('--bubble-danger');
@@ -170,7 +172,7 @@ describe('theme', () => {
         // What follows the accent on Ocean's side: the accent family, our
         // bubble's tint and its read ticks, the selection, a menu's hover
         // and the pattern wallpaper. Everything else stays Ocean's.
-        const follows = ['--accent', '--accent2', '--accent-deep', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
+        const follows = ['--accent', '--accent2', '--accent-deep', '--accent-fill', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
         for (const hex of Object.values(ACCENT_PRESETS)) {
             const chat = Object.keys(accentTokens('day', hex)).filter((k) => k.startsWith('--chat-')).map((k) => k.replace('--chat-', '--'));
             expect(chat.sort(), hex).toEqual([...follows].sort());

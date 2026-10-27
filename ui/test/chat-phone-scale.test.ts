@@ -51,7 +51,7 @@ describe('a message row', () => {
 
     it('ticks a picked row in the colour that sits on the accent, never a literal white', () => {
         const css = flat('aim-message-row');
-        expect(css).toContain('.pick.on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }');
+        expect(css).toContain('.pick.on { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--text-on-accent); }');
         expect(css).not.toMatch(/\.pick\.on \{[^}]*#fff/);
     });
 

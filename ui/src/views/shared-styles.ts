@@ -79,7 +79,7 @@ export const sharedStyles = css`
     .btn {
         padding: 8px 14px;
         border-radius: var(--radius-control);
-        background: var(--accent);
+        background: var(--accent-fill);
         color: var(--text-on-accent);
         font-weight: 600;
     }

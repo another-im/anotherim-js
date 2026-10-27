@@ -224,7 +224,7 @@ export class AimChatPicker extends LitElement {
                 width: 18px;
                 height: 18px;
                 border-radius: 50%;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 place-items: center;
                 box-shadow: 0 0 0 2px var(--surface);
@@ -330,8 +330,8 @@ export class AimChatPicker extends LitElement {
 
             .picker-row[aria-pressed='true'] .picker-check {
                 opacity: 1;
-                background: var(--accent);
-                border-color: var(--accent);
+                background: var(--accent-fill);
+                border-color: var(--accent-fill);
             }
 
             .picker-row[aria-pressed='true'] .picker-check svg {

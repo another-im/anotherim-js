@@ -480,7 +480,7 @@ export class AimCallView extends LitElement {
 
             .cbtn--on .disc,
             .cbtn--on:hover .disc {
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
             }
 
@@ -615,8 +615,8 @@ export class AimCallView extends LitElement {
             }
 
             .seg button[aria-pressed='true'] {
-                background: var(--accent);
-                border-color: var(--accent);
+                background: var(--accent-fill);
+                border-color: var(--accent-fill);
                 color: var(--text-on-accent);
             }
 

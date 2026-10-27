@@ -223,7 +223,7 @@ export const chatRowStyles = css`
         height: 18px;
         padding: 0 5px;
         border-radius: 999px;
-        background: var(--accent);
+        background: var(--accent-fill);
         color: var(--text-on-accent);
         font-size: var(--font-size-tiny);
         font-weight: 700;

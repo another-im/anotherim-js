@@ -672,7 +672,7 @@ export class AimComposer extends LitElement {
                 border-radius: 50%;
                 display: grid;
                 place-items: center;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 flex: 0 0 auto;
             }

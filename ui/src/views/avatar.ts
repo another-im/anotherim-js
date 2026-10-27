@@ -106,7 +106,7 @@ export class AimAvatar extends LitElement {
 
             /* A mark in place of a face: the picker's "by address" person. */
             .shape--mark {
-                background: var(--accent);
+                background: var(--accent-fill);
             }
             .shape--mark svg {
                 width: 55%;

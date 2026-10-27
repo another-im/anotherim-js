@@ -185,6 +185,21 @@ describe('the tokens an accent writes', () => {
         expect(t['--background']).toBeUndefined();
     });
 
+    it('in Night: a dark colour fills buttons as it is and is written a shade lighter, 4.5:1 as a link on the incoming bubble', () => {
+        for (const hex of ['#000080', '#808000']) {
+            const t = accentTokens('night', hex);
+            const { accent } = readableAccent(hex, 'night');
+            expect(t['--accent-fill'], hex).toBe(accent);
+            expect(t['--bubble-out'], hex).toBe(accent);
+            expect(t['--accent'], hex).not.toBe(accent);
+            expect(contrast(t['--accent']!, '#2c2c2c'), hex).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+            expect(Math.abs(toHsl(t['--accent']!)[0] - toHsl(accent)[0]), hex).toBeLessThan(2);
+        }
+        // A preset already reads there: one colour for both.
+        const t = accentTokens('night', ACCENT_PRESETS.blue);
+        expect(t['--accent']).toBe(t['--accent-fill']);
+    });
+
     it("in Day: day's way on the window, ocean's light tint with dark words on the chat side", () => {
         const t = accentTokens('day', ACCENT_PRESETS.purple);
         const accent = t['--accent'] as string;

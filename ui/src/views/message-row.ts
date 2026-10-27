@@ -189,8 +189,8 @@ export class AimMessageRow extends LitElement {
             }
 
             .pick.on {
-                border-color: var(--accent);
-                background: var(--accent);
+                border-color: var(--accent-fill);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
             }
 
@@ -409,7 +409,7 @@ export class AimMessageRow extends LitElement {
                 margin: 0;
                 padding: 1px 7px;
                 border-radius: 10px;
-                background: color-mix(in srgb, var(--accent) 90%, transparent);
+                background: color-mix(in srgb, var(--accent-fill) 90%, transparent);
                 width: max-content;
                 color: var(--text-on-accent);
                 --text-dim: var(--text-on-accent);

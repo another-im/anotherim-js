@@ -247,8 +247,8 @@ export class AimContactsSheet extends LitElement {
 
             .row-check[aria-pressed='true'] .picker-check {
                 opacity: 1;
-                background: var(--accent);
-                border-color: var(--accent);
+                background: var(--accent-fill);
+                border-color: var(--accent-fill);
             }
 
             .row-check[aria-pressed='true'] .picker-check svg {
