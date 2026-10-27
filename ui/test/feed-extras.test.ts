@@ -64,7 +64,7 @@ describe('the delivery ticks', () => {
         expect(read.shadowRoot!.querySelector('.read-eye, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('draws the eye in the meta line after the time and before the ticks, on the row handed readHere', async () => {
+    it('draws the eye first in the meta line, inside the bubble, faint, on the row handed readHere', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read' });
         el.readHere = true;
@@ -72,11 +72,14 @@ describe('the delivery ticks', () => {
         await el.updateComplete;
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.parentElement!.classList.contains('meta')).toBe(true);
-        expect(eye.previousElementSibling!.textContent).toMatch(/\d/);
-        expect(eye.nextElementSibling!.querySelector('svg.tick')).not.toBeNull();
+        expect(eye.previousElementSibling).toBeNull();
         expect(eye.closest('.bubble')).not.toBeNull();
-        expect(eye.getAttribute('title')).toBe('Read up to here');
         expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
+        // The ticks keep the meta line: the time, then the pair.
+        expect(el.shadowRoot!.querySelector('.meta .tick--read svg.tick')).not.toBeNull();
+        expect(eye.getAttribute('title')).toBe('Read up to here');
+        expect(eye.getAttribute('aria-label')).toBe('Read up to here');
+        expect(eye.getAttribute('role')).toBe('img');
         // The shield's drawing: 16px, filled, edged in --shield-edge, the pupil cut in --shield-cut.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
         expect(svg.getAttribute('width')).toBe('16');
@@ -111,8 +114,9 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; margin-inline-end: auto; opacity: var(--read-eye-opacity, 0.5); }');
         expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
+        expect(flat).not.toContain('.row > .read-eye');
         expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');
     });
 

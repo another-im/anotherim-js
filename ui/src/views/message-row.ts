@@ -476,20 +476,22 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            /* "Read up to here" (the user, 2026-10-25: "the eye, read
-               indicator - it should be at the left side INSIDE bubble.
-               color and shape is the same as omemo shield. should be
-               aligned left side of bubble. and should be only ONE eye -
-               in the last read message"; then, "final adjustment of the
-               eye: move it to the right, after clock, BEFORE delivery
-               mark"): in the meta line between the time and the ticks. The
-               shield's size, fill, edge and cut
-               (shield.ts \`readEye\`), in the colour the row's shield has:
-               the meta line's, or \`--receipt\` beside a verified one. In
-               the line's flow, so the bubble widens for it only where the
-               meta line is already its widest part. */
+            /* "Read up to here" (the user, 2026-10-25: "should be only ONE
+               eye - in the last read message"; 2026-10-27: "it must be at
+               the LEFT but INSIDE the chat bubble", "semi-transparent", 50 %
+               picked from the previews): the first thing in our meta line,
+               pushed to the bubble's left inner edge by its auto end margin
+               while the shield, the time and the ticks keep the right; the
+               inline margin follows the line's direction. The shield's size, fill,
+               edge and cut (shield.ts \`readEye\`), in the meta line's
+               colour or \`--receipt\` beside a verified shield, at half
+               its strength. In the line's flow: the row's height never
+               changes for it, and the bubble widens only where the meta
+               line is already its widest part. */
             .meta .read-eye {
                 display: inline-flex;
+                margin-inline-end: auto;
+                opacity: var(--read-eye-opacity, 0.5);
             }
 
             .row--own .meta .read-eye--verified {
@@ -1325,13 +1327,13 @@ export class AimMessageRow extends LitElement {
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
                 <div class="meta">
+                    ${readHere ? this.#readEye(m) : nothing}
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     ${m.ttl ? this.#ttlMark(m) : nothing}
                     ${m.silent ? silentMark() : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
-                    ${readHere ? this.#readEye(m) : nothing}
                     ${own ? this.#status() : nothing}
                 </div>
                 ${own ? this.#failedLine(m) : nothing}
@@ -2570,7 +2572,7 @@ export class AimMessageRow extends LitElement {
         return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
     }
 
-    /** The chat's one eye, on the newest of our messages the other side has read; in its shield's colour. */
+    /** The chat's one eye, in the newest of our messages the other side has read; in its shield's colour, at half strength. */
     #readEye(m: Message) {
         const verified = m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
         return html`<span class="read-eye ${verified ? 'read-eye--verified' : ''}" role="img" title=${t('Read up to here')} aria-label=${t('Read up to here')}

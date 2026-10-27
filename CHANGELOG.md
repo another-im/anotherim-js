@@ -15,6 +15,9 @@ talks to the server.
   lists the live ones first, and has Remove unused devices… for those
   silent a week or more. Your old devices now leave your device list
   after 30 quiet days instead of 90 (libtacky develop df49fdab).
+- **The read eye sits at the bubble's left.** "Read up to here" is now
+  a half-transparent eye inside your newest read message, at the left
+  end of its time line; the time and the ticks stay on the right.
 - **Stickers moved to the account menu.** The account menu has
   Stickers… right before Contacts, for the sticker packs of the account
   in front. Settings keeps Show stickers, and its search still finds

@@ -2273,10 +2273,12 @@ SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 # through the chat view's own messages, two read, one delivered, one sent, in
 # OMEMO so none is red. In the bubbles the single and the pair, all in the
 # meta line's dim colour with no edge, every one 16x12, the rows one height;
-# one eye, on the newer read row, in its meta line after the time and before
-# the ticks ("final adjustment of the eye: move it to the right, after clock,
-# BEFORE delivery mark"), 16px as the shield, in the shield's colour and with its edge. The
-# list's corner: a dim check, a dim pair, a pair in the accent.
+# one eye, on the newer read row, inside its bubble at the left end of its
+# meta line, at half strength (2026-10-27: "it must be at the LEFT but INSIDE
+# the chat bubble", "semi-transparent", 50 % picked from the previews), 16px and drawn as the shield,
+# clear of the shield, the time and the ticks on the right; at a desktop's
+# width and a phone's 360 px, in Pavel's chat and in a room. The list's
+# corner (Pavel's, on the desktop): a dim check, a dim pair, a pair in the accent.
 TICK_ROWS = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
     "const mine = [[1, 'read'], [2, 'read'], [3, 'delivered'], [4, '']].map(([n, rs]) => ({ timestamp: base + n, is_outgoing: true, from_jid: 'ann@another.im', server_status: '', remote_status: rs, "
@@ -2289,20 +2291,25 @@ TICKS = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.meta svg.tick'))"
 EYES = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.read-eye svg'))"
 META_COLOUR = "((x) => getComputedStyle(x.closest('.meta')).color)"
 
+LIST_CORNER = ("the list's corner: a dim check, a dim pair, the pair in the accent, no eye", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const tint = (x, v) => {{ const d = document.createElement('span'); d.style.color = `var(${{v}})`; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => x.classList.contains('tick--read') ? tint(x, '--accent') && icon(x) === 'doneAll' : tint(x, '--text-dim') && icon(x) === (x.classList.contains('tick--delivered') ? 'doneAll' : 'check')); }})()")
+
 
 def tick_screens(theme):
-    return [(f'delivery ticks {theme}', 1100, 720, [
-        OPEN_PAVEL,
+    return [tick_screen(theme, kind, w, chat) for kind, w, chat in (('', 1100, OPEN_PAVEL), (' phone', 360, OPEN_PAVEL), (' room', 1100, OPEN_ROOM), (' room phone', 360, OPEN_ROOM))]
+
+
+def tick_screen(theme, kind, w, chat):
+    return (f'delivery ticks{kind} {theme}', w, 720, [
+        chat,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         TICK_ROWS,
         ('read and delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '2,2,2,1'"),
         ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
         ("every tick in the meta line's dim colour, no edge, 16x12, the rows one height", f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return getComputedStyle(x).color === {META_COLOUR}(x) && !x.querySelector('.edge') && Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(rows).size === 1; }})()"),
-        ("one eye, on the newest read row, in its meta line after the time and before the ticks, centred with the shield", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const r = x.getBoundingClientRect(); const root = hosts[1].shadowRoot; const eye = x.closest('.read-eye'); const time = eye.previousElementSibling.getBoundingClientRect(); const t = root.querySelector('.meta svg.tick').getBoundingClientRect(); const s = root.querySelector('.meta .omemo svg').getBoundingClientRect(); return !!x.closest('.bubble .meta') && /\\d/.test(eye.previousElementSibling.textContent) && r.left >= time.right && r.right <= t.left && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
-        ("the eye drawn as the shield: 16px, its colour, its edge, its cut", f"(() => {{ const x = {EYES}[1]; const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && xp.strokeWidth === sp.strokeWidth && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke; }})()"),
+        ("one eye, on the newest read row, inside its bubble at the left end of its meta line, centred with the shield, clear of it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const r = x.getBoundingClientRect(); const root = hosts[1].shadowRoot; const eye = x.closest('.read-eye'); const bubble = root.querySelector('.bubble'); const b = bubble.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(bubble).paddingLeft); const s = root.querySelector('.meta .omemo svg').getBoundingClientRect(); return !!x.closest('.bubble .meta') && !eye.previousElementSibling && Math.abs(r.left - (b.left + pad)) <= 1 && r.right < s.left && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
+        ("the eye drawn as the shield, 16px, at 50 %, in its colour and with its edge and cut, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read up to here' && eye.getAttribute('role') === 'img'; }})()"),
         ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
-        ("the list's corner: a dim check, a dim pair, the pair in the accent, no eye", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const tint = (x, v) => {{ const d = document.createElement('span'); d.style.color = `var(${{v}})`; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => x.classList.contains('tick--read') ? tint(x, '--accent') && icon(x) === 'doneAll' : tint(x, '--text-dim') && icon(x) === (x.classList.contains('tick--delivered') ? 'doneAll' : 'check')); }})()"),
-    ], '', None, theme)]
+    ] + ([LIST_CORNER] if chat == OPEN_PAVEL and w > 600 else []), '', None, theme)
 
 
 SCREENS += tick_screens('night') + tick_screens('day')
