@@ -189,6 +189,21 @@ talks to the server.
   under a local-network suffix (`.local`, `.lan`, `.home.arpa`,
   `.internal`, ...); in the browser version a name that resolves to a
   private address is still not caught (audit 2026-10-27 #20).
+- A room's disappearing-messages timer can no longer be set or turned
+  off by any member: only the room or a moderator sets it, and only with
+  the timer change itself, not with an ordinary message. A moderator now
+  finds **Disappearing messages** in the room's menu, Off among the
+  choices, and the line in the chat names who set it rather than the
+  room. Someone else's timer shorter than a minute counts as a minute,
+  and a private message in a room keeps a timer of its own (audit
+  2026-10-27 H2; libtacky final M4, L7).
+- A group-call invitation shows the server its call room is on when it
+  is not the group itself, and Join asks before entering it; a call room
+  on a server the chat would never use is refused (audit 2026-10-27 M6;
+  libtacky final M7).
+- A bot's buttons under a message that came encrypted are no longer
+  drawn: pressing one would send its choice in the clear; answer it with
+  a message instead (audit 2026-10-27 #12; libtacky final L9).
 
 **Fixed**
 - Android: the words being typed are saved as the chat's draft before

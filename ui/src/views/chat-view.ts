@@ -34,6 +34,7 @@ import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallp
 import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
+import { serviceActor } from './rows/service-row.js';
 import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -73,7 +74,6 @@ import './window-controls.js';
 import './call-log-row.js';
 import './unreadable-row.js';
 import './omemo-session-row.js';
-import './rows/service-row.js';
 import './rows/call-invite-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
@@ -2479,7 +2479,7 @@ export class AimChatView extends LitElement {
                     html`<aim-service-row
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .actor=${!bare ? '' : bare === chat.jid && chat.name ? chat.name : this.#memberName(bare)}
+                        .actor=${serviceActor(m, chat, (jid) => this.#memberName(jid))}
                         ?own=${!!bare && bare === this.acc}
                         .network=${via ? gatewayName(via) : ''}
                     ></aim-service-row>`,

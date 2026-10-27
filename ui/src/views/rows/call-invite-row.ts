@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { callInvite, type CallInvite, type Message } from '../../protocol/model.js';
+import { callInvite, roomOf, type CallInvite, type Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
 import { declineGroupCall, inviteActions, joinGroupCall, leaveGroupCall } from '../../state/group-calls.js';
 import type { Store } from '../../state/store.js';
@@ -15,7 +15,11 @@ import { icon } from '../icon.js';
  * (state/group-calls.ts inviteActions). The row comes again as `message
  * <Edited>` whenever its state, `active` or `live` changes, so a press
  * only asks and the buttons follow the row. The call's grid is 0.8's; this
- * is the way in and out of the call until then.
+ * is the way in and out of the call until then. A call held in a room of
+ * its own (a hosted call, not the group chat's) names the room's server on
+ * the card, and Join asks first: the inviter chose that room, and joining
+ * shows our address there and sends our microphone to it (the 2026-10-27
+ * final audit, #6; libtacky refuses a server the chat would not use).
  */
 @customElement('aim-call-invite-row')
 export class AimCallInviteRow extends LitElement {
@@ -78,6 +82,12 @@ export class AimCallInviteRow extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            .where {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
+            }
+
             .actions {
                 display: flex;
                 flex-wrap: wrap;
@@ -127,6 +137,7 @@ export class AimCallInviteRow extends LitElement {
             <span class="words">
                 <span class="title">${title}</span>
                 <span class="status">${this.#status(inv, own)}</span>
+                ${this.#elsewhere(inv) ? html`<span class="where">${t('Call room on {host}', { host: hostOf(inv.room) })}</span>` : nothing}
             </span>
             ${over
                 ? nothing
@@ -172,9 +183,29 @@ export class AimCallInviteRow extends LitElement {
         }
     }
 
+    /** Whether the call is held in a room other than this chat's own: one we are not in. */
+    #elsewhere(inv: CallInvite): boolean {
+        return !!inv.room && roomOf(inv.room).toLowerCase() !== roomOf(this.chat).toLowerCase();
+    }
+
     #join = () => {
         const m = this.message;
-        if (m) void this.#act((s) => joinGroupCall(s, this.acc, this.chat, m.timestamp));
+        const inv = m ? callInvite(m) : null;
+        if (!m || !inv) return;
+        void this.#act(async (s) => {
+            if (this.#elsewhere(inv) && !inv.active) {
+                const ok = await s.ui.confirm({
+                    title: t('Join this call?'),
+                    text: t('The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.', {
+                        host: hostOf(inv.room),
+                    }),
+                    confirm: t('Join'),
+                    safeFocus: true,
+                });
+                if (!ok) return;
+            }
+            await joinGroupCall(s, this.acc, this.chat, m.timestamp);
+        });
     };
 
     #decline = () => {
@@ -186,6 +217,12 @@ export class AimCallInviteRow extends LitElement {
         const inv = this.message ? callInvite(this.message) : null;
         if (inv?.room) void this.#act((s) => leaveGroupCall(s, this.acc, inv.room));
     };
+}
+
+/** The server part of a room's JID. */
+function hostOf(room: string): string {
+    const bare = roomOf(room).split('/')[0]!;
+    return bare.slice(bare.indexOf('@') + 1);
 }
 
 declare global {

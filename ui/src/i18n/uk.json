@@ -2489,5 +2489,9 @@
   "Closing this window ends the call with {name}.": "Якщо закрити це вікно, дзвінок із {name} завершиться.",
   "End call": "Завершити",
   "Call {number}?": "Зателефонувати на {number}?",
-  "This opens {number} in your phone or calling app.": "Буде відкрито {number} у застосунку для дзвінків."
+  "This opens {number} in your phone or calling app.": "Буде відкрито {number} у застосунку для дзвінків.",
+  "New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.": "Нові повідомлення в цій групі зникають з усіх пристроїв учасників через цей час після надсилання. Змінити це можуть лише модератори.",
+  "Call room on {host}": "Кімната дзвінка на {host}",
+  "Join this call?": "Приєднатися до дзвінка?",
+  "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "Дзвінок відбувається в кімнаті на {host}, яку обрала людина, що вас запросила. Приєднавшись, ви покажете цьому серверу свою адресу й надішлете туди звук із мікрофона."
 }

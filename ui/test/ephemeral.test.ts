@@ -4,13 +4,13 @@ import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { isService } from '../src/protocol/model.js';
-import { ephemeral, EPHEMERAL_CHOICES, TELEGRAM_CHOICES, TELEGRAM_MONTH } from '../src/state/ephemeral.js';
+import { ephemeral, EPHEMERAL_CHOICES, TELEGRAM_CHOICES, TELEGRAM_MONTH, timerJid } from '../src/state/ephemeral.js';
 import { gateways } from '../src/state/gateways.js';
 import { ChatHistory } from '../src/state/history.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
 import { ephemeralChat } from '../src/views/ephemeral-actions.js';
-import { serviceText } from '../src/views/rows/service-row.js';
+import { serviceActor, serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/ephemeral-actions.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -157,6 +157,75 @@ describe('the chat timer', () => {
         expect(serviceText(row(9, { jid: tg, content: { type: 'ephemeral_timer', seconds: TELEGRAM_MONTH, by: tg } }), 'Mari', false)).toBe(
             'Mari set messages to disappear after 1 month',
         );
+    });
+});
+
+describe('a room\'s timer (the 2026-10-27 final audit, H2)', () => {
+    const ROOM_CHAT = `${ROOM}?join`;
+    const room = () => chat({ jid: ROOM, groupchat: true });
+    const offered = (s: Store) => menuItems('chat-header', { acc: ACC, chat: room() }, s).find((i) => i.label.startsWith('Disappearing messages'));
+
+    it('is asked by the room\'s chat id, with our role, and offered to a moderator, Off included', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s).ensure(ACC, timerJid(room()));
+        expect(transport.calls('ephemeral', 'get_timer')[0]![0]).toEqual({ acc: ACC, jid: ROOM_CHAT });
+        expect(transport.calls('muc', 'my_role')[0]![0]).toEqual({ acc: ACC, jid: ROOM });
+        transport.answer('ephemeral', 'get_timer', 3600);
+        transport.answer('muc', 'my_role', 'moderator');
+        transport.answer('muc', 'my_affiliation', 'member');
+        await flush();
+        expect(ephemeral(s).moderates(ACC, ROOM_CHAT)).toBe(true);
+        expect(offered(s)?.label).toBe('Disappearing messages: 1 hour');
+        offered(s)!.run();
+        const spec = s.ui.state.menu!;
+        expect(spec.subtitle).toMatch(/Only moderators/);
+        expect(spec.items[0]!.label).toBe('Off');
+        spec.items[0]!.run();
+        expect(transport.calls('ephemeral', 'set_timer')[0]![0]).toEqual({ acc: ACC, jid: ROOM_CHAT, seconds: 0 });
+    });
+
+    it('an owner or admin moderates too; a plain participant is offered nothing', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s).ensure(ACC, ROOM_CHAT);
+        transport.answer('ephemeral', 'get_timer', 60);
+        transport.answer('muc', 'my_role', 'participant');
+        transport.answer('muc', 'my_affiliation', 'member');
+        await flush();
+        expect(ephemeral(s).moderates(ACC, ROOM_CHAT)).toBe(false);
+        expect(offered(s)).toBeUndefined();
+        const { transport: t2, store: s2 } = await store();
+        ephemeral(s2).ensure(ACC, ROOM_CHAT);
+        t2.answer('ephemeral', 'get_timer', 0);
+        t2.answer('muc', 'my_role', 'participant');
+        t2.answer('muc', 'my_affiliation', 'admin');
+        await flush();
+        expect(ephemeral(s2).moderates(ACC, ROOM_CHAT)).toBe(true);
+    });
+
+    it('a room, a PM and a 1:1 chat with the room\'s address are three timers', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s);
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: `${ROOM}/reed`, seconds: 300, by: `${ROOM}/reed` });
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: ROOM_CHAT, seconds: 3600, by: `${ROOM}/bob` });
+        await flush();
+        expect(ephemeral(s).timer(ACC, `${ROOM}/reed`)).toBe(300);
+        expect(ephemeral(s).timer(ACC, `${ROOM}/carol`)).toBe(0);
+        expect(ephemeral(s).timer(ACC, ROOM_CHAT)).toBe(3600);
+        expect(ephemeral(s).timer(ACC, ROOM)).toBe(0);
+        expect(timerJid(chat({ jid: `${ROOM}/reed` }))).toBe(`${ROOM}/reed`);
+        expect(timerJid(chat({ jid: MIRA }))).toBe(MIRA);
+    });
+
+    it('the notice names the occupant who set it, not the room', () => {
+        const m = row(12, { from_jid: '', content: { type: 'ephemeral_timer', seconds: 3600, by: `${ROOM}/bob` } });
+        const name = (bare: string) => `contact:${bare}`;
+        const r = { ...room(), name: 'Pond' };
+        expect(serviceActor(m, r, name)).toBe('bob');
+        expect(serviceText(m, serviceActor(m, r, name), false)).toBe('bob set messages to disappear after 1 hour');
+        const byRoom = row(13, { from_jid: '', content: { type: 'ephemeral_timer', seconds: 0, by: ROOM } });
+        expect(serviceActor(byRoom, r, name)).toBe('Pond');
+        expect(serviceActor(row(14, { content: { type: 'ephemeral_timer', seconds: 60, by: MIRA } }), chat({ jid: MIRA }), name)).toBe('mira');
+        expect(serviceActor(row(15, { content: { type: 'ephemeral_timer', seconds: 60, by: 'reed@example.net' } }), chat({ jid: MIRA }), name)).toBe('contact:reed@example.net');
     });
 });
 

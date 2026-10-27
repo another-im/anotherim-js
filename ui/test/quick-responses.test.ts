@@ -71,6 +71,8 @@ describe('which buttons and chips are offered', () => {
         expect(rowActions(msg({}))).toEqual([]);
         // In a room any occupant could draw buttons, and libtacky refuses the press there.
         expect(rowActions(msg({ actions: KEYBOARD }), true)).toEqual([]);
+        // An encrypted row's press would go in the clear: libtacky refuses it, so no buttons.
+        expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo' }))).toEqual([]);
     });
 
     it('offers the responses of the newest received message with something in it', () => {

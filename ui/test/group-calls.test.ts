@@ -160,6 +160,46 @@ describe('the row', () => {
         expect(buttons(el)).toEqual(['join']);
     });
 
+    it('names the server of a call held in a room of its own, and not of the chat\'s own room', async () => {
+        const el = await draw(invite(), 'Mira');
+        expect(words(el)).toContain('Call room on muc.another.im');
+        const own = await draw(invite({ room: ROOM }), 'Mira');
+        expect(own.shadowRoot!.querySelector('.where')).toBeNull();
+    });
+
+    it('Join asks before entering a room we are not in; No sends nothing, the chat\'s own room is joined at once', async () => {
+        const joins: unknown[] = [];
+        const answers: boolean[] = [false, true];
+        const titles: string[] = [];
+        const store = {
+            api: { wire: { groupcall: { join: async (a: unknown) => void joins.push(a) } } },
+            ui: {
+                toast: () => {},
+                confirm: async (o: { title: string; text?: string }) => {
+                    titles.push(`${o.title} ${o.text ?? ''}`);
+                    return answers.shift() ?? false;
+                },
+            },
+        } as unknown as Store;
+        const el = await draw(invite(), 'Mira');
+        el.store = store;
+        const join = () => el.shadowRoot!.querySelector<HTMLButtonElement>('button[data-action="join"]')!.click();
+        join();
+        await waitUntil(() => titles.length === 1);
+        await waitUntil(() => !el.shadowRoot!.querySelector('button[disabled]'));
+        expect(joins).toEqual([]);
+        expect(titles[0]).toContain('Join this call?');
+        expect(titles[0]).toContain('muc.another.im');
+        join();
+        await waitUntil(() => joins.length === 1);
+        expect(joins[0]).toEqual({ acc: ACC, chat: ROOM, timestamp: 500, video: false });
+        const inRoom = await draw(invite({ room: ROOM }));
+        inRoom.store = store;
+        inRoom.shadowRoot!.querySelector<HTMLButtonElement>('button[data-action="join"]')!.click();
+        await waitUntil(() => joins.length === 2);
+        expect(titles).toHaveLength(2);
+    });
+
     it('draws nothing for a row that is not an invite', async () => {
         const el = await draw({ ...invite(), content: { type: 'text', body: 'hi' } });
         expect(el.shadowRoot!.querySelector('.card')).toBeNull();
@@ -204,8 +244,11 @@ describe('answering', () => {
         await row.updateComplete;
         const press = (action: string) => row.shadowRoot!.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!.click();
         const frames = (n: string) => sent.filter((f) => f[0] === 'groupcall' && f[1] === n).map((f) => f[2]);
+        // A hosted call's room is not the group chat: Join asks first.
+        const asked = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         press('join');
         await waitUntil(() => frames('join').length > 0);
+        expect(asked).toHaveBeenCalledTimes(1);
         expect(frames('join')[0]).toEqual({ acc: s.activeAccount, chat: ROOM, timestamp: row.message!.timestamp, video: false });
         await waitUntil(() => !!row.shadowRoot!.querySelector('button[data-action="leave"]'));
         press('leave');

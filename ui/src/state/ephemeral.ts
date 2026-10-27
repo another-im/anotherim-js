@@ -1,5 +1,7 @@
 import { t, tn } from '../i18n/index.js';
+import { roomOf, type ChatEntry } from '../protocol/model.js';
 import { gatewayFor } from './gateway-chat.js';
+import { isPm } from './muc-pm.js';
 import { ttlLabel } from './mtproto.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
@@ -32,9 +34,28 @@ export const TELEGRAM_MONTH = 2_678_400;
  */
 export const TELEGRAM_CHOICES: readonly number[] = [0, 86_400, 604_800, TELEGRAM_MONTH];
 
-/** A chat's key: its bare JID, a room's without the `?join` its chat JID carries. */
+/**
+ * A chat's id as libtacky's `ephemeral` takes it: a contact's bare JID, a
+ * room's `room@service?join`, a room PM's `room@service/nick` whole (since
+ * the 2026-10-27 final audit a PM keeps a timer of its own, L7).
+ */
+export function timerJid(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'pm' | 'kind'>): string {
+    if (chat.groupchat) return `${roomOf(chat.jid)}?join`;
+    if (isPm(chat)) return chat.jid;
+    return chat.jid.split('/')[0]!;
+}
+
+/** A chat's key: its id with the address's case folded (a nick keeps its own). */
 function key(acc: string, jid: string): string {
-    return `${acc}\n${jid.split('/')[0]!.replace(/\?join$/, '').toLowerCase()}`;
+    const cut = jid.search(/[/?]/);
+    const bare = cut < 0 ? jid : jid.slice(0, cut);
+    const rest = cut < 0 ? '' : jid.slice(cut);
+    return `${acc}\n${bare.toLowerCase()}${rest}`;
+}
+
+/** Whether a role/affiliation pair moderates a room (XEP-0045: owners and admins are moderators). */
+function moderating(role: unknown, affiliation: unknown): boolean {
+    return role === 'moderator' || affiliation === 'owner' || affiliation === 'admin';
 }
 
 export class Ephemeral extends Observable {
@@ -45,6 +66,8 @@ export class Ephemeral extends Observable {
     #working = new Set<string>();
     /** Accounts whose libtacky has no such module. */
     #missing = new Set<string>();
+    /** Rooms (by key) we moderate, as `muc my_role`/`my_affiliation` last said. */
+    #moderates = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -70,13 +93,44 @@ export class Ephemeral extends Observable {
         return this.#working.has(acc);
     }
 
-    /** Ask the chat's timer once; a menu or a header drawing calls it. */
+    /**
+     * Whether we may set a room's timer: we moderate it. libtacky takes a
+     * room's timer only from the room or a moderator (the 2026-10-27 final
+     * audit, H2), so a timer anyone else picks would hold on this device
+     * alone.
+     */
+    moderates(acc: string, jid: string): boolean {
+        return this.#moderates.has(key(acc, jid));
+    }
+
+    /** Ask whether we moderate the room `jid` (`room@service?join`). */
+    async askRole(acc: string, jid: string): Promise<boolean> {
+        const k = key(acc, jid);
+        const room = roomOf(jid);
+        try {
+            const [role, affiliation] = await Promise.all([
+                this.#store.backend.request<string>('muc', 'my_role', { acc, jid: room }),
+                this.#store.backend.request<string>('muc', 'my_affiliation', { acc, jid: room }),
+            ]);
+            const was = this.#moderates.has(k);
+            const now = moderating(role, affiliation);
+            if (now) this.#moderates.add(k);
+            else this.#moderates.delete(k);
+            if (was !== now) this.changed();
+            return now;
+        } catch {
+            return this.#moderates.has(k);
+        }
+    }
+
+    /** Ask the chat's timer once (and in a room our role); a menu or a header drawing calls it. */
     ensure(acc: string, jid: string): void {
         const k = key(acc, jid);
         if (!acc || !jid || this.#asked.has(k) || this.#missing.has(acc)) return;
         this.#asked.add(k);
+        if (jid.endsWith('?join')) void this.askRole(acc, jid);
         void this.#store.backend
-            .request<number>('ephemeral', 'get_timer', { acc, jid: jid.split('/')[0]! })
+            .request<number>('ephemeral', 'get_timer', { acc, jid })
             .then((v) => {
                 this.#working.add(acc);
                 this.#timers.set(k, Math.max(0, Number(v) || 0));
@@ -96,7 +150,7 @@ export class Ephemeral extends Observable {
         this.#timers.set(k, seconds);
         this.changed();
         try {
-            await this.#store.backend.request('ephemeral', 'set_timer', { acc, jid: jid.split('/')[0]!, seconds });
+            await this.#store.backend.request('ephemeral', 'set_timer', { acc, jid, seconds });
         } catch (err) {
             if (was === undefined) this.#timers.delete(k);
             else this.#timers.set(k, was);
@@ -105,15 +159,18 @@ export class Ephemeral extends Observable {
         }
     }
 
-    /** Pick the timer, from a menu at `at`: Telegram's three for a contact through its gateway. */
+    /** Pick the timer, from a menu at `at`: Telegram's three for a contact through its gateway; a room's for its moderators. */
     menu(acc: string, jid: string, at: { x: number; y: number }): void {
         const now = this.timer(acc, jid);
-        const choices = gatewayFor(this.#store, acc, jid)?.kind === 'telegram' ? TELEGRAM_CHOICES : EPHEMERAL_CHOICES;
+        const room = jid.endsWith('?join');
+        const choices = !room && gatewayFor(this.#store, acc, jid)?.kind === 'telegram' ? TELEGRAM_CHOICES : EPHEMERAL_CHOICES;
         this.#store.ui.menu({
             x: at.x,
             y: at.y,
             title: t('Disappearing messages'),
-            subtitle: t('New messages in this chat disappear from every device, on both sides, this long after they are sent.'),
+            subtitle: room
+                ? t('New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.')
+                : t('New messages in this chat disappear from every device, on both sides, this long after they are sent.'),
             items: choices.map((s) => ({
                 label: ephemeralLabel(s),
                 icon: s ? 'timer' : 'close',

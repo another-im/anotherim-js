@@ -2412,5 +2412,9 @@
     "Closing this window ends the call with {name}.": "Cerrar esta ventana termina la llamada con {name}.",
     "End call": "Terminar",
     "Call {number}?": "¿Llamar al {number}?",
-    "This opens {number} in your phone or calling app.": "Esto abre {number} en tu app de teléfono o de llamadas."
+    "This opens {number} in your phone or calling app.": "Esto abre {number} en tu app de teléfono o de llamadas.",
+    "New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.": "Los mensajes nuevos de este grupo desaparecen de los dispositivos de todos los miembros este tiempo después de enviarse. Solo los moderadores pueden cambiarlo.",
+    "Call room on {host}": "Sala de la llamada en {host}",
+    "Join this call?": "¿Entrar en esta llamada?",
+    "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "La llamada se celebra en una sala en {host}, elegida por quien te invitó. Al entrar, ese servidor verá tu dirección y recibirá el sonido de tu micrófono."
 }

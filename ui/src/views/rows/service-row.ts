@@ -119,6 +119,28 @@ function attr(m: Message, name: string): string {
 }
 
 /**
+ * Who a service row names, as the chat calls them: the row's `actor`, a
+ * timer notice's `by`, else (in a 1:1 chat) its sender. In a room a timer's
+ * `by` is room/nick, the occupant who set it, named by the nick, never as
+ * the room (the 2026-10-27 final audit, H2); the room's own JID is the
+ * room's name. `name` turns a bare JID into a contact's name.
+ */
+export function serviceActor(
+    m: Message,
+    chat: { jid: string; name?: string; groupchat?: boolean },
+    name: (bare: string) => string,
+): string {
+    const by = m.content?.type === 'ephemeral_timer' && m.content.by !== 'me' ? (m.content.by ?? '') : '';
+    const actor = m.content?.actor || by || (chat.groupchat ? '' : (m.from_jid ?? ''));
+    if (chat.groupchat && by && by.includes('/') && !m.content?.actor) return by.slice(by.indexOf('/') + 1);
+    const bare = actor.split('/')[0] ?? '';
+    if (!bare) return '';
+    const room = chat.jid.replace(/\?join$/, '');
+    if ((bare === chat.jid || bare === room) && chat.name) return chat.name;
+    return name(bare);
+}
+
+/**
  * A service row's line in the reader's language. `who` is the actor as the
  * chat names them (the row's own sender when it named nobody); `own` says
  * the actor is the reader, which reads "You ...".

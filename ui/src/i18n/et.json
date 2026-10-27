@@ -2337,5 +2337,9 @@
     "Closing this window ends the call with {name}.": "Selle akna sulgemine lõpetab kõne kasutajaga {name}.",
     "End call": "Lõpeta kõne",
     "Call {number}?": "Helistada numbrile {number}?",
-    "This opens {number} in your phone or calling app.": "See avab {number} sinu telefoni- või kõnerakenduses."
+    "This opens {number} in your phone or calling app.": "See avab {number} sinu telefoni- või kõnerakenduses.",
+    "New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.": "Selle grupi uued sõnumid kaovad kõigi liikmete seadmetest nii kaua pärast saatmist. Seda saavad muuta ainult moderaatorid.",
+    "Call room on {host}": "Kõne ruum serveris {host}",
+    "Join this call?": "Kas liituda kõnega?",
+    "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "Kõne toimub ruumis serveris {host}, mille valis sind kutsunud inimene. Liitudes näeb see server sinu aadressi ja sinu mikrofoni heli läheb sinna."
 }

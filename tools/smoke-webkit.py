@@ -4919,7 +4919,8 @@ SCREENS += [
 
 # A group call's invitation in a room (rows/call-invite-row.ts, the mock's
 # mira call in tacky): a card with Decline and Join, inside the chat at a
-# phone width too; Join puts us in it and the card offers Leave.
+# phone width too, naming the call room's server; Join asks, then puts us
+# in it and the card offers Leave.
 INVITE = f"{CHAT}.querySelector('aim-call-invite-row')"
 INVITE_CARD = f"{INVITE}.shadowRoot.querySelector('.card')"
 
@@ -4935,7 +4936,10 @@ def invite_screens(theme):
             ('the card is inside the chat, nothing scrolls sideways', f"(() => {{ const c = {INVITE_CARD}.getBoundingClientRect(); const v = {CHAT}.querySelector('.scroll'); const r = v.getBoundingClientRect(); return c.width > 0 && c.left >= r.left && c.right <= r.right + 1 && v.scrollWidth <= v.clientWidth + 1; }})()"),
             ('its buttons are a finger high, their words whole', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].every((b) => b.getBoundingClientRect().height >= 36 && b.scrollWidth <= b.clientWidth + 1)"),
             ('the words do not run out of the card', f"(() => {{ const c = {INVITE_CARD}.getBoundingClientRect(); return [...{INVITE}.shadowRoot.querySelectorAll('.title, .status')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.right <= c.right + 1 && r.left >= c.left - 1; }}); }})()"),
+            ('the card names the call room\'s server', f"{INVITE}.shadowRoot.querySelector('.where')?.textContent.includes('muc.')"),
             f"{INVITE}.shadowRoot.querySelector('button[data-action=join]').click()",
+            ('Join asks first: the call room is not the group', f"!!{OVERLAYS}.querySelector('.dialog') && {OVERLAYS}.querySelector('.dialog').textContent.includes('Join this call?')"),
+            f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
             ('Join puts us in the call, and the card offers Leave', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].map((b) => b.dataset.action).join() === 'leave' && {INVITE_CARD}.textContent.includes('You are in this call')"),
         ], '', 100, theme))
     return out

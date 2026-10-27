@@ -47,12 +47,13 @@ export function offeredResponses(messages: readonly Message[], room = false): Qu
 
 /**
  * The actions a row draws as buttons: none on our own or a retracted one,
- * and none in a room (`room`), where libtacky refuses the press and any
- * occupant could draw buttons under their words (the audit of 2026-10-27
- * final, #12).
+ * none in a room (`room`), where libtacky refuses the press and any
+ * occupant could draw buttons under their words, and none on one that
+ * came encrypted, whose press libtacky refuses since it would name the
+ * action in the clear (the audit of 2026-10-27 final, #12).
  */
 export function rowActions(m: Message, room = false): QuickAction[] {
-    if (room || m.is_outgoing || m.retracted) return [];
+    if (room || m.is_outgoing || m.retracted || m.encryption) return [];
     return m.actions ?? [];
 }
 
