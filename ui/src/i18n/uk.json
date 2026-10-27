@@ -2511,5 +2511,7 @@
     "Link this device again through {host}?": "Прив’язати цей пристрій знову через {host}?",
     "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Посилання під’єднує {account} через сервер {host}, який не є сервером {domain}. Усе, що цей обліковий запис отримує й надсилає, тоді йтиме через {host}. Продовжуйте, лише якщо ви цього очікуєте.",
     "This opens {uri} in this app.": "Буде відкрито адресу {uri} у цьому застосунку.",
-    "This opens {url} in your mail app.": "Буде відкрито адресу {url} у вашому поштовому застосунку."
+    "This opens {url} in your mail app.": "Буде відкрито адресу {url} у вашому поштовому застосунку.",
+    "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Чат завершується, а його повідомлення видаляються в {name} і на цьому пристрої теж.",
+    "The messages are deleted on the other side and on this device too.": "Повідомлення видаляються у співрозмовника і на цьому пристрої теж."
 }

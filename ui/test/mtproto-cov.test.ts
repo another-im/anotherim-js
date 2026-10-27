@@ -212,6 +212,24 @@ describe('the actions', () => {
         await yes;
     });
 
+    it('says the messages go on this device too when preserve_history is off (the audit of 2026-10-27, U8)', async () => {
+        const { store, m } = await world();
+        const text = () => (store.ui.state.dialog as { text: string }).text;
+        const kept = m.clearHistory(ACC, CHAT);
+        expect(text()).toContain('kept on this device');
+        answer(store, false);
+        await kept;
+        store.settings.set('preserve_history', '0');
+        const clear = m.clearHistory(ACC, CHAT);
+        expect(text()).toBe('The messages are deleted on the other side and on this device too.');
+        answer(store, false);
+        await clear;
+        const forget = m.forget(ACC, CHAT, 'Mari Kask');
+        expect(text()).toBe("The chat ends and its messages are deleted on Mari Kask's side and on this device too.");
+        answer(store, false);
+        await forget;
+    });
+
     it('asks for the key', async () => {
         const { transport, m } = await world();
         const p = m.fingerprint(ACC, CHAT);

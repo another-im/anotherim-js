@@ -3,6 +3,7 @@ import type { MtprotoChatInfo, MtprotoKey } from '../protocol/generated/api.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
 import { Observable } from './observable.js';
+import { preservesHistory } from './preferences.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 import { typing } from './typing.js';
@@ -302,7 +303,10 @@ export class Mtproto extends Observable {
     async forget(acc: string, chat: string, name: string): Promise<void> {
         const ok = await this.#store.ui.confirm({
             title: t('Delete the secret chat with {name}?', { name }),
-            text: t('The chat ends and its messages are deleted on {name}\'s side. Here they are cleared from the chat but kept on this device.', { name }),
+            // Kept here only while preserve_history is on (the audit of 2026-10-27, U8).
+            text: preservesHistory(this.#store.settings)
+                ? t('The chat ends and its messages are deleted on {name}\'s side. Here they are cleared from the chat but kept on this device.', { name })
+                : t('The chat ends and its messages are deleted on {name}\'s side and on this device too.', { name }),
             confirm: t('Delete'),
             danger: true,
         });
@@ -314,7 +318,9 @@ export class Mtproto extends Observable {
     async clearHistory(acc: string, chat: string): Promise<void> {
         const ok = await this.#store.ui.confirm({
             title: t('Clear the history?'),
-            text: t('The messages are deleted on the other side. Here they are cleared from the chat but kept on this device.'),
+            text: preservesHistory(this.#store.settings)
+                ? t('The messages are deleted on the other side. Here they are cleared from the chat but kept on this device.')
+                : t('The messages are deleted on the other side and on this device too.'),
             confirm: t('Clear history'),
             danger: true,
         });
