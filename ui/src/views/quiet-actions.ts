@@ -287,6 +287,11 @@ export class AimBlockedSheet extends LitElement {
         sharedStyles,
         settingsStyles,
         css`
+            /* The box is the fixed <aim-sheet> inside, not this element (as every other sheet's). */
+            :host {
+                display: contents;
+            }
+
             aim-sheet {
                 --sheet-width: 480px;
                 --sheet-body: var(--background);

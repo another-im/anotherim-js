@@ -252,6 +252,35 @@ CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
 
 
+# The card of the sheet of `kind` (overlays.ts draws each in a
+# `.sheet-slot[data-kind]`): its <aim-sheet> is the slot's element itself
+# or, mostly, inside that element's shadow root.
+def DIALOG_CARD(kind):
+    return (f"(() => {{ const e = {OVERLAYS}.querySelector('.sheet-slot[data-kind=\"{kind}\"]').firstElementChild; "
+            "const s = e.localName === 'aim-sheet' ? e : e.shadowRoot.querySelector('aim-sheet'); "
+            "return s.shadowRoot.querySelector('.card').getBoundingClientRect(); })()")
+
+
+def dialog_scenes(kind, opens, width=None, height=None, desktop=True, phone=True):
+    """The unified dialogs' check of one modal kind (state/dialogs.ts): on a
+    desktop the card is as wide as its meta says (480, the sheet's default,
+    when it says none) and as high (as it needs, inside the window, when it
+    says none); at a phone's 360 px it is the whole window."""
+    w = int(width[:-2]) if width else 480
+    if height:
+        tall = f"Math.abs(c.height - (innerHeight - 48) * {int(height[:-1]) / 100}) < 2"
+        said = f'{w} wide and {height} high'
+    else:
+        tall = 'c.height > 0 && c.height <= innerHeight - 48 + 0.5'
+        said = f'{w} wide, inside the window'
+    out = []
+    if desktop:
+        out.append((f'dialog {kind}', 1100, 720, [*opens, (f'the card is {said}', f"(() => {{ const c = {DIALOG_CARD(kind)}; return Math.round(c.width) === {w} && {tall}; }})()")]))
+    if phone:
+        out.append((f'dialog {kind} phone', 360, 720, [*opens, ('the card is the whole window', f"(() => {{ const c = {DIALOG_CARD(kind)}; return c.width === innerWidth && c.height === innerHeight; }})()")]))
+    return out
+
+
 # The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
 # is minimized into (call-dock.ts), above the panes.
 DOCK = f"{SHELL}.querySelector('aim-call-dock')"
@@ -1300,6 +1329,52 @@ SCREENS = [
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
     ]),
+    # -- unified dialogs (0.7.x): every modal kind at a desktop and a phone width
+    # Each kind the unified dialogs moved (registerDialog with its meta, the
+    # user, 2026-10-27: "the unification of *ALL* modal dialogs"), opened
+    # through the store as a feature opens it: on a desktop its card as wide
+    # (and high) as the meta says, at 360 px the whole window. A kind with a
+    # scene of its own at a phone width already is checked here on the
+    # desktop alone; contact info, a room's pages and the console are W2's,
+    # the call is not ours. own-review is left out: the mock has no own
+    # device waiting to be reviewed, and with none its list draws nothing.
+    *[scene for kind, opens, width, height, phone in (
+        ('verify-keys', ["anotherim.store.ui.open('verify-keys', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '440px', None, True),
+        ('mtproto-key', [OPEN_SECRET, f"anotherim.store.ui.open('mtproto-key', {{ acc: 'ann@another.im', chat: '{SECRET_JS}' }})"], '380px', None, True),
+        ('profile-setup', ["anotherim.store.ui.open('profile-setup', { acc: 'ann@another.im' })"], '400px', None, True),
+        ('unreadable-info', [OPEN_PAVEL, "anotherim.store.ui.open('unreadable-info', { acc: 'ann@another.im', chat: 'pavel@another.im', count: 2, crypto: 2 })"], None, None, True),
+        ('invite', ["anotherim.store.ui.open('invite', { acc: 'ann@another.im' })"], '380px', None, True),
+        ('backup', ["anotherim.store.ui.open('backup', {})"], None, None, True),
+        ('new-chat', ["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })"], '560px', '80%', True),
+        ('mute-chat', ["anotherim.store.ui.open('mute-chat', { acc: 'ann@another.im', jid: 'pavel@another.im', name: 'Pavel' })"], '420px', None, True),
+        ('blocked-contacts', ["anotherim.store.ui.open('blocked-contacts', { acc: 'ann@another.im' })"], '480px', None, True),
+        ('delivery', ["anotherim.store.ui.open('delivery', {})"], '560px', None, True),
+        ('message-text', ["anotherim.store.ui.open('message-text', { text: 'See you at 8 by the pond.' })"], None, None, True),
+        ('schedule-message', [OPEN_PAVEL, "anotherim.store.ui.open('schedule-message', { maxAt: Date.now() + 30 * 86400000 })"], '400px', None, True),
+        ('media-browser', ["anotherim.store.ui.open('media-browser', { acc: 'ann@another.im', jid: 'mira@example.org', name: 'Mira', tab: 'photo' })"], '680px', None, False),
+        ('presence', ["anotherim.store.ui.open('presence', { acc: 'ann@another.im' })"], '340px', None, True),
+        ('find-people', ["anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })"], '440px', None, True),
+        ('join-room', ["anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })"], '440px', None, True),
+        ('share-contact', [OPEN_PAVEL, "anotherim.store.ui.open('share-contact', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '440px', None, True),
+        ('adhoc', ["anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'another.im', name: 'another.im', node: 'http://jabber.org/protocol/admin#get-online-users-list' })"], '420px', None, True),
+        ('relink-device', ["anotherim.store.ui.open('relink-device', { acc: 'ann@another.im' })"], '420px', None, True),
+        ('message-history', [OPEN_PAVEL, "anotherim.store.ui.open('message-history', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })"], None, None, True),
+        ('message-xml', [OPEN_PAVEL, "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })"], None, None, True),
+        ('log-view', ["anotherim.store.ui.open('log-view', {})"], '960px', None, True),
+        ('threads', ["anotherim.store.settings.set('use_threads', '1')", "anotherim.store.openChat('mira@example.org')", "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })"], '380px', None, True),
+        ('sticker-pack', ["anotherim.store.ui.open('sticker-pack', { acc: 'ann@another.im', name: 'Pond' })"], '440px', None, True),
+        # Phone scenes of their own already: the desktop's card here.
+        ('contacts', ["anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })"], '560px', '80%', False),
+        ('disco', ["anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })"], '640px', None, False),
+        ('server-info', ["anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })"], '720px', None, False),
+        ('sticker-packs', ["anotherim.store.ui.open('sticker-packs', { acc: 'ann@another.im' })"], '520px', '80%', False),
+        ('calls', ["anotherim.store.ui.open('calls', { acc: 'ann@another.im' })"], '480px', '80%', False),
+        ('profile-edit', ["anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })"], '520px', None, False),
+        ('scheduled-messages', [OPEN_PAVEL, "anotherim.store.ui.open('scheduled-messages', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '520px', None, False),
+        ('add-contact', ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })"], '440px', None, False),
+        ('send-location', [OPEN_PAVEL, "anotherim.store.ui.open('send-location', { acc: 'ann@another.im', jid: 'pavel@another.im', fix: { lat: 59.43696, lon: 24.75353, accuracy: 18 } })"], '420px', None, False),
+        ('account', ["anotherim.store.ui.open('account', { acc: 'ann@another.im' })"], '640px', None, False),
+    ) for scene in dialog_scenes(kind, opens, width, height, phone=phone)],
 ] + [
     # At a phone's 360 px nothing is cut at the right edge (the user,
     # 2026-10-27: the Rename button, the fingerprint's columns and the trust
