@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.11" date="2026-10-28" type="stable">
+      <description>
+        <p>
+          another.im 0.7.11, built on libtacky 1.1.11: on Android unlocking
+          the phone no longer shows a fingerprint prompt over messages that
+          reopen by themselves; on the Mac and on Windows only the computer's
+          sleep closes the messages (Touch ID or Windows Hello at the wake),
+          not a screen lock or the screen saver; Telegram secret chats
+          started from another.im no longer end at once.
+        </p>
+      </description>
+    </release>
     <release version="0.7.10" date="2026-10-27" type="stable">
       <description>
         <p>

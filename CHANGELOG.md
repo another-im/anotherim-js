@@ -4,6 +4,22 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.11 — 2026-10-28
+
+Built on libtacky 1.1.11; pairs with tackygram 0.3.11.
+
+- Android: unlocking the phone no longer puts a fingerprint prompt over
+  messages that are reopening by themselves; the fingerprint is asked
+  only at the first start and after the app was swiped away or killed.
+- Mac and Windows: only the computer's sleep closes your messages, and
+  Touch ID or Windows Hello is asked once at the wake; locking the
+  screen, the screen saver or the display going to sleep asks nothing.
+  Windows Hello's dialog comes to the front, and a passing Hello outage
+  (remote desktop, a PIN reset) says "Try again" instead of offering to
+  start over.
+- Telegram secret chats you start no longer end at the other side's
+  first message (Telegram for iOS and macOS).
+
 ## 0.7.10 — 2026-10-27
 
 Built on libtacky 1.1.10; pairs with tackygram 0.3.10. 0.7.7, 0.7.8 and
