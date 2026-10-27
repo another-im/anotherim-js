@@ -45,7 +45,7 @@ Everyday targets:
 | `make release-check` | before every release: `make check-pins` (`libtacky/` is the pinned commit) and `make audit` (online) |
 | `make audit` | `src-tauri/Cargo.lock` against the RustSec advisory database, fetched into `build/advisory-db` (`AUDIT_OFFLINE=1`: the cached copy). A vulnerability fails; unmaintained, unsound and yanked warn. `audit.toml` is the allow-list; each entry needs a reason and a date |
 | `make coverage` | `coverage-ui` and `coverage-shell`, reports in `build/coverage/` |
-| `make webkit-smoke` | every screen drawn in WebKitGTK (`SMOKE_LANG=uk` for a language pack) |
+| `make webkit-smoke` | every screen drawn in WebKitGTK (`SMOKE_LANG=uk` for a language pack, `SMOKE_ONLY="chat list,room"` for some screens, `SMOKE_JOBS=n` processes at once) |
 | `make screenshots` | the README's pictures, from the mock's invented showcase world, into `docs/screenshots/` |
 | `make dev` | the UI on http://localhost:5173 with hot reload (`DEV_BACKEND=mock`: no backend) |
 | `make app` | the desktop window, debug, after `make backend` |

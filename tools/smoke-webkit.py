@@ -35,8 +35,10 @@ import json
 import os
 import pathlib
 import socket
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -60,10 +62,181 @@ root = pathlib.Path(args[0] if args else 'build/ui-mock').resolve()
 if not (root / 'index.html').exists():
     sys.exit(f'{root}/index.html is missing; run `make build` first')
 
+# -- many windows at once ----------------------------------------------------------
+#
+# The screens are independent -- each loads a fresh page in a fresh WebView
+# over emptied storage (forget_storage) -- so SMOKE_JOBS processes (the machine's threads by default; 1 = the old
+# single process) each take the next screen as they finish one, each with its
+# own broadway display and its own file server. This process is then only
+# the dispatcher: it hands the screens out longest first, keeps every
+# screen's lines and prints them in the list's order, so the log reads as one
+# process would have written it. A worker that dies (WebKit aborting) fails
+# the screen it was on, and another takes its place for the rest.
+
+def _jobs() -> int:
+    try:
+        return max(1, int(os.environ.get('SMOKE_JOBS') or os.cpu_count() or 1))
+    except ValueError:
+        sys.exit(f"SMOKE_JOBS={os.environ['SMOKE_JOBS']!r} is not a number")
+
+
+def dispatch(jobs: int) -> None:
+    import queue as queue_mod
+    started = time.monotonic()
+    events = queue_mod.Queue()
+    workers = {}  # worker number -> [Popen, the index it is on or None]
+    serial = [0]
+    homes = []
+
+    def spawn():
+        k = serial[0]
+        serial[0] += 1
+        # Its own XDG directories: WebKit keeps its storage, caches and the
+        # HSTS database there, and processes sharing them lock one another
+        # out of the SQLite files (and have died of it).
+        home = tempfile.mkdtemp(prefix=f'smoke-webkit-{k}-')
+        homes.append(home)
+        env = dict(os.environ, SMOKE_WORKER=str(k), SMOKE_WORKERS=str(jobs), PYTHONUNBUFFERED='1',
+                   XDG_DATA_HOME=f'{home}/data', XDG_CACHE_HOME=f'{home}/cache', XDG_CONFIG_HOME=f'{home}/config')
+        p = subprocess.Popen([sys.executable, '-u', *sys.argv], env=env, text=True, bufsize=1,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+        def pump():
+            for line in p.stdout:
+                events.put((k, line.rstrip('\n')))
+            events.put((k, None))
+        threading.Thread(target=pump, daemon=True).start()
+        workers[k] = [p, None]
+
+    for _ in range(jobs):
+        spawn()
+    names = None       # every screen's name, in the list's order
+    todo = []          # indices still to hand out, longest first
+    out = {}           # index -> its lines, once finished
+    buf = {}           # worker -> lines of the screen it is on
+    stats = {}         # index -> (seconds, of which waiting)
+    printed = [0]
+    lost = []
+
+    def hand_out(k):
+        w = workers[k]
+        if todo:
+            i = todo.pop(0)
+            w[1] = i
+            buf[k] = []
+            try:
+                w[0].stdin.write(f'{i}\n')
+                w[0].stdin.flush()
+            except OSError:
+                pass  # it died; its end of the pipe tells the loop
+        else:
+            w[1] = None
+            w[0].stdin.close()
+
+    def flush_ready():
+        while names is not None and printed[0] < len(names) and printed[0] in out:
+            for line in out.pop(printed[0]):
+                print(line)
+            printed[0] += 1
+        sys.stdout.flush()
+
+    while workers:
+        k, line = events.get()
+        w = workers[k]
+        if line is None:
+            rc = w[0].wait()
+            if w[1] is not None:
+                # Gone in the middle of a screen: that screen fails, and a
+                # fresh worker takes over what is left.
+                i = w[1]
+                lines = buf.pop(k, [])
+                lines.append(f'FAIL  {names[i]}: the WebKit worker survived the screen -- exit {rc}')
+                out[i] = lines
+                lost.append(names[i])
+                flush_ready()
+            elif names is None or todo:
+                lost.append(f'worker {k} (exit {rc}) before a screen')
+            del workers[k]
+            # A replacement, but not forever: workers that cannot even start
+            # (no display, no threads left) would otherwise be replaced in a loop.
+            if todo and names is not None and serial[0] < 2 * jobs + 20:
+                spawn()
+            elif todo and not workers:
+                for i in todo:
+                    out[i] = [f'FAIL  {names[i]}: no WebKit worker left to run it']
+                    lost.append(names[i])
+                todo.clear()
+            continue
+        if line.startswith('@@screens '):
+            listed = json.loads(line[len('@@screens '):])
+            if names is None:
+                names = [n for n, _ in listed]
+                # Longest first (most steps), so no long screen starts last.
+                todo = sorted(range(len(names)), key=lambda i: -listed[i][1])
+            hand_out(k)
+        elif line.startswith('@@done '):
+            i, secs, waited = line.split(' ')[1:4]
+            stats[int(i)] = (float(secs), float(waited))
+            out[int(i)] = buf.pop(k, [])
+            flush_ready()
+            hand_out(k)
+        elif k in buf:
+            buf[k].append(line)
+        else:
+            print(line)
+    flush_ready()
+    for home in homes:
+        shutil.rmtree(home, ignore_errors=True)
+    if names is None:
+        sys.exit('webkit-smoke: no worker came up')
+    summarise(names, stats, time.monotonic() - started, jobs, lost)
+
+
+# The check lines the dispatcher (or the single process) has printed, counted
+# for the closing line; it counts what went by on stdout.
+_counts = {'ok': 0, 'fail': 0}
+
+
+def summarise(names, stats, wall, jobs, lost):
+    busy = sum(s for s, _ in stats.values())
+    waited = sum(w for _, w in stats.values())
+    slow = sorted(stats.items(), key=lambda kv: -kv[1][0])[:5]
+    print(f'# {len(names)} screens in {wall:.1f}s on {jobs} worker(s); {busy:.1f}s of screen time, '
+          f'{waited:.1f}s of it waiting for the page to settle')
+    print('# slowest: ' + ', '.join(f'{names[i]} {s:.1f}s' for i, (s, _) in slow))
+    for what in lost:
+        print(f'# lost: {what}')
+    print(f"webkit-smoke: {_counts['ok'] + _counts['fail']} checks, {_counts['fail']} failed")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(1 if _counts['fail'] or lost else 0)
+
+
+WORKER = os.environ.get('SMOKE_WORKER')
+if WORKER is None and _jobs() > 1:
+    import builtins
+    _print = builtins.print
+
+    def _counting_print(*a, **kw):
+        if a and isinstance(a[0], str):
+            if a[0].startswith(' ok '):
+                _counts['ok'] += 1
+            elif a[0].startswith('FAIL'):
+                _counts['fail'] += 1
+        _print(*a, **kw)
+    builtins.print = _counting_print
+    try:
+        dispatch(_jobs())
+    except KeyboardInterrupt:
+        sys.exit(130)
+
 # -- a display with no screen ---------------------------------------------------
 
 def free_display() -> int:
-    for n in range(20, 60):
+    # A worker looks only at its own displays (20 + its number, every
+    # SMOKE_WORKERS-th after that), so two workers never race for one.
+    k, step = int(WORKER or 0), int(os.environ.get('SMOKE_WORKERS') or 1)
+    for n in range(20 + k, 20 + k + 40 * step, step):
         with socket.socket() as s:
             if s.connect_ex(('127.0.0.1', 8080 + n)) != 0:
                 return n
@@ -166,8 +339,9 @@ PROBE = r"""
 """
 
 # The screens: (name, width, height, steps[, query]). A step is JS run in the
-# page (then 600ms to settle; "" just waits), or (label, js) for a check that
-# must evaluate to true. `query` is added to the mock's URL, to start it
+# page (then whatever the old 600ms sleep let happen, see "waiting for the
+# page" below; "" only that), or (label, js) for a check that must evaluate
+# to true (read until it does, for up to 3s). `query` is added to the mock's URL, to start it
 # somewhere else -- behind the storage gate, say.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
@@ -5103,22 +5277,126 @@ SCREENS += [
 
 def check(name, ok, detail=''):
     global failures
+    _counts['ok' if ok else 'fail'] += 1
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
     if not ok:
         failures += 1
 
 
+# -- waiting for the page rather than for the clock --------------------------------
+#
+# The screens used to sleep: 1.5s once the shell was up, 600ms after every
+# action and 50ms after every check -- most of a run's time. They now keep
+# that schedule as a virtual clock instead of sleeping it: every setTimeout
+# the page makes is stamped with the virtual time it would have fired at
+# (the step's virtual time, or the timer's it was made in, plus its delay),
+# and before a step runs every timer the old schedule had fired by then must
+# have fired here too. That is what the old sleeps were for (the mock answers
+# on setTimeout, its connection comes up in a chain of them, the app
+# debounces on them), so the screens see the same order of things, only
+# without the dead time between. After an action the page must also be
+# quiet: no fetch in flight, no finite animation or transition running, the
+# fonts loaded, and two frames drawn. No wait outlasts the old schedule: once
+# a screen's real time reaches its virtual time, it goes on as the sleep did.
+# A check is then read until it holds, for at most SMOKE_CHECK_MS (3s), and
+# fails with what it last said; the closing probe likewise until it finds
+# nothing wrong. GTK's own settings (a callable step) still get a fixed
+# 600ms: the page hears of them through WebKit, nothing it could wait on.
+CHECK_MS = int(os.environ.get('SMOKE_CHECK_MS') or 3000)
+DEBUG = bool(os.environ.get('SMOKE_DEBUG'))
+IDLE_JS = r"""
+(() => {
+    const pending = new Map();
+    let fetches = 0, frames = 0, seen = -1, current = null, asked = false;
+    window.__smokeV = 0;
+    // Frames counted only while waited for: a requestAnimationFrame loop
+    // left running starves a canvas's captureStream of frames here (the
+    // call screens' fake cameras never started).
+    const ask = () => { if (!asked) { asked = true; requestAnimationFrame(() => { asked = false; frames++; }); } };
+    const st = window.setTimeout, ct = window.clearTimeout;
+    window.setTimeout = function (fn, ms, ...rest) {
+        if (typeof fn !== 'function') return st.call(window, fn, ms, ...rest);
+        const due = (current ?? window.__smokeV) + Math.max(0, Number(ms) || 0);
+        const id = st.call(window, function () {
+            pending.delete(id);
+            current = due;
+            try { return fn.apply(this, arguments); } finally {
+                // And for what its promises go on to start.
+                queueMicrotask(() => queueMicrotask(() => { if (current === due) current = null; }));
+            }
+        }, ms, ...rest);
+        pending.set(id, due);
+        return id;
+    };
+    window.clearTimeout = function (id) { pending.delete(id); return ct.call(window, id); };
+    const f = window.fetch;
+    if (f) window.fetch = function () {
+        fetches++;
+        const p = f.apply(this, arguments);
+        const done = () => { fetches--; };
+        p.then(done, done);
+        return p;
+    };
+    const finite = (a) => { try { return a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime); } catch (e) { return false; } };
+    // What still has to happen before virtual time `v`; with `full`, the
+    // page's own quiet too (fetches, animations, fonts, two frames).
+    window.__smokeBusy = (v, full, fresh) => {
+        const why = [];
+        if (fresh) seen = -1;
+        const due = [...pending.values()].filter((t) => t <= v);
+        if (due.length) why.push('timers ' + due.map((t) => Math.round(t)).join(','));
+        if (full) {
+            if (fetches > 0) why.push('fetch ' + fetches);
+            if (document.getAnimations && document.getAnimations().some(finite)) why.push('animation');
+            if (document.fonts && document.fonts.status !== 'loaded') why.push('fonts');
+            if (why.length) seen = -1;
+            else if (seen < 0) { seen = frames; why.push('frame'); ask(); }
+            else if (frames < seen + 2) { why.push('frame'); ask(); }
+        }
+        return why.join('; ');
+    };
+})();
+"""
+
+
+def _probe_clean(text, name):
+    try:
+        p = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return False
+    return (p.get('dpr') == 1 and not p['bad'] and all(i['ok'] for i in p['imgs'])
+            and (p['icons'] > 0 or name.startswith('storage gate loading'))
+            and not p['overflow'] and not p['pageScrollsSideways'])
+
+
+def forget_storage():
+    """Empties what the pages stored (localStorage, IndexedDB, caches), so
+    what one screen leaves there (a scale, a hint dismissed) never reaches
+    the next -- whichever screen a worker happens to run next."""
+    done = []
+    WebKit2.WebContext.get_default().get_website_data_manager().clear(
+        WebKit2.WebsiteDataTypes.ALL, 0, None, lambda m, res: done.append(m.clear_finish(res)))
+    end = time.monotonic() + 10
+    while not done and time.monotonic() < end:
+        GLib.MainContext.default().iteration(True)
+
+
 def run_screen(name, width, height, steps, query='', scale=None, theme=None):
+    """Runs one screen in a fresh window and WebView; returns the seconds it
+    spent waiting for the page to settle."""
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(width, height)
     view = WebKit2.WebView()
+    ucm = view.get_user_content_manager()
+    ucm.add_script(WebKit2.UserScript(
+        IDLE_JS, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     if lang:
-        view.get_user_content_manager().add_script(WebKit2.UserScript(
+        ucm.add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.language', {json.dumps(lang)}) }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     if scale:
-        view.get_user_content_manager().add_script(WebKit2.UserScript(
+        ucm.add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.scale', '{scale}') }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     # The theme the screen is drawn in: its own when it names one, else
@@ -5128,50 +5406,128 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     # into the next.
     # The accent is the theme's own at every start; a screen that shows
     # another picks it in a step, so it never carries into the next screen.
-    view.get_user_content_manager().add_script(WebKit2.UserScript(
-        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}'); localStorage.removeItem('anotherim.accent'); localStorage.removeItem('anotherim.accent.custom') }} catch (e) {{}}",
+    # And the delivery step that a device's first connection opens
+    # (delivery.ts, watchFirstRun) is taken as seen: with the storage
+    # emptied for every screen each would be a first run, where it used to
+    # cover only the list's first screen and stand in front of none other
+    # (it took the keyboard focus from "list header" when that ran first).
+    ucm.add_script(WebKit2.UserScript(
+        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}'); localStorage.removeItem('anotherim.accent'); localStorage.removeItem('anotherim.accent.custom'); localStorage.setItem('anotherim.delivery.seen', '1') }} catch (e) {{}}",
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()
     results = {}
+    waited = [0.0]
+    # load-changed can report FINISHED more than once for one page (a
+    # service-worker or a hash change), and a timer must not touch the view
+    # once the screen is over: both used to abort the process.
+    started = [False]
+    alive = [True]
+
+    def later(ms, fn, *a):
+        def fire():
+            if alive[0]:
+                fn(*a)
+            return False
+        GLib.timeout_add(ms, fire)
 
     def evaluate(js, then):
         def done(v, res):
+            if not alive[0]:
+                return
             try:
                 then(v.evaluate_javascript_finish(res).to_string())
             except GLib.Error as e:
                 then(f'JSERR {e.message}')
         view.evaluate_javascript(js, -1, None, None, None, done)
 
+    # The old schedule: virtual milliseconds since the shell came up, and the
+    # real moment it did.
+    clock = {'v': 0, 'start': None}
+
+    def settle(v, full, then):
+        """then() once everything the old schedule had done by virtual time
+        v has happened (and, `full`, the page is quiet), or once the real
+        time catches up with v."""
+        t0 = time.monotonic()
+        deadline = clock['start'] + v / 1000
+        fresh = ['true']
+
+        def look():
+            evaluate(f"window.__smokeBusy ? __smokeBusy({v}, {'true' if full else 'false'}, {fresh[0]}) : ''", seen)
+            fresh[0] = 'false'
+
+        first = [None]
+
+        def seen(why):
+            now = time.monotonic()
+            if first[0] is None:
+                first[0] = why
+            if why == '' or now >= deadline:
+                waited[0] += now - t0
+                if DEBUG:
+                    print(f'settle {name} @{v}: {(now - t0) * 1000:.0f}ms{" GAVE UP: " + why if why else ""}; first: {first[0]}', file=sys.stderr)
+                then()
+            else:
+                later(8, look)
+        if not full and time.monotonic() >= deadline:
+            then()
+            return
+        look()
+
     queue = list(steps)
 
     def next_step():
         if not queue:
-            evaluate(PROBE, probed)
-            return False
+            settle(clock['v'], True, lambda: probe(time.monotonic()))
+            return
         step = queue.pop(0)
         if callable(step):
-            # A step on this side of the page: the GTK settings a desktop would give.
+            # A step on this side of the page: the GTK settings a desktop
+            # would give. The page hears of it through WebKit, not through
+            # anything it is waiting on, so this one keeps its fixed 600ms.
             step()
-            GLib.timeout_add(600, next_step)
-            return False
+            clock['v'] += 600
+            later(600, next_step)
+            return
         if lang and not isinstance(step, tuple) and ('textContent' in step or '[title=' in step or '[aria-label=' in step):
             # An action that finds its button by its English caption cannot run
             # in another language; the rest of the screen depends on it.
             print(f' --   {name}: the remaining steps find a button by its English caption; skipped under --lang {lang}')
             queue.clear()
-            GLib.timeout_add(50, next_step)
-            return False
+            later(0, next_step)
+            return
         if isinstance(step, tuple):
             label, js = step
             if lang and ('.includes(' in js or 'textContent' in js):
                 print(f' --   {name}: {label} (reads English; skipped under --lang {lang})')
-                GLib.timeout_add(50, next_step)
-                return False
-            evaluate(f'String(!!({js}))', lambda v: (check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v), GLib.timeout_add(50, next_step)))
+                later(0, next_step)
+                return
+
+            def run_check():
+                t0 = time.monotonic()
+
+                def read(v):
+                    if v == 'true' or (time.monotonic() - t0) * 1000 >= CHECK_MS:
+                        check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v)
+                        clock['v'] += 50
+                        next_step()
+                    else:
+                        later(25, evaluate, f'String(!!({js}))', read)
+                evaluate(f'String(!!({js}))', read)
+            settle(clock['v'], False, run_check)
         else:
-            evaluate(f'(() => {{ {step}; return "" }})()', lambda v: GLib.timeout_add(600, next_step))
-        return False
+            v = clock['v']
+            clock['v'] += 600
+            evaluate(f'window.__smokeV = {v}; (() => {{ {step}; return "" }})()', lambda _: settle(clock['v'], True, next_step))
+
+    def probe(t0):
+        def read(text):
+            if _probe_clean(text, name) or (time.monotonic() - t0) * 1000 >= CHECK_MS:
+                probed(text)
+            else:
+                later(50, evaluate, PROBE, read)
+        evaluate(PROBE, read)
 
     def probed(text):
         results['probe'] = text
@@ -5184,29 +5540,21 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         v.get_snapshot_finish(res).write_to_png(str(shots / f"{name.replace(' ', '-')}.png"))
         loop.quit()
 
-    # load-changed can report FINISHED more than once for one page (a
-    # service-worker or a hash change), and a poll timer must not touch the
-    # view once the screen is over: both used to abort the process.
-    started = [False]
-    alive = [True]
-
     def poll_shell():
-        if alive[0]:
-            # The app's shell, or the XML console's own window, which is
-            # the console alone (console-window.ts).
-            evaluate("String(!!document.querySelector('aim-app-shell, aim-xml-console[windowed]'))", shell_up)
-        return False
+        # The app's shell, or the XML console's own window, which is
+        # the console alone (console-window.ts).
+        evaluate("String(!!document.querySelector('aim-app-shell, aim-xml-console[windowed]'))", shell_up)
 
-    waited = [0]
+    tries = [0]
 
     def shell_up(v):
-        if not alive[0]:
-            return
-        if v == 'true' or waited[0] > 100:
-            GLib.timeout_add(1500, next_step)
+        if v == 'true' or tries[0] > 100:
+            clock['start'] = time.monotonic()
+            clock['v'] = 1500
+            settle(1500, True, next_step)
         else:
-            waited[0] += 1
-            GLib.timeout_add(100, poll_shell)
+            tries[0] += 1
+            later(100, poll_shell)
 
     def loaded(v, ev):
         if ev == WebKit2.LoadEvent.FINISHED and not started[0]:
@@ -5218,8 +5566,11 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
             poll_shell()
 
     view.connect('load-changed', loaded)
+    # (With the view made: asked of a context with no view yet, WebKit
+    # crashes.)
+    forget_storage()
     view.load_uri(base + query)
-    GLib.timeout_add(30000, loop.quit)
+    GLib.timeout_add(int(os.environ.get('SMOKE_SCREEN_MS') or 60000), loop.quit)
     loop.run()
     alive[0] = False
     win.destroy()
@@ -5235,7 +5586,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         p = json.loads(results.get('probe', '{}'))
     except json.JSONDecodeError:
         check(f'{name}: the probe ran', False, results.get('probe', ''))
-        return
+        return waited[0]
     check(f'{name}: sane pixel ratio', p.get('dpr') == 1, str(p.get('dpr')))
     check(f'{name}: every element has a real size', not p['bad'], '; '.join(p['bad'][:5]))
     bad_imgs = [i['src'] for i in p['imgs'] if not i['ok']]
@@ -5244,22 +5595,43 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     check(f"{name}: icons drawn ({p['icons']})", p['icons'] > 0 or name.startswith('storage gate loading'))
     check(f'{name}: no inline ellipsis', not p['overflow'], '; '.join(p['overflow'][:3]))
     check(f'{name}: the page does not scroll sideways', not p['pageScrollsSideways'])
+    return waited[0]
 
 
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.
     if os.environ.get('SMOKE_ONLY'):
-        SCREENS = [x for x in SCREENS if x[0] in os.environ['SMOKE_ONLY'].split(',')]
-    for s in SCREENS:
-        run_screen(*s)
+        wanted = os.environ['SMOKE_ONLY'].split(',')
+        missing = [w for w in wanted if w not in {x[0] for x in SCREENS}]
+        if missing:
+            sys.exit(f"SMOKE_ONLY names no screen called {', '.join(repr(m) for m in missing)}")
+        SCREENS = [x for x in SCREENS if x[0] in wanted]
+    if WORKER is not None:
+        # One of the dispatcher's: say what there is, then run the screens
+        # it names, one index a line, until it closes the pipe.
+        print('@@screens ' + json.dumps([[s[0], len(s[3])] for s in SCREENS]), flush=True)
+        for line in sys.stdin:
+            i = int(line)
+            t0 = time.monotonic()
+            waited = run_screen(*SCREENS[i])
+            print(f'@@done {i} {time.monotonic() - t0:.3f} {waited:.3f}', flush=True)
+    else:
+        started = time.monotonic()
+        stats = {}
+        for i, s in enumerate(SCREENS):
+            t0 = time.monotonic()
+            waited = run_screen(*s)
+            stats[i] = (time.monotonic() - t0, waited)
 finally:
     server.shutdown()
     stop_broadway()
 
+if WORKER is not None:
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 # Straight out, without GTK's and WebKit's teardown: that has aborted after
 # the last check (a core dump at exit) and made a run with every check green
 # look like a failure. Everything this run had to say is printed already.
-sys.stdout.flush()
-sys.stderr.flush()
-os._exit(1 if failures else 0)
+summarise([s[0] for s in SCREENS], stats, time.monotonic() - started, 1, [])
