@@ -1507,6 +1507,31 @@ describe('unlock with this device', () => {
         });
     }
 
+    it('Privacy offers Lock now where the messages open again with the person, and it asks the shell (the Kraken-style lock, 2026-10-27)', async () => {
+        const s = keystoreShell();
+        let locks = 0;
+        (s as { lockNow?: () => void }).lockNow = () => void locks++;
+        const { backend, el, root } = await page('unlocked', keyOnly(true));
+        expect(root.textContent).toContain('Your messages stay open while the app is in recent apps.');
+        await go(el, 'privacy');
+        await el.updateComplete;
+        const row = root.querySelector('.lock-now')!;
+        expect(row.textContent).toContain('Lock now');
+        (row.querySelector('button') ?? (row as HTMLElement)).click();
+        await vi.waitFor(() => expect(locks).toBe(1), WAIT);
+        sessionStorage.clear();
+        await backend.stop();
+        // Not on a phone with no secure lock screen, nor on a store not split.
+        for (const [o, split] of [[{ hardware: false }, true], [{}, false]] as const) {
+            keystoreShell(o);
+            const other = await page('unlocked', keyOnly(split));
+            await go(other.el, 'privacy');
+            await other.el.updateComplete;
+            expect(other.root.querySelector('.lock-now')).toBeNull();
+            await other.backend.stop();
+        }
+    });
+
     it('on a phone that keeps the key, a plaintext store offers Encrypt now, which asks the shell', async () => {
         const s = keystoreShell();
         const { backend, root } = await page('plaintext');

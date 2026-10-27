@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { DeviceLock, OLD_LOCK_KEYS, dropOldLockSettings } from '../src/state/device-lock.js';
+import { DeviceLock, LOCKED_NOW, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, takeLockedNow } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -283,8 +283,10 @@ describe('the old app lock’s settings', () => {
 describe('the privacy page’s line', () => {
     const split = { split: true, deviceTiers: true, deviceHardware: true as boolean | null };
 
-    it('says the messages lock with the phone, the Mac or the PC, and with what they open', () => {
-        expect(lockLine(split, null)).toBe('Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.');
+    it('says the messages stay open on the phone while the app is in Recents, lock with the Mac or the PC, and with what they open', () => {
+        expect(lockLine(split, null)).toBe(
+            'Your messages stay open while the app is in recent apps. Once it is closed there, or the phone restarts, they open again with your fingerprint, face or screen lock.',
+        );
         expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac locks');
         expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toContain('Windows Hello');
     });
@@ -294,5 +296,46 @@ describe('the privacy page’s line', () => {
         expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: false, kind: 'credential-manager' as never } })).toBe('');
         expect(lockLine({ ...split, deviceHardware: false }, null)).toBe('');
         expect(lockLine({ ...split, split: false }, null)).toBe('');
+    });
+});
+
+describe('Lock now', () => {
+    afterEach(() => {
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+    });
+
+    it('is offered only on an open store whose messages open again with the person', () => {
+        expect(canLockNow('unlocked', 'Your messages stay open…')).toBe(true);
+        expect(canLockNow('call', 'Your messages stay open…')).toBe(false);
+        expect(canLockNow('plaintext', '')).toBe(false);
+        expect(canLockNow('unlocked', '')).toBe(false);
+    });
+
+    it('goes through the Android shell, and the gate after the reload is told once', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [] });
+        const lock = new DeviceLock(store, () => undefined);
+        let asked = 0;
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}', lockNow: () => void asked++ };
+        await lock.lockNow();
+        expect(asked).toBe(1);
+        // The shell closes the tier itself (DeviceLock.kt), not the page.
+        expect(transport.calls('storage', 'close_main')).toHaveLength(0);
+        expect(sessionStorage.getItem(LOCKED_NOW)).toBe('1');
+        expect(takeLockedNow()).toBe(true);
+        expect(takeLockedNow()).toBe(false);
+    });
+
+    it('asks libtacky itself elsewhere, the words being typed kept first', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        const lock = new DeviceLock(store, () => undefined);
+        drafts(store).setText(ANN, MIRA, 'half a thought');
+        const done = lock.lockNow();
+        await flush();
+        transport.answer('storage', 'close_main', { closed: true, pending: '' });
+        await done;
+        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        expect(transport.calls('storage', 'close_main').map(([a]) => a)).toEqual([{}]);
+        expect(lock.locks).toBe(1);
+        expect(takeLockedNow()).toBe(true);
     });
 });

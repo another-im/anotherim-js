@@ -353,6 +353,16 @@ export class TackyApi {
     }
 
     /**
+     * Close the main tier of an unlocked split store (`storage close_main`):
+     * its stores shut and its key dropped, the accounts kept connected in
+     * the call tier; libtacky then tells `storage <Locked> -reason main`.
+     * A call or a transfer under way holds the close until it ends.
+     */
+    storageCloseMain(): Promise<unknown> {
+        return this.wire.storage.close_main({});
+    }
+
+    /**
      * Take a store in `call` to `unlocked`: the main tier's secret alone,
      * the presence key or the passphrase (the call tier is open already, so
      * libtacky does not ask for its secret again). Rejects with "storage is

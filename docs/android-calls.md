@@ -206,15 +206,19 @@ more:
 An unsplit store (an old install before the person's first unlock after
 the update) is opened whole by `open`, as before the split.
 
-Since 2026-10-25 the app in memory goes back to the call tier whenever the
-phone locks (`DeviceLock.kt`: the screen off over a secure keyguard, no
-call up, `storage close_main`), so a call that rings over the lock screen
-then meets the store as above, with the backend already up. A call already
-up keeps the messages open: the proximity sensor turns the screen off at
-every ear, and a close held back until the call ended would lock them in
-front of the person who just hung up. libtacky itself holds a close back
-while a call or a file transfer is under way and carries it out once they
-end; the phone unlocked first (`ACTION_USER_PRESENT`) calls it off.
+Since 2026-10-27 the messages stay open while the app's task lives
+(`DeviceLock.kt`, Kraken-style): the phone locking closes nothing, so a
+call answered over the lock screen with the app in Recents finds them
+open, and the window does not show over the keyguard then
+(`MainActivity.overLockForCall`): the call goes on behind the lock screen
+with its ongoing notice, and its view is back once the phone is
+unlocked. They go back to the call tier when the task is removed (a
+swipe from Recents, during a call too: `CallService.onTaskRemoved`), when
+the biometrics change, at "Lock now", and on a phone with no secure lock
+as the app leaves the foreground; a call that rings after that meets the
+store as above, with the backend already up. libtacky itself holds a
+close back while a call or a file transfer is under way and carries it
+out once they end.
 
 ## The push → call flow, as a table
 

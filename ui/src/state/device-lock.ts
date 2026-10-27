@@ -3,7 +3,7 @@ import { onStoreOpen } from './store.js';
 import { Observable } from './observable.js';
 import { drafts } from './drafts.js';
 import { attachDraftSync } from './draft-sync.js';
-import { androidCallbacks } from './android-shell.js';
+import { androidCallbacks, androidShell } from './android-shell.js';
 import { inDesktopApp } from './desktop-key.js';
 import { keepNoticeContext } from './notice-context.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
@@ -19,10 +19,15 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * Windows (src-tauri/src/presence_keyring.rs) -- and which the storage gate
  * asks for at every start (views/storage-gate.ts).
  *
- * Where the platform says the device locked -- the phone's screen going
- * off over a secure keyguard (DeviceLock.kt; a minute later, so an unlock
- * within it asks nothing more, the user, 2026-10-27), the Mac's screen lock and
- * Windows' session lock (src-tauri/src/device_lock.rs) -- the shell itself
+ * On Android the messages stay open while the app's task lives, Kraken-style
+ * (the user, 2026-10-27: "While it is "Open" - shown in Recents - it opens
+ * without fprint. When it closes - i.e. swipe from recents or killed - needs
+ * fprint too"): the shell (DeviceLock.kt) closes them when the app is
+ * swiped from Recents, when the phone's biometrics change, at "Lock now",
+ * and, on a phone with no secure lock screen, as the app leaves the
+ * foreground; a process that dies loses the key with it. On the desktop
+ * the Mac's screen lock and Windows' session lock close them
+ * (src-tauri/src/device_lock.rs). Either way the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
  * of the messages are shut and K2 dropped, the accounts stay connected in
  * the call tier, so calls still ring, and what arrives meanwhile is kept
@@ -45,6 +50,10 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * - The device locked (Android's `__anotherDeviceLocked`, the desktop's
  *   `device-locked` event): `locks` counts it, so the gate puts its prompt
  *   up again at the next show even when the tier was closed already.
+ * - "Lock now" (`lockNow`, Settings' Privacy card): closed at once, and the
+ *   reloaded gate does not put the prompt up by itself (`LOCKED_NOW` in
+ *   sessionStorage, taken once by `takeLockedNow`): the person just asked
+ *   for the lock and taps Unlock when they want in again.
  * - The old app lock's settings are dropped, quietly, at the first open
  *   (`dropOldLockSettings`); screenshot protection, which followed it, is
  *   kept on where it did.
@@ -93,6 +102,27 @@ export class DeviceLock extends Observable {
         this.changed();
     }
 
+    /**
+     * "Lock now": the messages close at once. The reloaded gate waits for
+     * Unlock instead of prompting ([takeLockedNow]). Through the Android
+     * shell where it has `lockNow` (which seals the chats' notices too and
+     * tells `__anotherDeviceLocked`), else straight to libtacky.
+     */
+    async lockNow(): Promise<void> {
+        try {
+            sessionStorage.setItem(LOCKED_NOW, '1');
+        } catch {
+            // No sessionStorage: the gate prompts after the reload, as after any lock.
+        }
+        const shell = androidShell();
+        if (shell && typeof shell.lockNow === 'function') {
+            shell.lockNow();
+            return;
+        }
+        this.locked();
+        await this.#store.api.storageCloseMain();
+    }
+
     #mainClosed(store: Store): void {
         keepNoticeContext(store);
         // The desktop's XML console windows are windows of their own, and
@@ -106,6 +136,30 @@ export class DeviceLock extends Observable {
         }
         this.#reload();
     }
+}
+
+/** sessionStorage: the page reloads after "Lock now" (see the header). */
+export const LOCKED_NOW = 'aim-locked-now';
+
+/** Whether the tier was just closed by "Lock now"; taken once, so only the first gate after the reload holds its prompt. */
+export function takeLockedNow(): boolean {
+    try {
+        const was = sessionStorage.getItem(LOCKED_NOW) === '1';
+        sessionStorage.removeItem(LOCKED_NOW);
+        return was;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Whether "Lock now" means anything here: a split store, open, whose
+ * messages open again only with the person (the phone's fingerprint, face
+ * or screen lock; Touch ID; Windows Hello) -- the same rule as the lock
+ * line in About (views/preferences.ts lockLine).
+ */
+export function canLockNow(status: string, lockLine: string): boolean {
+    return status === 'unlocked' && lockLine !== '';
 }
 
 export function deviceLock(store: Store): DeviceLock {

@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
-import { deviceLock } from '../state/device-lock.js';
+import { deviceLock, takeLockedNow } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -47,9 +47,11 @@ import { t } from '../i18n/index.js';
  * (the person's first unlock after the update, never a background one).
  * Where no hardware holds the key, it says so. There is no other lock in
  * front of the app (the user, 2026-10-25): this prompt is the one the
- * person meets, at every start and, on Android, macOS and Windows, again
- * after the device locked (state/device-lock.ts: the shell closes the main
- * tier then, and the device lock arms the prompt once more).
+ * person meets, at every start and again whenever the main tier was closed
+ * (state/device-lock.ts: on Android once the app was swiped from Recents or
+ * the biometrics changed, on macOS and Windows as the device locks; each
+ * arms the prompt once more) -- except after "Lock now", where it waits
+ * for Unlock.
  *
  * Over the phone's lock screen (a call answered there) nothing prompts,
  * holds or splits: the presence key needs an unlocked phone (the review of
@@ -250,6 +252,12 @@ export class AimStorageGate extends LitElement {
     #lockPoll: ReturnType<typeof setInterval> | undefined;
     /** The device locks the page has seen counted (state/device-lock.ts): each arms the prompt again. */
     #locksSeen = 0;
+    /**
+     * The page reloaded after "Lock now" (state/device-lock.ts): no prompt
+     * by itself, the person taps Unlock when they want in. Gone once the
+     * messages are open again.
+     */
+    #lockedNow = false;
     #offLocks: (() => void) | undefined;
     #onVisible = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') this.#control?.pageHidden();
@@ -274,6 +282,7 @@ export class AimStorageGate extends LitElement {
         this.#off = this.#control.subscribe(() => this.rev++);
         this.#key = desktopKey(this.store);
         this.#offKey = this.#key.subscribe(() => this.rev++);
+        this.#lockedNow = takeLockedNow();
         // The device locked: the prompt by itself once more at the next show,
         // even for a cancel answered before (the main tier is closed again).
         const locks = deviceLock(this.store);
@@ -356,7 +365,8 @@ export class AimStorageGate extends LitElement {
         }
         const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const step = this.#control?.tierStep ?? '';
-        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && this.#presenceReady()) {
+        if (this.status === 'unlocked') this.#lockedNow = false;
+        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && !this.#lockedNow && this.#presenceReady()) {
             this.#autoCall = true;
             void this.#unlockMain();
         }

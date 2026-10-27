@@ -6,6 +6,7 @@ import { Store } from '../src/state/store.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { StorageControl, storageControl } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
+import { LOCKED_NOW } from '../src/state/device-lock.js';
 import '../src/views/storage-gate.js';
 // Loaded before any store opens, as the app loads it.
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -272,6 +273,31 @@ describe('the storage gate after the review', () => {
         await wait(20);
         expect(s.actions).toEqual(['open-main', 'open-main']);
         await backend.stop();
+    });
+
+    it('after Lock now the reloaded gate waits for Unlock, once (the Kraken-style lock, 2026-10-27)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(LOCKED_NOW, '1');
+        const g = await gate(store, 'call');
+        // No prompt by itself: the person just asked for the lock.
+        expect(s.actions).toEqual([]);
+        expect(sessionStorage.getItem(LOCKED_NOW)).toBeNull();
+        seen('hidden');
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        // Unlock is theirs to tap.
+        g.shadowRoot!.querySelector<HTMLButtonElement>('.presence')!.click();
+        await wait(10);
+        expect(s.actions).toEqual(['open-main']);
+        await backend.stop();
+        // The next page (another reload) prompts as ever: the flag was taken once.
+        const again = phone();
+        const next = await androidStore('call', again);
+        await gate(next.store, 'call');
+        expect(again.actions).toEqual(['open-main']);
+        await next.backend.stop();
     });
 
     it('an unsplit store held over the lock screen is not split there; a cancelled split keeps the hold', async () => {

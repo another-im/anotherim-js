@@ -28,8 +28,8 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /*
  * What the shell keeps watching for the life of the process: the default
- * network told to the backend from Kotlin (NetworkWatch), the screen going
- * off over a secure keyguard closing the messages (DeviceLock), and the
+ * network told to the backend from Kotlin (NetworkWatch), when the messages
+ * close again, Kraken-style (DeviceLock, EnrolmentProbe), and the
  * foreground "connected" service behind "Stay connected in the background"
  * (ConnectedService).
  */
@@ -125,138 +125,164 @@ class WatchesTest {
     assertFalse(NetworkWatch.watching)
   }
 
-  // -- the screen lock -------------------------------------------------------------
+  // -- when the messages close (DeviceLock, Kraken-style) ---------------------------
 
   private fun keyguardSecure(yes: Boolean) =
     shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(yes)
 
-  @Test fun theScreenGoingOffOverASecureKeyguardClosesTheMessagesOnceTheGraceIsOver() {
-    val s = Shell()
-    keyguardSecure(true)
-    keyguardLocked(true)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+  private fun keyguardLocked(yes: Boolean) =
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(yes)
+
+  private fun closes() = NativeFake.requests.count { it == "storage close_main {}" }
+
+  private fun settle() {
     shadowOf(Looper.getMainLooper()).idle()
     Thread.sleep(50)
-    // Not at once: an unlock within the grace finds them open.
-    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
-    assertEquals(0, s.page.calls("__anotherDeviceLocked").size)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS))
-    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
-    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
-    // Unlocked first: the held close is called off.
-    NativeFake.reply = { _, _, _ -> """{"error":"nothing held"}""" }
-    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
     shadowOf(Looper.getMainLooper()).idle()
-    Shell.waitFor("the cancel") { NativeFake.requests.contains("""storage close_main {"cancel":true}""") }
   }
 
-  @Test fun anUnlockWithinTheGraceAsksForNothingAndClosesNothing() {
+  /** An enrolment probe that says what the test says. */
+  private class Probe : EnrolmentProbe.Keys {
+    @Volatile var intact = true
+    @Volatile var canMake = true
+    var made = 0
+    override fun intact() = intact
+    override fun make(context: Context): Boolean {
+      made++
+      intact = canMake
+      return canMake
+    }
+    override fun drop() {
+      intact = false
+    }
+  }
+
+  @Test fun behindASecureLockScreenTheMessagesStayOpenWhileTheTaskLives() {
     val s = Shell()
     keyguardSecure(true)
+    // away, the screen off, the phone locked, a long time, a call, back
+    s.controller.pause().stop()
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     keyguardLocked(true)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(20))
-    keyguardLocked(false)
-    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
-    shadowOf(Looper.getMainLooper()).idle()
-    Shell.waitFor("the cancel") { NativeFake.requests.contains("""storage close_main {"cancel":true}""") }
-    // The grace's timer is gone with it: a minute on, still nothing closed.
-    keyguardLocked(true)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS * 2))
-    Thread.sleep(50)
-    assertTrue(NativeFake.requests.none { it == "storage close_main {}" })
-    assertEquals(0, s.page.calls("__anotherDeviceLocked").size)
-  }
-
-  @Test fun theScreenBackOnBeforeTheKeyguardLockedDropsTheClose() {
-    Shell()
-    keyguardSecure(true)
-    keyguardLocked(false)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS * 2))
-    Thread.sleep(50)
-    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
-  }
-
-  @Test fun aScreenStillDarkOverAKeyguardSetToLockLaterIsClosedOnceTheGraceIsOver() {
-    val s = Shell()
-    keyguardSecure(true)
-    keyguardLocked(false)
-    shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(false)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS))
-    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
-    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
-  }
-
-  @Test fun aTimerThatSleptWithTheCpuClosesAsTheScreenComesOnOverTheLock() {
-    val s = Shell()
-    keyguardSecure(true)
-    keyguardLocked(true)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    shadowOf(Looper.getMainLooper()).idle()
-    // The CPU asleep: the timer never ran, while elapsedRealtime went on past the grace.
-    val timer = Robo.getStatic(DeviceLock::class.java, "timer") as Pair<*, *>
-    (timer.first as android.os.Handler).removeCallbacks(timer.second as Runnable)
-    ShadowSystemClock.advanceBy(Duration.ofMillis(DeviceLock.GRACE_MS + 1))
-    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-    shadowOf(Looper.getMainLooper()).idle()
-    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
-    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
-  }
-
-  @Test fun noSecureKeyguardOrACallUpAndNothingCloses() {
-    Shell()
-    keyguardSecure(false)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    keyguardSecure(true)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofHours(3))
+    ShadowSystemClock.advanceBy(Duration.ofHours(3))
     CallsShell.get(app).coordinator.backendEvent("Outgoing", "ann@x", "s1", "bob@x", false)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    shadowOf(Looper.getMainLooper()).idle()
-    Thread.sleep(50)
+    CallsShell.get(app).coordinator.backendEvent("Ended", "ann@x", "s1", "", false)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    keyguardLocked(false)
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    s.controller.restart().resume()
+    settle()
     assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
+    assertEquals(0, s.page.calls("__anotherDeviceLocked").size)
     // Watched once per process.
     DeviceLock.watch(app)
   }
 
-  private fun keyguardLocked(yes: Boolean) =
-    shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(yes)
-
-  @Test fun aPhoneLockedDuringACallClosesTheMessagesWhichLibtackyHoldsUntilTheCallEnds() {
+  @Test fun swipedFromRecentsTheConnectedServiceClosesTheMessages() {
     val s = Shell()
     keyguardSecure(true)
-    CallsShell.get(app).coordinator.backendEvent("Outgoing", "ann@x", "s1", "bob@x", false)
-    shadowOf(Looper.getMainLooper()).idle()
-    // the ear: nothing
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-    shadowOf(Looper.getMainLooper()).idle()
-    Thread.sleep(50)
-    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
-    // locked while the screen was off: the screen back on asks for the close
-    keyguardLocked(true)
-    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-    shadowOf(Looper.getMainLooper()).idle()
-    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
+    val c = Robolectric.buildService(ConnectedService::class.java, Intent(app, ConnectedService::class.java)).create()
+    c.get().onTaskRemoved(Intent(app, MainActivity::class.java))
+    Shell.waitFor("the close") { closes() == 1 }
     assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
   }
 
-  @Test fun theLastCallOverOnALockedPhoneClosesTheMessages() {
+  @Test fun swipedFromRecentsDuringACallTheCallServiceClosesTheMessages() {
     Shell()
     keyguardSecure(true)
-    val c = CallsShell.get(app).coordinator
-    c.backendEvent("Outgoing", "ann@x", "s1", "bob@x", false)
-    shadowOf(Looper.getMainLooper()).idle()
-    keyguardLocked(true)
-    c.backendEvent("Ended", "ann@x", "s1", "", false)
-    shadowOf(Looper.getMainLooper()).idle()
-    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
+    val c = Robolectric.buildService(CallService::class.java).create()
+    c.get().onTaskRemoved(Intent(app, MainActivity::class.java))
+    // libtacky holds it until the call is over (`pending call`): nothing more from here.
+    Shell.waitFor("the close") { closes() == 1 }
   }
 
-  @Test fun theLockSealsTheChatsNoticesAndThePersonsReturnLetsWordsBackIn() {
+  @Test fun theWindowFinishedForGoodClosesTheMessagesARecreatedOneDoesNot() {
+    val s = Shell()
+    keyguardSecure(true)
+    s.controller.recreate()
+    settle()
+    assertEquals(0, closes())
+    s.controller.get().finish()
+    s.controller.pause().stop().destroy()
+    Shell.waitFor("the close") { closes() == 1 }
+  }
+
+  @Test fun aFreshWindowAfterTheTaskWasGoneClosesTheMessagesBeforeItsPageShowsThem() {
+    Shell()
+    keyguardSecure(true)
+    settle()
+    assertEquals(0, closes())
+    // Neither onTaskRemoved nor onDestroy was heard; the process lived on.
+    Shell()
+    Shell.waitFor("the close") { closes() == 1 }
+  }
+
+  @Test fun withoutASecureLockScreenTheMessagesCloseAsTheAppLeavesTheForeground() {
+    val s = Shell()
+    keyguardSecure(false)
+    s.controller.pause().stop()
+    Shell.waitFor("the close") { closes() == 1 }
+    // Back before a held close was carried out: called off.
+    s.controller.restart().resume()
+    Shell.waitFor("the cancel") { NativeFake.requests.contains("""storage close_main {"cancel":true}""") }
+    // A picker the app opened itself is not the person leaving.
+    NativeFake.requests.clear()
+    s.activity.startActivity(Intent(Intent.ACTION_GET_CONTENT).setType("*/*"))
+    s.controller.pause().stop()
+    settle()
+    assertEquals(0, closes())
+    s.controller.restart().resume()
+    s.controller.pause().stop()
+    settle()
+    Shell.waitFor("the close") { closes() == 1 }
+  }
+
+  @Test fun aChangedEnrolmentClosesTheMessagesAndTheProbeIsMadeAgain() {
+    val probe = Probe()
+    EnrolmentProbe.keys = probe
+    keyguardSecure(true)
+    val s = Shell()
+    // the first look makes the probe, and closes nothing
+    Shell.waitFor("the probe") { EnrolmentProbe.state(app) == EnrolmentProbe.MADE }
+    settle()
+    assertEquals(0, closes())
+    // a fingerprint added while the app was in Recents
+    probe.intact = false
+    keyguardLocked(false)
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    Shell.waitFor("the close") { closes() == 1 }
+    assertTrue(probe.intact)
+    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
+    // looked at again on the way in front: nothing changed since
+    s.controller.pause().stop().restart().resume()
+    settle()
+    assertEquals(1, closes())
+  }
+
+  @Test fun withoutASecureLockScreenTheEnrolmentIsNotLookedAt() {
+    val probe = Probe()
+    EnrolmentProbe.keys = probe
+    keyguardSecure(false)
+    Shell()
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    settle()
+    assertEquals(0, probe.made)
+    assertNull(EnrolmentProbe.state(app))
+  }
+
+  @Test fun lockNowClosesTheMessagesAtOnceAndSealsTheNotices() {
+    val s = Shell()
+    keyguardSecure(true)
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
+    s.bridge.lockNow()
+    Shell.waitFor("the close") { closes() == 1 }
+    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
+    val n = Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!
+    assertEquals("1 new message", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  @Test fun theScreenOffSealsTheChatsNoticesAndThePersonsReturnLetsWordsBackIn() {
     Shell()
     keyguardSecure(true)
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
@@ -270,6 +296,8 @@ class WatchesTest {
     shadowOf(Looper.getMainLooper()).idle()
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hello", "ann@x", "bob@x", unread = 3)
     assertEquals("hello", Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // and the messages stayed open
+    assertEquals(0, closes())
   }
 
   // -- the connected service -----------------------------------------------------------

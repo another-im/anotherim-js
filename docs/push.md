@@ -271,20 +271,34 @@ the pushes:
   still breaks the run). So while the app is not open, a
   message push is a summary ("who and how many"), never the fetched
   message: the messages need the person, who is not there for a push.
-  Full notices come while the app is open and the phone unlocked: since
-  2026-10-25 the messages lock with the phone (`DeviceLock.kt`,
-  `ui/src/state/device-lock.ts`). As the screen goes off over a secure
-  keyguard, no call up, the shell sends `storage close_main` itself (the
-  page is asleep): libtacky shuts the main tier and drops K2, the
-  sessions go on in the call tier, and what arrives is kept sealed for
-  the main tier and filed when it opens. The page reloads on `storage
+  Full notices come while the messages are open. Since 2026-10-27 they
+  stay open while the app's task lives, Kraken-style (`DeviceLock.kt`,
+  `ui/src/state/device-lock.ts`): the screen going off, the phone locking
+  and any time in the background close nothing (the screen off over a
+  secure keyguard only seals the notices' words). The shell sends
+  `storage close_main` itself when the task goes (a swipe from Recents:
+  `onTaskRemoved` of ConnectedService or CallService, the activity
+  finishing for good, or a fresh window in a process whose earlier one
+  is gone), when the phone's biometrics change (`EnrolmentProbe.kt`, a
+  Keystore key with `setInvalidatedByBiometricEnrollment(true)`), at
+  "Lock now" (Settings, Privacy), and, on a phone with no secure lock
+  screen, whenever the activity stops (not for a picker the app opened
+  itself). A process that dies takes K2 with it. On a close libtacky
+  shuts the main tier and drops K2, the sessions go on in the call tier,
+  what arrives is kept sealed for the main tier and filed when it opens,
+  and the call tier walks the archive for what the server kept meanwhile.
+  K2's Keystore key needs a fresh prompt for every use and
+  `setUnlockedDeviceRequired(true)`, so behind the lock screen not even
+  the live process can unwrap it again; the open tier's keys in
+  libtacky's memory are guarded by the phone's own screen lock. The page reloads on `storage
   <Locked> -reason main`, keeping only each chat's name and mute state
   (sessionStorage) for the notices of the locked time: libtacky's
   `notify <Sealed>` names the chat and nothing of the message, so they
   read as a push's ("Mira", "2 new messages"; a room only where it is set
   to every message). The gate asks for K2 again when the app is next in
-  front with the phone unlocked; `ACTION_USER_PRESENT` calls off a close
-  libtacky held back for a transfer. Calls are unaffected: a call
+  front with the phone unlocked (after "Lock now" it waits for Unlock);
+  coming back in front calls off a close libtacky held back for a
+  transfer on a phone with no secure lock. Calls are unaffected: a call
   push rings from its summary on the native surface, and when the person
   answers, the backend comes up with K1 in the call tier, where the
   propose arrives and the call connects (docs/android-calls.md). An

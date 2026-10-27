@@ -10,6 +10,17 @@ talks to the server.
 - The read eye sits right before the encryption shield in your
   bubble's time line, where the shield would be in a chat without one,
   no longer at the bubble's left edge.
+- **On Android your messages stay open while the app is in recent apps**,
+  like a banking app: coming back, even after the phone was locked for
+  hours, asks for nothing. Swipe the app away from recent apps (or let
+  the phone restart) and the next start asks for your fingerprint, face
+  or screen lock again; so does adding or removing a fingerprint or face
+  on the phone. Settings → Privacy has **Lock now** for when you want
+  them closed at once. On a phone without a secure screen lock they
+  close whenever you leave the app. The recent-apps preview is blank
+  only with Screenshot protection on. Messages keep arriving while the
+  app is closed: they are stored sealed and shown as "who and how many"
+  until you unlock.
 - **Account things moved from Settings to the account menu.** The
   account menu has Account settings, the page of the account in front:
   password and server, push, blocked contacts, certificates, Link a

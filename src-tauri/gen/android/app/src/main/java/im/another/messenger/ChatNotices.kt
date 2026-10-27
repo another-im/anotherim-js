@@ -137,7 +137,7 @@ object ChatNotices {
   }
 
   /**
-   * A message that came while the messages were locked with the phone
+   * A message that came while the messages were closed
    * (DeviceLock.kt; libtacky's `notify <Sealed>`, which says who and never
    * what), for the chat whose notice is `prev`: `count` how many came since
    * the lock. Unlike a push's, the count starts at the lock, so a readable
@@ -164,8 +164,8 @@ object ChatNotices {
   }
 
   /**
-   * A readable notice made sealed as the messages lock with the phone
-   * (DeviceLock's close; the audit of 2026-10-26, finding 3): the chat and
+   * A readable notice made sealed as the messages close or the screen goes
+   * off over a secure keyguard (DeviceLock; the audit of 2026-10-26, finding 3): the chat and
    * how many, never what. Null for a notice that is sealed already. It does
    * not ring: nothing new came; its ring is kept, so the reader's next
    * line for the same messages does not ring either.
@@ -177,8 +177,8 @@ object ChatNotices {
   }
 
   /**
-   * A message read while the messages lock with the phone (between
-   * DeviceLock's close and the person's return: one the page had in hand
+   * A message read while the notices are sealed (between the screen
+   * going off or DeviceLock's close and the person's return: one the page had in hand
    * as the tier closed): the chat and how many, never what. `unread` is
    * tacky's count for the chat (0: not known, one more than shown). It
    * rings: it is new.

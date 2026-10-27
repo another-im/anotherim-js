@@ -88,13 +88,7 @@ class MainActivity : TauriActivity() {
   private val callsChanged: () -> Unit = {
     val now = calls.coordinator.hasCalls()
     if (!now) overLock(false)
-    // The last call over on a phone locked during it: the messages close now (DeviceLock).
-    if (hadCalls && !now) DeviceLock.callsOver(this)
-    hadCalls = now
   }
-
-  /** Whether a call was up at the last change ([callsChanged]). */
-  private var hadCalls = false
 
   /** The next [overLockForCall] while the window is over the keyguard for a call (asked again every DeviceLock.REASK_MS). */
   private val reaskHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -162,9 +156,11 @@ class MainActivity : TauriActivity() {
     calls.coordinator.addListener(callsChanged)
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
-    // The messages lock with the phone (DeviceLock.kt): heard for the life
-    // of the process from here on.
+    // When the messages close again (DeviceLock.kt): heard for the life of
+    // the process from here on; a fresh window after the task was gone
+    // closes them before its page shows anything.
     DeviceLock.watch(this)
+    DeviceLock.created(this, restored = savedInstanceState != null)
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -245,6 +241,9 @@ class MainActivity : TauriActivity() {
     // this is also how the exemption dialog's answer reaches it, since the
     // dialog is another activity and the answer is only readable afterwards.
     ConnectedService.onResume(this)
+    // Back in front: a close held since the app went away on a phone with
+    // no secure lock is called off; the biometrics are looked at (DeviceLock).
+    DeviceLock.front(this)
     // A distributor may have been installed or removed while the app was
     // away: listed again when the page next asks, which the line below makes it do.
     PushServiceImpl.forgetDistributors()
@@ -259,7 +258,26 @@ class MainActivity : TauriActivity() {
     else page("window.__anotherPaused && window.__anotherPaused()")
   }
 
+  /** Out of sight: on a phone with no secure lock the messages close (DeviceLock). */
+  override fun onStop() {
+    super.onStop()
+    DeviceLock.background(this)
+  }
+
+  /**
+   * Every activity the app starts goes through here (startActivity and the
+   * result launchers included): the onStop it brings is the app's own
+   * errand, not the person leaving (DeviceLock.launchedOwn).
+   */
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    DeviceLock.launchedOwn = true
+    super.startActivityForResult(intent, requestCode, options)
+  }
+
   override fun onDestroy() {
+    // Finished for good (swiped from Recents, or given up on), not
+    // recreated: the messages close with the task (DeviceLock).
+    if (isFinishing && !isChangingConfigurations) DeviceLock.taskRemoved(this)
     super.onDestroy()
     reaskHandler.removeCallbacks(reask)
     calls.coordinator.removeListener(callsChanged)
@@ -732,6 +750,15 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * "Lock now" (the page's Privacy card, state/device-lock.ts): the
+     * messages close at once (DeviceLock.lockNow), the chats' notices
+     * sealed, and the page reloads into the gate on libtacky's `storage
+     * <Locked> -reason main`.
+     */
+    @JavascriptInterface
+    fun lockNow() = DeviceLock.lockNow(this@MainActivity)
+
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
 
     /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */
@@ -746,8 +773,8 @@ class MainActivity : TauriActivity() {
      *
      * False also means that no prompt is ever shown for K2 on this phone:
      * `open-main`, `split` and `on` then release it without asking anyone,
-     * and DeviceLock does not close the messages as the phone locks (the
-     * keyguard is not secure). Cheap to call as often as the page likes:
+     * and DeviceLock closes the messages whenever the app leaves the
+     * foreground (the keyguard is not secure). Cheap to call as often as the page likes:
      * PresenceUnlock.hardware keeps the Keystore's answer for the process
      * once a key exists, and drops it on `off` and on every new key; ask
      * again after `on` or `split`, which may have made the key.

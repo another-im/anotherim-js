@@ -58,9 +58,11 @@ object Robo {
     CallService.running = false
     ConnectedService.running = false
     setStatic(DeviceLock::class.java, "watching", false)
-    setStatic(DeviceLock::class.java, "pendingSince", null)
-    setStatic(DeviceLock::class.java, "timer", null)
-    DeviceLock.graceMs = DeviceLock.GRACE_MS
+    setStatic(DeviceLock::class.java, "closedAway", false)
+    setStatic(DeviceLock::class.java, "hadActivity", false)
+    DeviceLock.launchedOwn = false
+    EnrolmentProbe.keys = EnrolmentProbe.KeystoreKeys
+    EnrolmentProbe.KeystoreKeys.hasBiometric = EnrolmentProbe.KeystoreKeys.SYSTEM_BIOMETRIC
     setStatic(NetworkWatch::class.java, "watching", false)
     setStatic(NetworkWatch::class.java, "retrying", false)
     setStatic(MediaLibrary::class.java, "loaded", false)

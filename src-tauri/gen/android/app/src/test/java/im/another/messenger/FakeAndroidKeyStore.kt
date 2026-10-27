@@ -50,6 +50,9 @@ object FakeAndroidKeyStore {
 
   val entries = HashMap<String, Entry>()
 
+  /** The spec each alias's key was last made with, for the tests that check what the Keystore is asked to enforce. */
+  val specs = HashMap<String, KeyGenParameterSpec>()
+
   /** Whether the phone has StrongBox: false makes a StrongBox key throw StrongBoxUnavailableException. */
   @Volatile var hasStrongBox = true
 
@@ -71,6 +74,7 @@ object FakeAndroidKeyStore {
   fun install() {
     uninstall()
     entries.clear()
+    specs.clear()
     hasStrongBox = true
     canBind = true
     failNextLoad = null
@@ -146,6 +150,7 @@ object FakeAndroidKeyStore {
       val bytes = ByteArray((if (s.keySize > 0) s.keySize else 256) / 8).also { SecureRandom().nextBytes(it) }
       val e = Entry(s.keystoreAlias, bytes, s.isStrongBoxBacked, s.isUserAuthenticationRequired)
       entries[s.keystoreAlias] = e
+      specs[s.keystoreAlias] = s
       return e
     }
   }

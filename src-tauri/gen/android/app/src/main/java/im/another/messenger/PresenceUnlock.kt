@@ -219,9 +219,10 @@ object PresenceUnlock {
    * (`deviceUnlockHardware`, the page's honest note when false). False is
    * also the promise that no prompt is ever shown for K2 on this phone:
    * [authorised] asks the person only when the sealing key needs them, and
-   * this is the sealing key's own word. The page says the messages lock
-   * with the phone only when this is true, and DeviceLock closes them as
-   * the phone locks only behind a secure keyguard, where it is.
+   * this is the sealing key's own word. The page says the messages need
+   * the fingerprint again after the app was closed only when this is true;
+   * where it is false DeviceLock closes them whenever the app leaves the
+   * foreground.
    *
    * Cheap enough to ask often: the Keystore lookup behind it (a binder
    * round trip and a KeyInfo) is done once and the answer kept for the

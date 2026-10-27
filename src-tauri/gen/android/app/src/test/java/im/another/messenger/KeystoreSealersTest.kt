@@ -256,4 +256,69 @@ class KeystoreSealersTest {
     assertNull(answer.cipher)
     assertEquals("error:the prompt was asked for on the main thread", answer.error)
   }
+
+  // -- what the Keystore is asked to enforce (the Kraken-style lock, 2026-10-27) ----------
+
+  @Test fun k2NeedsThePersonForEveryUseAndAnUnlockedPhoneK1Neither() {
+    keyguard.setIsDeviceSecure(true)
+    assertEquals("", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
+    DeviceUnlock.KeystoreSealer.seal(ByteArray(32))
+    val k2 = FakeAndroidKeyStore.specs[PresenceUnlock.ALIAS]!!
+    assertTrue(k2.isUserAuthenticationRequired)
+    assertEquals(0, k2.userAuthenticationValidityDurationSeconds)
+    // behind the lock screen not even the live process unwraps K2
+    assertTrue(k2.isUnlockedDeviceRequired)
+    // a new fingerprint must not destroy the only key to the messages (the probe watches that instead)
+    assertFalse(k2.isInvalidatedByBiometricEnrollment)
+    // K1 opens the call tier over the lock screen, for calls and the push job
+    val k1 = FakeAndroidKeyStore.specs[DeviceUnlock.ALIAS]!!
+    assertFalse(k1.isUserAuthenticationRequired)
+    assertFalse(k1.isUnlockedDeviceRequired)
+  }
+
+  @Test fun theEnrolmentProbeIsAKeyAnyEnrolmentInvalidates() {
+    val keys = EnrolmentProbe.KeystoreKeys
+    keys.hasBiometric = { true }
+    // the first look: made, nothing changed
+    assertFalse(EnrolmentProbe.changed(app))
+    assertEquals(EnrolmentProbe.MADE, EnrolmentProbe.state(app))
+    val spec = FakeAndroidKeyStore.specs[EnrolmentProbe.ALIAS]!!
+    assertTrue(spec.isInvalidatedByBiometricEnrollment)
+    assertTrue(spec.isUserAuthenticationRequired)
+    assertEquals(0, spec.userAuthenticationValidityDurationSeconds)
+    assertTrue(keys.intact())
+    assertFalse(EnrolmentProbe.changed(app))
+    // a fingerprint enrolled: the Keystore invalidates the key
+    FakeAndroidKeyStore.entries[EnrolmentProbe.ALIAS]!!.invalidated = true
+    assertFalse(keys.intact())
+    assertTrue(EnrolmentProbe.changed(app))
+    assertTrue(keys.intact())
+    assertFalse(EnrolmentProbe.changed(app))
+    // the last one removed: invalidated again, and none can be made now
+    FakeAndroidKeyStore.entries[EnrolmentProbe.ALIAS]!!.invalidated = true
+    keys.hasBiometric = { false }
+    assertTrue(EnrolmentProbe.changed(app))
+    assertEquals(EnrolmentProbe.NONE, EnrolmentProbe.state(app))
+    assertNull(FakeAndroidKeyStore.entries[EnrolmentProbe.ALIAS])
+    assertFalse(EnrolmentProbe.changed(app))
+    // one enrolled where there was none
+    keys.hasBiometric = { true }
+    assertTrue(EnrolmentProbe.changed(app))
+    assertEquals(EnrolmentProbe.MADE, EnrolmentProbe.state(app))
+    // the key deleted under it counts as a change too
+    FakeAndroidKeyStore.entries.remove(EnrolmentProbe.ALIAS)
+    assertTrue(EnrolmentProbe.changed(app))
+  }
+
+  @Test fun aKeystoreThatDoesNotAnswerIsNoChange() {
+    EnrolmentProbe.KeystoreKeys.hasBiometric = { true }
+    assertFalse(EnrolmentProbe.changed(app))
+    FakeAndroidKeyStore.failLoads = KeyStoreException("busy")
+    assertFalse(EnrolmentProbe.changed(app))
+    // a first look that cannot make the key remembers none, and changes nothing
+    EnrolmentProbe.forget(app)
+    assertFalse(EnrolmentProbe.changed(app))
+    assertEquals(EnrolmentProbe.NONE, EnrolmentProbe.state(app))
+    FakeAndroidKeyStore.failLoads = null
+  }
 }

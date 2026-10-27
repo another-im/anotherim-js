@@ -79,6 +79,7 @@ import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import './sheets/log-view.js';
 import { errorText } from '../state/observable.js';
+import { canLockNow, deviceLock } from '../state/device-lock.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 interface Section {
@@ -1429,7 +1430,31 @@ export class AimPreferences extends LitElement {
             this.#preserveHistory(),
             this.#serverHistoryRow(),
             this.#screenRow(),
+            this.#lockNowRow(),
         ]);
+    }
+
+    /**
+     * "Lock now" (the Kraken-style lock, 2026-10-27): the messages close at
+     * once and open again only with the person, where they do (lockLine);
+     * the reloaded gate waits for Unlock (state/device-lock.ts).
+     */
+    #lockNowRow() {
+        const c = this.#storage;
+        if (!c) return nothing;
+        const dk = desktopKey(this.store);
+        const desktop = dk.present && !c.deviceAvailable;
+        if (!canLockNow(this.store.state.storageStatus, lockLine(c, desktop ? dk : null))) return nothing;
+        return actionRow({
+            title: t('Lock now'),
+            subtitle: t('Your messages close until you unlock them again.'),
+            cls: 'lock-now',
+            trailing: { button: t('Lock') },
+            onClick: () =>
+                void deviceLock(this.store)
+                    .lockNow()
+                    .catch((err) => this.store.ui.toast(errorText(err))),
+        });
     }
 
     /*
@@ -1534,7 +1559,7 @@ export class AimPreferences extends LitElement {
             title: t('Screenshot protection'),
             subtitle:
                 kind === 'android'
-                    ? t('Screenshots and the recent-apps preview show nothing.')
+                    ? t('Screenshots are refused and the recent-apps preview is blank. Off, that preview shows the open chat, since the app stays unlocked while it is in recent apps.')
                     : t('Screenshots and screen sharing show the windows empty.'),
             checked: screenProtected(this.store),
             cls: 'screen-protect',
@@ -2114,5 +2139,7 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
         if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Your messages lock when the PC locks and open again with Windows Hello.');
         return '';
     }
-    return c.deviceTiers && c.deviceHardware === true ? t('Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.') : '';
+    return c.deviceTiers && c.deviceHardware === true
+        ? t('Your messages stay open while the app is in recent apps. Once it is closed there, or the phone restarts, they open again with your fingerprint, face or screen lock.')
+        : '';
 }

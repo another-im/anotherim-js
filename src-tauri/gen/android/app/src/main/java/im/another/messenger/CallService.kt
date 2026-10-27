@@ -71,6 +71,15 @@ class CallService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
+  /**
+   * Swiped from Recents during a call: the messages close with the task
+   * (DeviceLock); libtacky holds the close until the call is over.
+   */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    DeviceLock.taskRemoved(this)
+    super.onTaskRemoved(rootIntent)
+  }
+
   companion object {
     const val ACTION_SHOW = "im.another.messenger.SHOW_CALL"
     private const val EXTRA_INCOMING = "incoming"

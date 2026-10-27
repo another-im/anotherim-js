@@ -178,6 +178,12 @@ export interface AndroidShell {
      * puts no prompt up then. Synchronous; absent on an older shell.
      */
     deviceLocked?(): boolean;
+    /**
+     * "Lock now": the messages' tier closes at once (DeviceLock.lockNow:
+     * the chats' notices sealed, `__anotherDeviceLocked` told, `storage
+     * close_main`). Absent on an older shell.
+     */
+    lockNow?(): void;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
 }
