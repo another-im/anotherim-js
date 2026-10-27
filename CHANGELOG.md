@@ -26,6 +26,10 @@ talks to the server.
   left the account menu and the pencil's menu. Every contact's page has
   Open chat too.
 
+**Changed**
+- The Flatpak is built on Flathub's current GNOME 50 runtime (same
+  branch, newer build): Flathub no longer serves the one it was pinned to.
+
 ## 0.7.6 — 2026-10-27
 
 Built on libtacky 1.1.6. The release of the 0.7 line after 0.7.5-rc1
