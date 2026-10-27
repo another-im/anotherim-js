@@ -18,6 +18,13 @@
  *
  * Inert where the engine has it (WebKitGTK, Safari, Chromium 102+); the
  * Tab trap (`trapTab`) keeps the keyboard in the layer everywhere.
+ *
+ * The inert set follows the page while a layer is up: an element added
+ * beside the top layer's way up (the call dock, a notice) is made inert as
+ * it comes, not left live until the next layer (delta audit Low 10). And
+ * a layer that goes as another comes in its place (a sheet swapping its
+ * template) hands its focus-back to the new one instead of giving the
+ * focus to the opener for a moment.
  */
 
 /** Never made inert behind a layer: they are drawn above every layer. */
@@ -36,6 +43,11 @@ interface Layer {
 const layers: Layer[] = [];
 /** The elements this module made inert, to give back exactly those. */
 const made = new Set<HTMLElement>();
+/** A focus-back waiting for the end of the task, which a layer coming in its place takes over. */
+let pendingBack: { layer: Layer; el: HTMLElement } | null = null;
+/** Watches the top layer's way up for elements added beside it. */
+let watcher: MutationObserver | null = null;
+let refreshQueued = false;
 
 /**
  * `el` is a layer from now on, over every other; the returned function
@@ -44,8 +56,16 @@ const made = new Set<HTMLElement>();
  * top one. `focusBack` false leaves the focus alone (the caller gives it).
  */
 export function holdLayer(el: HTMLElement): (focusBack?: boolean) => void {
-    const returnTo = deepActive();
-    const layer: Layer = { el, returnTo, under: layers.find((l) => returnTo && composedContains(l.el, returnTo)) ?? null };
+    let returnTo = deepActive();
+    let under = layers.find((l) => returnTo && composedContains(l.el, returnTo)) ?? null;
+    // In the place of a layer that just went (a sheet swapping its
+    // template): that one's focus-back is this one's, given when this goes.
+    if (pendingBack && (!returnTo || returnTo === document.body || composedContains(pendingBack.el, returnTo))) {
+        returnTo = pendingBack.layer.returnTo;
+        under = pendingBack.layer.under;
+        pendingBack = null;
+    }
+    const layer: Layer = { el, returnTo, under };
     layers.push(layer);
     refresh();
     let done = false;
@@ -59,13 +79,26 @@ export function holdLayer(el: HTMLElement): (focusBack?: boolean) => void {
         if (!focusBack || !top) return;
         const now = deepActive();
         if (now && now !== document.body && !composedContains(el, now)) return;
-        const back = returnTarget(layer);
-        if (!back) return;
-        // Not into a field on a phone, where focusing one pops the keyboard
-        // uninvited (chat-view.ts's `phoneLayout`, the same 600px).
-        if (back.matches('input, textarea, [contenteditable]') && innerWidth < 600) return;
-        back.focus({ preventScroll: true });
+        // Given at the end of the task, unless a layer comes in this one's place meanwhile.
+        const pending = { layer, el };
+        pendingBack = pending;
+        queueMicrotask(() => {
+            if (pendingBack !== pending) return;
+            pendingBack = null;
+            giveBack(layer, el);
+        });
     };
+}
+
+function giveBack(layer: Layer, el: HTMLElement): void {
+    const now = deepActive();
+    if (now && now !== document.body && !composedContains(el, now)) return;
+    const back = returnTarget(layer);
+    if (!back) return;
+    // Not into a field on a phone, where focusing one pops the keyboard
+    // uninvited (chat-view.ts's `phoneLayout`, the same 600px).
+    if (back.matches('input, textarea, [contenteditable]') && innerWidth < 600) return;
+    back.focus({ preventScroll: true });
 }
 
 /**
@@ -139,6 +172,29 @@ function refresh() {
         if (made.has(el) || el.inert) continue;
         el.inert = true;
         made.add(el);
+    }
+    watch(top);
+}
+
+/*
+ * While a layer is up, the children of every node on its way up (in the
+ * flat tree: the light children and the shadow root of each) are watched,
+ * so whatever is added beside the way is made inert as it comes.
+ */
+function watch(top: Layer | undefined): void {
+    watcher?.disconnect();
+    if (!top || typeof MutationObserver === 'undefined') return;
+    watcher ??= new MutationObserver(() => {
+        if (refreshQueued) return;
+        refreshQueued = true;
+        queueMicrotask(() => {
+            refreshQueued = false;
+            refresh();
+        });
+    });
+    for (let p = flatParent(top.el); p; p = flatParent(p)) {
+        watcher.observe(p, { childList: true });
+        if (p.shadowRoot) watcher.observe(p.shadowRoot, { childList: true });
     }
 }
 

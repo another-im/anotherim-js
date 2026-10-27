@@ -24,8 +24,12 @@ function commands(): string[] {
     return [...m![1]!.matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]!);
 }
 
-function allowed(): string[] {
-    const caps = JSON.parse(tauri('capabilities/default.json')) as { permissions: Array<string | { identifier: string }> };
+function capability(name: string): { windows: string[]; permissions: Array<string | { identifier: string }> } {
+    return JSON.parse(tauri(`capabilities/${name}.json`)) as { windows: string[]; permissions: Array<string | { identifier: string }> };
+}
+
+function allowed(name = 'default'): string[] {
+    const caps = capability(name);
     return caps.permissions
         .map((p) => (typeof p === 'string' ? p : p.identifier))
         .filter((p) => p.startsWith('allow-'))
@@ -54,5 +58,19 @@ describe("the shell's commands", () => {
     it('allowed by the capability exist in the handler', () => {
         const have = new Set(handlers());
         expect(allowed().filter((c) => !have.has(c))).toEqual([]);
+        expect(allowed('call').filter((c) => !have.has(c))).toEqual([]);
+    });
+
+    it("give a call window its own, smaller capability: the backend and its own commands, nothing of the main window's (delta audit Low 8)", () => {
+        expect(capability('default').windows).not.toContain('call-*');
+        expect(capability('call').windows).toEqual(['call-*']);
+        expect(allowed('call').sort()).toEqual(
+            ['tacky_send', 'tacky_ready', 'call_window_attach', 'call_window_done', 'call_window_mini', 'call_window_pin', 'call_window_fullscreen', 'call_window_snap'].sort(),
+        );
+        const core = capability('call').permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => p.startsWith('core:'));
+        expect(core.sort()).toEqual(['core:event:default', 'core:window:allow-set-title', 'core:window:allow-start-dragging', 'core:window:default'].sort());
+        // The page windows open, raise and close the calls' windows; the call windows' own commands are theirs alone.
+        expect(allowed()).toEqual(expect.arrayContaining(['call_window_open', 'call_window_raise', 'call_window_close']));
+        expect(allowed().filter((c) => c.startsWith('call_window_')).sort()).toEqual(['call_window_close', 'call_window_open', 'call_window_raise']);
     });
 });

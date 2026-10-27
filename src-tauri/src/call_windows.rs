@@ -38,6 +38,46 @@ pub const TILE_MARGIN: f64 = 16.0;
 /// its top strip, where the title bar is, this tall and this wide.
 const GRIP: (f64, f64) = (48.0, 32.0);
 
+/// The longest call key, account or session id a page may hand the shell,
+/// in bytes (delta audit Low 8): a JID is at most 3071, a Jingle sid a few
+/// dozen.
+pub const MAX_ID: usize = 3072;
+
+/// Whether a call's key, account and sid are ones the shell takes: a key
+/// and a sid, none of the three longer than [`MAX_ID`].
+pub fn ids_fit(key: &str, acc: &str, sid: &str) -> bool {
+    !key.trim().is_empty() && !sid.trim().is_empty() && [key, acc, sid].iter().all(|s| s.len() <= MAX_ID)
+}
+
+/// How the shell ends a call whose window goes without the main window
+/// having taken the page's hang-up (`call_window_done`'s `action`, libtacky
+/// `calls hangup` or `calls reject`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ending {
+    #[default]
+    Hangup,
+    /// A call ringing at us, declined.
+    Reject,
+}
+
+impl Ending {
+    /// The page's word for it; anything else is a hang-up.
+    pub fn from_action(action: Option<&str>) -> Self {
+        if action == Some("reject") { Self::Reject } else { Self::Hangup }
+    }
+
+    /// libtacky's `calls` method.
+    pub fn method(self) -> &'static str {
+        match self {
+            Self::Hangup => "hangup",
+            Self::Reject => "reject",
+        }
+    }
+}
+
+/// A call to end as its window goes: the account, the sid and how.
+pub type Hang = (String, String, Ending);
+
 /// The label of call window `n`.
 pub fn label_for(n: u64) -> String {
     format!("{LABEL_PREFIX}{n}")
@@ -202,6 +242,8 @@ pub struct Entry {
     /// The page (or the main window, the call being over) let it go: no
     /// hang-up when it is destroyed.
     pub released: bool,
+    /// How the call is ended when the window goes unreleased.
+    pub ending: Ending,
     /// Shown as the floating tile.
     pub mini: bool,
     pub pinned: bool,
@@ -246,6 +288,7 @@ impl Registry {
                 sid: sid.to_owned(),
                 attached: false,
                 released: false,
+                ending: Ending::Hangup,
                 mini: false,
                 pinned,
                 fullscreen: false,
@@ -279,9 +322,9 @@ impl Registry {
 
     /// The window is gone: its entry, and the call to hang up when nobody
     /// let it go first (its page never came up, or the app is quitting).
-    pub fn gone(&self, label: &str) -> Option<(Entry, Option<(String, String)>)> {
+    pub fn gone(&self, label: &str) -> Option<(Entry, Option<Hang>)> {
         let e = self.lock().remove(label)?;
-        let hang = (!e.released).then(|| (e.acc.clone(), e.sid.clone()));
+        let hang = (!e.released).then(|| (e.acc.clone(), e.sid.clone(), e.ending));
         Some((e, hang))
     }
 
@@ -434,9 +477,36 @@ mod tests {
         assert_eq!(hang, None);
         let (e, hang) = r.gone("call-3").unwrap();
         assert!(e.pinned);
-        assert_eq!(hang, Some(("me@x".to_owned(), "s2".to_owned())));
+        assert_eq!(hang, Some(("me@x".to_owned(), "s2".to_owned(), Ending::Hangup)));
         assert!(r.gone("call-3").is_none());
         assert!(r.labels().is_empty());
+    }
+
+    #[test]
+    fn a_window_going_with_a_decline_left_to_the_shell_rejects_its_call() {
+        // Delta audit Low 9: the page's decline the main window did not take.
+        let r = Registry::new();
+        r.add("call-5", "k5", "me@x", "s5", false);
+        assert!(r.with("call-5", |e| e.ending = Ending::from_action(Some("reject"))).is_some());
+        let (_, hang) = r.gone("call-5").unwrap();
+        assert_eq!(hang.map(|h| h.2.method()), Some("reject"));
+        assert_eq!(Ending::from_action(Some("hangup")).method(), "hangup");
+        assert_eq!(Ending::from_action(Some("drop tables")), Ending::Hangup);
+        assert_eq!(Ending::from_action(None), Ending::Hangup);
+    }
+
+    #[test]
+    fn the_ids_a_page_hands_over_are_capped() {
+        // Delta audit Low 8.
+        assert!(ids_fit("k1", "me@x", "s1"));
+        assert!(ids_fit("k1", "", "s1"));
+        assert!(!ids_fit(" ", "me@x", "s1"));
+        assert!(!ids_fit("k1", "me@x", ""));
+        let long = "x".repeat(MAX_ID + 1);
+        assert!(!ids_fit(&long, "me@x", "s1"));
+        assert!(!ids_fit("k1", &long, "s1"));
+        assert!(!ids_fit("k1", "me@x", &long));
+        assert!(ids_fit(&"x".repeat(MAX_ID), "me@x", "s1"));
     }
 
     #[test]

@@ -207,7 +207,7 @@ describe('the popup menu', () => {
 });
 
 describe('holdLayer', () => {
-    it('gives the focus back only from the top layer, and trapTab brings a stray focus in', () => {
+    it('gives the focus back only from the top layer, and trapTab brings a stray focus in', async () => {
         const a = document.createElement('div');
         a.innerHTML = '<button class="in">in</button>';
         const out = document.createElement('button');
@@ -221,7 +221,65 @@ describe('holdLayer', () => {
         expect(deepActiveElement()).toBe(a.querySelector('.in'));
         release();
         expect(out.inert).toBe(false);
-        // The focus was in the layer that went: back where it was before.
+        // The focus was in the layer that went: back where it was before,
+        // at the end of the task.
+        await Promise.resolve();
         expect(deepActiveElement()).toBe(out);
+    });
+
+    it('makes inert what is added beside a layer while it is up, and wakes it as the layer goes (delta audit Low 10)', async () => {
+        const host = document.createElement('div');
+        const root = host.attachShadow({ mode: 'open' });
+        const a = document.createElement('div');
+        a.innerHTML = '<button class="in">in</button>';
+        root.append(a);
+        document.body.replaceChildren(host);
+        const release = holdLayer(a);
+        // Added later beside the layer in its shadow root, and beside its host in the body.
+        const dock = document.createElement('button');
+        root.append(dock);
+        const notice = document.createElement('button');
+        document.body.append(notice);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(dock.inert).toBe(true);
+        expect(notice.inert).toBe(true);
+        expect(a.inert).toBe(false);
+        release();
+        expect(dock.inert).toBe(false);
+        expect(notice.inert).toBe(false);
+        // Nothing watched any more: one added now stays live.
+        const late = document.createElement('button');
+        document.body.append(late);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(late.inert).toBe(false);
+    });
+
+    it('hands the focus-back of a layer that goes to one coming in its place, so the opener never has the focus between them', async () => {
+        const opener = document.createElement('button');
+        const a = document.createElement('div');
+        a.innerHTML = '<button class="in">a</button>';
+        const b = document.createElement('div');
+        b.innerHTML = '<button class="in">b</button>';
+        document.body.replaceChildren(opener, a);
+        opener.focus();
+        const releaseA = holdLayer(a);
+        a.querySelector<HTMLElement>('.in')!.focus();
+        const seen: Element[] = [];
+        opener.addEventListener('focus', () => seen.push(opener));
+        // The template swap: the old layer goes, the new one comes, in one task.
+        a.remove();
+        releaseA();
+        document.body.append(b);
+        const releaseB = holdLayer(b);
+        b.querySelector<HTMLElement>('.in')!.focus();
+        await Promise.resolve();
+        expect(seen).toEqual([]);
+        expect(deepActiveElement()).toBe(b.querySelector('.in'));
+        // The new one going gives the focus back to the first one's opener.
+        b.remove();
+        releaseB();
+        await Promise.resolve();
+        expect(deepActiveElement()).toBe(opener);
+        expect(layerCount()).toBe(0);
     });
 });

@@ -1088,7 +1088,12 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 }
             }
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if call_windows::is_call_label(window.label()) => call_window::on_geometry(window),
-            tauri::WindowEvent::Destroyed if call_windows::is_call_label(window.label()) => call_window::gone(window.app_handle(), window.label()),
+            // The last one going runs the tray's rule a close of the last
+            // page window left waiting for it (page_window.rs).
+            tauri::WindowEvent::Destroyed if call_windows::is_call_label(window.label()) => {
+                call_window::gone(window.app_handle(), window.label());
+                page_window::call_window_gone(window.app_handle(), window.label());
+            }
             _ => {}
         })
 }

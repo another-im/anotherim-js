@@ -273,6 +273,7 @@
   "Close the poll?": "",
   "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "",
   "Closing this window ends the call with {name}.": "",
+  "Closing this window ends the call.": "",
   "Combine notifications": "",
   "Commands": "",
   "Commands…": "",

@@ -12,6 +12,7 @@ import { icon } from './icon.js';
 import { adoptVideo, feedNative, mediaHome, parkVideo, releaseSinks } from './call-media.js';
 import { remoteVideo } from './call-view.js';
 import { sheetRenderer } from './sheets/registry.js';
+import { holdLayer, trapTab } from './modal-layer.js';
 import './call-view.js';
 import './calls.js';
 import './avatar.js';
@@ -25,7 +26,10 @@ import './avatar.js';
  * corner, a click bringing the window back.
  *
  * The window's own close (its title bar's, Alt+F4) asks "End the call?"
- * while the call is up, as `CallWindowPage.close` decides.
+ * while the call is up, as `CallWindowPage.close` decides. The question is
+ * a modal layer (modal-layer.ts): the call behind it is inert, Tab goes
+ * round its two buttons, Esc is its Cancel, and the focus goes back where
+ * it was once it is answered (delta audit Low 10).
  *
  * The frames are drawn here: this window feeds the call's sinks
  * (call-media.ts) and holds their hidden home, as the dock does in the main
@@ -229,12 +233,15 @@ export class AimCallWindow extends LitElement {
 
     @query('.media') private home?: HTMLElement;
     @query('.tile .pic') private pic?: HTMLElement;
+    @query('.confirm') private confirmEl?: HTMLElement;
 
     #unsubscribe: Array<() => void> = [];
     #clock: ReturnType<typeof setInterval> | undefined;
     #fed = '';
     #title = '';
     #press: { id: number; x: number; y: number; dragging: boolean } | null = null;
+    /** The question's layer, while it is up. */
+    #layer: { el: HTMLElement; release: (focusBack?: boolean) => void } | null = null;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -250,6 +257,8 @@ export class AimCallWindow extends LitElement {
         this.#unsubscribe = [];
         clearInterval(this.#clock);
         document.removeEventListener('keydown', this.#key);
+        this.#layer?.release(false);
+        this.#layer = null;
         if (this.page.key) releaseSinks(this.page.key);
         mediaHome(null);
     }
@@ -259,6 +268,7 @@ export class AimCallWindow extends LitElement {
     }
 
     override updated() {
+        this.#holdQuestion();
         const c = this.call;
         if (!c) return;
         if (this.mode.mini) {
@@ -302,7 +312,30 @@ export class AimCallWindow extends LitElement {
         }
     }
 
+    /** The question is a layer while it is drawn; the focus on its Cancel as it comes. */
+    #holdQuestion() {
+        const el = this.confirmEl ?? null;
+        if (this.#layer && this.#layer.el !== el) {
+            this.#layer.release();
+            this.#layer = null;
+        }
+        if (el && !this.#layer) {
+            this.#layer = { el, release: holdLayer(el) };
+            el.querySelector<HTMLElement>('[data-action=keep]')?.focus();
+        }
+    }
+
     #key = (e: KeyboardEvent) => {
+        if (this.#layer) {
+            // The question first: Esc is its Cancel, Tab stays in it.
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.page.cancelClose();
+                return;
+            }
+            trapTab(e, this.#layer.el);
+            if (e.key === 'Tab') return;
+        }
         if (this.page.onKey(e)) e.preventDefault();
     };
 
@@ -426,7 +459,7 @@ export class AimCallWindow extends LitElement {
         return html`<div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
             <section>
                 <h2 id="confirm-title">${t('End the call?')}</h2>
-                <p>${t('Closing this window ends the call with {name}.', { name: this.name })}</p>
+                <p>${this.name ? t('Closing this window ends the call with {name}.', { name: this.name }) : t('Closing this window ends the call.')}</p>
                 <div class="row">
                     <button data-action="keep" @click=${() => this.page.cancelClose()}>${t('Cancel')}</button>
                     <button class="danger" data-action="end" @click=${() => this.page.confirmEnd()}>${t('End call')}</button>

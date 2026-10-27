@@ -232,6 +232,25 @@ talks to the server.
   it opens (after an unlock, a network switch, battery saving). A
   failed start now has a **Retry** button and tries once more by itself
   after a few seconds.
+- Desktop: a call's own window no longer stays on "Connecting…" when it
+  opened before its page was listening; it asks the main window for the
+  call until it hears it, and closing a window that never heard its call
+  asks "End the call?" rather than hanging up at once (delta audit
+  2026-10-27 M1).
+- Desktop: closing the main window during a call in its own window hides
+  the chats instead of quitting the app and dropping the call; what the
+  close would have done (quit, or stay in the tray) happens when the
+  call's window goes (delta M2).
+- Desktop: hanging up or declining in the call window while the main
+  window reloads (a screen lock, say) ends the call all the same: the
+  app ends it itself when the main window does not take it within two
+  seconds (delta Low 9).
+- Desktop: the call window's "End the call?" holds the keyboard like
+  every other dialog: the call behind it cannot be reached, Tab stays
+  in it, Esc is Cancel. Anything that appears beside an open dialog
+  (the call bar, a notice) is shut off behind it too, and a dialog
+  swapping its content no longer flicks the focus back to what opened
+  it for a moment (delta Low 10).
 - Android: the words being typed are saved as the chat's draft before
   the messages close at a lock (audit 2026-10-27 #11); a late answer
   from an earlier lock no longer lets the next one close before its
@@ -325,6 +344,11 @@ talks to the server.
   draws only an inline thumbnail, like the rest of the app (L15).
 - Custom emoji pictures are gone (the user, 2026-10-27): no message makes
   the app fetch emoji pictures from other servers any more (L16).
+- Desktop: a call's own window is allowed only what it uses (the backend,
+  its title, the tile's drag, and its own call commands): no files, keys,
+  notices, tray, quitting or other windows, and it can no longer open,
+  raise or close any call's window; the ids it hands the app are capped
+  (delta audit 2026-10-27 Low 8).
 
 ## 0.7.6 — 2026-10-27
 

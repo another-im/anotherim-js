@@ -2334,6 +2334,7 @@
     "Keep on top": "Hoia teiste akende peal",
     "Minimize to a floating tile": "Vähenda ujuvaks paaniks",
     "End the call?": "Kas lõpetada kõne?",
+    "Closing this window ends the call.": "Selle akna sulgemine lõpetab kõne.",
     "Closing this window ends the call with {name}.": "Selle akna sulgemine lõpetab kõne kasutajaga {name}.",
     "End call": "Lõpeta kõne",
     "Call {number}?": "Helistada numbrile {number}?",

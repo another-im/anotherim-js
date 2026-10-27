@@ -1523,6 +1523,68 @@ fn page_windows(cx: &Ctx) {
     assert!(main.is_visible().unwrap());
 }
 
+/// The calls' own windows (call_window.rs; delta audit 2026-10-27): their
+/// own, smaller capability; open, raise and close the page windows' alone,
+/// their ids capped; the main window closed under a call window hidden, not
+/// closed, the tray's rule waiting for the call window; and a call window
+/// let go with its hang-up left to the shell ending the call as asked.
+fn call_windows(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let acc = "ann@example.org";
+    let open = |key: &str, sid: &str| ok(&main, "call_window_open", json!({ "key": key, "acc": acc, "sid": sid, "title": "Call with Bob", "raise": false }));
+    let label = open("k1", "s1").as_str().unwrap().to_owned();
+    assert!(crate::call_windows::is_call_label(&label), "{label}");
+    until("the call window", || app.get_webview_window(&label).is_some());
+    let call = app.get_webview_window(&label).unwrap();
+    // Low 8: the ids capped, the commands of the page windows refused from a call window.
+    let long = "x".repeat(crate::call_windows::MAX_ID + 1);
+    assert_eq!(err(&main, "call_window_open", json!({ "key": long, "acc": acc, "sid": "s9", "title": "", "raise": false })), "no call");
+    assert_eq!(err(&main, "call_window_raise", json!({ "key": long })), "no call");
+    for (cmd, args) in [
+        ("call_window_open", json!({ "key": "k8", "acc": acc, "sid": "s8", "title": "", "raise": false })),
+        ("call_window_raise", json!({ "key": "k1" })),
+        ("call_window_close", json!({ "key": "k1" })),
+        ("window_open", json!({ "acc": "" })),
+        ("device_key_read", json!({})),
+        ("tray_status", json!({})),
+        ("xml_console_window", json!({ "acc": acc, "title": "x", "width": null, "height": null })),
+    ] {
+        assert!(invoke(&call, cmd, args).is_err(), "{cmd} refused from a call window");
+    }
+    ok(&main, "call_window_raise", json!({ "key": "k1" }));
+    // What it needs is there.
+    let attached = ok(&call, "call_window_attach", json!({}));
+    assert_eq!((attached["key"].clone(), attached["sid"].clone()), (json!("k1"), json!("s1")));
+    ok(&call, "tacky_send", json!({ "frame": "[\"fake\",\"emit\",{\"frames\":[]}]" }));
+
+    // M2: the main window, the only page window, closed under the call
+    // window: hidden, the call window kept, nothing hung up.
+    let hangs = || sent().iter().filter(|f| f.contains(r#""calls","hangup""#) || f.contains(r#""calls","reject""#)).cloned().collect::<Vec<_>>();
+    let before = hangs().len();
+    main.close().unwrap();
+    until("the main window hidden", || !main.is_visible().unwrap());
+    assert!(app.get_webview_window(&label).is_some(), "the call window stays");
+    // The call over: its window closed by the main window's page, the
+    // tray's rule (hidden to the tray here) run, nothing hung up.
+    ok(&main, "call_window_close", json!({ "key": "k1" }));
+    until("the call window gone", || app.get_webview_window(&label).is_none());
+    assert!(!main.is_visible().unwrap());
+    assert_eq!(hangs().len(), before);
+    main.show().unwrap();
+    until("shown again", || main.is_visible().unwrap());
+
+    // Low 9: a decline the main window did not take, left to the shell.
+    let label = open("k2", "s2").as_str().unwrap().to_owned();
+    until("the second call window", || app.get_webview_window(&label).is_some());
+    let call = app.get_webview_window(&label).unwrap();
+    ok(&call, "call_window_attach", json!({}));
+    ok(&call, "call_window_done", json!({ "hangUp": true, "action": "reject" }));
+    until("the second call window gone", || app.get_webview_window(&label).is_none());
+    until("the call declined by the shell", || sent().iter().any(|f| f.contains(r#""calls","reject""#) && f.contains(r#""sid":"s2""#)));
+    assert!(main.is_visible().unwrap());
+}
+
 /// A second launch, as the single-instance plugin hands it over the bus:
 /// an `xmpp:` link kept for the page, the window used last brought up.
 fn second_launch(cx: &Ctx) {
@@ -2018,6 +2080,7 @@ fn the_app_on_a_real_display() {
                 ("missing_arguments", missing_arguments),
                 ("odd_ends", odd_ends),
                 ("page_windows", page_windows),
+                ("call_windows", call_windows),
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("unanswered", unanswered),

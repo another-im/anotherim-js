@@ -13,12 +13,19 @@
 //! - `call_window_close`: the call is over and dismissed: the window goes,
 //!   hanging nothing up.
 //!
+//! These three are refused from anything but a page window (a call window
+//! has its own, smaller capability, `capabilities/call.json`, without them,
+//! and is refused here too), and the ids they take are capped
+//! (`call_windows::ids_fit`; delta audit Low 8).
+//!
 //! From the call window's own page:
 //!
 //! - `call_window_attach`: it is up; answers its call and its mode;
 //! - `call_window_done`: it has hung up (or declined, or the call was over)
-//!   and the window may go; with `hang_up`, the page never heard its call
-//!   from the main window, and the shell hangs it up as the window goes;
+//!   and the window may go; with `hang_up`, the main window did not take
+//!   the page's hang-up (it never told the page its call, or did not answer
+//!   in time, reloading), and the shell ends the call as the window goes,
+//!   by `action` (`reject` for a call ringing at us, else `hangup`);
 //! - `call_window_mini`, `call_window_pin`, `call_window_fullscreen`,
 //!   `call_window_snap`: the floating tile, on top, full screen, and the
 //!   tile let go after a drag, to its nearest corner.
@@ -37,6 +44,20 @@ use tauri::{AppHandle, WebviewWindow};
 
 use crate::call_windows::Registry;
 
+/// The open, raise and close commands are a page window's alone.
+fn from_page(window: &WebviewWindow) -> Result<(), String> {
+    if crate::page_windows::is_page(window.label()) && !crate::call_windows::is_call_label(window.label()) {
+        Ok(())
+    } else {
+        Err("not from this window".to_owned())
+    }
+}
+
+/// A call key a page hands over, capped.
+fn key_fits(key: &str) -> Result<(), String> {
+    if key.len() <= crate::call_windows::MAX_ID { Ok(()) } else { Err("no call".to_owned()) }
+}
+
 /// The call windows there are.
 pub(crate) static CALLS: Registry = Registry::new();
 
@@ -44,7 +65,11 @@ pub(crate) static CALLS: Registry = Registry::new();
 /// `title` is the page's, in its language ("Call with …"). Answers the
 /// window's label.
 #[tauri::command]
-pub async fn call_window_open(app: AppHandle, key: String, acc: String, sid: String, title: String, raise: bool) -> Result<String, String> {
+pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String, acc: String, sid: String, title: String, raise: bool) -> Result<String, String> {
+    from_page(&window)?;
+    if !crate::call_windows::ids_fit(&key, &acc, &sid) {
+        return Err("no call".to_owned());
+    }
     #[cfg(mobile)]
     {
         let _ = (app, key, acc, sid, title, raise);
@@ -58,7 +83,9 @@ pub async fn call_window_open(app: AppHandle, key: String, acc: String, sid: Str
 
 /// The call's window brought up, out of the tile.
 #[tauri::command]
-pub async fn call_window_raise(app: AppHandle, key: String) -> Result<(), String> {
+pub async fn call_window_raise(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
+    from_page(&window)?;
+    key_fits(&key)?;
     #[cfg(mobile)]
     {
         let _ = (app, key);
@@ -72,7 +99,9 @@ pub async fn call_window_raise(app: AppHandle, key: String) -> Result<(), String
 
 /// The call is over and dismissed: its window goes, hanging nothing up.
 #[tauri::command]
-pub async fn call_window_close(app: AppHandle, key: String) -> Result<(), String> {
+pub async fn call_window_close(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
+    from_page(&window)?;
+    key_fits(&key)?;
     #[cfg(mobile)]
     {
         let _ = (app, key);
@@ -100,17 +129,19 @@ pub async fn call_window_attach(window: WebviewWindow) -> Result<serde_json::Val
 }
 
 /// The page has hung up (declined, or the call was over): the window goes.
-/// `hang_up`: the page never heard its call, and the shell hangs it up.
+/// `hang_up`: the main window did not take the page's hang-up, and the
+/// shell ends the call, by `action` (`reject` or `hangup`).
 #[tauri::command]
-pub async fn call_window_done(window: WebviewWindow, hang_up: Option<bool>) -> Result<(), String> {
+pub async fn call_window_done(window: WebviewWindow, hang_up: Option<bool>, action: Option<String>) -> Result<(), String> {
     #[cfg(mobile)]
     {
-        let _ = (window, hang_up);
+        let _ = (window, hang_up, action);
         Err(MOBILE.to_owned())
     }
     #[cfg(desktop)]
     {
-        desk::call_window_done(window, hang_up.unwrap_or(false))
+        let ending = crate::call_windows::Ending::from_action(action.as_deref());
+        desk::call_window_done(window, hang_up.unwrap_or(false), ending)
     }
 }
 
@@ -284,8 +315,11 @@ mod desk {
                 }
                 return Ok(label);
             }
-            // Known but gone (closed as this was asked): made anew.
-            CALLS.gone(&label);
+            // Known but gone (closed as this was asked): made anew, the
+            // call ended first if that window went without letting it go
+            // (a hang-up asked of it, the main window reloading; delta
+            // audit Low 9).
+            gone(&app, &label);
         }
         let n = crate::page_window::NUMBERS.next();
         let label = call_windows::label_for(n);
@@ -353,11 +387,10 @@ mod desk {
     }
 
     /// The page has hung up (declined, or the call was over): the window goes.
-    pub(super) fn call_window_done(window: WebviewWindow, hang_up: bool) -> Result<(), String> {
-        // Let go, unless the page never heard its call from the main window
-        // and so could not end it there: then the shell hangs it up as the
-        // window goes (`gone`).
-        let known = if hang_up { CALLS.get(window.label()).is_some() } else { CALLS.release(window.label()) };
+    pub(super) fn call_window_done(window: WebviewWindow, hang_up: bool, ending: call_windows::Ending) -> Result<(), String> {
+        // Let go, unless the main window did not take the page's hang-up:
+        // then the shell ends the call as the window goes (`gone`).
+        let known = if hang_up { CALLS.with(window.label(), |e| e.ending = ending).is_some() } else { CALLS.release(window.label()) };
         if !known {
             return Err("not a call window".to_owned());
         }
@@ -523,10 +556,10 @@ mod desk {
         if let Some(frame) = e.frame {
             keep(app, |k| k.frame = Some(frame));
         }
-        if let Some((acc, sid)) = hang {
+        if let Some((acc, sid, ending)) = hang {
             std::thread::spawn(move || {
                 let args = serde_json::json!({ "acc": acc, "sid": sid }).to_string();
-                let _ = crate::app::shell_request("calls", "hangup", &args);
+                let _ = crate::app::shell_request("calls", ending.method(), &args);
             });
         }
     }

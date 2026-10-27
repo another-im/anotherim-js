@@ -2409,6 +2409,7 @@
     "Keep on top": "Mantener encima",
     "Minimize to a floating tile": "Minimizar a una miniatura flotante",
     "End the call?": "¿Terminar la llamada?",
+    "Closing this window ends the call.": "Cerrar esta ventana termina la llamada.",
     "Closing this window ends the call with {name}.": "Cerrar esta ventana termina la llamada con {name}.",
     "End call": "Terminar",
     "Call {number}?": "¿Llamar al {number}?",

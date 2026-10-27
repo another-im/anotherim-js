@@ -7,6 +7,8 @@ import { Store } from '../src/state/store.js';
 import type { Call } from '../src/state/calls.js';
 import {
     CallWindowPage,
+    HANGUP_ACK_MS,
+    HELLO_AGAIN_MS,
     SNAP_REST_MS,
     callOf,
     callWindowTitle,
@@ -362,11 +364,11 @@ function guestShell(mode: Partial<CallWindowMode> = {}) {
         attach: async () => ({ key: 'k1', acc: ACC, sid: 'k1', mini: false, pinned: false, fullscreen: false, ...mode }),
         hello: (key) => log.push(`hello ${key}`),
         act: (key, action) => log.push(`act ${key} ${action}`),
-        onSync: (fn) => (ears.sync = fn),
-        onMode: (fn) => (ears.mode = fn),
-        onClose: (fn) => (ears.close = fn),
+        onSync: async (fn) => void (ears.sync = fn),
+        onMode: async (fn) => void (ears.mode = fn),
+        onClose: async (fn) => void (ears.close = fn),
         onMoved: (fn) => (ears.moved = fn),
-        done: async (hangUp) => void log.push(hangUp ? 'done, hang up' : 'done'),
+        done: async (hangUp) => void log.push(hangUp ? `done, shell ${hangUp}` : 'done'),
         mini: async (on) => {
             log.push(`mini ${on}`);
             ears.mode?.({ mini: on, pinned: false, fullscreen: false });
@@ -464,10 +466,14 @@ describe("the call window's page", () => {
         w.ears.close!();
         w.page.confirmEnd();
         await flush();
+        // The hang-up goes to the owner; the window waits for the call told back as over.
+        expect(w.log.at(-1)).toBe('act k1 hangup');
+        w.ears.sync!(liveCall({ state: 'ended' }));
+        await flush();
         expect(w.log.slice(-2)).toEqual(['act k1 hangup', 'done']);
         // Asked again, nothing more happens.
         w.page.close();
-        expect(w.log.filter((l) => l === 'done')).toHaveLength(1);
+        expect(w.log.filter((l) => l.startsWith('done'))).toHaveLength(1);
     });
 
     it('declines a call ringing at us, puts one over away, and closes an empty window, with no question', async () => {
@@ -479,6 +485,9 @@ describe("the call window's page", () => {
             w.ears.sync!(liveCall(over as Partial<Call>));
             w.ears.close!();
             await flush();
+            // The owner tells the declined call gone.
+            if (over.state === 'ringing') w.ears.sync!({ key: 'k1', call: null, engine: 'native' });
+            await flush();
             expect(w.log.slice(1)).toEqual(want);
         }
         const w = await callWindow();
@@ -488,11 +497,79 @@ describe("the call window's page", () => {
         expect(w.log.slice(1)).toEqual(['done']);
     });
 
-    it('leaves the hang-up to the shell when the main window never told it its call', async () => {
+    it('asks before closing when the main window never told it its call, and then leaves the hang-up to the shell (delta audit M1)', async () => {
         const w = await callWindow();
         w.ears.close!();
         await flush();
-        expect(w.log.slice(1)).toEqual(['done, hang up']);
+        // It cannot know the call is not up: asked, nothing ended.
+        expect(w.page.confirming).toBe(true);
+        expect(w.log.slice(1).filter((l) => !l.startsWith('hello'))).toEqual([]);
+        w.page.cancelClose();
+        w.ears.close!();
+        w.page.confirmEnd();
+        await flush();
+        expect(w.log.filter((l) => !l.startsWith('hello'))).toEqual(['done, shell hangup']);
+    });
+
+    it('asks the owner again until it tells the call, and stops once it has (delta audit M1)', async () => {
+        vi.useFakeTimers();
+        try {
+            const w = guestShell();
+            const page = new CallWindowPage(new Store(new Backend(new BootTransport('native'), { timeoutMs: 1000 })), w.shell);
+            await page.start();
+            expect(w.log).toEqual(['hello k1']);
+            await vi.advanceTimersByTimeAsync(HELLO_AGAIN_MS * 2 + 10);
+            expect(w.log).toEqual(['hello k1', 'hello k1', 'hello k1']);
+            w.ears.sync!(liveCall());
+            await vi.advanceTimersByTimeAsync(HELLO_AGAIN_MS * 4);
+            expect(w.log.filter((l) => l === 'hello k1')).toHaveLength(3);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('has its listeners in place before it says it is up and asks for the call', async () => {
+        const order: string[] = [];
+        const g = guestShell();
+        const listen = (name: string) => () => new Promise<void>((r) => setTimeout(() => (order.push(name), r()), 5));
+        const shell: CallWindowGuestShell = {
+            ...g.shell,
+            onSync: listen('sync'),
+            onMode: listen('mode'),
+            onClose: listen('close'),
+            attach: async () => (order.push('attach'), g.shell.attach()),
+            hello: (key) => void order.push(`hello ${key}`),
+        };
+        const store = new Store(new Backend(new BootTransport('native'), { timeoutMs: 1000 }));
+        await new CallWindowPage(store, shell).start();
+        expect(order.slice(0, 3).sort()).toEqual(['close', 'mode', 'sync']);
+        expect(order.slice(3)).toEqual(['attach', 'hello k1']);
+    });
+
+    it('leaves the hang-up to the shell when the main window does not take it in time (delta audit Low 9)', async () => {
+        try {
+            for (const [over, step] of [
+                [{}, 'hangup'],
+                [{ state: 'ringing', direction: 'incoming' }, 'reject'],
+            ] as const) {
+                vi.useRealTimers();
+                const w = await callWindow();
+                vi.useFakeTimers();
+                w.ears.sync!(liveCall(over as Partial<Call>));
+                w.ears.close!();
+                if (w.page.confirming) w.page.confirmEnd();
+                await vi.advanceTimersByTimeAsync(HANGUP_ACK_MS - 100);
+                expect(w.log.at(-1)).toBe(`act k1 ${step}`);
+                // The main window reloading: no word back.
+                await vi.advanceTimersByTimeAsync(200);
+                expect(w.log.at(-1)).toBe(`done, shell ${step}`);
+                // A late word changes nothing.
+                w.ears.sync!({ key: 'k1', call: null, engine: 'native' });
+                expect(w.log.filter((l) => l.startsWith('done'))).toHaveLength(1);
+            }
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('drops the question when the call ends under it', async () => {
@@ -626,7 +703,44 @@ describe('<aim-call-window>', () => {
         expect(dialog.textContent).toContain('End the call?');
         expect(dialog.textContent).toContain('Closing this window ends the call with Pavel.');
         dialog.querySelector<HTMLButtonElement>('[data-action=end]')!.click();
+        m.ears.sync!(liveCall({ state: 'ended' }));
         await m.settle();
         expect(m.log.slice(-2)).toEqual(['act k1 hangup', 'done']);
+    });
+
+    it('holds "End the call?" as a modal layer: the call inert behind it, the focus on Cancel, Tab round it, Esc its Cancel (delta audit Low 10)', async () => {
+        const m = await mounted();
+        m.ears.sync!(liveCall());
+        await m.settle();
+        m.ears.close!();
+        await m.settle();
+        const root = m.el.shadowRoot!;
+        const dialog = root.querySelector<HTMLElement>('.confirm')!;
+        expect(root.querySelector<HTMLElement>('.screen')!.inert).toBe(true);
+        expect(dialog.inert).toBe(false);
+        expect(root.activeElement).toBe(dialog.querySelector('[data-action=keep]'));
+        const tabKey = () => {
+            const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, composed: true, cancelable: true });
+            root.activeElement!.dispatchEvent(e);
+            return e;
+        };
+        expect(tabKey().defaultPrevented).toBe(false);
+        (dialog.querySelector('[data-action=end]') as HTMLElement).focus();
+        expect(tabKey().defaultPrevented).toBe(true);
+        expect(root.activeElement).toBe(dialog.querySelector('[data-action=keep]'));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        await m.settle();
+        expect(m.page.confirming).toBe(false);
+        expect(root.querySelector('.confirm')).toBeNull();
+        expect(root.querySelector<HTMLElement>('.screen')!.inert).toBe(false);
+        // Esc was the question's alone: the call goes on, nothing sent.
+        expect(m.log.filter((l) => l.startsWith('act') || l.startsWith('done'))).toEqual([]);
+    });
+
+    it('asks with no name in a window that has not heard its call', async () => {
+        const m = await mounted();
+        m.ears.close!();
+        await m.settle();
+        expect(m.el.shadowRoot!.querySelector('.confirm')!.textContent).toContain('Closing this window ends the call.');
     });
 });

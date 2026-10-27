@@ -265,18 +265,21 @@ export interface CallWindowGuestShell {
     hello(key: string): void;
     /** A button, acted on in the owner. */
     act(key: string, action: string): void;
-    onSync(fn: (sync: CallSync) => void): void;
-    onMode(fn: (mode: CallWindowMode) => void): void;
+    /** The listeners resolve once they are in place, so nothing told before is missed (delta audit M1). */
+    onSync(fn: (sync: CallSync) => void): Promise<void>;
+    onMode(fn: (mode: CallWindowMode) => void): Promise<void>;
     /** The system's close of the window (its title bar's, Alt+F4), held for the page to decide. */
-    onClose(fn: () => void): void;
+    onClose(fn: () => void): Promise<void>;
     /** The window moved (a drag of the tile). */
     onMoved(fn: () => void): void;
     /**
-     * Hung up: the window may go. `hangUp`: this page never heard its call
-     * from the main window, so could not end it there; the shell hangs it
-     * up as the window goes.
+     * Hung up: the window may go. `hangUp`: the main window did not take
+     * the page's hang-up (or decline) -- it never told this page its
+     * call, or it did not answer in time, reloading say -- so the shell
+     * ends the call itself as the window goes, declining one ringing at us
+     * (`'reject'`), else hanging it up.
      */
-    done(hangUp: boolean): Promise<void>;
+    done(hangUp: false | 'hangup' | 'reject'): Promise<void>;
     mini(on: boolean): Promise<void>;
     pin(on: boolean): Promise<void>;
     fullscreen(on?: boolean): Promise<boolean>;
@@ -333,6 +336,9 @@ export class CallWindowPage {
     synced = false;
     #listeners = new Set<() => void>();
     #done = false;
+    /** A hang-up (or decline) sent to the owner, waiting for the call it tells back as over. */
+    #ending: { step: 'hangup' | 'reject'; timer: ReturnType<typeof setTimeout> } | null = null;
+    #helloTimer: ReturnType<typeof setTimeout> | undefined;
     /** Set when the tile was put in its corner, so the move that causes is not taken for a drag. */
     #snappedAt = 0;
     #snapTimer: ReturnType<typeof setTimeout> | undefined;
@@ -342,21 +348,40 @@ export class CallWindowPage {
         this.shell = shell;
     }
 
-    /** Attach to the shell, mirror the call, and ask the owner for it. */
+    /**
+     * Attach to the shell, mirror the call, and ask the owner for it. The
+     * listeners are in place before the shell hears the page is up and
+     * before the owner is asked, so the owner's answer cannot come to a
+     * page not yet listening; and the owner is asked again until it
+     * answers (a main window reloading under the call answers late), for
+     * a window that never hears its call cannot end it there (delta audit
+     * M1).
+     */
     async start(): Promise<void> {
         this.store.mirrorCalls({ act: (key, action) => this.shell.act(key, action) });
-        this.shell.onSync((s) => this.#sync(s));
-        this.shell.onMode((m) => {
-            this.mode = m;
-            this.#changed();
-        });
-        this.shell.onClose(() => this.close());
+        await Promise.all([
+            this.shell.onSync((s) => this.#sync(s)),
+            this.shell.onMode((m) => {
+                this.mode = m;
+                this.#changed();
+            }),
+            this.shell.onClose(() => this.close()),
+        ]);
         this.shell.onMoved(() => this.#moved());
         const a = await this.shell.attach();
         this.key = a.key;
         this.mode = { mini: a.mini, pinned: a.pinned, fullscreen: a.fullscreen };
         this.#changed();
-        this.shell.hello(a.key);
+        this.#hello(0);
+    }
+
+    /** Ask the owner for the call, and again after a wait while it has not answered. */
+    #hello(round: number): void {
+        clearTimeout(this.#helloTimer);
+        if (this.synced || this.#done) return;
+        this.shell.hello(this.key);
+        if (round + 1 >= HELLO_ROUNDS) return;
+        this.#helloTimer = setTimeout(() => this.#hello(round + 1), HELLO_AGAIN_MS);
     }
 
     subscribe(fn: () => void): () => void {
@@ -371,15 +396,23 @@ export class CallWindowPage {
     #sync(s: CallSync): void {
         if (s.key !== this.key) return;
         this.synced = true;
+        clearTimeout(this.#helloTimer);
         this.store.setMirroredCalls(s.call ? { [s.key]: callOf(s.call) } : {}, s.engine);
         // A question about a call that is no longer up has no answer to wait for.
         if (this.confirming && closeStep(this.call) !== 'confirm') this.confirming = false;
+        // The owner took the hang-up: the window goes, nothing left for the shell.
+        if (this.#ending && (!s.call || s.call.state === 'ended' || s.call.state === 'failed')) this.#release(false);
         this.#changed();
     }
 
-    /** The window's close, asked by the system or the page: hang up as the call stands, or ask first. */
+    /**
+     * The window's close, asked by the system or the page: hang up as the
+     * call stands, or ask first. A window the owner never told its call
+     * does not know the call is not up, so it asks too (delta audit M1).
+     */
     close(): void {
-        const step = closeStep(this.call);
+        if (this.#done) return;
+        const step = this.synced ? closeStep(this.call) : 'confirm';
         if (step === 'confirm') {
             this.confirming = true;
             if (this.mode.mini) void this.shell.mini(false);
@@ -401,11 +434,35 @@ export class CallWindowPage {
         this.#changed();
     }
 
+    /**
+     * Carry out a close. A hang-up or a decline is sent to the owner, and
+     * the window waits for the owner to tell the call over before it goes;
+     * an owner that never told the call, or does not answer in time (its
+     * page reloading), leaves the hang-up to the shell, which ends the
+     * call as the window goes -- so a call ended here never goes on
+     * (delta audit Low 9).
+     */
     #end(step: Exclude<CloseStep, 'confirm'>): void {
         if (this.#done) return;
         this.#done = true;
+        clearTimeout(this.#helloTimer);
+        const ends = step === 'hangup' || step === 'reject';
+        if (!this.synced) {
+            this.#release(ends ? step : false);
+            return;
+        }
         if (step !== 'close' && this.call) this.shell.act(this.key, step);
-        void this.shell.done(!this.synced).catch((err: unknown) => {
+        if (!ends || !this.call) {
+            this.#release(false);
+            return;
+        }
+        this.#ending = { step, timer: setTimeout(() => this.#release(step), HANGUP_ACK_MS) };
+    }
+
+    #release(hangUp: false | 'hangup' | 'reject'): void {
+        if (this.#ending) clearTimeout(this.#ending.timer);
+        this.#ending = null;
+        void this.shell.done(hangUp).catch((err: unknown) => {
             this.#done = false;
             console.warn('anotherim: the call window did not close', err);
         });
@@ -468,6 +525,12 @@ export class CallWindowPage {
     }
 }
 
+/** How often, and how far apart, the call window asks the owner for its call before it has heard it. */
+export const HELLO_ROUNDS = 20;
+export const HELLO_AGAIN_MS = 500;
+/** How long a hang-up sent to the owner waits for the call told back as over before the shell ends it. */
+export const HANGUP_ACK_MS = 2000;
+
 /** How long the tile rests after a move before it goes to its corner. */
 export const SNAP_REST_MS = 400;
 /** How long after a snap the moves it causes are not taken for a drag. */
@@ -509,11 +572,10 @@ export const tauriCallHost: CallWindowHostShell = {
 
 export function tauriCallGuest(): CallWindowGuestShell {
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
-    const listenHere = <T>(event: string, fn: (payload: T) => void) => {
-        void import('@tauri-apps/api/webviewWindow').then(({ getCurrentWebviewWindow }) =>
-            // To this window alone: the owner emits to its label.
-            getCurrentWebviewWindow().listen<T>(event, (e) => fn(e.payload)),
-        );
+    const listenHere = async <T>(event: string, fn: (payload: T) => void): Promise<void> => {
+        const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+        // To this window alone: the owner emits to its label.
+        await getCurrentWebviewWindow().listen<T>(event, (e) => fn(e.payload));
     };
     const emitOwner = (event: string, payload: unknown) => {
         void import('@tauri-apps/api/event').then(({ emitTo }) => emitTo(OWNER, event, payload)).catch((err: unknown) => console.warn('anotherim: the main window was not told', err));
@@ -528,7 +590,7 @@ export function tauriCallGuest(): CallWindowGuestShell {
         onMoved(fn) {
             void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onMoved(() => fn()));
         },
-        done: (hangUp) => invoke('call_window_done', { hangUp }),
+        done: (hangUp) => invoke('call_window_done', hangUp ? { hangUp: true, action: hangUp } : { hangUp: false }),
         mini: (on) => invoke('call_window_mini', { on }),
         pin: (on) => invoke('call_window_pin', { on }),
         fullscreen: (on) => invoke<boolean>('call_window_fullscreen', on === undefined ? {} : { on }),

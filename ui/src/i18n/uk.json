@@ -2486,6 +2486,7 @@
   "Keep on top": "Поверх інших вікон",
   "Minimize to a floating tile": "Згорнути в плаваюче віконце",
   "End the call?": "Завершити дзвінок?",
+  "Closing this window ends the call.": "Якщо закрити це вікно, дзвінок завершиться.",
   "Closing this window ends the call with {name}.": "Якщо закрити це вікно, дзвінок із {name} завершиться.",
   "End call": "Завершити",
   "Call {number}?": "Зателефонувати на {number}?",

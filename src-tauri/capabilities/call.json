@@ -1,0 +1,22 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "call",
+    "description": "A call's own window (call-N, src/call_window.rs; delta audit Low 8): the page drawing one call over the main window's backend asks the backend for what it draws (tacky_send, tacky_ready: names, pictures, devices, the statistics; its calls are the main window's, mirrored to it), listens for the backend's frames and for its own window's events (core:event), and asks the call window commands of its own (attach, done, the tile, the pin, full screen and the tile's snap), sets its title and drags the tile; the window's own read-only defaults (core:window:default) are there for the window API. Nothing else: no files, keys, notices, push, tray, quitting, other windows, nor opening, raising or closing a call's window, which are the page windows' (default.json) and refused from a call window in call_window.rs too.",
+    "windows": [
+        "call-*"
+    ],
+    "permissions": [
+        "core:event:default",
+        "core:window:default",
+        "core:window:allow-set-title",
+        "core:window:allow-start-dragging",
+        "allow-tacky-send",
+        "allow-tacky-ready",
+        "allow-call-window-attach",
+        "allow-call-window-done",
+        "allow-call-window-mini",
+        "allow-call-window-pin",
+        "allow-call-window-fullscreen",
+        "allow-call-window-snap"
+    ]
+}
