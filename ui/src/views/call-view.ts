@@ -795,7 +795,7 @@ export class AimCallView extends LitElement {
         this.#unsubscribe = [
             d.subscribe((s) => (this.devices = s)),
             this.store.subscribe((s) => this.#read(s)),
-            native.onRoute((r) => (this.route = r)),
+            native.onRoute((r) => ((this.route = r), this.requestUpdate())),
         ];
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
@@ -1249,9 +1249,28 @@ export class AimCallView extends LitElement {
         </section>`;
     }
 
-    /** Where the Android app sends the sound: the earpiece or the loudspeaker, a headset when the system has one. */
+    /**
+     * Where the Android app sends the sound: each route the shell offers
+     * (the earpiece, the speaker, a wired or a Bluetooth headset); an older
+     * shell's two, the earpiece or the loudspeaker, a headset when the
+     * system has one.
+     */
     #route() {
         const native = nativeCalls(this.store);
+        const routes = native.routes;
+        if (routes.length) {
+            const glyph = { earpiece: 'call', speaker: 'volumeUp', wired: 'headphones', bluetooth: 'bluetooth' } as const;
+            return html`<div class="choice">
+                <span>${t('Sound output')}</span>
+                <div class="seg" role="group" aria-label=${t('Sound output')}>
+                    ${routes.map(
+                        (r) => html`<button data-route=${r} aria-pressed=${this.route === r ? 'true' : 'false'} @click=${() => native.setRoute(r)}>
+                            ${icon(glyph[r as keyof typeof glyph] ?? 'volumeUp', 16)} ${r === 'earpiece' ? t('Phone') : routeLabel(r)}
+                        </button>`,
+                    )}
+                </div>
+            </div>`;
+        }
         const headset = this.route === 'bluetooth' || this.route === 'wired';
         return html`<div class="choice">
             <span>${t('Sound output')}</span>

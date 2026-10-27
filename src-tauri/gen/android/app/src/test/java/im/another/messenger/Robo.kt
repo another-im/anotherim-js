@@ -56,6 +56,9 @@ object Robo {
     setStatic(PushServiceImpl::class.java, "cache", null)
     setStatic(PushServiceImpl::class.java, "registeredHere", null)
     CallService.running = false
+    // The lock-screen activity's picture comes from the backend on a thread
+    // of its own; a test that wants one puts its loader in.
+    IncomingCallActivity.loadAvatar = { _, _ -> null }
     ConnectedService.running = false
     setStatic(DeviceLock::class.java, "watching", false)
     setStatic(DeviceLock::class.java, "closedAway", false)

@@ -39,11 +39,11 @@ everywhere, the Android app in front included.
 | `NativeCalls.kt`, `CallEvent.kt` | `gen/android/.../desktop/` | the JNI class (`attach`/`request` instance methods, `onCallEvent` `@JvmStatic`); `onCallEvent` posts to the main looper and returns -- the emit callback must not block or re-enter the backend; `CallEvent.parse` reads the event's JSON for the coordinator, plain Kotlin |
 | `CallCoordinator.kt` | | the decisions: calls by sid, pushed calls by account+caller, Answer/Decline/Hang up, the page's own answer, in front or not, the 30 s push deadline; behind `CallUi`, `CallBackend`, `Scheduler` |
 | `CallsShell.kt` | | one coordinator per process over `CallNotifier`, the JNI backend (requests on their own thread) and the main looper; made by whichever entry runs first |
-| `CallNotifier.kt` | | the notifications: `CallStyle.forIncomingCall` with the ringtone channel, `FLAG_INSISTENT` and the full-screen intent; `CallStyle.forOngoingCall` with Hang up and the chronometer; a missed call; and the Android 14 full-screen permission query/setting |
+| `CallNotifier.kt` | | the notifications: `CallStyle.forIncomingCall` with the ringtone channel, `FLAG_INSISTENT` and the full-screen intent; `CallStyle.forOngoingCall` with Hang up, Mute/Unmute and the chronometer; a missed call; the Android 14 full-screen permission query/setting; with notifications off, `IncomingCallActivity` started directly and the service started all the same |
 | `CallService.kt` | | the ongoing call's foreground service, `phoneCall` (+ `microphone`, + `camera` for video, where granted); holds `CallAudio` for its life |
-| `CallAudio.kt` | | audio focus for voice communication, `MODE_IN_COMMUNICATION`, the speaker switch, the route (`earpiece`, `speaker`, `wired`, `bluetooth`) reported to the page |
+| `CallAudio.kt` | | audio focus for voice communication (lost to another app's call: the call is held, and resumed when it comes back), `MODE_IN_COMMUNICATION`, the route picked (`earpiece`, `speaker`, `wired`, `bluetooth`) and the routes there are, reported to the page, and the proximity wake lock on the earpiece of a voice call |
 | `IncomingCallActivity.kt` | | the full-screen incoming call over a locked or dark screen: caller, Answer, Decline; needs no backend and no page |
-| `CallActionReceiver.kt` | | Decline and Hang up from the notifications' buttons |
+| `CallActionReceiver.kt` | | Decline, Hang up and Mute from the notifications' buttons |
 | `MainActivity.kt` | | `NativeCalls.attach()` before the backend starts; `inFront` to the coordinator; `ACTION_ANSWER` (permissions, then answer, shown over the lock screen) and `ACTION_OPEN_CALL`; the bridge's call half |
 | `PushServiceImpl.kt` | | a `voip` push with a caller rings through the coordinator instead of a plain notice |
 | `state/native-calls.ts` | `ui/src/` | the page's end: `callAccepted`, the microphone request, `__anotherCallOpen`, the audio route; a null object outside the Android app |
@@ -111,10 +111,19 @@ minimizable to the strip. The coordinator knows the call too (`inFront` is true)
 shows no ringing notification. When the call is up -- answered in the
 page, or placed from it -- the ongoing notification and `CallService` come
 up, so leaving the app mid-call keeps the call and the microphone alive;
-its Hang up ends the call, tapping it returns to the call view. The call
-view has a speaker button on Android (the earpiece is the default, as for
-the phone app; a wired or Bluetooth headset the system routes to shows as
-the button's label). Before a call is answered the system's microphone
+its Hang up ends the call, its Mute turns the microphone's gain to 0 (the
+page's Mute follows, and the page's mute turns it to Unmute), tapping it
+returns to the call view. The call view has a speaker button on Android
+(the earpiece is the default, as for the phone app; a wired or Bluetooth
+headset the system routes to shows as the button's label), and its
+settings list every route there is (Phone, Speaker, Headset, Bluetooth) to
+pick one. On the earpiece of a voice call the proximity sensor turns the
+screen off at the ear. A cellular call taking the audio puts ours on hold
+(`calls set_hold`) until it gives the audio back. With the app's
+notifications off, a ringing call opens the lock-screen call screen
+directly, which then rings and vibrates itself; the system may refuse an
+activity started from the background, and then only the page, in front,
+shows the call. Before a call is answered the system's microphone
 dialog shows if the permission was never granted (and the camera's for a
 video call), while the call is still ringing.
 
@@ -276,8 +285,9 @@ notification stays); `Connection.onAnswer`/`onReject`/`onDisconnect` call
 `CallAudio.route()` and `setSpeaker` becomes `Connection.setAudioRoute`;
 `Connection.setActive` on `<Active>` and `setDisconnected` on `<Ended>`.
 `MANAGE_OWN_CALLS` is already declared. Until then `CallAudio` does the
-routing: `setCommunicationDevice` on Android 12+ for the speaker,
-`isSpeakerphoneOn` before, and Bluetooth is reported, not chosen.
+routing: `setCommunicationDevice` on Android 12+ for the route picked
+(a Bluetooth headset among them), `isSpeakerphoneOn` and Bluetooth SCO
+before.
 
 ## Tests
 

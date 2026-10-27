@@ -4756,6 +4756,34 @@ SCREENS += [
     ]),
 ]
 
+# A group call's invitation in a room (rows/call-invite-row.ts, the mock's
+# mira call in tacky): a card with Decline and Join, inside the chat at a
+# phone width too; Join puts us in it and the card offers Leave.
+INVITE = f"{CHAT}.querySelector('aim-call-invite-row')"
+INVITE_CARD = f"{INVITE}.shadowRoot.querySelector('.card')"
+
+
+def invite_screens(theme):
+    out = []
+    for layout, w in (('desktop', 1100), ('phone', 360)):
+        out.append((f'room group call {layout} {theme}', w, 720, [
+            OPEN_ROOM,
+            f"{INVITE}?.scrollIntoView({{block: 'center'}})",
+            ('the invite is a card in the room', f"!!{INVITE_CARD} && {INVITE_CARD}.textContent.includes('Group call')"),
+            ('with Decline and Join', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].map((b) => b.dataset.action).join() === 'decline,join'"),
+            ('the card is inside the chat, nothing scrolls sideways', f"(() => {{ const c = {INVITE_CARD}.getBoundingClientRect(); const v = {CHAT}.querySelector('.scroll'); const r = v.getBoundingClientRect(); return c.width > 0 && c.left >= r.left && c.right <= r.right + 1 && v.scrollWidth <= v.clientWidth + 1; }})()"),
+            ('its buttons are a finger high, their words whole', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].every((b) => b.getBoundingClientRect().height >= 36 && b.scrollWidth <= b.clientWidth + 1)"),
+            ('the words do not run out of the card', f"(() => {{ const c = {INVITE_CARD}.getBoundingClientRect(); return [...{INVITE}.shadowRoot.querySelectorAll('.title, .status')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.right <= c.right + 1 && r.left >= c.left - 1; }}); }})()"),
+            f"{INVITE}.shadowRoot.querySelector('button[data-action=join]').click()",
+            ('Join puts us in the call, and the card offers Leave', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].map((b) => b.dataset.action).join() === 'leave' && {INVITE_CARD}.textContent.includes('You are in this call')"),
+        ], '', 100, theme))
+    return out
+
+
+for _theme in ('night', 'day'):
+    SCREENS += invite_screens(_theme)
+
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")

@@ -47,6 +47,8 @@ class CallCoordinator(
     val incoming: Boolean,
     val connected: Boolean,
     val startedAt: Long,
+    /** Our microphone is muted (the notification's Mute says Unmute). */
+    val muted: Boolean = false,
   )
 
   private enum class Phase { RINGING, ANSWERING, CALLING, ACTIVE }
@@ -68,6 +70,18 @@ class CallCoordinator(
   private val listeners = ArrayList<() -> Unit>()
 
   /**
+   * Our microphone muted, as the page or the notification's Mute last set
+   * it. The backend's gain is process-wide (the page's mute is `audio
+   * set_volume capture 0` too), so it is one flag for every call; it goes
+   * back to off when the last call is over.
+   */
+  var muted = false
+    private set
+
+  /** The calls put on hold here because another app's call took the audio, to resume when it gives it back. */
+  private val heldForFocus = LinkedHashSet<String>()
+
+  /**
    * Whether the page is in front (the activity resumed). In front, the page
    * draws its own incoming-call dialog and no notification rings; the moment
    * it goes away -- the screen locked, another app -- the ringing call is
@@ -78,6 +92,9 @@ class CallCoordinator(
       if (field == value) return
       field = value
       refresh()
+      // Back in front: an ongoing call whose service could not start from
+      // the background (Android 12's rule) gets it now.
+      if (value) ongoingCall()?.let { ui.showOngoing(ongoingOf(it)) }
     }
 
   // -- what the push says ----------------------------------------------------
@@ -232,7 +249,45 @@ class CallCoordinator(
     changed()
   }
 
+  /**
+   * The notification's Mute: our microphone off, or back on. The backend is
+   * told (its gain, which the page hears as `audio <Volume>` and shows on
+   * its own Mute), and the ongoing notification follows.
+   */
+  fun setMuted(on: Boolean) {
+    if (ongoingCall() == null || muted == on) return
+    muted = on
+    backend.mute(on)
+    showOngoingOrNone()
+    changed()
+  }
+
+  /**
+   * Another app's call took the audio (`lost`: a GSM call rang or was
+   * answered) or gave it back: every call that is up goes on hold, and the
+   * ones held here resume. A call the person held some other way is not
+   * touched on the way back.
+   */
+  fun audioFocus(lost: Boolean) {
+    if (lost) {
+      for (c in calls.values) {
+        if (c.phase == Phase.ACTIVE && heldForFocus.add(c.sid)) backend.hold(c.acc, c.sid, true)
+      }
+    } else {
+      for (sid in heldForFocus) calls[sid]?.let { backend.hold(it.acc, it.sid, false) }
+      heldForFocus.clear()
+    }
+  }
+
   // -- what the page did -----------------------------------------------------
+
+  /** The page muted or unmuted our microphone: the notification's Mute follows. */
+  fun pageMuted(on: Boolean) {
+    if (muted == on) return
+    muted = on
+    if (ongoingCall() != null) showOngoingOrNone()
+    changed()
+  }
 
   /** The page answered `sid` itself (its dialog): the ringing is over, the call is being set up. */
   fun pageAccepted(sid: String) {
@@ -279,12 +334,18 @@ class CallCoordinator(
 
   private fun ringingOf(c: Call) = Ringing(c.key, c.acc, c.peer, c.video, c.sid)
 
-  private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt)
+  private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt, muted)
 
   private fun showOngoingOrNone() {
+    heldForFocus.retainAll(calls.keys)
     val c = ongoingCall()
     if (c != null) ui.showOngoing(ongoingOf(c))
-    else if (expected.values.none { it.answered }) ui.hideOngoing()
+    else if (expected.values.none { it.answered }) {
+      // The microphone's gain is the process's: the next call does not start muted.
+      if (muted) backend.mute(false)
+      muted = false
+      ui.hideOngoing()
+    }
   }
 
   /** The front changed: every ringing call shown or hidden accordingly. */
@@ -323,6 +384,10 @@ interface CallBackend {
   fun hangup(acc: String, sid: String)
   /** A push rang: a hibernated stream dials now (`conn network_changed`). */
   fun poke()
+  /** Our microphone off or on again, for every call (`audio set_volume capture`). */
+  fun mute(on: Boolean) {}
+  /** Put the call on hold, or resume it (`calls set_hold`). */
+  fun hold(acc: String, sid: String, on: Boolean) {}
 }
 
 /** Time, so a test can run it. `after` answers the cancel. */

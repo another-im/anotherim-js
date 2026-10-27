@@ -25,5 +25,6 @@ import './schedule.js';
 import './ephemeral.js';
 import './custom-emoji.js';
 import './sessions.js';
+import './group-calls.js';
 
 import 'virtual:optional-mocks';

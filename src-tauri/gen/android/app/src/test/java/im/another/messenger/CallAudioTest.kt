@@ -90,4 +90,56 @@ class CallAudioTest {
     am.isWiredHeadsetOn = true
     assertEquals("wired", audio.route())
   }
+
+  @Test fun theRoutesAreTheCommunicationDevicesAndABluetoothHeadsetCanBePicked() {
+    val audio = CallAudio(app)
+    val bt = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    shadowOf(am).setAvailableCommunicationDevices(
+      listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), bt, device(AudioDeviceInfo.TYPE_TELEPHONY)),
+    )
+    assertEquals(listOf("earpiece", "speaker", "bluetooth"), audio.routes())
+    assertEquals("bluetooth", audio.setRoute("bluetooth"))
+    assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, am.communicationDevice!!.type)
+    // Not there: the system's own choice.
+    assertEquals("earpiece", audio.setRoute("wired"))
+    assertNull(am.communicationDevice)
+    assertEquals("earpiece", audio.setRoute(""))
+  }
+
+  @Test fun theScreenGoesOffAtTheEarOnlyOnTheEarpieceOfAVoiceCall() {
+    val audio = CallAudio(app)
+    shadowOf(am).setAvailableCommunicationDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)))
+    val pm = app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+    shadowOf(pm).setIsWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, true)
+    assertEquals(false, audio.proximityHeld)
+    audio.begin()
+    assertEquals(true, audio.proximityHeld)
+    audio.setSpeaker(true)
+    assertEquals(false, audio.proximityHeld)
+    audio.setSpeaker(false)
+    assertEquals(true, audio.proximityHeld)
+    audio.setVideo(true)
+    assertEquals(false, audio.proximityHeld)
+    audio.setVideo(false)
+    assertEquals(true, audio.proximityHeld)
+    audio.end()
+    assertEquals(false, audio.proximityHeld)
+  }
+
+  @Test fun anotherAppTakingTheAudioIsToldAndSoIsItsReturn() {
+    val audio = CallAudio(app)
+    val heard = ArrayList<Boolean>()
+    audio.onFocus = { heard.add(it) }
+    audio.begin()
+    val listener = shadowOf(am).lastAudioFocusRequest.listener
+    listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+    listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+    listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+    am.mode = AudioManager.MODE_NORMAL
+    listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+    listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+    assertEquals(listOf(true, false), heard)
+    assertEquals(AudioManager.MODE_IN_COMMUNICATION, am.mode)
+    audio.end()
+  }
 }

@@ -54,6 +54,12 @@ class CallCoordinatorTest {
     override fun poke() {
       log.add("poke")
     }
+    override fun mute(on: Boolean) {
+      log.add("mute $on")
+    }
+    override fun hold(acc: String, sid: String, on: Boolean) {
+      log.add("hold $sid $on")
+    }
     fun take(): List<String> = log.toList().also { log.clear() }
   }
 
@@ -317,5 +323,67 @@ class CallCoordinatorTest {
     c.removeListener(fn)
     c.pushRinging(ACC, PAVEL)
     assertEquals(4, heard)
+  }
+
+  // -- mute, hold, and the service again in front ------------------------------
+
+  @Test fun theNoticesMuteTellsTheBackendAndTheNoticeAndEndsWithTheCall() {
+    c.setMuted(true)
+    assertTrue(backend.take().isEmpty())
+    c.backendEvent("Outgoing", ACC, "s1", PAVEL, video = false)
+    ui.take()
+    c.setMuted(true)
+    c.setMuted(true)
+    assertEquals(listOf("mute true"), backend.take())
+    assertTrue(ui.ongoing!!.muted)
+    c.setMuted(false)
+    assertEquals(listOf("mute false"), backend.take())
+    assertFalse(ui.ongoing!!.muted)
+    // Muted at the end: the gain comes back, so the next call is not muted.
+    c.setMuted(true)
+    backend.take()
+    c.backendEvent("Ended", ACC, "s1", "", video = false)
+    assertEquals(listOf("mute false"), backend.take())
+    assertFalse(c.muted)
+  }
+
+  @Test fun thePagesMuteOnlyMovesTheNotice() {
+    c.backendEvent("Outgoing", ACC, "s1", PAVEL, video = false)
+    ui.take()
+    c.pageMuted(true)
+    assertTrue(ui.ongoing!!.muted)
+    assertEquals(listOf("ongoing s1 connected=false started=0"), ui.take())
+    c.pageMuted(true)
+    assertTrue(ui.take().isEmpty())
+    assertTrue(backend.take().isEmpty())
+  }
+
+  @Test fun anotherAppsCallHoldsTheCallsThatAreUpAndGivesThemBack() {
+    c.backendEvent("Outgoing", ACC, "s1", PAVEL, video = false)
+    c.backendEvent("Outgoing", ACC, "s2", "mira@example.org", video = false)
+    c.backendEvent("Active", ACC, "s1", "", video = false)
+    c.audioFocus(lost = true)
+    c.audioFocus(lost = true)
+    // Only the connected one: s2 still rings out.
+    assertEquals(listOf("hold s1 true"), backend.take())
+    c.audioFocus(lost = false)
+    assertEquals(listOf("hold s1 false"), backend.take())
+    c.audioFocus(lost = false)
+    assertTrue(backend.take().isEmpty())
+    // A call that ended while held is not resumed.
+    c.audioFocus(lost = true)
+    c.hangup("s1")
+    backend.take()
+    c.audioFocus(lost = false)
+    assertTrue(backend.take().isEmpty())
+  }
+
+  @Test fun backInFrontTheOngoingCallIsShownAgain() {
+    c.backendEvent("Outgoing", ACC, "s1", PAVEL, video = false)
+    ui.take()
+    c.inFront = true
+    assertEquals(listOf("ongoing s1 connected=false started=0"), ui.take())
+    c.inFront = false
+    assertTrue(ui.take().isEmpty())
   }
 }

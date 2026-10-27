@@ -140,6 +140,17 @@ talks to the server.
   edit, the attachments) before it leaves the chat.
 - Screen readers name a room member's picture by their nickname; the
   tick on a picked message reads on a light custom accent.
+- Calls on Android: the screen turns off at the ear on the earpiece of a
+  voice call; a mobile call coming in puts ours on hold and gives it back
+  after; the call's settings let you pick a Bluetooth or wired headset as
+  well as the phone and the speaker; the call notification has Mute; with
+  the app's notifications off, a call still rings on its own screen and
+  keeps working in the background; the incoming call screen shows the
+  caller's picture.
+- A group call someone starts in a room shows as a "Group call" card in
+  the chat with Join and Decline (Leave while you are in it), instead of
+  its plain fallback text, and the call does not show up as a stray
+  one-to-one call. The grid of everyone in the call comes with groups.
 - A right-click in the desktop app no longer opens the webview's own
   menu (Back, Forward, Reload) anywhere: the gaps between messages, day
   separators, headers, pictures and spots after a text selection show

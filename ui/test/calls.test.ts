@@ -562,6 +562,15 @@ describe('after a reload', () => {
         ]);
     });
 
+    it('leaves a group call\'s legs out: they are the room\'s call, not a one-to-one card', async () => {
+        const { eng, calls } = await engine();
+        eng.seed(ACC, [
+            { sid: 'leg', peer: 'mira@x', direction: 'outgoing', state: 'active', peer_ringing: false, video_local: false, video_remote: false, group: 'call-1@muc.x' },
+            { sid: 'one', peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, group: '' },
+        ]);
+        expect(Object.values(calls()).map((c) => c.sid)).toEqual(['one']);
+    });
+
     it('seeds the verification verdict a live call already has', async () => {
         const { eng, calls } = await engine();
         eng.seed(ACC, [

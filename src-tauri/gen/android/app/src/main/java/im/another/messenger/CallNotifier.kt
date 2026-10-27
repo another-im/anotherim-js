@@ -34,9 +34,14 @@ import androidx.core.content.ContextCompat
  *   buttons still work, only nothing is drawn over the lock screen, and the
  *   page offers the system's setting for it (requestFullScreen).
  *
- * - **Ongoing**: [CallService]'s foreground notification, with Hang up and
- *   the call's duration once it connected; tapping it opens the app on the
- *   call ([ACTION_OPEN_CALL]).
+ * - **Ongoing**: [CallService]'s foreground notification, with Hang up,
+ *   Mute (Unmute while muted) and the call's duration once it connected;
+ *   tapping it opens the app on the call ([ACTION_OPEN_CALL]). The service
+ *   is started with notifications off too (the call's keep-alive and the
+ *   microphone's right in the background); only its notice is not seen.
+ *
+ * - **Notifications off**: nothing can ring by notification, so a ringing
+ *   call starts [IncomingCallActivity] directly, which then rings itself.
  *
  * - **Missed**: a plain notification that opens the chat.
  */
@@ -87,7 +92,17 @@ class CallNotifier(private val context: Context) : CallUi {
 
   override fun showIncoming(call: CallCoordinator.Ringing) {
     if (!ShellNotifications.allowed(context)) {
-      Log.w(NativeCalls.TAG, "a call rings and notifications are off: nothing to show it with")
+      // No notification to ring with: the lock-screen activity itself, which
+      // then rings and vibrates on its own (IncomingCallActivity.ringsItself).
+      // The system may refuse an activity started from the background; it
+      // says so in its log, and the call stays the page's to show.
+      Log.w(NativeCalls.TAG, "a call rings and notifications are off: the call screen without one")
+      runCatching {
+        context.startActivity(
+          Intent(context, IncomingCallActivity::class.java).putExtra(EXTRA_KEY, call.key)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+      }.onFailure { Log.w(NativeCalls.TAG, "the call screen could not be started: ${it.message}") }
       return
     }
     channels()
@@ -144,6 +159,15 @@ class CallNotifier(private val context: Context) : CallUi {
       call.video -> R.string.call_ongoing_video
       else -> R.string.call_ongoing
     }
+    val mute = broadcast(
+      ONGOING_ID + 3,
+      Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_MUTE).putExtra(EXTRA_MUTE, !call.muted),
+    )
+    val muteAction = NotificationCompat.Action.Builder(
+      if (call.muted) R.drawable.ic_call_mic_off else R.drawable.ic_call_mic,
+      context.getString(if (call.muted) R.string.call_unmute else R.string.call_mute),
+      mute,
+    ).build()
     val who = person(call.peer)
     return NotificationCompat.Builder(context, CHANNEL_ONGOING)
       .setSmallIcon(R.drawable.ic_stat_notify)
@@ -161,11 +185,20 @@ class CallNotifier(private val context: Context) : CallUi {
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .addPerson(who)
       .setStyle(NotificationCompat.CallStyle.forOngoingCall(who, hangup).setIsVideo(call.video))
+      .addAction(muteAction)
       .build()
   }
 
   override fun showOngoing(call: CallCoordinator.Ongoing) {
-    if (!ShellNotifications.allowed(context)) return
+    // The call's audio from its first moment, with or without the service
+    // (CallService.onCreate begins it too; once is once).
+    CallsShell.get(context).audio.apply {
+      begin()
+      setVideo(call.video)
+    }
+    // The service even with notifications off: a foreground service runs
+    // without its notice showing (Android 13), and without it a call in the
+    // background loses the microphone.
     val intent = CallService.intent(context, call)
     try {
       if (CallService.running) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
@@ -173,14 +206,16 @@ class CallNotifier(private val context: Context) : CallUi {
       // Not allowed to start a foreground service from here (Android 12+'s
       // background rule): the notification alone, without the service's
       // keep-alive.
+      // The coordinator starts it again when the app comes to the front.
       Log.w(NativeCalls.TAG, "the call service could not be started: ${e.message}")
-      NotificationManagerCompat.from(context).notify(ONGOING_ID, ongoingNotification(call))
+      if (ShellNotifications.allowed(context)) NotificationManagerCompat.from(context).notify(ONGOING_ID, ongoingNotification(call))
     }
   }
 
   override fun hideOngoing() {
     runCatching { context.stopService(Intent(context, CallService::class.java)) }
     NotificationManagerCompat.from(context).cancel(ONGOING_ID)
+    CallsShell.get(context).audio.end()
   }
 
   override fun showMissed(acc: String, peer: String) {
@@ -224,6 +259,8 @@ class CallNotifier(private val context: Context) : CallUi {
     const val EXTRA_ACC = "acc"
     const val EXTRA_PEER = "peer"
     const val EXTRA_VIDEO = "video"
+    /** The Mute action's word: mute (true) or unmute (false). */
+    const val EXTRA_MUTE = "mute"
 
     /** Answer on `call`, from its notification or the lock-screen activity: MainActivity, with the shell's token (ShellIntents). */
     fun answerIntent(context: Context, call: CallCoordinator.Ringing): Intent =

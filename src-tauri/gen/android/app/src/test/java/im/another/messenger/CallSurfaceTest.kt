@@ -108,16 +108,97 @@ class CallSurfaceTest {
     assertTrue(people.isNotEmpty())
   }
 
-  @Test fun aCallRingsSilentlyNowhereWhenNoticesAreOff() {
+  @Test fun withNoticesOffACallRingsOnItsOwnScreenAndKeepsItsService() {
     shell
     Robo.denyNotifications()
     event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
     assertTrue(Robo.notices().isEmpty())
-    // Nor does an outgoing call start the service, nor a missed one show.
+    // No notification to ring with: the call screen itself, for this call.
+    val screen = shadowOf(app).nextStartedActivity
+    assertEquals(IncomingCallActivity::class.java.name, screen.component!!.className)
+    assertEquals(key, screen.getStringExtra(CallNotifier.EXTRA_KEY))
+    // And it rings by itself, and stops when it goes.
+    val c = Robolectric.buildActivity(IncomingCallActivity::class.java, screen).setup()
+    assertTrue(c.get().ringsItself)
+    c.get().finish()
+    assertFalse(c.get().ringsItself)
+    c.destroy()
+    // An outgoing call still starts the service (its notice unseen), so the
+    // microphone keeps working in the background; a missed one shows nothing.
     event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"cid@x"}""")
-    assertNull(shadowOf(app).nextStartedService)
+    assertEquals(CallService.ACTION_SHOW, shadowOf(app).nextStartedService.action)
+    assertTrue(shell.audio.active)
     event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
     assertTrue(Robo.notices().isEmpty())
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"hangup"}""")
+    assertFalse(shell.audio.active)
+  }
+
+  @Test fun theOngoingNoticeHasMuteWhichTurnsTheMicrophonesGainDownAndBackUp() {
+    shell
+    NativeFake.reply = { m, n, _ -> if (m == "audio" && n == "get_volume") "{\"ok\":0.75}" else "{\"ok\":null}" }
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    val call = CallService.ongoingFrom(shadowOf(app).nextStartedService)!!
+    assertFalse(call.muted)
+    val n = CallNotifier(app).ongoingNotification(call)
+    val mute = n.actions.single { it.title.toString() == app.getString(R.string.call_mute) }
+    val pressed = shadowOf(mute.actionIntent).savedIntent
+    assertEquals(CallActionReceiver.ACTION_MUTE, pressed.action)
+    CallActionReceiver().onReceive(app, pressed)
+    assertEquals(
+      listOf("""audio get_volume {"kind":"capture"}""", """audio set_volume {"kind":"capture","volume":0}"""),
+      requests(2),
+    )
+    // The notice says Unmute now, and Unmute gives the gain back.
+    val muted = CallService.ongoingFrom(shadowOf(app).nextStartedService)!!
+    assertTrue(muted.muted)
+    val unmute = CallNotifier(app).ongoingNotification(muted).actions.single { it.title.toString() == app.getString(R.string.call_unmute) }
+    CallActionReceiver().onReceive(app, shadowOf(unmute.actionIntent).savedIntent)
+    assertEquals("""audio set_volume {"kind":"capture","volume":0.75}""", requests(3)[2])
+    assertFalse(shell.coordinator.muted)
+  }
+
+  @Test fun theLockScreenActivityShowsTheCallersPictureWhenTheBackendHasOne() {
+    shell
+    val png = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).let { b ->
+      java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+    val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+    IncomingCallActivity.loadAvatar = { acc, jid -> asked.add("$acc $jid"); png }
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    val c = Robolectric.buildActivity(IncomingCallActivity::class.java, Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, key)).setup()
+    // The initial at once, the picture once the loader's thread answered.
+    assertTrue(texts(c.get().window.decorView).contains("B"))
+    val until = System.currentTimeMillis() + 5000
+    var image: android.widget.ImageView? = null
+    while (System.currentTimeMillis() < until) {
+      idle()
+      image = views(c.get().window.decorView).filterIsInstance<android.widget.ImageView>().firstOrNull { it.visibility == android.view.View.VISIBLE }
+      if (image != null) break
+      Thread.sleep(5)
+    }
+    assertNotNull(image)
+    assertEquals(listOf("ann@x bob@x"), asked)
+    c.destroy()
+  }
+
+  @Test fun theBackendsAvatarIsItsMetadataHashThenThatHashsData() {
+    NativeFake.reply = { m, n, _ ->
+      when ("$m $n") {
+        "avatar metadata" -> """{"ok":{"hash":"abc","bytes":3,"width":1,"height":1}}"""
+        "avatar data" -> """{"ok":"AQID\n"}"""
+        else -> "{\"ok\":null}"
+      }
+    }
+    assertEquals(listOf<Byte>(1, 2, 3), IncomingCallActivity.backendAvatar("ann@x", "bob@x")!!.toList())
+    assertEquals(
+      listOf("""avatar metadata {"acc":"ann@x","jid":"bob@x"}""", """avatar data {"acc":"ann@x","hash":"abc"}"""),
+      NativeFake.requests.toList(),
+    )
+    NativeFake.reply = { _, _, _ -> "{\"error\":\"no store\"}" }
+    assertNull(IncomingCallActivity.backendAvatar("ann@x", "bob@x"))
+    assertEquals("B", IncomingCallActivity.initial(" bob@x"))
+    assertEquals("?", IncomingCallActivity.initial(""))
   }
 
   @Test fun declineFromTheNotificationRejectsThroughTheBackend() {

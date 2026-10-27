@@ -444,6 +444,25 @@ export const HISTORY: Record<string, Message[]> = {
             from_jid: 'tacky@conference.another.im/mira',
             content: text('The notifier is the whole problem. A browser thread cannot block.'),
         }),
+        // mira's group call in the room (XEP-0482 with Muji), still on: the
+        // invite row's Join (rows/call-invite-row.ts, mock/group-calls.ts).
+        msg({
+            timestamp: NOW - 30 * MINUTE,
+            is_outgoing: false,
+            nick: 'mira',
+            from_jid: 'tacky@conference.another.im/mira',
+            content: {
+                type: 'call_invite',
+                room: 'call-7f3a@muc.another.im',
+                id: 'inv-7f3a',
+                inviter: 'mira@example.org',
+                video: false,
+                state: 'pending',
+                active: false,
+                live: true,
+                body: 'mira invites you to a group call',
+            } as unknown as MessageContent,
+        }),
         msg({
             timestamp: NOW - 20 * MINUTE,
             is_outgoing: false,

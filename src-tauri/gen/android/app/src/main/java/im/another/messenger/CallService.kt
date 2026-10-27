@@ -20,7 +20,8 @@ import androidx.core.content.ContextCompat
  * ongoing one. Started and updated by [CallNotifier.showOngoing] with the
  * call's state in the intent, stopped by [CallNotifier.hideOngoing] when the
  * call ends. While it lives the call's audio is set up ([CallAudio]): audio
- * focus held, the communication mode on.
+ * focus held, the communication mode on (CallNotifier.showOngoing sets it
+ * up too, for a call whose service the system would not start).
  *
  * `phoneCall` is allowed by MANAGE_OWN_CALLS alone (the manifest declares
  * it); a self-managed ConnectionService is not required for it, and is a
@@ -85,6 +86,7 @@ class CallService : Service() {
     private const val EXTRA_INCOMING = "incoming"
     private const val EXTRA_CONNECTED = "connected"
     private const val EXTRA_STARTED = "started"
+    private const val EXTRA_MUTED = "muted"
 
     /** Whether the service is up, so an update is a plain start rather than a foreground one. */
     @Volatile
@@ -100,6 +102,7 @@ class CallService : Service() {
         .putExtra(EXTRA_INCOMING, call.incoming)
         .putExtra(EXTRA_CONNECTED, call.connected)
         .putExtra(EXTRA_STARTED, call.startedAt)
+        .putExtra(EXTRA_MUTED, call.muted)
 
     fun ongoingFrom(intent: Intent): CallCoordinator.Ongoing? {
       if (intent.action != ACTION_SHOW) return null
@@ -111,6 +114,7 @@ class CallService : Service() {
         intent.getBooleanExtra(EXTRA_INCOMING, false),
         intent.getBooleanExtra(EXTRA_CONNECTED, false),
         intent.getLongExtra(EXTRA_STARTED, 0L),
+        intent.getBooleanExtra(EXTRA_MUTED, false),
       )
     }
   }

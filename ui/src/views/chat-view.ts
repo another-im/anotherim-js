@@ -74,6 +74,7 @@ import './call-log-row.js';
 import './unreadable-row.js';
 import './omemo-session-row.js';
 import './rows/service-row.js';
+import './rows/call-invite-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
@@ -1870,7 +1871,7 @@ export class AimChatView extends LitElement {
             if (this.isUpdatePending) await this.updateComplete;
             seen = this.#updates;
             const rows = [
-                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row, aim-service-row'),
+                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row, aim-service-row, aim-call-invite-row'),
             ];
             await Promise.all(rows.map((r) => r.updateComplete));
         } while (seen !== this.#updates || this.isUpdatePending);
@@ -2435,6 +2436,15 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // A group call's invitation: a card with Join (rows/call-invite-row.ts).
+            if (m.content?.type === 'call_invite' && !m.retracted) {
+                const by = (m.content.inviter ?? '').split('/')[0] ?? '';
+                put(
+                    `m:${m.timestamp}`,
+                    html`<aim-call-invite-row data-ts=${m.timestamp} .message=${m} .store=${store ?? null} .acc=${this.acc} .chat=${chat.jid} .inviter=${by ? (by === chat.jid && chat.name ? chat.name : this.#memberName(by)) : ''}></aim-call-invite-row>`,
+                );
+                continue;
+            }
             // A day's run of messages this device could not read: one muted
             // pill, like the day heading, that says why when tapped.
             if (m.unreadable === 'run' || m.content?.type === 'unreadable') {
@@ -2495,6 +2505,7 @@ export class AimChatView extends LitElement {
             // A pending upload of ours comes after the last row and continues its run.
             const runEnd = next
                 ? next.content?.type === 'call' ||
+                  next.content?.type === 'call_invite' ||
                   next.content?.type === 'unreadable' ||
                   isNotice(next) ||
                   (next.from_jid ?? '') !== from

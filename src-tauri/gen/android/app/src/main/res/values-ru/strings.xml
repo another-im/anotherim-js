@@ -8,6 +8,8 @@
     <string name="call_ongoing_video">Идёт видеозвонок</string>
     <string name="call_missed">Пропущенный звонок</string>
     <string name="call_unknown">Неизвестный абонент</string>
+    <string name="call_mute">Выкл. микрофон</string>
+    <string name="call_unmute">Вкл. микрофон</string>
     <string name="channel_calls">Входящие звонки</string>
     <string name="channel_calls_description">Входящий звонок: мелодия и вибрация</string>
     <string name="channel_call">Текущий звонок</string>

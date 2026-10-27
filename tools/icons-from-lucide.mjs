@@ -110,6 +110,8 @@ const NAMES = {
     mic: 'mic',
     micOff: 'mic-off',
     volumeUp: 'volume-2',
+    bluetooth: 'bluetooth',
+    headphones: 'headphones',
     volumeOff: 'volume-x',
     videoCam: 'video',
     videoCamOff: 'video-off',

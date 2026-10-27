@@ -100,6 +100,12 @@ export interface AndroidShell {
     /** The speaker on or off; the route that resulted. */
     callSpeaker(on: boolean): string;
     callAudioRoute(): string;
+    /** Send the sound to a route (`earpiece`, `speaker`, `wired`, `bluetooth`; '' for the system's choice); the route that resulted. Since 0.7.9. */
+    callSetRoute?(route: string): string;
+    /** The routes there are to pick now, comma-separated. Since 0.7.9. */
+    callAudioRoutes?(): string;
+    /** The page muted or unmuted our microphone, for the ongoing notification's Mute. Since 0.7.9. */
+    callMuted?(muted: boolean): void;
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     takeCallOpen(): string;
     /** Ask for the microphone (and the camera); answered through `__anotherCallPermission(granted)`. */
@@ -194,7 +200,16 @@ export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'split';
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<
     AndroidShell,
-    'callAccepted' | 'callSpeaker' | 'callAudioRoute' | 'takeCallOpen' | 'requestCallPermissions' | 'callsFullScreenAllowed' | 'requestFullScreenCalls'
+    | 'callAccepted'
+    | 'callSpeaker'
+    | 'callAudioRoute'
+    | 'callSetRoute'
+    | 'callAudioRoutes'
+    | 'callMuted'
+    | 'takeCallOpen'
+    | 'requestCallPermissions'
+    | 'callsFullScreenAllowed'
+    | 'requestFullScreenCalls'
 >;
 
 export interface AndroidCallbacks {
@@ -210,8 +225,8 @@ export interface AndroidCallbacks {
     __anotherShare?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
-    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */
-    __anotherCallAudioRoute?: (route: string) => void;
+    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`; and, since 0.7.9, the routes there are to pick. */
+    __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;
     /** The background status changed (the activity resumed after the exemption dialog). */
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;

@@ -47,7 +47,7 @@ class CallNotifierTest {
     assertEquals(channels.size, channels.toSet().size)
     val actions = listOf(
       CallNotifier.ACTION_ANSWER, CallNotifier.ACTION_OPEN_CALL, ShellNotifications.ACTION_OPEN,
-      CallActionReceiver.ACTION_DECLINE, CallActionReceiver.ACTION_HANGUP, CallService.ACTION_SHOW,
+      CallActionReceiver.ACTION_DECLINE, CallActionReceiver.ACTION_HANGUP, CallActionReceiver.ACTION_MUTE, CallService.ACTION_SHOW,
     )
     assertEquals(actions.size, actions.toSet().size)
     assertTrue(actions.all { it.startsWith("im.another.messenger.") })

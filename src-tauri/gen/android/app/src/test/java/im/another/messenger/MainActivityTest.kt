@@ -483,7 +483,7 @@ class MainActivityTest {
     // No speaker among the devices: the route stays the earpiece, and the page hears it.
     assertEquals("earpiece", s.bridge.callSpeaker(true))
     assertEquals("earpiece", s.bridge.callAudioRoute())
-    assertEquals(listOf("""window.__anotherCallAudioRoute && window.__anotherCallAudioRoute("earpiece")"""), s.page.calls("__anotherCallAudioRoute"))
+    assertEquals(listOf("""window.__anotherCallAudioRoute && window.__anotherCallAudioRoute("earpiece",["earpiece"])"""), s.page.calls("__anotherCallAudioRoute"))
     // The page answered a call itself: the ringing is over.
     ring()
     s.bridge.callAccepted("s1")

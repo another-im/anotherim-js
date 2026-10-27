@@ -518,9 +518,10 @@ class MainActivity : TauriActivity() {
     page("window.__anotherLocation && window.__anotherLocation(" + answer.toString() + ")")
   }
 
-  /** Where the call's sound goes (CallAudio), to the page. */
-  fun audioRoute(route: String) {
-    page("window.__anotherCallAudioRoute && window.__anotherCallAudioRoute(" + JSONObject.quote(route) + ")")
+  /** Where the call's sound goes (CallAudio), and where it could go, to the page. */
+  fun audioRoute(route: String, routes: List<String> = emptyList()) {
+    val list = org.json.JSONArray(routes).toString()
+    page("window.__anotherCallAudioRoute && window.__anotherCallAudioRoute(" + JSONObject.quote(route) + "," + list + ")")
   }
 
   /** Run a statement in the page, on its thread; nothing when there is no page yet. */
@@ -717,6 +718,20 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun callAudioRoute(): String = calls.audio.route()
+
+    /** Send the sound to `route` (`earpiece`, `speaker`, `wired`, `bluetooth`, "" for the system's choice); the route that resulted. */
+    @JavascriptInterface
+    fun callSetRoute(route: String): String = calls.audio.setRoute(route)
+
+    /** The routes there are to pick now, comma-separated, in the picker's order. */
+    @JavascriptInterface
+    fun callAudioRoutes(): String = calls.audio.routes().joinToString(",")
+
+    /** The page muted or unmuted our microphone: the ongoing notification's Mute follows. */
+    @JavascriptInterface
+    fun callMuted(muted: Boolean) {
+      calls.onMain { calls.coordinator.pageMuted(muted) }
+    }
 
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     @JavascriptInterface

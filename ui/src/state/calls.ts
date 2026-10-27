@@ -450,7 +450,11 @@ export class Calls {
      */
     seed(acc: string, rows: CallRow[]): void {
         for (const row of rows) {
-            if (!row.sid) continue;
+            // A group call's leg (CallRow.group) is the room's call, not a
+            // one-to-one one: no card, no strip (libtacky: "Leave legs out
+            // of one-to-one call screens"). It never rings, so `list` is the
+            // one way it could come in.
+            if (!row.sid || isLeg(row)) continue;
             const key = this.#keyOf(acc, row.sid);
             if (this.#calls[key]) continue;
             const incoming = row.direction === 'incoming';
@@ -935,6 +939,11 @@ async function browserMicPermission(): Promise<PermissionState | ''> {
 }
 
 /** The backend's lifecycle word for a listed call, as a card state. */
+/** Whether a `calls list` row is one leg of a group call (its room in `group`). */
+export function isLeg(row: Pick<CallRow, 'group'>): boolean {
+    return typeof row.group === 'string' && row.group !== '';
+}
+
 function seededState(state: string, incoming: boolean, peerRinging: boolean): CallState {
     switch (state) {
         case 'proposed':

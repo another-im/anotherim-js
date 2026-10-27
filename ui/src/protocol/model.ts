@@ -346,7 +346,8 @@ export interface MessageContent {
         | 'service'
         | 'mtproto_ttl'
         | 'mtproto_screenshot'
-        | 'ephemeral_timer';
+        | 'ephemeral_timer'
+        | 'call_invite';
     /**
      * `text`; on `location` its geo: URI, on `contact` and `poll` the
      * fallback words a client without them shows, on `service` an English
@@ -431,6 +432,16 @@ export interface MessageContent {
     /** `unreadable` only: the oldest and newest message counted, microseconds. */
     first_ts?: number;
     last_ts?: number;
+    /** `call_invite` (XEP-0482 with XEP-0272 Muji): the call's room, what `groupcall` takes as `jid`. */
+    room?: string;
+    /** `call_invite`: who invites, a bare JID; '' when the room hides it. */
+    inviter?: string;
+    /** `call_invite`: the XEP-0482 invite id. */
+    id?: string;
+    /** `call_invite`: whether we are in that call right now. */
+    active?: boolean;
+    /** `call_invite`: whether anyone is in the call, as its room last said; absent while not known. */
+    live?: boolean;
 }
 
 /** The counts of a day's run of unreadable OMEMO messages. */
@@ -537,6 +548,39 @@ export interface CallLog {
     video: boolean;
     sid: string;
     reason: string;
+}
+
+/** How a group-call invitation stands (libtacky's `call_invite` state). */
+export type CallInviteState = 'pending' | 'joined' | 'declined' | 'missed' | 'elsewhere' | 'ended';
+
+/** A group-call invitation (XEP-0482 with XEP-0272 Muji), as a `call_invite` row carries it. */
+export interface CallInvite {
+    room: string;
+    id: string;
+    inviter: string;
+    video: boolean;
+    state: CallInviteState;
+    /** We are in that call right now. */
+    active: boolean;
+    /** Anyone is in the call, as its room last said: true, false, or null while the room has not answered. */
+    live: boolean | null;
+}
+
+/** The group-call invitation a row is, or null for every other kind of message (and a retracted one). */
+export function callInvite(m: Message): CallInvite | null {
+    const c = m.content;
+    if (!c || c.type !== 'call_invite' || m.retracted) return null;
+    const state = String((c as { state?: unknown }).state ?? '');
+    const states: readonly string[] = ['pending', 'joined', 'declined', 'missed', 'elsewhere', 'ended'];
+    return {
+        room: c.room ?? '',
+        id: c.id ?? '',
+        inviter: c.inviter ?? '',
+        video: c.video === true,
+        state: (states.includes(state) ? state : 'pending') as CallInviteState,
+        active: c.active === true,
+        live: typeof c.live === 'boolean' ? c.live : null,
+    };
 }
 
 /** The call a row logs, or null for every other kind of message. */
@@ -668,6 +712,8 @@ export function cardPreview(m: Message): string {
             const question = (c.poll?.question ?? '').trim();
             return question ? t('Poll: {question}', { question }) : t('Poll');
         }
+        case 'call_invite':
+            return c.video ? t('Video group call') : t('Group call');
         default:
             return '';
     }
@@ -1336,6 +1382,8 @@ export interface CallRow {
     sas?: number[];
     sas_emoji?: string[];
     sas_names?: string[];
+    /** For one leg of a group call the call's room, '' or absent for a one-to-one call: a leg is left out of the one-to-one screens. */
+    group?: string;
 }
 
 /** One emoji of a call's SAS, as the two ends read it aloud. */
