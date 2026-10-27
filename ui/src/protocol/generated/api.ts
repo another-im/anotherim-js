@@ -1615,7 +1615,7 @@ export type OtrStateReply = {
     emoji: string;
     /** The peer's fingerprint, 40 hex in five groups of eight; empty while none is known. */
     fingerprint: string;
-    /** Since 1.1.0-rc1. True when a key exchange in this chat brought another fingerprint than the one it had: the chat holds every send (Message.fail_reason `otr_fingerprint_changed`), correction and retraction until the user has seen the new one, by `otr verify` with it (either value) or an SMP success. Show it, e.g. "Romeo's key changed". */
+    /** Since 1.1.0-rc1. True when a key exchange in this chat brought another fingerprint than the one it had, or (since 1.1.5, after a restart or at another resource) one not trusted while another of the JID is SMP- or manually trusted: the chat holds every send (Message.fail_reason `otr_fingerprint_changed`), correction and retraction until the user has seen the new one, by `otr verify` with it (either value) or an SMP success. Show it, e.g. "Romeo's key changed". */
     fingerprint_changed: boolean;
     /** The session id, 16 hex, while encrypted; empty otherwise. */
     ssid: string;
@@ -2037,7 +2037,7 @@ export type StickerFile = {
 export type StickerPack = {
     /** Since 1.0.6. The pack's hash in base64 as its publisher declares it (XEP-0449 §4.3.2); `id` is its first 24 characters. */
     hash?: string;
-    /** Since 1.0.8. The account holds the pack (stickers packs lists it): always true from packs, and from catalogue and fetch_pack whether a pack of this id is held. */
+    /** Since 1.0.8. The account holds the pack (stickers packs lists it): always true from packs, and from catalogue and fetch_pack whether a pack of this id is held (since 1.1.5 one that verifies: a pack whose <hash/> tacky does not confirm is kept but never published and makes no pack of its id held). */
     held?: boolean;
     /** The pack's id: the pubsub item id it is published under (the first 144 bits of its hash in base64), what remove_pack, add and send take. A pack that changes (stickers add) has a new one. */
     id: string;
@@ -4247,7 +4247,7 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
-    /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (room showing it) of whoever is in the room under the uri's nick, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
+    /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
     reply_to_ts?: TimestampUs;
@@ -6148,7 +6148,7 @@ export type StorageSetPassphraseArgs = {
 export type StorageSetPinArgs = {
     /** A device key to add in the same step. */
     deviceKey?: Base64;
-    /** Since 1.0.4. K2 to bind the main tier's PIN slot to (split store). */
+    /** Since 1.0.4. K2 to bind the main tier's PIN slot to; a split store refuses set_pin without it (since 1.1.5), so a PIN alone never opens data.keys. */
     mainDeviceKey?: Base64;
     /** The new PIN. */
     pin: string;
@@ -6157,13 +6157,13 @@ export type StorageSetPinArgs = {
 export type StorageSplitArgs = {
     /** The device key the call tier's PIN slot is bound to (K1), to check pin with; goes with pin. */
     deviceKey?: Base64;
-    /** K2 to bind the main tier's PIN slot to; goes with pin. */
+    /** K2 to bind the main tier's PIN slot to; goes with pin, which is refused without it (since 1.1.5). */
     mainDeviceKey?: Base64;
     /** The 32-byte presence key K2, for the main tier's device slot. */
     mainKey?: Base64;
     /** The store's passphrase, checked against the call keyring, for the main tier's passphrase slot. */
     passphrase?: string;
-    /** The store's PIN, checked against the call keyring, for the main tier's PIN slot (bound to mainDeviceKey when given). */
+    /** The store's PIN, checked against the call keyring, for the main tier's PIN slot, bound to mainDeviceKey. */
     pin?: string;
 };
 
@@ -7979,7 +7979,7 @@ export type OtrStateEvent = {
     emoji: string;
     /** The peer's fingerprint, 40 hex in five groups of eight; empty while none is known. */
     fingerprint: string;
-    /** Since 1.1.0-rc1. True when a key exchange in this chat brought another fingerprint than the one it had: the chat holds every send (Message.fail_reason `otr_fingerprint_changed`), correction and retraction until the user has seen the new one, by `otr verify` with it (either value) or an SMP success. Show it, e.g. "Romeo's key changed". */
+    /** Since 1.1.0-rc1. True when a key exchange in this chat brought another fingerprint than the one it had, or (since 1.1.5, after a restart or at another resource) one not trusted while another of the JID is SMP- or manually trusted: the chat holds every send (Message.fail_reason `otr_fingerprint_changed`), correction and retraction until the user has seen the new one, by `otr verify` with it (either value) or an SMP success. Show it, e.g. "Romeo's key changed". */
     fingerprint_changed: boolean;
     /** The secret chat's jid. */
     jid: Jid;
@@ -11049,7 +11049,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'add_files', args);
     }
 
-    /** The public sticker packs: the items of node urn:xmpp:stickers:0 on a pubsub service, by default pubsub.<the account's domain>, each read as import_pack reads a pack (one that does not read, or that is served under an item id its hash does not make, is left out), with `uri` its item's URI there and `held` whether the account holds it. A service or node that is not there (item-not-found, service-unavailable, remote-server-not-found, feature-not-implemented) is the empty list; any other refusal is the error. Nothing is cached: every call reads the node. */
+    /** The public sticker packs: the items of node urn:xmpp:stickers:0 on a pubsub service, by default pubsub.<the account's domain>, each read as import_pack reads a pack (one that does not read, or that is served under an item id its hash does not make, is left out), with `uri` its item's URI there and `held` whether the account holds it. A service or node that is not there (item-not-found, service-unavailable, remote-server-not-found, feature-not-implemented) is the empty list; any other refusal is the error. Since 1.1.5 the node must be the server's: where its XEP-0060 meta-data names owners (ejabberd's does), each must be the service's domain, a component under it or an admin address the domain lists (XEP-0157 admin-addresses), and its publish_model must not be open, else the list is empty (a node a local user made first is theirs, not the server's). Nothing is cached: every call reads the node. */
     catalogue<T = StickerPack[]>(args: StickersCatalogueArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'catalogue', args);
     }
