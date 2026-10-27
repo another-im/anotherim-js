@@ -114,20 +114,20 @@ import './sheets/disco-browser.js';
  * XML console and New window moved to the app items, and Service discovery,
  * the last one, onto the menu itself. New window has Ctrl+N (Cmd+N) too.
  *
- * Account settings came in last, after Service discovery, on 2026-10-27,
- * when everything of one account left Settings (the user: "We should move
- * *all* account (and online)-dependant things from Settings to the account
- * menu in header"): the page of the account in front (account-page.ts) --
- * password and server, push, blocked contacts, certificates, Link a device,
- * disable and remove; Settings, Accounts is gone. A right-click or a long
- * press on an account in the switcher has Account settings first, ahead of
- * the window entries where there are any, so another account's page opens
- * without bringing it to the front (a disabled account is listed there too,
- * which is where it is enabled again). My profile's More has it as well.
- * The rest of an account was the menu's already: My profile (picture, name,
+ * Account settings was the menu's last entry for a few hours of
+ * 2026-10-27 (the user: "We should move *all* account (and online)-dependant
+ * things from Settings to the account menu in header") and left it the same
+ * day (testing 0.7.10: "Why won't we removed account settings from account
+ * menu?"): an account's page (account-page.ts) -- password and server, push,
+ * blocked contacts, certificates, Link a device, disable and remove -- opens
+ * from Settings, Accounts again, as in 0.7.0, which lists every account, a
+ * disabled one too. A right-click or a long press on an account in the
+ * switcher has that account's window entries alone, where there are any.
+ * My profile's More has no Account settings either.
+ * The rest of an account is the menu's: My profile (picture, name,
  * vCard, the people directory listing, its devices, Encryption for its
- * OMEMO keys, Connection info), Stickers…, Contacts, Calls and Service
- * discovery (the gateways).
+ * OMEMO keys, Connection info), Contacts, Service discovery (the
+ * gateways) and Stickers…; Calls is the "…" menu's.
  *
  * Saved messages left the menu on 2026-10-27 (the user: "Saved messages
  * button should be removed and moved to "Open chat" in My profile"): the
@@ -160,13 +160,16 @@ const UNREAD_SHOWN = 2;
 export function accountMenuItems(store: Store, acc: string): MenuItem[] {
     const has = !!acc;
     return [
+        // The user, 2026-10-27: "final layout: Set status; My profile;
+        // Contacts; <separator>; Service discovery; Stickers. The "Calls"
+        // button goes to "..."" -- and no Account settings: an account's
+        // settings, Disable and Remove among them, are Settings, Accounts'
+        // alone (preferences.ts), as in 0.7.0.
         { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
-        { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
-        ...(modules.calls ? ([{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) }] satisfies MenuItem[]) : []),
         { label: t('Service discovery'), icon: 'search', separator: true, disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
-        { label: t('Account settings'), icon: 'settings', disabled: !has, run: () => store.ui.open('account', { acc }) },
+        { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
     ];
 }
 
@@ -193,10 +196,8 @@ export function accountSwitcherItems(store: Store, acc: string, addAccount: () =
             checked: x === acc,
             badge: x === acc ? 0 : unread.of(x),
             run: () => store.selectAccount(x),
-            context: [
-                { label: t('Account settings'), icon: 'settings', run: () => store.ui.open('account', { acc: x }) },
-                ...(canOpenWindows() ? accountWindowItems(store, x) : []),
-            ],
+            // Its own menu: its windows; its settings are Settings, Accounts' (2026-10-27).
+            ...(canOpenWindows() ? { context: accountWindowItems(store, x) } : {}),
         };
     };
     const all = accountsState(store).listed(store.state.accounts);
@@ -252,7 +253,9 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
  */
 export function headerMenuItems(store: Store, acc: string): MenuItem[] {
     const { console, settings, window } = appItems(store, acc);
-    return [settings, { ...console, separator: true }, ...(window ? [window] : []), ...menuItems('settings', {}, store)];
+    // Calls moved here from the account menu (the user, 2026-10-27).
+    const calls: MenuItem[] = modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !acc, run: () => store.ui.open('calls', { acc }) }] : [];
+    return [settings, ...calls, { ...console, separator: true }, ...(window ? [window] : []), ...menuItems('settings', {}, store)];
 }
 
 /** The app items both menus share: XML console, Settings, and New window where windows can be opened. */
@@ -299,7 +302,6 @@ contribute('contact-info', 50, ({ acc, kind }, store) =>
               { label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) },
               { label: t('Invite a contact\u2026'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
               { label: t('Connection info'), icon: 'globe', run: () => store.ui.open('server-info', { acc }) },
-              { label: t('Account settings'), icon: 'settings', run: () => store.ui.open('account', { acc }) },
           ],
 );
 

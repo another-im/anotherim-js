@@ -6,7 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT, HISTORY } from '../src/protocol/mock/fixtures.js';
 import type { CallLogDirection, CallLogState, Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { accountMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems, headerMenuItems } from '../src/views/account-menu.js';
 import { dayLabel } from '../src/views/format.js';
 import type { AimCallsSheet, CallRow } from '../src/views/calls-sheet.js';
 import '../src/views/features.js';
@@ -44,9 +44,9 @@ async function opened() {
     return { backend, transport, store, overlays };
 }
 
-/** The Calls sheet, opened from the account menu and drawn with whatever `calls history` answered. */
+/** The Calls sheet, opened from the list header's "…" menu and drawn with whatever `calls history` answered. */
 async function callsSheet(store: Store, overlays: AimOverlays) {
-    accountMenuItems(store, ACCOUNT)
+    headerMenuItems(store, ACCOUNT)
         .find((i) => i.label === 'Calls')!
         .run();
     await overlays.updateComplete;
@@ -76,17 +76,18 @@ function row(chat: string, ago: number, state: CallLogState, direction: CallLogD
 
 const texts = (root: ShadowRoot, sel: string) => [...root.querySelectorAll(sel)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
 
-describe('Calls in the account menu', () => {
-    it('comes right after Contacts with the telephone, and is greyed out without an account', async () => {
+describe('Calls in the list header’s "…" menu', () => {
+    it('comes right after Settings with the telephone, is greyed out without an account, and is not on the account menu', async () => {
         const { backend, store } = await opened();
-        const items = accountMenuItems(store, ACCOUNT);
+        const items = headerMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Contacts') + 1);
+        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Settings') + 1);
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Calls');
         const calls = items.find((i) => i.label === 'Calls')!;
         expect(calls).toMatchObject({ icon: 'call', disabled: false });
         calls.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        expect(accountMenuItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
+        expect(headerMenuItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
         await backend.stop();
     });
 });

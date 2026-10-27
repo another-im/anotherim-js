@@ -14,8 +14,8 @@ import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
  * The list header's two ways into the account menus (2026-10-27): a click
- * on the account row is the account menu (Set status through Calls, then
- * Service discovery); a right-click, the context-menu key or a long press is
+ * on the account row is the account menu (Set status, My profile, Contacts,
+ * then Service discovery and Stickers); a right-click, the context-menu key or a long press is
  * the aux one (the accounts, then the app's own items); and the "…" left of
  * the search glass is the app's items alone.
  */
@@ -44,11 +44,12 @@ const touch = (type: string) => new PointerEvent(type, { pointerType: 'touch', c
 afterEach(() => vi.useRealTimers());
 
 describe('the list header’s account menus', () => {
-    it('opens the account menu on a click: no accounts, Service discovery then Account settings last', async () => {
+    it('opens the account menu on a click: no accounts, Service discovery then Stickers last', async () => {
         const { backend, store, q, labels } = await header();
         q('.me').click();
         expect(labels()[0]).toBe('Set status…');
-        expect(labels().slice(-2)).toEqual(['Service discovery', 'Account settings']);
+        expect(labels().slice(-2)).toEqual(['Service discovery', 'Stickers…']);
+        expect(labels()).not.toContain('Account settings');
         expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
         await backend.stop();
     });
@@ -92,7 +93,7 @@ describe('the list header’s account menus', () => {
         await backend.stop();
     });
 
-    it('has the "…" left of the search glass: Settings, XML console and the app’s, no accounts and no Add an account', async () => {
+    it('has the "…" left of the search glass: Settings, Calls, XML console and the app’s, no accounts and no Add an account', async () => {
         const { backend, store, el, q, labels } = await header();
         const tools = [...el.shadowRoot!.querySelectorAll('.title > button')].map((b) => b.classList[b.classList.length - 1]);
         expect(tools.indexOf('find')).toBe(tools.indexOf('app-menu') + 1);
@@ -101,7 +102,7 @@ describe('the list header’s account menus', () => {
         expect(q('.app-menu .sr-only').textContent).toBe('More');
         q('.app-menu').click();
         expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
-        expect(labels().slice(0, 2)).toEqual(['Settings', 'XML console']);
+        expect(labels().slice(0, 3)).toEqual(['Settings', 'Calls', 'XML console']);
         expect(labels()).not.toContain('Add an account…');
         await backend.stop();
     });

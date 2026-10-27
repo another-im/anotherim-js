@@ -706,7 +706,7 @@ describe('<aim-contact-info> about ourselves', () => {
         expect(q('.chip-bar .set-avatar')).not.toBeNull();
         expect(q('.card.sharing')).toBeNull();
         expect(q('.card.last')).toBeNull();
-        // The account's settings are its page from the account menu (and More's Account settings).
+        // The account's settings are its page from Settings, Accounts alone.
         expect(q('aim-account-fields')).toBeNull();
         // Encryption opens the window on our own account: our devices.
         q('.tile.encryption')!.click();
@@ -715,9 +715,9 @@ describe('<aim-contact-info> about ourselves', () => {
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         q('.tile.message')!.click();
         expect(open).toHaveBeenCalledWith(ACC, ACC);
-        // More: our presence, an invitation, the connection, the account's settings; the address copies from its fact.
+        // More: our presence, an invitation, the connection (no Account settings); the address copies from its fact.
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info', 'Account settings']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info']);
         // Our own name is the pencil's, not the head's.
         expect(q('.head .rename')).toBeNull();
         el.remove();

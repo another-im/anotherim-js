@@ -44,10 +44,19 @@ async function profile(overlays: AimOverlays) {
 
 type Lit = HTMLElement & { updateComplete: Promise<unknown> };
 
-/** The account's page, opened from the account menu's Account settings: its settings cards and its push. */
+/** The account's page, opened as a user does, from its row in Settings, Accounts: its settings cards and its push. */
 async function own(store: Store, overlays: AimOverlays) {
     await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-    accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Account settings')!.run();
+    store.ui.open('preferences', { section: 'accounts' });
+    const settings = await sheet<Lit>(overlays, 'aim-preferences');
+    const row = await vi.waitFor(async () => {
+        await settings.updateComplete;
+        const r = settings.shadowRoot!.querySelector<HTMLButtonElement>(`.card.accounts .account-row[data-acc="${ACCOUNT}"]`);
+        expect(r).toBeTruthy();
+        return r!;
+    }, WAIT);
+    row.click();
+    expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
     const prefs = await vi.waitFor(async () => {
         const p = await sheet<Lit>(overlays, 'aim-account-page');
         expect(p).not.toBeNull();
@@ -78,35 +87,29 @@ let offline = false;
 contribute('settings', 100, () => [{ label: 'Offline mode (test)', icon: 'globe', toggle: true, checked: offline, run: () => (offline = !offline) }]);
 
 describe('the account menu', () => {
-    it('is Set status through Calls, then Service discovery and Account settings: no accounts, Add an account, Settings, XML console, New window or More', async () => {
+    it('is Set status, My profile, Contacts, a line, Service discovery and Stickers: no Calls, Account settings, accounts, Add an account, Settings, XML console, New window or More', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = accountMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Stickers…', 'Contacts', 'Calls', 'Service discovery', 'Account settings']);
+        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Contacts', 'Service discovery', 'Stickers…']);
+        expect(items.map((i) => !!i.separator)).toEqual([false, false, false, true, false]);
         expect(items.some((i) => i.avatar)).toBe(false);
         // My profile wears one person, Contacts two.
         expect(items[1]).toMatchObject({ icon: 'person' });
-        expect(items[3]).toMatchObject({ icon: 'group' });
+        expect(items[2]).toMatchObject({ icon: 'group' });
         items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
-        // Stickers…, right before Contacts (2026-10-27, out of Settings): the account's sticker packs.
-        expect(items[2]).toMatchObject({ icon: 'sticker' });
         items[2]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
-        items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
-        expect(items[4]).toMatchObject({ icon: 'call' });
-        items[4]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
         // Service discovery, a line above it: the account's server.
-        expect(items[5]).toMatchObject({ icon: 'search', separator: true });
-        items[5]!.run();
+        expect(items[3]).toMatchObject({ icon: 'search', separator: true });
+        items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
-        // Account settings, last (2026-10-27, out of Settings, Accounts): the account's page.
-        expect(items[6]).toMatchObject({ icon: 'settings' });
-        items[6]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
-        for (const gone of ['Add an account…', 'Settings', 'More', 'XML console', 'New window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)', 'Saved messages'])
+        // Stickers…, last: the account's sticker packs.
+        expect(items[4]).toMatchObject({ icon: 'sticker' });
+        items[4]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
+        for (const gone of ['Calls', 'Account settings', 'Add an account…', 'Settings', 'More', 'XML console', 'New window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)', 'Saved messages'])
             expect(items.map((i) => i.label)).not.toContain(gone);
         // Without an account all of it is greyed.
         expect(accountMenuItems(store, '').every((i) => i.disabled)).toBe(true);
@@ -147,15 +150,19 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('has the "…" menu: Settings, a line, XML console and the app\'s; no Add an account (the user, 2026-10-27)', async () => {
+    it('has the "…" menu: Settings, Calls, a line, XML console and the app\'s; no Add an account (the user, 2026-10-27)', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = headerMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual(['Settings', 'XML console', 'Offline mode (test)']);
-        expect(items.map((i) => !!i.separator)).toEqual([false, true, false]);
+        expect(items.map((i) => i.label)).toEqual(['Settings', 'Calls', 'XML console', 'Offline mode (test)']);
+        expect(items.map((i) => !!i.separator)).toEqual([false, false, true, false]);
         items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
-        expect(headerMenuItems(store, '').map((i) => !!i.disabled)).toEqual([false, true, false]);
+        // Calls, out of the account menu (2026-10-27): the account in front's call log.
+        expect(items[1]).toMatchObject({ icon: 'call' });
+        items[1]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
+        expect(headerMenuItems(store, '').map((i) => !!i.disabled)).toEqual([false, true, true, false]);
         await backend.stop();
     });
 
@@ -310,14 +317,22 @@ describe('the account page', () => {
         }
     });
 
-    it("opens another account's page from its own menu in the switcher, without bringing it to the front", async () => {
+    it("opens another account's page from its row in Settings, Accounts, without bringing it to the front; the switcher has no Account settings", async () => {
         const { backend, store, overlays } = await opened();
         const OTHER = 'second@example.org';
         store.api.accountAdd({ acc: OTHER, password: 'pw' });
         await vi.waitFor(() => expect(store.state.accounts).toContain(OTHER), WAIT);
-        const row = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.avatar?.jid === OTHER)!;
-        expect(row.context![0]).toMatchObject({ label: 'Account settings', icon: 'settings' });
-        row.context![0]!.run();
+        const switcher = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.avatar?.jid === OTHER)!;
+        expect((switcher.context ?? []).map((i) => i.label)).not.toContain('Account settings');
+        store.ui.open('preferences', { section: 'accounts' });
+        const settings = await sheet<Lit>(overlays, 'aim-preferences');
+        const row = await vi.waitFor(async () => {
+            await settings.updateComplete;
+            const r = settings.shadowRoot!.querySelector<HTMLButtonElement>(`.card.accounts .account-row[data-acc="${OTHER}"]`);
+            expect(r).toBeTruthy();
+            return r!;
+        }, WAIT);
+        row.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: OTHER } });
         expect(store.state.activeAccount).toBe(ACCOUNT);
         const page = await sheet<Lit>(overlays, 'aim-account-page');
@@ -327,7 +342,7 @@ describe('the account page', () => {
         await backend.stop();
     });
 
-    it("is also My profile's More: Account settings after Connection info", async () => {
+    it("is not My profile's More: Connection info and no Account settings", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         const { ci, root } = await profile(overlays);
@@ -336,9 +351,8 @@ describe('the account page', () => {
         root.querySelector<HTMLButtonElement>('.tile.more')!.click();
         const items = menu.mock.calls.at(-1)![0].items.filter(Boolean) as Array<{ label: string; run: () => void }>;
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Account settings')).toBe(labels.indexOf('Connection info') + 1);
-        items.find((i) => i.label === 'Account settings')!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
+        expect(labels).toContain('Connection info');
+        expect(labels).not.toContain('Account settings');
         await backend.stop();
     });
 

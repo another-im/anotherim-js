@@ -88,12 +88,12 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account menu from the row: Set status, My profile, Stickers, Contacts, Calls, Service discovery, Account settings", async () => {
+    it("opens the account menu from the row: Set status, My profile, Contacts, then Service discovery and Stickers", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // The account's own items alone (2026-10-27): the accounts, Add an account and Settings are the aux menu's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Stickers…', 'Contacts', 'Calls', 'Service discovery', 'Account settings']);
+        expect(labels).toEqual(['Set status…', 'My profile', 'Contacts', 'Service discovery', 'Stickers…']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();

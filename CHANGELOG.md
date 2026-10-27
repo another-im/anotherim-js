@@ -41,10 +41,12 @@ Built on libtacky 1.1.10; pairs with tackygram 0.3.10. 0.7.7, 0.7.8 and
   history while Preserve complete history is on. Profiles (vCards) for
   contacts and for you, one status for all your devices, Sessions in My
   profile, and a Keep history on the server switch.
-- Menus: each account's settings (password and server, push, blocked
-  contacts, certificates, Link a device) are in the account menu, and
-  Settings' Accounts lists your accounts to open one or add another.
-  About and the log are one page, Advanced. Saved messages is gone: the chat with yourself is an ordinary
+- Menus: an account's settings (password and server, push, blocked
+  contacts, certificates, Link a device, disable and remove) open from
+  Settings, Accounts, which lists your accounts to open one or add
+  another. The account menu is Set status, My profile, Contacts, then
+  Service discovery and Stickers; Calls is in the "…" menu. About and the
+  log are one page, Advanced. Saved messages is gone: the chat with yourself is an ordinary
   chat under your own name, opened from My profile.
 - Gone or changed: custom emoji pictures are gone, nothing fetches them
   any more; animated stickers are shown still (their preview, else their
