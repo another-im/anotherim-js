@@ -215,13 +215,25 @@ more:
 An unsplit store (an old install before the person's first unlock after
 the update) is opened whole by `open`, as before the split.
 
-Since 2026-10-27 the messages stay open while the app's task lives
-(`DeviceLock.kt`, Kraken-style): the phone locking closes nothing, so a
-call answered over the lock screen with the app in Recents finds them
-open, and the window does not show over the keyguard then
-(`MainActivity.overLockForCall`): the call goes on behind the lock screen
-with its ongoing notice, and its view is back once the phone is
-unlocked. They go back to the call tier when the task is removed (a
+Since 2026-10-27 the messages need the fingerprint again only once the
+app's task is gone (`DeviceLock.kt`, Kraken-style), and behind a secure
+lock screen they close as the phone locks and open again by themselves,
+with no prompt, as it is unlocked (`Relock.kt`: a copy of K2 under a
+Keystore key with `setUnlockedDeviceRequired(true)` and no per-use
+authentication, in memory only). A call answered over the lock screen
+therefore meets the call tier, as above, and its window shows over the
+keyguard; the reopen waits for the phone's real unlock
+(`ACTION_USER_PRESENT`, or the screen on with no keyguard locked), never
+for the call's window coming to the front over the lock, and the
+Keystore refuses the copy while the phone is locked anyway. A close
+asked while a call is up is held back by libtacky until the call ends,
+and an unlock before then calls it off. Where no copy is held (a phone
+with no secure lock, or the tier opened another way) the phone locking
+closes nothing; a call over the lock screen then finds the messages
+open, the window does not show over the keyguard
+(`MainActivity.overLockForCall`), and the call goes on behind the lock
+screen with its ongoing notice, its view back once the phone is
+unlocked. They go back to the call tier for good when the task is removed (a
 swipe from Recents, during a call too: `CallService.onTaskRemoved`), when
 the biometrics change, at "Lock now", and on a phone with no secure lock
 as the app leaves the foreground; a call that rings after that meets the

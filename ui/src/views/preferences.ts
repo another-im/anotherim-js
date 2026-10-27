@@ -2140,6 +2140,6 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
         return '';
     }
     return c.deviceTiers && c.deviceHardware === true
-        ? t('Your messages stay open while the app is in recent apps. Once it is closed there, or the phone restarts, they open again with your fingerprint, face or screen lock.')
+        ? t('Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.')
         : '';
 }

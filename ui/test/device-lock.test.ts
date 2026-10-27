@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { DeviceLock, LOCKED_NOW, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, takeLockedNow } from '../src/state/device-lock.js';
+import { DeviceLock, LOCKED_NOW, LOCK_CHAT, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -78,6 +78,47 @@ describe('the main tier closed with the device', () => {
         androidCallbacks().__anotherDeviceLocked!();
         androidCallbacks().__anotherDeviceLocked!();
         expect([lock.locks, heard]).toEqual([2, 2]);
+    });
+});
+
+describe('the chat on screen as the phone locks (the silent reopen at the unlock, 2026-10-27)', () => {
+    it('is kept for the reloaded page when the shell closes the messages for the lock, and opened again once, as the store opens', async () => {
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        new DeviceLock(store, () => undefined);
+        void store.openChat(MIRA, ANN);
+        androidCallbacks().__anotherDeviceLocked!('relock');
+        expect(JSON.parse(sessionStorage.getItem(LOCK_CHAT)!)).toEqual({ acc: ANN, jid: MIRA });
+        // the reloaded page: the store open, the chat opened through the notices' tap
+        const opened: Array<[string, string]> = [];
+        const off = reopenLockChat(store, (acc, jid) => opened.push([acc, jid]));
+        off();
+        expect(opened).toEqual([[ANN, MIRA]]);
+        // taken once
+        expect(takeLockChat()).toBeNull();
+    });
+
+    it('is not kept by a close the fingerprint opens (Lock now, the task gone), and the list shows then', async () => {
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        new DeviceLock(store, () => undefined);
+        void store.openChat(MIRA, ANN);
+        androidCallbacks().__anotherDeviceLocked!('relock');
+        androidCallbacks().__anotherDeviceLocked!();
+        expect(sessionStorage.getItem(LOCK_CHAT)).toBeNull();
+        const opened: string[] = [];
+        reopenLockChat(store, (_acc, jid) => opened.push(jid))();
+        expect(opened).toEqual([]);
+    });
+
+    it('is the chat list where no chat was open, and a broken or foreign value is nothing', async () => {
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        new DeviceLock(store, () => undefined);
+        sessionStorage.setItem(LOCK_CHAT, JSON.stringify({ acc: ANN, jid: MIRA }));
+        androidCallbacks().__anotherDeviceLocked!('relock');
+        expect(sessionStorage.getItem(LOCK_CHAT)).toBeNull();
+        sessionStorage.setItem(LOCK_CHAT, '{nope');
+        expect(takeLockChat()).toBeNull();
+        sessionStorage.setItem(LOCK_CHAT, JSON.stringify({ jid: 7 }));
+        expect(takeLockChat()).toBeNull();
     });
 });
 
@@ -285,7 +326,7 @@ describe('the privacy page’s line', () => {
 
     it('says the messages stay open on the phone while the app is in Recents, lock with the Mac or the PC, and with what they open', () => {
         expect(lockLine(split, null)).toBe(
-            'Your messages stay open while the app is in recent apps. Once it is closed there, or the phone restarts, they open again with your fingerprint, face or screen lock.',
+            'Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.',
         );
         expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac locks');
         expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toContain('Windows Hello');

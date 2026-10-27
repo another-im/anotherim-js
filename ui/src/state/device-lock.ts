@@ -19,13 +19,19 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * Windows (src-tauri/src/presence_keyring.rs) -- and which the storage gate
  * asks for at every start (views/storage-gate.ts).
  *
- * On Android the messages stay open while the app's task lives, Kraken-style
- * (the user, 2026-10-27: "While it is "Open" - shown in Recents - it opens
- * without fprint. When it closes - i.e. swipe from recents or killed - needs
- * fprint too"): the shell (DeviceLock.kt) closes them when the app is
- * swiped from Recents, when the phone's biometrics change, at "Lock now",
- * and, on a phone with no secure lock screen, as the app leaves the
- * foreground; a process that dies loses the key with it. On the desktop
+ * On Android the messages need the fingerprint again only once the app's
+ * task is gone, Kraken-style (the user, 2026-10-27: "While it is "Open" -
+ * shown in Recents - it opens without fprint. When it closes - i.e. swipe
+ * from recents or killed - needs fprint too"): the shell (DeviceLock.kt)
+ * closes them for good when the app is swiped from Recents, when the
+ * phone's biometrics change, at "Lock now", and, on a phone with no secure
+ * lock screen, as the app leaves the foreground; a process that dies loses
+ * the key with it. Behind a secure lock screen it also closes them as the
+ * phone locks and opens them again by itself, with no prompt, as it is
+ * unlocked (the user, 2026-10-27, "YES" to closing at every lock and a
+ * silent reopen at the unlock, the page reloading each time; Relock.kt):
+ * the reloaded gate waits on "Loading…" for that, and the chat that was on
+ * screen opens again (`LOCK_CHAT`). On the desktop
  * the Mac's screen lock and Windows' session lock close them
  * (src-tauri/src/device_lock.rs). Either way the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
@@ -73,7 +79,7 @@ export class DeviceLock extends Observable {
                 this.#mainClosed(store);
             });
         }
-        androidCallbacks().__anotherDeviceLocked = () => this.locked();
+        androidCallbacks().__anotherDeviceLocked = (kind) => this.locked(kind);
         if (inDesktopApp()) {
             void import('@tauri-apps/api/event')
                 .then((m) => m.listen('device-locked', () => this.locked()))
@@ -92,12 +98,16 @@ export class DeviceLock extends Observable {
      * tier's close keeps nothing of the page (the audit of 2026-10-27,
      * U12). Files in a composer's tray cannot outlive the reload.
      */
-    locked(): void {
+    locked(kind = ''): void {
         try {
             attachDraftSync(this.#store, drafts(this.#store)).flushAll();
         } catch {
             // A store already stopped has nowhere to publish them.
         }
+        // The phone locked and the unlock opens the messages again: the
+        // chat on screen opens again in the reloaded page (`takeLockChat`).
+        if (kind === 'relock') keepLockChat(this.#store);
+        else forgetLockChat();
         this.#locks++;
         this.changed();
     }
@@ -136,6 +146,61 @@ export class DeviceLock extends Observable {
         }
         this.#reload();
     }
+}
+
+/**
+ * sessionStorage: the chat on screen as the phone locked, `{acc, jid}`,
+ * opened again by the reloaded page once the messages are open (the
+ * header). The address only, as the notices' context keeps names: no
+ * message. The chat, not its scroll position: it opens at its newest
+ * messages, as from a notice.
+ */
+export const LOCK_CHAT = 'aim-lock-chat';
+
+/** Keep the open chat for the reload; a page with the messages closed (the gate up) keeps what it was given. */
+export function keepLockChat(store: Store): void {
+    const { activeAccount: acc, openChat: jid, storageBlocked } = store.state;
+    if (storageBlocked) return;
+    try {
+        if (jid) sessionStorage.setItem(LOCK_CHAT, JSON.stringify({ acc, jid }));
+        else sessionStorage.removeItem(LOCK_CHAT);
+    } catch {
+        // No sessionStorage: the reloaded page shows the chat list.
+    }
+}
+
+/** A close the fingerprint opens again (Lock now, the task gone): no chat comes back by itself. */
+export function forgetLockChat(): void {
+    try {
+        sessionStorage.removeItem(LOCK_CHAT);
+    } catch {
+        // Nothing kept, then.
+    }
+}
+
+/** The chat kept by `keepLockChat`, taken once; null where none was. */
+export function takeLockChat(): { acc: string; jid: string } | null {
+    try {
+        const raw = sessionStorage.getItem(LOCK_CHAT);
+        sessionStorage.removeItem(LOCK_CHAT);
+        const kept = raw ? (JSON.parse(raw) as { acc?: unknown; jid?: unknown }) : null;
+        return kept && typeof kept.jid === 'string' && kept.jid ? { acc: typeof kept.acc === 'string' ? kept.acc : '', jid: kept.jid } : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * As `store` opens (the gate down), the chat kept as the phone locked
+ * opens again through `open` (the notices' tap: it waits for the chat
+ * list). The main window's (boot.ts).
+ */
+export function reopenLockChat(store: Store, open: (acc: string, jid: string) => void): () => void {
+    return onStoreOpen((s) => {
+        if (s !== store) return;
+        const kept = takeLockChat();
+        if (kept) open(kept.acc, kept.jid);
+    });
 }
 
 /** sessionStorage: the page reloads after "Lock now" (see the header). */

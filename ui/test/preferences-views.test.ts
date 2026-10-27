@@ -1512,7 +1512,7 @@ describe('unlock with this device', () => {
         let locks = 0;
         (s as { lockNow?: () => void }).lockNow = () => void locks++;
         const { backend, el, root } = await page('unlocked', keyOnly(true));
-        expect(root.textContent).toContain('Your messages stay open while the app is in recent apps.');
+        expect(root.textContent).toContain('Your messages close when the phone locks and reopen when you unlock it.');
         await go(el, 'privacy');
         await el.updateComplete;
         const row = root.querySelector('.lock-now')!;

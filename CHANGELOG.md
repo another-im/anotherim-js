@@ -14,9 +14,12 @@ talks to the server.
 - The read eye sits right before the encryption shield in your
   bubble's time line, where the shield would be in a chat without one,
   no longer at the bubble's left edge.
-- **On Android your messages stay open while the app is in recent apps**,
-  like a banking app: coming back, even after the phone was locked for
-  hours, asks for nothing. Swipe the app away from recent apps (or let
+- **On Android your messages close when the phone locks and reopen when
+  you unlock it**, with no fingerprint asked while the app is in recent
+  apps, like a banking app: unlocking the phone opens them again by
+  itself, the app reloading briefly into the chat you had open. While
+  the phone is locked, Android itself keeps them closed, even to the
+  app. Swipe the app away from recent apps (or let
   the phone restart) and the next start asks for your fingerprint, face
   or screen lock again; so does adding or removing a fingerprint or face
   on the phone. Settings → Privacy has **Lock now** for when you want

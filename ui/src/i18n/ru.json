@@ -1931,7 +1931,7 @@
     "Your messages are locked": "Ваши сообщения заблокированы",
     "Your messages lock when the Mac locks and open again with Touch ID or your password.": "Ваши сообщения блокируются вместе с Mac и открываются снова через Touch ID или пароль.",
     "Your messages lock when the PC locks and open again with Windows Hello.": "Ваши сообщения блокируются вместе с компьютером и открываются снова через Windows Hello.",
-    "Your messages stay open while the app is in recent apps. Once it is closed there, or the phone restarts, they open again with your fingerprint, face or screen lock.": "Ваши сообщения остаются открытыми, пока приложение в списке недавних. Если закрыть его там или перезагрузить телефон, они снова откроются отпечатком пальца, лицом или блокировкой экрана.",
+    "Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.": "Ваши сообщения закрываются, когда телефон блокируется, и снова открываются, когда вы его разблокируете. Если закрыть приложение в списке недавних или перезагрузить телефон, они откроются отпечатком пальца, лицом или блокировкой экрана.",
     "Lock now": "Заблокировать сейчас",
     "Lock": "Заблокировать",
     "Your messages close until you unlock them again.": "Ваши сообщения закроются, пока вы снова их не разблокируете.",

@@ -1905,7 +1905,7 @@
     "Your messages are locked": "Tus mensajes están bloqueados",
     "Your messages lock when the Mac locks and open again with Touch ID or your password.": "Tus mensajes se bloquean cuando se bloquea el Mac y se vuelven a abrir con Touch ID o tu contraseña.",
     "Your messages lock when the PC locks and open again with Windows Hello.": "Tus mensajes se bloquean cuando se bloquea el PC y se vuelven a abrir con Windows Hello.",
-    "Your messages stay open while the app is in recent apps. Once it is closed there, or the phone restarts, they open again with your fingerprint, face or screen lock.": "Tus mensajes siguen abiertos mientras la app está en apps recientes. Si la cierras ahí o el teléfono se reinicia, se vuelven a abrir con tu huella, tu cara o el bloqueo de pantalla.",
+    "Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.": "Tus mensajes se cierran cuando el teléfono se bloquea y se vuelven a abrir cuando lo desbloqueas. Si cierras la app en apps recientes o el teléfono se reinicia, se abren con tu huella, tu cara o el bloqueo de pantalla.",
     "Lock now": "Bloquear ahora",
     "Lock": "Bloquear",
     "Your messages close until you unlock them again.": "Tus mensajes se cierran hasta que los vuelvas a desbloquear.",

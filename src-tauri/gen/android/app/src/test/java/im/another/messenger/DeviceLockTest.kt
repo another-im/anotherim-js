@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** When the messages' tier closes again, Kraken-style, and what libtacky is asked (DeviceLock.kt). */
+/** When the messages' tier closes again, and opens again at the unlock, and what libtacky is asked (DeviceLock.kt). */
 class DeviceLockTest {
   @Test fun behindASecureLockScreenGoingAwayClosesNothing() {
     // The task lives: open through the background, the screen off and the lock.
@@ -39,6 +39,25 @@ class DeviceLockTest {
     assertFalse(DeviceLock.freshTask(hadBefore = false, restored = false))
     assertFalse(DeviceLock.freshTask(hadBefore = true, restored = true))
     assertFalse(DeviceLock.freshTask(hadBefore = false, restored = true))
+  }
+
+  @Test fun thePhoneLockingClosesOnlyBehindASecureLockWithACopyHeld() {
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true, held = true))
+    // no copy for the silent reopen: open as before, Kraken-style
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true, held = false))
+    // no secure lock: setUnlockedDeviceRequired means nothing, the foreground rule applies
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false, held = true))
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false, held = false))
+  }
+
+  @Test fun theUnlockReopensOnlyWhatTheLockClosedWithACopyAndNoKeyguardLocked() {
+    assertTrue(DeviceLock.reopens(closedForLock = true, held = true, secure = true, keyguardLocked = false))
+    // a call answered over the lock screen: the keyguard is still locked under it
+    assertFalse(DeviceLock.reopens(closedForLock = true, held = true, secure = true, keyguardLocked = true))
+    // closed for good (Lock now, the task gone, the enrolment) or no copy
+    assertFalse(DeviceLock.reopens(closedForLock = false, held = true, secure = true, keyguardLocked = false))
+    assertFalse(DeviceLock.reopens(closedForLock = true, held = false, secure = true, keyguardLocked = false))
+    assertFalse(DeviceLock.reopens(closedForLock = true, held = true, secure = false, keyguardLocked = false))
   }
 
   @Test fun theRequestsAreClosingAndCallingOff() {

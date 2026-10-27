@@ -28,6 +28,7 @@ export type DeviceUnlockShell = Pick<
     | 'deviceUnlockPrompt'
     | 'deviceUnlockHardware'
     | 'deviceLocked'
+    | 'deviceRelockPending'
     | 'deviceUnlockEncrypt'
     | 'deviceUnlockStrongBox'
 >;
@@ -133,6 +134,8 @@ export class StorageControl extends Observable {
     #overLockSeen = false;
     /** The store was started over (`startOver`) and is being made again. */
     #startingOver = false;
+    /** The shell said the silent reopen opened the messages; the status is being read again. */
+    #reopened = false;
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -145,6 +148,49 @@ export class StorageControl extends Observable {
             this.#total = Number(args.total) || 0;
             this.changed();
         });
+        // The shell tried the silent reopen at the phone's unlock: the gate
+        // looks again (opened, `storage <Unlocked>` brings the app; not,
+        // it asks for the fingerprint as after any close).
+        if (device) androidCallbacks().__anotherRelock = (opened) => this.#relocked(!!opened);
+    }
+
+    /**
+     * The shell's word on the silent reopen. Opened: the gate keeps waiting
+     * until the store's status is read again, since the shell's word may
+     * come before libtacky's `<Unlocked>` and the gate would otherwise
+     * prompt for a tier already open.
+     */
+    #relocked(opened: boolean): void {
+        if (!opened) {
+            this.changed();
+            return;
+        }
+        this.#reopened = true;
+        this.changed();
+        void this.#store
+            .recheckStorage()
+            .catch(() => undefined)
+            .finally(() => {
+                this.#reopened = false;
+                this.changed();
+            });
+    }
+
+    /**
+     * The messages were closed because the phone locked, and the shell
+     * opens them again by itself at the unlock, with no prompt
+     * (DeviceLock.kt, Relock.kt): the gate shows "Opening…" and puts no
+     * prompt up meanwhile. False on a shell without it.
+     */
+    get relockPending(): boolean {
+        if (this.#reopened) return true;
+        const d = this.#device;
+        if (!d || typeof d.deviceRelockPending !== 'function') return false;
+        try {
+            return !!d.deviceRelockPending();
+        } catch {
+            return false;
+        }
     }
 
     get busy(): boolean {

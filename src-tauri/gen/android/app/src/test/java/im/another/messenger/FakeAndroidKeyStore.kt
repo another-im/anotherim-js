@@ -5,6 +5,7 @@ import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import android.security.keystore.UserNotAuthenticatedException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.AlgorithmParameters
@@ -39,7 +40,7 @@ object FakeAndroidKeyStore {
   const val NAME = "AndroidKeyStore"
 
   /** A key the store made: its bytes and how it was asked for. */
-  class Entry(val alias: String, val bytes: ByteArray, val strongBox: Boolean, val bound: Boolean) :
+  class Entry(val alias: String, val bytes: ByteArray, val strongBox: Boolean, val bound: Boolean, val unlockedOnly: Boolean = false) :
     SecretKey {
     @Volatile var invalidated = false
     override fun getAlgorithm() = "AES"
@@ -71,6 +72,12 @@ object FakeAndroidKeyStore {
   /** Thrown by the next key generation, once. */
   @Volatile var failNextGenerate: Exception? = null
 
+  /**
+   * The phone is locked: a key made with setUnlockedDeviceRequired(true)
+   * refuses every operation, as the Keystore does (UserNotAuthenticatedException).
+   */
+  @Volatile var deviceLocked = false
+
   fun install() {
     uninstall()
     entries.clear()
@@ -81,6 +88,7 @@ object FakeAndroidKeyStore {
     failLoads = null
     failDelete = null
     failNextGenerate = null
+    deviceLocked = false
     Security.insertProviderAt(TheProvider(), 1)
   }
 
@@ -148,7 +156,7 @@ object FakeAndroidKeyStore {
       if (s.isUserAuthenticationRequired && !canBind) throw IllegalStateException("no secure lock screen")
       // No size asked for: the Keystore's AES default, 256 bits.
       val bytes = ByteArray((if (s.keySize > 0) s.keySize else 256) / 8).also { SecureRandom().nextBytes(it) }
-      val e = Entry(s.keystoreAlias, bytes, s.isStrongBoxBacked, s.isUserAuthenticationRequired)
+      val e = Entry(s.keystoreAlias, bytes, s.isStrongBoxBacked, s.isUserAuthenticationRequired, s.isUnlockedDeviceRequired)
       entries[s.keystoreAlias] = e
       specs[s.keystoreAlias] = s
       return e
@@ -197,6 +205,7 @@ object FakeAndroidKeyStore {
     private fun raw(key: Key): Key {
       val e = key as? Entry ?: return key
       if (e.invalidated) throw KeyPermanentlyInvalidatedException("invalidated")
+      if (e.unlockedOnly && deviceLocked) throw UserNotAuthenticatedException("the device is locked")
       return SecretKeySpec(e.bytes, "AES")
     }
 

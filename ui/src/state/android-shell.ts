@@ -190,6 +190,13 @@ export interface AndroidShell {
      * close_main`). Absent on an older shell.
      */
     lockNow?(): void;
+    /**
+     * Whether the messages were closed because the phone locked and will
+     * open again by themselves at its unlock, with no prompt (DeviceLock.kt,
+     * Relock.kt): the reloaded gate shows "Opening…" meanwhile, until
+     * `__anotherRelock(opened)`. Synchronous; absent on an older shell.
+     */
+    deviceRelockPending?(): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
 }
@@ -235,11 +242,17 @@ export interface AndroidCallbacks {
     /** A call was just answered over the phone's lock screen: the storage gate prompts for nothing until the phone is unlocked. */
     __anotherOverLockScreen?: () => void;
     /**
-     * The phone locked over a secure keyguard (DeviceLock.kt): the shell has
-     * asked libtacky to close the messages' tier, and the gate asks for them
-     * again at the next show (state/device-lock.ts).
+     * The shell has asked libtacky to close the messages' tier (DeviceLock.kt):
+     * `relock` when the phone locked and the unlock opens them again by
+     * itself (the page keeps the chat on screen for then), nothing for a
+     * close the fingerprint opens (Lock now, the task gone, the
+     * biometrics changed, a phone with no secure lock leaving the
+     * foreground). The gate asks for them again at the next show unless a
+     * silent reopen is coming (state/device-lock.ts).
      */
-    __anotherDeviceLocked?: () => void;
+    __anotherDeviceLocked?: (kind?: string) => void;
+    /** The phone unlocked and the shell tried to open the messages again without a prompt: whether they opened. */
+    __anotherRelock?: (opened: boolean) => void;
 }
 
 /**

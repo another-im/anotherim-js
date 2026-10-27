@@ -8,7 +8,7 @@ import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
-import { deviceLock } from './state/device-lock.js';
+import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
 import { networkBadges } from './state/network-badge.js';
@@ -213,6 +213,9 @@ export async function main(): Promise<void> {
     // A room's level and pin read back from its bookmark when another
     // client changes them (state/room-mirror.ts): the main window's alone.
     if (!beside) roomMirror(store).watch();
+    // The chat on screen as the phone locked opens again once the messages
+    // are open (Android's silent reopen at the unlock, state/device-lock.ts).
+    if (notifications) reopenLockChat(store, activate);
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));

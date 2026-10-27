@@ -194,7 +194,7 @@ describe('the storage gate after the review', () => {
             mock.setStorageStatus('unlocked');
             await wait(10);
         }
-        return { backend, store, control };
+        return { backend, store, control, mock };
     }
 
     it('a window hidden in the tray waits in call, and prompts once it is seen', async () => {
@@ -298,6 +298,52 @@ describe('the storage gate after the review', () => {
         await gate(next.store, 'call');
         expect(again.actions).toEqual(['open-main']);
         await next.backend.stop();
+    });
+
+    /** The phone, with the shell's word on a silent reopen at the unlock (DeviceLock.kt, Relock.kt). */
+    function relocking(locked: boolean) {
+        const s = Object.assign(phone(locked), { relock: true, deviceRelockPending: () => s.relock });
+        return s;
+    }
+
+    it('while the shell opens the messages again by itself at the unlock, the reloaded gate only waits, and goes with them (the silent reopen, 2026-10-27)', async () => {
+        const s = relocking(true);
+        const { backend, store, mock } = await androidStore('call', s);
+        // Over the lock screen (a call answered there): the locked card, no prompt.
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.textContent).toContain('Your messages are locked');
+        // Unlocked: the plain wait, no prompt and no Unlock button.
+        s.locked = false;
+        seen('visible');
+        await wait(20);
+        await g.updateComplete;
+        expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+        expect(g.shadowRoot!.querySelector('.presence')).toBeNull();
+        expect(s.actions).toEqual([]);
+        // The shell opened them (and says so a moment longer, Relock.REOPEN_GRACE_MS):
+        // libtacky's word takes the gate down, nothing was asked.
+        mock.setStorageStatus('unlocked');
+        androidCallbacks().__anotherRelock!(true);
+        await wait(20);
+        expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['unlocked', false]);
+        g.status = 'unlocked';
+        s.relock = false;
+        await g.updateComplete;
+        expect(s.actions).toEqual([]);
+        await backend.stop();
+    });
+
+    it('told the silent reopen failed, the gate asks for the fingerprint as after any close', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+        expect(s.actions).toEqual([]);
+        s.relock = false;
+        androidCallbacks().__anotherRelock!(false);
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        await backend.stop();
     });
 
     it('an unsplit store held over the lock screen is not split there; a cancelled split keeps the hold', async () => {

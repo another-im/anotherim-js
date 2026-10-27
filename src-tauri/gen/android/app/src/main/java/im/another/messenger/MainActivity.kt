@@ -774,6 +774,15 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun lockNow() = DeviceLock.lockNow(this@MainActivity)
 
+    /**
+     * Whether the messages were closed for the phone's lock and open again
+     * by themselves at the unlock (Relock, DeviceLock): the reloaded gate
+     * shows "Opening…" instead of the fingerprint prompt, until
+     * `__anotherRelock(opened)` says how it went.
+     */
+    @JavascriptInterface
+    fun deviceRelockPending(): Boolean = Relock.pending()
+
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
 
     /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */
@@ -897,9 +906,12 @@ class MainActivity : TauriActivity() {
       val prompt = PresenceUnlock.SystemPrompt(this@MainActivity)
       val title = promptTitle
       val subtitle = promptSubtitle
+      // K2 just opened the messages: a copy kept for the silent reopen at
+      // the next unlock (Relock, DeviceLock; behind a secure lock only).
       return DeviceUnlock.MainKey { use ->
-        if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, use)
-        else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, use)
+        val andKeep: (ByteArray) -> String = { k2 -> use(k2).also { if (it.isEmpty()) Relock.keep(this@MainActivity, k2) } }
+        if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
+        else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, andKeep)
       }
     }
 

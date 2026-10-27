@@ -53,6 +53,12 @@ import { t } from '../i18n/index.js';
  * arms the prompt once more) -- except after "Lock now", where it waits
  * for Unlock.
  *
+ * Where the phone locked with the messages open (Android, behind a secure
+ * lock screen), the shell closed them and opens them again by itself at
+ * the unlock, with no prompt (DeviceLock.kt, Relock.kt): the reloaded gate
+ * then shows only the loading wait until `storage <Unlocked>` takes it
+ * down, and puts its prompt up only if the shell says the reopen failed.
+ *
  * Over the phone's lock screen (a call answered there) nothing prompts,
  * holds or splits: the presence key needs an unlocked phone (the review of
  * 2026-10-20, finding 3). The one-time prompt is armed again when the phone
@@ -366,7 +372,11 @@ export class AimStorageGate extends LitElement {
         const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const step = this.#control?.tierStep ?? '';
         if (this.status === 'unlocked') this.#lockedNow = false;
-        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && !this.#lockedNow && this.#presenceReady()) {
+        // The phone locked and the shell opens the messages again by itself
+        // at the unlock (DeviceLock.kt): no prompt meanwhile; it asks the
+        // gate to look again (`__anotherRelock`) once it tried.
+        const relock = !!this.#control?.relockPending;
+        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
             this.#autoCall = true;
             void this.#unlockMain();
         }
@@ -475,6 +485,8 @@ export class AimStorageGate extends LitElement {
         const s = this.status;
         if (c?.tierStep === 'encrypt') return this.#encryptingCard(c);
         if (c && this.confirmStartOver) return this.#startOverCard(c);
+        // Unlocked, the messages about to open again without a prompt: the plain wait.
+        if (c && s === 'call' && c.relockPending && !c.overLockScreen) return this.#loading();
         if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';

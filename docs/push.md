@@ -272,31 +272,49 @@ the pushes:
   message push is a summary ("who and how many"), never the fetched
   message: the messages need the person, who is not there for a push.
   Full notices come while the messages are open. Since 2026-10-27 they
-  stay open while the app's task lives, Kraken-style (`DeviceLock.kt`,
-  `ui/src/state/device-lock.ts`): the screen going off, the phone locking
-  and any time in the background close nothing (the screen off over a
-  secure keyguard only seals the notices' words). The shell sends
-  `storage close_main` itself when the task goes (a swipe from Recents:
+  need the fingerprint again only once the app's task is gone,
+  Kraken-style (`DeviceLock.kt`, `ui/src/state/device-lock.ts`), and
+  behind a secure lock screen they close as the phone locks (the screen
+  going off over the keyguard, which also seals the notices' words) and
+  open again by themselves as it is unlocked (`ACTION_USER_PRESENT`, the
+  screen on with no keyguard locked, the activity in front with none):
+  `Relock.kt` holds a copy of K2, wrapped under a Keystore key of its own
+  made with `setUnlockedDeviceRequired(true)` and no per-use
+  authentication, in the process's memory only, made whenever K2 last
+  opened the tier through Kotlin (the fingerprint's `open-main`, `on`,
+  `split`, and each reopen) and used once; behind the lock screen the
+  Keystore refuses that key to the app itself. At the unlock the
+  biometrics are looked at first, then `unlock {mainKey}` from `call`
+  with no prompt, and the page reloads into the messages, the chat that
+  was on screen opened again (its newest messages, not the scroll
+  position); the reloaded gate shows only "Loading…" meanwhile
+  (`deviceRelockPending()`, `__anotherRelock(opened)`). Any time in the
+  background closes nothing. The shell sends `storage close_main` for
+  good, the copy dropped, when the task goes (a swipe from Recents:
   `onTaskRemoved` of ConnectedService or CallService, the activity
   finishing for good, or a fresh window in a process whose earlier one
   is gone), when the phone's biometrics change (`EnrolmentProbe.kt`, a
   Keystore key with `setInvalidatedByBiometricEnrollment(true)`), at
   "Lock now" (Settings, Privacy), and, on a phone with no secure lock
   screen, whenever the activity stops (not for a picker the app opened
-  itself). A process that dies takes K2 with it. On a close libtacky
+  itself; no copy is ever made there, `setUnlockedDeviceRequired` meaning
+  nothing without a secure lock). A process that dies takes K2 and the
+  copy with it. On a close libtacky
   shuts the main tier and drops K2, the sessions go on in the call tier,
   what arrives is kept sealed for the main tier and filed when it opens,
   and the call tier walks the archive for what the server kept meanwhile.
   K2's Keystore key needs a fresh prompt for every use and
-  `setUnlockedDeviceRequired(true)`, so behind the lock screen not even
-  the live process can unwrap it again; the open tier's keys in
-  libtacky's memory are guarded by the phone's own screen lock. The page reloads on `storage
+  `setUnlockedDeviceRequired(true)`, and the copy's key the latter, so
+  behind the lock screen not even the live process can unwrap K2 again;
+  the open tier's keys in libtacky's memory are guarded by the phone's
+  own screen lock while it is in use. The page reloads on `storage
   <Locked> -reason main`, keeping only each chat's name and mute state
   (sessionStorage) for the notices of the locked time: libtacky's
   `notify <Sealed>` names the chat and nothing of the message, so they
   read as a push's ("Mira", "2 new messages"; a room only where it is set
   to every message). The gate asks for K2 again when the app is next in
-  front with the phone unlocked (after "Lock now" it waits for Unlock);
+  front with the phone unlocked, unless the shell's reopen is coming or
+  just opened the tier (after "Lock now" it waits for Unlock);
   coming back in front calls off a close libtacky held back for a
   transfer on a phone with no secure lock. Calls are unaffected: a call
   push rings from its summary on the native surface, and when the person
