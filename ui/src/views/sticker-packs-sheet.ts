@@ -11,7 +11,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
-import { loadStickers, packOwner, stickerPicture } from './sticker-pack-sheet.js';
+import { loadPackStickers, loadStickers, packOwner, stickerPicture } from './sticker-pack-sheet.js';
 import './sheet.js';
 
 export type PacksTab = 'all' | 'mine';
@@ -277,12 +277,15 @@ export class AimStickerPacksSheet extends LitElement {
     }
 
     override updated() {
-        // The account's own packs are the reader's; the catalogue's others
-        // are their publishers' files, under the autofetch policy (the
-        // audit of 2026-10-26, finding 7).
+        // The account's own packs are the reader's; the catalogue's are
+        // their publishers' files, under the autofetch policy (the audit
+        // of 2026-10-26, finding 7), but for the URLs the account's own
+        // packs name: a held id alone is the publisher's word (the audit
+        // of 2026-10-27, U1).
         for (const p of this.#list() ?? []) {
-            const own = this.tab !== 'all' || p.held === true || stickers(this.store).holds(this.acc, p);
-            loadStickers(this.store, p.stickers.slice(0, 5), own ? '' : packOwner(p.uri) || '?');
+            const list = p.stickers.slice(0, 5);
+            if (this.tab !== 'all') loadStickers(this.store, list);
+            else loadPackStickers(this.store, this.acc, list, packOwner(p.uri), p.held === true || stickers(this.store).holds(this.acc, p));
         }
     }
 

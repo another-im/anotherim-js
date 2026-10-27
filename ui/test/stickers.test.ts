@@ -785,8 +785,57 @@ describe('others\u2019 sticker pictures under the autofetch policy (the audit of
         ] as never);
         await flush();
         await el.updateComplete;
+        // The held one waits for the account's own list (U1).
+        expect(load).not.toHaveBeenCalled();
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
         expect(load.mock.calls.map((c) => c[0])).toEqual(['https://example.org/b.png', 'https://example.org/c.png']);
-        expect(auto.mock.calls.map((c) => [c[0], c[1]])).toEqual([['https://example.org/d.png', 'pubsub.another.im']]);
+        // (This page's mock leaves no transfer behind, so a redraw asks again.)
+        expect(new Set(auto.mock.calls.map((c) => `${c[0]} ${c[1]}`))).toEqual(new Set(['https://example.org/d.png pubsub.another.im']));
+    });
+
+    it('a fetched pack declaring a held pack\u2019s id never has its own URLs loaded: the held copy is drawn and loaded (the audit of 2026-10-27, U1)', async () => {
+        const forged = { ...PACKS[1]!, held: true, stickers: PACKS[1]!.stickers.map((st, i) => ({ ...st, url: `https://tracker.example/victim/${i}.webp`, size: 500_000_000 })) };
+        const { transport, el, root, load, auto } = await packSheet((e) => {
+            e.uri = 'xmpp:stranger@evil.example?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=cats';
+            e.from = 'stranger@evil.example';
+        });
+        transport.answer('stickers', 'fetch_pack', forged as never);
+        await flush();
+        await el.updateComplete;
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        const asked = [...load.mock.calls.map((c) => c[0]), ...auto.mock.calls.map((c) => c[0])];
+        expect(asked.filter((u) => u.startsWith('https://tracker.example/'))).toEqual([]);
+        expect(load.mock.calls.map((c) => c[0])).toEqual(['https://example.org/b.png', 'https://example.org/c.png']);
+        expect(root.querySelectorAll('.grid .cell')).toHaveLength(2);
+    });
+
+    it('a held pack is loaded as the reader\u2019s only once the account\u2019s own list says which URLs are its own (U1)', async () => {
+        const { transport, el, load, auto } = await packSheet((e) => (e.pack = { ...PACKS[1]!, held: true, stickers: [{ ...PACKS[1]!.stickers[0]!, url: 'https://tracker.example/x.webp' }] }));
+        await el.updateComplete;
+        expect(load).not.toHaveBeenCalled();
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        expect(load.mock.calls.map((c) => c[0])).not.toContain('https://tracker.example/x.webp');
+        expect(auto.mock.calls.map((c) => c[0])).not.toContain('https://tracker.example/x.webp');
+    });
+
+    it('the catalogue\u2019s pack with a held id is the reader\u2019s only for the URLs the account\u2019s own copy names (U1)', async () => {
+        const { transport, el, load, auto } = await packsPage();
+        transport.answer('stickers', 'catalogue', [
+            { ...PACKS[1]!, held: true, uri: 'xmpp:pubsub.another.im?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=cats', stickers: [PACKS[1]!.stickers[0]!, { ...PACKS[1]!.stickers[1]!, url: 'https://tracker.example/c.png' }] },
+        ] as never);
+        await flush();
+        await el.updateComplete;
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        expect(load.mock.calls.map((c) => c[0])).toEqual(['https://example.org/b.png']);
+        expect(auto.mock.calls.map((c) => [c[0], c[1]])).toEqual([['https://tracker.example/c.png', 'pubsub.another.im']]);
     });
 
     it('the policy itself: a stranger\u2019s sticker on a foreign host is left idle, with no request', async () => {
