@@ -2369,5 +2369,47 @@
     "The messages are deleted on the other side and on this device too.": "Viestit poistetaan toiselta osapuolelta ja myös tältä laitteelta.",
     "The picture is too large to show.": "Kuva on liian suuri näytettäväksi.",
     "(name unconfirmed)": "(nimeä ei vahvistettu)",
-    "Nothing confirms this name: it is the sender's word.": "Mikään ei vahvista tätä nimeä: se on lähettäjän ilmoittama."
+    "Nothing confirms this name: it is the sender's word.": "Mikään ei vahvista tätä nimeä: se on lähettäjän ilmoittama.",
+    "Remove unused devices?": "Poistetaanko käyttämättömät laitteet?",
+    "Remove unused devices…": "Poista käyttämättömät laitteet…",
+    "Review devices…": "Tarkista laitteet…",
+    "Sent to {devices} that nobody has decided about": "Lähetetty laitteille, joista kukaan ei ole päättänyt: {devices}",
+    "Sent to {n} of your devices that nobody has decided about": {
+        "one": "Lähetetty {n} laitteellesi, josta kukaan ei ole päättänyt",
+        "other": "Lähetetty {n} laitteellesi, joista kukaan ei ole päättänyt"
+    },
+    "Silent for {n} day": {
+        "one": "Hiljaa {n} päivän",
+        "other": "Hiljaa {n} päivää"
+    },
+    "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Näistä laitteistasi ei ole kuulunut mitään viikkoon tai pidempään. Jokainen valittu poistetaan laiteluetteloistasi ja sen avaimet poistetaan; yhä käytössä oleva laite lisää itsensä takaisin, kun se seuraavan kerran yhdistää.",
+    "Trust my new devices": "Luota uusiin laitteisiini",
+    "Trust the members' new devices": "Luota jäsenten uusiin laitteisiin",
+    "Trust {contact}'s new devices": "Luota yhteyshenkilön {contact} uusiin laitteisiin",
+    "Used today": "Käytetty tänään",
+    "{n} device": {
+        "one": "{n} laite",
+        "other": "{n} laitetta"
+    },
+    "{n} device could not be removed.": {
+        "one": "{n} laite jäi poistamatta.",
+        "other": "{n} laitetta jäi poistamatta."
+    },
+    "{n} device of {contact}": {
+        "one": "{contact}: {n} laite",
+        "other": "{contact}: {n} laitetta"
+    },
+    "{n} device of {members}": {
+        "one": "{members}: {n} laite",
+        "other": "{members}: {n} laitetta"
+    },
+    "{n} room member": {
+        "one": "{n} huoneen jäsen",
+        "other": "{n} huoneen jäsentä"
+    },
+    "{n} of yours": {
+        "one": "{n} omasi",
+        "other": "{n} omaasi"
+    },
+    "{theirs} and {mine}": "{theirs} ja {mine}"
 }

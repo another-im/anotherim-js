@@ -4,7 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoDevices, profileNames, settable, type OmemoDevice, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
-import { lastSeen } from './format.js';
+import { deviceActivity, lastSeen, unusedFor } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
@@ -143,6 +143,14 @@ export class AimTrustPicker extends LitElement {
         if (value === this.trust) return;
         this.dispatchEvent(new CustomEvent('pick', { detail: { trust: value }, bubbles: true, composed: true }));
     }
+}
+
+/** Days of silence after which "Remove unused devices…" offers one of our devices. */
+export const UNUSED_DAYS = 7;
+
+/** Our own devices, the most recently heard from first and the never seen last; ties by id, so the order holds still. */
+export function byActivity(rows: readonly OmemoDevice[]): OmemoDevice[] {
+    return [...rows].sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0) || a.device - b.device);
 }
 
 /**
@@ -446,6 +454,14 @@ export class AimTrustList extends LitElement {
             .clear-inactive {
                 justify-self: start;
             }
+
+            .remove-unused {
+                justify-self: start;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--negative);
+            }
         `,
     ];
 
@@ -505,10 +521,18 @@ export class AimTrustList extends LitElement {
     override render() {
         const d = this.#devices;
         if (!d) return nothing;
-        const active = d.rows.filter((r) => r.active);
+        // Our own: the live ones first, the longest silent last (the user,
+        // 2026-10-27, a list grown with every reinstall).
+        const active = this.own ? byActivity(d.rows.filter((r) => r.active)) : d.rows.filter((r) => r.active);
         const inactive = d.rows.filter((r) => !r.active);
+        const unused = this.own && this.removable ? active.filter((r) => unusedFor(r, UNUSED_DAYS)) : [];
         return html`
             ${this.own ? this.#own(d) : nothing}
+            ${unused.length
+                ? html`<button type="button" class="btn btn--quiet remove-unused" @click=${() => void this.#removeUnused(d, unused)}>
+                      ${icon('trash', 18)}${t('Remove unused devices…')}
+                  </button>`
+                : nothing}
             ${d.settableCount >= 2
                 ? html`<div class="set-all">
                       <span>${t('Set all')}</span>
@@ -604,7 +628,7 @@ export class AimTrustList extends LitElement {
             <div class="text">
                 <span class="state ${row.trust === 'compromised' ? 'compromised' : ''}"
                     >${trustWord(row.trust, row.verified)}${row.active ? '' : ` · ${t('inactive')}`}</span
-                ><span class="seen"> · ${lastSeen(row.lastActive)}</span>
+                ><span class="seen"> · ${this.own ? deviceActivity(row.lastActive) : lastSeen(row.lastActive)}</span>
             </div>
             <div class="controls">
                 ${settable(row)
@@ -693,6 +717,39 @@ export class AimTrustList extends LitElement {
         } catch {
             this.store.ui.toast(t('The device could not be removed.'));
         }
+    }
+
+    /**
+     * "Remove unused devices…": every other device of ours silent for
+     * UNUSED_DAYS or more, or not seen yet though listed that long
+     * (`unusedFor`), listed with a tick each, all ticked; this device is
+     * never among them (the rows leave it out). The
+     * ticked ones go one by one through Remove's own call
+     * (`omemo wipe_own_device`). A device still in use adds itself back
+     * when it next connects, as Remove says.
+     */
+    async #removeUnused(d: OmemoDevices, rows: readonly OmemoDevice[]) {
+        const picked = await this.store.ui.confirmChecks({
+            title: t('Remove unused devices?'),
+            text: t(
+                'These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.',
+            ),
+            items: rows.map((r) => ({ label: `${r.label || t('Unnamed device')} #${r.device}`, sub: deviceActivity(r.lastActive) })),
+            confirm: t('Remove'),
+            danger: true,
+        });
+        if (!picked?.length) return;
+        let failed = 0;
+        for (const i of picked) {
+            const row = rows[i];
+            if (!row) continue;
+            try {
+                if (!(await d.removeOwnDevice(row.device))) failed++;
+            } catch {
+                failed++;
+            }
+        }
+        if (failed) this.store.ui.toast(tn('{n} device could not be removed.', '{n} devices could not be removed.', failed));
     }
 
     #own(d: OmemoDevices) {

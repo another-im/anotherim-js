@@ -1139,6 +1139,8 @@
   },
   "Remove the picture": "",
   "Remove this device?": "",
+  "Remove unused devices?": "",
+  "Remove unused devices…": "",
   "Remove {acc}? This deletes its local cache.": "",
   "Remove {jid} from your contacts?": "",
   "Remove {name}": "",
@@ -1179,6 +1181,7 @@
   "Retry": "",
   "Retry now": "",
   "Review": "",
+  "Review devices…": "",
   "Review encryption keys": "",
   "Revoke membership": "",
   "Revoke voice": "",
@@ -1285,6 +1288,11 @@
   "Sent files": "",
   "Sent from a key you refused": "",
   "Sent from: {device}": "",
+  "Sent to {devices} that nobody has decided about": "",
+  "Sent to {n} of your devices that nobody has decided about": {
+    "one": "Sent to {n} of your devices that nobody has decided about",
+    "other": "Sent to {n} of your devices that nobody has decided about"
+  },
   "Sent without sound": "",
   "Server": "",
   "Server certificates you chose to accept although they could not be verified.": "",
@@ -1347,6 +1355,10 @@
   "Signing in…": "",
   "Signing up at {acc} could not connect securely to {host}.": "",
   "Silence everything": "",
+  "Silent for {n} day": {
+    "one": "Silent for {n} day",
+    "other": "Silent for {n} days"
+  },
   "Soft pop": "",
   "Software": "",
   "Someone": "",
@@ -1559,6 +1571,7 @@
   "Then pick the pictures, up to {n}: each is uploaded to your server and the pack goes to your other devices too.": "",
   "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "",
   "There is no way to recover your data if you forget this passphrase.": "",
+  "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "",
   "These lines as plain text, for a bug report.": "",
   "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "",
   "They ask to see your status.": "",
@@ -1652,9 +1665,12 @@
   "Transport": "",
   "Trust": "",
   "Trust for device {device}": "",
+  "Trust my new devices": "",
   "Trust new devices automatically": "",
+  "Trust the members' new devices": "",
   "Trust this certificate": "",
   "Trust this key": "",
+  "Trust {contact}'s new devices": "",
   "Trust {device}": "",
   "Trusted before:": "",
   "Trusted certificate {sha256}": "",
@@ -1710,6 +1726,7 @@
   "Use threads": "",
   "Use {server}": "",
   "Used for every call, on every account.": "",
+  "Used today": "",
   "Username": "",
   "Valid": "",
   "Verbose": "",
@@ -2019,9 +2036,25 @@
     "one": "{n} day",
     "other": "{n} days"
   },
+  "{n} device": {
+    "one": "{n} device",
+    "other": "{n} devices"
+  },
+  "{n} device could not be removed.": {
+    "one": "{n} device could not be removed.",
+    "other": "{n} devices could not be removed."
+  },
   "{n} device of yours to review": {
     "one": "{n} device of yours to review",
     "other": "{n} devices of yours to review"
+  },
+  "{n} device of {contact}": {
+    "one": "{n} device of {contact}",
+    "other": "{n} devices of {contact}"
+  },
+  "{n} device of {members}": {
+    "one": "{n} device of {members}",
+    "other": "{n} devices of {members}"
   },
   "{n} encrypted message can't be read on this device": {
     "one": "{n} encrypted message can't be read on this device",
@@ -2091,6 +2124,10 @@
     "one": "{n} new message",
     "other": "{n} new messages"
   },
+  "{n} of yours": {
+    "one": "{n} of yours",
+    "other": "{n} of yours"
+  },
   "{n} of {total}": "",
   "{n} person": {
     "one": "{n} person",
@@ -2111,6 +2148,10 @@
   "{n} reply in thread": {
     "one": "{n} reply in thread",
     "other": "{n} replies in thread"
+  },
+  "{n} room member": {
+    "one": "{n} room member",
+    "other": "{n} room members"
   },
   "{n} scheduled": {
     "one": "{n} scheduled",
@@ -2164,6 +2205,7 @@
   "{server} does not offer signing in on its own page. Sign in with your password instead.": "",
   "{server} has no sign-in page of its own. Sign in with your password.": "",
   "{subscription}, asked": "",
+  "{theirs} and {mine}": "",
   "{time}, {length}": "",
   "{trust} ({version})": "",
   "{version} · {trust}": "",

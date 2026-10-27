@@ -2115,6 +2115,62 @@ def shield_screens(theme):
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
+# Our own row's shield on an account that kept every reinstall's device
+# (the user, 2026-10-27: a menu of 23 "Trust Device 4826" lines): the mock
+# gives our account thirteen more undecided devices (fourteen with the Qt
+# one) and Pavel seven more with his verified key only trusted now, so
+# blind trust sends to his undecided ones too -- eight. The shield's line
+# counts them, and its menu says theirs and ours apart in one line, with
+# Review devices…, Trust Pavel's new devices, Trust my new devices and
+# Encryption information…, and no device by name. Then the Encryption
+# information window on our own account: each device by its last activity,
+# the live ones first, and Remove unused devices…, whose sheet ticks the ten
+# silent a week or more or not seen yet though listed that long (one listed
+# yesterday is left out). Night and Day, a desktop's width and a phone's.
+MANY_DEVICES = (
+    "anotherim.backend.notify('mock', 'omemoDevices', { n: 13 }); "
+    "anotherim.backend.notify('mock', 'omemoDevices', { jid: 'pavel@another.im', n: 7, blind: true })"
+)
+OWN_V2_ROW = (f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message && r.message.is_outgoing "
+              "&& r.message.encryption === 'omemo' && (r.message.omemo_profiles || []).includes('v2'))")
+OWN_SHIELD = f"{OWN_V2_ROW}.shadowRoot.querySelector('.meta button.omemo')"
+MENU_LABELS = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim())"
+
+
+def own_shield_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 360)):
+        out.append((f'own shield summary{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            MANY_DEVICES,
+            f"{OWN_SHIELD}.scrollIntoView({{ block: 'center' }})",
+            f"{OWN_SHIELD}.click()",
+            ('the line counts the devices', f"{OWN_SHIELD}.getAttribute('aria-label') === '22 devices · Undecided (OMEMO 2)'"),
+            ('the menu says theirs and ours apart in one line', f"{OVERLAYS}.querySelector('.menu-title span').textContent === 'Sent to 8 devices of Pavel and 14 of yours that nobody has decided about'"),
+            ('four items, no device by name', f"{MENU_LABELS}.join('|') === 'Review devices…|Trust Pavel\\'s new devices|Trust my new devices|Encryption information…'"),
+            ('the menu fits the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()"),
+        ], '', None, theme))
+        out.append((f'own devices by activity{kind} {theme}', w, 720, [
+            MANY_DEVICES,
+            "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+            ('the live ones first: used today, then silent for days', f"(() => {{ const s = [...{TRUST}.querySelectorAll('.device .seen')].map((x) => x.textContent); return s.length === 14 && s[0].includes('Used today') && s[1].includes('Silent for 1 day') && s.at(-1).includes('Not seen yet'); }})()"),
+            ('Remove unused devices… under this device', f"!!{TRUST}.querySelector('.remove-unused')"),
+            ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ], '', None, theme))
+    out.append((f'remove unused devices {theme}', 1100, 720, [
+        MANY_DEVICES,
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        f"{TRUST}.querySelector('.remove-unused').click()",
+        ('ten ticked, the one listed yesterday left out', f"(() => {{ const c = [...{OVERLAYS}.querySelectorAll('.dialog .check-row input')]; return c.length === 10 && c.every((x) => x.checked); }})()"),
+        ('each says how long it was silent', f"[...{OVERLAYS}.querySelectorAll('.dialog .check-sub')].every((x) => /Silent for|Not seen yet/.test(x.textContent))"),
+        ('the list scrolls inside the sheet, the buttons stay in view', f"(() => {{ const b = {OVERLAYS}.querySelector('.dialog .buttons').getBoundingClientRect(); return b.bottom <= innerHeight; }})()"),
+    ], '', None, theme))
+    return out
+
+
+SCREENS += own_shield_screens('night') + own_shield_screens('day')
+
 # Red bubbles (message-row.ts `#danger`; the user, 2026-10-12: "if refused
 # key - the *incoming message* bubble background should be red. as well as
 # unencrypted message in encrypted conversation should be red"): in Pavel's

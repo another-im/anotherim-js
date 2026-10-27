@@ -167,6 +167,32 @@ export function lastSeen(secs: number, now = Date.now()): string {
 }
 
 /**
+ * How one of our own OMEMO devices stands by its last activity, for the
+ * Encryption information window on our own account: "Used today" for one
+ * heard from in the last day, "Silent for 12 days" past that, "Not seen
+ * yet" for one no message of has decrypted here (`last_active` 0). `now`
+ * (milliseconds) is for the tests.
+ */
+export function deviceActivity(secs: number, now = Date.now()): string {
+    if (!secs || secs <= 0) return t('Not seen yet');
+    const days = Math.floor(Math.max(0, now / 1000 - secs) / 86_400);
+    if (days < 1) return t('Used today');
+    return tn('Silent for {n} day', 'Silent for {n} days', days);
+}
+
+/**
+ * Whether one of our other devices is unused, for "Remove unused devices…":
+ * heard from `days` or more days ago; or never heard from here and first
+ * listed (`firstSeen`) at least that long ago. One never heard from whose
+ * first sighting is not known, or recent, is not judged yet.
+ */
+export function unusedFor(d: { lastActive: number; firstSeen?: number }, days: number, now = Date.now()): boolean {
+    const age = (secs: number) => (now / 1000 - secs) / 86_400;
+    if (d.lastActive > 0) return age(d.lastActive) >= days;
+    return !!d.firstSeen && d.firstSeen > 0 && age(d.firstSeen) >= days;
+}
+
+/**
  * How long ago a contact went away, under a day (`state/idle.ts`): "Last
  * seen 12 minutes ago", "Last seen 3 hours ago" -- we know the time now, so
  * the reader need not work it out from a clock time (the user, 2026-10-06).

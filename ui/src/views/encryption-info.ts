@@ -309,6 +309,37 @@ export class AimEncryptionInfo extends LitElement {
     /** `jid` is a room's: the room's window rather than a contact's. */
     @property({ type: Boolean }) room = false;
 
+    /** Opened to review: scrolled to the first device nobody has decided about, once its list is in. */
+    @property({ type: Boolean }) review = false;
+
+    /** Frames left to look for that device: the lists arrive after the window does. */
+    #reviewTries = 0;
+
+    override firstUpdated() {
+        if (this.review) {
+            this.#reviewTries = 60;
+            this.#seekUndecided();
+        }
+    }
+
+    /**
+     * Bring the first undecided device into view, in whichever trust list
+     * holds one (each draws its rows in its own shadow root), looking again
+     * on the next frame while the lists are still coming.
+     */
+    #seekUndecided() {
+        if (this.#reviewTries-- <= 0) return;
+        for (const list of this.renderRoot.querySelectorAll('aim-trust-list')) {
+            const row = list.shadowRoot?.querySelector<HTMLElement>('.device.trust--undecided');
+            if (row) {
+                row.scrollIntoView({ block: 'start' });
+                this.#reviewTries = 0;
+                return;
+            }
+        }
+        requestAnimationFrame(() => this.#seekUndecided());
+    }
+
     @state() private rev = 0;
 
     /**
@@ -594,18 +625,23 @@ registerSheet('encryption-info', (props, { store }) => {
         .acc=${acc}
         .jid=${String(props.jid ?? '')}
         ?room=${props.room === true}
+        ?review=${props.review === true}
     ></aim-encryption-info>`;
 });
 
-/** Open the window on a 1:1 chat, or on a room when `room` says so. */
-export function openEncryptionInfo(store: Store, acc: string, jid: string, room = false): void {
-    if (room) openRoomEncryptionInfo(store, acc, jid);
-    else store.ui.open('encryption-info', { acc, jid });
+/**
+ * Open the window on a 1:1 chat, or on a room when `room` says so; with
+ * `review`, scrolled to the first device nobody has decided about (our own
+ * row's shield menu, Review devices…).
+ */
+export function openEncryptionInfo(store: Store, acc: string, jid: string, room = false, review = false): void {
+    if (room) openRoomEncryptionInfo(store, acc, jid, review);
+    else store.ui.open('encryption-info', review ? { acc, jid, review: true } : { acc, jid });
 }
 
 /** Open the window on a room; `jid` may carry the chat list's `?join`. */
-export function openRoomEncryptionInfo(store: Store, acc: string, jid: string): void {
-    store.ui.open('encryption-info', { acc, jid: roomOf(jid), room: true });
+export function openRoomEncryptionInfo(store: Store, acc: string, jid: string, review = false): void {
+    store.ui.open('encryption-info', review ? { acc, jid: roomOf(jid), room: true, review: true } : { acc, jid: roomOf(jid), room: true });
 }
 
 declare global {

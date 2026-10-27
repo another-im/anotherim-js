@@ -99,6 +99,12 @@ export type DialogSpec =
            * cannot be undone and must not be a reflex.
            */
           typePhrase?: string;
+          /**
+           * Items to tick under the text (`Ui.confirmChecks`), each on to
+           * start with; the confirm button stays disabled while none is.
+           * The dialog flips `on` as the user ticks.
+           */
+          checks?: { label: string; sub?: string; on: boolean }[];
           /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
           alternate?: string;
           onAlternate?: () => void;
@@ -252,6 +258,40 @@ export class Ui {
                     resolve: (ok) => {
                         this.#patch({ dialog: null });
                         resolve(ok);
+                    },
+                },
+            });
+        });
+    }
+
+    /**
+     * Ask a yes/no question over a list of items to tick, every one ticked
+     * to start with: resolves with the indexes still ticked on yes, null on
+     * cancel or Esc (what "Remove unused devices…" asks).
+     */
+    confirmChecks(opts: {
+        title: string;
+        text?: string;
+        items: { label: string; sub?: string }[];
+        confirm: string;
+        danger?: boolean;
+    }): Promise<number[] | null> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            const checks = opts.items.map((i) => ({ ...i, on: true }));
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'confirm',
+                    title: opts.title,
+                    text: opts.text,
+                    checks,
+                    confirm: opts.confirm,
+                    danger: opts.danger,
+                    safeFocus: true,
+                    resolve: (ok) => {
+                        this.#patch({ dialog: null });
+                        resolve(ok ? checks.flatMap((c, i) => (c.on ? [i] : [])) : null);
                     },
                 },
             });

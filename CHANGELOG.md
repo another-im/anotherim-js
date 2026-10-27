@@ -7,6 +7,14 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- **A short shield menu on your own messages.** When a message went
+  to more than three devices nobody has decided about, its shield menu
+  now counts them, theirs and yours apart, instead of listing each one,
+  and offers Review devices…, Trust their new devices and Trust my new
+  devices. Your own devices page says when each device was last used,
+  lists the live ones first, and has Remove unused devices… for those
+  silent a week or more. Your old devices now leave your device list
+  after 30 quiet days instead of 90 (libtacky develop df49fdab).
 - **Stickers moved to the account menu.** The account menu has
   Stickers… right before Contacts, for the sticker packs of the account
   in front. Settings keeps Show stickers, and its search still finds

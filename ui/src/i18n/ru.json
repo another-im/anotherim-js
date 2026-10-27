@@ -2499,5 +2499,63 @@
     "The messages are deleted on the other side and on this device too.": "Сообщения удаляются у собеседника и на этом устройстве тоже.",
     "The picture is too large to show.": "Изображение слишком большое, чтобы его показать.",
     "(name unconfirmed)": "(имя не подтверждено)",
-    "Nothing confirms this name: it is the sender's word.": "Ничто не подтверждает это имя: это слово отправителя."
+    "Nothing confirms this name: it is the sender's word.": "Ничто не подтверждает это имя: это слово отправителя.",
+    "Remove unused devices?": "Удалить неиспользуемые устройства?",
+    "Remove unused devices…": "Удалить неиспользуемые устройства…",
+    "Review devices…": "Проверить устройства…",
+    "Sent to {devices} that nobody has decided about": "Отправлено устройствам, о которых никто не решал: {devices}",
+    "Sent to {n} of your devices that nobody has decided about": {
+        "one": "Отправлено {n} вашему устройству, о котором никто не решал",
+        "few": "Отправлено {n} вашим устройствам, о которых никто не решал",
+        "many": "Отправлено {n} вашим устройствам, о которых никто не решал",
+        "other": "Отправлено {n} вашим устройствам, о которых никто не решал"
+    },
+    "Silent for {n} day": {
+        "one": "Молчит {n} день",
+        "few": "Молчит {n} дня",
+        "many": "Молчит {n} дней",
+        "other": "Молчит {n} дня"
+    },
+    "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Об этих ваших устройствах ничего не слышно неделю или дольше. Каждое отмеченное убирается из ваших списков устройств, а его ключи удаляются; устройство, которым ещё пользуются, вернётся само при следующем подключении.",
+    "Trust my new devices": "Доверять моим новым устройствам",
+    "Trust the members' new devices": "Доверять новым устройствам участников",
+    "Trust {contact}'s new devices": "Доверять новым устройствам: {contact}",
+    "Used today": "Использовалось сегодня",
+    "{n} device": {
+        "one": "{n} устройство",
+        "few": "{n} устройства",
+        "many": "{n} устройств",
+        "other": "{n} устройства"
+    },
+    "{n} device could not be removed.": {
+        "one": "Не удалось удалить {n} устройство.",
+        "few": "Не удалось удалить {n} устройства.",
+        "many": "Не удалось удалить {n} устройств.",
+        "other": "Не удалось удалить {n} устройства."
+    },
+    "{n} device of {contact}": {
+        "one": "{n} устройство контакта {contact}",
+        "few": "{n} устройства контакта {contact}",
+        "many": "{n} устройств контакта {contact}",
+        "other": "{n} устройства контакта {contact}"
+    },
+    "{n} device of {members}": {
+        "one": "{n} устройство {members}",
+        "few": "{n} устройства {members}",
+        "many": "{n} устройств {members}",
+        "other": "{n} устройства {members}"
+    },
+    "{n} room member": {
+        "one": "{n} участника комнаты",
+        "few": "{n} участников комнаты",
+        "many": "{n} участников комнаты",
+        "other": "{n} участника комнаты"
+    },
+    "{n} of yours": {
+        "one": "{n} ваше",
+        "few": "{n} ваших",
+        "many": "{n} ваших",
+        "other": "{n} ваших"
+    },
+    "{theirs} and {mine}": "{theirs} и {mine}"
 }

@@ -553,7 +553,7 @@ async function page(jid = PAVEL) {
         view.remove();
         overlays.remove();
     };
-    return { store, view, overlays, frames, rows, rowOf, event, done };
+    return { store, view, overlays, backend, frames, rows, rowOf, event, done };
 }
 
 function rightClick(el: Element) {
@@ -1540,6 +1540,40 @@ describe('the header\'s encryption button', () => {
         // Trusted without verifying (the new-device prompt's Trust blind): the plain check, no warning.
         store.api.omemoTrust(ACC, ACC, 771001, 'trusted', true);
         expect(await look()).toEqual(['trusted', 'Their devices · Trusted, not verified (OMEMO 2)']);
+        await done();
+    });
+
+    // The user, 2026-10-27: a menu of 23 "Trust Device 4826" lines on our own row's "!".
+    it("counts our own row's undecided devices once there are more than three, theirs and ours apart, and settles each side at once", async () => {
+        const { store, backend, rowOf, frames, done } = await page();
+        const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.omemo_profiles?.includes('v2'))!;
+        await settle();
+        // Fourteen more of ours, and three more of Pavel's with his verified key now only trusted, so blind trust sends to his undecided ones too.
+        backend.notify('mock', 'omemoDevices', { n: 14 });
+        backend.notify('mock', 'omemoDevices', { jid: PAVEL, n: 3, blind: true });
+        await settle();
+        const row = rowOf(own.timestamp);
+        await row.updateComplete;
+        const button = row.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!;
+        expect(button.getAttribute('aria-label')).toBe('19 devices · Undecided (OMEMO 2)');
+        button.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('19 devices · Undecided (OMEMO 2)');
+        expect(menu.subtitle).toBe('Sent to 4 devices of Pavel and 15 of yours that nobody has decided about');
+        expect(menu.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Trust my new devices', 'Encryption information…']);
+        expect(menu.items.some((i) => i.label.startsWith('Trust Device'))).toBe(false);
+        menu.items[2]!.run();
+        const ours = frames('omemo', 'trust').filter((f) => f.jid === ACC);
+        expect(ours).toHaveLength(15);
+        expect(ours.every((f) => f.state === 'trusted' && (f.blind === 1 || f.blind === true))).toBe(true);
+        await settle();
+        await row.updateComplete;
+        button.click();
+        // Ours settled: Pavel's four are left, still counted, with no Trust my new devices.
+        expect(store.ui.state.menu!.subtitle).toBe('Sent to 4 devices of Pavel that nobody has decided about');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Encryption information…']);
+        store.ui.state.menu!.items[0]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: PAVEL, review: true } });
         await done();
     });
 });

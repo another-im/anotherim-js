@@ -1543,11 +1543,13 @@ export type OmemoTrust = {
     downgrade?: boolean;
     /** The identity key's fingerprint, lowercase hex; empty while no key has been seen. */
     fingerprint?: string;
+    /** Since 1.1.5. When this device first took note of the device: for our own other devices, the first time our device lists were read here with its key known (what PruneIdleOwn counts from); else its first message that decrypted here; 0 while not known (no key seen yet). With `last_active` 0, what tells one of our devices never heard from in weeks from one listed yesterday. */
+    first_seen?: TimestampS;
     /** The bare JID the device belongs to: the peer asked about, or for a room's list (trust_list with a room's JID) the member it is a device of. */
     jid?: Jid;
     /** The device's own name for itself (its OMEMO 2 device list's label), when its labelsig verifies under the device's pinned identity key; empty otherwise. For this device, the label set_device_label keeps. */
     label?: string;
-    /** When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 90 days with none, and were seen no later than that, are taken off our device lists. */
+    /** When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 30 days with none, and were seen no later than that, are taken off our device lists. */
     last_active?: TimestampS;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
@@ -7800,7 +7802,7 @@ export type OmemoDecryptFailedEvent = {
     device?: number;
     /** The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`). */
     jid?: Jid;
-    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale;), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `sce` (an OMEMO 2 envelope whose <from/> or <to/> contradicts the stanza that carried it -- another sender, another recipient, a room message with no <to/> -- or whose <time/> is no timestamp, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick). */
+    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale;), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key; since 1.1.5 a room message's, or a room's private message's, other key changes no trust and is only recorded as the new key, since only the room says who wrote it), `sce` (an OMEMO 2 envelope whose <from/> or <to/> contradicts the stanza that carried it -- another sender, another recipient, a room message with no <to/> -- or whose <time/> is no timestamp, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick), and since 1.1.5 `no_key` (a key exchange in a room message, or a room's private message, from a device we hold no key for yet: the room's word on who wrote it pins no key, so its bundle is asked for and the device's next key exchange, which it repeats until answered, is read under it). */
     reason?: string;
     /** For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat. */
     room?: Jid;
@@ -8136,6 +8138,15 @@ export type SmAckEvent = {
     stanzas?: string;
 };
 
+/** A stanza queued while no stream was ready that the next stream refused when it flushed, dropped unsent and never to be acknowledged (for the modules): message fails its row with fail_reason `too-large` when it is over that server's XEP-0478 limit. */
+export type SmRefusedEvent = {
+    /** The refusal, as `send` would have answered it. */
+    error?: string;
+    stanzas?: string;
+    /** 1 when the stanza is over the server's limit, else 0. */
+    too_large?: string;
+};
+
 /** The account's spaces, or the rooms in one, changed; spaces list has the new state. No Tacky module emits it today. */
 export type SpacesChangedEvent = {
     /** The account the event is about. */
@@ -8426,6 +8437,7 @@ export interface TackyEvents {
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
     'sm.Ack': SmAckEvent;
+    'sm.Refused': SmRefusedEvent;
     'spaces.Changed': SpacesChangedEvent;
     'stickers.CreateProgress': StickersCreateProgressEvent;
     'stickers.PacksChanged': StickersPacksChangedEvent;
@@ -9864,7 +9876,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'send', args);
     }
 
-    /** Send several files as one album. Since 1.1.5, in the clear, anotherim-desktop's form (XEP-0447 with XEP-0367): every file is uploaded first (progress under the row's id), then one announcement carries a <file-sharing/> per file with its metadata and a SHA-256 and no source, then one message per file attaches its source (body url and OOB, so a client without XEP-0447 shows N files; recorded as aliases of the row, so retracting the album retracts them too), then the caption as its own message attached to the announcement (Message.caption_ts); in a room the sources and caption wait for the announcement's reflection and name its stanza-id. One row holds every attachment. A room that does not advertise urn:xmpp:sid:0 and urn:xmpp:mam:2, or a url file with no hash, sends the files one by one instead. Into an encrypted chat each file goes as a send_file of its own and the caption as one encrypted message attached to the last. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. The one-message form sent before 1.1.5 (the caption and urls as the body) is still read. */
+    /** Send several files as one album. Since 1.1.5, in the clear, anotherim-desktop's form (XEP-0447 with XEP-0367): every file is uploaded first (progress under the row's id), then one announcement carries a <file-sharing/> per file with its metadata and a SHA-256 and no source, then one message per file attaches its source (body url and OOB, so a client without XEP-0447 shows N files; recorded as aliases of the row, so retracting the album retracts them too), then the caption as its own message attached to the announcement (Message.caption_ts); in a room the sources and caption wait for the announcement's reflection and name its stanza-id. One row holds every attachment. A room that does not advertise urn:xmpp:sid:0 and urn:xmpp:mam:2, or a url file with no hash, sends the files one by one instead. Into an encrypted chat each file goes as a send_file of its own and the caption as one encrypted message attached to the last. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. The one-message form sent before 1.1.5 (the caption and urls as the body) is still read. The reply is the row's timestamp_us since 1.1.5 (a string before). */
     send_album<T = TimestampUs>(args: MessageSendAlbumArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_album', args);
     }

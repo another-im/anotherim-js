@@ -311,6 +311,45 @@ export class AimOverlays extends LitElement {
                 gap: 4px;
             }
 
+            /* Items to tick (Ui.confirmChecks): a scrolling list when long. */
+            .dialog .checks {
+                display: grid;
+                gap: 2px;
+                max-height: min(50vh, 360px);
+                overflow-y: auto;
+            }
+
+            .dialog .check-row {
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
+                padding: 6px 2px;
+                cursor: pointer;
+            }
+
+            .dialog .check-row input {
+                width: auto;
+                flex: none;
+                margin: 2px 0 0;
+                padding: 0;
+                accent-color: var(--accent);
+            }
+
+            .dialog .check-text {
+                display: grid;
+                min-width: 0;
+            }
+
+            .dialog .check-label {
+                color: var(--text-primary);
+                overflow-wrap: anywhere;
+            }
+
+            .dialog .check-sub {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
             .dialog .phrase-label {
                 color: var(--text-primary);
                 overflow-wrap: anywhere;
@@ -625,7 +664,8 @@ export class AimOverlays extends LitElement {
     #dialog(d: DialogSpec) {
         const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
         const phrase = d.type === 'confirm' ? d.typePhrase : undefined;
-        const locked = phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase;
+        const checks = d.type === 'confirm' ? d.checks : undefined;
+        const locked = (phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase) || (!!checks && !checks.some((c) => c.on));
         const scrim = () => {
             const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in');
             if (d.type === 'prompt' && typed && typed.value !== d.value) return;
@@ -656,6 +696,23 @@ export class AimOverlays extends LitElement {
                 </div>
                 ${d.text ? html`<p>${d.text}</p>` : nothing}
                 ${d.type === 'confirm' && d.list?.length ? html`<ul>${d.list.map((i) => html`<li>${i}</li>`)}</ul>` : nothing}
+                ${checks?.length
+                    ? html`<div class="checks">
+                          ${checks.map(
+                              (c) => html`<label class="check-row">
+                                  <input
+                                      type="checkbox"
+                                      .checked=${c.on}
+                                      @change=${(e: Event) => {
+                                          c.on = (e.target as HTMLInputElement).checked;
+                                          this.requestUpdate();
+                                      }}
+                                  />
+                                  <span class="check-text"><span class="check-label">${c.label}</span>${c.sub ? html`<span class="check-sub">${c.sub}</span>` : nothing}</span>
+                              </label>`,
+                          )}
+                      </div>`
+                    : nothing}
                 ${d.type === 'confirm' && d.note ? html`<p>${d.note}</p>` : nothing}
                 ${phrase !== undefined
                     ? html`<label class="phrase-label" for="dlg-phrase">${t('To confirm, type “{phrase}”:', { phrase })}</label>

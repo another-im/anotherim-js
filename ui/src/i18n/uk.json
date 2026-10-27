@@ -2499,5 +2499,63 @@
     "The messages are deleted on the other side and on this device too.": "Повідомлення видаляються у співрозмовника і на цьому пристрої теж.",
     "The picture is too large to show.": "Зображення завелике, щоб його показати.",
     "(name unconfirmed)": "(назву не підтверджено)",
-    "Nothing confirms this name: it is the sender's word.": "Ніщо не підтверджує цю назву: це слово відправника."
+    "Nothing confirms this name: it is the sender's word.": "Ніщо не підтверджує цю назву: це слово відправника.",
+    "Remove unused devices?": "Видалити невикористовувані пристрої?",
+    "Remove unused devices…": "Видалити невикористовувані пристрої…",
+    "Review devices…": "Перевірити пристрої…",
+    "Sent to {devices} that nobody has decided about": "Надіслано пристроям, щодо яких ніхто не вирішив: {devices}",
+    "Sent to {n} of your devices that nobody has decided about": {
+        "one": "Надіслано {n} вашому пристрою, щодо якого ніхто не вирішив",
+        "few": "Надіслано {n} вашим пристроям, щодо яких ніхто не вирішив",
+        "many": "Надіслано {n} вашим пристроям, щодо яких ніхто не вирішив",
+        "other": "Надіслано {n} вашим пристроям, щодо яких ніхто не вирішив"
+    },
+    "Silent for {n} day": {
+        "one": "Мовчить {n} день",
+        "few": "Мовчить {n} дні",
+        "many": "Мовчить {n} днів",
+        "other": "Мовчить {n} дня"
+    },
+    "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Про ці ваші пристрої нічого не чути тиждень або довше. Кожен позначений прибирається з ваших списків пристроїв, а його ключі видаляються; пристрій, яким ще користуються, повернеться сам під час наступного підключення.",
+    "Trust my new devices": "Довіряти моїм новим пристроям",
+    "Trust the members' new devices": "Довіряти новим пристроям учасників",
+    "Trust {contact}'s new devices": "Довіряти новим пристроям: {contact}",
+    "Used today": "Використовувався сьогодні",
+    "{n} device": {
+        "one": "{n} пристрій",
+        "few": "{n} пристрої",
+        "many": "{n} пристроїв",
+        "other": "{n} пристрою"
+    },
+    "{n} device could not be removed.": {
+        "one": "Не вдалося видалити {n} пристрій.",
+        "few": "Не вдалося видалити {n} пристрої.",
+        "many": "Не вдалося видалити {n} пристроїв.",
+        "other": "Не вдалося видалити {n} пристрою."
+    },
+    "{n} device of {contact}": {
+        "one": "{n} пристрій контакту {contact}",
+        "few": "{n} пристрої контакту {contact}",
+        "many": "{n} пристроїв контакту {contact}",
+        "other": "{n} пристрою контакту {contact}"
+    },
+    "{n} device of {members}": {
+        "one": "{n} пристрій {members}",
+        "few": "{n} пристрої {members}",
+        "many": "{n} пристроїв {members}",
+        "other": "{n} пристрою {members}"
+    },
+    "{n} room member": {
+        "one": "{n} учасника кімнати",
+        "few": "{n} учасників кімнати",
+        "many": "{n} учасників кімнати",
+        "other": "{n} учасника кімнати"
+    },
+    "{n} of yours": {
+        "one": "{n} ваш",
+        "few": "{n} ваші",
+        "many": "{n} ваших",
+        "other": "{n} вашого"
+    },
+    "{theirs} and {mine}": "{theirs} і {mine}"
 }

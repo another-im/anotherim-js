@@ -2369,5 +2369,47 @@
     "The messages are deleted on the other side and on this device too.": "Sõnumid kustutatakse teiselt poolelt ja ka sellest seadmest.",
     "The picture is too large to show.": "Pilt on näitamiseks liiga suur.",
     "(name unconfirmed)": "(nimi kinnitamata)",
-    "Nothing confirms this name: it is the sender's word.": "Miski ei kinnita seda nime: see on saatja sõna."
+    "Nothing confirms this name: it is the sender's word.": "Miski ei kinnita seda nime: see on saatja sõna.",
+    "Remove unused devices?": "Kas eemaldada kasutamata seadmed?",
+    "Remove unused devices…": "Eemalda kasutamata seadmed…",
+    "Review devices…": "Vaata seadmed üle…",
+    "Sent to {devices} that nobody has decided about": "Saadetud seadmetele, mille kohta keegi pole otsustanud: {devices}",
+    "Sent to {n} of your devices that nobody has decided about": {
+        "one": "Saadetud {n} sinu seadmele, mille kohta keegi pole otsustanud",
+        "other": "Saadetud {n} sinu seadmele, mille kohta keegi pole otsustanud"
+    },
+    "Silent for {n} day": {
+        "one": "Vaikne {n} päev",
+        "other": "Vaikne {n} päeva"
+    },
+    "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Nendest sinu seadmetest pole nädal või kauem midagi kuulda olnud. Iga märgitud seade võetakse sinu seadmeloenditest maha ja selle võtmed kustutatakse; kasutusel olev seade lisab end järgmisel ühendusel ise tagasi.",
+    "Trust my new devices": "Usalda minu uusi seadmeid",
+    "Trust the members' new devices": "Usalda liikmete uusi seadmeid",
+    "Trust {contact}'s new devices": "Usalda kontakti {contact} uusi seadmeid",
+    "Used today": "Kasutatud täna",
+    "{n} device": {
+        "one": "{n} seade",
+        "other": "{n} seadet"
+    },
+    "{n} device could not be removed.": {
+        "one": "{n} seadet ei õnnestunud eemaldada.",
+        "other": "{n} seadet ei õnnestunud eemaldada."
+    },
+    "{n} device of {contact}": {
+        "one": "{n} kontakti {contact} seade",
+        "other": "{n} kontakti {contact} seadet"
+    },
+    "{n} device of {members}": {
+        "one": "{members}: {n} seade",
+        "other": "{members}: {n} seadet"
+    },
+    "{n} room member": {
+        "one": "{n} ruumi liige",
+        "other": "{n} ruumi liiget"
+    },
+    "{n} of yours": {
+        "one": "{n} sinu oma",
+        "other": "{n} sinu oma"
+    },
+    "{theirs} and {mine}": "{theirs} ja {mine}"
 }

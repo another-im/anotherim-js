@@ -19,6 +19,12 @@ export interface OmemoDevice {
     /** When a message of its last decrypted here, unix seconds (to within an hour); 0 for never. */
     lastActive: number;
     /**
+     * When this device first took note of it, unix seconds (libtacky's
+     * `first_seen`: for our own, the first read of our lists with its key
+     * known); 0 or absent when not known.
+     */
+    firstSeen?: number;
+    /**
      * Trusted because the user trusted this very key (the picker, Set all, a
      * scanned code), not by blind trust; false once the key changed.
      */
@@ -257,6 +263,21 @@ export class OmemoDevices extends Observable {
     }
 
     /**
+     * Trust the keys named without verifying them (`omemo trust -blind 1`,
+     * as the new-device prompt's Trust does): the shield menu's "Trust my
+     * new devices" and "Trust {contact}'s new devices". A key the list does
+     * not hold, or one that cannot be set, is skipped.
+     */
+    trustUnchecked(fingerprints: readonly string[]): void {
+        if (!this.acc || !this.jid) return;
+        for (const fp of fingerprints) {
+            const row = this.byFingerprint(fp);
+            if (!row || !settable(row)) continue;
+            this.#store.api.omemoTrust(this.acc, row.jid || this.jid, row.device, 'trusted', true);
+        }
+    }
+
+    /**
      * Take the new key a device claims (`newFingerprint`) once the user has
      * checked it: `omemo accept_identity` with that very fingerprint, so a
      * device that has claimed yet another key since is refused rather than
@@ -328,6 +349,7 @@ export class OmemoDevices extends Observable {
             label: String(m.label ?? ''),
             profiles: Array.isArray(m.profiles) ? m.profiles.map(String) : [],
             lastActive: Number(m.last_active) || 0,
+            firstSeen: Number(m.first_seen) || 0,
             verified: truthy(m.verified as unknown as JsonValue),
             newFingerprint: String(m.new_fingerprint ?? ''),
         }));

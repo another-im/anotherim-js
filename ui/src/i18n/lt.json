@@ -2499,5 +2499,63 @@
     "The messages are deleted on the other side and on this device too.": "Žinutės ištrinamos kitoje pusėje ir šiame įrenginyje taip pat.",
     "The picture is too large to show.": "Paveikslėlis per didelis, kad būtų parodytas.",
     "(name unconfirmed)": "(pavadinimas nepatvirtintas)",
-    "Nothing confirms this name: it is the sender's word.": "Niekas nepatvirtina šio pavadinimo: tai siuntėjo žodis."
+    "Nothing confirms this name: it is the sender's word.": "Niekas nepatvirtina šio pavadinimo: tai siuntėjo žodis.",
+    "Remove unused devices?": "Pašalinti nenaudojamus įrenginius?",
+    "Remove unused devices…": "Pašalinti nenaudojamus įrenginius…",
+    "Review devices…": "Peržiūrėti įrenginius…",
+    "Sent to {devices} that nobody has decided about": "Išsiųsta įrenginiams, dėl kurių niekas nėra nusprendęs: {devices}",
+    "Sent to {n} of your devices that nobody has decided about": {
+        "one": "Išsiųsta {n} jūsų įrenginiui, dėl kurio niekas nėra nusprendęs",
+        "few": "Išsiųsta {n} jūsų įrenginiams, dėl kurių niekas nėra nusprendęs",
+        "many": "Išsiųsta {n} jūsų įrenginio, dėl kurio niekas nėra nusprendęs",
+        "other": "Išsiųsta {n} jūsų įrenginių, dėl kurių niekas nėra nusprendęs"
+    },
+    "Silent for {n} day": {
+        "one": "Tyli {n} dieną",
+        "few": "Tyli {n} dienas",
+        "many": "Tyli {n} dienos",
+        "other": "Tyli {n} dienų"
+    },
+    "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Apie šiuos jūsų įrenginius nieko negirdėti savaitę ar ilgiau. Kiekvienas pažymėtas pašalinamas iš jūsų įrenginių sąrašų, o jo raktai ištrinami; vis dar naudojamas įrenginys kitą kartą prisijungęs pats save įtrauks atgal.",
+    "Trust my new devices": "Pasitikėti mano naujais įrenginiais",
+    "Trust the members' new devices": "Pasitikėti narių naujais įrenginiais",
+    "Trust {contact}'s new devices": "Pasitikėti naujais įrenginiais: {contact}",
+    "Used today": "Naudotas šiandien",
+    "{n} device": {
+        "one": "{n} įrenginys",
+        "few": "{n} įrenginiai",
+        "many": "{n} įrenginio",
+        "other": "{n} įrenginių"
+    },
+    "{n} device could not be removed.": {
+        "one": "Nepavyko pašalinti {n} įrenginio.",
+        "few": "Nepavyko pašalinti {n} įrenginių.",
+        "many": "Nepavyko pašalinti {n} įrenginio.",
+        "other": "Nepavyko pašalinti {n} įrenginių."
+    },
+    "{n} device of {contact}": {
+        "one": "{contact}: {n} įrenginys",
+        "few": "{contact}: {n} įrenginiai",
+        "many": "{contact}: {n} įrenginio",
+        "other": "{contact}: {n} įrenginių"
+    },
+    "{n} device of {members}": {
+        "one": "{members}: {n} įrenginys",
+        "few": "{members}: {n} įrenginiai",
+        "many": "{members}: {n} įrenginio",
+        "other": "{members}: {n} įrenginių"
+    },
+    "{n} room member": {
+        "one": "{n} kambario narys",
+        "few": "{n} kambario nariai",
+        "many": "{n} kambario nario",
+        "other": "{n} kambario narių"
+    },
+    "{n} of yours": {
+        "one": "{n} jūsų",
+        "few": "{n} jūsų",
+        "many": "{n} jūsų",
+        "other": "{n} jūsų"
+    },
+    "{theirs} and {mine}": "{theirs} ir {mine}"
 }

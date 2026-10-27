@@ -2434,5 +2434,55 @@
     "The messages are deleted on the other side and on this device too.": "Ziņas tiek dzēstas otrā pusē un arī šajā ierīcē.",
     "The picture is too large to show.": "Attēls ir pārāk liels, lai to parādītu.",
     "(name unconfirmed)": "(nosaukums nav apstiprināts)",
-    "Nothing confirms this name: it is the sender's word.": "Nekas neapstiprina šo nosaukumu: tas ir sūtītāja vārds."
+    "Nothing confirms this name: it is the sender's word.": "Nekas neapstiprina šo nosaukumu: tas ir sūtītāja vārds.",
+    "Remove unused devices?": "Noņemt neizmantotās ierīces?",
+    "Remove unused devices…": "Noņemt neizmantotās ierīces…",
+    "Review devices…": "Pārskatīt ierīces…",
+    "Sent to {devices} that nobody has decided about": "Nosūtīts ierīcēm, par kurām neviens nav izlēmis: {devices}",
+    "Sent to {n} of your devices that nobody has decided about": {
+        "zero": "Nosūtīts {n} tavām ierīcēm, par kurām neviens nav izlēmis",
+        "one": "Nosūtīts {n} tavai ierīcei, par kuru neviens nav izlēmis",
+        "other": "Nosūtīts {n} tavām ierīcēm, par kurām neviens nav izlēmis"
+    },
+    "Silent for {n} day": {
+        "zero": "Klusē {n} dienas",
+        "one": "Klusē {n} dienu",
+        "other": "Klusē {n} dienas"
+    },
+    "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Par šīm tavām ierīcēm nekas nav dzirdēts nedēļu vai ilgāk. Katra atzīmētā tiek noņemta no tavu ierīču sarakstiem un tās atslēgas tiek dzēstas; ierīce, kas joprojām tiek lietota, nākamreiz pieslēdzoties pati sevi pievienos atpakaļ.",
+    "Trust my new devices": "Uzticēties manām jaunajām ierīcēm",
+    "Trust the members' new devices": "Uzticēties dalībnieku jaunajām ierīcēm",
+    "Trust {contact}'s new devices": "Uzticēties jaunajām ierīcēm: {contact}",
+    "Used today": "Lietota šodien",
+    "{n} device": {
+        "zero": "{n} ierīces",
+        "one": "{n} ierīce",
+        "other": "{n} ierīces"
+    },
+    "{n} device could not be removed.": {
+        "zero": "{n} ierīces neizdevās noņemt.",
+        "one": "{n} ierīci neizdevās noņemt.",
+        "other": "{n} ierīces neizdevās noņemt."
+    },
+    "{n} device of {contact}": {
+        "zero": "{contact}: {n} ierīces",
+        "one": "{contact}: {n} ierīce",
+        "other": "{contact}: {n} ierīces"
+    },
+    "{n} device of {members}": {
+        "zero": "{members}: {n} ierīces",
+        "one": "{members}: {n} ierīce",
+        "other": "{members}: {n} ierīces"
+    },
+    "{n} room member": {
+        "zero": "{n} istabas dalībnieki",
+        "one": "{n} istabas dalībnieks",
+        "other": "{n} istabas dalībnieki"
+    },
+    "{n} of yours": {
+        "zero": "{n} tavas",
+        "one": "{n} tava",
+        "other": "{n} tavas"
+    },
+    "{theirs} and {mine}": "{theirs} un {mine}"
 }

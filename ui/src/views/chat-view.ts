@@ -131,6 +131,8 @@ import { addressStyles, addressTag } from './address-tag.js';
  */
 // The chats whose "not encrypted" card was closed on this device, as
 // `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
+/** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
+const NAMED_WEAK = 3;
 
 function plainClosed(): string[] {
     try {
@@ -3224,10 +3226,38 @@ export class AimChatView extends LitElement {
         return { trust, weak: weak.map((device) => ({ device, mine: mine.has(device) })) };
     }
 
-    /** The devices that leave our own row unchecked, by name, for its shield's line: "" when none does. */
+    /**
+     * The devices that leave our own row unchecked, for its shield's line:
+     * by name while there are NAMED_WEAK or fewer, else how many ("15
+     * devices"); "" when none does.
+     */
     #weakDevices(chat: ChatEntry, m: Message): string {
         const weak = this.#ownSend(chat, m)?.weak ?? [];
+        if (weak.length > NAMED_WEAK) return tn('{n} device', '{n} devices', weak.length);
         return weak.map((w) => this.#deviceName(w.device, w.mine)).join(', ');
+    }
+
+    /**
+     * What the shield menu of our own row says when it went to more devices
+     * nobody decided about than it names: "Sent to 3 devices of Pavel and
+     * 12 of yours that nobody has decided about"; in a room, the members'
+     * devices by how many members hold them.
+     */
+    #weakSummary(chat: ChatEntry, theirs: readonly OmemoDevice[], mine: readonly OmemoDevice[]): string {
+        let peer = '';
+        if (theirs.length && chat.groupchat) {
+            const members = new Set(theirs.map((d) => d.jid ?? '')).size;
+            peer = tn('{n} device of {members}', '{n} devices of {members}', theirs.length, {
+                members: tn('{n} room member', '{n} room members', members),
+            });
+        } else if (theirs.length) {
+            peer = tn('{n} device of {contact}', '{n} devices of {contact}', theirs.length, { contact: chat.name || this.#memberName(chat.jid) });
+        }
+        if (!mine.length) return t('Sent to {devices} that nobody has decided about', { devices: peer });
+        if (!peer) return tn('Sent to {n} of your devices that nobody has decided about', 'Sent to {n} of your devices that nobody has decided about', mine.length);
+        return t('Sent to {devices} that nobody has decided about', {
+            devices: t('{theirs} and {mine}', { theirs: peer, mine: tn('{n} of yours', '{n} of yours', mine.length) }),
+        });
     }
 
     /** A device by name: its published one, else "Device <id>"; ours marked "(you)", a room member's with the member before it. */
@@ -3324,11 +3354,17 @@ export class AimChatView extends LitElement {
     };
 
     /**
-     * Our own row's shield menu: its line, and when a device it went to is
-     * one nobody decided about, a Trust item for each such device by name
-     * (on the list that holds it: the chat's, or ours for a device of our
-     * own), so the warning says which and can be settled here; Encryption
-     * information under them for the rest.
+     * Our own row's shield menu: its line, and when devices it went to are
+     * ones nobody decided about, the way to settle them here. Up to
+     * NAMED_WEAK of them get a Trust item each by name (on the list that
+     * holds it: the chat's, or ours for a device of our own). More -- an
+     * account that kept every reinstall's device, the user's 2026-10-27
+     * menu of 23 "Trust Device 4826" lines -- get one line that counts
+     * them, theirs and ours apart, and Review devices… (the Encryption
+     * information window at the first undecided one: the chat's, or ours
+     * when only ours are), Trust {contact}'s new devices and Trust my new
+     * devices, each only when that side has any, trusting without
+     * verifying. Encryption information under them for the rest.
      */
     #ownShieldMenu(ts: number, title: string, subtitle: string | undefined, x: number, y: number) {
         const store = this.store;
@@ -3338,14 +3374,42 @@ export class AimChatView extends LitElement {
         const send = m ? this.#ownSend(chat, m) : null;
         const keys = this.#keys(chat);
         const own = omemoDevices(store, this.acc, this.acc);
+        const weak = send?.weak ?? [];
         const items: MenuItem[] = [];
-        for (const w of send?.weak ?? []) {
+        if (weak.length > NAMED_WEAK) {
+            const theirs = weak.filter((w) => !w.mine).map((w) => w.device);
+            const mine = weak.filter((w) => w.mine).map((w) => w.device);
+            items.push({ label: t('Review devices…'), icon: 'shieldQuestion', run: () => this.#reviewDevices(theirs.length === 0) });
+            if (theirs.length && keys) {
+                items.push({
+                    label: chat.groupchat ? t("Trust the members' new devices") : t("Trust {contact}'s new devices", { contact: chat.name || this.#memberName(chat.jid) }),
+                    icon: 'shieldCheck',
+                    run: () => keys.trustUnchecked(theirs.map((d) => d.fingerprint)),
+                });
+            }
+            if (mine.length) {
+                items.push({ label: t('Trust my new devices'), icon: 'shieldCheck', run: () => own.trustUnchecked(mine.map((d) => d.fingerprint)) });
+            }
+            items.push({ label: t('Encryption information…'), icon: 'info', separator: true, run: () => this.#openEncryption() });
+            store.ui.menu({ x, y, title, subtitle: this.#weakSummary(chat, theirs, mine), items });
+            return;
+        }
+        for (const w of weak) {
             const list = w.mine ? own : keys;
             if (!list) continue;
             items.push({ label: t('Trust {device}', { device: this.#deviceName(w.device, w.mine) }), icon: 'shieldCheck', run: () => list.trustKey(w.device.fingerprint, 'trusted') });
         }
         items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
         store.ui.menu({ x, y, title, subtitle: subtitle || undefined, items });
+    }
+
+    /** The Encryption information window at the first device nobody decided about: the chat's, or our own account's (`ours`). */
+    #reviewDevices(ours: boolean) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        if (ours) openEncryptionInfo(store, this.acc, this.acc, false, true);
+        else openEncryptionInfo(store, this.acc, chat.jid, chat.groupchat, true);
     }
 
     /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */
