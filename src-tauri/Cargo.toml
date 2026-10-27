@@ -103,7 +103,7 @@ tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] 
 # already link.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
 # The screen's lock and unlock (src/device_lock_watch.rs): the distributed
 # notification centre, a block per name.
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }
@@ -130,7 +130,7 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
 # ITaskbarList3 made through System.Com, its overlay icon drawn with
 # UI.WindowsAndMessaging's CreateIcon.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 

@@ -117,10 +117,16 @@ pub enum PresenceError {
     /// The person backed out of the prompt: not an error to show, the gate's
     /// Unlock button asks again.
     Cancelled,
-    /// Nothing to ask: no credential store, no enclave, no Hello.
+    /// Nothing to ask: no credential store, no enclave, no Hello -- or not
+    /// now (a remote session, Hello's PIN being reset, the TPM locked out
+    /// after too many tries): the gate says try again, never start over.
     Unavailable(String),
     /// The platform refused or failed.
     Failed(String),
+    /// The key that held K2 is gone for good (the enclave key removed, the
+    /// Hello key reset): a read answers `None` for it, which the gate
+    /// words as a lost key.
+    Gone(String),
 }
 
 impl std::fmt::Display for PresenceError {
@@ -130,6 +136,7 @@ impl std::fmt::Display for PresenceError {
             PresenceError::Cancelled => write!(f, "cancelled"),
             PresenceError::Unavailable(why) => write!(f, "no presence key here: {why}"),
             PresenceError::Failed(why) => write!(f, "the presence key failed: {why}"),
+            PresenceError::Gone(why) => write!(f, "the presence key is gone: {why}"),
         }
     }
 }
@@ -199,6 +206,9 @@ pub trait Signer {
     /// lost one (the review of 2026-10-20, finding 6).
     fn sign(&self, challenge: &[u8], reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError>;
     fn forget(&self) -> Result<(), PresenceError>;
+    /// Whether hardware holds the signing key: Hello's keys are the TPM's
+    /// where the computer has one, software where it has none.
+    fn hardware(&self) -> bool;
 }
 
 /// 32 bytes from the OS's CSPRNG, given by the caller so the tests can name them.
@@ -357,7 +367,11 @@ impl<K: Kept, S: Sealer> Presence for Sealed<K, S> {
 
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
         let Some(blob) = self.kept.get()? else { return Ok(None) };
-        let mut opened = self.sealer.open(open_blob(&blob)?, reason)?;
+        let mut opened = match self.sealer.open(open_blob(&blob)?, reason) {
+            // The sealing key removed under its blob: a lost key, not a failure.
+            Err(PresenceError::Gone(_)) => return Ok(None),
+            other => other?,
+        };
         let key = exactly(&opened);
         wipe(&mut opened);
         key.map(Some)
@@ -401,11 +415,18 @@ impl<K: Kept, S: Signer> Signed<K, S> {
 
 impl<K: Kept, S: Signer> Presence for Signed<K, S> {
     fn probe(&self) -> Probe {
-        if matches!(self.kept.get(), Err(PresenceError::Unavailable(_))) {
-            return Probe::NONE;
-        }
+        let kept = match self.kept.get() {
+            Err(PresenceError::Unavailable(_)) => return Probe::NONE,
+            Ok(kept) => kept.is_some(),
+            Err(_) => false,
+        };
+        // A challenge kept is a store split with Hello: Hello not answering
+        // now (a remote session, its PIN being reset) is no reason for the
+        // gate to read the key as gone and offer to start over; the Unlock
+        // stays, and a read says what is wrong.
         match self.signer.supported() {
-            Ok(true) => Probe { available: true, hardware: true, kind: Kind::WindowsHello },
+            Ok(true) => Probe { available: true, hardware: self.signer.hardware(), kind: Kind::WindowsHello },
+            _ if kept => Probe { available: true, hardware: self.signer.hardware(), kind: Kind::WindowsHello },
             _ => Probe::NONE,
         }
     }
@@ -425,7 +446,11 @@ impl<K: Kept, S: Signer> Presence for Signed<K, S> {
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
         let Some(challenge) = self.kept.get()? else { return Ok(None) };
         let challenge = exactly(&challenge)?;
-        let Some(mut signature) = self.signer.sign(&challenge, reason, false)? else { return Ok(None) };
+        let mut signature = match self.signer.sign(&challenge, reason, false) {
+            Ok(Some(signature)) => signature,
+            Ok(None) | Err(PresenceError::Gone(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
         let k2 = derive_k2(&signature, &challenge);
         wipe(&mut signature);
         Ok(Some(k2))
@@ -487,6 +512,53 @@ pub fn probe_scoped(own: &dyn Presence, older: &[&dyn Presence]) -> Probe {
         return own.probe();
     }
     held(older).map_or_else(|| own.probe(), |old| old.probe())
+}
+
+/// How Windows keeps a store's K2 (presence_keyring.rs `platform`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowsKeep {
+    /// The plain Credential Manager entry: Hello not set up.
+    Plain,
+    /// Windows Hello's signature over the kept challenge.
+    Hello,
+}
+
+/// How many times Hello's `IsSupportedAsync` is asked before the shell
+/// gives up for now ([windows_keep]).
+pub const HELLO_TRIES: u32 = 3;
+
+/// What already holds a K2 decides; with none, Hello where it is set up.
+/// Hello's own answer is asked up to [HELLO_TRIES] times, `pause` between
+/// (an error there is often passing: a remote session starting, the
+/// service waking), and one that never comes is an error, not "no Hello":
+/// falling back to the plain entry then would keep the store's K2 there,
+/// unprompted, for good. A plain K2 kept already stays plain (moving it
+/// under Hello is a new K2 written into the store's keyring, which the gate
+/// does not do by itself).
+pub fn windows_keep(
+    plain_kept: bool,
+    challenge_kept: bool,
+    supported: &mut dyn FnMut() -> Result<bool, PresenceError>,
+    pause: &dyn Fn(),
+) -> Result<WindowsKeep, PresenceError> {
+    if plain_kept {
+        return Ok(WindowsKeep::Plain);
+    }
+    if challenge_kept {
+        return Ok(WindowsKeep::Hello);
+    }
+    let mut last = PresenceError::Unavailable("Windows Hello did not answer".into());
+    for i in 0..HELLO_TRIES {
+        if i > 0 {
+            pause();
+        }
+        match supported() {
+            Ok(true) => return Ok(WindowsKeep::Hello),
+            Ok(false) => return Ok(WindowsKeep::Plain),
+            Err(e) => last = e,
+        }
+    }
+    Err(PresenceError::Unavailable(format!("Windows Hello did not say whether it is set up: {last}")))
 }
 
 /// The CSPRNG the platform arms give: set once by presence_keyring.rs; the
@@ -853,6 +925,8 @@ mod tests {
         cancel: Cell<bool>,
         /// Opens to something else than it sealed.
         lie: bool,
+        /// The sealing key removed under its blob.
+        gone: Cell<bool>,
     }
 
     impl Sealer for Enclave {
@@ -870,6 +944,9 @@ mod tests {
             self.prompts.set(self.prompts.get() + 1);
             if self.cancel.get() {
                 return Err(PresenceError::Cancelled);
+            }
+            if self.gone.get() {
+                return Err(PresenceError::Gone("the Secure Enclave key is gone".into()));
             }
             let lie = u8::from(self.lie);
             Ok(sealed.iter().map(|b| b ^ self.key.get() ^ lie).collect())
@@ -910,6 +987,12 @@ mod tests {
 
     struct Hello {
         set_up: bool,
+        /// What IsSupportedAsync answers instead of `set_up`, while set.
+        answer: RefCell<Option<Result<bool, PresenceError>>>,
+        /// Hello's keys in a TPM.
+        tpm: bool,
+        /// What a sign answers instead, while set (Hello down, a lockout).
+        refuse: RefCell<Option<PresenceError>>,
         cancel: Cell<bool>,
         /// No Hello key (a reset): made again only when `create` asks.
         gone: Cell<bool>,
@@ -918,11 +1001,14 @@ mod tests {
 
     impl Signer for Hello {
         fn supported(&self) -> Result<bool, PresenceError> {
-            Ok(self.set_up)
+            self.answer.borrow().clone().unwrap_or(Ok(self.set_up))
         }
         fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
             if self.cancel.get() {
                 return Err(PresenceError::Cancelled);
+            }
+            if let Some(e) = self.refuse.borrow().clone() {
+                return Err(e);
             }
             if self.gone.get() {
                 if !create {
@@ -937,12 +1023,23 @@ mod tests {
         fn forget(&self) -> Result<(), PresenceError> {
             Ok(())
         }
+        fn hardware(&self) -> bool {
+            self.tpm
+        }
     }
 
     fn hello(set_up: bool) -> Signed<Memory, Hello> {
         Signed {
             kept: Memory::default(),
-            signer: Hello { set_up, cancel: Cell::new(false), gone: Cell::new(false), signed: RefCell::new(vec![]) },
+            signer: Hello {
+                set_up,
+                answer: RefCell::new(None),
+                tpm: true,
+                refuse: RefCell::new(None),
+                cancel: Cell::new(false),
+                gone: Cell::new(false),
+                signed: RefCell::new(vec![]),
+            },
         }
     }
 
@@ -1114,5 +1211,63 @@ mod tests {
         let h = hello(false);
         assert_eq!(h.probe(), Probe::NONE);
         assert!(matches!(h.create_with("r", &[1; KEY_LEN]), Err(PresenceError::Unavailable(_))));
+    }
+
+    #[test]
+    fn an_enclave_key_removed_under_its_blob_reads_as_gone() {
+        let s = Sealed { kept: Memory::default(), sealer: Enclave::default() };
+        s.create_with("Protect", &[5; KEY_LEN]).unwrap();
+        s.sealer.gone.set(true);
+        assert_eq!(s.read("Unlock"), Ok(None), "the gate words it as a lost key");
+    }
+
+    #[test]
+    fn hello_down_for_now_keeps_the_unlock_and_says_so_rather_than_gone() {
+        // A remote session, the PIN being reset, the TPM locked out.
+        let h = hello(true);
+        let k = h.create_with("Protect", &[6; KEY_LEN]).unwrap();
+        *h.signer.answer.borrow_mut() = Some(Ok(false));
+        assert_eq!(h.probe(), Probe { available: true, hardware: true, kind: Kind::WindowsHello }, "a challenge kept keeps the Unlock");
+        *h.signer.answer.borrow_mut() = Some(Err(PresenceError::Failed("IsSupportedAsync".into())));
+        assert!(h.probe().available);
+        *h.signer.refuse.borrow_mut() = Some(PresenceError::Unavailable("the security device is locked".into()));
+        assert!(matches!(h.read("Unlock"), Err(PresenceError::Unavailable(_))), "not None: not gone");
+        *h.signer.refuse.borrow_mut() = Some(PresenceError::Gone("the Windows Hello key is gone".into()));
+        assert_eq!(h.read("Unlock"), Ok(None));
+        *h.signer.refuse.borrow_mut() = None;
+        *h.signer.answer.borrow_mut() = None;
+        assert_eq!(h.read("Unlock"), Ok(Some(k)));
+        // With nothing kept, Hello not answering is no presence key here.
+        let fresh = hello(true);
+        *fresh.signer.answer.borrow_mut() = Some(Err(PresenceError::Failed("IsSupportedAsync".into())));
+        assert_eq!(fresh.probe(), Probe::NONE);
+    }
+
+    #[test]
+    fn hello_without_a_tpm_is_not_hardware() {
+        let mut h = hello(true);
+        h.signer.tpm = false;
+        assert_eq!(h.probe(), Probe { available: true, hardware: false, kind: Kind::WindowsHello });
+    }
+
+    #[test]
+    fn windows_keeps_what_holds_a_k2_and_asks_hello_again_before_it_gives_up() {
+        let no_pause = || ();
+        let mut never = || -> Result<bool, PresenceError> { panic!("not asked") };
+        assert_eq!(windows_keep(true, false, &mut never, &no_pause), Ok(WindowsKeep::Plain));
+        assert_eq!(windows_keep(false, true, &mut never, &no_pause), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(false, false, &mut || Ok(true), &no_pause), Ok(WindowsKeep::Hello));
+        assert_eq!(windows_keep(false, false, &mut || Ok(false), &no_pause), Ok(WindowsKeep::Plain));
+        // A passing error: asked again, after a pause.
+        let (asked, paused) = (Cell::new(0), Cell::new(0));
+        let mut flaky = || {
+            asked.set(asked.get() + 1);
+            if asked.get() < 3 { Err(PresenceError::Failed("not yet".into())) } else { Ok(true) }
+        };
+        assert_eq!(windows_keep(false, false, &mut flaky, &|| paused.set(paused.get() + 1)), Ok(WindowsKeep::Hello));
+        assert_eq!((asked.get(), paused.get()), (3, 2));
+        // Never answered: an error, not the plain entry for good.
+        let mut down = || -> Result<bool, PresenceError> { Err(PresenceError::Failed("down".into())) };
+        assert!(matches!(windows_keep(false, false, &mut down, &no_pause), Err(PresenceError::Unavailable(_))));
     }
 }

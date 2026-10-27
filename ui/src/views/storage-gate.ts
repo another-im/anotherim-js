@@ -287,6 +287,10 @@ export class AimStorageGate extends LitElement {
         else this.#rearm();
         this.rev++;
     };
+    /** The window got the focus: a prompt waiting for it (Windows) may go. */
+    #onFocus = () => {
+        this.rev++;
+    };
     /** `__anotherOverLockScreen` as it was before the gate took it, if anyone listened. */
     #prevOverLock: (() => void) | undefined;
     #onOverLock = () => {
@@ -326,6 +330,7 @@ export class AimStorageGate extends LitElement {
         });
         if (this.#key.present) void this.#key.probePresence();
         if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#onVisible);
+        if (typeof window !== 'undefined') window.addEventListener('focus', this.#onFocus);
         // A call answered over the lock screen while the gate is up: told
         // to the gate, and on to whoever listened before.
         const cbs = androidCallbacks();
@@ -339,6 +344,7 @@ export class AimStorageGate extends LitElement {
         this.#offKey?.();
         this.#offLocks?.();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
+        if (typeof window !== 'undefined') window.removeEventListener('focus', this.#onFocus);
         const cbs = androidCallbacks();
         if (cbs.__anotherOverLockScreen === this.#onOverLock) {
             if (this.#prevOverLock) cbs.__anotherOverLockScreen = this.#prevOverLock;
@@ -407,9 +413,13 @@ export class AimStorageGate extends LitElement {
         // The wait for the silent reopen starts at the unlock, not at the lock.
         this.#control?.holdRelockWait(screenLocked || overLock);
         const relock = !!this.#control?.relockPending;
-        if (inSight && !overLock && !screenLocked && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
+        // Windows Hello's dialog opens behind a window that does not have
+        // the focus, where nobody sees it: the gate's own prompt waits for
+        // the focus there.
+        const focused = !this.#desktop() || this.#key!.os !== 'windows' || typeof document === 'undefined' || document.hasFocus();
+        if (inSight && focused && !overLock && !screenLocked && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
             this.#autoCall = true;
-            void this.#unlockMain();
+            void this.#unlockMain(true);
         }
         if (step !== 'migrate') this.#autoMigrate = false;
         if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
@@ -432,6 +442,11 @@ export class AimStorageGate extends LitElement {
     /** The presence key's prompt is out. */
     #presenceTrying(): boolean {
         return !!(this.#key?.mainTrying || this.#control?.mainTrying);
+    }
+
+    /** The presence key's failure as a word (storage.ts MainFailure). */
+    #presenceFailure(): string {
+        return (this.#desktop() ? this.#key?.mainFailure : this.#control?.mainFailure) ?? '';
     }
 
     /** Why the presence key did not open the messages: the gate asks for the passphrase then, or offers a start over. */
@@ -470,9 +485,13 @@ export class AimStorageGate extends LitElement {
     }
 
     /** The presence key's prompt, then the messages. */
-    async #unlockMain(): Promise<void> {
-        if (this.#desktop()) await this.#key!.unlockMainOnce(t('Unlock another.im'));
-        else await this.#control!.unlockMainWithDevice();
+    /** The presence key's prompt; `auto` the gate's own, which the shell refuses behind the lock screen. */
+    async #unlockMain(auto = false): Promise<void> {
+        if (this.#desktop()) {
+            await this.#key!.unlockMainOnce(t('Unlock another.im'), auto);
+            // The screen locked as the gate drew (Win+L): held to the unlock.
+            if (this.#key!.mainHeld) deviceLock(this.store).screenOff();
+        } else await this.#control!.unlockMainWithDevice();
     }
 
     /** Split the store from before the split, behind the presence key's prompt. */
@@ -623,7 +642,10 @@ export class AimStorageGate extends LitElement {
         const stuck = call && !probing && c.slotsKnown && (!!this.#presenceError() || !this.#presenceReady());
         const wantsPassphrase = stuck && c.mainHasPassphrase;
         // Nothing else opens them: Start over, behind its confirm.
-        const startOver = stuck && !c.mainHasPassphrase;
+        // Not for a platform that cannot ask just now (Hello over a remote
+        // session, a TPM lockout): that passes, and starting over loses
+        // every message.
+        const startOver = stuck && !c.mainHasPassphrase && this.#presenceFailure() !== 'unavailable';
         const note = this.#notHardware();
         // Over the phone's lock screen the prompt cannot be had: said, and the button waits.
         const overLock = c.overLockScreen;

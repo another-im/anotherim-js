@@ -159,17 +159,14 @@ fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
     use presence_key::Signer;
     let plain = entry(names, PRESENCE_ENTRY)?;
     let challenge = entry(names, CHALLENGE_ENTRY)?;
-    // What holds a K2 already decides; with none, Hello where it is set up.
-    let hello = if let Some(mut k2) = plain.get()? {
-        // K2 itself, looked at only to know it is there.
-        presence_key::wipe(&mut k2);
-        false
-    } else if challenge.get()?.is_some() {
-        true
-    } else {
-        hello::Hello(names).supported().unwrap_or(false)
-    };
-    if hello {
+    // What holds a K2 already decides; with none, Hello where it is set up,
+    // asked again where its answer fails (presence_key::windows_keep).
+    let plain_kept = plain.get()?.map(|mut k2| presence_key::wipe(&mut k2)).is_some();
+    let challenge_kept = !plain_kept && challenge.get()?.is_some();
+    let keep = presence_key::windows_keep(plain_kept, challenge_kept, &mut || hello::Hello(names).supported(), &|| {
+        std::thread::sleep(std::time::Duration::from_millis(300))
+    })?;
+    if keep == presence_key::WindowsKeep::Hello {
         Ok(Box::new(presence_key::Signed { kept: challenge, signer: hello::Hello(names) }))
     } else {
         Ok(Box::new(presence_key::Plain { kept: plain, kind: presence_key::Kind::SecretService, gate: no_gate, prompts: false }))
@@ -203,9 +200,10 @@ mod hello {
         } else if s == KeyCredentialStatus::UserCanceled || s == KeyCredentialStatus::UserPrefersPassword {
             Err(PresenceError::Cancelled)
         } else if s == KeyCredentialStatus::NotFound {
-            Err(PresenceError::Unavailable("the Windows Hello key is gone".into()))
+            Err(PresenceError::Gone("the Windows Hello key is gone".into()))
         } else if s == KeyCredentialStatus::SecurityDeviceLocked {
-            Err(PresenceError::Failed("the security device is locked".into()))
+            // Too many tries: the TPM's lockout passes; not a lost key.
+            Err(PresenceError::Unavailable("the security device is locked".into()))
         } else {
             Err(PresenceError::Failed(format!("Windows Hello answered {}", s.0)))
         }
@@ -232,8 +230,7 @@ mod hello {
                 if !create {
                     return Ok(None);
                 }
-                found = KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists)
-                    .and_then(|op| op.get())
+                found = forward(|| KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists).and_then(|op| op.get()))
                     .map_err(failed)?;
             }
             status(found.Status().map_err(failed)?)?;
@@ -241,7 +238,7 @@ mod hello {
             let writer = DataWriter::new().map_err(failed)?;
             writer.WriteBytes(challenge).map_err(failed)?;
             let data = writer.DetachBuffer().map_err(failed)?;
-            let signed = credential.RequestSignAsync(&data).and_then(|op| op.get()).map_err(failed)?;
+            let signed = forward(|| credential.RequestSignAsync(&data).and_then(|op| op.get())).map_err(failed)?;
             let answered = signed.Status().map_err(failed)?;
             if answered == KeyCredentialStatus::NotFound && !create {
                 return Ok(None);
@@ -258,6 +255,50 @@ mod hello {
             let _ = KeyCredentialManager::DeleteAsync(&name(self.0)).and_then(|op| op.get());
             Ok(())
         }
+
+        /// Hello keeps its keys in the TPM where there is one; whether
+        /// this computer has one is not asked yet.
+        fn hardware(&self) -> bool {
+            true
+        }
+    }
+
+    /// The class of the window Windows Hello's dialog is drawn in.
+    const DIALOG_CLASS: windows::core::PCWSTR = windows::core::w!("Credential Dialog Xaml Host");
+    /// AllowSetForegroundWindow's "any process".
+    const ASFW_ANY: u32 = u32::MAX;
+
+    /// Run a Hello request whose dialog would otherwise open behind the
+    /// app's window (a desktop app's KeyCredentialManager call names no
+    /// window): while it waits, the dialog's window is looked for and
+    /// brought to the front once, as KeePassXC and Bitwarden do.
+    fn forward<T>(request: impl FnOnce() -> T) -> T {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, SetForegroundWindow};
+        // SAFETY: plain calls with no pointers of ours.
+        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+        let done = Arc::new(AtomicBool::new(false));
+        let looking = done.clone();
+        std::thread::spawn(move || {
+            for _ in 0..50 {
+                if looking.load(Ordering::SeqCst) {
+                    return;
+                }
+                // SAFETY: a constant class name, no window name.
+                if let Ok(dialog) = unsafe { FindWindowW(DIALOG_CLASS, windows::core::PCWSTR::null()) } {
+                    if !dialog.is_invalid() {
+                        // SAFETY: a window handle FindWindowW just gave.
+                        let _ = unsafe { SetForegroundWindow(dialog) };
+                        return;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let out = request();
+        done.store(true, Ordering::SeqCst);
+        out
     }
 }
 
@@ -336,7 +377,7 @@ mod mac {
             o.load_refs(true);
             let found = o.search().map_err(|e| {
                 if e.code() == ERR_SEC_ITEM_NOT_FOUND {
-                    PresenceError::Unavailable("the Secure Enclave key is gone".into())
+                    PresenceError::Gone("the Secure Enclave key is gone".into())
                 } else {
                     PresenceError::Failed(e.to_string())
                 }
@@ -347,7 +388,7 @@ mod mac {
                     SearchResult::Ref(Reference::Key(k)) => Some(k),
                     _ => None,
                 })
-                .ok_or_else(|| PresenceError::Unavailable("the Secure Enclave key is gone".into()))
+                .ok_or_else(|| PresenceError::Gone("the Secure Enclave key is gone".into()))
         }
     }
 
@@ -678,10 +719,22 @@ pub async fn presence_key_create(reason: String, replace: Option<bool>) -> Resul
     .await
 }
 
+/// What `presence_key_read` answers, exactly, for a prompt the gate put up
+/// by itself while the shell knows the screen locked or the computer
+/// asleep or just woken (device_lock.rs): a prompt there could only fail
+/// behind the lock screen (Win+L pressed as the gate drew). The gate holds
+/// it to the unlock.
+pub const SCREEN_LOCKED: &str = "screen-locked";
+
 /// The kept K2 after the person's proof, `{key, prompted}`, or null when
 /// none is kept (a Hello key gone included: nothing is made on a read).
+/// `auto`: the gate's own prompt, not a tap, refused with [SCREEN_LOCKED]
+/// while the screen is locked (a tap cannot come from behind the lock).
 #[tauri::command]
-pub async fn presence_key_read(reason: String) -> Result<Option<KeyReply>, String> {
+pub async fn presence_key_read(reason: String, auto: Option<bool>) -> Result<Option<KeyReply>, String> {
+    if auto.unwrap_or(false) && crate::device_lock::screen_locked() {
+        return Err(SCREEN_LOCKED.into());
+    }
     blocking(move || {
         let p = presence()?;
         let older = p.older();

@@ -1834,26 +1834,56 @@ fn portal_drop(cx: &Ctx) {
     assert!(invoke(&main, "file_dropped", json!({ "path": host })).is_err(), "the host's path is not the page's to read");
 }
 
-/// The session's lock and unlock as macOS and Windows tell them: the page
-/// windows told of each, the main window able to ask which is so now, and
-/// libtacky asked for each.
+/// The sleep, the wake and the screen's lock as macOS and Windows say them
+/// (device_lock.rs SleepLock; the user, 2026-10-27: "it should ask only
+/// after first launch and after suspend resume", "windows hello follows
+/// same rules as mac"): the screen's lock only holds the prompt; the
+/// sleep closes the tier; the unlock after the wake brings the prompt and
+/// calls a held close off.
 fn device_lock(cx: &Ctx) {
-    use crate::device_lock::{Change, PAGE_EVENT, PAGE_UNLOCK_EVENT, request};
+    use crate::device_lock::{Event as MacEvent, PAGE_EVENT, PAGE_SCREEN_OFF_EVENT, PAGE_UNLOCK_EVENT};
+    use crate::device_lock_watch::heard as mac_heard;
     let main = cx.main();
     let locked = hear(&cx.app, PAGE_EVENT);
+    let off = hear(&cx.app, PAGE_SCREEN_OFF_EVENT);
     let unlocked = hear(&cx.app, PAGE_UNLOCK_EVENT);
+    let closes = || sent().iter().filter(|f| f.starts_with(r#"["storage","close_main",{},"#)).count();
+    let cancels = || sent().iter().filter(|f| f.starts_with(r#"["storage","close_main",{"cancel":true},"#)).count();
+    let (closed, cancelled) = (closes(), cancels());
+    // The screen saver's lock: held, nothing closed.
+    mac_heard(&cx.app, MacEvent::ScreenLocked);
+    assert_eq!(next(&off), Value::Null);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true));
+    // The gate's own prompt is refused behind the lock (Win+L as it drew); a tap is not.
+    assert_eq!(err(&main, "presence_key_read", json!({ "reason": "r", "auto": true })), "screen-locked");
+    assert_ne!(invoke(&main, "presence_key_read", json!({ "reason": "r" })).err(), Some(json!("screen-locked")));
+    mac_heard(&cx.app, MacEvent::ScreenUnlocked);
+    assert_eq!(next(&unlocked), Value::Null);
     assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
-    crate::device_lock_watch::changed(&cx.app, Change::Locked);
-    assert_eq!(next(&locked), Value::Null);
-    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true), "the reloaded gate holds its prompt");
-    let (module, method, args) = request(Change::Locked);
-    until("the lock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
-    crate::device_lock_watch::changed(&cx.app, Change::Unlocked);
-    assert_eq!(next(&unlocked), Value::Null, "the gate's prompt comes at the unlock");
-    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
-    let (module, method, args) = request(Change::Unlocked);
-    until("the unlock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
     quiet(&locked);
+    assert_eq!((closes(), cancels()), (closed, cancelled), "the screen's lock closes nothing");
+    // The sleep closes; the wake holds until the unlock.
+    mac_heard(&cx.app, MacEvent::ScreenLocked);
+    assert_eq!(next(&off), Value::Null);
+    mac_heard(&cx.app, MacEvent::WillSleep);
+    assert_eq!(next(&locked), Value::Null);
+    until("the sleep's close asked of libtacky", || closes() == closed + 1);
+    mac_heard(&cx.app, MacEvent::DidWake);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true), "held behind the lock screen after the wake");
+    // Unlocked inside the wake's wait: told once the wait is over.
+    mac_heard(&cx.app, MacEvent::ScreenUnlocked);
+    assert_eq!(next(&unlocked), Value::Null, "the prompt comes at the unlock");
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
+    until("a held close called off", || cancels() == cancelled + 1);
+    // A wake with no lock said: the prompt once the wait is over, by itself.
+    mac_heard(&cx.app, MacEvent::WillSleep);
+    assert_eq!(next(&locked), Value::Null);
+    mac_heard(&cx.app, MacEvent::DidWake);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true));
+    assert_eq!(next(&unlocked), Value::Null, "told after the wake's wait");
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
+    quiet(&locked);
+    quiet(&off);
     quiet(&unlocked);
 }
 

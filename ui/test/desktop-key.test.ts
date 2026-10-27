@@ -126,6 +126,28 @@ describe('the desktop’s presence key', () => {
         expect(refused.store.state.storageBlocked).toBe(true);
     });
 
+    it('a platform that cannot ask now is "try again", never a lost key; the gate’s own prompt refused behind the lock is held, not failed', async () => {
+        // Windows Hello over a remote session, a TPM lockout, Touch ID locked out.
+        const down = await lockedStore();
+        void down.store.recheckStorage();
+        await status(down.transport, 'call');
+        const dk = desktopKey(down.store, shell({ presence_key_read: new Error('no presence key here: the security device is locked') }).load);
+        expect(await dk.unlockMainOnce('r')).toBe(false);
+        expect(dk.mainFailure).toBe('unavailable');
+        expect(dk.mainError).toBe('This device cannot open your messages right now. Try again in a moment.');
+        expect(dk.mainHeld).toBe(false);
+
+        // Win+L as the gate drew: the shell refuses the gate's own prompt.
+        const locked = await lockedStore();
+        void locked.store.recheckStorage();
+        await status(locked.transport, 'call');
+        const { asked, load } = shell({ presence_key_read: new Error('screen-locked') });
+        const held = desktopKey(locked.store, load);
+        expect(await held.unlockMainOnce('r', true)).toBe(false);
+        expect(asked.at(-1)).toEqual(['presence_key_read', { reason: 'r', auto: true }]);
+        expect([held.mainFailure, held.mainError, held.mainHeld]).toEqual(['', '', true]);
+    });
+
     it('from a store still locked, K1 and K2 go in one request', async () => {
         const { transport, store } = await lockedStore();
         const dk = desktopKey(store, shell({ device_key_read: K1, presence_key_read: PROMPTED }).load);
@@ -245,7 +267,7 @@ describe('the desktop’s presence key, after the review', () => {
         void start;
     });
 
-    it('a failure whose words merely contain "cancel" is a failure, said', async () => {
+    it('a failure whose words merely contain "cancel" is a failure, said (one of the platform: try again, or the passphrase)', async () => {
         const { transport, store } = await lockedStore();
         void store.recheckStorage();
         await status(transport, 'call');
@@ -255,7 +277,7 @@ describe('the desktop’s presence key, after the review', () => {
         await read;
         const dk = desktopKey(store, shell({ presence_key_read: new Error('the presence key failed: the operation was cancelled by the system') }).load);
         expect(await dk.unlockMainOnce('r')).toBe(false);
-        expect(dk.mainFailure).toBe('failed');
+        expect(dk.mainFailure).toBe('unavailable');
         expect(dk.mainError).toContain('Enter your passphrase');
     });
 

@@ -75,6 +75,22 @@ describe('the device’s lock in the desktop app', () => {
         expect(lock.unlocks).toBe(1);
     });
 
+    it('the Mac’s screen lock only holds the prompt: no lock counted, nothing flushed, the unlock counted (the user, 2026-10-27, "macos build locking too by timeout")', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        const lock = new DeviceLock(store, () => undefined);
+        await settle();
+        await emit('device-screen-off', null);
+        await until(() => lock.screenLocked, 'the prompt held');
+        expect([lock.locks, sessionStorage.getItem(SCREEN_LOCKED)]).toEqual([0, '1']);
+        await emit('device-unlocked', null);
+        await until(() => lock.unlocks === 1, 'the unlock counted');
+        expect([lock.screenLocked, lock.locks]).toEqual([false, 0]);
+        // The sleep after it is a lock: counted, held.
+        await emit('device-locked', null);
+        await until(() => lock.locks === 1, 'the sleep counted');
+        expect(lock.screenLocked).toBe(true);
+    });
+
     it('a page reloaded under the lock asks the shell, at the load and at a focus, in case the unlock went out while it reloaded', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         // Reloaded under the lock screen: the flag kept, the shell still locked.
@@ -93,6 +109,20 @@ describe('the device’s lock in the desktop app', () => {
         window.dispatchEvent(new Event('focus'));
         // (Every page's lock hears the focus; here earlier tests' too.)
         await until(() => !lock.screenLocked, 'the unlock found');
+    });
+
+    it('a page loaded while the shell says the screen is locked holds the prompt though it never heard the lock (a reload under Win+L)', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        shellLocked = true;
+        const lock = new DeviceLock(store, () => undefined);
+        await until(() => lock.screenLocked, 'held from the shell’s word');
+        // A focus with the shell still locked keeps it; the unlock lets it go.
+        window.dispatchEvent(new Event('focus'));
+        await settle();
+        expect(lock.screenLocked).toBe(true);
+        shellLocked = false;
+        await emit('device-unlocked', null);
+        await until(() => lock.unlocks === 1, 'the unlock counted');
     });
 
     it('a shell that cannot say keeps the flag at the load, and lets it go at a focus', async () => {

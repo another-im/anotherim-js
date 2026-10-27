@@ -86,7 +86,7 @@ pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
-fn tracing() -> bool {
+pub(crate) fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
 }
@@ -967,8 +967,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // from its first drawing on; on macOS with the overlay title
             // bar. Made here, so before anything below looks for it.
             window_frame::setup(app.handle());
-            // The session's lock closes the messages' tier on macOS and
-            // Windows (device_lock.rs); nothing on Linux and Android.
+            // The system's sleep closes the messages' tier on macOS and
+            // Windows, the screen's lock holds the prompt (device_lock.rs);
+            // nothing on Linux and Android.
             crate::device_lock_watch::install(app.handle());
             if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
                 page_window_made(&w);
