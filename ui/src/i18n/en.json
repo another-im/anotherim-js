@@ -1617,6 +1617,7 @@
   "This is you": "",
   "This long after a message is read, the other side deletes it and here it reads “Message retracted”.": "",
   "This message has no id yet, so it cannot open a thread.": "",
+  "This opens {uri} in this app.": "",
   "This opens {url} on {host} in your browser.": "",
   "This pack cannot be added.": "",
   "This page cannot reach the camera or microphone: it is not served over HTTPS.": "",

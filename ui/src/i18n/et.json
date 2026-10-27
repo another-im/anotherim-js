@@ -2379,5 +2379,6 @@
     },
     "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Link palub rakendusel sisse logida kontoga {jid} serveri {host} kaudu, mis ei ole domeeni {domain} server. Kõik, mida see konto saab ja saadab, käiks siis läbi serveri {host}. Jätka ainult siis, kui seda ootad.",
     "Link this device again through {host}?": "Kas siduda see seade uuesti serveri {host} kaudu?",
-    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Link ühendab konto {account} serveri {host} kaudu, mis ei ole domeeni {domain} server. Kõik, mida see konto saab ja saadab, käiks siis läbi serveri {host}. Jätka ainult siis, kui seda ootad."
+    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Link ühendab konto {account} serveri {host} kaudu, mis ei ole domeeni {domain} server. Kõik, mida see konto saab ja saadab, käiks siis läbi serveri {host}. Jätka ainult siis, kui seda ootad.",
+    "This opens {uri} in this app.": "See avab aadressi {uri} selles rakenduses."
 }

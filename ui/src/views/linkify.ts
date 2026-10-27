@@ -339,8 +339,11 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     if (r.kind === 'mention') return mentionChip(text, r);
     // A spoiler (urn:tacky:spans:0): the words veiled until tapped (message-row.ts reveals it).
     if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
-    // A hidden link always asks first, the address it goes to in the question.
-    if (r.hidden && r.kind !== 'xmpp')
+    // A hidden link always asks first, the address it goes to in the
+    // question; an xmpp: one too, in the app (the audit of 2026-10-27, U7:
+    // words standing for an ?register or ?message;body= link opened at once).
+    if (r.hidden && r.kind === 'xmpp') return html`<a class="link link--hidden" href=${r.href} title=${r.href} data-ask="">${text}</a>`;
+    if (r.hidden)
         return html`<a class="link link--hidden" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
     // `target` for the browser edition, should a click ever get past the
     // guard (state/links.ts) that hands a web address to a tab of its own;

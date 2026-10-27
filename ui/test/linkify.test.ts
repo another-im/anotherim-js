@@ -2,10 +2,10 @@
 import { render } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message, StyledBlock, StyledRun } from '../src/protocol/model.js';
-import { bodyLinks, linkify, linkRanges } from '../src/views/linkify.js';
+import { bodyLinks, link, linkify, linkRanges } from '../src/views/linkify.js';
 import { markup } from '../src/views/markup.js';
 import { styled } from '../src/views/styled.js';
-import { decide, installLinkGuard, platformOpener, type LinkHost } from '../src/state/links.js';
+import { askToOpen, decide, installLinkGuard, platformOpener, type LinkHost } from '../src/state/links.js';
 import '../src/views/features.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -438,12 +438,38 @@ describe('the link guard', () => {
             click(a);
             await new Promise((r) => setTimeout(r, 0));
             expect(h.open).toHaveBeenCalledWith('https://example.com/x');
-            // An xmpp: link is the app's own: no question.
-            click(anchor('xmpp:ann@example.com', { 'data-ask': '' }));
+            // A plain xmpp: link is the app's own: no question.
+            click(anchor('xmpp:ann@example.com'));
             expect(ask).toHaveBeenCalledTimes(2);
+            expect(h.onXmpp).toHaveBeenCalledWith('xmpp:ann@example.com');
             remove();
             remove = null;
         }
+    });
+
+    it('asks before words standing for an xmpp: address open it, naming the address, and opens it only on yes (the audit of 2026-10-27, U7)', async () => {
+        const answers = [false, true];
+        const ask = vi.fn(async () => answers.shift()!);
+        const h = { shell: true, open: vi.fn(async () => true), onXmpp: vi.fn(), ask };
+        remove = installLinkGuard(window, h);
+        const box = document.createElement('div');
+        document.body.appendChild(box);
+        render(link('the manual', { href: 'xmpp:pond.example?register', kind: 'xmpp', hidden: true }), box);
+        const a = box.querySelector('a')!;
+        expect(a.hasAttribute('data-ask')).toBe(true);
+        expect(a.title).toBe('xmpp:pond.example?register');
+        expect(click(a).defaultPrevented).toBe(true);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(ask).toHaveBeenCalledWith('xmpp:pond.example?register');
+        expect(h.onXmpp).not.toHaveBeenCalled();
+        click(a);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(h.onXmpp).toHaveBeenCalledWith('xmpp:pond.example?register');
+        expect(h.open).not.toHaveBeenCalled();
+
+        const confirm = vi.fn(async () => false);
+        expect(await askToOpen({ ui: { confirm } } as never, 'xmpp:pond.example?register')).toBe(false);
+        expect(confirm).toHaveBeenCalledWith({ title: 'Open link?', text: 'This opens xmpp:pond.example?register in this app.', confirm: 'Open' });
     });
 
     it('marks a web address in a message as one to ask about, and an xmpp: one not', () => {
