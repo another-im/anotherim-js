@@ -24,6 +24,9 @@ talks to the server.
   it, with no second prompt. After a minute they lock as before, and
   notifications on the lock screen still hide what the messages say
   from the moment the screen goes off.
+- **A plain loading screen.** While your messages open, the app shows
+  a spinner and "Loading…" in the middle of the screen instead of the
+  "Opening your message store…" card.
 
 ## 0.7.5-rc1 — 2026-10-27
 

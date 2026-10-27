@@ -245,7 +245,9 @@ describe('an existing plaintext install', () => {
         const g = await gate(store);
         await until(() => storageControl(store).busy, 'the encryption under way');
         await g.updateComplete;
-        expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
+        // The plain wait (the user, 2026-10-27): a spinner, "Loading…", the bar.
+        expect(g.shadowRoot!.querySelector('.loading')!.textContent).toContain('Loading…');
+        expect(g.shadowRoot!.querySelector('h2')).toBeNull();
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
         // What loses the key, said where the encryption is made (the audit of 2026-10-26, finding 5).
@@ -501,7 +503,7 @@ describe('on a phone', () => {
         await stop(backend);
     });
 
-    it('an existing plain install shows "Encrypting your data…" with the bar until the shell answers, then opens with its accounts', async () => {
+    it('an existing plain install shows "Loading…" with the bar until the shell answers, then opens with its accounts', async () => {
         let go!: () => void;
         const wait = new Promise<void>((r) => (go = r));
         const { backend, store, c, begun } = await startPhone({}, { wait });
@@ -510,7 +512,8 @@ describe('on a phone', () => {
         await until(() => c.busy, 'the encryption under way');
         await g.updateComplete;
         expect(store.state.storageBlocked).toBe(true);
-        expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
+        expect(g.shadowRoot!.querySelector('.loading')!.textContent).toContain('Loading…');
+        expect(g.shadowRoot!.querySelector('h2')).toBeNull();
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
         expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toMatch(/Turning off the screen lock|If that key is lost/);

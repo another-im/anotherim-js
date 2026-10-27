@@ -1521,6 +1521,19 @@ SCREENS = [
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
 ] + [
+    # The waits that ask nothing (the user, 2026-10-27: "minimalistic loading
+    # screen i.e. theme background and spinner with text like "Loading..." in
+    # the screen center"): the gate as it is drawn before the store answered,
+    # on the desktop and at phone width, in both themes.
+    (f'storage gate loading{" phone" if w < 500 else ""}{" day" if theme == "day" else ""}', w, 720, [
+        f"{SHELL}.querySelector('aim-storage-gate').status = ''",
+        ('a spinner and Loading…, nothing else', f"(() => {{ const l = {GATE}.querySelector('.loading[role=status]'); return !!l && l.textContent.trim() === 'Loading…' && !!l.querySelector('.spinner') && !{GATE}.querySelector('.card, h2, form'); }})()"),
+        ('in the middle of the window', f"(() => {{ const r = {GATE}.querySelector('.loading').getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 2 && Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < 24; }})()"),
+        ('on the theme\'s background', f"getComputedStyle({SHELL}.querySelector('aim-storage-gate')).backgroundColor !== 'rgba(0, 0, 0, 0)'"),
+    ], '&storage=pending-encrypt', None, theme)
+    for theme in ('night', 'day')
+    for w in (1100, 360)
+] + [
     # A store this device's key alone opens, whose key the keyring no longer
     # has (the user, 2026-10-25: no recovery key): said in plain words, Try
     # again and Start over, no passphrase field; Start over asks first.
@@ -3994,7 +4007,8 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     check(f'{name}: every element has a real size', not p['bad'], '; '.join(p['bad'][:5]))
     bad_imgs = [i['src'] for i in p['imgs'] if not i['ok']]
     check(f"{name}: every image decoded ({len(p['imgs'])})", not bad_imgs, ', '.join(bad_imgs))
-    check(f"{name}: icons drawn ({p['icons']})", p['icons'] > 0)
+    # The plain wait draws a spinner and a word, and no icon, on purpose.
+    check(f"{name}: icons drawn ({p['icons']})", p['icons'] > 0 or name.startswith('storage gate loading'))
     check(f'{name}: no inline ellipsis', not p['overflow'], '; '.join(p['overflow'][:3]))
     check(f'{name}: the page does not scroll sideways', not p['pageScrollsSideways'])
 
