@@ -1,4 +1,5 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
+import { mockExpiry } from './ephemeral.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
 import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, RosterItem, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
@@ -786,6 +787,8 @@ export class MockTransport implements Transport {
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
                     ...silentOf(args),
+                    // A disappearing-messages timer running (XEP-0466, mock/ephemeral.ts).
+                    ...mockExpiry(this.#featureState, jid),
                 });
                 // The stored row's timestamp, as libtacky answers a send.
                 return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;

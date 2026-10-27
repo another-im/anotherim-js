@@ -22,5 +22,7 @@ import './profile.js';
 import './rooms.js';
 import './server-info.js';
 import './schedule.js';
+import './ephemeral.js';
+import './custom-emoji.js';
 
 import 'virtual:optional-mocks';

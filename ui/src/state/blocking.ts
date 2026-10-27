@@ -10,6 +10,21 @@ import type { Store } from './store.js';
 
 type Listener = () => void;
 
+/** What a spam report says besides whom (XEP-0377; `Blocking.report`). */
+export interface ReportOptions {
+    reason: 'spam' | 'abuse';
+    /** The user's words to the server's admins. */
+    text?: string;
+    /** The reported messages' stanza ids (XEP-0359). */
+    ids?: string[];
+    /** The server may pass the report on to the reported JID's server. */
+    reportOrigin?: boolean;
+    /** The server may share it with third parties such as block lists. */
+    thirdParty?: boolean;
+    /** Keep them blocked after the report (the report itself blocks). */
+    block: boolean;
+}
+
 export class Blocking {
     #store: Store;
     #supported = new Map<string, boolean>();
@@ -91,6 +106,43 @@ export class Blocking {
         );
         this.#store.api.unblock(acc, [bare]);
         this.#emit();
+    }
+
+    /**
+     * Report a JID to the server as spam or abuse (XEP-0377: the report
+     * rides in the XEP-0191 block item, so a report blocks), with the
+     * messages it is about and the user's opt-ins to pass it on; `block`
+     * false unblocks again once the server has the report. The row reads
+     * blocked at once; a refusal puts it back and throws.
+     */
+    async report(acc: string, jid: string, o: ReportOptions): Promise<void> {
+        const bare = jid.split('/')[0]!;
+        const was = this.isBlocked(acc, bare);
+        if (!was) {
+            this.#lists.set(acc, [...this.list(acc), bare]);
+            this.#emit();
+        }
+        try {
+            await this.#store.backend.request('blocking', 'report', {
+                acc,
+                jid: bare,
+                reason: o.reason,
+                ...(o.text?.trim() ? { text: o.text.trim() } : {}),
+                ...(o.ids?.length ? { ids: o.ids } : {}),
+                ...(o.reportOrigin ? { report_origin: true } : {}),
+                ...(o.thirdParty ? { third_party: true } : {}),
+            });
+        } catch (err) {
+            if (!was) {
+                this.#lists.set(
+                    acc,
+                    this.list(acc).filter((j) => j !== bare),
+                );
+                this.#emit();
+            }
+            throw err;
+        }
+        if (!o.block && !was) this.unblock(acc, bare);
     }
 
     #emit(): void {

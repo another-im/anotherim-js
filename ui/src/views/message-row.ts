@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Attachment, Message, Span, TextRange, Transfer } from '../protocol/model.js';
+import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
@@ -18,13 +18,14 @@ import './rows/poll-card.js';
 import { shownPreviews } from './rows/link-card.js';
 import { mentionTarget } from '../state/mentions.js';
 import { rowActions } from '../state/quick-responses.js';
-import { linkStyles } from './linkify.js';
+import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
 import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
+import { ephemeralLabel } from '../state/ephemeral.js';
 import { ttlLabel, ttlLeft, ttlShort } from '../state/mtproto.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import './avatar.js';
@@ -211,6 +212,32 @@ export class AimMessageRow extends LitElement {
 
             .body {
                 white-space: pre-wrap;
+            }
+
+            /*
+             * A custom emoji (XEP-0514, linkify.ts): its picture the size of
+             * the text, on the line as a glyph sits; alone in its message
+             * (three at most) the size of a large emoji.
+             */
+            .cemoji {
+                display: inline-block;
+                width: auto;
+                height: 1.375em;
+                max-width: 4em;
+                margin: 0 0.05em;
+                vertical-align: -0.3em;
+                object-fit: contain;
+            }
+
+            .body--emoji .cemoji {
+                height: 56px;
+                max-width: 112px;
+                margin: 2px 2px 0 0;
+                vertical-align: bottom;
+            }
+
+            .cemoji-text {
+                color: var(--text-dim);
             }
 
             .retracted {
@@ -1370,7 +1397,7 @@ export class AimMessageRow extends LitElement {
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
-                    ${m.ttl ? this.#ttlMark(m) : nothing}
+                    ${m.ttl || (m.expires_at && !m.retracted) ? this.#ttlMark(m) : nothing}
                     ${m.silent ? silentMark() : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
@@ -1445,7 +1472,7 @@ export class AimMessageRow extends LitElement {
         if (!text) return nothing;
         const mentions = this.#mentionSpans(m, text);
         const spans = this.#spans(m, text);
-        const cls = caption ? 'body body--caption' : 'body';
+        const cls = `${caption ? 'body body--caption' : 'body'}${this.#emojiOnly(text, spans) ? ' body--emoji' : ''}`;
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
@@ -1463,18 +1490,41 @@ export class AimMessageRow extends LitElement {
      * shown: moved past a reply quote the row no longer shows, as the
      * mentions are; one inside the quote goes.
      */
-    #spans(m: Message, shown: string): Span[] {
-        const list = m.spans;
-        if (!list?.length || m.retracted) return [];
+    #spans(m: Message, shown: string): SpanLike[] {
+        const list = m.spans ?? [];
+        const emoji = m.custom_emoji ?? [];
+        if ((!list.length && !emoji.length) || m.retracted) return [];
         let cut = 0;
         if (isReply(m)) {
             const c = m.content;
             const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
             cut = [...stored].length - [...shown].length;
         }
-        return list
+        const spans: SpanLike[] = list
             .map((x) => ({ ...x, begin: Number(x.begin) - cut, end: Number(x.end) - cut }))
             .filter((x) => x.begin >= 0 && (x.kind === 'spoiler' || x.kind === 'link'));
+        // The custom emoji (XEP-0514), each its picture once here (the
+        // store fetches it under the stickers' rules, store.ts #fetchInline).
+        for (const e of emoji) {
+            const begin = Number(e.begin) - cut;
+            const end = Number(e.end) - cut;
+            if (begin < 0 || end <= begin) continue;
+            const tr = e.url ? this.transfers[e.url] : undefined;
+            spans.push({ kind: 'emoji', begin, end, src: tr?.state === 'done' ? (tr.src ?? '') : '', alt: e.name ?? '' });
+        }
+        return spans;
+    }
+
+    /**
+     * Whether the body is custom emoji alone, three at most, white space
+     * aside: drawn large then, as a sticker-sized line rather than words.
+     */
+    #emojiOnly(text: string, spans: SpanLike[]): boolean {
+        const emoji = spans.filter((s) => s.kind === 'emoji');
+        if (!emoji.length || emoji.length > 3) return false;
+        const cps = Array.from(text);
+        for (const s of emoji) for (let i = s.begin; i < s.end && i < cps.length; i++) cps[i] = ' ';
+        return cps.join('').trim() === '';
     }
 
     /**
@@ -2157,15 +2207,25 @@ export class AimMessageRow extends LitElement {
 
     /**
      * A Telegram secret chat's self-destruct timer: the glyph and its time,
-     * then once it runs (the message was read) what is left, counted down.
+     * then once it runs (the message was read) what is left, counted down;
+     * a disappearing message's (XEP-0466) time left from the start.
      */
     #ttlMark(m: Message) {
         const at = m.expires_at ? m.expires_at / 1000 : 0;
         const left = at ? at - Date.now() : 0;
-        if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(1000, left));
-        return html`<span class="ttl" title=${t('Self-destruct timer: {time}', { time: ttlLabel(m.ttl ?? 0) })}
-            >${icon('timer', 12)}${at ? ttlLeft(left) : ttlShort(m.ttl ?? 0)}</span
-        >`;
+        // Past a day the mark reads whole days: a minute's tick will do.
+        const step = left >= 86_400_000 ? 60_000 : 1000;
+        if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(step, left));
+        // A disappearing message (XEP-0466, libtacky 1.1.9) carries the
+        // chat's timer (`ttl`) and its end once it runs; a Telegram secret
+        // chat's row its self-destruct timer.
+        const title =
+            m.encryption === 'mtproto'
+                ? t('Self-destruct timer: {time}', { time: ttlLabel(m.ttl ?? 0) })
+                : m.ttl
+                  ? t('Disappearing messages: {time}', { time: ephemeralLabel(m.ttl) })
+                  : t('Disappearing message');
+        return html`<span class="ttl" title=${title}>${icon('timer', 12)}${at ? ttlLeft(left) : ttlShort(m.ttl ?? 0)}</span>`;
     }
 
     #tick: ReturnType<typeof setTimeout> | undefined;

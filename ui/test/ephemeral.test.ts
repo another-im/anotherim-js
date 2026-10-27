@@ -1,0 +1,224 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { TackyApi } from '../src/protocol/api.js';
+import type { JsonValue } from '../src/protocol/frames.js';
+import type { ChatEntry, Message } from '../src/protocol/model.js';
+import { isService } from '../src/protocol/model.js';
+import { ephemeral, EPHEMERAL_CHOICES, TELEGRAM_CHOICES, TELEGRAM_MONTH } from '../src/state/ephemeral.js';
+import { gateways } from '../src/state/gateways.js';
+import { ChatHistory } from '../src/state/history.js';
+import { Store } from '../src/state/store.js';
+import { menuItems } from '../src/views/menus.js';
+import { ephemeralChat } from '../src/views/ephemeral-actions.js';
+import { serviceText } from '../src/views/rows/service-row.js';
+import '../src/views/ephemeral-actions.js';
+import '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * Disappearing messages (XEP-0466, app 0.7.9): the chat's timer from the
+ * header's menu, the header's mark, the notice row, a row's time left, and
+ * a row going when libtacky says its time is up (`message <Expired>`).
+ */
+
+const ACC = 'ann@another.im';
+const MIRA = 'mira@example.org';
+const ROOM = 'pond@conference.another.im';
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
+    return {
+        name: over.jid.split('@')[0],
+        source: 'roster',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 1,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        ...over,
+    };
+}
+
+function row(ts: number, over: Partial<Message> = {}): Message {
+    return {
+        timestamp: ts,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        from_jid: MIRA,
+        server_id: `s-${ts}`,
+        content: { type: 'text', body: `row ${ts}` },
+        ...over,
+    };
+}
+
+async function store() {
+    const { transport, backend } = await fakeBackend();
+    return { transport, store: new Store(backend) };
+}
+
+describe('the chat timer', () => {
+    it('is asked once per chat (the header asks), then offered in the header menu with the timer in force', async () => {
+        const { transport, store: s } = await store();
+        const c = chat({ jid: MIRA });
+        // Building a menu sends nothing, and offers nothing until libtacky answered.
+        expect(menuItems('chat-header', { acc: ACC, chat: c }, s).some((i) => i.label.startsWith('Disappearing messages'))).toBe(false);
+        expect(transport.calls('ephemeral', 'get_timer')).toEqual([]);
+        ephemeral(s).ensure(ACC, MIRA);
+        ephemeral(s).ensure(ACC, MIRA);
+        expect(transport.calls('ephemeral', 'get_timer')).toEqual([[{ acc: ACC, jid: MIRA }, expect.any(Number)]]);
+        transport.answer('ephemeral', 'get_timer', 3600);
+        await flush();
+        const item = menuItems('chat-header', { acc: ACC, chat: c }, s).find((i) => i.label.startsWith('Disappearing messages'));
+        expect(item?.label).toBe('Disappearing messages: 1 hour');
+        expect(transport.calls('ephemeral', 'get_timer')).toHaveLength(1);
+    });
+
+    it('a libtacky without the module hides it for the account, and is not asked again', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s).ensure(ACC, MIRA);
+        transport.fail('ephemeral', 'get_timer', 'not implemented: ephemeral get_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)');
+        await flush();
+        expect(ephemeral(s).supported(ACC)).toBe(false);
+        ephemeral(s).ensure(ACC, 'reed@example.net');
+        expect(transport.calls('ephemeral', 'get_timer')).toHaveLength(1);
+        expect(menuItems('chat-header', { acc: ACC, chat: chat({ jid: MIRA }) }, s).some((i) => i.label.startsWith('Disappearing'))).toBe(false);
+    });
+
+    it('is not offered in a room, a private message or a Telegram secret chat', () => {
+        expect(ephemeralChat(chat({ jid: MIRA }))).toBe(true);
+        expect(ephemeralChat(chat({ jid: ROOM, groupchat: true }))).toBe(false);
+        expect(ephemeralChat(chat({ jid: `${ROOM}/reed` }))).toBe(false);
+        expect(ephemeralChat(chat({ jid: '1@telegram.another.im/e2e-1', kind: 'mtproto' }))).toBe(false);
+    });
+
+    it('sets the timer for both sides, at once, and puts it back with a toast on a refusal', async () => {
+        const { transport, store: s } = await store();
+        const ctl = ephemeral(s);
+        void ctl.set(ACC, MIRA, 86_400);
+        expect(ctl.timer(ACC, MIRA)).toBe(86_400);
+        expect(transport.calls('ephemeral', 'set_timer')[0]![0]).toEqual({ acc: ACC, jid: MIRA, seconds: 86_400 });
+        transport.answer('ephemeral', 'set_timer', '');
+        await flush();
+        expect(ctl.timer(ACC, MIRA)).toBe(86_400);
+        const off = ctl.set(ACC, MIRA, 0);
+        transport.fail('ephemeral', 'set_timer', 'item-not-found');
+        await off;
+        expect(ctl.timer(ACC, MIRA)).toBe(86_400);
+        expect(s.ui.state.toast).toMatch(/^Could not set the timer/);
+    });
+
+    it('follows <TimerChanged> from the peer or another device of ours', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s);
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: MIRA, seconds: 300, by: MIRA });
+        await flush();
+        expect(ephemeral(s).timer(ACC, MIRA)).toBe(300);
+        expect(ephemeral(s).supported(ACC)).toBe(true);
+    });
+
+    it('offers off and six lengths, the one in force ticked', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s);
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: MIRA, seconds: 604_800, by: ACC });
+        await flush();
+        ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
+        const spec = s.ui.state.menu!;
+        expect(spec.items.map((i) => i.label)).toEqual(['Off', '5 minutes', '1 hour', '8 hours', '1 day', '1 week', '4 weeks']);
+        expect(spec.items.filter((i) => i.checked).map((i) => i.label)).toEqual(['1 week']);
+        expect(EPHEMERAL_CHOICES).toHaveLength(7);
+        spec.items[0]!.run();
+        expect(transport.calls('ephemeral', 'set_timer')[0]![0]).toEqual({ acc: ACC, jid: MIRA, seconds: 0 });
+    });
+
+    it("a Telegram contact's are Telegram's: off, a day, a week, a month", async () => {
+        const { transport, store: s } = await store();
+        gateways(s).apply(ACC, [
+            { jid: 'telegram.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
+        ] as never);
+        const tg = '100200300@telegram.another.im';
+        ephemeral(s);
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: tg, seconds: TELEGRAM_MONTH, by: tg });
+        await flush();
+        ephemeral(s).menu(ACC, tg, { x: 0, y: 0 });
+        const spec = s.ui.state.menu!;
+        expect(spec.items.map((i) => i.label)).toEqual(['Off', '1 day', '1 week', '1 month']);
+        expect(spec.items.filter((i) => i.checked).map((i) => i.label)).toEqual(['1 month']);
+        expect(TELEGRAM_CHOICES).toEqual([0, 86_400, 604_800, 2_678_400]);
+        expect(serviceText(row(9, { jid: tg, content: { type: 'ephemeral_timer', seconds: TELEGRAM_MONTH, by: tg } }), 'Mari', false)).toBe(
+            'Mari set messages to disappear after 1 month',
+        );
+    });
+});
+
+describe('the notice row', () => {
+    const notice = (seconds: number, by: string, outgoing = false) =>
+        row(10, { is_outgoing: outgoing, content: { type: 'ephemeral_timer', seconds, by } });
+
+    it('is a service line in our words', () => {
+        expect(isService(notice(86_400, MIRA))).toBe(true);
+        expect(serviceText(notice(86_400, MIRA), 'Mira', false)).toBe('Mira set messages to disappear after 1 day');
+        expect(serviceText(notice(300, ACC, true), '', true)).toBe('You set messages to disappear after 5 minutes');
+        expect(serviceText(notice(0, MIRA), 'Mira', false)).toBe('Mira turned off disappearing messages');
+        expect(serviceText(notice(0, 'me', true), '', false)).toBe('You turned off disappearing messages');
+        // libtacky 1.1.9 says `own` when another device of ours set it.
+        expect(serviceText(row(11, { content: { type: 'ephemeral_timer', seconds: 3600, by: ACC, own: true } }), 'ann', false)).toBe(
+            'You set messages to disappear after 1 hour',
+        );
+    });
+});
+
+describe('a disappearing row', () => {
+    it('a received one before it is read shows the chat timer it came with', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = row(1, { ttl: 86_400 });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const mark = el.shadowRoot!.querySelector('.meta .ttl')!;
+        expect(mark.getAttribute('title')).toBe('Disappearing messages: 1 day');
+        expect(mark.textContent!.trim()).toBe('1d');
+    });
+
+    it('shows its time left and no Telegram timer', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = row(1, { expires_at: (Date.now() + 5 * 60_000) * 1000 });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const mark = el.shadowRoot!.querySelector('.meta .ttl')!;
+        expect(mark.getAttribute('title')).toBe('Disappearing message');
+        expect(mark.textContent!.trim()).toMatch(/^[45]:\d\d$/);
+    });
+
+    it('goes when libtacky says its time is up, named by its id', async () => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        const done = history.open(ACC, MIRA, false);
+        transport.answer('message', 'history', [row(100), row(200), row(300, { server_id: '', own_id: 'mine-300', is_outgoing: true })] as unknown as JsonValue);
+        await done;
+        transport.event('message', 'Expired', { acc: ACC, jid: MIRA, id: 's-200' });
+        await flush();
+        expect(history.state.messages.map((m) => m.timestamp)).toEqual([100, 300]);
+        transport.event('message', 'Expired', { acc: ACC, jid: MIRA, id: 'mine-300' });
+        await flush();
+        expect(history.state.messages.map((m) => m.timestamp)).toEqual([100]);
+        // Named by its stamp, as libtacky's <Expired> names it.
+        transport.event('message', 'New', { acc: ACC, jid: MIRA, message: row(400) as unknown as JsonValue });
+        await flush();
+        transport.event('message', 'Expired', { acc: ACC, jid: MIRA, timestamp: 400 });
+        await flush();
+        expect(history.state.messages.map((m) => m.timestamp)).toEqual([100]);
+        // Another chat's expiry is not this window's.
+        transport.event('message', 'Expired', { acc: ACC, jid: 'reed@example.net', id: 's-100' });
+        await flush();
+        expect(history.state.messages.map((m) => m.timestamp)).toEqual([100]);
+    });
+});

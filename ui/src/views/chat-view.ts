@@ -21,6 +21,8 @@ import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shield
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
+import { ephemeral } from '../state/ephemeral.js';
+import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
@@ -535,6 +537,30 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* The disappearing-messages timer beside the name (ephemeral-actions.ts). */
+            .ephemeral-mark {
+                flex: none;
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 0 5px;
+                border-radius: var(--radius-control);
+                color: var(--accent);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                line-height: 18px;
+                cursor: pointer;
+            }
+
+            span.ephemeral-mark[role='img'] {
+                cursor: default;
+            }
+
+            .ephemeral-mark:hover,
+            .ephemeral-mark:focus-visible {
+                background: var(--menu-hover);
             }
 
             .subject {
@@ -1301,6 +1327,8 @@ export class AimChatView extends LitElement {
             pins(store).subscribe(bump),
             // The "N scheduled" chip over the composer.
             schedule(store).subscribe(bump),
+            // The header's disappearing-messages mark (ephemeral-actions.ts).
+            ephemeral(store).subscribe(bump),
             // The People button shows whether the room's people are up.
             details(store).subscribe(bump),
             // And what a room's header says of it (subject, description, headcount).
@@ -2029,6 +2057,7 @@ export class AimChatView extends LitElement {
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
+                        ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>
                     ${self
                         ? html`<span class="subject self-address">${chat.jid}</span>`
@@ -2387,7 +2416,9 @@ export class AimChatView extends LitElement {
             // A network's word about the chat (a gateway's pin, timer,
             // screenshot ...; a Telegram secret chat's own): a centred line.
             if (isService(m)) {
-                const actor = m.content?.actor || (chat.groupchat ? '' : m.from_jid ?? '');
+                // A disappearing-messages notice names who set the timer in `by`.
+                const by = m.content?.type === 'ephemeral_timer' && m.content.by !== 'me' ? (m.content.by ?? '') : '';
+                const actor = m.content?.actor || by || (chat.groupchat ? '' : m.from_jid ?? '');
                 const bare = actor.split('/')[0] ?? '';
                 const via = this.#gateway();
                 put(

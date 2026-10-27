@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
+import { serverHistory } from '../state/server-history.js';
 import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
@@ -526,6 +527,8 @@ export class AimPreferences extends LitElement {
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
+            // "Keep history on the server": each online account's archive answers late.
+            serverHistory(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -1424,6 +1427,7 @@ export class AimPreferences extends LitElement {
             this.#idleRow(),
             this.#linkPreviewsRow(),
             this.#preserveHistory(),
+            this.#serverHistoryRow(),
             this.#screenRow(),
         ]);
     }
@@ -1445,6 +1449,28 @@ export class AimPreferences extends LitElement {
             checked: preservesHistory(this.store.settings),
             cls: 'preserve-history',
             onChange: (on) => void this.#setPreserveHistory(on),
+        });
+    }
+
+    /**
+     * "Keep history on the server" (XEP-0441, state/server-history.ts): the
+     * archive's default for every online account whose server lets it be
+     * set, `never` when off. Absent while none does.
+     */
+    #serverHistoryRow() {
+        const sh = serverHistory(this.store);
+        sh.ensure();
+        const covered = sh.accounts();
+        if (!covered.length) return nothing;
+        return toggleRow({
+            title: t('Keep history on the server'),
+            subtitle:
+                covered.length > 1
+                    ? t('Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.')
+                    : t('Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.'),
+            checked: sh.keeps(),
+            cls: 'server-history',
+            onChange: (on) => void sh.setKeep(on),
         });
     }
 

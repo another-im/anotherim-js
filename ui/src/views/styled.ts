@@ -1,6 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { StyledBlock, StyledRun } from '../protocol/model.js';
-import { cut, link, linkRanges, spanRanges, type LinkRange } from './linkify.js';
+import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from './linkify.js';
 
 /**
  * XEP-0393 message styling, drawn from the tree tacky sends as a row's
@@ -52,7 +52,7 @@ export type StyledMention = Omit<LinkRange, 'start' | 'end' | 'kind'> & { text: 
  * styled body as the mentions are, by their words: `spans` count code
  * points into `text`, the body as sent.
  */
-export function styledSpans(text: string, spans: ReadonlyArray<{ kind: string; begin: number; end: number; href?: string }>): StyledMention[] {
+export function styledSpans(text: string, spans: ReadonlyArray<SpanLike>): StyledMention[] {
     return spanRanges(text, spans).map(({ start, end, ...rest }) => ({ ...rest, text: text.slice(start, end) }));
 }
 

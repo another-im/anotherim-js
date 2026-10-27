@@ -515,6 +515,18 @@ export class ChatHistory {
                 if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
             }
+            case 'Expired': {
+                // A disappearing message's time is up (XEP-0466): the row is
+                // gone from the store, on every device, so here too, as for
+                // <Removed>: by its stamp, or by its id (`server_id`, else
+                // `own_id`).
+                const id = str(args.id);
+                const messages = this.#state.messages.filter(
+                    (m) => !((ts && m.timestamp === ts) || (id && (m.server_id === id || m.own_id === id || m.origin_id === id))),
+                );
+                if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
+                return;
+            }
             case 'Status': {
                 // Every key the event carries wins, **including an empty one**:
                 // `server_status: ""` is the server confirming it has the

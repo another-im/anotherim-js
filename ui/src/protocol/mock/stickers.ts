@@ -68,6 +68,19 @@ function face(color: string, mood: number, url: string): string {
     return url;
 }
 
+/**
+ * A face drawn for another feature's mock (the custom emoji, mock/ephemeral.ts):
+ * its URL, its picture put into the cache with the stickers' (`mockPrime`).
+ */
+export function mockFace(url: string, hue: number, mood: number): string {
+    return face(HUES[hue % HUES.length]!, mood, url);
+}
+
+/** The pictures into the attachments' cache, where a fetch looks first (state/attachments.ts). */
+export function mockPrime(): Promise<void> {
+    return prime();
+}
+
 /** The pictures into the attachments' cache, where a fetch looks first (state/attachments.ts). */
 async function prime(): Promise<void> {
     if (typeof caches === 'undefined' || !drawn.size) return;

@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, LinkMetadata, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, CustomEmoji, LinkMetadata, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -57,7 +57,9 @@ export interface Message {
      * A Telegram secret chat's message with a self-destruct timer: its
      * seconds (`ttl`), and once the timer runs -- it starts when the message
      * is read -- when it goes (`expires_at`, microseconds). The row is
-     * removed (`message <Removed>`) then. Absent elsewhere.
+     * removed (`message <Removed>`) then. Elsewhere, a disappearing message
+     * (XEP-0466, libtacky 1.1.9): `expires_at` alone, from when it is sent,
+     * and `message <Expired>` when it is up.
      */
     ttl?: number;
     expires_at?: number;
@@ -205,6 +207,12 @@ export interface Message {
      */
     spans?: Span[];
     /**
+     * libtacky 1.1.9 (XEP-0514 Emoji Markup): the custom emoji of the body,
+     * code points into it as stored, each naming its picture by hash among
+     * the message's files; drawn the size of the text (views/linkify.ts).
+     */
+    custom_emoji?: CustomEmoji[];
+    /**
      * libtacky 1.1.6 (XEP-0511): previews of the links in the body, as the
      * sender attached them -- title, site, description and a `data:`
      * thumbnail at most; nothing in one is ever fetched to show it.
@@ -337,7 +345,8 @@ export interface MessageContent {
         | 'poll'
         | 'service'
         | 'mtproto_ttl'
-        | 'mtproto_screenshot';
+        | 'mtproto_screenshot'
+        | 'ephemeral_timer';
     /**
      * `text`; on `location` its geo: URI, on `contact` and `poll` the
      * fallback words a client without them shows, on `service` an English
@@ -372,9 +381,15 @@ export interface MessageContent {
     actor?: string;
     /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
     attrs?: Record<string, unknown>;
-    /** `mtproto_ttl` and `mtproto_screenshot`: `me` or `peer`. */
+    /**
+     * `mtproto_ttl` and `mtproto_screenshot`: `me` or `peer`;
+     * `ephemeral_timer` (XEP-0466): who set it, a bare JID (ours when we
+     * did, `me` read the same), or room/nick in a room.
+     */
     by?: string;
-    /** `mtproto_ttl`: the timer's seconds, 0 for off (a string on the wire). */
+    /** `ephemeral_timer` (libtacky 1.1.9): we changed it, from this device or another of ours. */
+    own?: boolean;
+    /** `mtproto_ttl` and `ephemeral_timer`: the timer's seconds, 0 for off (a string on the wire). */
     seconds?: number | string;
     /** `media` only. */
     caption?: string;
@@ -462,15 +477,15 @@ export function isNotice(m: { content?: { type?: string } }): boolean {
 /**
  * The notices a network wrote about the chat (libtacky 1.1.5's `service`, a
  * gateway's pin, timer, screenshot ...; and a Telegram secret chat's own
- * `mtproto_ttl` and `mtproto_screenshot`): one centred line each, in the
- * reader's language (`views/rows/service-row.ts`).
+ * `mtproto_ttl` and `mtproto_screenshot`; a disappearing-messages timer
+ * set, `ephemeral_timer`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
  */
 export function isService(m: { content?: { type?: string } }): boolean {
     return isServiceType(m.content?.type);
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot';
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer';
 }
 
 /**

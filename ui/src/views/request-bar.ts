@@ -5,6 +5,8 @@ import type { Store } from '../state/store.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { sameChat } from '../protocol/model.js';
+import { blocking } from '../state/blocking.js';
+import { openReport } from './report-spam.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
@@ -14,7 +16,8 @@ import { sharedStyles } from './shared-styles.js';
  * shows the asker as an ordinary row; this is the one place with the
  * buttons. Accept lets them see us and asks to see them, Decline refuses
  * (`SubscriptionRequests.accept`, `.decline`), and the bar goes with the
- * answer.
+ * answer. Report (XEP-0377, report-spam.ts) reports and blocks them, then
+ * declines.
  *
  * A gateway the domain lists knocks too, once linked: then it says it is
  * the gateway you linked rather than a stranger.
@@ -91,6 +94,7 @@ export class AimRequestBar extends LitElement {
         const off = [
             subscriptionRequests(this.store).subscribe(() => this.requestUpdate()),
             gateways(this.store).subscribe(() => this.requestUpdate()),
+            blocking(this.store).subscribe(() => this.requestUpdate()),
         ];
         this.#unsubscribe = () => off.forEach((fn) => fn());
     }
@@ -102,7 +106,11 @@ export class AimRequestBar extends LitElement {
 
     override willUpdate() {
         // A knock from a gateway is told apart by the domain's service list.
-        if (this.acc && this.#request()) gateways(this.store).ensure(this.acc);
+        if (this.acc && this.#request()) {
+            gateways(this.store).ensure(this.acc);
+            // "Report" needs the server's XEP-0191 (a report is a block).
+            blocking(this.store).ensure(this.acc);
+        }
     }
 
     #request() {
@@ -139,6 +147,15 @@ export class AimRequestBar extends LitElement {
                 ${r.status && !gateway ? html`<span class="status">${r.status}</span>` : nothing}
             </span>
             <span class="buttons">
+                ${!gateway && blocking(this.store).supported(this.acc)
+                    ? html`<button
+                          class="btn btn--quiet report"
+                          title=${t('Report spam…')}
+                          @click=${() => openReport(this.store, { acc: this.acc, jid: r.jid, name: claimed || r.jid, request: true })}
+                      >
+                          ${t('Report')}
+                      </button>`
+                    : nothing}
                 <button class="btn btn--quiet decline" @click=${() => this.#decline(r.jid)}>${t('Decline')}</button>
                 <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, gatewayName)}>${t('Accept')}</button>
             </span>

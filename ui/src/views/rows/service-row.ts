@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
+import { ephemeralLabel } from '../../state/ephemeral.js';
 import { ttlLabel } from '../../state/mtproto.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon, type IconName } from '../icon.js';
@@ -10,7 +11,8 @@ import { icon, type IconName } from '../icon.js';
  * What a network says happened in a chat rather than what someone wrote
  * (libtacky 1.1.5, urn:tacky:service:0: a gateway's pin, timer, screenshot,
  * a contact who joined, a theme, a gift), and a Telegram secret chat's own
- * notices (`mtproto_ttl`, `mtproto_screenshot`): one centred, muted line,
+ * notices (`mtproto_ttl`, `mtproto_screenshot`) and a disappearing-messages
+ * timer set (XEP-0466, `ephemeral_timer`): one centred, muted line,
  * as the OMEMO notice is, in the reader's language from `kind`, `actor` and
  * `attrs` -- the sender's English `body` only for a kind we do not know. A
  * pin's line is a button to the pinned message (its `reply_to_ts`).
@@ -89,7 +91,7 @@ export class AimServiceRow extends LitElement {
 
 function serviceIcon(m: Message): IconName {
     const c = m.content;
-    if (c?.type === 'mtproto_ttl') return 'timer';
+    if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
     switch (c?.kind) {
         case 'pin':
@@ -131,6 +133,16 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
         if (!seconds) return me ? t('You turned off the self-destruct timer') : t('{name} turned off the self-destruct timer', { name });
         const time = ttlLabel(seconds);
         return me ? t('You set the self-destruct timer to {time}', { time }) : t('{name} set the self-destruct timer to {time}', { name, time });
+    }
+    if (c.type === 'ephemeral_timer') {
+        // XEP-0466: a chat's disappearing-messages timer, set by us or by them.
+        const seconds = Number(c.seconds ?? 0) || 0;
+        const me = own || c.own === true || c.by === 'me' || (!c.by && m.is_outgoing);
+        if (!seconds) return me ? t('You turned off disappearing messages') : t('{name} turned off disappearing messages', { name });
+        const time = ephemeralLabel(seconds);
+        return me
+            ? t('You set messages to disappear after {time}', { time })
+            : t('{name} set messages to disappear after {time}', { name, time });
     }
     if (c.type === 'mtproto_screenshot') {
         return c.by === 'me' ? t('You took a screenshot') : t('{name} took a screenshot', { name });

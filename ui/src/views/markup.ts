@@ -1,6 +1,6 @@
 import { css, html, type TemplateResult } from 'lit';
 import type { TextRange } from '../protocol/model.js';
-import { bodyLinks, cut, link, linkify, overlay, spanRanges, type LinkRange } from './linkify.js';
+import { bodyLinks, cut, link, linkify, overlay, spanRanges, type LinkRange, type SpanLike } from './linkify.js';
 
 /**
  * The search's marks washed over a message body: the Qt client's
@@ -97,7 +97,7 @@ export function markup(
     body: string,
     matches: TextRange[] = [],
     mentions: readonly MentionSpan[] = [],
-    spans: ReadonlyArray<{ kind: string; begin: number; end: number; href?: string }> = [],
+    spans: ReadonlyArray<SpanLike> = [],
 ): TemplateResult | string {
     const chips = mentionRanges(body, mentions);
     const over = spanRanges(body, spans);

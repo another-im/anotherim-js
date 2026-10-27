@@ -4446,6 +4446,94 @@ def content_screens(theme, width=1100):
 SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
 
 
+# App 0.7.9 (x9): disappearing messages (XEP-0466), Report spam (XEP-0377),
+# Keep history on the server (XEP-0441) and custom emoji (XEP-0514), on the
+# mock's `mock ephemeral` and `mock emoji` rows in Mira's chat.
+MIRA = 'mira@example.org'
+HEAD = f"{CHAT}.querySelector('header')"
+REPORT = sheet('aim-report-sheet')
+IN_WINDOW = "(() => {{ const r = {}.getBoundingClientRect(); return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; }})()"
+
+
+def x9_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    return [
+        (f'x9 disappearing {theme}{phone}', width, 720, [
+            f"anotherim.store.openChat('{MIRA}')",
+            "",
+            f"anotherim.backend.notify('mock', 'ephemeral', {{ jid: '{MIRA}', seconds: 86400 }})",
+            "",
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+
+            ('the header carries the timer beside the name', f"{HEAD}.querySelector('.title .ephemeral-mark')?.textContent.trim() === '1d'"),
+            ('the mark is inside the header', IN_WINDOW.format(f"{HEAD}.querySelector('.ephemeral-mark')")),
+            ("the notice row says who set it and how long", f"{SERVICE}.some((x) => x.shadowRoot.textContent.includes('set messages to disappear after 1 day'))"),
+            ('both disappearing rows show their time left', f"{ROWS}.filter((r) => r.shadowRoot.querySelector('.meta .ttl[title=\"Disappearing message\"]')).length >= 2"),
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            f"{HEAD}.querySelector('.tool[title=\"Conversation details\"]').click()",
+            "",
+            ('the chat menu says the timer in force', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Disappearing messages: 1 day')"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Disappearing messages: 1 day').click()",
+            "",
+            ('the timers: Off and six lengths, 1 day ticked', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return b.length === 7 && b[0].textContent.trim().startsWith('Off') && b.filter((x) => x.querySelector('.checked')).map((x) => x.textContent.trim()).join() === '1 day'; }})()"),
+            ('the menu is inside the window', IN_WINDOW.format(f"{OVERLAYS}.querySelector('.menu')")),
+        ], '', None, theme),
+        (f'x9 report sheet {theme}{phone}', width, 720, [
+            f"anotherim.store.openChat('{MIRA}')",
+            "",
+            f"{HEAD}.querySelector('.tool[title=\"Conversation details\"]').click()",
+            "",
+            ('Report spam… follows Block… in the chat menu', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Report spam…') === t.indexOf('Block…') + 1; }})()"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Report spam…').click()",
+            "",
+            ('the sheet: why, words, Block on, both opt-ins off', f"(() => {{ const r = {REPORT}; return !!r.querySelector('[data-group=\"report-reason\"] [data-value=\"spam\"][aria-checked=\"true\"]') && !!r.querySelector('#report-text') && r.querySelector('.switch.report-block').getAttribute('aria-checked') === 'true' && r.querySelector('.switch.report-origin').getAttribute('aria-checked') === 'false' && r.querySelector('.switch.report-third-party').getAttribute('aria-checked') === 'false'; }})()"),
+            ('Report and Cancel at the foot', f"!!{REPORT}.querySelector('button.send-report') && !!{REPORT}.querySelector('button.cancel')"),
+            ('every card inside the window', f"[...{REPORT}.querySelectorAll('.card')].every((c) => {{ const r = c.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})"),
+        ], '', None, theme),
+        (f'x9 request report {theme}{phone}', width, 720, [
+            "void 0",
+            "",
+            "anotherim.store.openChat('lena@example.org')",
+            "",
+            ('the request bar has Report, Decline and Accept', f"(() => {{ const r = {CHAT}.querySelector('aim-request-bar').shadowRoot; return ['button.report', 'button.decline', 'button.accept'].every((q) => !!r.querySelector(q)); }})()"),
+            ('its buttons are inside the window', f"[...{CHAT}.querySelector('aim-request-bar').shadowRoot.querySelectorAll('.buttons .btn')].every((b) => {{ const r = b.getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; }})"),
+            f"{CHAT}.querySelector('aim-request-bar').shadowRoot.querySelector('button.report').click()",
+            "",
+            ('Report opens the sheet for the asker', f"!!{OVERLAYS}.querySelector('aim-report-sheet') && {REPORT}.textContent.toLowerCase().includes('lena')"),
+        ], '', None, theme),
+        (f'x9 server history {theme}{phone}', width, 720, [
+            "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+            "",
+            "void 0",
+            "",
+            ('Keep history on the server: on, after Preserve complete history', f"(() => {{ const sw = {PREFS}.querySelector('.privacy .switch.server-history'); const rows = [...{PREFS}.querySelectorAll('.privacy .row')]; const i = rows.findIndex((r) => r.contains(sw)); return !!sw && sw.getAttribute('aria-checked') === 'true' && rows[i - 1].querySelector('.switch.preserve-history') !== null; }})()"),
+            f"{PREFS}.querySelector('.privacy .switch.server-history').click()",
+            "",
+            ('a click turns it off', f"{PREFS}.querySelector('.privacy .switch.server-history').getAttribute('aria-checked') === 'false'"),
+            f"{PREFS}.querySelector('.privacy .switch.server-history').scrollIntoView()",
+        ], '', None, theme),
+        (f'x9 custom emoji {theme}{phone}', width, 720, [
+            f"anotherim.store.openChat('{MIRA}')",
+            "",
+            f"anotherim.backend.notify('mock', 'emoji', {{ jid: '{MIRA}' }})",
+            "",
+            "",
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+
+            ('an emoji in the words is its picture, the height of the text', f"(() => {{ const r = {ROW_WITH('.body:not(.body--emoji) img.cemoji')}; if (!r) return false; const i = r.shadowRoot.querySelector('img.cemoji'); const fs = parseFloat(getComputedStyle(i.parentElement).fontSize); return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().height <= fs * 1.6 && i.getBoundingClientRect().height >= fs; }})()"),
+            ('three alone are drawn large', f"(() => {{ const r = {ROW_WITH('.body--emoji')}; if (!r) return false; const i = [...r.shadowRoot.querySelectorAll('.body--emoji img.cemoji')]; return i.length === 3 && i.every((x) => x.getBoundingClientRect().height >= 48); }})()"),
+            ('the large ones stay inside their bubble', f"(() => {{ const r = {ROW_WITH('.body--emoji')}.shadowRoot; const b = r.querySelector('.bubble').getBoundingClientRect(); return [...r.querySelectorAll('img.cemoji')].every((i) => i.getBoundingClientRect().right <= b.right + 0.5); }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += x9_screens('night') + x9_screens('day') + x9_screens('night', 360) + x9_screens('day', 360)
+
+
 def composer_screens(theme):
     suffix = f' {theme}'
     out = []

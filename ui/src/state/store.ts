@@ -1582,6 +1582,21 @@ export class Store {
      * only be a staler copy of that one.
      */
     #fetchInline(m: Message): void {
+        // Custom emoji pictures (XEP-0514) only through the stickers' gate
+        // (`http download -auto -sticker`, libtacky 1.1.9), ours too: https
+        // only, an image, 512 KiB at most, the hash checked. One with no url
+        // stays its words.
+        for (const e of m.custom_emoji ?? []) {
+            if (!e.url || m.retracted) continue;
+            this.#attachments.want(e.url, {
+                auto: true,
+                sticker: true,
+                draw: true,
+                from: m.from_jid || m.jid || '',
+                mime: e.media_type || undefined,
+                ...(e.hash ? { hash: `${e.algo || 'sha-256'}:${e.hash}` } : {}),
+            });
+        }
         for (const a of messageAttachments(m)) {
             // Pictures and video notes, under the policy.
             if (!a.url) continue;

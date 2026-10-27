@@ -36,6 +36,23 @@ talks to the server.
   sends that reply (you can still type anything else). The lines the
   buttons stood in as text are gone from the message (libtacky
   feat/quick-responses d29f21cc).
+- **Disappearing messages.** A chat's menu has "Disappearing messages":
+  Off, 5 minutes, 1 hour, 8 hours, 1 day, 1 week or 4 weeks (a Telegram
+  contact: Off, 1 day, 1 week or 1 month). New messages then go from
+  every device on both sides that long after they are sent; while a timer
+  runs the header shows it beside the name, each message shows its time
+  left, and a change is a line in the chat (XEP-0466, libtacky 1.1.9).
+- **Report spam.** "Report spam…" in a contact's menus, on their page,
+  on their messages and as Report on a contact request: spam or abuse,
+  words for your server's admins, and the messages it is about. It blocks
+  them unless you say otherwise, and goes no further than your server
+  unless you let it (XEP-0377).
+- **Keep history on the server.** A switch in Privacy and security: off,
+  your servers stop keeping your new messages, so your other devices and
+  a new sign-in cannot fetch them (XEP-0441).
+- **Custom emoji.** A message's own emoji pictures (Telegram's custom
+  emoji too) are drawn in the words, the size of the text, and large when
+  they are the whole message; they are fetched as stickers are (XEP-0514).
 - **Profiles (vCards).** A contact's page shows everything they put in
   their profile: full name, pronouns, About, phones (tap to call, with a
   copy button), emails and websites (asked before they open, like links
