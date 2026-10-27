@@ -244,7 +244,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit release-check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -396,10 +396,16 @@ MOCKDIST := build/ui-mock
 build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
-## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
-##   and the RustSec audit (audit)
-check: i18n-check audit $(UI_MODULES)
+## check: tsc --noEmit over the UI, then the language catalogues (i18n-check).
+##   No network and no audit: a new advisory blocks a release (release-check),
+##   not everyday coding (the user, 2026-10-27)
+check: i18n-check $(UI_MODULES)
 	cd $(UI) && $(NPM) run check
+
+## release-check: what a release needs beyond check: the nested libtacky is the
+##   pinned commit (check-pins) and the RustSec audit passes (audit, online)
+release-check: check-pins audit
+	@echo "release-check: pins and audit passed"
 
 ## audit: src-tauri/Cargo.lock against the RustSec advisory database, fetched
 ##   afresh into build/advisory-db (tools/cargo-audit.sh; cargo-audit pinned in
