@@ -38,6 +38,8 @@ import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { isMtproto, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
 import { strangerAddress } from '../state/stranger-name.js';
+import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
+import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { addressStyles, addressTag } from './address-tag.js';
 
@@ -700,7 +702,9 @@ export class AimChatList extends LitElement {
                 const offSecret = mtproto(this.store).subscribe(() => this.requestUpdate());
                 // A stranger behind a gateway known late (`disco info`) says "via Telegram" then.
                 const offGateways = gatewayChats(this.store).subscribe(() => this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways());
+                // A gateway's chat list arriving while the search holds words.
+                const offListed = gatewayContacts(this.store).subscribe(() => this.filter.trim() && this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed());
             } else this.#offSecret = undefined;
         }
     }
@@ -920,6 +924,7 @@ export class AimChatList extends LitElement {
     override render() {
         const rows = this.#filtered();
         const found = this.#contacts();
+        const listed = this.#gatewayFound(rows, found);
         const many = this.#accounts(rows) > 1;
         return html`
             <header data-window-drag>
@@ -963,12 +968,21 @@ export class AimChatList extends LitElement {
                               ${repeat(found, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
                           </ul>`
                     : nothing}
+                ${listed.rows.length
+                    ? html`<div class="section gateway-section">${listed.network}</div>
+                          <ul class="gateway-chats">
+                              ${repeat(listed.rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
+                          </ul>
+                          ${listed.more > 0
+                              ? html`<p class="empty gateway-more">${tn('{n} more: type more of the name', '{n} more: type more of the name', listed.more)}</p>`
+                              : nothing}`
+                    : nothing}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
                           .acc=${this.acc}
                           .query=${this.filter}
-                          .chatMatches=${rows.length + found.length}
+                          .chatMatches=${rows.length + found.length + listed.rows.length}
                       ></aim-message-hits>`
                     : nothing}
             </div>
@@ -1154,6 +1168,24 @@ export class AimChatList extends LitElement {
         return chatActions(this.store).contacts(this.chats, this.acc || this.store.state.activeAccount);
     }
 
+    /**
+     * While the box holds words, the chats a linked gateway lists that match
+     * and are neither a chat nor a contact the list shows (state/
+     * gateway-contacts.ts): under the network's name, the first 50 and a
+     * count of the rest. Opening one adds nobody to the roster.
+     */
+    #gatewayFound(rows: ChatEntry[], found: ChatEntry[]): { rows: ChatEntry[]; more: number; network: string } {
+        const none = { rows: [], more: 0, network: '' };
+        if (!this.store || !this.filter.trim()) return none;
+        const acc = this.acc || this.store.state.activeAccount;
+        const known = new Set([...rows, ...found, ...this.chats.filter((c) => chatAcc(c, acc) === acc)].map((c) => c.jid.toLowerCase()));
+        for (const r of this.store.state.roster) known.add(r.jid.toLowerCase());
+        const hits = gatewayContacts(this.store).search(acc, this.filter, known);
+        if (!hits.hits.length) return none;
+        const nets = [...new Set(hits.hits.map((c) => networkName(c.kind)))];
+        return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
+    }
+
     /** Why the list is empty: the search, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
@@ -1161,6 +1193,8 @@ export class AimChatList extends LitElement {
     }
 
     #setFilter(text: string) {
+        // The first words of a search read the gateways' chat lists again.
+        if (this.store && text.trim() && !this.filter.trim()) gatewayContacts(this.store).refresh(this.acc || this.store.state.activeAccount);
         this.filter = text;
         if (this.store) chatActions(this.store).setFilter(text);
     }

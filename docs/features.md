@@ -37,6 +37,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Contact requests, groups, blocking
 - Last seen (XEP-0319)
 - Invitation links and QR codes
+- Telegram chats found by name in New chat and the search, listed by the gateway (disco#items node `contacts`), opened without a roster add
 - Find people: server directory, Telegram, Matrix
 - A stranger's name shown with their address
 

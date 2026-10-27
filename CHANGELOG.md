@@ -34,6 +34,14 @@ talks to the server.
   say Online, Away and so on, then that device's own status, then when it
   was last used ("Away · On the bus · active 12 minutes ago") (libtacky
   develop afadec1d).
+- **Find any of your Telegram chats** (#53). With Telegram linked, New
+  chat and the search over the chat list find your Telegram chats by
+  name or @username, also the ones that are not in your contacts, under
+  "Telegram"; with the field empty New chat says how many there are.
+  Picking one opens the chat without adding anyone to your contacts:
+  the first message does that. Needs a Telegram gateway that lists the
+  chats (tackygram 0.3.7), so a server that keeps the gateway out of
+  your contact list no longer means a thousand contact requests at once.
 
 **Changed**
 - The Flatpak is built on Flathub's current GNOME 50 runtime (same

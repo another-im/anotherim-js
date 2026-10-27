@@ -22,6 +22,8 @@ import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
 import { MucRoom } from '../state/muc-room.js';
+import { gatewayContacts, type GatewayContact, type GatewayHits } from '../state/gateway-contacts.js';
+import { networkName } from '../state/gateways.js';
 import './sheet.js';
 import './avatar.js';
 
@@ -30,7 +32,7 @@ import './avatar.js';
  * roster contact with no chat yet. New chat: a contact, a bookmarked room,
  * or another chat with someone in neither the roster nor the bookmarks.
  */
-type Section = 'chats' | 'contacts' | 'rooms' | 'others' | 'addresses';
+type Section = 'chats' | 'contacts' | 'rooms' | 'others' | 'addresses' | 'gateway';
 
 /** One row of the list: a chat, or a contact who has no chat yet. */
 interface Row {
@@ -45,6 +47,8 @@ interface Row {
     disabled: boolean;
     /** A person's show (CHATLIST.md §4), the dot on their avatar; "" for a room or offline. */
     presence: string;
+    /** A chat a gateway lists (section `gateway`): its network's kind, `telegram`. */
+    network?: string;
 }
 
 /** What the picker has chosen: a row, or the typed address (New chat). */
@@ -104,6 +108,16 @@ export function addressShaped(text: string): boolean {
  * resolver translates itself, at once ("@alice:matrix.org on Matrix via
  * matrix.another.im"; a `#room:server` alias is joined as a room, and the
  * roster tick goes). A second tap on the chosen row confirms; Enter confirms.
+ *
+ * A linked gateway's own chats are found here too (state/gateway-contacts.ts:
+ * tackygram lists the account's Telegram chats at disco#items node
+ * `contacts`): while the search holds words, the ones that match by name or
+ * @username, and are neither a contact nor a chat already, follow under
+ * their network's name ("Telegram"), the first 50 and a count of the rest.
+ * Picking one opens the chat with `<id>@<gateway>` and adds nobody to the
+ * roster: the first message (or the gateway's subscribe) does that. With
+ * the field empty a line says how many there are to search, rather than
+ * listing a thousand of them.
  *
  * Share to… is what another app shared with the Android app
  * (`state/share-in.ts`): single-select as New chat, over every account's
@@ -435,6 +449,9 @@ export class AimChatPicker extends LitElement {
     @state() private starting = false;
     /** Rosters fetched per account (bumped on arrival to redraw). */
     @state() private fetched = 0;
+    /** Bumped when a gateway's chat list arrives (New chat's gateway strip). */
+    @state() private gwRev = 0;
+    #offGateways: (() => void) | undefined;
 
     /** The roster of each account but the one in front, read once. */
     #rosters = new Map<string, RosterItem[]>();
@@ -459,6 +476,9 @@ export class AimChatPicker extends LitElement {
             const marks = bookmarks(this.store);
             this.#offMarks = marks.subscribe(() => this.marksRev++);
             void marks.refresh(this.account);
+            const listed = gatewayContacts(this.store);
+            this.#offGateways = listed.subscribe(() => this.gwRev++);
+            listed.refresh(this.account);
         }
         this.#ensure(this.account);
     }
@@ -476,6 +496,8 @@ export class AimChatPicker extends LitElement {
         this.#resolver = undefined;
         this.#offMarks?.();
         this.#offMarks = undefined;
+        this.#offGateways?.();
+        this.#offGateways = undefined;
         this.#muc?.dispose();
         this.#muc = undefined;
     }
@@ -682,6 +704,60 @@ export class AimChatPicker extends LitElement {
         return rows.filter((r) => r.name.toLowerCase().includes(q) || r.jid.toLowerCase().includes(q));
     }
 
+    /**
+     * New chat: the gateway-listed chats the search matches that no row
+     * shows already (a roster contact, an open chat), as rows of their own.
+     */
+    #gatewayHits(): { rows: Row[]; more: number } {
+        void this.gwRev;
+        if (this.mode !== 'new-chat' || !this.query.trim()) return { rows: [], more: 0 };
+        const acc = this.account;
+        const known = new Set(this.rows(acc).map((r) => r.jid.toLowerCase()));
+        const found: GatewayHits = gatewayContacts(this.store).search(acc, this.query, known);
+        const rows = found.hits.map(
+            (c: GatewayContact): Row => ({
+                acc,
+                jid: c.jid,
+                name: c.name,
+                sub: c.username ? `@${c.username}` : networkName(c.kind),
+                groupchat: false,
+                self: false,
+                section: 'gateway',
+                disabled: false,
+                presence: '',
+                network: c.kind,
+            }),
+        );
+        return { rows, more: found.total - rows.length };
+    }
+
+    /** New chat with the field empty: how many gateway chats there are to search, per network. */
+    #gatewayHint() {
+        void this.gwRev;
+        const counts = gatewayContacts(this.store).counts(this.account);
+        if (!counts.length) return nothing;
+        return html`${counts.map(
+            ({ network, n }) =>
+                html`<p class="picker-gateway gateway-count">
+                    ${tn('Type a name to search your {n} {network} chat', 'Type a name to search your {n} {network} chats', n, { network })}
+                </p>`,
+        )}`;
+    }
+
+    /** The gateway strip: one heading per network, its rows, and how many more matched. */
+    #gatewaySection(found: { rows: Row[]; more: number }) {
+        if (!found.rows.length) return nothing;
+        const nets = [...new Set(found.rows.map((r) => r.network ?? ''))];
+        return html`${nets.map((net) => {
+            const rows = found.rows.filter((r) => (r.network ?? '') === net);
+            return html`<li class="section" data-section="gateway" data-network=${net}>${networkName(net)}</li>
+                ${rows.map((r) => this.#row(r))}`;
+        })}
+        ${found.more > 0
+            ? html`<li><p class="empty gateway-more">${tn('{n} more: type more of the name', '{n} more: type more of the name', found.more)}</p></li>`
+            : nothing}`;
+    }
+
     // -- selection ------------------------------------------------------------
 
     #isPicked(r: Row): boolean {
@@ -754,6 +830,7 @@ export class AimChatPicker extends LitElement {
         const newChat = this.mode === 'new-chat';
         const address = newChat && addressShaped(this.query);
         const typed = this.#typedAddress();
+        const gw = this.#gatewayHits();
         return html`<aim-sheet
             heading=${heading}
             close-first
@@ -777,11 +854,12 @@ export class AimChatPicker extends LitElement {
             ${newChat && this.gateway
                 ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
                 : nothing}
+            ${newChat && !this.query.trim() ? this.#gatewayHint() : nothing}
             ${newChat || inviting ? nothing : this.#accountRow()}
             <ul class="picker-list">
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
-                ${address ? this.#addressRow() : nothing} ${this.#sections(rows)}
-                ${!rows.length && !address && !typed
+                ${address ? this.#addressRow() : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
+                ${!rows.length && !address && !typed && !gw.rows.length
                     ? html`<li><p class="empty">${this.#emptyText()}</p></li>`
                     : nothing}
             </ul>

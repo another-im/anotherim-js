@@ -1707,6 +1707,11 @@
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Activado por ti. Los mensajes a {name} están cifrados de extremo a extremo.",
     "Turns off at the next start.": "Se desactiva en el próximo inicio.",
     "Turns on at the next start.": "Se activa en el próximo inicio.",
+    "Type a name to search your {n} {network} chat": {
+        "one": "Escribe un nombre para buscar en tu {n} chat de {network}",
+        "many": "Escribe un nombre para buscar en tus {n} chats de {network}",
+        "other": "Escribe un nombre para buscar en tus {n} chats de {network}"
+    },
     "Type a room address, or Discover what a service hosts.": "Escribe la dirección de una sala, o descubre lo que aloja un servicio.",
     "Type the server's name: the part of your address after @.": "Escribe el nombre del servidor: la parte de tu dirección después de @.",
     "Unavailable device": "Dispositivo no disponible",
@@ -2156,6 +2161,11 @@
         "one": "{n} dispositivo más en espera",
         "many": "{n} dispositivos más en espera",
         "other": "{n} dispositivos más en espera"
+    },
+    "{n} more: type more of the name": {
+        "one": "{n} más: escribe más del nombre",
+        "many": "{n} más: escribe más del nombre",
+        "other": "{n} más: escribe más del nombre"
     },
     "{n} new device in {name} to review": {
         "one": "{n} dispositivo nuevo en {name} por revisar",

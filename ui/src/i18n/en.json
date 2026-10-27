@@ -1715,6 +1715,10 @@
   "Turned on by you. Messages to {name} are end-to-end encrypted.": "",
   "Turns off at the next start.": "",
   "Turns on at the next start.": "",
+  "Type a name to search your {n} {network} chat": {
+    "one": "Type a name to search your {n} {network} chat",
+    "other": "Type a name to search your {n} {network} chats"
+  },
   "Type a room address, or Discover what a service hosts.": "",
   "Type the server's name: the part of your address after @.": "",
   "Unavailable device": "",
@@ -2153,6 +2157,10 @@
   "{n} more device waiting": {
     "one": "{n} more device waiting",
     "other": "{n} more devices waiting"
+  },
+  "{n} more: type more of the name": {
+    "one": "{n} more: type more of the name",
+    "other": "{n} more: type more of the name"
   },
   "{n} new device in {name} to review": {
     "one": "{n} new device in {name} to review",
