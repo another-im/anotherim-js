@@ -2319,6 +2319,7 @@
     "They are blocked too.": "Ka tema blokeeritakse.",
     "You set messages to disappear after {time}": "Sa määrasid sõnumid kaduma {time} pärast",
     "You turned off disappearing messages": "Sa lülitasid kaduvad sõnumid välja",
+    "Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.": "Sõnumid suleti, kui telefon lukustus, ja seekord on nende avamiseks vaja sõrmejälge, nägu või ekraanilukku.",
     "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.": "Server hoiab su sõnumeid, et su teised seadmed ja uus sisselogimine saaksid järje peale. Väljas: vahele jäänud sõnumeid nad ei saa.",
     "Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.": "Serverid hoiavad su sõnumeid, et su teised seadmed ja uus sisselogimine saaksid järje peale. Väljas: vahele jäänud sõnumeid nad ei saa. Kõigil kontodel.",
     "{name} set messages to disappear after {time}": "{name} määras sõnumid kaduma {time} pärast",

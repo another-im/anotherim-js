@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
-import { deviceLock, takeLockedNow } from '../state/device-lock.js';
+import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -264,6 +264,12 @@ export class AimStorageGate extends LitElement {
      * messages are open again.
      */
     #lockedNow = false;
+    /**
+     * The phone locked and the messages closed with no copy of their key
+     * kept for the silent reopen (state/device-lock.ts `NO_RELOCK`): the
+     * card says why it asks. Gone once they are open again.
+     */
+    #noRelock = false;
     #offLocks: (() => void) | undefined;
     #onVisible = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') this.#control?.pageHidden();
@@ -289,6 +295,7 @@ export class AimStorageGate extends LitElement {
         this.#key = desktopKey(this.store);
         this.#offKey = this.#key.subscribe(() => this.rev++);
         this.#lockedNow = takeLockedNow();
+        this.#noRelock = takeNoRelock();
         // The device locked: the prompt by itself once more at the next show,
         // even for a cancel answered before (the main tier is closed again).
         const locks = deviceLock(this.store);
@@ -371,7 +378,7 @@ export class AimStorageGate extends LitElement {
         }
         const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const step = this.#control?.tierStep ?? '';
-        if (this.status === 'unlocked') this.#lockedNow = false;
+        if (this.status === 'unlocked') this.#lockedNow = this.#noRelock = false;
         // The phone locked and the shell opens the messages again by itself
         // at the unlock (DeviceLock.kt): no prompt meanwhile; it asks the
         // gate to look again (`__anotherRelock`) once it tried.
@@ -600,6 +607,9 @@ export class AimStorageGate extends LitElement {
             <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
             ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
             ${overLock ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>` : nothing}
+            ${call && this.#noRelock
+                ? html`<p class="blurb no-relock">${t('Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.')}</p>`
+                : nothing}
             ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
             ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
             ${startOver ? html`<p class="blurb lost">${t('Nothing else opens your messages on this device. Try again, or start over: sign in again, or restore a backup.')}</p>` : nothing}

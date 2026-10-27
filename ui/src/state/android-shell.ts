@@ -197,6 +197,22 @@ export interface AndroidShell {
      * `__anotherRelock(opened)`. Synchronous; absent on an older shell.
      */
     deviceRelockPending?(): boolean;
+    /**
+     * The page has published the words being typed after
+     * `__anotherDeviceLocked`: the close the shell holds for that goes now
+     * (DeviceLock.flushed; it goes anyway after a second). Absent on an
+     * older shell.
+     */
+    deviceLockFlushed?(): void;
+    /**
+     * Whether a store whose `storage status` is `status` is to be treated as
+     * closed: `unlocked` while libtacky holds back a close for a call or a
+     * transfer (the task swiped away, Lock now, the phone locked during a
+     * call; DeviceLock.closePending). The gate then asks for the
+     * fingerprint, and `open-main` calls the held close off. Synchronous;
+     * absent on an older shell.
+     */
+    deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
 }
@@ -244,7 +260,9 @@ export interface AndroidCallbacks {
     /**
      * The shell has asked libtacky to close the messages' tier (DeviceLock.kt):
      * `relock` when the phone locked and the unlock opens them again by
-     * itself (the page keeps the chat on screen for then), nothing for a
+     * itself (the page keeps the chat on screen for then), `fingerprint`
+     * when the phone locked but no copy of the key was held for that (the
+     * unlock asks, and the gate says why), nothing for a
      * close the fingerprint opens (Lock now, the task gone, the
      * biometrics changed, a phone with no secure lock leaving the
      * foreground). The gate asks for them again at the next show unless a
@@ -282,6 +300,22 @@ export function androidNotificationPermission(shell: AndroidShell): {
                 shell.requestNotifications();
             }),
     };
+}
+
+/**
+ * `storage status` as the page is to take it: `call` for an `unlocked`
+ * store whose close the Android shell has asked for and libtacky holds
+ * back for a call or a transfer (`deviceClosePending`; the audit of
+ * 2026-10-27, finding 4), so a fresh window gets the gate and its
+ * fingerprint, not the messages. Anything else as given.
+ */
+export function shellStatus<S extends string>(status: S, shell: AndroidShell | null = androidShell()): S | 'call' {
+    if (!shell || typeof shell.deviceClosePending !== 'function') return status;
+    try {
+        return shell.deviceClosePending(status) && status === 'unlocked' ? 'call' : status;
+    } catch {
+        return status;
+    }
 }
 
 export function androidShell(): AndroidShell | null {

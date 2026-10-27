@@ -157,9 +157,21 @@ class WatchesTest {
     }
   }
 
-  @Test fun behindASecureLockScreenTheMessagesStayOpenWhileTheTaskLives() {
+  /** `storage info` of a store that is open and split ([split]) or not. */
+  private fun store(split: Boolean) {
+    NativeFake.reply = { m, method, _ ->
+      when ("$m $method") {
+        "storage info" -> """{"ok":{"status":"unlocked","split":$split}}"""
+        "storage status" -> """{"ok":"unlocked"}"""
+        else -> """{"ok":null}"""
+      }
+    }
+  }
+
+  @Test fun behindASecureLockScreenAStoreWithNoTierToCloseStaysOpenWhileTheTaskLives() {
     val s = Shell()
     keyguardSecure(true)
+    store(split = false)
     // away, the screen off, the phone locked, a long time, a call, back
     s.controller.pause().stop()
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
@@ -173,10 +185,28 @@ class WatchesTest {
     app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
     s.controller.restart().resume()
     settle()
+    DeviceLock.drain()
     assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
     assertEquals(0, s.page.calls("__anotherDeviceLocked").size)
     // Watched once per process.
     DeviceLock.watch(app)
+  }
+
+  @Test fun behindASecureLockScreenASplitStoreClosesAtTheLockEvenWithNoCopyForTheUnlock() {
+    // The audit of 2026-10-27, finding 3: no copy of K2 held (the Keystore
+    // would not make one, the store opened another way): closed all the
+    // same, the page told the unlock asks for the fingerprint.
+    val s = Shell()
+    keyguardSecure(true)
+    store(split = true)
+    assertFalse(Relock.held())
+    s.controller.pause().stop()
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    keyguardLocked(true)
+    Shell.waitFor("the close") { closes() == 1 }
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint')"), s.page.calls("__anotherDeviceLocked"))
+    assertFalse(Relock.closedForLock)
+    assertFalse(s.bridge.deviceRelockPending())
   }
 
   @Test fun swipedFromRecentsTheConnectedServiceClosesTheMessages() {
@@ -285,6 +315,7 @@ class WatchesTest {
   @Test fun theScreenOffSealsTheChatsNoticesAndThePersonsReturnLetsWordsBackIn() {
     Shell()
     keyguardSecure(true)
+    store(split = false)
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     shadowOf(Looper.getMainLooper()).idle()
@@ -296,7 +327,8 @@ class WatchesTest {
     shadowOf(Looper.getMainLooper()).idle()
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hello", "ann@x", "bob@x", unread = 3)
     assertEquals("hello", Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-    // and the messages stayed open
+    // and a store with no tier to close stayed open
+    DeviceLock.drain()
     assertEquals(0, closes())
   }
 

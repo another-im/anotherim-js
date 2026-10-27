@@ -142,7 +142,30 @@ talks to the server.
 - The Flatpak is built on Flathub's current GNOME 50 runtime (same
   branch, newer build): Flathub no longer serves the one it was pinned to.
 
+**Security**
+- Android: pressing the power button while the messages were reopening
+  after an unlock no longer leaves them open behind the locked phone;
+  the lock closes them again (audit 2026-10-27 #1).
+- Android: messages opened without a copy of their key for the silent
+  reopen (the phone's key store refused one, the phone locked while the
+  fingerprint was opening them) now close when the phone locks too, and
+  the unlock asks for the fingerprint, saying why (audit 2026-10-27 #3).
+- Android: while a call or a file transfer holds back the close after
+  the app was swiped away (or Lock now), opening the app again asks for
+  the fingerprint instead of showing the messages; the call goes on
+  (audit 2026-10-27 #4).
+- Android: a key store that cannot say whether the phone's fingerprints
+  changed now counts as a change, so the messages close for the
+  fingerprint rather than reopen silently (audit 2026-10-27 #8).
+
 **Fixed**
+- Android: the words being typed are saved as the chat's draft before
+  the messages close at a lock (audit 2026-10-27 #11).
+- Android: if the silent reopen after an unlock never comes, the lock
+  card offers the fingerprint after 15 seconds instead of "Loading…"
+  for ever (audit 2026-10-27 #10); the reopen's retry no longer holds
+  the key copy locked while it waits (#9), and the lock's notes say
+  plainly that the key passes through memory the app cannot wipe (#7).
 - On a phone with large text (interface scale 125 % or 150 %) the chat
   header keeps the contact's name and status visible: Search moves into
   the "…" menu and, at 150 %, the picture steps aside. Voice messages

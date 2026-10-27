@@ -20,6 +20,7 @@ import { Attachments } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
+import { shellStatus } from './android-shell.js';
 import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
@@ -406,8 +407,10 @@ export class Store {
         this.#wire();
         try {
             // A bare string, not an object -- `storage.tcl`'s `status` returns
-            // the state directly and the schema table gives it no shape.
-            const status = await this.api.storageStatus();
+            // the state directly and the schema table gives it no shape. A
+            // close the Android shell asked for and libtacky holds back for a
+            // call gates as `call` does (`shellStatus`).
+            const status = shellStatus(await this.api.storageStatus());
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
@@ -1819,7 +1822,7 @@ export class Store {
 
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
-        const status = await this.api.storageStatus();
+        const status = shellStatus(await this.api.storageStatus());
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.

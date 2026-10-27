@@ -34,6 +34,9 @@ class RelockTest {
   @Volatile private var status = "unlocked"
   @Volatile private var inCall = false
 
+  /** Run inside libtacky's `unlock`, before it opens: a test may lock the phone there. */
+  @Volatile private var unlockGate: () -> Unit = {}
+
   private val k2 = ByteArray(32) { (it * 7 + 1).toByte() }
   private val k2b64 = Base64.getEncoder().encodeToString(k2)
 
@@ -43,14 +46,21 @@ class RelockTest {
     EnrolmentProbe.keys = Probe()
     status = "unlocked"
     inCall = false
+    unlockGate = {}
     NativeFake.reply = { module, method, args ->
       when ("$module $method") {
         "storage status" -> """{"ok":"$status"}"""
+        "storage info" -> """{"ok":{"status":"$status","split":true}}"""
         "storage close_main" -> {
-          if (!args.contains("cancel") && !inCall) status = "call"
-          """{"ok":null}"""
+          if (args.contains("cancel")) """{"ok":{"closed":${status == "call"},"pending":""}}"""
+          else if (inCall && status == "unlocked") """{"ok":{"closed":0,"pending":"call"}}"""
+          else {
+            status = "call"
+            """{"ok":{"closed":1,"pending":""}}"""
+          }
         }
         "storage unlock" -> {
+          unlockGate()
           if (status == "call" && JSONObject(args).optString("mainKey") == k2b64) status = "unlocked"
           """{"ok":null}"""
         }
@@ -390,6 +400,201 @@ class RelockTest {
     PresenceUnlock.forget(app)
     DeviceUnlock.forget(app)
   }
+
+  // -- the audit of 2026-10-27 -------------------------------------------------------
+
+  /** From inside libtacky's `unlock` (DeviceLock's worker): the screen goes off, and its broadcast is heard before the unlock answers. */
+  private fun screenOffHeard() {
+    val heard = java.util.concurrent.CountDownLatch(1)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    android.os.Handler(android.os.Looper.getMainLooper()).post { heard.countDown() }
+    assertTrue(heard.await(5, java.util.concurrent.TimeUnit.SECONDS))
+  }
+
+  /** Finding 1: the screen off while the silent reopen is still opening the tier, and the keyguard locked before the copy is made. */
+  @Test fun thePhoneLockedDuringTheReopenClosesTheTierAgainForTheFingerprint() {
+    keyguardSecure(true)
+    val s = Shell()
+    Relock.keep(app, k2)
+    lock()
+    Shell.waitFor("the close") { closes() == 1 }
+    // the power pressed again while libtacky is opening the tier
+    unlockGate = {
+      unlockGate = {}
+      keyguard.setKeyguardLocked(true)
+      FakeAndroidKeyStore.deviceLocked = true
+      screenOffHeard()
+    }
+    keyguard.setKeyguardLocked(false)
+    FakeAndroidKeyStore.deviceLocked = false
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    Shell.waitFor("the second close") {
+      Shell.idle()
+      closes() == 2
+    }
+    DeviceLock.drain()
+    // never left open behind the lock: closed, and no copy could be made, so the unlock asks
+    assertEquals("call", status)
+    assertFalse(Relock.held())
+    assertFalse(Relock.closedForLock)
+    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint')", s.page.calls("__anotherDeviceLocked").last())
+    unlock()
+    quiet()
+    assertEquals(1, unlocks().size)
+  }
+
+  /** Finding 1: the screen off during the reopen, the keyguard not locked yet (the lock delay): the new copy stays and the next unlock is silent. */
+  @Test fun theScreenOffDuringTheReopenWithinTheLockDelayKeepsTheNewCopy() {
+    keyguardSecure(true)
+    val s = Shell()
+    Relock.keep(app, k2)
+    lock()
+    Shell.waitFor("the close") { closes() == 1 }
+    unlockGate = {
+      unlockGate = {}
+      screenOffHeard()
+    }
+    unlock()
+    Shell.waitFor("the second close") {
+      Shell.idle()
+      closes() == 2
+    }
+    DeviceLock.drain()
+    assertEquals("call", status)
+    assertTrue(Relock.held())
+    assertTrue(Relock.closedForLock)
+    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock')", s.page.calls("__anotherDeviceLocked").last())
+    unlock()
+    Shell.waitFor("the second reopen") { unlocks().size == 2 }
+    assertEquals("unlocked", status)
+  }
+
+  /** Finding 3: K2 opened the tier through Kotlin but the phone locked before the copy: closed again at once. */
+  @Test fun anOpenThatEndsBehindTheLockIsClosedAgain() {
+    keyguardSecure(true)
+    val s = Shell()
+    keyguard.setKeyguardLocked(true)
+    FakeAndroidKeyStore.deviceLocked = true
+    assertFalse(Relock.keep(app, k2))
+    DeviceLock.opened(app)
+    Shell.waitFor("the close") { closes() == 1 }
+    assertEquals("call", status)
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint')"), s.page.calls("__anotherDeviceLocked"))
+    // in sight and unlocked, an open closes nothing
+    keyguard.setKeyguardLocked(false)
+    FakeAndroidKeyStore.deviceLocked = false
+    status = "unlocked"
+    DeviceLock.opened(app)
+    DeviceLock.drain()
+    assertEquals(1, closes())
+  }
+
+  /** Finding 4: swiped away during a call, libtacky holds the close; a fresh window gets the prompt, which calls the close off. */
+  @Test fun aCloseHeldForACallKeepsAFreshWindowAtTheFingerprint() {
+    FakeAndroidKeyStore.canBind = false
+    PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
+    DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    keyguardSecure(true)
+    val s = Shell()
+    // the presence key made (`on`), the store open
+    s.bridge.deviceUnlock("on")
+    Shell.waitFor("on") { s.page.calls("__anotherDeviceUnlock").size == 1 }
+    inCall = true
+    val c = Robolectric.buildService(CallService::class.java).create()
+    c.get().onTaskRemoved(Intent(app, MainActivity::class.java))
+    Shell.waitFor("the close") { closes() == 1 }
+    DeviceLock.drain()
+    assertEquals("unlocked", status)
+    assertTrue(DeviceLock.closeHeld)
+    // the page of a fresh window treats the open store as closed
+    assertTrue(s.bridge.deviceClosePending("unlocked"))
+    // its gate's prompt: the held close called off, nothing opened twice
+    s.bridge.deviceUnlock("open-main")
+    Shell.waitFor("open-main") { s.page.calls("__anotherDeviceUnlock").size == 2 }
+    assertEquals("window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(\"\")", s.page.calls("__anotherDeviceUnlock").last())
+    assertTrue(NativeFake.requests.contains("""storage close_main {"cancel":true}"""))
+    assertTrue(unlocks().isEmpty())
+    assertFalse(DeviceLock.closeHeld)
+    assertFalse(s.bridge.deviceClosePending("unlocked"))
+    PresenceUnlock.forget(app)
+    DeviceUnlock.forget(app)
+  }
+
+  /** Finding 4: the held close went through before the prompt's answer: the prompt's K2 opens the tier again. */
+  @Test fun aHeldCloseCarriedOutMeanwhileIsOpenedByThePrompt() {
+    FakeAndroidKeyStore.canBind = false
+    PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
+    DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    keyguardSecure(true)
+    val s = Shell()
+    s.bridge.deviceUnlock("on")
+    Shell.waitFor("on") { s.page.calls("__anotherDeviceUnlock").size == 1 }
+    inCall = true
+    s.bridge.lockNow()
+    Shell.waitFor("the close") { closes() == 1 }
+    DeviceLock.drain()
+    assertTrue(DeviceLock.closeHeld)
+    // the call ends between the page's status and the cancel: libtacky closes
+    NativeFake.reply.let { inner ->
+      NativeFake.reply = { m, meth, a ->
+        if ("$m $meth" == "storage close_main" && a.contains("cancel")) status = "call"
+        inner(m, meth, a)
+      }
+    }
+    s.bridge.deviceUnlock("open-main")
+    Shell.waitFor("open-main") { s.page.calls("__anotherDeviceUnlock").size == 2 }
+    // `unlock {mainKey}` from `call`, K2 alone
+    val u = unlocks().single()
+    assertFalse(u.has("key"))
+    assertTrue(u.has("mainKey"))
+    // a status other than unlocked forgets a hold
+    DeviceLock.closeHeld = true
+    assertFalse(s.bridge.deviceClosePending("call"))
+    assertFalse(DeviceLock.closeHeld)
+    PresenceUnlock.forget(app)
+    DeviceUnlock.forget(app)
+  }
+
+  /** Finding 11: the close waits for the page to say its drafts are out (or for flushWaitMs). */
+  @Test fun theCloseWaitsForThePagesDrafts() {
+    keyguardSecure(true)
+    val s = Shell()
+    Relock.keep(app, k2)
+    DeviceLock.flushWaitMs = 10_000L
+    try {
+      app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+      Shell.waitFor("the page told") {
+        Shell.idle()
+        s.page.calls("__anotherDeviceLocked").isNotEmpty()
+      }
+      Thread.sleep(150)
+      assertEquals(0, closes())
+      s.bridge.deviceLockFlushed()
+      Shell.waitFor("the close") { closes() == 1 }
+    } finally {
+      DeviceLock.flushWaitMs = 20L
+    }
+  }
+
+  /** Finding 9: a take sleeping before its retry does not hold keep or drop up. */
+  @Test fun aTakeWaitingToRetryDoesNotHoldTheCopyLocked() {
+    keyguardSecure(true)
+    Relock.keep(app, k2)
+    // the Keystore still says locked, the keyguard gone: a retry after retryMs
+    FakeAndroidKeyStore.deviceLocked = true
+    Relock.retryMs = 1_500L
+    val t = Thread { Relock.take(app) }
+    t.start()
+    Thread.sleep(200)
+    val at = System.nanoTime()
+    Relock.drop()
+    val ms = (System.nanoTime() - at) / 1_000_000
+    t.join()
+    assertTrue("drop waited $ms ms", ms < 1_000)
+    assertFalse(Relock.held())
+  }
+
+  private fun keyguardSecure(yes: Boolean) = keyguard.setIsDeviceSecure(yes)
 
   private fun assertNotSame(a: Any, b: Any) = assertFalse(a === b)
 }

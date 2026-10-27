@@ -20,6 +20,9 @@ import { forgetLocal } from './local-keys.js';
  * cancelled prompt included, or why not). A shell from before it keeps the
  * passphrase path and the "Unlock with this device" switch.
  */
+/** How long the gate waits for the shell's silent reopen before it offers the fingerprint (`relockPending`). */
+export const RELOCK_WAIT_MS = 15_000;
+
 export type DeviceUnlockShell = Pick<
     AndroidShell,
     | 'deviceUnlockSaved'
@@ -186,12 +189,29 @@ export class StorageControl extends Observable {
         if (this.#reopened) return true;
         const d = this.#device;
         if (!d || typeof d.deviceRelockPending !== 'function') return false;
+        let pending = false;
         try {
-            return !!d.deviceRelockPending();
+            pending = !!d.deviceRelockPending();
         } catch {
+            pending = false;
+        }
+        if (!pending) {
+            this.#relockSince = 0;
             return false;
         }
+        // A reopen that never comes (the shell's worker stuck, a keyguard
+        // that never reads unlocked) is waited for RELOCK_WAIT_MS, then the
+        // gate offers the fingerprint (the audit of 2026-10-27, finding 10).
+        const now = Date.now();
+        if (!this.#relockSince) {
+            this.#relockSince = now;
+            setTimeout(() => this.changed(), RELOCK_WAIT_MS + 50);
+        }
+        return now - this.#relockSince < RELOCK_WAIT_MS;
     }
+
+    /** When `relockPending` first read true in this wait; 0 for none. */
+    #relockSince = 0;
 
     get busy(): boolean {
         return this.#busy;

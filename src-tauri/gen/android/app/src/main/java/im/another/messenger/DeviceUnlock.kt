@@ -376,8 +376,15 @@ object DeviceUnlock {
    * in libtacky's words without a prompt ("storage is not locked" for an
    * open one). "" when the main tier is open, else why not; a wrong K2
    * leaves a split store in `call` with libtacky's error text.
+   *
+   * [held]: a close libtacky holds back for a call or a transfer was asked
+   * (DeviceLock.closeHeld) and the page shows the store as closed: an
+   * `unlocked` store then takes the prompt too, and K2 released through it
+   * calls the held close off (`close_main {cancel}`), or opens the tier
+   * again where the close was carried out in the meantime (the audit of
+   * 2026-10-27, finding 4).
    */
-  fun openMain(context: Context, request: Request, main: MainKey): String {
+  fun openMain(context: Context, request: Request, main: MainKey, held: Boolean = false): String {
     val status = answer(request.send("storage", "status", "{}"))
     if (status is Failed) return status.error
     return when (status) {
@@ -387,9 +394,22 @@ object DeviceUnlock {
         main.with { k2 -> withEachKey(context) { k1 -> refusal(request.send("storage", "unlock", unlockArgs(k1, k2).toString())) } }
       }
       "call" -> main.with { k2 -> refusal(request.send("storage", "unlock", unlockArgs(null, k2).toString())) }
-      "unlocked" -> "storage is not locked"
+      "unlocked" -> if (held) main.with { k2 -> callOff(request, k2) } else "storage is not locked"
       else -> "storage is $status"
     }
+  }
+
+  /** The held close called off with the person's K2 in hand; the tier opened with it where the close went meanwhile. */
+  private fun callOff(request: Request, k2: ByteArray): String {
+    val reply = answer(request.send("storage", "close_main", DeviceLock.CANCEL))
+    if (reply is Failed) return reply.error
+    val closed = when (val c = (reply as? JSONObject)?.opt("closed")) {
+      is Boolean -> c
+      is Number -> c.toInt() != 0
+      is String -> c == "1" || c == "true"
+      else -> false
+    }
+    return if (closed) refusal(request.send("storage", "unlock", unlockArgs(null, k2).toString())) else ""
   }
 
   /**

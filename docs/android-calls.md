@@ -227,10 +227,13 @@ keyguard; the reopen waits for the phone's real unlock
 for the call's window coming to the front over the lock, and the
 Keystore refuses the copy while the phone is locked anyway. A close
 asked while a call is up is held back by libtacky until the call ends,
-and an unlock before then calls it off. Where no copy is held (a phone
-with no secure lock, or the tier opened another way) the phone locking
-closes nothing; a call over the lock screen then finds the messages
-open, the window does not show over the keyguard
+and an unlock before then calls it off; meanwhile a fresh window (the
+launcher, the call's notice after the task was swiped away) takes the
+store as closed (`deviceClosePending`) and asks for the fingerprint,
+while the call goes on in its notice. Behind a secure lock a split store
+closes at the lock even where no copy is held (the unlock then asks for
+the fingerprint). Where a close is held back for the call, a call over
+the lock screen finds the messages open, the window does not show over the keyguard
 (`MainActivity.overLockForCall`), and the call goes on behind the lock
 screen with its ongoing notice, its view back once the phone is
 unlocked. They go back to the call tier for good when the task is removed (a

@@ -2469,6 +2469,7 @@
     "They are blocked too.": "Контакт тоже будет заблокирован.",
     "You set messages to disappear after {time}": "Вы включили исчезновение сообщений через {time}",
     "You turned off disappearing messages": "Вы выключили исчезающие сообщения",
+    "Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.": "Сообщения закрылись, когда телефон заблокировался, и на этот раз для их открытия нужен отпечаток пальца, лицо или блокировка экрана.",
     "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.": "Сервер хранит ваши сообщения, чтобы другие устройства и новый вход могли их догнать. Выключено: пропущенные сообщения они не получат.",
     "Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.": "Серверы хранят ваши сообщения, чтобы другие устройства и новый вход могли их догнать. Выключено: пропущенные сообщения они не получат. Для всех аккаунтов.",
     "{name} set messages to disappear after {time}": "{name} включил(а) исчезновение сообщений через {time}",

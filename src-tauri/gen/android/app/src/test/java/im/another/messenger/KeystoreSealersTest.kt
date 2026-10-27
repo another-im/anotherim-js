@@ -310,15 +310,35 @@ class KeystoreSealersTest {
     assertTrue(EnrolmentProbe.changed(app))
   }
 
-  @Test fun aKeystoreThatDoesNotAnswerIsNoChange() {
+  @Test fun withAProbeMadeAKeystoreThatDoesNotAnswerCountsAsAChange() {
+    // The audit of 2026-10-27, finding 8: fail closed, one fingerprint, not a silent reopen.
     EnrolmentProbe.KeystoreKeys.hasBiometric = { true }
     assertFalse(EnrolmentProbe.changed(app))
     FakeAndroidKeyStore.failLoads = KeyStoreException("busy")
+    assertTrue(EnrolmentProbe.changed(app))
+    // no probe could be made again meanwhile: nothing more to say until the Keystore answers
+    assertEquals(EnrolmentProbe.NONE, EnrolmentProbe.state(app))
     assertFalse(EnrolmentProbe.changed(app))
     // a first look that cannot make the key remembers none, and changes nothing
     EnrolmentProbe.forget(app)
     assertFalse(EnrolmentProbe.changed(app))
     assertEquals(EnrolmentProbe.NONE, EnrolmentProbe.state(app))
     FakeAndroidKeyStore.failLoads = null
+  }
+
+  @Test fun aProbeTheKeystoreReportsOddlyCountsAsAChange() {
+    // Any exception from the look but the invalidation itself (a ProviderException, say).
+    EnrolmentProbe.keys = object : EnrolmentProbe.Keys {
+      override fun intact(): Boolean = throw java.security.ProviderException("odd")
+      override fun make(context: android.content.Context) = true
+      override fun drop() = Unit
+    }
+    try {
+      app.getSharedPreferences(EnrolmentProbe.PREFS, android.content.Context.MODE_PRIVATE).edit().putString(EnrolmentProbe.KEY, EnrolmentProbe.MADE).commit()
+      assertTrue(EnrolmentProbe.changed(app))
+      assertEquals(EnrolmentProbe.MADE, EnrolmentProbe.state(app))
+    } finally {
+      EnrolmentProbe.keys = EnrolmentProbe.KeystoreKeys
+    }
   }
 }

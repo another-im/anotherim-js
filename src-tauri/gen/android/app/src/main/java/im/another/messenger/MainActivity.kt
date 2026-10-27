@@ -783,6 +783,24 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun deviceRelockPending(): Boolean = Relock.pending()
 
+    /**
+     * The page published the words being typed after `__anotherDeviceLocked`:
+     * the close waiting for it goes now (DeviceLock.flushed; the audit of
+     * 2026-10-27, finding 11).
+     */
+    @JavascriptInterface
+    fun deviceLockFlushed() = DeviceLock.flushed()
+
+    /**
+     * Whether the page is to treat a store whose `storage status` is
+     * [status] as closed: a close only the person undoes is held back by
+     * libtacky for a call or a transfer (DeviceLock.closePending; the audit
+     * of 2026-10-27, finding 4). The gate then asks for the fingerprint,
+     * and `open-main` calls the held close off.
+     */
+    @JavascriptInterface
+    fun deviceClosePending(status: String): Boolean = DeviceLock.closePending(status)
+
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
 
     /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */
@@ -852,7 +870,7 @@ class MainActivity : TauriActivity() {
           "on" -> DeviceUnlock.turnOn(this@MainActivity, request, presence(make = true))
           "off" -> DeviceUnlock.turnOff(this@MainActivity, request)
           "open" -> DeviceUnlock.open(this@MainActivity, request)
-          "open-main" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false))
+          "open-main" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false), DeviceLock.closeHeld)
           "split" -> DeviceUnlock.split(request, presence(make = true), null)
           else -> "unknown action $action"
         }
@@ -907,9 +925,18 @@ class MainActivity : TauriActivity() {
       val title = promptTitle
       val subtitle = promptSubtitle
       // K2 just opened the messages: a copy kept for the silent reopen at
-      // the next unlock (Relock, DeviceLock; behind a secure lock only).
+      // the next unlock (Relock, DeviceLock; behind a secure lock only),
+      // and closed again at once where the phone locked meanwhile
+      // (DeviceLock.opened).
       return DeviceUnlock.MainKey { use ->
-        val andKeep: (ByteArray) -> String = { k2 -> use(k2).also { if (it.isEmpty()) Relock.keep(this@MainActivity, k2) } }
+        val andKeep: (ByteArray) -> String = { k2 ->
+          use(k2).also {
+            if (it.isEmpty()) {
+              Relock.keep(this@MainActivity, k2)
+              DeviceLock.opened(this@MainActivity)
+            }
+          }
+        }
         if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
         else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, andKeep)
       }

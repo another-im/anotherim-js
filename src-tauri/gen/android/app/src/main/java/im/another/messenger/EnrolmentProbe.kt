@@ -34,7 +34,8 @@ import javax.crypto.SecretKey
  * What it remembers (shared prefs [PREFS], [KEY]): `made` while a probe
  * exists, `none` where none could be made (no strong biometric enrolled:
  * the key needs one), absent before the first look. So:
- * - `made`, and the key invalidated or missing: changed; made again.
+ * - `made`, and the key invalidated, missing or unreadable (the Keystore
+ *   failing to say: fail closed): changed; made again.
  * - `none`, and a key can be made now: a biometric was enrolled where there
  *   was none: changed.
  * - absent: the first look; made (or `none`), nothing changed.
@@ -72,8 +73,14 @@ object EnrolmentProbe {
 
   /**
    * Whether the enrolment changed since the last look (see the header);
-   * the probe is made again either way. Never throws: a Keystore that does
-   * not answer counts as no change, and is asked again at the next look.
+   * the probe is made again either way. Never throws. With a probe made,
+   * a Keystore that will not say whether it still takes it (any exception
+   * other than the invalidation itself: KeyStoreException,
+   * ProviderException, another InvalidKeyException) counts as changed:
+   * fail closed, one fingerprint, rather than a silent reopen over a change
+   * the Keystore reported differently (the audit of 2026-10-27, finding 8).
+   * Before any probe was made, a Keystore that does not answer counts as
+   * no change, and is asked again at the next look.
    */
   @Synchronized
   fun changed(context: Context): Boolean {
@@ -81,7 +88,7 @@ object EnrolmentProbe {
     return try {
       val before = state(app)
       when {
-        before == MADE && keys.intact() -> false
+        before == MADE && intactOrNot() -> false
         before == MADE -> {
           remake(app)
           true
@@ -96,6 +103,14 @@ object EnrolmentProbe {
       Log.w(TAG, "the enrolment probe did not answer: $e")
       false
     }
+  }
+
+  /** [Keys.intact], and false where it throws (fail closed, see [changed]). */
+  private fun intactOrNot(): Boolean = try {
+    keys.intact()
+  } catch (e: Exception) {
+    Log.w(TAG, "the enrolment probe could not be read; counted as changed: $e")
+    false
   }
 
   /** The probe made afresh and remembered; true when one exists now. */

@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { DeviceLock, LOCKED_NOW, LOCK_CHAT, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow } from '../src/state/device-lock.js';
+import { DeviceLock, LOCKED_NOW, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
-import { androidCallbacks } from '../src/state/android-shell.js';
+import { androidCallbacks, shellStatus } from '../src/state/android-shell.js';
 import { SCREEN_PROTECT } from '../src/state/screen-protect.js';
 import { lockLine } from '../src/views/preferences.js';
 import { chatRow, seededStore } from './seeded-store.js';
@@ -337,6 +337,55 @@ describe('the privacy page’s line', () => {
         expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: false, kind: 'credential-manager' as never } })).toBe('');
         expect(lockLine({ ...split, deviceHardware: false }, null)).toBe('');
         expect(lockLine({ ...split, split: false }, null)).toBe('');
+    });
+});
+
+describe('the Android shell’s close (the audit of 2026-10-27)', () => {
+    afterEach(() => {
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+    });
+
+    it('tells the shell the drafts are out only once libtacky has answered a request sent after them (finding 11)', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let told = 0;
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}', deviceLockFlushed: () => void told++ };
+        new DeviceLock(store, () => undefined);
+        drafts(store).setText(ANN, MIRA, 'half a thought');
+        androidCallbacks().__anotherDeviceLocked!('relock');
+        await flush();
+        // the draft went first, then the request that follows it
+        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        expect(told).toBe(0);
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        expect(told).toBe(1);
+    });
+
+    it('a close for the fingerprint at the lock (no copy for the silent reopen) leaves the reloaded gate its reason, once (finding 3)', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        new DeviceLock(store, () => undefined);
+        androidCallbacks().__anotherDeviceLocked!('fingerprint');
+        expect(sessionStorage.getItem(NO_RELOCK)).toBe('1');
+        expect(sessionStorage.getItem(LOCK_CHAT)).toBeNull();
+        expect(takeNoRelock()).toBe(true);
+        expect(takeNoRelock()).toBe(false);
+        androidCallbacks().__anotherDeviceLocked!('relock');
+        expect(takeNoRelock()).toBe(false);
+    });
+
+    it('an open store whose close the shell holds back for a call reads as `call` (finding 4)', () => {
+        let held = true;
+        const shell = { pushStatus: () => '{}', deviceClosePending: (st: string) => held && st === 'unlocked' } as unknown as AndroidShell;
+        expect(shellStatus('unlocked', shell)).toBe('call');
+        expect(shellStatus('call', shell)).toBe('call');
+        expect(shellStatus('plaintext', shell)).toBe('plaintext');
+        held = false;
+        expect(shellStatus('unlocked', shell)).toBe('unlocked');
+        // a shell from before, none, or one that throws: as given
+        expect(shellStatus('unlocked', { pushStatus: () => '{}' } as unknown as AndroidShell)).toBe('unlocked');
+        expect(shellStatus('unlocked', null)).toBe('unlocked');
+        const broken = { deviceClosePending: () => { throw new Error('gone'); } } as unknown as AndroidShell;
+        expect(shellStatus('unlocked', broken)).toBe('unlocked');
     });
 });
 

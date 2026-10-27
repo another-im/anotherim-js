@@ -288,8 +288,20 @@ the pushes:
   with no prompt, and the page reloads into the messages, the chat that
   was on screen opened again (its newest messages, not the scroll
   position); the reloaded gate shows only "Loading…" meanwhile
-  (`deviceRelockPending()`, `__anotherRelock(opened)`). Any time in the
-  background closes nothing. The shell sends `storage close_main` for
+  (`deviceRelockPending()`, `__anotherRelock(opened)`; after 15 s with no
+  word the gate offers the fingerprint). A split store open at the lock
+  closes even with no copy held (the Keystore would not make one, the
+  phone locked while K2 was opening the tier): the page is told
+  `__anotherDeviceLocked('fingerprint')` and the gate says the unlock
+  asks for the fingerprint this time. Locks, reopens and closes run in
+  order on one worker, so a screen-off heard during a reopen closes the
+  tier again, and an open that ends with the phone locked is closed at
+  once. Before each close the page publishes its drafts
+  (`deviceLockFlushed()`, at most a second). A close libtacky holds back
+  for a call or a transfer leaves the store `unlocked`; meanwhile the
+  page takes that as `call` (`deviceClosePending(status)`), so a fresh
+  window asks for the fingerprint, which calls the held close off. Any
+  time in the background closes nothing. The shell sends `storage close_main` for
   good, the copy dropped, when the task goes (a swipe from Recents:
   `onTaskRemoved` of ConnectedService or CallService, the activity
   finishing for good, or a fresh window in a process whose earlier one
@@ -305,7 +317,9 @@ the pushes:
   and the call tier walks the archive for what the server kept meanwhile.
   K2's Keystore key needs a fresh prompt for every use and
   `setUnlockedDeviceRequired(true)`, and the copy's key the latter, so
-  behind the lock screen not even the live process can unwrap K2 again;
+  behind the lock screen not even the live process can unwrap the copy
+  (K2 reaches libtacky as base64 in JVM strings, released, not zeroed,
+  so earlier copies may linger in freed memory of the process);
   the open tier's keys in libtacky's memory are guarded by the phone's
   own screen lock while it is in use. The page reloads on `storage
   <Locked> -reason main`, keeping only each chat's name and mute state

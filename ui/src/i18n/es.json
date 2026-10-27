@@ -2394,6 +2394,7 @@
     "They are blocked too.": "También se bloqueará.",
     "You set messages to disappear after {time}": "Configuraste los mensajes para que desaparezcan después de {time}",
     "You turned off disappearing messages": "Desactivaste los mensajes temporales",
+    "Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.": "Tus mensajes se cerraron al bloquearse el teléfono y esta vez necesitan tu huella, tu cara o el bloqueo de pantalla para volver a abrirse.",
     "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.": "Tu servidor guarda tus mensajes para que tus otros dispositivos y un nuevo inicio de sesión se pongan al día. Desactivado: no recibirán los mensajes que se perdieron.",
     "Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.": "Tus servidores guardan tus mensajes para que tus otros dispositivos y un nuevo inicio de sesión se pongan al día. Desactivado: no recibirán los mensajes que se perdieron. Para todas las cuentas.",
     "{name} set messages to disappear after {time}": "{name} configuró los mensajes para que desaparezcan después de {time}",

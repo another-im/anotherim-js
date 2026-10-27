@@ -5,8 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.PowerManager
 import android.util.Log
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * When the messages' tier closes again, and when it opens again by itself.
@@ -26,22 +30,34 @@ import java.util.concurrent.Executors
  * coming back asks nothing.
  *
  * The phone locks (the screen goes off over a secure keyguard, [Event.LOCKED]):
- * the tier closes (`storage close_main`: the stores of the messages shut,
- * K2 dropped from libtacky's memory, every account connected again in its
- * call tier, where what comes is sealed for the main tier and the archive
- * is walked for what the server kept). Kotlin keeps a copy of K2 wrapped
- * under a Keystore key that the Keystore refuses while the phone is locked
- * (Relock.kt; made when K2 last opened the messages, in memory only). The
- * phone unlocked (ACTION_USER_PRESENT; the screen on with no keyguard
- * locked, as within the phone's own lock delay; the activity in front with
- * no keyguard locked): the biometrics are looked at first (EnrolmentProbe),
- * then the copy opens the messages again without a prompt ([reopen]),
- * the page reloads into them, and a new copy is made for the next lock. A
- * call answered over the lock screen reopens nothing: the keyguard is
- * still locked under it, and the Keystore would refuse the copy anyway.
- * Where no copy is held (none could be made; the store not split) the
- * phone locking closes nothing, as before.
+ * an open split store's tier closes (`storage close_main`: the stores of
+ * the messages shut, K2 dropped from libtacky's memory, every account
+ * connected again in its call tier, where what comes is sealed for the main
+ * tier and the archive is walked for what the server kept), whether or not
+ * a copy for the silent reopen is held (the audit of 2026-10-27, findings 1
+ * and 3: the tier is never left open behind the lock). Kotlin keeps a copy
+ * of K2 wrapped under a Keystore key that the Keystore refuses while the
+ * phone is locked (Relock.kt; made when K2 last opened the messages, in
+ * memory only). The phone unlocked (ACTION_USER_PRESENT; the screen on
+ * with no keyguard locked, as within the phone's own lock delay; the
+ * activity in front with no keyguard locked): the biometrics are looked at
+ * first (EnrolmentProbe), then the copy opens the messages again without a
+ * prompt ([reopen]), the page reloads into them, and a new copy is made
+ * for the next lock. Where no copy is held (the Keystore would not make
+ * one, the phone locked while K2 was opening the tier) the page is told
+ * (`__anotherDeviceLocked('fingerprint')`) and the unlock asks for the
+ * fingerprint. A call answered over the lock screen reopens nothing: the
+ * keyguard is still locked under it, and the Keystore would refuse the
+ * copy anyway.
  *
+ * Every lock, reopen and close runs on one worker, in the order heard, and
+ * the lock looks at the store itself (`storage info`) when its turn comes:
+ * a screen-off heard while a reopen is still running closes the tier the
+ * reopen has just opened (finding 1), and an open through the fingerprint
+ * that ends with the phone already locked is closed again ([opened]). The
+ * page publishes its drafts before the close goes (`deviceLockFlushed`,
+ * at most [flushWaitMs]; finding 11).
+
  * It closes for good, the copy dropped, so that the next open needs the
  * fingerprint, when:
  * - the task goes: swiped from Recents (Service.onTaskRemoved of the
@@ -68,14 +84,27 @@ import java.util.concurrent.Executors
  * sealing key (PresenceUnlock.KeystoreSealer) needs a fresh
  * BiometricPrompt for every use and `setUnlockedDeviceRequired(true)`;
  * the copy's key (Relock) needs no prompt but `setUnlockedDeviceRequired(true)`,
- * so behind the lock screen not even this live process can have K2 again;
- * K1 (DeviceUnlock) has neither, on purpose, so calls and the push job's
- * call tier work over the lock screen. While the tier is open its keys are
- * in libtacky's memory, which no Keystore flag reaches: there the phone's
- * secure lock screen (and Android's process isolation) is the guard, and
- * since the tier closes as the phone locks, that is only while the phone
- * is in use.
+ * so behind the lock screen the wrapped copy cannot be opened, not even by
+ * this live process; K1 (DeviceUnlock) has neither, on purpose, so calls
+ * and the push job's call tier work over the lock screen. That holds for
+ * the Keystore's blobs, not for the heap: K2 travels to libtacky as base64
+ * in JVM strings and JSON (DeviceUnlock.unlockArgs), which are immutable
+ * and released, not zeroed, so copies of it may linger in freed memory of
+ * this process until it is reused (the audit of 2026-10-27, finding 7);
+ * the byte arrays Kotlin holds are zeroed. While the tier is open its keys
+ * are in libtacky's memory, which no Keystore flag reaches: there the
+ * phone's secure lock screen (and Android's process isolation) is the
+ * guard, and since the tier closes as the phone locks, that is only while
+ * the phone is in use.
  *
+ * A close libtacky holds back for a call or a transfer under way
+ * (`pending`) leaves the store `unlocked` until the call ends; meanwhile
+ * [closeHeld] is set and the page treats the store as closed
+ * (`deviceClosePending`): a fresh window -- the launcher, the call's
+ * notice after the task was swiped away -- gets the fingerprint prompt,
+ * not the messages, while the call goes on in its own notice (finding 4).
+ * The prompt then calls the held close off ([DeviceUnlock.openMain]).
+
  * Before this the tier closed whenever the phone locked and every unlock
  * asked for the app's own fingerprint (2026-10-25 to 2026-10-27), then
  * stayed open while the task lived (288e5873, 2026-10-27).
@@ -118,6 +147,49 @@ object DeviceLock {
   /** Whether an activity of this process was created before ([created]). */
   @Volatile private var hadActivity = false
 
+  /**
+   * A close only the person undoes was asked (the phone's lock, the task
+   * gone, Lock now, the biometrics changed) and libtacky holds it back for
+   * a call or a transfer under way, the store still `unlocked`: the page
+   * treats the store as closed meanwhile ([closePending], the header).
+   * Cleared by an open through K2 ([opened], the silent reopen) and as soon
+   * as the page reads a status that is not `unlocked` (the close done).
+   */
+  @Volatile var closeHeld = false
+
+  /**
+   * How long a close waits for the page to have published the words being
+   * typed (`deviceLockFlushed`) before it goes anyway: a page in the
+   * background may run no script (the audit of 2026-10-27, finding 11).
+   */
+  @Volatile var flushWaitMs = 1_000L
+
+  @Volatile private var flushLatch: CountDownLatch? = null
+
+  /** Everything handed to the worker so far done (src/test). */
+  internal fun drain() {
+    worker.submit {}.get(10, TimeUnit.SECONDS)
+  }
+
+  /** The page published its drafts (the bridge's deviceLockFlushed): the close waiting for it goes. */
+  fun flushed() {
+    flushLatch?.countDown()
+  }
+
+  /**
+   * Whether the page is to treat a store whose `storage status` is
+   * [status] as closed: `unlocked` while a close is held back ([closeHeld]);
+   * any other status means the close was carried out (or nothing is open),
+   * and the hold is forgotten.
+   */
+  fun closePending(status: String): Boolean {
+    if (status != "unlocked") {
+      closeHeld = false
+      return false
+    }
+    return closeHeld
+  }
+
   /** What happened. */
   enum class Event {
     /** The activity came to the front (onResume). */
@@ -146,14 +218,14 @@ object DeviceLock {
    * The step for [event] on a phone whose keyguard is [secure] or not;
    * [closedAway]: a close was asked as the app left the foreground;
    * [ownErrand]: the app itself started the activity now in front
-   * ([launchedOwn]); [held]: a copy of K2 is held for the silent reopen
-   * (Relock). Pure.
+   * ([launchedOwn]). Pure.
    */
-  fun decide(event: Event, secure: Boolean, closedAway: Boolean = false, ownErrand: Boolean = false, held: Boolean = false): Step = when (event) {
+  fun decide(event: Event, secure: Boolean, closedAway: Boolean = false, ownErrand: Boolean = false): Step = when (event) {
     Event.TASK_REMOVED, Event.ENROLMENT_CHANGED, Event.LOCK_NOW -> Step.CLOSE
-    // The phone locked: closed where the unlock can open them again
-    // without a prompt; with no copy held, open as before (the header).
-    Event.LOCKED -> if (secure && held) Step.CLOSE else Step.NONE
+    // The phone locked: closed behind a secure lock, a copy for the silent
+    // reopen held or not (the audit of 2026-10-27, finding 3: the copy
+    // decides only whether the unlock needs the fingerprint).
+    Event.LOCKED -> if (secure) Step.CLOSE else Step.NONE
     // No secure lock screen: nothing else guards the open messages. A
     // secure one guards them: open while the task lives (the header).
     Event.BACKGROUND -> if (secure || ownErrand) Step.NONE else Step.CLOSE
@@ -255,6 +327,10 @@ object DeviceLock {
   private fun keyguardLocked(context: Context): Boolean =
     context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
+  /** The screen is off (it may lock any moment within the phone's lock delay) or the keyguard is locked. */
+  private fun away(context: Context): Boolean =
+    keyguardLocked(context) || context.getSystemService(PowerManager::class.java)?.isInteractive == false
+
   /**
    * MainActivity.onCreate: a fresh window in a process that had one closes
    * the messages ([freshTask]) before the page can show them.
@@ -345,6 +421,7 @@ object DeviceLock {
       if (opened) {
         // Before the lock's flag goes: the page's gate never sees neither.
         Relock.reopenedAt = Relock.clock()
+        closeHeld = false
         Relock.keep(app, k2)
       }
     } finally {
@@ -353,21 +430,61 @@ object DeviceLock {
     }
     Log.i(TAG, if (opened) "the phone unlocked: the messages open again" else "the phone unlocked: the messages wait for the fingerprint")
     MainActivity.page?.page("window.__anotherRelock && window.__anotherRelock($opened)")
+    // The phone locked again while the tier was opening (the audit of
+    // 2026-10-27, finding 1): closed again now, with the copy just made
+    // when the Keystore still let it be made, else for the fingerprint.
+    if (opened && secure(app) && away(app)) lock(app)
+  }
+
+  /**
+   * K2 has just opened the messages through Kotlin (the fingerprint's
+   * `open-main`, `on`, `split`, encryption by default: MainActivity.presence):
+   * a held close is called off by it, and where the phone locked while the
+   * prompt's answer was on its way (a power press before the copy was
+   * made) the tier closes again at once, rather than staying open behind
+   * the lock with no copy (the audit of 2026-10-27, finding 3).
+   */
+  fun opened(context: Context) {
+    closeHeld = false
+    val app = context.applicationContext
+    if (!secure(app)) return
+    worker.execute { if (away(app)) lock(app) }
+  }
+
+  /**
+   * The phone locked ([Event.LOCKED]), on the worker, so after any reopen
+   * or close heard before it: an open split store closes, silently
+   * reopened at the unlock where a copy of K2 is held, else for the
+   * fingerprint, and the page is told which. Nothing where it is closed
+   * already (`call`, `locked`), or has no tier to close (plaintext,
+   * unsplit). A store whose `storage info` does not answer is closed all
+   * the same (libtacky refuses a close it cannot do).
+   */
+  private fun lock(app: Context) {
+    // Closed for the lock already (the screen off again before an unlock).
+    if (Relock.closedForLock) return
+    val info = DeviceUnlock.answer(NativeCalls.requestOrError("storage", "info", "{}"))
+    if (info is JSONObject && (info.optString("status") != "unlocked" || !DeviceUnlock.isSplit(info))) return
+    val silent = Relock.held()
+    if (silent) Relock.closedForLock = true
+    else Log.i(TAG, "the phone locked with no copy of the messages' key: they close for the fingerprint")
+    close(app, CLOSE, if (silent) "relock" else "fingerprint", flush = true)
   }
 
   private fun onEvent(context: Context, event: Event) {
-    // Closed for the lock already (the screen off again before an unlock).
-    if (event == Event.LOCKED && Relock.closedForLock) return
-    val step = decide(event, secure(context), closedAway, launchedOwn, Relock.held())
+    val app = context.applicationContext
+    val step = decide(event, secure(app), closedAway, launchedOwn)
     when (event) {
       Event.FRONT -> closedAway = false
       Event.BACKGROUND -> closedAway = step == Step.CLOSE
       else -> Unit
     }
-    val relock = event == Event.LOCKED && step == Step.CLOSE
-    if (relock) {
-      Relock.closedForLock = true
-    } else if (step == Step.CLOSE) {
+    if (event == Event.LOCKED) {
+      // On the worker, where it sees the store as any reopen under way leaves it.
+      if (step == Step.CLOSE) worker.execute { lock(app) }
+      return
+    }
+    if (step == Step.CLOSE) {
       // Closed for good: the next open needs the fingerprint. In order on
       // the worker, after anything heard before.
       Relock.closedForLock = false
@@ -375,20 +492,59 @@ object DeviceLock {
     }
     when (step) {
       Step.NONE -> Unit
-      Step.CLOSE -> send(context, CLOSE, relock)
-      Step.CANCEL -> send(context, CANCEL)
+      // The page publishes its drafts first, but not for a window already gone.
+      Step.CLOSE -> send(app, CLOSE, held = event != Event.BACKGROUND, flush = event != Event.TASK_REMOVED)
+      Step.CANCEL -> send(app, CANCEL)
     }
   }
 
-  private fun send(context: Context, args: String, relock: Boolean = false) {
+  private fun send(context: Context, args: String, held: Boolean = false, flush: Boolean = false) {
     if (args == CLOSE) {
+      // At once, not behind the worker: a swiped process may not live long.
       ShellNotifications.sealAll(context)
-      // `relock`: the page keeps the chat on screen for the reopen at the unlock.
-      MainActivity.page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + (if (relock) "'relock'" else "") + ")")
+      worker.execute { close(context, args, "", flush, held) }
+      return
     }
     worker.execute {
       val reply = NativeCalls.requestOrError("storage", "close_main", args)
       if (reply.contains("\"error\"")) Log.i(TAG, "storage close_main $args: $reply")
+    }
+  }
+
+  /**
+   * On the worker: the page told (`__anotherDeviceLocked(kind)`: `relock`
+   * keeps the chat on screen for the silent reopen, `fingerprint` says the
+   * unlock will ask), given up to [flushWaitMs] to publish its drafts when
+   * [flush], then `storage close_main`. A close libtacky holds back
+   * (`closed` false: a call, a transfer) sets [closeHeld] when [held].
+   */
+  private fun close(context: Context, args: String, kind: String, flush: Boolean, held: Boolean = true) {
+    ShellNotifications.sealAll(context)
+    val page = MainActivity.page
+    val latch = if (flush && page != null) CountDownLatch(1) else null
+    flushLatch = latch
+    page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + (if (kind.isEmpty()) "" else "'$kind'") + ")")
+    if (latch != null) {
+      try {
+        if (!latch.await(flushWaitMs, TimeUnit.MILLISECONDS)) Log.i(TAG, "the page did not say its drafts were out; the messages close anyway")
+      } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+      }
+    }
+    flushLatch = null
+    val reply = NativeCalls.requestOrError("storage", "close_main", args)
+    if (reply.contains("\"error\"")) Log.i(TAG, "storage close_main $args: $reply")
+    if (held && heldBack(reply)) closeHeld = true
+  }
+
+  /** Whether `close_main`'s reply says the close waits (`closed` 0: a call or a transfer under way). Pure. */
+  fun heldBack(reply: String): Boolean {
+    val ok = DeviceUnlock.answer(reply) as? JSONObject ?: return false
+    return when (val c = ok.opt("closed")) {
+      is Boolean -> !c
+      is Number -> c.toInt() == 0
+      is String -> c == "0" || c == "false"
+      else -> false
     }
   }
 }

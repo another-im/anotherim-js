@@ -31,7 +31,9 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * unlocked (the user, 2026-10-27, "YES" to closing at every lock and a
  * silent reopen at the unlock, the page reloading each time; Relock.kt):
  * the reloaded gate waits on "Loading…" for that, and the chat that was on
- * screen opens again (`LOCK_CHAT`). On the desktop
+ * screen opens again (`LOCK_CHAT`); where no copy of the key could be kept
+ * for that, they close all the same and the gate says why it asks
+ * (`NO_RELOCK`). On the desktop
  * the Mac's screen lock and Windows' session lock close them
  * (src-tauri/src/device_lock.rs). Either way the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
@@ -104,12 +106,39 @@ export class DeviceLock extends Observable {
         } catch {
             // A store already stopped has nowhere to publish them.
         }
+        this.#flushed();
         // The phone locked and the unlock opens the messages again: the
         // chat on screen opens again in the reloaded page (`takeLockChat`).
         if (kind === 'relock') keepLockChat(this.#store);
         else forgetLockChat();
+        // The phone locked with no copy of the key for a silent reopen: the
+        // reloaded gate says why the unlock asks (`takeNoRelock`).
+        if (kind === 'fingerprint') keepFlag(NO_RELOCK);
         this.#locks++;
         this.changed();
+    }
+
+    /**
+     * The Android shell holds its `close_main` until the drafts just
+     * published are with libtacky (the audit of 2026-10-27, finding 11): a
+     * request sent after them comes back only once libtacky has read
+     * what came before it, and then the shell is told.
+     */
+    #flushed(): void {
+        const shell = androidShell();
+        if (!shell || typeof shell.deviceLockFlushed !== 'function') return;
+        const tell = () => {
+            try {
+                shell.deviceLockFlushed!();
+            } catch {
+                // The shell closes after its own wait.
+            }
+        };
+        try {
+            void this.#store.api.storageStatus().then(tell, tell);
+        } catch {
+            tell();
+        }
     }
 
     /**
@@ -201,6 +230,32 @@ export function reopenLockChat(store: Store, open: (acc: string, jid: string) =>
         const kept = takeLockChat();
         if (kept) open(kept.acc, kept.jid);
     });
+}
+
+/**
+ * sessionStorage: the phone locked and the messages closed with no copy of
+ * their key kept for a silent reopen (DeviceLock.kt, `fingerprint`): the
+ * reloaded gate says why the unlock asks. Taken once (`takeNoRelock`).
+ */
+export const NO_RELOCK = 'aim-no-relock';
+
+function keepFlag(key: string): void {
+    try {
+        sessionStorage.setItem(key, '1');
+    } catch {
+        // No sessionStorage: the gate asks without saying why.
+    }
+}
+
+/** Whether the last lock closed the messages for the fingerprint; taken once. */
+export function takeNoRelock(): boolean {
+    try {
+        const was = sessionStorage.getItem(NO_RELOCK) === '1';
+        sessionStorage.removeItem(NO_RELOCK);
+        return was;
+    } catch {
+        return false;
+    }
 }
 
 /** sessionStorage: the page reloads after "Lock now" (see the header). */

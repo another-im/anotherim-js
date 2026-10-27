@@ -2469,6 +2469,7 @@
   "They are blocked too.": "Контакт теж буде заблоковано.",
   "You set messages to disappear after {time}": "Ви ввімкнули зникнення повідомлень через {time}",
   "You turned off disappearing messages": "Ви вимкнули зникомі повідомлення",
+  "Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.": "Повідомлення закрилися, коли телефон заблокувався, і цього разу щоб відкрити їх, потрібен відбиток пальця, обличчя або блокування екрана.",
   "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.": "Сервер зберігає ваші повідомлення, щоб інші пристрої та новий вхід могли їх наздогнати. Вимкнено: пропущених повідомлень вони не отримають.",
   "Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.": "Сервери зберігають ваші повідомлення, щоб інші пристрої та новий вхід могли їх наздогнати. Вимкнено: пропущених повідомлень вони не отримають. Для всіх облікових записів.",
   "{name} set messages to disappear after {time}": "{name} вмикає зникнення повідомлень через {time}",

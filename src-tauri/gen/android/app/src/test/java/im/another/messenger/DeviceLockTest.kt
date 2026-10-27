@@ -41,13 +41,32 @@ class DeviceLockTest {
     assertFalse(DeviceLock.freshTask(hadBefore = false, restored = true))
   }
 
-  @Test fun thePhoneLockingClosesOnlyBehindASecureLockWithACopyHeld() {
-    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true, held = true))
-    // no copy for the silent reopen: open as before, Kraken-style
-    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true, held = false))
+  @Test fun thePhoneLockingClosesBehindASecureLockWithOrWithoutACopy() {
+    // The audit of 2026-10-27, finding 3: the copy decides only whether the unlock needs the fingerprint.
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true))
     // no secure lock: setUnlockedDeviceRequired means nothing, the foreground rule applies
-    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false, held = true))
-    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false, held = false))
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false))
+  }
+
+  @Test fun aCloseLibtackyHoldsBackIsToldFromItsReply() {
+    assertTrue(DeviceLock.heldBack("""{"ok":{"closed":0,"pending":"call"}}"""))
+    assertTrue(DeviceLock.heldBack("""{"ok":{"closed":false,"pending":"transfer"}}"""))
+    assertTrue(DeviceLock.heldBack("""{"ok":{"closed":"0","pending":"call"}}"""))
+    assertFalse(DeviceLock.heldBack("""{"ok":{"closed":1,"pending":""}}"""))
+    assertFalse(DeviceLock.heldBack("""{"ok":{"closed":true}}"""))
+    assertFalse(DeviceLock.heldBack("""{"error":"storage is not split"}"""))
+    assertFalse(DeviceLock.heldBack("""{"ok":null}"""))
+    assertFalse(DeviceLock.heldBack("garbage"))
+  }
+
+  @Test fun aHeldCloseKeepsThePageOutOnlyWhileTheStoreIsStillUnlocked() {
+    DeviceLock.closeHeld = true
+    assertTrue(DeviceLock.closePending("unlocked"))
+    assertTrue(DeviceLock.closePending("unlocked"))
+    // the close was carried out: forgotten
+    assertFalse(DeviceLock.closePending("call"))
+    assertFalse(DeviceLock.closeHeld)
+    assertFalse(DeviceLock.closePending("unlocked"))
   }
 
   @Test fun theUnlockReopensOnlyWhatTheLockClosedWithACopyAndNoKeyguardLocked() {

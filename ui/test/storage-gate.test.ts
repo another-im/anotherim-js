@@ -4,9 +4,9 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { desktopKey } from '../src/state/desktop-key.js';
-import { StorageControl, storageControl } from '../src/state/storage.js';
+import { RELOCK_WAIT_MS, StorageControl, storageControl } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
-import { LOCKED_NOW } from '../src/state/device-lock.js';
+import { LOCKED_NOW, NO_RELOCK } from '../src/state/device-lock.js';
 import '../src/views/storage-gate.js';
 // Loaded before any store opens, as the app loads it.
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -344,6 +344,77 @@ describe('the storage gate after the review', () => {
         await wait(20);
         expect(s.actions).toEqual(['open-main']);
         await backend.stop();
+    });
+
+    it('a silent reopen that never comes is waited for a while, then the gate asks for the fingerprint (the audit of 2026-10-27, finding 10)', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now + RELOCK_WAIT_MS + 1);
+        try {
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            expect(s.actions).toEqual(['open-main']);
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
+    });
+
+    it('after a lock that closed the messages for the fingerprint, the card says why, until they open (the audit of 2026-10-27, finding 3)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(NO_RELOCK, '1');
+        const g = await gate(store, 'call');
+        expect(sessionStorage.getItem(NO_RELOCK)).toBeNull();
+        expect(s.actions).toEqual(['open-main']);
+        // the person backs out of the prompt: the card, with the reason
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        await g.updateComplete;
+        expect(g.shadowRoot!.querySelector('.no-relock')!.textContent).toContain('this time they need your fingerprint');
+        await backend.stop();
+        // a gate without the flag says nothing of it
+        const again = await androidStore('call', phone());
+        const g2 = await gate(again.store, 'call');
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        await g2.updateComplete;
+        expect(g2.shadowRoot!.querySelector('.no-relock')).toBeNull();
+        await again.backend.stop();
+    });
+
+    it('an open store whose close the shell holds back for a call keeps a fresh page at the gate, and its prompt opens it (the audit of 2026-10-27, finding 4)', async () => {
+        const g0 = globalThis as { AndroidShell?: unknown };
+        let held = true;
+        const s = phone();
+        g0.AndroidShell = { pushStatus: () => '{}', deviceClosePending: (st: string) => held && st === 'unlocked' };
+        try {
+            const mock = new MockTransport({ autoScript: false, accounts: [], storageStatus: 'unlocked' });
+            const backend = new Backend(mock, { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            desktopKey(store, null);
+            store.feature('storage', (st) => new StorageControl(st, s));
+            await store.begin();
+            expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['call', true]);
+            await gate(store, 'call');
+            expect(s.actions).toEqual(['open-main']);
+            // the shell called the held close off with the person's K2
+            held = false;
+            androidCallbacks().__anotherDeviceUnlock!('');
+            await wait(20);
+            expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['unlocked', false]);
+            await backend.stop();
+        } finally {
+            delete g0.AndroidShell;
+        }
     });
 
     it('an unsplit store held over the lock screen is not split there; a cancelled split keeps the hold', async () => {

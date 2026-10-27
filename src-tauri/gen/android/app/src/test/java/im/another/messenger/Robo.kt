@@ -44,6 +44,8 @@ object Robo {
 
   /** Every singleton of the shell as a new process has it. */
   fun reset() {
+    // A lock or close a test before left on DeviceLock's worker runs now, not into this test.
+    DeviceLock.drain()
     NativeFake.reset()
     setStatic(CallsShell::class.java, "instance", null)
     setStatic(MainActivity::class.java, "current", null)
@@ -64,6 +66,9 @@ object Robo {
     setStatic(DeviceLock::class.java, "closedAway", false)
     setStatic(DeviceLock::class.java, "hadActivity", false)
     DeviceLock.launchedOwn = false
+    DeviceLock.closeHeld = false
+    // No page answers `deviceLockFlushed` here: a close waits a moment only.
+    DeviceLock.flushWaitMs = 20L
     EnrolmentProbe.keys = EnrolmentProbe.KeystoreKeys
     Relock.drop()
     Relock.keys = Relock.KeystoreKeys

@@ -24,7 +24,13 @@ import javax.crypto.spec.GCMParameterSpec
  * [ALIAS], made with `setUnlockedDeviceRequired(true)` and NO user
  * authentication: no BiometricPrompt opens it, but while the phone is
  * locked the Keystore refuses it to everyone, this process included, so
- * behind the lock screen K2 is out of reach of the app itself. The wrapped
+ * behind the lock screen the copy cannot be unwrapped, by the app itself
+ * either. That is the Keystore's guarantee for the blob, not for the
+ * process's heap: K2 reaches libtacky as base64 in JVM strings (immutable,
+ * released, not zeroed; DeviceUnlock.unlockArgs), so earlier copies of it
+ * may linger in freed memory until reused, readable only to someone who
+ * can read this process's memory (the audit of 2026-10-27, finding 7). The
+ * byte arrays here are zeroed. The wrapped
  * blob lives in this object's memory only, never on disk: a process that
  * dies (swiped, killed, a reboot) loses it, and the next open needs the
  * fingerprint. Like every AndroidKeyStore key the wrapping key never leaves
@@ -159,32 +165,50 @@ object Relock {
    * [retryMs]. null where there is no copy or it would not open; the
    * caller zeroes the bytes.
    */
-  @Synchronized
   fun take(context: Context): ByteArray? {
-    val blob = wrapped ?: return null
     var tries = 0
     while (true) {
-      try {
-        val c = keys.decrypter(blob.copyOfRange(0, IV_BYTES))
-        c.updateAAD(AAD)
-        val k2 = c.doFinal(blob, IV_BYTES, blob.size - IV_BYTES)
-        clear()
-        return k2
-      } catch (e: Gone) {
-        Log.w(TAG, "the copy of the messages' key is gone: ${e.message}")
-        clear()
-        return null
-      } catch (e: Exception) {
-        if (keyguardLocked(context)) {
+      when (val r = takeOnce(context, retry = tries++ < 1)) {
+        is Taken.Key -> return r.k2
+        Taken.Nothing -> return null
+        // Slept outside the object's lock, so keep and drop are not held up (the audit of 2026-10-27, finding 9).
+        Taken.Again -> Thread.sleep(retryMs)
+      }
+    }
+  }
+
+  private sealed class Taken {
+    class Key(val k2: ByteArray) : Taken()
+    object Nothing : Taken()
+    object Again : Taken()
+  }
+
+  /** One try of [take], under the object's lock; [retry]: a refusal with the keyguard gone may be tried again. */
+  @Synchronized
+  private fun takeOnce(context: Context, retry: Boolean): Taken {
+    val blob = wrapped ?: return Taken.Nothing
+    return try {
+      val c = keys.decrypter(blob.copyOfRange(0, IV_BYTES))
+      c.updateAAD(AAD)
+      val k2 = c.doFinal(blob, IV_BYTES, blob.size - IV_BYTES)
+      clear()
+      Taken.Key(k2)
+    } catch (e: Gone) {
+      Log.w(TAG, "the copy of the messages' key is gone: ${e.message}")
+      clear()
+      Taken.Nothing
+    } catch (e: Exception) {
+      when {
+        keyguardLocked(context) -> {
           Log.i(TAG, "the phone is still locked; the copy waits for the unlock ($e)")
-          return null
+          Taken.Nothing
         }
-        if (tries++ >= 1) {
+        retry -> Taken.Again
+        else -> {
           Log.w(TAG, "the copy of the messages' key would not open: $e")
           clear()
-          return null
+          Taken.Nothing
         }
-        Thread.sleep(retryMs)
       }
     }
   }
