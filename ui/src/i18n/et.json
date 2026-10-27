@@ -2341,5 +2341,9 @@
     "New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.": "Selle grupi uued sõnumid kaovad kõigi liikmete seadmetest nii kaua pärast saatmist. Seda saavad muuta ainult moderaatorid.",
     "Call room on {host}": "Kõne ruum serveris {host}",
     "Join this call?": "Kas liituda kõnega?",
-    "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "Kõne toimub ruumis serveris {host}, mille valis sind kutsunud inimene. Liitudes näeb see server sinu aadressi ja sinu mikrofoni heli läheb sinna."
+    "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "Kõne toimub ruumis serveris {host}, mille valis sind kutsunud inimene. Liitudes näeb see server sinu aadressi ja sinu mikrofoni heli läheb sinna.",
+    "Your messages close when the call ends. Until then they stay hidden.": "Sinu sõnumid suletakse, kui kõne lõpeb. Seni on need peidetud.",
+    "Your messages close when the file transfer ends. Until then they stay hidden.": "Sinu sõnumid suletakse, kui failiülekanne lõpeb. Seni on need peidetud.",
+    "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Selle grupi uued sõnumid kaovad nii kaua pärast saatmist. Kui „Säilita kogu ajalugu“ on sees, hoiab see seade need alles. Seda saavad muuta ainult moderaatorid.",
+    "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Selle vestluse uued sõnumid kaovad nii kaua pärast saatmist. Kui „Säilita kogu ajalugu“ on sees, hoiab see seade need alles."
 }

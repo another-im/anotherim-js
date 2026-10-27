@@ -362,6 +362,11 @@ export class TackyApi {
         return this.wire.storage.close_main({});
     }
 
+    /** Call a close of the main tier that waits on a call or a transfer off (`storage close_main -cancel 1`); `closed` says whether it went already. */
+    storageCloseMainCancel(): Promise<unknown> {
+        return this.wire.storage.close_main({ cancel: true });
+    }
+
     /**
      * Take a store in `call` to `unlocked`: the main tier's secret alone,
      * the presence key or the passphrase (the call tier is open already, so

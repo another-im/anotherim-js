@@ -204,7 +204,7 @@ class WatchesTest {
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     keyguardLocked(true)
     Shell.waitFor("the close") { closes() == 1 }
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint')"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint', 1)"), s.page.calls("__anotherDeviceLocked"))
     assertFalse(Relock.closedForLock)
     assertFalse(s.bridge.deviceRelockPending())
   }

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { DeviceLock, LOCKED_NOW, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { DeviceLock, reloadOnMainClose, LOCKED_NOW, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -44,6 +44,7 @@ class Recorder implements Notifier {
 afterEach(() => {
     sessionStorage.clear();
     delete androidCallbacks().__anotherDeviceLocked;
+    delete androidCallbacks().__anotherCloseHeld;
 });
 
 describe('the main tier closed with the device', () => {
@@ -347,18 +348,19 @@ describe('the Android shell’s close (the audit of 2026-10-27)', () => {
 
     it('tells the shell the drafts are out only once libtacky has answered a request sent after them (finding 11)', async () => {
         const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
-        let told = 0;
-        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}', deviceLockFlushed: () => void told++ };
+        const seqs: number[] = [];
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}', deviceLockFlushed: (seq: number) => void seqs.push(seq) };
         new DeviceLock(store, () => undefined);
         drafts(store).setText(ANN, MIRA, 'half a thought');
-        androidCallbacks().__anotherDeviceLocked!('relock');
+        androidCallbacks().__anotherDeviceLocked!('relock', 7);
         await flush();
         // the draft went first, then the request that follows it
         expect(transport.calls('chats', 'draft')).toHaveLength(1);
-        expect(told).toBe(0);
+        expect(seqs).toEqual([]);
         transport.answer('storage', 'status', 'unlocked');
         await flush();
-        expect(told).toBe(1);
+        // the close's own number back (the delta audit of 2026-10-27, finding 6)
+        expect(seqs).toEqual([7]);
     });
 
     it('a close for the fingerprint at the lock (no copy for the silent reopen) leaves the reloaded gate its reason, once (finding 3)', async () => {
@@ -427,5 +429,121 @@ describe('Lock now', () => {
         expect(transport.calls('storage', 'close_main').map(([a]) => a)).toEqual([{}]);
         expect(lock.locks).toBe(1);
         expect(takeLockedNow()).toBe(true);
+    });
+});
+
+describe('Lock now held back for a call (the delta audit of 2026-10-27, finding 3)', () => {
+    afterEach(() => {
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+    });
+
+    it('on Android, puts the chats behind the gate at once, says why, and opens again without loading anything twice', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let reloads = 0;
+        new DeviceLock(store, () => reloads++);
+        let held = true;
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = {
+            pushStatus: () => '{}',
+            lockNow: () => undefined,
+            deviceClosePending: (st: string) => held && st === 'unlocked',
+        };
+        expect(store.state.storageBlocked).toBe(false);
+        androidCallbacks().__anotherCloseHeld!('call');
+        // no reload: the call's media lives in this page
+        expect(reloads).toBe(0);
+        expect([store.state.storageBlocked, store.state.storageStatus]).toEqual([true, 'call']);
+        expect(store.closeHeld).toBe(true);
+        expect(store.ui.state.toast).toContain('call ends');
+        // the gate drawn now holds its prompt, as after any Lock now
+        expect(takeLockedNow()).toBe(true);
+        // a status read meanwhile keeps it hidden
+        const again = store.recheckStorage();
+        transport.answer('storage', 'status', 'unlocked');
+        await again;
+        expect(store.state.storageBlocked).toBe(true);
+        // the fingerprint at the gate called the close off (DeviceUnlock.callOff)
+        held = false;
+        store.releaseClose();
+        const open = store.recheckStorage();
+        transport.answer('storage', 'status', 'unlocked');
+        await open;
+        expect([store.state.storageBlocked, store.state.storageStatus]).toEqual([false, 'unlocked']);
+        // everything was still loaded: nothing asked again
+        expect(transport.calls('account', 'list')).toHaveLength(0);
+        expect(store.state.chats.map((c) => c.jid)).toEqual([MIRA]);
+    });
+
+    it('says a transfer holds it where one does', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        new DeviceLock(store, () => undefined);
+        androidCallbacks().__anotherCloseHeld!('transfer');
+        expect(store.ui.state.toast).toContain('file transfer ends');
+    });
+
+    it('elsewhere, reads libtacky’s `closed 0` itself, and the presence key at the gate calls the close off', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        const lock = new DeviceLock(store, () => undefined);
+        const done = lock.lockNow();
+        await flush();
+        transport.answer('storage', 'close_main', { closed: 0, pending: 'call' });
+        await done;
+        expect([store.state.storageBlocked, store.state.storageStatus, store.closeHeld]).toEqual([true, 'call', true]);
+        // the presence key in hand: the held close is called off, no unlock needed
+        let unlocked = 0;
+        const off = store.openHeld(async () => void unlocked++);
+        await flush();
+        expect(transport.calls('storage', 'close_main').at(-1)![0]).toEqual({ cancel: true });
+        transport.answer('storage', 'close_main', { closed: 0, pending: '' });
+        await off;
+        expect([unlocked, store.closeHeld]).toEqual([0, false]);
+        const open = store.recheckStorage();
+        transport.answer('storage', 'status', 'unlocked');
+        await open;
+        expect(store.state.storageBlocked).toBe(false);
+    });
+
+    it('elsewhere, opens the tier with the key where the close went through meanwhile', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [] });
+        store.holdClose();
+        let unlocked = 0;
+        const off = store.openHeld(async () => void unlocked++);
+        await flush();
+        transport.answer('storage', 'close_main', { closed: 1, pending: '' });
+        await off;
+        expect(unlocked).toBe(1);
+    });
+
+    it('a close carried out (any status but unlocked) forgets the hold', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [] });
+        store.holdClose();
+        const read = store.recheckStorage();
+        transport.answer('storage', 'status', 'call');
+        await read;
+        expect(store.closeHeld).toBe(false);
+        expect(store.state.storageBlocked).toBe(true);
+    });
+
+    it('a close that went at once hides nothing by itself (the reload does)', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [] });
+        const lock = new DeviceLock(store, () => undefined);
+        const done = lock.lockNow();
+        await flush();
+        transport.answer('storage', 'close_main', { closed: 1, pending: '' });
+        await done;
+        expect([store.state.storageBlocked, store.closeHeld]).toEqual([false, false]);
+    });
+});
+
+describe('the desktop call window (the delta audit of 2026-10-27, finding 7)', () => {
+    it('reloads as the main tier closes, so the chats and the roster it loaded go with it, and on nothing else', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let reloads = 0;
+        reloadOnMainClose(store, () => reloads++);
+        transport.event('storage', 'Locked', { reason: 'manual' });
+        await flush();
+        expect(reloads).toBe(0);
+        transport.event('storage', '<Locked>', { reason: 'main' });
+        await flush();
+        expect(reloads).toBe(1);
     });
 });

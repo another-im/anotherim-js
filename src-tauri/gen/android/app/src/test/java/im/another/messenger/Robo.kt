@@ -69,6 +69,7 @@ object Robo {
     DeviceLock.closeHeld = false
     // No page answers `deviceLockFlushed` here: a close waits a moment only.
     DeviceLock.flushWaitMs = 20L
+    setStatic(DeviceLock::class.java, "flushSeq", 0)
     EnrolmentProbe.keys = EnrolmentProbe.KeystoreKeys
     Relock.drop()
     Relock.keys = Relock.KeystoreKeys

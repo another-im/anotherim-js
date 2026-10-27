@@ -4,6 +4,7 @@ import { gatewayFor } from './gateway-chat.js';
 import { isPm } from './muc-pm.js';
 import { ttlLabel } from './mtproto.js';
 import { Observable } from './observable.js';
+import { preservesHistory } from './preferences.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 
@@ -81,6 +82,23 @@ export class Ephemeral extends Observable {
             this.changed();
         };
         for (const name of ['TimerChanged', '<TimerChanged>']) store.backend.on('ephemeral', name, onChanged);
+        // Our role in a room asked about changes during the session (made or
+        // no longer a moderator, an admin or an owner): asked again, so the
+        // timers' menu follows it without a reload (the delta audit of
+        // 2026-10-27, finding 11). `PeopleChanged` covers every role and
+        // affiliation seen in a presence, `AffiliationChanged` ours while we
+        // were out, `Joined` a rejoin.
+        const onRoom = (a: Record<string, unknown>) => {
+            const acc = typeof a.acc === 'string' ? a.acc : '';
+            const room = typeof a.jid === 'string' ? roomOf(a.jid) : '';
+            if (!acc || !room) return;
+            const jid = `${room}?join`;
+            if (this.#asked.has(key(acc, jid))) void this.askRole(acc, jid);
+        };
+        for (const name of ['PeopleChanged', 'AffiliationChanged', 'Joined']) {
+            store.backend.on('muc', name, onRoom);
+            store.backend.on('muc', `<${name}>`, onRoom);
+        }
     }
 
     /** The chat's timer in seconds, 0 when off or not known yet. */
@@ -168,9 +186,17 @@ export class Ephemeral extends Observable {
             x: at.x,
             y: at.y,
             title: t('Disappearing messages'),
-            subtitle: room
-                ? t('New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.')
-                : t('New messages in this chat disappear from every device, on both sides, this long after they are sent.'),
+            // "Preserve complete history" on (its default): libtacky lets no
+            // timer delete a message on this device (the user's ruling of
+            // 2026-10-27, disappearing messages obey preserve_history), and
+            // the menu says so rather than promise every device.
+            subtitle: preservesHistory(this.#store.settings)
+                ? room
+                    ? t('New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.')
+                    : t('New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.')
+                : room
+                  ? t('New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.')
+                  : t('New messages in this chat disappear from every device, on both sides, this long after they are sent.'),
             items: choices.map((s) => ({
                 label: ephemeralLabel(s),
                 icon: s ? 'timer' : 'close',

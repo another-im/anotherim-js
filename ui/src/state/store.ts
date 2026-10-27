@@ -450,7 +450,7 @@ export class Store {
             // the state directly and the schema table gives it no shape. A
             // close the Android shell asked for and libtacky holds back for a
             // call gates as `call` does (`shellStatus`).
-            const status = shellStatus(await this.api.storageStatus());
+            const status = this.#gateStatus(await this.api.storageStatus());
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
@@ -477,6 +477,56 @@ export class Store {
      */
     recheckStorage(): Promise<void> {
         return this.#recheckStorage();
+    }
+
+    /**
+     * A close of the messages' tier was asked ("Lock now") and libtacky
+     * holds it back for a call or a transfer under way (`close_main`
+     * answered `closed 0`; the delta audit of 2026-10-27, finding 3): the
+     * chats go behind the gate at once, as if the tier were closed, while
+     * the call goes on over it. Not a reload: the call's media lives in
+     * this page. The gate's unlock calls the held close off
+     * (`openHeld`); the close carried out once the call ends reloads the
+     * page as any close does (`storage <Locked> -reason main`).
+     */
+    holdClose(): void {
+        this.#closeHeld = true;
+        if (this.#state.storageBlocked) return;
+        this.#hidOpen = true;
+        this.#patch({ storageStatus: 'call', storageBlocked: true });
+    }
+
+    /** Whether a close this page asked for is held back ([holdClose]): the store is `unlocked`, the page shows it closed. */
+    get closeHeld(): boolean {
+        return this.#closeHeld;
+    }
+
+    /**
+     * The person proved themselves at the gate (the presence key in hand)
+     * over a held close ([holdClose]): the close is called off, and where
+     * libtacky carried it out meanwhile, [unlock] opens the tier again. The
+     * gate goes with the status read after.
+     */
+    async openHeld(unlock: () => Promise<unknown>): Promise<void> {
+        const reply = (await this.api.storageCloseMainCancel()) as { closed?: unknown } | null;
+        const closed = reply?.closed;
+        if (closed === true || closed === 1 || closed === '1' || closed === 'true') await unlock();
+        this.#closeHeld = false;
+    }
+
+    /** The shell called the held close off itself (Android's `open-main` through the fingerprint). */
+    releaseClose(): void {
+        this.#closeHeld = false;
+    }
+
+    /** `storage status` as the page takes it: the Android shell's held close ([shellStatus]) and this page's own ([holdClose]) read as `call`. */
+    #gateStatus<S extends string>(raw: S): S | 'call' {
+        const status = shellStatus(raw);
+        if (raw !== 'unlocked') {
+            this.#closeHeld = false;
+            return status;
+        }
+        return this.#closeHeld ? 'call' : status;
     }
 
     /**
@@ -1727,6 +1777,10 @@ export class Store {
     #remembersFront = false;
     /** The storage gate's holds (`holdStorageGate`) still out. */
     #gateHolds = 0;
+    /** A close this page asked for is held back by libtacky (`holdClose`). */
+    #closeHeld = false;
+    /** The gate went up over a loaded store for a held close (`holdClose`): its open loads nothing again. */
+    #hidOpen = false;
 
     #keepFront(): void {
         if (this.#remembersFront && this.#state.activeAccount) writeFront(this.#state.activeAccount);
@@ -1869,7 +1923,7 @@ export class Store {
 
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
-        const status = shellStatus(await this.api.storageStatus());
+        const status = this.#gateStatus(await this.api.storageStatus());
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.
@@ -1884,6 +1938,12 @@ export class Store {
          */
         this.#patch({ storageStatus: status, storageBlocked: this.#state.storageBlocked && gating });
         if (opening) {
+            // Hidden over a held close (`holdClose`): everything is still
+            // loaded, and the open hooks ran once already.
+            if (this.#hidOpen) {
+                this.#hidOpen = false;
+                return;
+            }
             this.#opened();
             await this.#loadAccounts();
         }

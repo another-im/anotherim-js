@@ -2493,5 +2493,9 @@
   "New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.": "Нові повідомлення в цій групі зникають з усіх пристроїв учасників через цей час після надсилання. Змінити це можуть лише модератори.",
   "Call room on {host}": "Кімната дзвінка на {host}",
   "Join this call?": "Приєднатися до дзвінка?",
-  "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "Дзвінок відбувається в кімнаті на {host}, яку обрала людина, що вас запросила. Приєднавшись, ви покажете цьому серверу свою адресу й надішлете туди звук із мікрофона."
+  "The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.": "Дзвінок відбувається в кімнаті на {host}, яку обрала людина, що вас запросила. Приєднавшись, ви покажете цьому серверу свою адресу й надішлете туди звук із мікрофона.",
+  "Your messages close when the call ends. Until then they stay hidden.": "Ваші повідомлення закриються, коли завершиться дзвінок. Доти вони приховані.",
+  "Your messages close when the file transfer ends. Until then they stay hidden.": "Ваші повідомлення закриються, коли завершиться передавання файлу. Доти вони приховані.",
+  "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Нові повідомлення в цій групі зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає. Змінити це можуть лише модератори.",
+  "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Нові повідомлення в цьому чаті зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає."
 }

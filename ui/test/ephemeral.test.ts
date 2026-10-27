@@ -140,6 +140,19 @@ describe('the chat timer', () => {
         expect(transport.calls('ephemeral', 'set_timer')[0]![0]).toEqual({ acc: ACC, jid: MIRA, seconds: 0 });
     });
 
+    it('says this device keeps the messages while “Preserve complete history” is on, and every device when it is off', async () => {
+        const { store: s } = await store();
+        ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
+        expect(s.ui.state.menu!.subtitle).toBe('New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.');
+        ephemeral(s).menu(ACC, `${ROOM}?join`, { x: 0, y: 0 });
+        expect(s.ui.state.menu!.subtitle).toMatch(/this device keeps them\. Only moderators/);
+        s.settings.set('preserve_history', '0');
+        ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
+        expect(s.ui.state.menu!.subtitle).toBe('New messages in this chat disappear from every device, on both sides, this long after they are sent.');
+        ephemeral(s).menu(ACC, `${ROOM}?join`, { x: 0, y: 0 });
+        expect(s.ui.state.menu!.subtitle).toBe('New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.');
+    });
+
     it("a Telegram contact's are Telegram's: off, a day, a week, a month", async () => {
         const { transport, store: s } = await store();
         gateways(s).apply(ACC, [
@@ -200,6 +213,34 @@ describe('a room\'s timer (the 2026-10-27 final audit, H2)', () => {
         t2.answer('muc', 'my_affiliation', 'admin');
         await flush();
         expect(ephemeral(s2).moderates(ACC, ROOM_CHAT)).toBe(true);
+    });
+
+    it('follows our role as it changes during the session: made a moderator, then no longer (the delta audit of 2026-10-27, finding 11)', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s).ensure(ACC, ROOM_CHAT);
+        transport.answer('ephemeral', 'get_timer', 0);
+        transport.answer('muc', 'my_role', 'participant');
+        transport.answer('muc', 'my_affiliation', 'member');
+        await flush();
+        expect(offered(s)).toBeUndefined();
+        // the room's presence says our role changed: asked again
+        transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
+        expect(transport.calls('muc', 'my_role')).toHaveLength(2);
+        transport.answer('muc', 'my_role', 'moderator');
+        transport.answer('muc', 'my_affiliation', 'member');
+        await flush();
+        expect(ephemeral(s).moderates(ACC, ROOM_CHAT)).toBe(true);
+        expect(offered(s)).toBeDefined();
+        // and taken again
+        transport.event('muc', '<AffiliationChanged>', { acc: ACC, jid: ROOM, affiliation: 'none' });
+        transport.answer('muc', 'my_role', 'participant');
+        transport.answer('muc', 'my_affiliation', 'none');
+        await flush();
+        expect(ephemeral(s).moderates(ACC, ROOM_CHAT)).toBe(false);
+        expect(offered(s)).toBeUndefined();
+        // a room never asked about is not asked now
+        transport.event('muc', 'PeopleChanged', { acc: ACC, jid: 'elsewhere@conference.another.im' });
+        expect(transport.calls('muc', 'my_role')).toHaveLength(3);
     });
 
     it('a room, a PM and a 1:1 chat with the room\'s address are three timers', async () => {

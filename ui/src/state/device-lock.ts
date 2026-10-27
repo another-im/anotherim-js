@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { Observable } from './observable.js';
+import { t } from '../i18n/index.js';
 import { drafts } from './drafts.js';
 import { attachDraftSync } from './draft-sync.js';
 import { androidCallbacks, androidShell } from './android-shell.js';
@@ -81,7 +82,8 @@ export class DeviceLock extends Observable {
                 this.#mainClosed(store);
             });
         }
-        androidCallbacks().__anotherDeviceLocked = (kind) => this.locked(kind);
+        androidCallbacks().__anotherDeviceLocked = (kind, seq) => this.locked(kind, seq);
+        androidCallbacks().__anotherCloseHeld = (pending) => this.held(pending);
         if (inDesktopApp()) {
             void import('@tauri-apps/api/event')
                 .then((m) => m.listen('device-locked', () => this.locked()))
@@ -100,13 +102,13 @@ export class DeviceLock extends Observable {
      * tier's close keeps nothing of the page (the audit of 2026-10-27,
      * U12). Files in a composer's tray cannot outlive the reload.
      */
-    locked(kind = ''): void {
+    locked(kind = '', seq = 0): void {
         try {
             attachDraftSync(this.#store, drafts(this.#store)).flushAll();
         } catch {
             // A store already stopped has nowhere to publish them.
         }
-        this.#flushed();
+        this.#flushed(seq);
         // The phone locked and the unlock opens the messages again: the
         // chat on screen opens again in the reloaded page (`takeLockChat`).
         if (kind === 'relock') keepLockChat(this.#store);
@@ -122,14 +124,15 @@ export class DeviceLock extends Observable {
      * The Android shell holds its `close_main` until the drafts just
      * published are with libtacky (the audit of 2026-10-27, finding 11): a
      * request sent after them comes back only once libtacky has read
-     * what came before it, and then the shell is told.
+     * what came before it, and then the shell is told, with the close's
+     * own number (`seq`; the delta audit of 2026-10-27, finding 6).
      */
-    #flushed(): void {
+    #flushed(seq: number): void {
         const shell = androidShell();
         if (!shell || typeof shell.deviceLockFlushed !== 'function') return;
         const tell = () => {
             try {
-                shell.deviceLockFlushed!();
+                shell.deviceLockFlushed!(seq);
             } catch {
                 // The shell closes after its own wait.
             }
@@ -155,11 +158,38 @@ export class DeviceLock extends Observable {
         }
         const shell = androidShell();
         if (shell && typeof shell.lockNow === 'function') {
+            // A close held back for a call comes back as `__anotherCloseHeld`.
             shell.lockNow();
             return;
         }
         this.locked();
-        await this.#store.api.storageCloseMain();
+        const reply = (await this.#store.api.storageCloseMain()) as { closed?: unknown; pending?: unknown } | null;
+        if (reply && (reply.closed === 0 || reply.closed === false || reply.closed === '0')) this.held(String(reply.pending ?? ''));
+    }
+
+    /**
+     * "Lock now" asked while a call or a transfer is under way: libtacky
+     * holds the close back until it ends (`close_main` answered `closed
+     * 0`). The chats go behind the gate at once (`Store.holdClose`; no
+     * reload, which would end the call), the gate's prompt held back as
+     * after any Lock now, and the person is told the close waits (the delta
+     * audit of 2026-10-27, finding 3). The close carried out later reloads
+     * the page; an unlock at the gate calls it off.
+     */
+    held(pending = ''): void {
+        // The gate drawn now is the "reloaded" one Lock now's flag is for.
+        try {
+            sessionStorage.setItem(LOCKED_NOW, '1');
+        } catch {
+            // The gate prompts at once instead.
+        }
+        this.#store.holdClose();
+        this.#store.ui.toast(
+            pending === 'transfer'
+                ? t('Your messages close when the file transfer ends. Until then they stay hidden.')
+                : t('Your messages close when the call ends. Until then they stay hidden.'),
+            6000,
+        );
     }
 
     #mainClosed(store: Store): void {
@@ -280,6 +310,25 @@ export function takeLockedNow(): boolean {
  */
 export function canLockNow(status: string, lockLine: string): boolean {
     return status === 'unlocked' && lockLine !== '';
+}
+
+/**
+ * A page that keeps the messages' chats and roster in memory but is none
+ * of the main window's (the desktop's call window, call-window.ts): it
+ * reloads as the main tier closes (`storage <Locked> -reason main`, the
+ * Mac's or Windows' screen lock, Lock now), so nothing of the messages
+ * outlives the tier there either; the reloaded page finds the store in
+ * `call`, loads nothing of them, and loads them again once the main
+ * window's gate opens the tier (the delta audit of 2026-10-27, finding 7).
+ * The call itself is the main window's and the native engine's: the
+ * window draws it again from the next sync.
+ */
+export function reloadOnMainClose(store: Store, reload: () => void = () => location.reload()): void {
+    for (const name of ['Locked', '<Locked>']) {
+        store.backend.on('storage', name, (args) => {
+            if (String(args.reason ?? '') === 'main') reload();
+        });
+    }
 }
 
 export function deviceLock(store: Store): DeviceLock {

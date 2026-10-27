@@ -691,6 +691,9 @@ export class StorageControl extends Observable {
         this.setDevicePrompt();
         try {
             await this.#askDevice('open-main');
+            // The shell called a held close off with the fingerprint's K2
+            // (DeviceUnlock.callOff); this page's own mark of it goes too.
+            if (this.#store.closeHeld) this.#store.releaseClose();
         } catch (err) {
             this.#mainTrying = false;
             const why = errorText(err);

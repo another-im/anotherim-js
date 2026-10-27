@@ -789,7 +789,7 @@ class MainActivity : TauriActivity() {
      * 2026-10-27, finding 11).
      */
     @JavascriptInterface
-    fun deviceLockFlushed() = DeviceLock.flushed()
+    fun deviceLockFlushed(seq: Int) = DeviceLock.flushed(seq)
 
     /**
      * Whether the page is to treat a store whose `storage status` is
@@ -930,10 +930,12 @@ class MainActivity : TauriActivity() {
       // (DeviceLock.opened).
       return DeviceUnlock.MainKey { use ->
         val andKeep: (ByteArray) -> String = { k2 ->
+          // A lock between the open and the copy drops the copy (DeviceLock.opened).
+          val mark = DeviceLock.fingerprintCloses
           use(k2).also {
             if (it.isEmpty()) {
               Relock.keep(this@MainActivity, k2)
-              DeviceLock.opened(this@MainActivity)
+              DeviceLock.opened(this@MainActivity, mark)
             }
           }
         }

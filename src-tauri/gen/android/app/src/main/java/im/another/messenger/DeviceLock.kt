@@ -166,14 +166,31 @@ object DeviceLock {
 
   @Volatile private var flushLatch: CountDownLatch? = null
 
+  /**
+   * The number of the close whose drafts [flushLatch] waits for, handed to
+   * the page with `__anotherDeviceLocked` and back with `deviceLockFlushed`:
+   * a late answer to an earlier close counts down nothing of a later one
+   * (the delta audit of 2026-10-27, finding 6).
+   */
+  @Volatile private var flushSeq = 0
+
   /** Everything handed to the worker so far done (src/test). */
   internal fun drain() {
     worker.submit {}.get(10, TimeUnit.SECONDS)
   }
 
-  /** The page published its drafts (the bridge's deviceLockFlushed): the close waiting for it goes. */
-  fun flushed() {
-    flushLatch?.countDown()
+  /** The page published its drafts for close [seq] (the bridge's deviceLockFlushed): that close, if it still waits, goes. */
+  @Synchronized
+  fun flushed(seq: Int) {
+    if (seq == flushSeq) flushLatch?.countDown()
+  }
+
+  /** A new close's latch and number; the earlier one's late answer no longer counts. */
+  @Synchronized
+  private fun armFlush(wait: Boolean): Pair<CountDownLatch?, Int> {
+    flushSeq++
+    flushLatch = if (wait) CountDownLatch(1) else null
+    return flushLatch to flushSeq
   }
 
   /**
@@ -406,18 +423,14 @@ object DeviceLock {
     var opened = false
     try {
       val request = DeviceUnlock.Request { module, method, args -> NativeCalls.requestOrError(module, method, args) }
-      val err = DeviceUnlock.openMain(app, request, DeviceUnlock.MainKey { use -> use(k2) })
-      opened = when (err) {
-        "" -> true
-        NOT_LOCKED -> {
-          request.send("storage", "close_main", CANCEL)
-          true
-        }
-        else -> {
-          Log.w(TAG, "the messages did not open again at the unlock: $err")
-          false
-        }
-      }
+      // held: an `unlocked` store (the close still held back for a call)
+      // goes through DeviceUnlock.callOff, which opens the tier with this
+      // K2 where the close was carried out between the status read and the
+      // cancel (the delta audit of 2026-10-27, finding 4), rather than
+      // counting a closed tier as opened.
+      val err = DeviceUnlock.openMain(app, request, DeviceUnlock.MainKey { use -> use(k2) }, held = true)
+      opened = err.isEmpty()
+      if (!opened) Log.w(TAG, "the messages did not open again at the unlock: $err")
       if (opened) {
         // Before the lock's flag goes: the page's gate never sees neither.
         Relock.reopenedAt = Relock.clock()
@@ -444,12 +457,27 @@ object DeviceLock {
    * made) the tier closes again at once, rather than staying open behind
    * the lock with no copy (the audit of 2026-10-27, finding 3).
    */
-  fun opened(context: Context) {
+  fun opened(context: Context, mark: Int = fingerprintCloses) {
     closeHeld = false
     val app = context.applicationContext
     if (!secure(app)) return
-    worker.execute { if (away(app)) lock(app) }
+    worker.execute {
+      if (away(app)) lock(app)
+      // The phone locked between the open and the copy (the delta audit
+      // of 2026-10-27, finding 5): that lock found no copy and closed for
+      // the fingerprint, so the copy made after it would never be taken.
+      if (fingerprintCloses != mark && !Relock.closedForLock) Relock.drop()
+    }
   }
+
+  /**
+   * How many times [lock] closed the tier with no copy held (for the
+   * fingerprint). Read before K2 opens the messages and handed to [opened]
+   * after the copy is made ([Relock.keep]): a change means a lock came in
+   * between.
+   */
+  @Volatile var fingerprintCloses = 0
+    private set
 
   /**
    * The phone locked ([Event.LOCKED]), on the worker, so after any reopen
@@ -467,7 +495,10 @@ object DeviceLock {
     if (info is JSONObject && (info.optString("status") != "unlocked" || !DeviceUnlock.isSplit(info))) return
     val silent = Relock.held()
     if (silent) Relock.closedForLock = true
-    else Log.i(TAG, "the phone locked with no copy of the messages' key: they close for the fingerprint")
+    else {
+      fingerprintCloses++
+      Log.i(TAG, "the phone locked with no copy of the messages' key: they close for the fingerprint")
+    }
     close(app, CLOSE, if (silent) "relock" else "fingerprint", flush = true)
   }
 
@@ -493,16 +524,16 @@ object DeviceLock {
     when (step) {
       Step.NONE -> Unit
       // The page publishes its drafts first, but not for a window already gone.
-      Step.CLOSE -> send(app, CLOSE, held = event != Event.BACKGROUND, flush = event != Event.TASK_REMOVED)
+      Step.CLOSE -> send(app, CLOSE, held = event != Event.BACKGROUND, flush = event != Event.TASK_REMOVED, tell = event == Event.LOCK_NOW)
       Step.CANCEL -> send(app, CANCEL)
     }
   }
 
-  private fun send(context: Context, args: String, held: Boolean = false, flush: Boolean = false) {
+  private fun send(context: Context, args: String, held: Boolean = false, flush: Boolean = false, tell: Boolean = false) {
     if (args == CLOSE) {
       // At once, not behind the worker: a swiped process may not live long.
       ShellNotifications.sealAll(context)
-      worker.execute { close(context, args, "", flush, held) }
+      worker.execute { close(context, args, "", flush, held, tell) }
       return
     }
     worker.execute {
@@ -512,18 +543,17 @@ object DeviceLock {
   }
 
   /**
-   * On the worker: the page told (`__anotherDeviceLocked(kind)`: `relock`
+   * On the worker: the page told (`__anotherDeviceLocked(kind, seq)`: `relock`
    * keeps the chat on screen for the silent reopen, `fingerprint` says the
    * unlock will ask), given up to [flushWaitMs] to publish its drafts when
    * [flush], then `storage close_main`. A close libtacky holds back
    * (`closed` false: a call, a transfer) sets [closeHeld] when [held].
    */
-  private fun close(context: Context, args: String, kind: String, flush: Boolean, held: Boolean = true) {
+  private fun close(context: Context, args: String, kind: String, flush: Boolean, held: Boolean = true, tell: Boolean = false) {
     ShellNotifications.sealAll(context)
     val page = MainActivity.page
-    val latch = if (flush && page != null) CountDownLatch(1) else null
-    flushLatch = latch
-    page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + (if (kind.isEmpty()) "" else "'$kind'") + ")")
+    val (latch, seq) = armFlush(flush && page != null)
+    page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + (if (kind.isEmpty()) "''" else "'$kind'") + ", $seq)")
     if (latch != null) {
       try {
         if (!latch.await(flushWaitMs, TimeUnit.MILLISECONDS)) Log.i(TAG, "the page did not say its drafts were out; the messages close anyway")
@@ -531,11 +561,20 @@ object DeviceLock {
         Thread.currentThread().interrupt()
       }
     }
-    flushLatch = null
+    synchronized(this) { if (flushSeq == seq) flushLatch = null }
     val reply = NativeCalls.requestOrError("storage", "close_main", args)
     if (reply.contains("\"error\"")) Log.i(TAG, "storage close_main $args: $reply")
-    if (held && heldBack(reply)) closeHeld = true
+    if (held && heldBack(reply)) {
+      closeHeld = true
+      // Asked by the person with the page in front (Lock now): the chats go
+      // behind the gate now, and the page says the close waits for the
+      // call (the delta audit of 2026-10-27, finding 3).
+      if (tell) MainActivity.page?.page("window.__anotherCloseHeld && window.__anotherCloseHeld(" + JSONObject.quote(pendingOf(reply)) + ")")
+    }
   }
+
+  /** What holds a close back, from `close_main`'s reply: `call`, `transfer`, or "". Pure. */
+  fun pendingOf(reply: String): String = (DeviceUnlock.answer(reply) as? JSONObject)?.optString("pending", "") ?: ""
 
   /** Whether `close_main`'s reply says the close waits (`closed` 0: a call or a transfer under way). Pure. */
   fun heldBack(reply: String): Boolean {

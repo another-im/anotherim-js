@@ -297,10 +297,19 @@ the pushes:
   order on one worker, so a screen-off heard during a reopen closes the
   tier again, and an open that ends with the phone locked is closed at
   once. Before each close the page publishes its drafts
-  (`deviceLockFlushed()`, at most a second). A close libtacky holds back
+  (`deviceLockFlushed(seq)`, at most a second; `seq` is the number
+  `__anotherDeviceLocked(kind, seq)` gave, so a late answer to an earlier
+  close releases no later one). A close libtacky holds back
   for a call or a transfer leaves the store `unlocked`; meanwhile the
   page takes that as `call` (`deviceClosePending(status)`), so a fresh
-  window asks for the fingerprint, which calls the held close off. Any
+  window asks for the fingerprint, which calls the held close off. After
+  "Lock now" the live page is told too (`__anotherCloseHeld(pending)`):
+  it puts the chats behind the gate without a reload (the call's media
+  lives in the page) and says the close waits for the call; the close
+  carried out later reloads it. A silent reopen over a held close goes
+  through the same call-off, which opens the tier with the copy's K2
+  where the close went through meanwhile. A lock heard between the
+  fingerprint's open and the copy made after it drops that copy. Any
   time in the background closes nothing. The shell sends `storage close_main` for
   good, the copy dropped, when the task goes (a swipe from Recents:
   `onTaskRemoved` of ConnectedService or CallService, the activity

@@ -342,6 +342,11 @@ export class DesktopKey extends Observable {
                 const key = await this.#call<string | null>('device_key_read').catch(() => null);
                 if (!key) return fail('failed', 'no device key');
                 await this.#store.api.storageUnlockWithKey(key, main.key);
+            } else if (this.#store.closeHeld) {
+                // Lock now held back for a call: the key in hand calls it off,
+                // or opens the tier again where it closed meanwhile.
+                const k2 = main.key;
+                await this.#store.openHeld(() => this.#store.api.storageUnlockMain({ mainKey: k2 }));
             } else {
                 await this.#store.api.storageUnlockMain({ mainKey: main.key });
             }

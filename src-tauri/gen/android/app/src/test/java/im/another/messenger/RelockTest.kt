@@ -192,7 +192,7 @@ class RelockTest {
     assertTrue(Relock.closedForLock)
     assertTrue(Relock.held())
     assertTrue(s.bridge.deviceRelockPending())
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock')"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock', 1)"), s.page.calls("__anotherDeviceLocked"))
     // the screen off again before an unlock: closed once
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     quiet()
@@ -272,6 +272,8 @@ class RelockTest {
     Shell.waitFor("the page told") { s.page.calls("__anotherRelock").isNotEmpty() }
     assertTrue(unlocks().isEmpty())
     assertTrue(Relock.held())
+    // the phone's own lock, not the person's Lock now: the page is not told to hide anything
+    assertTrue(s.page.calls("__anotherCloseHeld").isEmpty())
   }
 
   @Test fun aCopyThatWillNotOpenLeavesTheMessagesToTheFingerprint() {
@@ -356,7 +358,7 @@ class RelockTest {
     s.bridge.lockNow()
     Shell.waitFor("the close") { closes() == 1 }
     Shell.waitFor("the drop") { !Relock.held() }
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked()"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('', 1)"), s.page.calls("__anotherDeviceLocked"))
     nextLockAsksForTheFingerprint(s, 1)
   }
 
@@ -437,7 +439,7 @@ class RelockTest {
     assertEquals("call", status)
     assertFalse(Relock.held())
     assertFalse(Relock.closedForLock)
-    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint')", s.page.calls("__anotherDeviceLocked").last())
+    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint', 2)", s.page.calls("__anotherDeviceLocked").last())
     unlock()
     quiet()
     assertEquals(1, unlocks().size)
@@ -463,7 +465,7 @@ class RelockTest {
     assertEquals("call", status)
     assertTrue(Relock.held())
     assertTrue(Relock.closedForLock)
-    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock')", s.page.calls("__anotherDeviceLocked").last())
+    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock', 2)", s.page.calls("__anotherDeviceLocked").last())
     unlock()
     Shell.waitFor("the second reopen") { unlocks().size == 2 }
     assertEquals("unlocked", status)
@@ -479,7 +481,7 @@ class RelockTest {
     DeviceLock.opened(app)
     Shell.waitFor("the close") { closes() == 1 }
     assertEquals("call", status)
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint')"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint', 1)"), s.page.calls("__anotherDeviceLocked"))
     // in sight and unlocked, an open closes nothing
     keyguard.setKeyguardLocked(false)
     FakeAndroidKeyStore.deviceLocked = false
@@ -569,8 +571,139 @@ class RelockTest {
       }
       Thread.sleep(150)
       assertEquals(0, closes())
-      s.bridge.deviceLockFlushed()
+      s.bridge.deviceLockFlushed(1)
       Shell.waitFor("the close") { closes() == 1 }
+    } finally {
+      DeviceLock.flushWaitMs = 20L
+    }
+  }
+
+  // -- the delta audit of 2026-10-27 ---------------------------------------------------
+
+  /** Finding 3: Lock now while a call holds the close back: the page is told at once, so it hides the chats and says why. */
+  @Test fun lockNowDuringACallTellsThePageTheCloseWaits() {
+    keyguardSecure(true)
+    val s = Shell()
+    inCall = true
+    s.bridge.lockNow()
+    Shell.waitFor("the page told") {
+      Shell.idle()
+      s.page.calls("__anotherCloseHeld").isNotEmpty()
+    }
+    assertEquals(listOf("window.__anotherCloseHeld && window.__anotherCloseHeld(\"call\")"), s.page.calls("__anotherCloseHeld"))
+    assertEquals("unlocked", status)
+    assertTrue(DeviceLock.closeHeld)
+    assertTrue(s.bridge.deviceClosePending("unlocked"))
+    // no call: Lock now closes, nothing is held, nothing more said
+    inCall = false
+    s.bridge.lockNow()
+    Shell.waitFor("the close") { closes() == 2 }
+    quiet()
+    assertEquals(1, s.page.calls("__anotherCloseHeld").size)
+  }
+
+  /** Finding 4: the held close carried out between the reopen's status read and its cancel: the copy's K2 opens the tier. */
+  @Test fun theReopenOverAHeldCloseCarriedOutMeanwhileOpensTheTier() {
+    keyguardSecure(true)
+    val s = Shell()
+    Relock.keep(app, k2)
+    inCall = true
+    lock()
+    Shell.waitFor("the close") { closes() == 1 }
+    assertEquals("unlocked", status)
+    assertTrue(Relock.closedForLock)
+    // the call ends just as the cancel goes: libtacky has closed the tier
+    NativeFake.reply.let { inner ->
+      NativeFake.reply = { m, meth, a ->
+        if ("$m $meth" == "storage close_main" && a.contains("cancel")) {
+          inCall = false
+          status = "call"
+        }
+        inner(m, meth, a)
+      }
+    }
+    unlock()
+    Shell.waitFor("the page told") {
+      Shell.idle()
+      s.page.calls("__anotherRelock").isNotEmpty()
+    }
+    // `unlock {mainKey}` with the copy's K2: open, not a closed tier counted as open
+    assertEquals(k2b64, unlocks().single().getString("mainKey"))
+    assertEquals("unlocked", status)
+    assertEquals("window.__anotherRelock && window.__anotherRelock(true)", s.page.calls("__anotherRelock").last())
+    assertTrue(Relock.held())
+  }
+
+  /** Finding 5: the phone locks between the fingerprint's open and the copy: the copy made after that lock is dropped. */
+  @Test fun aLockBetweenTheOpenAndTheCopyLeavesNoCopyBehind() {
+    FakeAndroidKeyStore.canBind = false
+    PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
+    DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    keyguardSecure(true)
+    val s = Shell()
+    s.bridge.deviceUnlock("on")
+    Shell.waitFor("on") { s.page.calls("__anotherDeviceUnlock").size == 1 }
+    Relock.drop()
+    status = "call"
+    // libtacky opens the tier; the screen goes off (within the lock delay)
+    // and the lock's close runs before the bridge makes its copy
+    NativeFake.reply.let { inner ->
+      NativeFake.reply = { m, meth, a ->
+        val r = inner(m, meth, a)
+        if ("$m $meth" == "storage unlock") {
+          // the presence key made by `on` is not the fake's k2: open all the same
+          status = "unlocked"
+          app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+          val until = System.currentTimeMillis() + 5_000
+          while (closes() < 1 && System.currentTimeMillis() < until) Thread.sleep(5)
+          DeviceLock.drain()
+        }
+        r
+      }
+    }
+    s.bridge.deviceUnlock("open-main")
+    Shell.waitFor("open-main") {
+      Shell.idle()
+      s.page.calls("__anotherDeviceUnlock").size == 2
+    }
+    DeviceLock.drain()
+    assertEquals(1, closes())
+    assertEquals("call", status)
+    assertFalse(Relock.closedForLock)
+    // no copy lingers behind the fingerprint's close
+    assertFalse(Relock.held())
+    assertFalse(FakeAndroidKeyStore.entries.containsKey(Relock.ALIAS))
+    PresenceUnlock.forget(app)
+    DeviceUnlock.forget(app)
+  }
+
+  /** Finding 6: a late "drafts out" for an earlier close lets no later close go before its own page answers. */
+  @Test fun aLateFlushOfAnEarlierCloseDoesNotLetTheNextOneGo() {
+    keyguardSecure(true)
+    val s = Shell()
+    DeviceLock.flushWaitMs = 10_000L
+    try {
+      s.bridge.lockNow()
+      Shell.waitFor("the first told") {
+        Shell.idle()
+        s.page.calls("__anotherDeviceLocked").size == 1
+      }
+      assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('', 1)", s.page.calls("__anotherDeviceLocked").last())
+      s.bridge.deviceLockFlushed(1)
+      Shell.waitFor("the first close") { closes() == 1 }
+      status = "unlocked"
+      s.bridge.lockNow()
+      Shell.waitFor("the second told") {
+        Shell.idle()
+        s.page.calls("__anotherDeviceLocked").size == 2
+      }
+      assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('', 2)", s.page.calls("__anotherDeviceLocked").last())
+      // the first close's answer, late
+      s.bridge.deviceLockFlushed(1)
+      Thread.sleep(150)
+      assertEquals(1, closes())
+      s.bridge.deviceLockFlushed(2)
+      Shell.waitFor("the second close") { closes() == 2 }
     } finally {
       DeviceLock.flushWaitMs = 20L
     }

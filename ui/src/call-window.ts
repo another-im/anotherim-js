@@ -1,6 +1,7 @@
 import { Backend } from './protocol/backend.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { Store } from './state/store.js';
+import { reloadOnMainClose } from './state/device-lock.js';
 import { firstToken, pageWindow } from './state/windows.js';
 import { CallWindowPage, tauriCallGuest, type CallWindowGuestShell } from './state/call-window.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
@@ -33,6 +34,8 @@ export async function startCallWindow(shell: CallWindowGuestShell = tauriCallGue
     const win = pageWindow(params);
     const backend = new Backend(new TauriTransport(), { firstToken: firstToken(win.number) });
     const store = new Store(backend);
+    // The chats and the roster this store loads go with the main tier.
+    reloadOnMainClose(store);
     useAvatars(store.avatars);
     useNetworkBadges(networkBadges(store));
     useTints(store.colors);

@@ -11,6 +11,9 @@ talks to the server.
   4.5:1: Night's buttons and unread badge, Day's chat-side blue, Day's
   green "Online", and Day's grey words on a picked chat; Night's links
   in a received message are a shade lighter.
+- The **Disappearing messages** menu says that with **Preserve complete
+  history** on (the default) this device keeps the messages when their
+  time is up; off, it says they go from every device.
 - The read eye sits right before the encryption shield in your
   bubble's time line, where the shield would be in a chat without one,
   no longer at the bubble's left edge.
@@ -205,9 +208,29 @@ talks to the server.
   drawn: pressing one would send its choice in the clear; answer it with
   a message instead (audit 2026-10-27 #12; libtacky final L9).
 
+- **Lock now** during a call or a file transfer hides your chats at once
+  behind the unlock screen and says the messages close when the call (or
+  the transfer) ends; the call goes on. Before, nothing visible happened
+  until the call ended (delta audit 2026-10-27 #3).
+- Android: a silent reopen at the unlock that met a close carried out
+  just as the call ended opens the messages with the kept key instead of
+  asking for the fingerprint after a wait (delta audit 2026-10-27 #4);
+  the phone locking between the fingerprint's open and the copy of the
+  key kept for the next unlock no longer leaves that copy in memory
+  (delta audit 2026-10-27 #5).
+- Desktop: the call window reloads when the messages close (the Mac's
+  or Windows' screen lock, Lock now), so it no longer keeps the chats and
+  the contact list in memory for the call's whole length (delta audit
+  2026-10-27 #7).
+
 **Fixed**
 - Android: the words being typed are saved as the chat's draft before
-  the messages close at a lock (audit 2026-10-27 #11).
+  the messages close at a lock (audit 2026-10-27 #11); a late answer
+  from an earlier lock no longer lets the next one close before its
+  drafts are out (delta audit 2026-10-27 #6).
+- A room's **Disappearing messages** follows your role as it changes: a
+  member made a moderator gets the timers without a reload, and one no
+  longer a moderator loses them (delta audit 2026-10-27 #11).
 - Android: if the silent reopen after an unlock never comes, the lock
   card offers the fingerprint after 15 seconds instead of "Loading…"
   for ever (audit 2026-10-27 #10); the reopen's retry no longer holds

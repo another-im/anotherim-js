@@ -200,10 +200,12 @@ export interface AndroidShell {
     /**
      * The page has published the words being typed after
      * `__anotherDeviceLocked`: the close the shell holds for that goes now
-     * (DeviceLock.flushed; it goes anyway after a second). Absent on an
-     * older shell.
+     * (DeviceLock.flushed; it goes anyway after a second). `seq` is the
+     * one `__anotherDeviceLocked` gave, so a late answer to an earlier
+     * close lets no later one go early (the delta audit of 2026-10-27,
+     * finding 6). Absent on an older shell.
      */
-    deviceLockFlushed?(): void;
+    deviceLockFlushed?(seq: number): void;
     /**
      * Whether a store whose `storage status` is `status` is to be treated as
      * closed: `unlocked` while libtacky holds back a close for a call or a
@@ -266,9 +268,17 @@ export interface AndroidCallbacks {
      * close the fingerprint opens (Lock now, the task gone, the
      * biometrics changed, a phone with no secure lock leaving the
      * foreground). The gate asks for them again at the next show unless a
-     * silent reopen is coming (state/device-lock.ts).
+     * silent reopen is coming (state/device-lock.ts). `seq` numbers the
+     * close, handed back with `deviceLockFlushed`.
      */
-    __anotherDeviceLocked?: (kind?: string) => void;
+    __anotherDeviceLocked?: (kind?: string, seq?: number) => void;
+    /**
+     * The close just asked (Lock now) is held back by libtacky for a call
+     * or a transfer under way (`pending`: `call` or `transfer`): the page
+     * puts the chats behind the gate at once and says the close waits
+     * (state/device-lock.ts; the delta audit of 2026-10-27, finding 3).
+     */
+    __anotherCloseHeld?: (pending?: string) => void;
     /** The phone unlocked and the shell tried to open the messages again without a prompt: whether they opened. */
     __anotherRelock?: (opened: boolean) => void;
 }
