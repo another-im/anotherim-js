@@ -2917,7 +2917,9 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
 # the aux account menu, and Ctrl+N), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# New window after Settings, Ctrl+N, and an account's right-click opens "Open in
+# the "…" has Settings, XML console, New window (2026-10-27: "Settings;
+# delimeter; xml console; new window; offline mode"), Ctrl+N, and an
+# account's right-click opens Account settings (since ac10372c), "Open in
 # this window" and "Open in new window". Then a page booted as window 2 on
 # the account, as the shell opens one: the chats, that account in front, and
 # no notices of its own. Two real windows over one backend are the desktop
@@ -2925,14 +2927,14 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 SCREENS += [
     ('account menu new window', 1100, 720, [
         f"{LIST}.querySelector('.title .app-menu').click()",
-        ('New window right after Settings', f"(() => {{ const l = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return l.indexOf('New window') === l.indexOf('Settings') + 1; }})()"),
+        ('Settings, XML console, then New window', f"(() => {{ const l = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return l.indexOf('XML console') === l.indexOf('Settings') + 1 && l.indexOf('New window') === l.indexOf('XML console') + 1; }})()"),
         f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'New window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
         ('Ctrl+N asks for another', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im', 'ann@another.im'])"),
         f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
         f"{MENU}.querySelector('button.item').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
-        ("the account's own menu: Open in this window, Open in new window", f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Open in this window|Open in new window'"),
+        ("the account's own menu: Account settings, Open in this window, Open in new window", f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Account settings|Open in this window|Open in new window'"),
     ], '&windows'),
     ('second window', 1100, 720, [
         ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
