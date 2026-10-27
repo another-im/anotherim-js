@@ -14,7 +14,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { adoptVideo, parkVideo } from './call-media.js';
-import { stripStatus } from './call-dock.js';
+import { failureText, stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
 import './avatar.js';
@@ -80,6 +80,8 @@ export class AimCallView extends LitElement {
                 --call-ink-dim: var(--text-dim);
                 --call-disc: color-mix(in srgb, var(--text-primary) 12%, transparent);
                 --call-disc-hover: color-mix(in srgb, var(--text-primary) 20%, transparent);
+                /* What a pressed disc's glyph is drawn in: the ground under the ink. */
+                --call-ground: var(--background);
             }
 
             .stage {
@@ -95,6 +97,7 @@ export class AimCallView extends LitElement {
                 --call-ink-dim: rgb(255 255 255 / 78%);
                 --call-disc: rgb(255 255 255 / 18%);
                 --call-disc-hover: rgb(255 255 255 / 28%);
+                --call-ground: #000;
                 background: #000;
             }
 
@@ -176,19 +179,41 @@ export class AimCallView extends LitElement {
                 touch-action: none;
             }
 
+            /* The peer's whole picture by default (Signal's way): bars
+               beside it filled with a blurred, darkened copy of the same
+               picture (.blur), so nothing of a portrait camera in a
+               landscape window, or the other way round, is cut. A pinch
+               apart or a double tap fills the stage instead. */
             .remote {
                 position: absolute;
                 inset: 0;
                 display: block;
                 width: 100%;
                 height: 100%;
-                object-fit: cover;
+                object-fit: contain;
             }
 
+            .blur {
+                position: absolute;
+                inset: -8%;
+                width: 116%;
+                height: 116%;
+                display: block;
+                filter: blur(28px) brightness(0.55) saturate(1.2);
+                pointer-events: none;
+            }
+
+            .blur[hidden] {
+                display: none;
+            }
+
+            /* Our camera at its own shape (--self-aspect, from the frames),
+               4:3 until the first frame says otherwise. */
             .self {
                 position: absolute;
                 width: clamp(96px, 22%, 220px);
-                aspect-ratio: 4 / 3;
+                aspect-ratio: var(--self-aspect, 4 / 3);
+                max-height: 42%;
                 height: auto;
                 border-radius: var(--radius-card, 12px);
                 object-fit: cover;
@@ -214,12 +239,12 @@ export class AimCallView extends LitElement {
 
             .stage[data-corner='br'] .self {
                 right: 16px;
-                bottom: 112px;
+                bottom: 144px;
             }
 
             .stage[data-corner='bl'] .self {
                 left: 16px;
-                bottom: 112px;
+                bottom: 144px;
             }
 
             .stage[data-corner='tr'] .self {
@@ -232,11 +257,127 @@ export class AimCallView extends LitElement {
                 top: 96px;
             }
 
-            /* Pinched in (or double-tapped): the peer's whole picture, bars
-               beside it, rather than the stage filled and the edges cut, which
-               on a phone held upright loses most of a landscape camera. */
-            .stage.fit-contain .remote {
-                object-fit: contain;
+            /* The controls faded: the tile follows them down (or up). */
+            .stage.idle[data-corner='br'] .self,
+            .stage.idle[data-corner='bl'] .self {
+                bottom: 16px;
+            }
+
+            .stage.idle[data-corner='tr'] .self,
+            .stage.idle[data-corner='tl'] .self {
+                top: 16px;
+            }
+
+            /* Pinched apart (or double-tapped): the stage filled, the edges cut. */
+            .stage.fit-cover .remote {
+                object-fit: cover;
+            }
+
+            /* Flip the camera: a small disc on the self-view's inner corner. */
+            .flip {
+                position: absolute;
+                z-index: 3;
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                color: #fff;
+                background: rgb(0 0 0 / 45%);
+                transition:
+                    top 0.2s ease,
+                    bottom 0.2s ease,
+                    opacity 0.3s ease;
+            }
+
+            .flip:hover,
+            .flip:focus-visible {
+                background: rgb(0 0 0 / 60%);
+            }
+
+            .stage[data-corner='br'] .flip {
+                right: 20px;
+                bottom: 148px;
+            }
+
+            .stage[data-corner='bl'] .flip {
+                left: 20px;
+                bottom: 148px;
+            }
+
+            .stage[data-corner='tr'] .flip {
+                right: 20px;
+                top: 100px;
+            }
+
+            .stage[data-corner='tl'] .flip {
+                left: 20px;
+                top: 100px;
+            }
+
+            .stage.idle .flip {
+                opacity: 0;
+                pointer-events: none;
+            }
+
+            /* What holds the call up, over the stage: the peer's hold, the
+               path coming back. Under the band and the row, which stay. */
+            .hold {
+                position: absolute;
+                inset: 0;
+                z-index: 2;
+                display: grid;
+                place-content: center;
+                justify-items: center;
+                gap: 12px;
+                padding: 0 24px;
+                text-align: center;
+                color: #fff;
+                font-size: var(--font-size-large);
+                text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+                background: rgb(0 0 0 / 55%);
+                pointer-events: none;
+            }
+
+            .spin {
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
+                border: 3px solid rgb(255 255 255 / 30%);
+                border-top-color: #fff;
+                animation: spin 0.9s linear infinite;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .spin {
+                    animation: none;
+                }
+            }
+
+            /* The peer's microphone off: a small badge by their name. */
+            .who {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                max-width: 100%;
+                min-width: 0;
+            }
+
+            .peer-muted {
+                flex: 0 0 auto;
+                display: grid;
+                place-items: center;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                color: var(--call-ground);
+                background: var(--call-ink);
             }
 
             .remote[hidden],
@@ -286,6 +427,15 @@ export class AimCallView extends LitElement {
 
             .stage--video .controls {
                 background: linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 55%));
+            }
+
+            /* The settings panel at the side (desktop): the band and the row
+               keep to the part of the stage it leaves. */
+            @media (min-width: 601px) {
+                .stage.panel-side .band,
+                .stage.panel-side .controls {
+                    right: min(372px, 50%);
+                }
             }
 
             .idle .band,
@@ -440,12 +590,18 @@ export class AimCallView extends LitElement {
             }
 
             /* The round buttons: CallButton.qml's disc, Signal's size. */
+            /* Every one labelled, Telegram's way; a long word wraps under
+               its own disc rather than pushing the row apart. */
             .cbtn {
                 display: grid;
                 justify-items: center;
+                align-content: start;
                 gap: 6px;
-                min-width: 56px;
+                width: 72px;
                 font-size: var(--font-size-small);
+                line-height: 1.2;
+                text-align: center;
+                overflow-wrap: anywhere;
                 color: var(--call-ink);
             }
 
@@ -466,22 +622,15 @@ export class AimCallView extends LitElement {
                 background: var(--call-disc-hover);
             }
 
-            /* A thing switched off (the microphone muted, the camera off):
-               the disc turns to the ink, as Signal's do. */
-            .cbtn--off .disc,
-            .cbtn--off:hover .disc {
+            /* One language for every switch in the row, Telegram's: pressed
+               (muted, the camera on, the loudspeaker on) is a solid disc in
+               the ink with the glyph cut out of it; not pressed, the
+               translucent disc every other button has. Its label never
+               changes: aria-pressed says the state. */
+            .cbtn[aria-pressed='true'] .disc,
+            .cbtn[aria-pressed='true']:hover .disc {
                 background: var(--call-ink);
-                color: var(--background);
-            }
-
-            .stage--video .cbtn--off .disc {
-                color: #000;
-            }
-
-            .cbtn--on .disc,
-            .cbtn--on:hover .disc {
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
+                color: var(--call-ground);
             }
 
             .cbtn--positive .disc,
@@ -493,7 +642,7 @@ export class AimCallView extends LitElement {
             .cbtn--negative .disc,
             .cbtn--negative:hover .disc {
                 background: var(--negative);
-                color: #fff;
+                color: var(--text-on-negative);
             }
 
             .cbtn:hover .disc {
@@ -614,6 +763,20 @@ export class AimCallView extends LitElement {
                 border: var(--hairline-width) solid var(--hairline);
             }
 
+            /* Three or four routes: each its glyph over its word, sharing
+               the row however narrow (a phone's 360 px, ru's words). */
+            .seg--many button {
+                flex: 1 1 0;
+                min-width: 0;
+                flex-direction: column;
+                gap: 2px;
+                padding: 6px 4px;
+                font-size: var(--font-size-small);
+                line-height: 1.2;
+                text-align: center;
+                overflow-wrap: anywhere;
+            }
+
             .seg button[aria-pressed='true'] {
                 background: var(--accent-fill);
                 border-color: var(--accent-fill);
@@ -707,14 +870,23 @@ export class AimCallView extends LitElement {
                     padding-bottom: max(20px, env(safe-area-inset-bottom));
                 }
 
+                .controls .cbtn {
+                    width: 68px;
+                }
+
                 .self {
                     width: 30%;
-                    aspect-ratio: 3 / 4;
+                    aspect-ratio: var(--self-aspect, 3 / 4);
                 }
 
                 .stage[data-corner='br'] .self,
                 .stage[data-corner='bl'] .self {
-                    bottom: 104px;
+                    bottom: 156px;
+                }
+
+                .stage[data-corner='br'] .flip,
+                .stage[data-corner='bl'] .flip {
+                    bottom: 160px;
                 }
 
                 /* A sheet from the bottom, as a phone draws one. */
@@ -764,19 +936,34 @@ export class AimCallView extends LitElement {
     @state() private idle = false;
     /** Where the self-view sits. */
     @state() private corner: 'br' | 'bl' | 'tr' | 'tl' = 'br';
-    /** The peer's picture filling the stage (its edges cut) or whole inside it. */
-    @state() private fit: 'cover' | 'contain' = 'cover';
+    /** The peer's picture whole inside the stage (the default) or filling it, its edges cut. */
+    @state() private fit: 'cover' | 'contain' = 'contain';
+    /** Our camera's shape, width over height, from its frames; 0 until known. */
+    @state() private selfAspect = 0;
     @state() private stats: CallStats | null = null;
     @state() private media: MediaStatus | null = null;
     @state() private row: Partial<CallRow> | null = null;
     @state() private copied = false;
 
     @query('.sinks') private sinks?: HTMLElement;
+    @query('canvas.blur') private blurCanvas?: HTMLCanvasElement;
 
     #unsubscribe: Array<() => void> = [];
     #timer: ReturnType<typeof setInterval> | undefined;
     #statsTimer: ReturnType<typeof setInterval> | undefined;
     #idleTimer: ReturnType<typeof setTimeout> | undefined;
+    #blurTimer: ReturnType<typeof setInterval> | undefined;
+    /** The element the peer's picture is on right now (a video, or the native engine's canvas); null with none. */
+    #remoteSource: HTMLVideoElement | HTMLCanvasElement | null = null;
+    /** The self-view video whose size changes this view listens to. */
+    #watched: HTMLVideoElement | null = null;
+    #redraw = () => this.requestUpdate();
+
+    #unwatch() {
+        this.#watched?.removeEventListener('loadedmetadata', this.#redraw);
+        this.#watched?.removeEventListener('resize', this.#redraw);
+        this.#watched = null;
+    }
     #sample: StatsSample | null = null;
     #seen = false;
     #drag: { id: number; x: number; y: number; el: HTMLElement } | null = null;
@@ -815,6 +1002,10 @@ export class AimCallView extends LitElement {
         clearInterval(this.#statsTimer);
         clearTimeout(this.#idleTimer);
         this.#idleTimer = undefined;
+        clearInterval(this.#blurTimer);
+        this.#blurTimer = undefined;
+        this.#remoteSource = null;
+        this.#unwatch();
         this.removeEventListener('pointermove', this.#poke);
         this.removeEventListener('pointerdown', this.#poke);
         this.removeEventListener('keydown', this.#poke);
@@ -854,6 +1045,57 @@ export class AimCallView extends LitElement {
         s.remoteNative.canvas.hidden = !remoteVideo(c) || !nativeRemote;
         s.self.hidden = !selfView(c) || nativeSelf;
         s.selfNative.canvas.hidden = !selfView(c) || !nativeSelf;
+        // Our camera's real shape, for the tile: the video's frame size, or
+        // the canvas the native frames are drawn at (a size change of the
+        // video redraws at once; the canvas's is read on the clock's tick).
+        if (this.#watched !== s.self) {
+            this.#unwatch();
+            this.#watched = s.self;
+            s.self.addEventListener('loadedmetadata', this.#redraw);
+            s.self.addEventListener('resize', this.#redraw);
+        }
+        const self = s.self.hidden ? s.selfNative.canvas : s.self;
+        const w = self instanceof HTMLVideoElement ? self.videoWidth : self.width;
+        const h = self instanceof HTMLVideoElement ? self.videoHeight : self.height;
+        const aspect = !self.hidden && w > 0 && h > 0 ? w / h : 0;
+        if (Math.abs(aspect - this.selfAspect) > 0.01) this.selfAspect = aspect;
+        this.#remoteSource = !s.remote.hidden ? s.remote : !s.remoteNative.canvas.hidden ? s.remoteNative.canvas : null;
+        this.#blurCheck();
+    }
+
+    /**
+     * The blurred copy behind a picture shown whole: the peer's picture,
+     * drawn small a few times a second onto a canvas the CSS blurs and
+     * darkens, so the bars beside a portrait camera are the same scene and
+     * not black. Drawn from whichever element has the picture, which is
+     * why it is a canvas and not a second video (the native engine has no
+     * stream to give one).
+     */
+    #blurCheck() {
+        const want = !!this.#remoteSource && this.fit === 'contain';
+        if (want && this.#blurTimer === undefined) {
+            this.#drawBlur();
+            this.#blurTimer = setInterval(() => this.#drawBlur(), BLUR_MS);
+        } else if (!want && this.#blurTimer !== undefined) {
+            clearInterval(this.#blurTimer);
+            this.#blurTimer = undefined;
+        }
+    }
+
+    #drawBlur() {
+        const from = this.#remoteSource;
+        const to = this.blurCanvas;
+        if (!from || !to) return;
+        const w = from instanceof HTMLVideoElement ? from.videoWidth : from.width;
+        const h = from instanceof HTMLVideoElement ? from.videoHeight : from.height;
+        if (!w || !h) return;
+        const g = to.getContext('2d');
+        if (!g) return;
+        try {
+            g.drawImage(from, 0, 0, to.width, to.height);
+        } catch {
+            // A frame not ready yet, or a source the canvas may not read.
+        }
     }
 
     // -- the controls fading over video ---------------------------------
@@ -861,7 +1103,7 @@ export class AimCallView extends LitElement {
     /** Whether the band and the row may fade: a connected call showing video, no panel open. */
     #canIdle(): boolean {
         const c = this.call;
-        return !!c && c.state === 'active' && !this.panel && (remoteVideo(c) || selfView(c));
+        return !!c && c.state === 'active' && !c.reconnecting && !c.peerHeld && !this.panel && (remoteVideo(c) || selfView(c));
     }
 
     #poke = () => {
@@ -991,14 +1233,19 @@ export class AimCallView extends LitElement {
         const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
         const remote = remoteVideo(c);
         const video = remote || selfView(c);
-        const why = c.state === 'failed' ? c.endedReason : c.warning;
+        const why = c.state === 'failed' ? failureText(c.endedReason) : c.warning;
         const name = this.peerName || c.peer;
         const pulse = c.state === 'calling' || c.state === 'ringing';
+        const ringingOut = !terminal && c.direction === 'outgoing' && (c.state === 'calling' || c.state === 'ringing');
+        const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
+        const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
         return html`<div
-            class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'contain' ? 'fit-contain' : ''}"
+            class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'cover' ? 'fit-cover' : ''} ${side ? 'panel-side' : ''}"
             data-corner=${this.corner}
+            style=${this.selfAspect ? `--self-aspect: ${this.selfAspect.toFixed(3)}` : ''}
             @click=${(e: Event) => this.#stageClick(e)}
         >
+            <canvas class="blur" width="48" height="27" aria-hidden="true" ?hidden=${!remote || this.fit === 'cover'}></canvas>
             ${remote
                 ? nothing
                 : html`<div class="backdrop" aria-hidden="true">
@@ -1018,27 +1265,44 @@ export class AimCallView extends LitElement {
                 @pointercancel=${this.#dragEnd}
                 @dblclick=${(e: Event) => this.#fitToggle(e)}
             ></div>
+            ${this.#flip(c)}
+            ${veil === 'held'
+                ? html`<div class="hold" data-veil="held" role="status">${icon('pause', 36)}<span>${t('{name} put the call on hold', { name })}</span></div>`
+                : veil === 'reconnecting'
+                  ? html`<div class="hold" data-veil="reconnecting" role="status"><span class="spin" aria-hidden="true"></span><span>${t('Reconnecting…')}</span></div>`
+                  : nothing}
             ${terminal || ringingIn
                 ? nothing
                 : html`<button
                       class="corner"
-                      data-action="stats"
-                      title=${t('Call statistics')}
-                      aria-pressed=${this.panel === 'stats' ? 'true' : 'false'}
-                      @click=${() => this.#toggle('stats')}
+                      data-action="settings"
+                      title=${t('Call settings')}
+                      aria-label=${t('Call settings')}
+                      aria-pressed=${side ? 'true' : 'false'}
+                      @click=${() => this.#toggle(this.panel === 'stats' ? 'stats' : 'settings')}
                   >
-                      ${icon('activity', 20)}<span class="sr-only">${t('Call statistics')}</span>
+                      ${icon('settings', 20)}
                   </button>`}
             <div class="band">
                 ${ringingIn ? html`<span class="lead">${c.video ? t('Incoming video call from') : t('Incoming call from')}</span>` : nothing}
-                <span class="peer" title=${c.peer}>${name}</span>
+                ${ringingOut ? html`<span class="lead">${c.video ? t('Outgoing video call') : t('Outgoing call')}</span>` : nothing}
+                <span class="who"
+                    ><span class="peer" title=${c.peer}>${name}</span
+                    >${c.state === 'active' && c.peerMuted
+                        ? html`<span class="peer-muted" data-peer="muted" role="img" aria-label=${t('{name} muted their microphone', { name })} title=${t('{name} muted their microphone', { name })}
+                              >${icon('micOff', 16)}</span
+                          >`
+                        : nothing}</span
+                >
                 ${this.peerAddress
                     ? html`<bdi class="peer-address" dir=${this.peerAddress.includes('@') ? 'ltr' : 'auto'}>${this.peerAddress}</bdi>`
                     : nothing}
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
                 ${ringingIn ? nothing : html`<div class="statusline">${this.#status(c)}</div>`}
                 ${c.state === 'active' && c.sas.length ? this.#keys(c) : nothing}
-                ${why ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}">${why}</div>` : nothing}
+                ${why
+                    ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}" title=${c.state === 'failed' && why !== c.endedReason ? c.endedReason : nothing}>${why}</div>`
+                    : nothing}
             </div>
             <div class="controls">${this.#buttons(c, terminal, ringingIn)}</div>
             ${this.panel === 'settings' && !terminal ? this.#settings(c) : nothing}
@@ -1064,7 +1328,7 @@ export class AimCallView extends LitElement {
 
     /** The state, or once connected the clock and the bars. */
     #status(c: Call) {
-        if (c.state === 'active' && c.reconnecting) return html`<span class="status" role="status">${t('Reconnecting…')}</span>`;
+        // Reconnecting keeps the clock: the veil over the stage says why it is still.
         if (c.state === 'active' && c.startedAt) {
             const bars = qualityBars(this.stats);
             const word = bars === 3 ? t('good') : bars === 2 ? t('fair') : t('poor');
@@ -1075,7 +1339,11 @@ export class AimCallView extends LitElement {
                       ></span>`
                     : nothing}`;
         }
-        return html`<span class="status ${c.state === 'failed' ? 'status--failed' : ''}" role="status">${callWindowStatus(c)}</span>`;
+        if (c.state === 'ended' && c.startedAt && c.endedAt > c.startedAt) {
+            return html`<span class="status" role="status">${t('Call ended · {time}', { time: duration(c.endedAt - c.startedAt) })}</span>`;
+        }
+        if (c.state === 'failed') return html`<span class="status status--failed" role="status">${t('Call failed')}</span>`;
+        return html`<span class="status" role="status">${callWindowStatus(c)}</span>`;
     }
 
     /** The call's security code, libtacky's seven emoji (`<Security>`), which a tap explains. */
@@ -1120,23 +1388,32 @@ export class AimCallView extends LitElement {
             return html`${this.callable ? this.#button('again', 'call', t('Call again'), 'positive', true) : nothing}
             ${this.#button('dismiss', 'close', t('Close'), '', true)}`;
         }
+        // Switches keep their label; aria-pressed and the solid disc say the state.
         return html`
-            ${c.video
-                ? this.#button('camera', c.cameraOff ? 'videoCamOff' : 'videoCam', c.cameraOff ? t('Camera on') : t('Camera off'), c.cameraOff ? 'off' : '')
-                : nothing}
-            ${this.#button('mute', c.muted ? 'micOff' : 'mic', c.muted ? t('Unmute') : t('Mute'), c.muted ? 'off' : '')}
+            ${c.video ? this.#button('camera', c.cameraOff ? 'videoCamOff' : 'videoCam', t('Camera'), '', true, !c.cameraOff) : nothing}
+            ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', true, c.muted)}
             ${nativeCalls(this.store).available ? this.#speaker() : nothing}
-            <button
-                class="cbtn ${this.panel === 'settings' ? 'cbtn--on' : ''}"
-                data-action="settings"
-                title=${t('Call settings')}
-                aria-pressed=${this.panel === 'settings' ? 'true' : 'false'}
-                @click=${() => this.#toggle('settings')}
-            >
-                <span class="disc">${icon('settings', 24)}</span><span class="sr-only">${t('Call settings')}</span>
-            </button>
-            ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative')}
+            ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative', true)}
         `;
+    }
+
+    /**
+     * Flip the camera, over the self-view while it shows and there is
+     * another camera to flip to: a phone's front and back, a laptop's
+     * built-in one and a webcam.
+     */
+    #flip(c: Call) {
+        const { camera } = this.devices;
+        if (!selfView(c) || camera.devices.length < 2 || c.state === 'ended' || c.state === 'failed') return nothing;
+        return html`<button
+            class="flip"
+            data-action="flip-camera"
+            title=${t('Switch camera')}
+            aria-label=${t('Switch camera')}
+            @click=${() => callDevices(this.store).setDevice('camera', nextCamera(camera.devices, camera.id))}
+        >
+            ${icon('switchCamera', 20)}
+        </button>`;
     }
 
     /**
@@ -1148,23 +1425,26 @@ export class AimCallView extends LitElement {
     #speaker() {
         const on = this.route === 'speaker';
         const label = routeLabel(this.route);
+        // The loudspeaker's glyph whatever the route: the solid disc says
+        // it is on, and the earpiece is not "sound off".
         return html`<button
-            class="cbtn ${on ? 'cbtn--on' : ''}"
+            class="cbtn"
             data-action="speaker"
             title=${label}
             aria-pressed=${on ? 'true' : 'false'}
             @click=${() => nativeCalls(this.store).setSpeaker(!on)}
         >
-            <span class="disc">${icon(on ? 'volumeUp' : 'volumeOff', 24)}</span><span class="sr-only">${label}</span>
+            <span class="disc">${icon('volumeUp', 24)}</span><span class="label">${label}</span>
         </button>`;
     }
 
-    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'off', labelled = false) {
+    /** One round button; `pressed` makes it a switch (aria-pressed, the solid disc), its label fixed. */
+    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean) {
         return html`<button
             class="cbtn ${tone ? `cbtn--${tone}` : ''}"
             data-action=${action}
             title=${label}
-            aria-pressed=${tone === 'off' ? 'true' : nothing}
+            aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
             @click=${() => this.store.callAction(this.sid, action)}
         >
             <span class="disc">${icon(glyph, 24)}</span><span class=${labelled ? 'label' : 'sr-only'}>${label}</span>
@@ -1245,6 +1525,7 @@ export class AimCallView extends LitElement {
                       </button>`
                     : nothing}
                 ${android ? this.#route() : nothing}
+                <button class="wide" data-action="stats" @click=${() => this.#toggle('stats')}>${icon('activity', 18)} ${t('Call statistics')}</button>
             </div>
         </section>`;
     }
@@ -1262,7 +1543,7 @@ export class AimCallView extends LitElement {
             const glyph = { earpiece: 'call', speaker: 'volumeUp', wired: 'headphones', bluetooth: 'bluetooth' } as const;
             return html`<div class="choice">
                 <span>${t('Sound output')}</span>
-                <div class="seg" role="group" aria-label=${t('Sound output')}>
+                <div class="seg ${routes.length > 2 ? 'seg--many' : ''}" role="group" aria-label=${t('Sound output')}>
                     ${routes.map(
                         (r) => html`<button data-route=${r} aria-pressed=${this.route === r ? 'true' : 'false'} @click=${() => native.setRoute(r)}>
                             ${icon(glyph[r as keyof typeof glyph] ?? 'volumeUp', 16)} ${r === 'earpiece' ? t('Phone') : routeLabel(r)}
@@ -1339,14 +1620,18 @@ function streamVideo(s: MediaStream | null): boolean {
 }
 
 /** Whether the peer sends a picture to show: on the page's stream, or the native engine's frame stream. */
-export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'> & Partial<Pick<Call, 'remoteVideoName'>>): boolean {
-    return c.video && (streamVideo(c.remoteStream) || !!c.remoteVideoName);
+export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'> & Partial<Pick<Call, 'remoteVideoName' | 'peerCameraOff'>>): boolean {
+    // The peer turned its camera off: its last frame would stay frozen, so the avatar comes back.
+    return c.video && !c.peerCameraOff && (streamVideo(c.remoteStream) || !!c.remoteVideoName);
 }
 
 /** Whether our own camera is on, for the self-view. */
 export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName'>>): boolean {
     return c.video && (!!c.localStream || !!c.selfVideoName) && !c.cameraOff;
 }
+
+/** How often the blurred copy behind a whole picture is redrawn. */
+const BLUR_MS = 250;
 
 /** How far two fingers must close (or open) on the stage before the fit changes. */
 const PINCH_IN = 0.8;

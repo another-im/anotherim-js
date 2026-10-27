@@ -100,6 +100,33 @@ mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
 });
 
 /*
+ * `calls set_mute`: accepted and forgotten; the mock has no peer to tell.
+ */
+mockHandler('calls.set_mute', () => '');
+
+/*
+ * Not a backend method either: any `calls <Name>` for a call, as the
+ * backend would emit it -- the far side's own hold and mute (`PeerState`),
+ * the path dropping (`Warning` "media path interrupted"), an end or a
+ * failure -- for the screen's badge, veils and last words.
+ *
+ *     anotherim.backend.notify('mock', 'callEvent', { name: 'PeerState', sid, audio_muted: 1, video_muted: 0, held: 0 })
+ */
+mockHandler('mock.callEvent', (args: Args, ctx: MockContext) => {
+    const { name, ...rest } = args;
+    const sid = String(rest.sid ?? '');
+    if (!sid || !name) throw new Error('mock.callEvent: name and sid wanted');
+    const on = (v: unknown) => v === 1 || v === '1' || v === true;
+    const fields: Record<string, JsonValue> = { acc: String(rest.acc ?? ACCOUNT), sid };
+    for (const [k, v] of Object.entries(rest)) {
+        if (k === 'acc' || k === 'sid' || v === undefined) continue;
+        fields[k] = ['audio_muted', 'video_muted', 'held'].includes(k) ? on(v) : (v as JsonValue);
+    }
+    ctx.emit('calls', String(name), fields);
+    return sid;
+});
+
+/*
  * Nor this one: the native engine's video for a connected call, as the
  * desktop and Android apps get it -- `<VideoTrack>` and `<VideoPreview>`
  * naming frame streams, whose frames come from the mock's own source

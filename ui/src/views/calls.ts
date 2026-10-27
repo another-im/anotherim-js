@@ -1,5 +1,6 @@
 import { html } from 'lit';
 import { t } from '../i18n/index.js';
+import { sameChat } from '../protocol/model.js';
 import { registerSheet } from './sheets/registry.js';
 import './call-view.js';
 import './call-notice.js';
@@ -18,7 +19,9 @@ import './sheet.js';
 
 registerSheet('call', (props, { store }) => {
     const sid = String(props.sid ?? '');
-    const peer = store.state.calls[sid]?.peer ?? '';
+    const call = store.state.calls[sid];
+    // The contact's name, as the chat list has it (it is the dialog's accessible name too); the address without one.
+    const peer = call ? store.state.chats.find((x) => sameChat(x, call.acc, call.peer))?.name || call.peer : '';
     // Closing the sheet -- the header's chevron, Esc, the scrim -- leaves
     // the call running and puts it in the strip (see call-view.ts); only a
     // call that is over has nothing left to show, so it goes with its view.

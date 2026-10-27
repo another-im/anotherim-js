@@ -25,6 +25,21 @@ talks to the server.
   only with Screenshot protection on. Messages keep arriving while the
   app is closed: they are stored sealed and shown as "who and how many"
   until you unlock.
+- **The call screen, redone for 0.7.9.** Every button has its words
+  under it (Camera, Mute, Speaker, Hang up), and a switch keeps its
+  word: a solid disc means it is on. The gear moved to the top corner,
+  with the call statistics inside it. The other side's picture is shown
+  whole over a blurred copy of itself instead of cut to fill the
+  screen (a double tap or a pinch still fills it); your own tile takes
+  your camera's shape, moves down when the buttons fade, and has a Flip
+  button when there is a second camera. You see when the other side
+  mutes (a badge by their name), turns their camera off (their picture
+  again, not a frozen frame) or puts you on hold, and they see your
+  mute too. Reconnecting dims the screen with a spinner and keeps the
+  clock; the ended screen says how long the call was, and a failed call
+  says why in plain words. The call and its strip name the contact
+  instead of their address, the strip's buttons are finger-sized on a
+  phone, and the settings panel no longer covers the name and clock.
 - **Account things moved from Settings to the account menu.** The
   account menu has Account settings, the page of the account in front:
   password and server, push, blocked contacts, certificates, Link a

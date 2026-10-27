@@ -1341,11 +1341,14 @@ export class Store {
                 // disable: mute is its gain at 0, for every call at once.
                 if (this.#state.mediaEngine === 'native') callDevices(this).setMuted('capture', !call.muted);
                 else this.#calls.setMuted(sid, !call.muted);
+                // And the peer is told, for its screen's mic-off badge.
+                this.#calls.tellMuted(sid, 'audio', !call.muted);
                 return;
             case 'camera':
                 // Where the backend holds the camera it is `calls set_video`,
                 // which also tells the peer; the page's own track otherwise.
                 if (this.#state.mediaEngine === 'native') detach(this.api.callsSetVideo(call.acc, call.sid, call.cameraOff), 'calls.set_video');
+                else this.#calls.tellMuted(sid, 'video', !call.cameraOff);
                 this.#calls.setCameraOff(sid, !call.cameraOff);
                 return;
             case 'dismiss':

@@ -1384,6 +1384,10 @@ export interface CallRow {
     sas_names?: string[];
     /** For one leg of a group call the call's room, '' or absent for a one-to-one call: a leg is left out of the one-to-one screens. */
     group?: string;
+    /** The peer's own mute and hold (<PeerState>), as the backend last heard them. */
+    peer_audio_muted?: boolean;
+    peer_video_muted?: boolean;
+    peer_held?: boolean;
 }
 
 /** One emoji of a call's SAS, as the two ends read it aloud. */

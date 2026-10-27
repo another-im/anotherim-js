@@ -11,6 +11,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { applyPlayback, feedNative, feedSinks, mediaHome, releaseSinks } from './call-media.js';
+import { sameChat } from '../protocol/model.js';
 import './avatar.js';
 
 /**
@@ -154,12 +155,25 @@ export class AimCallDock extends LitElement {
                 filter: brightness(0.92);
             }
 
+            /* A finger's size on a phone (WCAG's 44 px). */
+            @media (pointer: coarse), (max-width: 600px) {
+                .quick {
+                    gap: 8px;
+                }
+
+                .quick button {
+                    width: 44px;
+                    height: 44px;
+                }
+            }
+
             .quick .positive {
                 background: var(--positive);
             }
 
             .quick .negative {
                 background: var(--negative);
+                color: var(--text-on-negative);
             }
 
             .quick .warning {
@@ -271,7 +285,8 @@ export class AimCallDock extends LitElement {
 
     #strip(c: Call) {
         const over = c.state === 'ended' || c.state === 'failed';
-        const name = shortJid(c.peer);
+        // The contact's name, as the chat list has it; the address's local part without one.
+        const name = this.snapshot.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || shortJid(c.peer);
         const word = stripStatus(c);
         return html`<div class="strip ${over ? 'strip--over' : ''}" data-sid=${c.key}>
             <button
@@ -299,15 +314,37 @@ export class AimCallDock extends LitElement {
             return html`${this.#button(c, 'accept', 'call', t('Answer'), 'positive')}
             ${this.#button(c, 'reject', 'callEnd', t('Decline'), 'negative')}`;
         }
-        return html`${this.#button(c, 'mute', c.muted ? 'micOff' : 'mic', c.muted ? t('Unmute') : t('Mute'), c.muted ? 'warning' : '')}
+        // Mute keeps its label, as on the call screen; aria-pressed says it is on.
+        return html`${this.#button(c, 'mute', c.muted ? 'micOff' : 'mic', t('Mute'), c.muted ? 'warning' : '', c.muted)}
         ${this.#button(c, 'hangup', 'callEnd', t('Hang up'), 'negative')}`;
     }
 
-    #button(c: Call, action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning') {
-        return html`<button class=${tone} data-action=${action} title=${label} @click=${() => this.store.callAction(c.key, action)}>
-            ${icon(glyph, 18)}<span class="sr-only">${label}</span>
+    #button(c: Call, action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning', pressed?: boolean) {
+        return html`<button
+            class=${tone}
+            data-action=${action}
+            title=${label}
+            aria-label=${label}
+            aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
+            @click=${() => this.store.callAction(c.key, action)}
+        >
+            ${icon(glyph, 18)}
         </button>`;
     }
+}
+
+/**
+ * Why a call failed, said for a person: the backend's reasons are the
+ * engine's ("media path failed (ICE/DTLS)", "media setup failed: ...",
+ * "remote offer rejected: ..."), which the debug overlay keeps and the
+ * line's tooltip shows; a reason the page made itself (state/media-errors.ts,
+ * the microphone refused and the like) is already in words and stays.
+ */
+export function failureText(reason: string): string {
+    if (!reason) return '';
+    if (/\bICE\b|DTLS|media path/i.test(reason)) return t('The connection could not be made. Check the network and try again.');
+    if (/^(media setup failed|remote offer rejected|malformed|session-initiate|the peer reported)/i.test(reason)) return t('The call could not be set up.');
+    return reason;
 }
 
 /** The strip's word for the state; the clock is drawn beside it, not in it. */
@@ -324,7 +361,7 @@ export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'>
         case 'ended':
             return t('Call ended');
         case 'failed':
-            return c.endedReason || t('Call failed');
+            return failureText(c.endedReason) || t('Call failed');
     }
 }
 

@@ -62,7 +62,9 @@ describe('the call screen, more', () => {
         expect(w.root().querySelector('.bars')!.getAttribute('aria-label')).toBe('Connection quality: poor');
 
         // With the overlay open, each poll reads the backend's row as well.
-        w.root().querySelector<HTMLButtonElement>('.corner[data-action=stats]')!.click();
+        w.root().querySelector<HTMLButtonElement>('.corner[data-action=settings]')!.click();
+        await w.settle();
+        w.root().querySelector<HTMLButtonElement>('.panel--settings [data-action=stats]')!.click();
         await w.settle();
         const before = w.transport.calls('calls', 'list').length;
         await vi.advanceTimersByTimeAsync(AimCallView.STATS_MS);
@@ -74,7 +76,9 @@ describe('the call screen, more', () => {
     it('the debug overlay with the browser engine before any report says the statistics are still to come', async () => {
         const w = await callWindow('remote');
         await w.connected();
-        w.root().querySelector<HTMLButtonElement>('.corner[data-action=stats]')!.click();
+        w.root().querySelector<HTMLButtonElement>('.corner[data-action=settings]')!.click();
+        await w.settle();
+        w.root().querySelector<HTMLButtonElement>('.panel--settings [data-action=stats]')!.click();
         await w.settle();
         expect(w.root().querySelector('.panel--stats .note')!.textContent).toContain('No statistics yet: they come once the media is connected.');
     });
@@ -84,7 +88,9 @@ describe('the call screen, more', () => {
         w.transport.answers['calls.list'] = new Error('store shut');
         w.transport.answers['media.status'] = new Error('no media');
         await w.connected();
-        w.root().querySelector<HTMLButtonElement>('.corner[data-action=stats]')!.click();
+        w.root().querySelector<HTMLButtonElement>('.corner[data-action=settings]')!.click();
+        await w.settle();
+        w.root().querySelector<HTMLButtonElement>('.panel--settings [data-action=stats]')!.click();
         await w.settle();
         await w.settle();
         expect(w.transport.calls('calls', 'list').length).toBeGreaterThan(0);

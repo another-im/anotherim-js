@@ -1549,6 +1549,16 @@ export class TackyApi {
         return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0 });
     }
 
+    /**
+     * Tell the peer we stopped (or started again) sending one medium: a
+     * Jingle <mute/> or <unmute/> session-info, which its screen shows. With
+     * the native engine the backend also silences that medium for the call.
+     * Refused while the call has no session on the wire yet.
+     */
+    callsSetMute(acc: string, sid: string, media: 'audio' | 'video', on: boolean): Promise<string> {
+        return this.wire.calls.set_mute<string>({ acc, sid, media, on: on ? 1 : 0 });
+    }
+
     /** Every call in flight for an account: what a page that reloaded has to ask. */
     callsList(acc: string): Promise<CallRow[]> {
         return this.wire.calls.list<CallRow[]>({ acc });
