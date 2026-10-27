@@ -133,3 +133,12 @@ body:empty::after {
         -webkit-touch-callout: none;
     }
 }
+
+/* The page a failed boot leaves (state/boot-failure.ts). */
+.boot-failure {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+}

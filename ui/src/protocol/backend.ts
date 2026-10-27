@@ -1,4 +1,4 @@
-import type { Args, EventFrame, InboundFrame, JsonValue } from './frames.js';
+import type { Args, EventFrame, InboundFrame, JsonValue, OutboundFrame } from './frames.js';
 import { isError, isEvent, isResult } from './frames.js';
 import type { Transport, TransportFiles } from './transport.js';
 
@@ -81,6 +81,12 @@ export class Backend {
     #nextToken = 1;
     #started = false;
     #timeoutMs: number;
+    /** The transport's start has resolved: notifies go straight out. */
+    #ready = false;
+    /** `stop()` ran: a notify after it throws, as it always has. */
+    #stopped = false;
+    /** Notifies said before the transport was up, sent in order once it is. */
+    #early: Array<{ key: string; frame: OutboundFrame }> = [];
     #closed: string | null = null;
     #closedHandlers = new Set<(reason: string) => void>();
 
@@ -109,10 +115,17 @@ export class Backend {
     async start(): Promise<void> {
         if (this.#started) return;
         this.#started = true;
+        this.#stopped = false;
         await this.#transport.start(
             (frame) => this.#onFrame(frame),
             (reason) => this.#close(reason),
         );
+        // A stop() while the transport came up leaves nothing to flush.
+        if (!this.#started) return;
+        this.#ready = true;
+        const early = this.#early;
+        this.#early = [];
+        for (const { frame } of early) this.#transport.send(frame);
     }
 
     /**
@@ -158,6 +171,9 @@ export class Backend {
     async stop(): Promise<void> {
         if (!this.#started) return;
         this.#started = false;
+        this.#ready = false;
+        this.#stopped = true;
+        this.#early = [];
         await this.#transport.stop();
         this.#rejectAll('backend stopped before it replied');
     }
@@ -216,10 +232,37 @@ export class Backend {
         });
     }
 
-    /** Send a notify: no token, and therefore no reply and no error path. */
+    /**
+     * The notifies where only the latest word counts: one said again before
+     * the backend is up replaces the earlier one in the queue.
+     */
+    static readonly COALESCED: ReadonlySet<string> = new Set(['conn.set_online', 'conn.set_active', 'conn.network_changed']);
+
+    /**
+     * Send a notify: no token, and therefore no reply and no error path.
+     *
+     * Before `start()` has brought the transport up the frame waits and goes
+     * out, in order, right after it: the shell and the page's network watch
+     * may speak while the page still boots (an offline start after an
+     * unlock, a resume under Doze), and that must not fail the boot. A
+     * notify in `COALESCED` keeps only its latest word. After `stop()` a
+     * notify throws, as it always has.
+     */
     notify(module: string, method: string, args: Args = {}): void {
-        if (!this.#started) throw new BackendError(module, method, 'backend not started');
-        this.#transport.send([module, method, args]);
+        if (this.#stopped) throw new BackendError(module, method, 'backend not started');
+        const frame: OutboundFrame = [module, method, args];
+        if (!this.#ready) {
+            const key = `${module}.${method}`;
+            if (Backend.COALESCED.has(key)) this.#early = this.#early.filter((e) => e.key !== key);
+            this.#early.push({ key, frame });
+            return;
+        }
+        this.#transport.send(frame);
+    }
+
+    /** How many notifies wait for the backend to come up. Used by the tests. */
+    get queuedCount(): number {
+        return this.#early.length;
     }
 
     /**

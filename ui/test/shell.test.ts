@@ -145,6 +145,49 @@ describe('the shell liveness pokes', () => {
     });
 });
 
+describe('the shell hooks before the backend is up', () => {
+    it('never throw: what they say waits and goes out once it starts', async () => {
+        const transport = { sent: [] as unknown[], start: async () => {}, send(f: unknown) { this.sent.push(f); }, stop: async () => {} };
+        const backend = new Backend(transport as never);
+        const store = new Store(backend);
+        installShellLiveness(store);
+        const g = globalThis as { __anotherResumed?: (online?: boolean) => void; __anotherPaused?: () => void };
+        expect(() => g.__anotherResumed!(false)).not.toThrow();
+        expect(() => g.__anotherPaused!()).not.toThrow();
+        expect(transport.sent).toEqual([]);
+        await backend.start();
+        expect(transport.sent).toEqual([
+            ['conn', 'set_online', { online: 0 }],
+            ['conn', 'network_changed', {}],
+            ['conn', 'set_active', { active: 0 }],
+        ]);
+        // After a stop a notify throws, and the hooks still do not.
+        await backend.stop();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        expect(() => g.__anotherResumed!(true)).not.toThrow();
+        expect(() => g.__anotherPaused!()).not.toThrow();
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+        delete g.__anotherResumed;
+        delete g.__anotherPaused;
+    });
+
+    it('the network watch never throws out of an event handler', async () => {
+        const backend = new Backend({ start: async () => {}, send() {}, stop: async () => {} } as never);
+        const store = new Store(backend);
+        await backend.start();
+        await backend.stop();
+        const handlers = new Map<string, () => void>();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        expect(() =>
+            installNetworkWatch(store, { addEventListener: (n: string, fn: EventListenerOrEventListenerObject) => void handlers.set(n, fn as () => void), navigator: { onLine: false } }),
+        ).not.toThrow();
+        expect(() => handlers.get('online')!()).not.toThrow();
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+});
+
 describe('CSI from the page (browser and desktop)', () => {
     /** A document and a window under the test's hand, and a clock. */
     function world(desktop: boolean) {

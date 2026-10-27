@@ -227,6 +227,11 @@ talks to the server.
   2026-10-27 #7).
 
 **Fixed**
+- On Android the app no longer fails to start with "conn.set_online:
+  backend not started" when the phone has no network for a moment as
+  it opens (after an unlock, a network switch, battery saving). A
+  failed start now has a **Retry** button and tries once more by itself
+  after a few seconds.
 - Android: the words being typed are saved as the chat's draft before
   the messages close at a lock (audit 2026-10-27 #11); a late answer
   from an earlier lock no longer lets the next one close before its

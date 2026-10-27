@@ -2497,5 +2497,6 @@
   "Your messages close when the call ends. Until then they stay hidden.": "Ваші повідомлення закриються, коли завершиться дзвінок. Доти вони приховані.",
   "Your messages close when the file transfer ends. Until then they stay hidden.": "Ваші повідомлення закриються, коли завершиться передавання файлу. Доти вони приховані.",
   "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Нові повідомлення в цій групі зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає. Змінити це можуть лише модератори.",
-  "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Нові повідомлення в цьому чаті зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає."
+  "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Нові повідомлення в цьому чаті зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає.",
+  "Trying again in a few seconds…": "Ще одна спроба за кілька секунд…"
 }

@@ -142,6 +142,8 @@ export async function main(): Promise<void> {
     // The wasm worker's own HTTP (OAuth's exchanges) is the page's fetch.
     if (transport instanceof WorkerTransport) serveWorkerHttp(backend);
     installShellBack(store);
+    // Defined early, since the Android shell may poke them at any time; what
+    // they say before the backend is up waits for it (Backend.notify).
     installShellLiveness(store);
     // The messages lock with the device (state/device-lock.ts): this page
     // reloads when the shell closes their tier, and the gate asks again.
@@ -149,7 +151,6 @@ export async function main(): Promise<void> {
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);
-    if (!beside) installNetworkWatch(store);
     // XEP-0352 from the page's visibility (and the desktop window's focus);
     // Android's shell says it itself, and a window beside the main one
     // leaves it to that one.
@@ -292,6 +293,10 @@ export async function main(): Promise<void> {
     if (!beside && android) installShareIn(store, android);
 
     await backend.start();
+    // The page engine's own online/offline, read once the backend is up: an
+    // offline start (a gap after an unlock, a handover, Doze) is said to it
+    // then, never into a boot still under way.
+    if (!beside) installNetworkWatch(store);
     // `(N) another.im`: the tab's title, the desktop window's, and the
     // shell's launcher badge (state/unread.ts).
     installWindowTitle(unreadTotal(store));

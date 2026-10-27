@@ -153,6 +153,38 @@ describe('boot in a browser tab', () => {
     });
 });
 
+describe('boot with no network', () => {
+    it('boots offline and says set_online 0 once the backend is up; an early shell resume does not throw', async () => {
+        const { Backend } = await import('../src/protocol/backend.js');
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        const order: string[] = [];
+        const start = Backend.prototype.start;
+        vi.spyOn(Backend.prototype, 'start').mockImplementation(async function (this: Backend) {
+            // The Android shell's resume, before the backend is up.
+            (globalThis as { __anotherResumed?: (on?: boolean) => void }).__anotherResumed?.(false);
+            order.push('start');
+            await start.call(this);
+            order.push('started');
+        });
+        const notify = Backend.prototype.notify;
+        vi.spyOn(Backend.prototype, 'notify').mockImplementation(function (this: Backend, m, n, a) {
+            if (m === 'conn') order.push(`${n} ${JSON.stringify(a)}`);
+            notify.call(this, m, n, a);
+        });
+        try {
+            const app = await boot('backend=mock&quiet');
+            expect(app.store).toBeTruthy();
+            expect(document.body.querySelector('aim-app-shell')).toBeTruthy();
+            expect(order.slice(order.indexOf('started') + 1)).toContain('set_online {"online":0}');
+            expect(order.indexOf('start')).toBeGreaterThan(-1);
+        } finally {
+            delete (navigator as { onLine?: boolean }).onLine;
+            delete (globalThis as { __anotherResumed?: unknown }).__anotherResumed;
+            delete (globalThis as { __anotherPaused?: unknown }).__anotherPaused;
+        }
+    });
+});
+
 describe('boot with the mock’s stand-ins for the shells', () => {
     it('encrypts with a desktop keyring, offers New window and a tray', async () => {
         const app = await boot('backend=mock&quiet&keyring=linux&windows&tray');
