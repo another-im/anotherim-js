@@ -79,6 +79,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
             accounts: params.has('fresh') ? [] : undefined,
             autoScript: !params.has('quiet'),
+            // `?offline`: the installation was left in offline mode (state/offline.ts).
+            ...(params.has('offline') ? { settings: { offline: '1' } } : {}),
         });
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps

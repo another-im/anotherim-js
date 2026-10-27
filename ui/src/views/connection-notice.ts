@@ -6,6 +6,9 @@ import { connectivity, type Connectivity, type Trouble } from '../state/connecti
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import './relink-sheet.js';
+// The menus' Offline mode switch registers itself with the bubble that tells of it.
+import './offline-menu.js';
+import { offlineMode } from '../state/offline.js';
 
 /**
  * The small bubble in the bottom-right corner while an account is not
@@ -18,7 +21,9 @@ import './relink-sheet.js';
  * linked again, with "Link this device again" opening the sheet that takes
  * a new code (`relink-sheet.ts`). `ConnectionNotice.qml` in the Qt client.
  * Nothing at all while every enabled account is connected -- the rail's
- * dots carry the quiet state.
+ * dots carry the quiet state. While offline mode is on (state/offline.ts)
+ * it says so instead, grey and still, from the start and for as long as it
+ * lasts, with "Go online", which turns it off.
  */
 @customElement('aim-connection-notice')
 export class AimConnectionNotice extends LitElement {
@@ -155,6 +160,8 @@ export class AimConnectionNotice extends LitElement {
                 return t('No network');
             case 'auth-error':
                 return trouble.relink ? t('This device needs to be linked again') : t('Sign-in failed');
+            case 'offline-mode':
+                return t('Offline mode');
         }
     }
 
@@ -162,9 +169,11 @@ export class AimConnectionNotice extends LitElement {
         const trouble = this.#conn?.trouble ?? null;
         if (!trouble) return nothing;
         const refused = trouble.kind === 'auth-error';
-        const offline = trouble.kind === 'offline';
+        const held = trouble.kind === 'offline-mode';
+        const offline = trouble.kind === 'offline' || held;
         // Past one account the bubble says which; with one, the reader knows.
-        const named = (this.#conn?.accountsSeen ?? 0) > 1 || trouble.count > 1;
+        // Offline mode is every account's: no account named, its consequence instead.
+        const named = !held && ((this.#conn?.accountsSeen ?? 0) > 1 || trouble.count > 1);
         const more = trouble.count - 1;
         return html`<div
             class="bubble ${refused ? 'refused' : offline ? 'offline' : ''}"
@@ -184,7 +193,13 @@ export class AimConnectionNotice extends LitElement {
                               : shortJid(trouble.acc)}</span
                       >`
                     : nothing}
+                ${held ? html`<span class="account">${t('Nothing is sent or received.')}</span>` : nothing}
             </span>
+            ${held
+                ? html`<button type="button" class="retry go-online" @click=${() => offlineMode(this.store).setOffline(false)}>
+                      ${t('Go online')}
+                  </button>`
+                : nothing}
             ${trouble.kind === 'reconnecting'
                 ? html`<button type="button" class="retry" @click=${() => this.#conn?.retryNow(trouble.acc)}>
                       ${t('Retry now')}

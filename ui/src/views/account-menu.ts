@@ -2,6 +2,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
+import { offlineHeld } from '../state/preferences.js';
 import { ownPresence } from '../state/own-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { unreadTotal } from '../state/unread.js';
@@ -117,6 +118,8 @@ export function accountLine(store: Store, acc: string): { text: string; tone: ''
     const state = a.connState(acc);
     const enabled = a.enabled(acc);
     const known = a.known(acc);
+    // Offline mode (state/offline.ts): every account says so plainly.
+    if (enabled && offlineHeld(store.settings)) return { text: t('Offline'), tone: stateTone('disconnected', enabled, known) };
     if (state !== 'connected') return { text: stateText(state, enabled, known, a.routeKind(acc)), tone: stateTone(state, enabled, known) };
     const me = ownPresence(store).of(acc);
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };

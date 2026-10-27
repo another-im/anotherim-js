@@ -224,6 +224,8 @@ export class MockTransport implements Transport {
             deviceKey?: string;
             /** With `deviceKey`: the store was encrypted with it alone (`encrypt {key}`), no passphrase slot. */
             keyOnly?: boolean;
+            /** Installation settings already stored (`?offline` starts in offline mode). */
+            settings?: Record<string, string>;
         } = {},
     ) {
         this.#deviceKey = options.deviceKey ?? '';
@@ -238,6 +240,12 @@ export class MockTransport implements Transport {
             this.#accounts = new Set(options.accounts);
             this.#enabled = new Set(options.accounts);
         }
+        for (const [k, v] of Object.entries(options.settings ?? {})) this.#settings.set(k, v);
+    }
+
+    /** libtacky's `offline` installation setting: no account dials while it is `1`. */
+    #offline(): boolean {
+        return this.#settings.get('offline') === '1';
     }
 
     /** Move the store's state and tell the UI, as a finished migration would. */
@@ -262,10 +270,10 @@ export class MockTransport implements Transport {
                 this.#emit('account', 'Added', { acc });
                 if (!this.#enabled.has(acc)) return;
                 this.#emit('account', 'Enabled', { acc });
-                this.#emit('conn', 'State', { acc, state: 'connecting' });
+                this.#emit('conn', 'State', { acc, state: this.#offline() ? 'disconnected' : 'connecting' });
             });
             this.#later(() => {
-                if (!this.#enabled.has(acc)) return;
+                if (!this.#enabled.has(acc) || this.#offline()) return;
                 this.#emit('conn', 'State', { acc, state: 'connected' });
                 for (const fn of mockStartups()) fn(this.#context('', { acc }));
             }, 400);
@@ -546,6 +554,10 @@ export class MockTransport implements Transport {
             case 'account.enable':
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });
+                if (this.#offline()) {
+                    this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                    return null;
+                }
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
                 this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
                 return null;
@@ -1087,6 +1099,16 @@ export class MockTransport implements Transport {
                     }
                 }
                 this.#emit('setting', 'Changed', { key: String(args.key ?? ''), value: String(args.value ?? '') });
+                // Offline mode: every enabled account's stream closes, or dials again.
+                if (args.key === 'offline') {
+                    for (const a of [...this.#enabled]) {
+                        if (this.#offline()) this.#emit('conn', 'State', { acc: a, state: 'disconnected' });
+                        else {
+                            this.#emit('conn', 'State', { acc: a, state: 'connecting' });
+                            this.#later(() => !this.#offline() && this.#emit('conn', 'State', { acc: a, state: 'connected' }), 500);
+                        }
+                    }
+                }
                 return null;
 
             case 'omemo.set_enabled': {
@@ -1125,7 +1147,7 @@ export class MockTransport implements Transport {
                 if (args.event === 'ConnError') return null;
                 this.#emit('conn', 'State', {
                     acc,
-                    state: this.#enabled.has(acc) ? 'connected' : 'disconnected',
+                    state: this.#enabled.has(acc) && !this.#offline() ? 'connected' : 'disconnected',
                 });
                 return null;
 

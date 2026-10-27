@@ -7,6 +7,14 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- **Offline mode.** One switch, Offline mode in the "…" menu and the
+  right-click account menu, stops all networking: every account
+  disconnects and stays so (they stay enabled), no file, sticker,
+  avatar or preview is fetched, no call starts and push does not
+  register. The account row says Offline and a bubble says "Offline
+  mode" with Go online, also right after a restart, since the switch
+  is remembered. Turning it off reconnects everything (libtacky
+  develop 2afbba2d, its `offline` setting).
 - **Two account menus and a "…" button.** A click or tap on your
   account name opens what the account does: Set status, My profile,
   Saved messages, Stickers…, Contacts, Calls and Service discovery. A

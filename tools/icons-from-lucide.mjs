@@ -101,6 +101,7 @@ const NAMES = {
     desktop: 'monitor',
     smartphone: 'smartphone',
     globe: 'globe',
+    cloudOff: 'cloud-off',
     // Calls and media.
     call: 'phone',
     callEnd: 'phone-off',

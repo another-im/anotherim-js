@@ -132,7 +132,27 @@ function send(
     body: XMLHttpRequestBodyInit | null,
     options: HttpOptions,
 ): Promise<ArrayBuffer | null> {
+    if (halted) return Promise.reject(new HttpError(0, OFFLINE_ERROR));
     return route ? viaBackend(route, method, url, body, options) : viaXhr(method, url, body, options);
+}
+
+/** What a request made while offline mode holds the network fails with: the backend's own word for it. */
+export const OFFLINE_ERROR = 'offline';
+
+let halted = false;
+
+/**
+ * Offline mode (state/offline.ts): while on, every `httpPut` and `httpGet`
+ * fails at once with `OFFLINE_ERROR` and nothing leaves the page, whichever
+ * transport it would have taken -- the backend refuses its own the same way.
+ */
+export function haltHttp(on: boolean): void {
+    halted = on;
+}
+
+/** Whether offline mode holds the page's requests. */
+export function httpHalted(): boolean {
+    return halted;
 }
 
 /** What the backend route needs: the wire, and the shell's file bridge. */

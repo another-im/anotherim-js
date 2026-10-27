@@ -1,4 +1,5 @@
 import { BackendError } from '../protocol/backend.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The smallest "tell me when you change" a feature controller needs: views
@@ -31,9 +32,11 @@ export class Observable {
  * "module.method: ", which is for the console and not for the reader.
  */
 export function errorText(err: unknown): string {
+    let text: string;
     if (err instanceof BackendError) {
         const prefix = `${err.module}.${err.method}: `;
-        return err.message.startsWith(prefix) ? err.message.slice(prefix.length) : err.message;
-    }
-    return err instanceof Error ? err.message : String(err);
+        text = err.message.startsWith(prefix) ? err.message.slice(prefix.length) : err.message;
+    } else text = err instanceof Error ? err.message : String(err);
+    // libtacky's and protocol/http.ts's word for a request offline mode held (state/offline.ts).
+    return text === 'offline' ? t('Offline mode is on.') : text;
 }

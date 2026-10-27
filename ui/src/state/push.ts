@@ -6,6 +6,7 @@ import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
 import { errorText } from './observable.js';
+import { offlineHeld } from './preferences.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -268,6 +269,9 @@ export class Push {
 
     /** Register one account; joins a registration already in flight for it. */
     register(acc: string): Promise<void> {
+        // Offline mode (state/offline.ts): no registration goes out; the
+        // connect that follows going online registers as every connect does.
+        if (this.#store.settings && offlineHeld(this.#store.settings)) return Promise.resolve();
         const running = this.#inflight.get(acc);
         if (running) return running;
         const p = this.#register(acc).finally(() => this.#inflight.delete(acc));

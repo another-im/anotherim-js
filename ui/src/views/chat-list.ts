@@ -19,7 +19,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems, accountSwitcherItems, appMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
+import { OFFLINE, STATUS_DOTS, offlineHeld, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -683,7 +683,7 @@ export class AimChatList extends LitElement {
             if (this.store) {
                 const offPrefs = preferences(this.store).subscribe(() => this.requestUpdate());
                 // The dots follow their switch at once, before Preferences has loaded too.
-                const offDots = this.store.settings.subscribe((key) => key === STATUS_DOTS && this.requestUpdate());
+                const offDots = this.store.settings.subscribe((key) => (key === STATUS_DOTS || key === OFFLINE) && this.requestUpdate());
                 this.#offPrefs = () => (offPrefs(), offDots());
             } else this.#offPrefs = undefined;
             this.#offUnread?.();
@@ -753,7 +753,9 @@ export class AimChatList extends LitElement {
         const online = state === 'connected';
         const me = store ? ownPresence(store).of(acc) : null;
         const name = (store && ownPresence(store).name(acc)) || shortJid(acc);
-        const line = !acc ? '' : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
+        // Offline mode (state/offline.ts) is said plainly, whatever the connection is doing.
+        const held = !!store && offlineHeld(store.settings);
+        const line = !acc ? '' : held ? t('Offline') : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
         // The dot: the show's colour while online (as a peer's), the connection's otherwise.
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
         // What waits in the accounts not in front, as Telegram marks its account switcher.

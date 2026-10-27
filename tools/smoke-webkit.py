@@ -2617,6 +2617,38 @@ SCREENS += [
     ]),
 ]
 
+# Offline mode (state/offline.ts; the user, 2026-10-27: an offline mode
+# toggle "which halts all networking"): the "…" menu's switch after New
+# window, picked: every account down and still enabled, the account row
+# saying Offline, the corner bubble with Go online; a start with the setting
+# stored (`?offline`) is offline at once, and Go online dials again. At a
+# desktop's width and a phone's, Night and Day.
+NOTICE = f"{SHELL}.querySelector('aim-connection-notice')"
+OFFLINE_SAID = [
+    ('the account row says Offline', f"{LIST}.querySelector('.title .me .presence').textContent.trim() === 'Offline'"),
+    ('every account down and still enabled', "['ann@another.im'].every((a) => anotherim.store.state.connState[a] === 'disconnected')"),
+    ('the bubble: Offline mode, Go online, inside the window', f"(() => {{ const n = {NOTICE}; const r = n.getBoundingClientRect(); const t = n.shadowRoot.textContent; return !n.hidden && t.includes('Offline mode') && !!n.shadowRoot.querySelector('button.go-online') && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
+]
+SCREENS += [
+    *[(f'offline mode {_w} {_t}', _w, 720, [
+        f"{LIST}.querySelector('.title .app-menu').click()",
+        ('Offline mode is a switch in the "…" menu, off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode').click()",
+        "",
+        ('the setting is stored', "anotherim.store.settings.get('offline') === '1'"),
+        *OFFLINE_SAID,
+        f"{LIST}.querySelector('.title .app-menu').click()",
+        ('ticked now', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode').getAttribute('aria-checked') === 'true'"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    *[(f'offline mode at start {_w} {_t}', _w, 720, [
+        "",
+        *OFFLINE_SAID,
+        f"{NOTICE}.shadowRoot.querySelector('button.go-online').click()",
+        "", "",
+        ('Go online dials again and the bubble goes', f"anotherim.store.settings.get('offline') === '0' && anotherim.store.state.connState['ann@another.im'] === 'connected' && {NOTICE}.hidden"),
+    ], '&quiet&offline', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+]
+
 # Show status dots, off (the user, 2026-10-12: "status circles in roster
 # should be optional and can be disabled in Appearance").
 SCREENS += [
