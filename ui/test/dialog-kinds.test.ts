@@ -100,11 +100,13 @@ describe('dialog kinds', () => {
         }
     });
 
-    it('none but the details column and the console kinds can be attached, and none is a window but the console', () => {
+    // The console's Pop out and, since 0.7.9's call window (state/call-window.ts),
+    // the call are the only kinds with a window of their own.
+    it('none but the details column and the console kinds can be attached, and none is a window but the console and the call', () => {
         for (const kind of registeredSheets()) {
             const { surfaces } = dialogMeta(kind);
             if (!MAY_ATTACH.includes(kind)) expect(surfaces, kind).not.toContain('attached');
-            if (kind !== 'xml-console') expect(surfaces, kind).not.toContain('window');
+            if (kind !== 'xml-console' && kind !== 'call') expect(surfaces, kind).not.toContain('window');
         }
     });
 });
