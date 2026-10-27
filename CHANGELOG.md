@@ -29,6 +29,8 @@ talks to the server.
   cross sends the message without one (libtacky 1.1.6, XEP-0511).
 
 **Changed**
+- **Ukrainian, rewritten.** The Ukrainian translation was redone from the
+  English throughout, in plainer words and with one term per thing.
 - **Offline mode.** One switch, Offline mode in the "…" menu and the
   right-click account menu, stops all networking: every account
   disconnects and stays so (they stay enabled), no file, sticker,
