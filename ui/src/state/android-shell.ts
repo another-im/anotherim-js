@@ -185,6 +185,12 @@ export interface AndroidShell {
      */
     deviceLocked?(): boolean;
     /**
+     * Whether the screen is off or the keyguard locked (DeviceLock.away):
+     * asked where the page thinks the screen locked, in case
+     * `__anotherScreenUnlocked` came while it reloaded (state/device-lock.ts).
+     */
+    deviceAway?(): boolean;
+    /**
      * "Lock now": the messages' tier closes at once (DeviceLock.lockNow:
      * the chats' notices sealed, `__anotherDeviceLocked` told, `storage
      * close_main`). Absent on an older shell.
@@ -281,6 +287,14 @@ export interface AndroidCallbacks {
     __anotherCloseHeld?: (pending?: string) => void;
     /** The phone unlocked and the shell tried to open the messages again without a prompt: whether they opened. */
     __anotherRelock?: (opened: boolean) => void;
+    /**
+     * The screen went off (DeviceLock.kt, ACTION_SCREEN_OFF): the storage
+     * gate holds its prompt, which cannot be answered there, until
+     * `__anotherScreenUnlocked` (state/device-lock.ts `screenLocked`).
+     */
+    __anotherScreenOff?: () => void;
+    /** The phone is unlocked with the app in front (DeviceLock.kt): the gate's prompt comes by itself. */
+    __anotherScreenUnlocked?: () => void;
 }
 
 /**

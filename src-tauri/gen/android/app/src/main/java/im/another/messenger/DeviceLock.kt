@@ -273,6 +273,18 @@ object DeviceLock {
   /** The answer `open-main` gives an open store: the close was still held back (a call), and is called off. */
   const val NOT_LOCKED = "storage is not locked"
 
+  /**
+   * Whether the person has the phone: the screen on ([interactive]) and no
+   * keyguard locked. The page's storage gate holds its fingerprint prompt
+   * from the screen going off until this is so (`__anotherScreenOff`,
+   * `__anotherScreenUnlocked`, the bridge's `deviceAway`): a prompt put up
+   * with the screen off, as a page reloads within the phone's lock delay,
+   * fails and is the gate's one (the user, 2026-10-27, trying 0.7.10: "in
+   * both android and macos the prompt to use touch id or fingerprint should
+   * come automatically"). Pure.
+   */
+  fun present(keyguardLocked: Boolean, interactive: Boolean): Boolean = interactive && !keyguardLocked
+
   /** Whether the app's window may show over the keyguard: for a call, and only while the messages' tier is closed. */
   fun showsOverLock(inCall: Boolean, mainOpen: Boolean): Boolean = inCall && !mainOpen
 
@@ -319,6 +331,9 @@ object DeviceLock {
       override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> {
+            // The gate's prompt waits for the person ([present]); before the
+            // close below, so the page reloaded by it waits too.
+            MainActivity.page?.page("window.__anotherScreenOff && window.__anotherScreenOff()")
             // The lock screen never shows a message's words (header).
             if (secure(ctx)) ShellNotifications.sealAll(ctx)
             // The keyguard may lock while the screen is off: not over it with the tier open.
@@ -345,8 +360,8 @@ object DeviceLock {
     context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
   /** The screen is off (it may lock any moment within the phone's lock delay) or the keyguard is locked. */
-  private fun away(context: Context): Boolean =
-    keyguardLocked(context) || context.getSystemService(PowerManager::class.java)?.isInteractive == false
+  fun away(context: Context): Boolean =
+    !present(keyguardLocked(context), context.getSystemService(PowerManager::class.java)?.isInteractive != false)
 
   /**
    * MainActivity.onCreate: a fresh window in a process that had one closes
@@ -391,6 +406,9 @@ object DeviceLock {
    */
   fun unlocked(context: Context) {
     val app = context.applicationContext
+    // The person has the phone: the gate's prompt held since the screen
+    // went off comes now, unless the silent reopen below opens the messages.
+    if (!away(app)) MainActivity.page?.page("window.__anotherScreenUnlocked && window.__anotherScreenUnlocked()")
     // No secure lock screen: no biometric to change, no copy, and the messages close as the app leaves anyway.
     if (!secure(app)) return
     worker.execute {

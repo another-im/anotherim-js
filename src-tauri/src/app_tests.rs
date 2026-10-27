@@ -1835,18 +1835,26 @@ fn portal_drop(cx: &Ctx) {
 }
 
 /// The session's lock and unlock as macOS and Windows tell them: the page
-/// windows told of a lock, and libtacky asked for each.
+/// windows told of each, the main window able to ask which is so now, and
+/// libtacky asked for each.
 fn device_lock(cx: &Ctx) {
-    use crate::device_lock::{Change, PAGE_EVENT, request};
+    use crate::device_lock::{Change, PAGE_EVENT, PAGE_UNLOCK_EVENT, request};
+    let main = cx.main();
     let locked = hear(&cx.app, PAGE_EVENT);
+    let unlocked = hear(&cx.app, PAGE_UNLOCK_EVENT);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
     crate::device_lock_watch::changed(&cx.app, Change::Locked);
     assert_eq!(next(&locked), Value::Null);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true), "the reloaded gate holds its prompt");
     let (module, method, args) = request(Change::Locked);
     until("the lock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
     crate::device_lock_watch::changed(&cx.app, Change::Unlocked);
+    assert_eq!(next(&unlocked), Value::Null, "the gate's prompt comes at the unlock");
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
     let (module, method, args) = request(Change::Unlocked);
     until("the unlock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
     quiet(&locked);
+    quiet(&unlocked);
 }
 
 /// What GDK tells the frame that Tauri does not: the compositor come or

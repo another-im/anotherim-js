@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import { DeviceLock } from '../src/state/device-lock.js';
+import { DeviceLock, SCREEN_LOCKED } from '../src/state/device-lock.js';
 import { tauriWindows } from '../src/state/windows.js';
 import { seededStore } from './seeded-store.js';
 import { until } from './state-cov-helpers.js';
@@ -17,6 +17,8 @@ import { until } from './state-cov-helpers.js';
 const ACC = 'ann@another.im';
 const asked: Array<[string, unknown]> = [];
 let refuse = new Set<string>();
+/** The shell's `device_screen_locked`. */
+let shellLocked = false;
 
 beforeEach(() => {
     mockWindows('main');
@@ -24,6 +26,7 @@ beforeEach(() => {
         (cmd, args) => {
             asked.push([cmd, args]);
             if (refuse.has(cmd)) throw new Error(`${cmd}: not allowed`);
+            if (cmd === 'device_screen_locked') return shellLocked;
             return null;
         },
         { shouldMockEvents: true },
@@ -37,6 +40,8 @@ afterEach(() => {
     delete (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     asked.length = 0;
     refuse = new Set();
+    shellLocked = false;
+    sessionStorage.clear();
     vi.restoreAllMocks();
 });
 
@@ -51,6 +56,55 @@ describe('the device’s lock in the desktop app', () => {
         await until(() => lock.locks === 1, 'the lock counted');
         await emit('device-locked', null);
         await until(() => lock.locks === 2, 'counted again');
+    });
+
+    it('holds the gate’s prompt from the screen’s lock to its unlock, and counts the unlock (the user, 2026-10-27, "Mac: after screen lock")', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        const lock = new DeviceLock(store, () => undefined);
+        await settle();
+        expect(lock.screenLocked).toBe(false);
+        await emit('device-locked', null);
+        await until(() => lock.locks === 1, 'the lock counted');
+        expect([lock.screenLocked, sessionStorage.getItem(SCREEN_LOCKED)]).toEqual([true, '1']);
+        await emit('device-unlocked', null);
+        await until(() => lock.unlocks === 1, 'the unlock counted');
+        expect(lock.screenLocked).toBe(false);
+        // An unlock with nothing locked is nothing.
+        await emit('device-unlocked', null);
+        await settle();
+        expect(lock.unlocks).toBe(1);
+    });
+
+    it('a page reloaded under the lock asks the shell, at the load and at a focus, in case the unlock went out while it reloaded', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        // Reloaded under the lock screen: the flag kept, the shell still locked.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        shellLocked = true;
+        const lock = new DeviceLock(store, () => undefined);
+        await until(() => asked.some(([c]) => c === 'device_screen_locked'), 'the shell asked');
+        await settle();
+        expect([lock.screenLocked, lock.unlocks]).toEqual([true, 0]);
+        // A focus while still locked keeps it.
+        window.dispatchEvent(new Event('focus'));
+        await settle();
+        expect(lock.screenLocked).toBe(true);
+        // The unlock's event was missed; the next focus finds the screen unlocked.
+        shellLocked = false;
+        window.dispatchEvent(new Event('focus'));
+        // (Every page's lock hears the focus; here earlier tests' too.)
+        await until(() => !lock.screenLocked, 'the unlock found');
+    });
+
+    it('a shell that cannot say keeps the flag at the load, and lets it go at a focus', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        refuse.add('device_screen_locked');
+        const lock = new DeviceLock(store, () => undefined);
+        await settle();
+        await settle();
+        expect(lock.screenLocked).toBe(true);
+        window.dispatchEvent(new Event('focus'));
+        await until(() => !lock.screenLocked, 'let go at the focus');
     });
 
     it('the messages’ tier closed: the console windows go first, then the page reloads', async () => {

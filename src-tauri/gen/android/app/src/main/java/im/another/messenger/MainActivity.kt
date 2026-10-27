@@ -836,6 +836,15 @@ class MainActivity : TauriActivity() {
     fun deviceLocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     /**
+     * Whether the screen is off or the keyguard locked (DeviceLock.away):
+     * the page asks, where it thinks the screen locked, as it loads and as
+     * it is seen again, in case `__anotherScreenUnlocked` came while it was
+     * reloading (state/device-lock.ts).
+     */
+    @JavascriptInterface
+    fun deviceAway(): Boolean = DeviceLock.away(this@MainActivity)
+
+    /**
      * The texts the next presence prompt shows, in the page's language
      * (its i18n has them, res/values does not); kept until changed. An old
      * page that never calls this gets "another.im" and no subtitle.

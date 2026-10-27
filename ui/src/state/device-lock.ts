@@ -59,6 +59,19 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * - The device locked (Android's `__anotherDeviceLocked`, the desktop's
  *   `device-locked` event): `locks` counts it, so the gate puts its prompt
  *   up again at the next show even when the tier was closed already.
+ * - The screen is locked (the desktop's `device-locked`, Android's
+ *   `__anotherScreenOff` and its locks that close the messages): until it
+ *   is unlocked (`device-unlocked`, `__anotherScreenUnlocked`) the gate
+ *   holds its prompt, which could only fail behind the lock screen, and at
+ *   the unlock `unlocks` counts it and the prompt comes by itself (the
+ *   user, 2026-10-27, trying 0.7.10: "in both android and macos the prompt
+ *   to use touch id or fingerprint should come automatically", the Unlock
+ *   button met with no prompt "Mac: after screen lock": the page had
+ *   reloaded under the lock screen, prompted there, and the failed prompt
+ *   was its one). Kept in sessionStorage (`SCREEN_LOCKED`), since the
+ *   page reloads under the lock; the desktop shell is asked whether its
+ *   screen is still locked as the page loads, and whenever the window gets
+ *   the focus, in case the unlock's event went out while it reloaded.
  * - "Lock now" (`lockNow`, Settings' Privacy card): closed at once, and the
  *   reloaded gate does not put the prompt up by itself (`LOCKED_NOW` in
  *   sessionStorage, taken once by `takeLockedNow`): the person just asked
@@ -69,6 +82,7 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  */
 export class DeviceLock extends Observable {
     #locks = 0;
+    #unlocks = 0;
     #reload: () => void;
     #store: Store;
 
@@ -84,11 +98,96 @@ export class DeviceLock extends Observable {
         }
         androidCallbacks().__anotherDeviceLocked = (kind, seq) => this.locked(kind, seq);
         androidCallbacks().__anotherCloseHeld = (pending) => this.held(pending);
+        androidCallbacks().__anotherScreenOff = () => this.screenOff();
+        androidCallbacks().__anotherScreenUnlocked = () => this.screenUnlocked();
+        this.#askPhone();
+        if (androidShell() && typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.#askPhone());
         if (inDesktopApp()) {
             void import('@tauri-apps/api/event')
-                .then((m) => m.listen('device-locked', () => this.locked()))
+                .then((m) => {
+                    void m.listen('device-locked', () => {
+                        this.screenOff();
+                        this.locked();
+                    });
+                    void m.listen('device-unlocked', () => this.screenUnlocked());
+                })
                 .catch(() => undefined);
+            this.#askShell(true);
+            if (typeof window !== 'undefined') window.addEventListener('focus', () => this.#askShell());
+            if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => document.visibilityState !== 'hidden' && this.#askShell());
         }
+    }
+
+    /** How many times the screen was unlocked since the page loaded: the gate's prompt is armed again at each. */
+    get unlocks(): number {
+        return this.#unlocks;
+    }
+
+    /** Whether the screen is locked (see the header): the gate holds its prompt while it is. */
+    get screenLocked(): boolean {
+        try {
+            return sessionStorage.getItem(SCREEN_LOCKED) === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    /** The screen locked: the gate's prompt waits for the unlock. */
+    screenOff(): void {
+        if (this.screenLocked) return;
+        keepFlag(SCREEN_LOCKED);
+        this.changed();
+    }
+
+    /** The screen is unlocked: the gate's prompt comes by itself, once. Nothing where it was not locked. */
+    screenUnlocked(): void {
+        if (!this.screenLocked) return;
+        try {
+            sessionStorage.removeItem(SCREEN_LOCKED);
+        } catch {
+            // Read as unlocked already.
+        }
+        this.#unlocks++;
+        this.changed();
+    }
+
+    /**
+     * The Android shell's word on the phone (`deviceAway`), where the page
+     * thinks the screen locked and is in sight: an unlock told while the
+     * page reloaded is not missed.
+     */
+    #askPhone(): void {
+        if (!this.screenLocked || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+        const shell = androidShell();
+        if (!shell || typeof shell.deviceAway !== 'function') return;
+        let away = true;
+        try {
+            away = shell.deviceAway();
+        } catch {
+            return;
+        }
+        if (away === false) this.screenUnlocked();
+    }
+
+    /**
+     * The desktop shell's word on its screen (`device_screen_locked`, the
+     * last lock or unlock it heard), where the page thinks it locked: an
+     * unlock whose event went out while the page reloaded is not missed. A
+     * shell that cannot say counts as unlocked at a focus (the window has
+     * the person), never at the load.
+     */
+    #askShell(atLoad = false): void {
+        if (!this.screenLocked) return;
+        void import('@tauri-apps/api/core')
+            .then((m) => m.invoke<boolean>('device_screen_locked'))
+            .then(
+                (locked) => {
+                    if (locked === false) this.screenUnlocked();
+                },
+                () => {
+                    if (!atLoad) this.screenUnlocked();
+                },
+            );
     }
 
     /** How many times the device locked since the page loaded: the gate's prompt is armed again at each. */
@@ -116,6 +215,8 @@ export class DeviceLock extends Observable {
         // The phone locked with no copy of the key for a silent reopen: the
         // reloaded gate says why the unlock asks (`takeNoRelock`).
         if (kind === 'fingerprint') keepFlag(NO_RELOCK);
+        // Either is the phone's lock: the reloaded gate waits for its unlock.
+        if (kind === 'relock' || kind === 'fingerprint') this.screenOff();
         this.#locks++;
         this.changed();
     }
@@ -287,6 +388,9 @@ export function takeNoRelock(): boolean {
         return false;
     }
 }
+
+/** sessionStorage: the screen is locked (see the header); cleared at its unlock. */
+export const SCREEN_LOCKED = 'aim-screen-locked';
 
 /** sessionStorage: the page reloads after "Lock now" (see the header). */
 export const LOCKED_NOW = 'aim-locked-now';

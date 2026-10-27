@@ -31,18 +31,26 @@ pub fn install(app: &AppHandle) {
     let _ = app;
 }
 
-/// A change heard: the page windows told of a lock, then libtacky asked.
+/// A change heard: remembered, the page windows told (the lock, and the
+/// unlock, at which the storage gate prompts by itself), then libtacky asked.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn changed(app: &AppHandle, change: Change) {
-    if change == Change::Locked {
-        let _ = app.emit(device_lock::PAGE_EVENT, ());
-    }
+    device_lock::note(change);
+    let _ = app.emit(device_lock::page_event(change), ());
     std::thread::spawn(move || {
         let (module, method, args) = device_lock::request(change);
         if let Err(err) = crate::app::shell_request(module, method, args) {
             eprintln!("anotherim: {module} {method} {args} on the device's {change:?}: {err}");
         }
     });
+}
+
+/// Whether the screen is locked now, as last heard (device_lock.rs): the
+/// storage gate holds its prompt while it is. Always false on Linux, which
+/// hears nothing.
+#[tauri::command]
+pub fn device_screen_locked() -> bool {
+    device_lock::screen_locked()
 }
 
 #[cfg(target_os = "macos")]

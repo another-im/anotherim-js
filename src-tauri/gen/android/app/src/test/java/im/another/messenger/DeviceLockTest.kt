@@ -29,6 +29,14 @@ class DeviceLockTest {
     assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.FRONT, secure = false, closedAway = false))
   }
 
+  @Test fun thePromptWaitsForTheScreenOnWithNoKeyguard() {
+    assertTrue(DeviceLock.present(keyguardLocked = false, interactive = true))
+    // the screen off within the lock delay, the keyguard up, or both
+    assertFalse(DeviceLock.present(keyguardLocked = false, interactive = false))
+    assertFalse(DeviceLock.present(keyguardLocked = true, interactive = true))
+    assertFalse(DeviceLock.present(keyguardLocked = true, interactive = false))
+  }
+
   @Test fun anActivityTheAppStartedItselfIsNotThePersonLeaving() {
     assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.BACKGROUND, secure = false, ownErrand = true))
   }

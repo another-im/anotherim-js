@@ -6,7 +6,7 @@ import { Store } from '../src/state/store.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { RELOCK_WAIT_MS, StorageControl, storageControl } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
-import { LOCKED_NOW, NO_RELOCK } from '../src/state/device-lock.js';
+import { LOCKED_NOW, NO_RELOCK, SCREEN_LOCKED, deviceLock } from '../src/state/device-lock.js';
 import '../src/views/storage-gate.js';
 // Loaded before any store opens, as the app loads it.
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -154,6 +154,9 @@ describe('the storage gate after the review', () => {
         delete androidCallbacks().__anotherDeviceUnlock;
         delete androidCallbacks().__anotherOverLockScreen;
         delete androidCallbacks().__anotherDeviceLocked;
+        delete androidCallbacks().__anotherScreenOff;
+        delete androidCallbacks().__anotherScreenUnlocked;
+        sessionStorage.removeItem(SCREEN_LOCKED);
     });
     function seen(state: DocumentVisibilityState) {
         visibility = state;
@@ -298,6 +301,90 @@ describe('the storage gate after the review', () => {
         await gate(next.store, 'call');
         expect(again.actions).toEqual(['open-main']);
         await next.backend.stop();
+    });
+
+    it('a page reloaded under the Mac’s lock screen prompts not there but at the unlock, once, and a cancel does not loop (the user, 2026-10-27, "Mac: after screen lock")', async () => {
+        const { backend, store, asked } = await callStore({ presence_key_probe: ENCLAVE, presence_key_read: new Error('cancelled') });
+        const reads = () => asked.filter((c) => c === 'presence_key_read').length;
+        // The page reloaded with the screen locked: WebKit calls it in sight.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const g = await gate(store, 'call');
+        expect(reads()).toBe(0);
+        expect(g.shadowRoot!.querySelector<HTMLButtonElement>('.presence')).not.toBeNull();
+        // The screen unlocked (`device-unlocked`): Touch ID by itself.
+        deviceLock(store).screenUnlocked();
+        await wait(20);
+        expect(reads()).toBe(1);
+        // Cancelled: the window coming and going, the focus, asks nothing more.
+        seen('hidden');
+        seen('visible');
+        window.dispatchEvent(new Event('focus'));
+        deviceLock(store).screenUnlocked();
+        await wait(20);
+        expect(reads()).toBe(1);
+        // A lock with the tier already closed: held behind it, then once more at its unlock.
+        deviceLock(store).screenOff();
+        deviceLock(store).locked();
+        await wait(20);
+        expect(reads()).toBe(1);
+        deviceLock(store).screenUnlocked();
+        await wait(20);
+        expect(reads()).toBe(2);
+        await backend.stop();
+    });
+
+    it('on the phone, a prompt the screen-off cut short comes again by itself at the unlock, once (the user, 2026-10-27)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        await gate(store, 'call');
+        expect(s.actions).toEqual(['open-main']);
+        // The power key with the prompt up: the screen off, the prompt cancelled.
+        androidCallbacks().__anotherScreenOff!();
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        seen('hidden');
+        await wait(10);
+        // Seen again within the phone's lock delay, the screen still counted locked: nothing.
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        // Unlocked with the app in front (DeviceLock.unlocked): the prompt by itself.
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual(['open-main', 'open-main']);
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        seen('hidden');
+        seen('visible');
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual(['open-main', 'open-main']);
+        await backend.stop();
+    });
+
+    it('on the phone, a page reloaded by a lock that closed the messages for the fingerprint waits for the unlock, then prompts (NO_RELOCK)', async () => {
+        const s = phone();
+        // The keyguard not locked yet (the phone's lock delay), the page reloaded in sight.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        sessionStorage.setItem(NO_RELOCK, '1');
+        const { backend, store } = await androidStore('call', s);
+        await gate(store, 'call');
+        expect(s.actions).toEqual([]);
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        await backend.stop();
+    });
+
+    it('after Lock now an unlock of the screen asks nothing either: the person taps Unlock', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(LOCKED_NOW, '1');
+        await gate(store, 'call');
+        androidCallbacks().__anotherScreenOff!();
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        await backend.stop();
     });
 
     /** The phone, with the shell's word on a silent reopen at the unlock (DeviceLock.kt, Relock.kt). */

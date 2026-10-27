@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { DeviceLock, reloadOnMainClose, LOCKED_NOW, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { DeviceLock, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -45,6 +45,8 @@ afterEach(() => {
     sessionStorage.clear();
     delete androidCallbacks().__anotherDeviceLocked;
     delete androidCallbacks().__anotherCloseHeld;
+    delete androidCallbacks().__anotherScreenOff;
+    delete androidCallbacks().__anotherScreenUnlocked;
 });
 
 describe('the main tier closed with the device', () => {
@@ -388,6 +390,48 @@ describe('the Android shell’s close (the audit of 2026-10-27)', () => {
         expect(shellStatus('unlocked', null)).toBe('unlocked');
         const broken = { deviceClosePending: () => { throw new Error('gone'); } } as unknown as AndroidShell;
         expect(shellStatus('unlocked', broken)).toBe('unlocked');
+    });
+});
+
+describe('the phone’s screen (the user, 2026-10-27: the prompt should come automatically)', () => {
+    afterEach(() => {
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+    });
+
+    it('is locked from the screen off, or a lock that closed the messages, to the unlock, which is counted once', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        const lock = new DeviceLock(store, () => undefined);
+        androidCallbacks().__anotherScreenOff!();
+        expect([lock.screenLocked, sessionStorage.getItem(SCREEN_LOCKED)]).toEqual([true, '1']);
+        androidCallbacks().__anotherScreenUnlocked!();
+        androidCallbacks().__anotherScreenUnlocked!();
+        expect([lock.screenLocked, lock.unlocks]).toEqual([false, 1]);
+        for (const kind of ['relock', 'fingerprint']) {
+            androidCallbacks().__anotherDeviceLocked!(kind);
+            expect(lock.screenLocked).toBe(true);
+            androidCallbacks().__anotherScreenUnlocked!();
+        }
+        expect(lock.unlocks).toBe(3);
+        // Lock now, the task gone, the biometrics changed: not the screen.
+        androidCallbacks().__anotherDeviceLocked!('');
+        expect(lock.screenLocked).toBe(false);
+    });
+
+    it('a page reloaded meanwhile asks the shell as it loads and as it is seen, in case the unlock was told while it reloaded', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        let away = true;
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}', deviceAway: () => away };
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const lock = new DeviceLock(store, () => undefined);
+        expect(lock.screenLocked).toBe(true);
+        away = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        // (Every page's lock hears it; here earlier tests' too.)
+        expect(lock.screenLocked).toBe(false);
+        // At the load, with the person already back.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const next = new DeviceLock(store, () => undefined);
+        expect([next.screenLocked, next.unlocks]).toEqual([false, 1]);
     });
 });
 

@@ -59,6 +59,15 @@ import { t } from '../i18n/index.js';
  * then shows only the loading wait until `storage <Unlocked>` takes it
  * down, and puts its prompt up only if the shell says the reopen failed.
  *
+ * While the screen is locked (the Mac's or Windows' lock screen, the
+ * phone's screen off) nothing prompts either, though the page may be
+ * drawn: the prompt comes by itself at the unlock (state/device-lock.ts
+ * `screenLocked`; the user, 2026-10-27, trying 0.7.10, "in both android
+ * and macos the prompt to use touch id or fingerprint should come
+ * automatically"). Lock now still waits for Unlock, an unlock after it
+ * too: the person asked for the lock. Coming back to the window asks
+ * nothing new after a cancel (2026-10-25); only a lock and its unlock do.
+ *
  * Over the phone's lock screen (a call answered there) nothing prompts,
  * holds or splits: the presence key needs an unlocked phone (the review of
  * 2026-10-20, finding 3). The one-time prompt is armed again when the phone
@@ -258,6 +267,8 @@ export class AimStorageGate extends LitElement {
     #lockPoll: ReturnType<typeof setInterval> | undefined;
     /** The device locks the page has seen counted (state/device-lock.ts): each arms the prompt again. */
     #locksSeen = 0;
+    /** The screen unlocks the page has seen counted: each arms the prompt again. */
+    #unlocksSeen = 0;
     /**
      * The page reloaded after "Lock now" (state/device-lock.ts): no prompt
      * by itself, the person taps Unlock when they want in. Gone once the
@@ -298,13 +309,19 @@ export class AimStorageGate extends LitElement {
         this.#noRelock = takeNoRelock();
         // The device locked: the prompt by itself once more at the next show,
         // even for a cancel answered before (the main tier is closed again).
+        // The screen unlocked: the prompt held while it was locked comes by
+        // itself now (the user, 2026-10-27), and once more after a cancel
+        // or a prompt that failed behind the lock screen.
         const locks = deviceLock(this.store);
         this.#locksSeen = locks.locks;
+        this.#unlocksSeen = locks.unlocks;
         this.#offLocks = locks.subscribe(() => {
-            if (locks.locks === this.#locksSeen) return;
-            this.#locksSeen = locks.locks;
-            this.#autoCall = false;
-            this.#autoMigrate = false;
+            if (locks.locks !== this.#locksSeen || locks.unlocks !== this.#unlocksSeen) {
+                this.#locksSeen = locks.locks;
+                this.#unlocksSeen = locks.unlocks;
+                this.#autoCall = false;
+                this.#autoMigrate = false;
+            }
             this.rev++;
         });
         if (this.#key.present) void this.#key.probePresence();
@@ -383,12 +400,17 @@ export class AimStorageGate extends LitElement {
         // at the unlock (DeviceLock.kt): no prompt meanwhile; it asks the
         // gate to look again (`__anotherRelock`) once it tried.
         const relock = !!this.#control?.relockPending;
-        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
+        // The screen is locked (state/device-lock.ts `screenLocked`): a
+        // page reloaded under the Mac's lock screen is still "in sight" to
+        // WebKit, and a prompt there fails and uses up the one (the user,
+        // 2026-10-27, "Mac: after screen lock"). It comes at the unlock.
+        const screenLocked = deviceLock(this.store).screenLocked;
+        if (inSight && !overLock && !screenLocked && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
             this.#autoCall = true;
             void this.#unlockMain();
         }
         if (step !== 'migrate') this.#autoMigrate = false;
-        if (inSight && !overLock && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
+        if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
             this.#autoMigrate = true;
             void this.#migrate();
         }
