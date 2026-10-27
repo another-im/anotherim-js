@@ -175,6 +175,8 @@ export class AimTrustList extends LitElement {
         css`
             :host {
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                min-width: 0;
                 gap: 10px;
             }
 
@@ -183,6 +185,7 @@ export class AimTrustList extends LitElement {
                surface, hairlines between the rows, no box per device. */
             .devices {
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
                 border-radius: var(--radius-card);
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
@@ -192,9 +195,13 @@ export class AimTrustList extends LitElement {
             /* A device: its shield, its name and id with the trust picker at
                the end, its state and when it was last heard from under the
                name, and the key under that, small and muted. */
+            /* The middle column may shrink to nothing (minmax), and every
+               part of the row with it (min-width), so a phone's 360 px
+               neither cuts the picker or the key at the edge nor scrolls
+               sideways: the key's groups wrap to the width there is. */
             .device {
                 display: grid;
-                grid-template-columns: auto 1fr auto;
+                grid-template-columns: auto minmax(0, 1fr) auto;
                 grid-template-areas:
                     'shield name name'
                     'shield text picker'
@@ -203,6 +210,10 @@ export class AimTrustList extends LitElement {
                 row-gap: 2px;
                 align-items: center;
                 padding: 10px 12px;
+            }
+
+            .device > * {
+                min-width: 0;
             }
 
             .device + .device {
@@ -269,6 +280,7 @@ export class AimTrustList extends LitElement {
 
             .device aim-fingerprint {
                 grid-area: key;
+                min-width: 0;
                 --fingerprint-size: var(--font-size-tiny);
             }
 
@@ -334,11 +346,20 @@ export class AimTrustList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The name first; the id and the versions after it, on the
+               next line when a phone's width has no room for all three. */
             .name {
                 grid-area: name;
                 display: flex;
-                gap: 6px;
+                flex-wrap: wrap;
+                column-gap: 6px;
+                row-gap: 0;
                 align-items: baseline;
+                min-width: 0;
+                max-width: 100%;
+            }
+
+            .name .label {
                 min-width: 0;
                 max-width: 100%;
             }
@@ -362,14 +383,22 @@ export class AimTrustList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The rename field takes what Rename and the id leave of a
+               phone's width; the three wrap rather than run off its edge. */
             form.own-name {
                 display: flex;
+                flex-wrap: wrap;
                 gap: 8px;
                 align-items: center;
+                min-width: 0;
+            }
+
+            form.own-name .rename {
+                flex: 0 0 auto;
             }
 
             form.own-name input {
-                flex: 1 1 auto;
+                flex: 1 1 8em;
                 min-width: 0;
                 padding: 7px 10px;
                 border: var(--hairline-width) solid var(--hairline);
@@ -423,6 +452,7 @@ export class AimTrustList extends LitElement {
 
             .own {
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
                 gap: 6px;
                 padding-bottom: 12px;
                 border-bottom: var(--hairline-width) solid var(--hairline);

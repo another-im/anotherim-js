@@ -41,8 +41,13 @@ export class AimFingerprint extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* As wide as its place, never wider: the columns follow
+               (#layout), so a narrow one wraps the groups instead of
+               widening what holds it. */
             :host {
                 display: block;
+                min-width: 0;
+                max-width: 100%;
             }
 
             button {
@@ -59,7 +64,7 @@ export class AimFingerprint extends LitElement {
 
             .groups {
                 display: grid;
-                grid-template-columns: repeat(var(--columns, 4), 1fr);
+                grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
                 column-gap: 10px;
                 row-gap: 2px;
                 font-family: var(--font-mono);
