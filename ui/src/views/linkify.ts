@@ -43,7 +43,7 @@ export interface LinkRange {
     start: number;
     end: number;
     href: string;
-    kind: 'web' | 'mailto' | 'xmpp' | 'mention' | 'spoiler' | 'emoji';
+    kind: 'web' | 'mailto' | 'xmpp' | 'mention' | 'spoiler';
     nick?: string;
     occupantId?: string;
     everyone?: boolean;
@@ -53,13 +53,6 @@ export interface LinkRange {
      * link guard asks before it leaves the app, showing it.
      */
     hidden?: boolean;
-    /**
-     * A custom emoji (XEP-0514 Emoji Markup, kind `emoji`): its picture, an
-     * object URL once fetched ('' before, when its words stand in), and its
-     * shortcode for the picture's alt text and title.
-     */
-    src?: string;
-    alt?: string;
 }
 
 /** The schemes a link may have once built. */
@@ -346,15 +339,6 @@ function isSafeHref(href: string): boolean {
 /** One link: its text as found, the full target as its title. */
 export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'> & Partial<LinkRange>): TemplateResult {
     if (r.kind === 'mention') return mentionChip(text, r);
-    // A custom emoji (XEP-0514): its picture in the words' place, the size of
-    // the text; until it is here (or where the stickers' rules keep it from
-    // being fetched) the words the sender put under it.
-    if (r.kind === 'emoji') {
-        const name = r.alt || (typeof text === 'string' ? text : '');
-        return r.src
-            ? html`<img class="cemoji" src=${r.src} alt=${name} title=${name} draggable="false" decoding="async" />`
-            : html`<span class="cemoji-text" title=${name}>${text}</span>`;
-    }
     // A spoiler (urn:tacky:spans:0): the words veiled until tapped (message-row.ts reveals it).
     if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
     // A hidden link always asks first, the address it goes to in the
@@ -432,19 +416,16 @@ export function bodyLinks(text: string): LinkRange[] {
     return linkRanges(withoutCode(text));
 }
 
-/** A span over a body, code points into it: a hidden link, a spoiler, a custom emoji (`src`, `alt`). */
+/** A span over a body, code points into it: a hidden link or a spoiler. */
 export interface SpanLike {
     kind: string;
     begin: number;
     end: number;
     href?: string;
-    src?: string;
-    alt?: string;
 }
 
 /**
- * The hidden links and spoilers of urn:tacky:spans:0 (libtacky 1.1.5), and
- * the custom emoji of XEP-0514 (`kind` `emoji`), as
+ * The hidden links and spoilers of urn:tacky:spans:0 (libtacky 1.1.5), as
  * ranges `cut` takes: `spans` count code points into `text`, as the row's
  * `spans` do. A link whose address is not one `link` would ever build
  * (anything but http, https, mailto and xmpp) stays words; a range outside
@@ -463,7 +444,6 @@ export function spanRanges(text: string, spans: ReadonlyArray<SpanLike>): LinkRa
         const start = at[b]!;
         if (out.length && start < out[out.length - 1]!.end) continue;
         if (s.kind === 'spoiler') out.push({ start, end: at[e]!, href: '', kind: 'spoiler' });
-        else if (s.kind === 'emoji') out.push({ start, end: at[e]!, href: '', kind: 'emoji', src: s.src ?? '', alt: s.alt ?? '' });
         else if (s.kind === 'link' && s.href && isSafeHref(s.href)) {
             const scheme = s.href.slice(0, s.href.indexOf(':')).toLowerCase();
             const kind = scheme === 'xmpp' ? 'xmpp' : scheme === 'mailto' ? 'mailto' : 'web';

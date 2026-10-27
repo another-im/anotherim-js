@@ -4614,9 +4614,9 @@ def content_screens(theme, width=1100):
 SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
 
 
-# App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377),
-# Keep history on the server (XEP-0441) and custom emoji (XEP-0514), on the
-# mock's `mock ephemeral` and `mock emoji` rows in Mira's chat.
+# App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
+# and Keep history on the server (XEP-0441), on the mock's `mock ephemeral`
+# rows in Mira's chat.
 MIRA = 'mira@example.org'
 HEAD = f"{CHAT}.querySelector('header')"
 IN_WINDOW = "(() => {{ const r = {}.getBoundingClientRect(); return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; }})()"
@@ -4695,20 +4695,6 @@ def x9_screens(theme, width=1100):
             "",
             ('a click turns it off', f"{PREFS}.querySelector('.privacy .switch.server-history').getAttribute('aria-checked') === 'false'"),
             f"{PREFS}.querySelector('.privacy .switch.server-history').scrollIntoView()",
-        ], '', None, theme),
-        (f'x9 custom emoji {theme}{phone}', width, 720, [
-            f"anotherim.store.openChat('{MIRA}')",
-            "",
-            f"anotherim.backend.notify('mock', 'emoji', {{ jid: '{MIRA}' }})",
-            "",
-            "",
-            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
-            "",
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-
-            ('an emoji in the words is its picture, the height of the text', f"(() => {{ const r = {ROW_WITH('.body:not(.body--emoji) img.cemoji')}; if (!r) return false; const i = r.shadowRoot.querySelector('img.cemoji'); const fs = parseFloat(getComputedStyle(i.parentElement).fontSize); return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().height <= fs * 1.6 && i.getBoundingClientRect().height >= fs; }})()"),
-            ('three alone are drawn large', f"(() => {{ const r = {ROW_WITH('.body--emoji')}; if (!r) return false; const i = [...r.shadowRoot.querySelectorAll('.body--emoji img.cemoji')]; return i.length === 3 && i.every((x) => x.getBoundingClientRect().height >= 48); }})()"),
-            ('the large ones stay inside their bubble', f"(() => {{ const r = {ROW_WITH('.body--emoji')}.shadowRoot; const b = r.querySelector('.bubble').getBoundingClientRect(); return [...r.querySelectorAll('img.cemoji')].every((i) => i.getBoundingClientRect().right <= b.right + 0.5); }})()"),
         ], '', None, theme),
     ]
 

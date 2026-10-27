@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, CustomEmoji, LinkMetadata, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, LinkMetadata, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -206,12 +206,6 @@ export interface Message {
      * shown text, code points into the body as stored.
      */
     spans?: Span[];
-    /**
-     * libtacky 1.1.9 (XEP-0514 Emoji Markup): the custom emoji of the body,
-     * code points into it as stored, each naming its picture by hash among
-     * the message's files; drawn the size of the text (views/linkify.ts).
-     */
-    custom_emoji?: CustomEmoji[];
     /**
      * libtacky 1.1.6 (XEP-0511): previews of the links in the body, as the
      * sender attached them -- title, site, description and a `data:`

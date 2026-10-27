@@ -100,9 +100,6 @@ talks to the server.
 - **Keep history on the server.** A switch in Privacy and security: off,
   your servers stop keeping your new messages, so your other devices and
   a new sign-in cannot fetch them (XEP-0441).
-- **Custom emoji.** A message's own emoji pictures (Telegram's custom
-  emoji too) are drawn in the words, the size of the text, and large when
-  they are the whole message; they are fetched as stickers are (XEP-0514).
 - **Profiles (vCards).** A contact's page shows everything they put in
   their profile: full name, pronouns, About, phones (tap to call, with a
   copy button), emails and websites (asked before they open, like links
@@ -216,6 +213,8 @@ talks to the server.
   one of the message's links, not part of a longer one (L14); its
   picture is drawn only when its size is a sane one, and the forward bar
   draws only an inline thumbnail, like the rest of the app (L15).
+- Custom emoji pictures are gone (the user, 2026-10-27): no message makes
+  the app fetch emoji pictures from other servers any more (L16).
 
 
 ## 0.7.6 — 2026-10-27

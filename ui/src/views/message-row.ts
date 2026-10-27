@@ -214,32 +214,6 @@ export class AimMessageRow extends LitElement {
                 white-space: pre-wrap;
             }
 
-            /*
-             * A custom emoji (XEP-0514, linkify.ts): its picture the size of
-             * the text, on the line as a glyph sits; alone in its message
-             * (three at most) the size of a large emoji.
-             */
-            .cemoji {
-                display: inline-block;
-                width: auto;
-                height: 1.375em;
-                max-width: 4em;
-                margin: 0 0.05em;
-                vertical-align: -0.3em;
-                object-fit: contain;
-            }
-
-            .body--emoji .cemoji {
-                height: 56px;
-                max-width: 112px;
-                margin: 2px 2px 0 0;
-                vertical-align: bottom;
-            }
-
-            .cemoji-text {
-                color: var(--text-dim);
-            }
-
             .retracted {
                 font-style: italic;
                 color: var(--text-dim);
@@ -1482,7 +1456,7 @@ export class AimMessageRow extends LitElement {
         if (!text) return nothing;
         const mentions = this.#mentionSpans(m, text);
         const spans = this.#spans(m, text);
-        const cls = `${caption ? 'body body--caption' : 'body'}${this.#emojiOnly(text, spans) ? ' body--emoji' : ''}`;
+        const cls = caption ? 'body body--caption' : 'body';
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
@@ -1502,39 +1476,16 @@ export class AimMessageRow extends LitElement {
      */
     #spans(m: Message, shown: string): SpanLike[] {
         const list = m.spans ?? [];
-        const emoji = m.custom_emoji ?? [];
-        if ((!list.length && !emoji.length) || m.retracted) return [];
+        if (!list.length || m.retracted) return [];
         let cut = 0;
         if (isReply(m)) {
             const c = m.content;
             const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
             cut = [...stored].length - [...shown].length;
         }
-        const spans: SpanLike[] = list
+        return list
             .map((x) => ({ ...x, begin: Number(x.begin) - cut, end: Number(x.end) - cut }))
             .filter((x) => x.begin >= 0 && (x.kind === 'spoiler' || x.kind === 'link'));
-        // The custom emoji (XEP-0514), each its picture once here (the
-        // store fetches it under the stickers' rules, store.ts #fetchInline).
-        for (const e of emoji) {
-            const begin = Number(e.begin) - cut;
-            const end = Number(e.end) - cut;
-            if (begin < 0 || end <= begin) continue;
-            const tr = e.url ? this.transfers[e.url] : undefined;
-            spans.push({ kind: 'emoji', begin, end, src: tr?.state === 'done' ? (tr.src ?? '') : '', alt: e.name ?? '' });
-        }
-        return spans;
-    }
-
-    /**
-     * Whether the body is custom emoji alone, three at most, white space
-     * aside: drawn large then, as a sticker-sized line rather than words.
-     */
-    #emojiOnly(text: string, spans: SpanLike[]): boolean {
-        const emoji = spans.filter((s) => s.kind === 'emoji');
-        if (!emoji.length || emoji.length > 3) return false;
-        const cps = Array.from(text);
-        for (const s of emoji) for (let i = s.begin; i < s.end && i < cps.length; i++) cps[i] = ' ';
-        return cps.join('').trim() === '';
     }
 
     /**
