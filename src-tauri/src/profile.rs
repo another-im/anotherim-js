@@ -22,8 +22,10 @@
 //!   instance starts beside any other; one started with a directory flag by
 //!   hand is treated the same way.
 //! - the shell's secrets and files kept outside the store are the
-//!   profile's own: the credential store entries ([`scoped`]) and the
-//!   UnifiedPush keys, the push mute lists and the outbox ([`subdir`]).
+//!   profile's own: the credential store entries ([`store_scoped`]) and the
+//!   UnifiedPush keys, the push mute lists and the outbox ([`subdir`]). An
+//!   instance with directories given by hand and no profile keeps those
+//!   files under `stores/TAG`, its store's (the audit of 2026-10-27, S2).
 //! - the windows' titles say it: "another.im — NAME" ([`title`]).
 //!
 //! The default profile, none named, is what it always was: no directory
@@ -435,6 +437,25 @@ pub fn subdir_for(base: &Path, profile: Option<&str>) -> PathBuf {
     }
 }
 
+/// The directory for the shell's own files beside store `own` (the
+/// outbox, the UnifiedPush keys, the push mute lists): a profile's
+/// ([`subdir_for`]) under `--profile`; with no profile but directories
+/// given by hand that make another store than the default one (`default`),
+/// `base/stores/TAG` ([`Store::tag`]), as its keys are that store's own (the
+/// audit of 2026-10-27, S2: such an instance trimmed the default store's
+/// pending-upload copies, which it knew nothing of); else `base`, the
+/// default install's as it always was.
+pub fn store_subdir_for(base: &Path, profile: Option<&str>, own: Option<&Store>, default: Option<&Store>, os: Os) -> PathBuf {
+    if profile.is_some() {
+        return subdir_for(base, profile);
+    }
+    match (own, default) {
+        (Some(o), Some(d)) if o.tag(os) != d.tag(os) => base.join("stores").join(o.tag(os)),
+        (Some(o), None) => base.join("stores").join(o.tag(os)),
+        _ => base.to_owned(),
+    }
+}
+
 /// A window's title for `profile`: "another.im — NAME", or `base` alone.
 pub fn title_for(base: &str, profile: Option<&str>) -> String {
     match profile {
@@ -523,9 +544,15 @@ pub fn legacy_scoped(base: &str) -> String {
     scoped(base)
 }
 
-/// [`subdir_for`] this process's profile.
+/// [`store_subdir_for`] this process: its profile's, else its store's when
+/// that is not the default one, else `base`.
 pub fn subdir(base: &Path) -> PathBuf {
-    subdir_for(base, current().as_deref())
+    let default = if cfg!(target_os = "android") {
+        None
+    } else {
+        Store::for_args(&[], None, Os::this(), APP_NAME, |k| std::env::var(k).ok())
+    };
+    store_subdir_for(base, current().as_deref(), store().as_ref(), default.as_ref(), Os::this())
 }
 
 /// [`title_for`] this process's profile.
@@ -778,6 +805,43 @@ mod tests {
             format!("k.store.{}", rc1_tag(Path::new("/home/ann/.local/share/libtacky/another-im-js")))
         );
         assert_eq!(rc1_scoped_for("k", None, Some("w")), "k.profile.w");
+    }
+
+    #[test]
+    fn the_shells_own_files_follow_the_store() {
+        // The audit of 2026-10-27, S2: an instance with directories given by
+        // hand and no profile kept its outbox, push keys and mute lists in the
+        // default install's directory, and trimmed copies it did not know.
+        let home = [("HOME", "/home/ann")];
+        let st = |args: &[&str], p: Option<&str>| Store::for_args(&v(args), p, Os::Linux, APP_NAME, env(&home));
+        let default = st(&[], None);
+        let base = Path::new("/home/ann/.local/share/im.another.messenger");
+        let sub = |args: &[&str], p: Option<&str>| store_subdir_for(base, p, st(args, p).as_ref(), default.as_ref(), Os::Linux);
+        // The default install, and a profile: as they always were.
+        assert_eq!(sub(&[], None), base);
+        assert_eq!(sub(&["--cache-dir", "/c"], None), base, "the default store's own, whatever its cache");
+        assert_eq!(sub(&["--config-dir", "/home/ann/.config/libtacky/another-im-js"], None), base);
+        assert_eq!(sub(&[], Some("work")), base.join("profiles").join("work"));
+        assert_eq!(sub(&["--data-dir", "/x"], Some("work")), base.join("profiles").join("work"));
+        // A store of its own by hand: its own directory, by its tag.
+        let x = sub(&["--data-dir", "/x"], None);
+        assert_eq!(x, base.join("stores").join(store_tag_on(Path::new("/x"), None, Os::Linux)));
+        assert_eq!(sub(&["-data-dir=/x/"], None), x, "one store, one directory, in any spelling");
+        let y = sub(&["--data-dir", "/y"], None);
+        let c = sub(&["--config-dir", "/elsewhere"], None);
+        // Two instances' outboxes are two folders, neither inside the other,
+        // so a trim in one (outbox.rs lists its own folder alone, and keeps
+        // only paths whose parent it is) never names the other's copies.
+        let dirs = [base.join("outbox"), x.join("outbox"), y.join("outbox"), c.join("outbox")];
+        for (i, a) in dirs.iter().enumerate() {
+            for b in &dirs[i + 1..] {
+                assert!(a != b && !a.starts_with(b) && !b.starts_with(a), "{a:?} {b:?}");
+            }
+        }
+        // No home known: a directory given by hand is still its own store.
+        let bare = Store { data: PathBuf::from("/x"), config: None };
+        assert_eq!(store_subdir_for(base, None, Some(&bare), None, Os::Linux), x);
+        assert_eq!(store_subdir_for(base, None, None, None, Os::Linux), base);
     }
 
     #[test]

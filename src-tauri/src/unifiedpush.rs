@@ -66,7 +66,8 @@ pub struct UnifiedPush {
 
 impl UnifiedPush {
     pub fn load(app: &AppHandle) -> Self {
-        // A profile's own under `--profile NAME` (profile.rs): its own token
+        // A profile's own under `--profile NAME`, a store's own when
+        // directories are given by hand (profile.rs, `subdir`): its own token
         // and keys, never the default store's.
         let path = crate::profile::subdir(&app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir())).join("unifiedpush.json");
         let (keys, broken, new) = match load_keys(&path, |k| !k.p256_secret.is_empty()) {
