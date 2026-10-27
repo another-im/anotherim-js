@@ -94,6 +94,17 @@ talks to the server.
   longer shows its messages red as "Not encrypted": like every chat
   through a gateway, it says "No end-to-end encryption", linked or not.
   Fixes #60.
+- Settings → Chats on a phone keeps its switches inside the card in
+  every language: the Enter key choice no longer widens the card, and a
+  long label in a row of choices wraps instead of being cut. The OMEMO
+  versions choice in Encryption information, a room's address with its
+  copy button and the Media tabs fit a phone too, and the sticker
+  packs list shows whole thumbnails, never half of one.
+- The arrow keys, Home and End move between the choices of Settings'
+  rows of choices, the OMEMO versions, Your status and the tabs of the
+  sticker picker, the sticker packs and Media; screen readers name the
+  room's copy and member menu buttons, the profile picture buttons and
+  a sticker without a name.
 
 ## 0.7.6 — 2026-10-27
 

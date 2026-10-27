@@ -11,6 +11,7 @@ import { icon } from './icon.js';
 import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
 import './sticker-packs-sheet.js';
 import './sheet.js';
+import { groupKeys } from './settings-rows.js';
 
 /** The clock tab's key among the packs' ids. */
 const RECENT = '\nrecent';
@@ -242,7 +243,7 @@ export class AimStickerPicker extends LitElement {
                     @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
                 />
             </div>
-            <div class="tabs" role="tablist" aria-label=${t('Sticker packs')}>
+            <div class="tabs" role="tablist" aria-label=${t('Sticker packs')} @keydown=${groupKeys}>
                 ${recents.length
                     ? html`<button role="tab" class="recent" aria-selected=${!this.query && tab === RECENT ? 'true' : 'false'} title=${t('Recently sent')} @click=${() => this.#pick(RECENT)}>
                           ${icon('schedule', 20)}<span class="sr-only">${t('Recently sent')}</span>
@@ -289,6 +290,7 @@ export class AimStickerPicker extends LitElement {
         return html`<button
             class="sticker"
             title=${name}
+            aria-label=${name || t('Sticker')}
             @click=${() => this.#send(pack, st.id)}
             @contextmenu=${(e: MouseEvent) => {
                 e.preventDefault();

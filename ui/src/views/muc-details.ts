@@ -249,6 +249,23 @@ export class AimMucDetails extends LitElement {
                 --size: 60px;
             }
 
+            /* The card's one column no wider than the card: else it takes
+               the room line's min-content (the whole address) at phone width. */
+            .room-card {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            /* The words beside the picture take what is left and no more:
+               a long address ellipsises, its copy button stays in the card. */
+            .room .two {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
+            .jidline .head-button {
+                flex: 0 0 auto;
+            }
+
             .room .two .l1 {
                 font-size: var(--font-size-large);
                 font-weight: 700;
@@ -690,7 +707,7 @@ export class AimMucDetails extends LitElement {
                     <span class="l1 room-name">${title}</span>
                     <div class="jidline">
                         <span>${muc.room}</span>
-                        <button class="head-button copy" title=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
+                        <button class="head-button copy" title=${t('Copy room address')} aria-label=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
                             ${icon('contentCopy', 15)}
                         </button>
                     </div>
@@ -843,6 +860,7 @@ export class AimMucDetails extends LitElement {
                 ? html`<button
                       class="head-button occupant-menu"
                       title=${t('Actions for this person')}
+                      aria-label=${t('Actions for this person')}
                       @click=${(e: MouseEvent) => {
                           e.stopPropagation();
                           this.#occupantMenu(o, below(e.currentTarget as Element), self);

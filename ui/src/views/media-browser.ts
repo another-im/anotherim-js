@@ -19,7 +19,7 @@ import {
 } from '../state/media.js';
 import { duration, longDate } from './format.js';
 import { icon, type IconName } from './icon.js';
-import { chevron, settingsStyles } from './settings-rows.js';
+import { chevron, groupKeys, settingsStyles } from './settings-rows.js';
 import { link, linkRanges } from './linkify.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -77,14 +77,22 @@ export class AimMediaBrowser extends LitElement {
                 scrollbar-width: none;
             }
 
+            /* The tabs share the row and a long label wraps inside its tab
+               (Russian at phone width) rather than the row scrolling. */
             .tab {
-                flex: 1 0 auto;
+                flex: 1 1 auto;
+                min-width: 0;
                 padding: 8px 4px;
                 border-radius: var(--radius-control);
                 color: var(--text-dim);
+                line-height: 1.25;
+                white-space: normal;
+                overflow-wrap: anywhere;
+                hyphens: auto;
+            }
+
+            .tab .n {
                 white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
 
             .tab[aria-selected='true'] {
@@ -342,7 +350,7 @@ export class AimMediaBrowser extends LitElement {
         const counts = mediaCounts(this.store).get(this.acc, this.jid);
         const heading = this.name ? t('Media — {name}', { name: this.name }) : t('Media, files and links');
         return html`<aim-sheet heading=${heading} style="--sheet-width: 680px">
-            <div class="tabs" role="tablist">
+            <div class="tabs" role="tablist" @keydown=${groupKeys}>
                 ${MEDIA_TABS.map((tab) => {
                     const n = tabCount(counts, tab);
                     return html`<button

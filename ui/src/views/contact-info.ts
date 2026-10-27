@@ -1281,7 +1281,7 @@ export class AimContactInfo extends LitElement {
         const busy = s.avatarBusy;
         const hasAvatar = this.store.avatars.hashFor(this.acc, this.acc) !== '';
         return html`<div class="picture own ${busy ? 'busy' : ''}">
-                <button class="tap" type="button" title=${t('Choose a picture')} ?disabled=${busy} @click=${this.#choose}>
+                <button class="tap" type="button" title=${t('Choose a picture')} aria-label=${t('Choose a picture')} ?disabled=${busy} @click=${this.#choose}>
                     <aim-avatar .acc=${this.acc} .jid=${this.acc} .name=${name}></aim-avatar>
                 </button>
                 ${busy

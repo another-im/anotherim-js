@@ -12,6 +12,7 @@ import { presenceTones } from './chat-row-styles.js';
 import './sheet.js';
 import { errorText } from '../state/observable.js';
 import { STATUS_EMOJI, splitStatus } from '../state/one-status.js';
+import { groupKeys } from './settings-rows.js';
 
 /** The five a person can choose, in PresencePopover.qml's order. */
 const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
@@ -198,7 +199,7 @@ export class AimPresenceSheet extends LitElement {
     override render() {
         return html`<aim-sheet heading=${t('Your status')}>
             <form @submit=${this.#set}>
-                <div class="shows" role="radiogroup" aria-label=${t('Presence')}>
+                <div class="shows" role="radiogroup" aria-label=${t('Presence')} @keydown=${groupKeys}>
                     ${SHOWS.map(
                         (s) => html`<button
                             type="button"

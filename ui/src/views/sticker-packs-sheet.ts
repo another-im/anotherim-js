@@ -13,6 +13,7 @@ import { icon } from './icon.js';
 import { below } from './menus.js';
 import { loadPackStickers, loadStickers, packOwner, stickerPicture } from './sticker-pack-sheet.js';
 import './sheet.js';
+import { groupKeys } from './settings-rows.js';
 
 export type PacksTab = 'all' | 'mine';
 
@@ -132,8 +133,12 @@ export class AimStickerPacksSheet extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* As many whole thumbnails as fit: the ones that do not wrap
+               onto a second line, out of sight, rather than one cut in half. */
             .thumbs {
                 display: flex;
+                flex-wrap: wrap;
+                align-content: flex-start;
                 gap: 8px;
                 height: 56px;
                 overflow: hidden;
@@ -302,7 +307,7 @@ export class AimStickerPacksSheet extends LitElement {
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>
                 </button>
             </div>
-            <div class="tabs" role="tablist">
+            <div class="tabs" role="tablist" @keydown=${groupKeys}>
                 <button class="tab" role="tab" data-tab="all" aria-selected=${this.tab === 'all' ? 'true' : 'false'} @click=${() => (this.tab = 'all')}>
                     ${t('All stickers')}
                 </button>

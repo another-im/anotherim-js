@@ -23,6 +23,7 @@ import { omemoDevices } from '../state/omemo.js';
 import type { OmemoMode } from '../protocol/generated/api.js';
 import { reason } from '../state/reason.js';
 import { ownDevicesToReview } from '../state/own-review.js';
+import { groupKeys } from './settings-rows.js';
 
 /** The state line's heading: what the next message will be. */
 export function encryptionTitle(s: OmemoChatState): string {
@@ -148,7 +149,8 @@ export class AimEncryptionInfo extends LitElement {
 
             .status {
                 display: grid;
-                grid-template-columns: auto 1fr;
+                /* minmax: the versions' labels must not widen the sheet. */
+                grid-template-columns: auto minmax(0, 1fr);
                 column-gap: 12px;
                 row-gap: 6px;
                 align-items: start;
@@ -179,6 +181,8 @@ export class AimEncryptionInfo extends LitElement {
             .versions {
                 grid-column: 1 / -1;
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                min-width: 0;
                 gap: 6px;
                 margin-top: 6px;
             }
@@ -202,10 +206,13 @@ export class AimEncryptionInfo extends LitElement {
                 padding: 6px 8px;
                 border-radius: var(--radius-control);
                 font-size: var(--font-size-small);
+                line-height: 1.25;
                 color: var(--text-dim);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                /* A long label wraps inside its segment (Estonian, Russian
+                   at phone width) instead of widening the sheet. */
+                white-space: normal;
+                overflow-wrap: anywhere;
+                hyphens: auto;
             }
 
             .seg button:hover:not([aria-checked='true']) {
@@ -519,7 +526,7 @@ export class AimEncryptionInfo extends LitElement {
         };
         return html`<div class="versions">
             <span class="versions-title">${t('OMEMO versions')}</span>
-            <div class="seg" role="radiogroup" data-group="omemo-mode" aria-label=${t('OMEMO versions')}>
+            <div class="seg" role="radiogroup" data-group="omemo-mode" aria-label=${t('OMEMO versions')} @keydown=${groupKeys}>
                 ${options.map(
                     (o) => html`<button type="button" role="radio" data-value=${o.value} aria-checked=${o.value === mode ? 'true' : 'false'} @click=${() => pick(o.value)}>
                         ${o.label}
