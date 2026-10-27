@@ -1,106 +1,92 @@
 # anotherim-js
 
-![A call in the desktop app](docs/screenshots/call.png)
-
-![A chat in the desktop app](docs/screenshots/chat.png)
-
-Another IM is an XMPP messenger. This repository holds its UI, written in
-TypeScript with [lit](https://lit.dev), and the three hosts it runs in:
-
-- **Browser.** libtacky compiled to wasm, in a Web Worker (`worker/`).
-- **Desktop app** for Linux, Windows and macOS. A Tauri 2 shell
-  (`src-tauri/`) that links `libtacky.a`.
-- **Android app.** The same shell, plus a Kotlin part for push, calls and
-  files (`src-tauri/gen/android/`).
-
-The UI does not speak XMPP itself. Protocol, storage, encryption, calls and
-file transfer all come from libtacky, through its JSON wire API.
+Another IM is an XMPP messenger. This repository holds its client: one UI in
+TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
+Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
+shell, plus Kotlin for push, calls and files).
 
 Version 0.7.5-rc1. Breaking changes are still possible. Licence MPL-2.0.
 
+![A 1:1 chat on the desktop in the Night theme: OMEMO, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
+
+<img src="docs/screenshots/phone-room.png" alt="A group chat on a phone in the Day theme, with two @-mentions" width="300"> <img src="docs/screenshots/phone-chats.png" alt="The chat list on a phone in the Night theme: a pinned chat, rooms with unread mentions, a Telegram contact" width="300">
+
+A chat on the desktop; a group chat with @-mentions and the chat list on a
+phone. The people are invented: `make screenshots` draws them from the mock
+backend.
+
 ## Features
 
-Accounts
-- Several accounts, one shown at a time
-- Sign in by password or OAuth
-- Organisation sign-in through an SSO broker
-- Sign up in-band, with CAPTCHA or proof-of-work
-- Log in from another device by QR code
-
-Chats
-- One-to-one chats with history from the server archive
-- Delivery ticks, read markers, typing
-- Reply, edit, react, forward, pin, multi-select
-- Retracted messages kept, with edit history
-- Threads
-- Saved messages (a chat with yourself)
-- Search in a chat or across an account
-- Albums with captions
-- Silent and scheduled messages (long press on Send)
-- Polls, places, contact cards
-- Stickers and sticker packs
-- Message styling (bold, italic, code, quotes)
-
-Group chats
-- Join, discover, bookmark with autojoin
-- Members with roles; kick, ban, invite
-- @-mentions, rooms on "mentions only"
-
-Contacts
-- Contact requests, groups, blocking
-- Last seen (XEP-0319)
-- Invitation links and QR codes
-- Find people: server directory, Telegram, Matrix
-- A stranger's name shown with their address
-
-Encryption
-- OMEMO in chats and private group chats
-- Key verification by QR code
-- Telegram secret chats through the gateway (apps only)
+- Several accounts; sign in by password, OAuth or an SSO broker; sign up with CAPTCHA or proof-of-work
+- 1:1 and group chats with server history, replies, edits, reactions, threads, pins and search
+- Delivery ticks and read markers; retracted messages kept, with edit history
+- Albums with captions, silent and scheduled messages, polls, places, stickers
+- @-mentions, rooms on "mentions only", roles and moderation
+- OMEMO in chats and private rooms, keys verified by QR code
+- Telegram and other networks through gateways, Telegram secret chats in the apps
 - Local store encrypted by default with the system keyring
-- Messages lock with the device (Android, macOS, Windows)
-- Screenshot protection (Android, macOS)
-
-Files and media
-- HTTP upload, encrypted files
-- Direct device-to-device transfer (apps only)
-- Voice messages in Ogg Opus, round video messages
-- Picture and video viewer, media browser per chat
-
-Calls
+- HTTP upload and direct device-to-device transfer, voice and round video messages
 - 1:1 audio and video calls
-- Device pickers with level meter and camera preview
-
-Gateways
-- Link and unlink Telegram and other networks
-- Network mark on a gateway contact's picture
-- Bot commands from a gateway contact
-
-Notifications
-- One notice per chat, cleared when read
-- Unread count in the title and the launcher
 - Push while closed: Web Push, UnifiedPush, FCM
-- Per-chat mute
+- Night and Day themes, seven languages, backup and restore
 
-App
-- Night and Day themes, accent colour, wallpaper
-- Seven languages
-- Tray icon, own title bar on Linux and macOS
-- Backup and restore (XEP-0227)
-- Connection info and an XML console
-- `--profile NAME` for several desktop instances
+The whole list is in [docs/features.md](docs/features.md), with what has not
+been tried on a real device yet. Tests run against a mock backend, not real
+servers.
 
-Not yet tried on a real device: round video messages, calls and FCM push
-on a phone; the device lock on a phone, a Mac or a Windows PC; the macOS
-app beyond its start. Tests run against a mock backend, not real servers.
+## Download
 
-More: [i18n](docs/i18n.md), [push](docs/push.md),
-[delivery](docs/delivery.md), [discovery and gateways](docs/discovery.md),
-[Android calls](docs/android-calls.md),
-[Telegram secret chats](docs/telegram-secret-chats.md),
-[macOS](docs/macos.md), [how features are added](docs/porting-from-qt.md).
+Builds of each release are on the
+[releases page](https://dev.another.im/another-im/anotherim-js/releases):
+the Android apk (UnifiedPush, or FCM in the `-gms` one), the Linux AppImage
+and Flatpak, the Windows installer and portable zip, and the browser client
+as a tarball to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
 
-## Architecture
+| platform | minimum |
+|---|---|
+| Chromium browsers | 97 (`'wasm-unsafe-eval'` in the CSP) |
+| Firefox | 114 (module workers) |
+| Safari, iOS | 16 |
+| Android app | Android 11, arm64; WebView 80 |
+| Linux AppImage | glibc 2.35, or EL9's 2.34; x86_64 |
+| Linux Flatpak | GNOME 50 runtime, x86_64 |
+| Windows | 10 or 11, x86_64, with WebView2 |
+| macOS | 11, Apple silicon |
+
+An engine too old for the bundle shows "This browser is too old" (or, on
+Android, "Update Android System WebView") instead of a blank page.
+
+## Build
+
+Everything builds in this repository's container images. The host needs git
+and podman (or docker); `make <goal>` runs the goal in the container. A Mac
+builds on the Mac ([docs/macos.md](docs/macos.md)).
+
+```sh
+git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
+cd anotherim-js
+make docker-build             # backend, dist/web, web tarball, AppImage
+make test-ui check test-shell # the tests that need no backend
+make dev                      # the UI on http://localhost:5173 (DEV_BACKEND=mock: no backend)
+```
+
+| build | target |
+|---|---|
+| Browser | `make web-tar` |
+| Linux | `make bundle-appimage`, `make bundle-flatpak` |
+| Windows | `make bundle-windows` |
+| Android | `make bundle-android`, `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<file>` |
+| macOS | `make bundle-macos`, on a Mac |
+
+`make help` lists every target. Outputs, signing, build knobs, command-line
+options and serving the browser client are in
+[docs/building.md](docs/building.md).
+
+## How it fits together
+
+The UI does not speak XMPP itself. Protocol, storage, encryption, calls and
+file transfer all come from [libtacky](https://dev.another.im/another-im/libtacky),
+through its JSON wire API.
 
 ```
                 ui/                 TypeScript + lit: views, state, the wire API
@@ -139,7 +125,7 @@ Measured on 2026-10-27 at 9be1dbac, v0.7.5-rc1 (libtacky 2c5cf0ee, v1.1.5-rc1).
   Robolectric: 2,719 of 2,773 lines (98.1%). `make coverage-worker` runs the
   worker's node suites: 873 of 874 lines. Measured 2026-10-27.
 
-## Tests
+### Tests
 
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
@@ -152,112 +138,15 @@ Measured on 2026-10-27 at 9be1dbac, v0.7.5-rc1 (libtacky 2c5cf0ee, v1.1.5-rc1).
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 4,412 checks | 2026-10-27: all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
-## Platforms
+## Docs
 
-| platform | minimum |
-|---|---|
-| Chromium browsers | 97 (`'wasm-unsafe-eval'` in the CSP) |
-| Firefox | 114 (module workers) |
-| Safari, iOS | 16 |
-| Android app | Android 11, arm64; WebView 80 |
-| Linux AppImage | glibc 2.35, or EL9's 2.34; x86_64 |
-| Linux Flatpak | GNOME 50 runtime, x86_64 |
-| Windows | 10 or 11, x86_64, with WebView2 |
-| macOS | 11, Apple silicon |
-
-An engine too old for the bundle shows "This browser is too old" (or, on
-Android, "Update Android System WebView") instead of a blank page.
-
-## Build
-
-Everything builds in this repository's container images. The host needs
-git and podman (or docker). On the host, `make <goal>` starts the
-container and runs the goal there. On macOS there is no image and targets
-run on the Mac ([docs/macos.md](docs/macos.md)). `HOST=1` runs a target on
-the host anyway.
-
-```sh
-git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
-cd anotherim-js
-make docker-build                 # backend, dist/web, web tarball, AppImage
-make test-ui check test-shell     # tests that need no backend
-```
-
-| build | target | output |
-|---|---|---|
-| Browser | `make docker-build` or `make web-tar` | `dist/web/`, `dist/anotherim-js-<version>.tar.gz` |
-| Linux AppImage | `make bundle-appimage` | `dist/another-im-tauri-<version>-x86_64.AppImage` |
-| Linux Flatpak | `make bundle-flatpak` | `dist/another-im-tauri-<version>-x86_64.flatpak` |
-| Windows | `make bundle-windows`, or `make docker-windows` with a wine smoke run | NSIS installer and portable zip |
-| Android | `make bundle-android` | `dist/another-im-tauri-<version>.apk` (UnifiedPush, no Google code) |
-| Android with FCM | `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<file>` | `dist/another-im-tauri-<version>-gms.apk` |
-| macOS | `make bundle-macos`, on a Mac | unsigned `.app` and `.dmg` |
-
-The AppImage is built on Rocky Linux 9, with WebKitGTK and its stack
-compiled from source. `docker/appimage.sh` refuses a bundle that needs
-glibc above 2.35 or libstdc++ above 3.4.29. The first image build takes
-about an hour.
-
-The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
-`ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are
-set.
-
-Everyday targets:
-
-| target | what it does |
-|---|---|
-| `make`, `make web` | the browser client in `dist/web` |
-| `make backend` | `libtacky.a`, the media backend and the wasm backend, under `build/backend` |
-| `make test` | `test-ui`, `test-shell`, `test-worker`, and `test-embed` when `libtacky.a` is built |
-| `make check` | `tsc`, then `make i18n-check` |
-| `make coverage` | `coverage-ui` and `coverage-shell`, reports in `build/coverage/` |
-| `make webkit-smoke` | every screen drawn in WebKitGTK (`SMOKE_LANG=uk` for a language pack) |
-| `make dev` | the UI on http://localhost:5173 with hot reload (`DEV_BACKEND=mock`: no backend) |
-| `make app` | the desktop window, debug, after `make backend` |
-| `make docker-shell` | a shell in the image (`PROFILE=android`, `windows`, `flatpak`, `appimage`) |
-| `make help` | every target |
-
-Build knobs: `AUTH_SOURCES` (`xmpp`, `sso`) picks the welcome screen's
-ways in, `SSO_BROKER_URL` names the broker, `MODULES` (`calls`,
-`transports`, `threads`, `backup`) leaves optional areas out of the bundle.
-
-## Running
-
-The apps keep their data under `~/.config/libtacky/another-im-js` and its
-XDG siblings, or the platform's equivalent. The browser keeps it in the
-Origin Private File System. One profile serves one app at a time.
-
-Command-line options: `--config-dir`, `--data-dir`, `--cache-dir`,
-`--debug-level`, `--debug-file` (or `ANOTHERIM_DEBUG_LEVEL`,
-`ANOTHERIM_DEBUG_FILE`). On the desktop `--profile NAME` (or
-`ANOTHER_IM_PROFILE`) runs a separate profile, so several instances can run
-at once.
-
-The app ID is `im.another.messenger`. It was `im.another.desktop` up to
-0.4.6. The desktop moves the old data on first start. On Android the new ID
-is a separate app: sign in again, then remove the old one.
-
-## Serving the browser client
-
-```sh
-make web-up      # nginx with dist/web on 127.0.0.1:8080 (WEB_BIND, WEB_PORT)
-make web-down
-make systemd-unit > ~/.config/containers/systemd/anotherim-js.container   # podman Quadlet
-```
-
-Put a TLS proxy in front: the store, the service worker, the camera and the
-microphone need https. The client finds the XMPP WebSocket through the
-domain's host-meta, else at `wss://<domain>/xmpp-websocket`.
-
-## The backend
-
-libtacky is the submodule `libtacky/`, tracking its `develop` branch. The
-build looks for it at `TACKY_ROOT`, then `../libtacky`, then the submodule.
-To move the pin:
-
-```sh
-git submodule update --remote libtacky && git add libtacky
-```
+- [features](docs/features.md): everything the client does, by area
+- [building and running](docs/building.md): builds, targets, knobs, data, serving
+- [push](docs/push.md), [delivery](docs/delivery.md): how messages reach a closed app
+- [discovery and gateways](docs/discovery.md), [Telegram secret chats](docs/telegram-secret-chats.md)
+- [Android calls](docs/android-calls.md), [macOS](docs/macos.md)
+- [i18n](docs/i18n.md): the language catalogues
+- [one client](docs/one-client.md), [how features are added](docs/porting-from-qt.md)
 
 ## Licence
 

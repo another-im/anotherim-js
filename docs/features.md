@@ -1,0 +1,88 @@
+# Features
+
+What the client does today, by area. The protocol side of each comes from
+libtacky; its `docs/features.md` lists every specification with its status.
+
+## Accounts
+
+- Several accounts, one shown at a time
+- Sign in by password or OAuth
+- Organisation sign-in through an SSO broker
+- Sign up in-band, with CAPTCHA or proof-of-work
+- Log in from another device by QR code
+
+## Chats
+
+- One-to-one chats with history from the server archive
+- Delivery ticks, read markers, typing
+- Reply, edit, react, forward, pin, multi-select
+- Retracted messages kept, with edit history
+- Threads
+- Saved messages (a chat with yourself)
+- Search in a chat or across an account
+- Albums with captions
+- Silent and scheduled messages (long press on Send)
+- Polls, places, contact cards
+- Stickers and sticker packs
+- Message styling (bold, italic, code, quotes)
+
+## Group chats
+
+- Join, discover, bookmark with autojoin
+- Members with roles; kick, ban, invite
+- @-mentions, rooms on "mentions only"
+
+## Contacts
+
+- Contact requests, groups, blocking
+- Last seen (XEP-0319)
+- Invitation links and QR codes
+- Find people: server directory, Telegram, Matrix
+- A stranger's name shown with their address
+
+## Encryption
+
+- OMEMO in chats and private group chats
+- Key verification by QR code
+- Telegram secret chats through the gateway (apps only)
+- Local store encrypted by default with the system keyring
+- Messages lock with the device (Android, macOS, Windows)
+- Screenshot protection (Android, macOS)
+
+## Files and media
+
+- HTTP upload, encrypted files
+- Direct device-to-device transfer (apps only)
+- Voice messages in Ogg Opus, round video messages
+- Picture and video viewer, media browser per chat
+
+## Calls
+
+- 1:1 audio and video calls
+- Device pickers with level meter and camera preview
+
+## Gateways
+
+- Link and unlink Telegram and other networks
+- Network mark on a gateway contact's picture
+- Bot commands from a gateway contact
+
+## Notifications
+
+- One notice per chat, cleared when read
+- Unread count in the title and the launcher
+- Push while closed: Web Push, UnifiedPush, FCM
+- Per-chat mute
+
+## App
+
+- Night and Day themes, accent colour, wallpaper
+- Seven languages
+- Tray icon, own title bar on Linux and macOS
+- Backup and restore (XEP-0227)
+- Connection info and an XML console
+- `--profile NAME` for several desktop instances
+
+Not yet tried on a real device: round video messages, calls and FCM push
+on a phone; the device lock on a phone, a Mac or a Windows PC; the macOS
+app beyond its start. Tests run against a mock backend, not real servers.

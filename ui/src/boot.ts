@@ -71,6 +71,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // at 6 s, the call at 20 s), for screens that must not change
         // under a check.
         const { MockTransport } = await import('./protocol/mock/mock-transport.js');
+        // `?showcase`: the README's invented world instead of the test fixtures.
+        if (params.has('showcase')) (await import('./protocol/mock/showcase.js')).useShowcase();
         // `?keyonly` with `?storage=locked`: a store this device's key
         // alone opened, whose key the stand-in keyring (`?keyring=`) no
         // longer has -- the gate's "Your data cannot be opened".

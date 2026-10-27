@@ -246,7 +246,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -621,6 +621,10 @@ bench-store: web
 ## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build-mock
 	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(MOCKDIST)
+
+## screenshots: the README's pictures, the mock's showcase world in WebKitGTK, into docs/screenshots (SHOTS_ONLY=file.png,...)
+screenshots: build-mock
+	$(PYTHON) tools/screenshots.py $(MOCKDIST)
 
 ## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)

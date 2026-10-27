@@ -38,7 +38,8 @@ const ME = 'ann';
 
 type Row = Omit<Occupant, 'caps'>;
 
-const PEOPLE: Record<string, { subject: string; occupants: Row[] }> = {
+/** The rooms' members by room; showcase.ts puts its own rooms here. */
+export const MOCK_ROOMS: Record<string, { subject: string; occupants: Row[] }> = {
     'tacky@conference.another.im': {
         subject: 'Tacky in the browser -- stage 5 is the crux',
         occupants: [
@@ -105,7 +106,7 @@ mockHandler('mock.gateway_room', (_args, ctx) => {
  * other room joined in the mock to be open to anyone.
  */
 export function mockRoomMembers(room: string): string[] | null {
-    const r = PEOPLE[room];
+    const r = MOCK_ROOMS[room];
     if (!r) return null;
     return r.occupants
         .filter((o) => !!o.jid && ['owner', 'admin', 'member'].includes(o.affiliation ?? ''))
@@ -116,7 +117,7 @@ export function mockRoomMembers(room: string): string[] | null {
 function roomsOf(ctx: MockContext): Record<string, { subject: string; occupants: Row[] }> {
     let rooms = ctx.state.get('rooms') as Record<string, { subject: string; occupants: Row[] }> | undefined;
     if (!rooms) {
-        rooms = structuredClone(PEOPLE);
+        rooms = structuredClone(MOCK_ROOMS);
         ctx.state.set('rooms', rooms);
     }
     return rooms;

@@ -2,7 +2,7 @@ import { BOT_CARD, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import type { VcardCard } from '../generated/api.js';
 import type { ChatEntry, RosterItem } from '../model.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
 
@@ -290,6 +290,7 @@ const VCARDS: Record<string, VcardCard> = {
 };
 
 mockStartup((ctx) => {
+    if (mockWorld.showcase) return;
     ctx.later(() => {
         ctx.emit('roster', 'Subscribe', {
             acc: ctx.acc,

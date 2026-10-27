@@ -1,7 +1,7 @@
 import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -195,6 +195,7 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
 
 /** The gateway subscribes back once linked: the knock the requests card tells apart. */
 mockStartup((ctx) => {
+    if (mockWorld.showcase) return;
     ctx.later(() => {
         ctx.emit('roster', 'Subscribe', {
             acc: ctx.acc,
