@@ -563,3 +563,24 @@ describe('Notifications', () => {
         expect(open).toHaveBeenCalledWith('b@x', 'a@x');
     });
 });
+
+describe('Push under offline mode (state/offline.ts)', () => {
+    it('registers nothing while offline, a new token included, and registers at the connect after going online', async () => {
+        const { transport, store, push } = await setup();
+        void store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await settle();
+        await push.enable([]);
+        store.settings.set('offline', '1');
+        await push.register('ann@another.im');
+        // A new FCM token or a rotated browser subscription: every account again, but not offline.
+        await push.reregister();
+        await settle();
+        expect(transport.calls('search', 'services')).toEqual([]);
+        expect(transport.calls('push', 'set_target')).toEqual([]);
+        store.settings.set('offline', '0');
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await settle();
+        expect(transport.calls('search', 'services')).toHaveLength(1);
+    });
+});

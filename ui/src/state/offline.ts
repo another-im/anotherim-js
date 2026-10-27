@@ -16,12 +16,17 @@ import { haltHttp } from '../protocol/http.js';
  * kind (the connect at unlock, resume, a network change, an account enabled
  * meanwhile), no registration or device link, and none of its own HTTP
  * (`http`, file transfers, avatars and stickers by url); calls hang up as
- * the streams close. Turning it off dials every enabled account again.
+ * the streams close. Before an account's stream closes, its push targets
+ * are disabled on the server (XEP-0357, at most 2 s; the user: "also
+ * unregister push when offline mode is on"); the FCM token or the browser
+ * subscription stays on the device. Turning it off dials every enabled
+ * account again, and each connect registers push as every connect does.
  *
  * What the page does itself is held here: `protocol/http.ts` refuses every
  * GET and PUT (an attachment, an upload, a sticker) and the worker's
  * requests in a browser, the SSO broker is not asked, a call is not placed
- * (store.startCall), push does not register. The connection bubble says
+ * (store.startCall), push does not register (a new FCM token or a
+ * rotated subscription included: Push.register). The connection bubble says
  * "Offline mode" with "Go online" for as long as it lasts, from the start,
  * and the account row's line says "Offline".
  *
