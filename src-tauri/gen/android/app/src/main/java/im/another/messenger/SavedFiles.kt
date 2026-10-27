@@ -1,5 +1,6 @@
 package im.another.messenger
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.DownloadManager
@@ -96,11 +97,21 @@ object SavedFiles {
       context, id, view,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+    // The name is the sender's (the audit of 2026-10-27, finding 5): off
+    // the lock screen, which shows the title alone, and taken off this
+    // notice too when the messages lock with the phone ([sealAll]).
+    val public = NotificationCompat.Builder(context, CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_notify)
+      .setContentTitle(title)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .build()
     val n = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
       .setContentText(name)
       .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(public)
       .setAutoCancel(true)
       .setContentIntent(tap)
       .build()
@@ -108,6 +119,31 @@ object SavedFiles {
       NotificationManagerCompat.from(context).notify(id, n)
     } catch (_: SecurityException) {
       // The permission went between the check and the notice.
+    }
+  }
+
+  /**
+   * The messages lock with the phone (ShellNotifications.sealAll): every
+   * "Saved to Downloads" notice showing is posted again without the file's
+   * name, quietly, its tap kept.
+   */
+  fun sealAll(context: Context) {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val shown = try {
+      nm.activeNotifications.filter { it.notification.channelId == CHANNEL }
+    } catch (_: RuntimeException) {
+      return
+    }
+    for (sbn in shown) {
+      try {
+        val sealed = Notification.Builder.recoverBuilder(context, sbn.notification)
+          .setContentText(null)
+          .setOnlyAlertOnce(true)
+          .build()
+        nm.notify(sbn.tag, sbn.id, sealed)
+      } catch (_: RuntimeException) {
+        nm.cancel(sbn.tag, sbn.id)
+      }
     }
   }
 }

@@ -365,6 +365,24 @@ class ShellBridgeTest {
     assertEquals(NotificationManager.IMPORTANCE_LOW, Robo.nm.getNotificationChannel(SavedFiles.CHANNEL).importance)
   }
 
+  @Test fun theSavedNoticeKeepsTheSendersFileNameOffTheLockScreen() {
+    // The audit of 2026-10-27, finding 5: the name is the sender's words.
+    FakeDownloads.install()
+    bridge.saveFile(stage("the plan for tuesday.pdf", "application/pdf", "one".toByteArray()), "Saved to Downloads")
+    val n = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }
+    assertEquals("the plan for tuesday.pdf", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+    assertEquals(android.app.Notification.VISIBILITY_PRIVATE, n.visibility)
+    val pub = n.publicVersion!!
+    assertEquals("Saved to Downloads", pub.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+    assertNull(pub.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+    // the phone locks: posted again without the name, still opening the file
+    ShellNotifications.sealAll(app)
+    val sealed = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }
+    assertNull(sealed.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+    assertEquals("Saved to Downloads", sealed.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+    assertEquals(Intent.ACTION_VIEW, shadowOf(sealed.contentIntent).savedIntent.action)
+  }
+
   @Test fun aSavedPackageOpensTheDownloadsListAndMediaProvidersOwnNameIsTheOneSaid() {
     val downloads = FakeDownloads.install()
     downloads.renameTo = "app (2).apk"

@@ -144,6 +144,7 @@ object ShellNotifications {
   @Synchronized
   fun sealAll(context: Context) {
     sealing = true
+    SavedFiles.sealAll(context)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     for (n in shade.values.toList()) {
