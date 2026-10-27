@@ -33,6 +33,8 @@ talks to the server.
   English throughout, in plainer words and with one term per thing.
 - **Russian, rewritten.** The Russian translation is written anew from
   the English, in plainer messenger words used the same way throughout.
+- **Estonian, rewritten.** The Estonian translation was written anew from the
+  English, in one voice (sina) and with one word for each thing.
 - **Offline mode.** One switch, Offline mode in the "…" menu and the
   right-click account menu, stops all networking: every account
   disconnects and stays so (they stay enabled), no file, sticker,

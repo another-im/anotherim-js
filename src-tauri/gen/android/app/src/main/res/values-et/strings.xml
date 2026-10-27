@@ -9,8 +9,8 @@
     <string name="call_missed">Vastamata kõne</string>
     <string name="call_unknown">Tundmatu helistaja</string>
     <string name="channel_calls">Sissetulevad kõned</string>
-    <string name="channel_calls_description">Helisev kõne: helin ja vibratsioon</string>
+    <string name="channel_calls_description">Helisev kõne: helin ja värin</string>
     <string name="channel_call">Käimasolev kõne</string>
-    <string name="channel_call_description">Kõne, mis parasjagu käib</string>
+    <string name="channel_call_description">Parajasti käiv kõne</string>
     <string name="channel_missed">Vastamata kõned</string>
 </resources>
