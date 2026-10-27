@@ -12,7 +12,9 @@ import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
 import { formatXml } from './message-xml.js';
 import { windowFrame } from '../../state/window-frame.js';
-import { consoleFullScreen, xmlConsoleDock } from '../../state/xml-console-dock.js';
+import { XML_CONSOLE_META, consoleFullScreen, xmlConsoleDock } from '../../state/xml-console-dock.js';
+import { registerDialog } from './registry.js';
+import { keyed } from 'lit/directives/keyed.js';
 import { canPopOut, popOutXmlConsole } from '../../state/xml-console-window.js';
 import '../window-controls.js';
 import { t, tn } from '../../i18n/index.js';
@@ -29,7 +31,7 @@ import '../sheet.js';
  * In the main window (`capture`) it draws the docked console's capture
  * (state/xml-console-dock.ts), which records whether this element is up or
  * not: taken down and drawn again, the log is all there. `docked` draws it
- * as a column beside the chat (views/app-shell.ts), else over the whole
+ * as a column beside the chat (views/attached-columns.ts), else over the whole
  * window (a phone, the Android app, a window too narrow for the column).
  * Its header's minimize button hides it, recording on; Stop ends the
  * capture; Pop out, on a desktop, moves it to a window of its own
@@ -507,6 +509,20 @@ export class AimXmlConsole extends LitElement {
         if (this.store) xmlConsoleDock(this.store).hide();
     }
 }
+
+/*
+ * The kind (state/dialogs.ts): the main window's capture, as the column at
+ * the edge (`attached`: `docked`) or over the whole window (`modal`). Keyed
+ * by the capture, so a console of another account is a new element and the
+ * same one keeps its scroll and its folds. Nothing is drawn without a
+ * capture: the dock's `open` makes one. Its own window is Pop out's
+ * (state/xml-console-window.ts), never this renderer's.
+ */
+registerDialog('xml-console', XML_CONSOLE_META, (_props, { store, mode }) => {
+    const c = xmlConsoleDock(store).console;
+    if (!c) return html``;
+    return html`${keyed(c, html`<aim-xml-console ?docked=${mode === 'attached'} .store=${store} .capture=${c}></aim-xml-console>`)}`;
+});
 
 declare global {
     interface HTMLElementTagNameMap {

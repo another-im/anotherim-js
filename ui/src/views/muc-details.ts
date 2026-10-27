@@ -21,7 +21,8 @@ import {
 } from '../state/muc-room.js';
 import { blocking } from '../state/blocking.js';
 import { mentionAsks } from '../state/mentions.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
+import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
 import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -1080,15 +1081,18 @@ export class AimMucDetails extends LitElement {
     }
 }
 
-registerSheet('muc-details', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-muc-details .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-muc-details>`;
+// A sheet, or the details column's page for the open room (state/details.ts, views/attached-columns.ts).
+registerDialog('muc-details', MUC_DETAILS_META, (props, { store, mode, subject }) => {
+    const acc = subject?.acc ?? String(props.acc ?? store.state.activeAccount);
+    const jid = subject?.jid ?? String(props.jid ?? '');
+    return html`<aim-muc-details ?inline=${mode === 'attached'} .store=${store} .acc=${acc} .jid=${jid}></aim-muc-details>`;
 });
 
-/** The room's people as a sheet: the People button where there is no room beside the chat (a phone). */
-registerSheet('muc-people', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-muc-details people .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-muc-details>`;
+/** The room's people: the members column beside the room, else (a phone, no room beside the chat) a sheet. */
+registerDialog('muc-people', MUC_PEOPLE_META, (props, { store, mode, subject }) => {
+    const acc = subject?.acc ?? String(props.acc ?? store.state.activeAccount);
+    const jid = subject?.jid ?? String(props.jid ?? '');
+    return html`<aim-muc-details ?inline=${mode === 'attached'} people .store=${store} .acc=${acc} .jid=${jid}></aim-muc-details>`;
 });
 
 declare global {
