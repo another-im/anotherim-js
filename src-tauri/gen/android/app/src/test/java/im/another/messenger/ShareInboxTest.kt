@@ -60,6 +60,26 @@ class ShareInboxTest {
     assertFalse(ShareInbox.accepts("content:///x", pkg))
   }
 
+  @Test fun ourOwnProvidersAreRefusedHoweverTheAuthorityIsWritten() {
+    // The audit of 2026-10-27, finding 6: the resolver decodes the authority.
+    assertFalse(ShareInbox.accepts("content://im%2Eanother%2Emessenger.shared/shared/x", pkg))
+    assertFalse(ShareInbox.accepts("content://IM%2eANOTHER%2emessenger%2elogs/logs/log.txt", pkg))
+    assertFalse(ShareInbox.accepts("content://0%40im.another.messenger.shared/shared/x", pkg))
+    assertFalse(ShareInbox.accepts("content://im.another.messenger.shared?q/shared/x", pkg))
+    assertFalse(ShareInbox.accepts("content://im.another.messenger#x/shared/x", pkg))
+    // an encoding that does not decode: refused
+    assertFalse(ShareInbox.accepts("content://im%2/x", pkg))
+    assertFalse(ShareInbox.accepts("content://%zz/x", pkg))
+    // another app's, encoded or not: taken
+    assertTrue(ShareInbox.accepts("content://com.example%2Efiles/x", pkg))
+    // the package manager's word: a provider of ours under any name is refused
+    val ours = { a: String -> a == "renamed.provider" }
+    assertFalse(ShareInbox.accepts("content://renamed.provider/x", pkg, ours))
+    assertFalse(ShareInbox.accepts("content://renamed%2Eprovider/x", pkg, ours))
+    assertTrue(ShareInbox.accepts("content://media/x", pkg, ours))
+    assertEquals(0, ShareInbox.request(ShareInbox.ACTION_SEND, "t", null, listOf("content://renamed.provider/x"), pkg, ownProvider = ours)!!.uris.size)
+  }
+
   @Test fun refusedAndRepeatedUrisAreCountedOnceAndTheCountIsCapped() {
     val r = ShareInbox.request(
       ShareInbox.ACTION_SEND_MULTIPLE,

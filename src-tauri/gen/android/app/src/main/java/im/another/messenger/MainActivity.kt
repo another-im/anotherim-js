@@ -341,6 +341,7 @@ class MainActivity : TauriActivity() {
       intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),
       streams,
       packageName,
+      ownProvider = { authority -> ownsProvider(authority) },
     ) ?: return
     // The intent's own type stands in for a stream's only when it names one type.
     val given = intent.type?.takeIf { !it.contains('*') } ?: ""
@@ -355,6 +356,10 @@ class MainActivity : TauriActivity() {
       page("window.__anotherShare && window.__anotherShare()")
     }
   }
+
+  /** Whether the authority is a provider of this package's, whatever its name (ShareInbox.accepts). */
+  private fun ownsProvider(authority: String): Boolean =
+    packageManager.resolveContentProvider(authority, 0)?.packageName == packageName
 
   @Suppress("DEPRECATION")
   private fun streamExtra(intent: Intent): Uri? =

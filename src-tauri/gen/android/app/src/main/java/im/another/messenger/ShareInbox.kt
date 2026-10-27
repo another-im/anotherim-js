@@ -185,26 +185,61 @@ class ShareInbox(
       streams: List<String>,
       packageName: String,
       maxFiles: Int = MAX_FILES,
+      ownProvider: ((String) -> Boolean)? = null,
     ): Request? {
       if (action != ACTION_SEND && action != ACTION_SEND_MULTIPLE) return null
       val words = cap(text)
       val about = cap(subject)
       val unique = streams.distinct()
-      val ok = unique.filter { accepts(it, packageName) }
+      val ok = unique.filter { accepts(it, packageName, ownProvider) }
       val uris = ok.take(maxFiles)
       val refused = unique.size - uris.size
       if (words.isEmpty() && about.isEmpty() && uris.isEmpty()) return null
       return Request(words, about, uris, refused)
     }
 
-    /** A content:// URI of another app's provider; never file://, never one of ours. */
-    fun accepts(uri: String, packageName: String): Boolean {
+    /**
+     * A content:// URI of another app's provider; never file://, never one
+     * of ours. The authority is compared as the resolver reads it (the
+     * audit of 2026-10-27, finding 6): up to the first `/`, `?` or `#`,
+     * percent-decoded (`im%2Eanother%2Emessenger.shared` is our own
+     * provider to android.net.Uri), then without the user id a
+     * cross-profile URI carries (`10@media`); an encoding that does not
+     * decode is refused. [ownProvider], where a PackageManager is at hand,
+     * says whether an authority resolves to a provider of this package
+     * under any name.
+     */
+    fun accepts(uri: String, packageName: String, ownProvider: ((String) -> Boolean)? = null): Boolean {
       if (!uri.startsWith("content://", ignoreCase = true)) return false
-      // The authority, without the user id a cross-profile URI carries (10@media).
-      val authority = uri.substring("content://".length).substringBefore('/').substringAfterLast('@').lowercase()
+      val raw = uri.substring("content://".length).takeWhile { it != '/' && it != '?' && it != '#' }
+      val decoded = decode(raw) ?: return false
+      val authority = decoded.substringAfterLast('@').lowercase()
       if (authority.isEmpty()) return false
       val own = packageName.lowercase()
-      return authority != own && !authority.startsWith("$own.")
+      if (authority == own || authority.startsWith("$own.")) return false
+      return ownProvider?.let { ours -> !(try { ours(authority) } catch (_: RuntimeException) { true }) } ?: true
+    }
+
+    /** `%XX` decoded as UTF-8 (android.net.Uri.decode's way, `+` kept), or null where an escape is broken. */
+    private fun decode(s: String): String? {
+      if (!s.contains('%')) return s
+      val out = java.io.ByteArrayOutputStream()
+      var i = 0
+      while (i < s.length) {
+        val c = s[i]
+        if (c == '%') {
+          if (i + 2 >= s.length) return null
+          val hi = Character.digit(s[i + 1], 16)
+          val lo = Character.digit(s[i + 2], 16)
+          if (hi < 0 || lo < 0) return null
+          out.write(hi * 16 + lo)
+          i += 3
+        } else {
+          out.write(c.toString().toByteArray(Charsets.UTF_8))
+          i++
+        }
+      }
+      return out.toString("UTF-8")
     }
 
     private fun cap(s: CharSequence?): String {
