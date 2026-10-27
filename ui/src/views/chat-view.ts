@@ -523,6 +523,39 @@ export class AimChatView extends LitElement {
                 display: block;
             }
 
+            /* A phone under a large interface scale (state/scale.ts: 360px
+               at 150 % is a 240px page): the tools took the whole bar and
+               the name and its line under it were drawn 0px wide (the UI
+               audit of 2026-10-27, C1). The header is measured in its own
+               pixels, the zoom's, inside its padding: narrow (a 360px phone
+               at 125 %), Search leaves the bar for the
+               details menu, where "Search this chat" is too (Ctrl+F as
+               ever), and the gaps close up; narrower still (at 150 %), the
+               picture goes, so the name keeps the room it needs. */
+            header:not(.bare-bar) {
+                container: chat-header / inline-size;
+            }
+
+            @container chat-header (max-width: 300px) {
+                .tools .tool.search {
+                    display: none;
+                }
+
+                .who-button {
+                    gap: 6px;
+                }
+
+                .tools {
+                    gap: 0;
+                }
+            }
+
+            @container chat-header (max-width: 230px) {
+                .who-button > aim-avatar {
+                    display: none;
+                }
+            }
+
             .title {
                 display: flex;
                 align-items: center;
@@ -580,14 +613,19 @@ export class AimChatView extends LitElement {
                 min-width: 0;
             }
 
+            /* A long address gives way first, down to its floor (its tail
+               and a few letters of its head, address-tag.ts), and only then
+               the presence after it: the other way round, "Not available"
+               was drawn 0px wide beside a long address at a phone's width
+               (the UI audit of 2026-10-27, C3). */
             .stranger-line .addr--lead {
-                flex: 0 1 auto;
+                flex: 0 1000 auto;
                 min-width: var(--addr-min, 0);
                 overflow: hidden;
             }
 
             .stranger-line > .rest {
-                flex: 0 1000 auto;
+                flex: 0 1 auto;
                 min-width: 0;
                 display: flex;
                 align-items: baseline;
@@ -2079,7 +2117,7 @@ export class AimChatView extends LitElement {
             <span class="tools" data-window-drag>
                 ${this.#lockButton()} ${chat.groupchat ? this.#peopleButton(chat) : nothing} ${this.#callButtons()}
                 ${store
-                    ? html`<button class="tool" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
+                    ? html`<button class="tool search" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
                       </button>`
                     : nothing}
@@ -2108,8 +2146,8 @@ export class AimChatView extends LitElement {
 
     /**
      * Under a stranger's self-chosen name: their address first, then the
-     * presence (or typing) line after a dot, the address giving way last;
-     * the line alone for anyone else.
+     * presence (or typing) line after a dot, the address giving way first,
+     * down to its tail; the line alone for anyone else.
      */
     #strangerLine(address: string, line: unknown) {
         if (!address) return line;

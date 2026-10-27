@@ -7,6 +7,9 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- The read eye sits right before the encryption shield in your
+  bubble's time line, where the shield would be in a chat without one,
+  no longer at the bubble's left edge.
 - **Account things moved from Settings to the account menu.** The
   account menu has Account settings, the page of the account in front:
   password and server, push, blocked contacts, certificates, Link a
@@ -96,6 +99,18 @@ talks to the server.
   branch, newer build): Flathub no longer serves the one it was pinned to.
 
 **Fixed**
+- On a phone with large text (interface scale 125 % or 150 %) the chat
+  header keeps the contact's name and status visible: Search moves into
+  the "…" menu and, at 150 %, the picture steps aside. Voice messages
+  and call entries stay inside their bubbles, and the message field is
+  about a third wider, its hint cut with "…" instead of mid-letter.
+- A stranger's chat header shows their presence beside a long address
+  again; the address is shortened in the middle first.
+- Android: the back gesture first closes what is open in the message
+  bar (a recording, the bot commands, the mention list, the reply or
+  edit, the attachments) before it leaves the chat.
+- Screen readers name a room member's picture by their nickname; the
+  tick on a picked message reads on a light custom accent.
 - A right-click in the desktop app no longer opens the webview's own
   menu (Back, Forward, Reload) anywhere: the gaps between messages, day
   separators, headers, pictures and spots after a text selection show

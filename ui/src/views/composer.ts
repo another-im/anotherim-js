@@ -8,6 +8,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
+import { onDismissLayer } from '../state/shell.js';
 import {
     applyPick,
     everyoneMatches,
@@ -245,9 +246,41 @@ export class AimComposer extends LitElement {
                 display: none;
             }
 
+            /* One line, cut with an ellipsis where the field is narrower
+               than the words: WebKit lays a placeholder out unwrapped, and
+               it was clipped mid-letter in a narrow field. */
             textarea::placeholder {
                 color: var(--text-dim);
                 opacity: 1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* A phone under a large interface scale (360px at 125 %, Android's
+               default, is a 288px page): the four 40px buttons left the
+               words 104px (the UI audit of 2026-10-27, C4). Measured in the
+               bar's own pixels, the zoom's: narrow, the buttons are 34px
+               and the field's own padding less, which gives the words
+               about a third more. The strip is the container: WebKitGTK
+               does not let a shadow tree query its own host. */
+            form {
+                container: composer / inline-size;
+            }
+
+            @container composer (max-width: 300px) {
+                form > .attach,
+                form > .stickers,
+                form > .send,
+                form > .mic {
+                    width: 34px;
+                    height: 34px;
+                    margin: 3px 0;
+                }
+
+                textarea {
+                    padding-inline: 4px;
+                }
             }
 
             textarea:focus,
@@ -1076,8 +1109,57 @@ export class AimComposer extends LitElement {
         </form>`;
     }
 
+    /** The Android back gesture's and the document's Esc's step into the layers below (`#dismissLayer`). */
+    #offLayer: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#offLayer ??= onDismissLayer(this.#dismissLayer);
+    }
+
+    /**
+     * One step back out of the composer's own layers, innermost first, the
+     * way Esc in the field takes them: a recording (thrown away, as Esc on
+     * the button does), the bot commands, the mention list, the reply or
+     * edit banner, the attachment tray. The Android back gesture
+     * (state/shell.ts) asked the sheets, the menu and the dialog first,
+     * then these, and only then closes the chat at a phone's width: before,
+     * it skipped them and the chat closed with the reply or the recording
+     * in it (the UI audit of 2026-10-27, C6). The shell's add-account sheet
+     * over everything goes first; it registered before this did. False when
+     * none was up.
+     */
+    #dismissLayer = (): boolean => {
+        if (!this.isConnected) return false;
+        const shell = document.querySelector('aim-app-shell');
+        if (shell?.shadowRoot?.querySelector('aim-add-account')) return false;
+        if (this.rec) {
+            void this.#stopVoice(false);
+            return true;
+        }
+        if (this.cmdPicker) {
+            this.cmdPicker = null;
+            return true;
+        }
+        if (this.mentionPicker) {
+            this.#closePicker();
+            return true;
+        }
+        if (this.banner) {
+            this.#fire('cancel-banner', {});
+            return true;
+        }
+        if (this.tray.length) {
+            for (const f of this.tray) this.#fire('unattach', { id: f.id });
+            return true;
+        }
+        return false;
+    };
+
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offLayer?.();
+        this.#offLayer = null;
         this.#closePicker();
         this.#recorder?.cancel();
         // The recording bar goes with the recorder, should the field come back.

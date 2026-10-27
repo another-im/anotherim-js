@@ -64,7 +64,7 @@ describe('the delivery ticks', () => {
         expect(read.shadowRoot!.querySelector('.read-eye, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('draws the eye first in the meta line, inside the bubble, faint, on the row handed readHere', async () => {
+    it('draws the eye in the meta line where the shield would be, inside the bubble, faint, on the row handed readHere', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read' });
         el.readHere = true;
@@ -72,7 +72,9 @@ describe('the delivery ticks', () => {
         await el.updateComplete;
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.parentElement!.classList.contains('meta')).toBe(true);
+        // No shield in a chat in the clear: the eye stands where it would, right before the time.
         expect(eye.previousElementSibling).toBeNull();
+        expect(eye.nextElementSibling!.textContent).toMatch(/\d/);
         expect(eye.closest('.bubble')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
         // The ticks keep the meta line: the time, then the pair.
@@ -102,8 +104,11 @@ describe('the delivery ticks', () => {
         el.readHere = true;
         document.body.appendChild(el);
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(true);
+        const eye = el.shadowRoot!.querySelector('.read-eye')!;
+        expect(eye.classList.contains('read-eye--verified')).toBe(true);
         expect(el.shadowRoot!.querySelector('.meta .shield--verified')).not.toBeNull();
+        // Right before the shield, in the meta line's group (the user, 2026-10-27).
+        expect(eye.nextElementSibling!.classList.contains('omemo')).toBe(true);
         el.senderTrust = 'trusted';
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(false);
@@ -114,7 +119,8 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; margin-inline-end: auto; opacity: var(--read-eye-opacity, 0.5); }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; opacity: var(--read-eye-opacity, 0.5); }');
+        expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
         expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
         expect(flat).not.toContain('.row > .read-eye');
         expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');

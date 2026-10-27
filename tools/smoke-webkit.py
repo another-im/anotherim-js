@@ -2643,11 +2643,14 @@ SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 # through the chat view's own messages, two read, one delivered, one sent, in
 # OMEMO so none is red. In the bubbles the single and the pair, all in the
 # meta line's dim colour with no edge, every one 16x12, the rows one height;
-# one eye, on the newer read row, inside its bubble at the left end of its
-# meta line, at half strength (2026-10-27: "it must be at the LEFT but INSIDE
-# the chat bubble", "semi-transparent", 50 % picked from the previews), 16px and drawn as the shield,
-# clear of the shield, the time and the ticks on the right; at a desktop's
-# width and a phone's 360 px, in Pavel's chat and in a room. The list's
+# one eye, on the newer read row, inside its bubble in its meta line right
+# before the shield, at half strength (2026-10-27: "semi-transparent", 50 %
+# picked from the previews; then "move the eye (read marker) symbol from
+# aligned left to: just before the omemo shield"), 16px and drawn as the
+# shield, a gap from it on the line's centre, the time and the ticks after
+# it; at a desktop's width and a phone's 360 px, in Pavel's chat and in a
+# room, and at 360 px laid out right to left (the eye then at the shield's
+# right, the line's start). The list's
 # corner (Pavel's, on the desktop): a dim check, a dim pair, a pair in the accent.
 TICK_ROWS = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
@@ -2665,18 +2668,19 @@ LIST_CORNER = ("the list's corner: a dim check, a dim pair, the pair in the acce
 
 
 def tick_screens(theme):
-    return [tick_screen(theme, kind, w, chat) for kind, w, chat in (('', 1100, OPEN_PAVEL), (' phone', 360, OPEN_PAVEL), (' room', 1100, OPEN_ROOM), (' room phone', 360, OPEN_ROOM))]
+    return [tick_screen(theme, kind, w, chat) for kind, w, chat in (('', 1100, OPEN_PAVEL), (' phone', 360, OPEN_PAVEL), (' room', 1100, OPEN_ROOM), (' room phone', 360, OPEN_ROOM), (' rtl phone', 360, OPEN_PAVEL))]
 
 
 def tick_screen(theme, kind, w, chat):
     return (f'delivery ticks{kind} {theme}', w, 720, [
+        *(["document.documentElement.dir = 'rtl'"] if 'rtl' in kind else []),
         chat,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         TICK_ROWS,
         ('read and delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '2,2,2,1'"),
         ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
         ("every tick in the meta line's dim colour, no edge, 16x12, the rows one height", f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return getComputedStyle(x).color === {META_COLOUR}(x) && !x.querySelector('.edge') && Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(rows).size === 1; }})()"),
-        ("one eye, on the newest read row, inside its bubble at the left end of its meta line, centred with the shield, clear of it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const r = x.getBoundingClientRect(); const root = hosts[1].shadowRoot; const eye = x.closest('.read-eye'); const bubble = root.querySelector('.bubble'); const b = bubble.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(bubble).paddingLeft); const s = root.querySelector('.meta .omemo svg').getBoundingClientRect(); return !!x.closest('.bubble .meta') && !eye.previousElementSibling && Math.abs(r.left - (b.left + pad)) <= 1 && r.right < s.left && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
+        ("one eye, on the newest read row, inside its bubble's meta line right before the shield, a gap from it, centred with it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const r = x.getBoundingClientRect(); const root = hosts[1].shadowRoot; const eye = x.closest('.read-eye'); const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = rtl ? r.left - s.right : s.left - r.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && gap >= 2 && gap <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
         ("the eye drawn as the shield, 16px, at 50 %, in its colour and with its edge and cut, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read up to here' && eye.getAttribute('role') === 'img'; }})()"),
         ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
     ] + ([LIST_CORNER] if chat == OPEN_PAVEL and w > 600 else []), '', None, theme)
@@ -3051,7 +3055,7 @@ def stranger_name_screens(theme):
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             *LIST_CHECKS,
         ], '', None, theme),
-        (f'stranger name phone chat {theme}', 380, 760, [
+        (f'stranger name phone chat {theme}', 360, 760, [
             MEET_STRANGERS,
             "",
             f"anotherim.store.openChat('{LONG_JID}')",
@@ -3059,6 +3063,10 @@ def stranger_name_screens(theme):
             ('the long address leads the header line, cut in the middle, the presence after it',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && a.dataset.address === {LONG_JID!r} "
              f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-tail').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
+            # The UI audit of 2026-10-27, C3: the address gave way last and
+            # left the presence 0px wide; now it gives way first.
+            ('and the presence after it is drawn, a word at least, inside the line',
+             f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
         ], '', None, theme),
         (f'stranger name phone contact {theme}', 380, 760, [
             MEET_STRANGERS,
@@ -3638,8 +3646,27 @@ LIST_HEADER_FIT = inside(f"{LIST}.querySelector('header .title')", '.me, .tool')
 # text, not the picture, sets the bar's height.
 TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h.getBoundingClientRect(); "
                f"return h.offsetHeight <= 53 && h.querySelector('.who').offsetHeight <= 40 && r.top >= 0 && r.right <= innerWidth + 0.5 && {inside('h', '.who, .tools')}; }})()")
+# The chat's own boxes at that scale (the UI audit of 2026-10-27, C1, C2,
+# C4, C5): the name in the header drawn, not squeezed to nothing by the
+# tools (narrow, Search leaves the bar for the details menu and then the
+# picture goes); a voice note and a logged call inside their bubbles; and
+# the composer's field wide enough for its placeholder's first words.
+HEADER_NAME_SHOWN = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const h = {CHAT}.querySelector('header'); const n = h.querySelector('.who .name').getBoundingClientRect(); const w = h.querySelector('.who').getBoundingClientRect(); "
+                     "return n.width / z >= 40 && w.width / z >= 60 && w.right <= h.querySelector('.tools').getBoundingClientRect().left + 0.5; })()")
+# Search leaves the bar only for a phone at 125 % or more; it is in the
+# details menu then (chat-actions.ts, "Search this chat").
+SEARCH_REACHABLE = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const s = {CHAT}.querySelector('header .tool.search'); "
+                    "return (!!s && s.getBoundingClientRect().width > 0) || (z >= 1.25 && innerWidth < 600); })()")
+BUBBLED = ("(() => {{ const rows = [...{CHAT}.querySelectorAll('{tag}')].filter((r) => r.shadowRoot.querySelector('{sel}')); if (!rows.length) return false; "
+           "return rows.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return [...r.shadowRoot.querySelectorAll('{sel}')].every((e) => {{ const x = e.getBoundingClientRect(); "
+           "return x.width > 0 && x.left >= b.left - 0.5 && x.right <= b.right + 0.5 && x.right <= innerWidth; }}); }}); }})()")
+VOICE_NOTE = f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean)"
+VOICE_BUBBLED = BUBBLED.format(CHAT=CHAT, tag='aim-message-row', sel='aim-voice-note, .sound .expand')
+CALL_BUBBLED = BUBBLED.format(CHAT=CHAT, tag='aim-call-log-row', sel='.back, .text')
+FIELD_ROOM = (f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const c = {COMPOSER}.getBoundingClientRect(); "
+              "return f.clientWidth >= 110 && f.getBoundingClientRect().width >= c.width * 0.45; })()")
 for _stored, _scale in ((None, 100), (75, 75), (100, 100), (125, 125), (150, 150)):
-    for _layout, _w in (('wide', 1100), ('phone', 380)):
+    for _layout, _w in (('wide', 1100), ('phone', 360)):
         SCREENS.append((f"scale {_stored or 'default'} {_layout}", _w, 720, [
             *([('nothing is stored: a fresh page', "localStorage.getItem('anotherim.scale') === null")] if _stored is None else []),
             ('the scale is in force', f"Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom || '1') - {_scale / 100}) < 0.001"),
@@ -3656,6 +3683,13 @@ for _stored, _scale in ((None, 100), (75, 75), (100, 100), (125, 125), (150, 150
             ]),
             OPEN_PAVEL,
             ('the top bar keeps its height, the name and the tools inside it and in the window', TOP_BAR_FIT),
+            ('the name and the line under it are drawn, clear of the tools', HEADER_NAME_SHOWN),
+            ('Search is in the bar, or the bar is narrow and it is in the details menu', SEARCH_REACHABLE),
+            f"{VOICE_NOTE}.scrollIntoView({{ block: 'center' }})",
+            ('the voice note, its button and its time inside its bubble', VOICE_BUBBLED + f" && [...{VOICE_NOTE}.shadowRoot.querySelectorAll('.play, .track, .time')].every((e) => {{ const r = e.getBoundingClientRect(); const v = {VOICE_NOTE}.getBoundingClientRect(); return r.width > 0 && r.left >= v.left - 0.5 && r.right <= v.right + 0.5; }})"),
+            f"{CHAT}.querySelector('aim-call-log-row').scrollIntoView({{ block: 'center' }})",
+            ("a logged call's words and button inside its bubble", CALL_BUBBLED),
+            ("the composer's field has room for its words", FIELD_ROOM),
             ('the composer is in the window, along its bottom', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
             ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
             ('the page itself does not scroll', "document.scrollingElement.scrollTop === 0 && document.scrollingElement.scrollHeight <= innerHeight + 1"),

@@ -191,7 +191,7 @@ export class AimMessageRow extends LitElement {
             .pick.on {
                 border-color: var(--accent);
                 background: var(--accent);
-                color: #fff;
+                color: var(--text-on-accent);
             }
 
             /* A room-mate's picture is a button, to their card. */
@@ -506,20 +506,19 @@ export class AimMessageRow extends LitElement {
             }
 
             /* "Read up to here" (the user, 2026-10-25: "should be only ONE
-               eye - in the last read message"; 2026-10-27: "it must be at
-               the LEFT but INSIDE the chat bubble", "semi-transparent", 50 %
-               picked from the previews): the first thing in our meta line,
-               pushed to the bubble's left inner edge by its auto end margin
-               while the shield, the time and the ticks keep the right; the
-               inline margin follows the line's direction. The shield's size, fill,
-               edge and cut (shield.ts \`readEye\`), in the meta line's
-               colour or \`--receipt\` beside a verified shield, at half
-               its strength. In the line's flow: the row's height never
-               changes for it, and the bubble widens only where the meta
-               line is already its widest part. */
+               eye - in the last read message"; 2026-10-27: "semi-transparent",
+               50 % picked from the previews, then "move the eye (read marker)
+               symbol from aligned left to: just before the omemo shield"): in
+               our meta line's group, right before the shield, or where the
+               shield would be in a chat without one, the line's order
+               otherwise as it was. The shield's size, fill, edge and cut
+               (shield.ts \`readEye\`), in the meta line's colour or
+               \`--receipt\` beside a verified shield, at half its strength.
+               In the line's flow: the row's height never changes for it, and
+               the bubble widens only where the meta line is already its
+               widest part. */
             .meta .read-eye {
                 display: inline-flex;
-                margin-inline-end: auto;
                 opacity: var(--read-eye-opacity, 0.5);
             }
 
@@ -720,6 +719,17 @@ export class AimMessageRow extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 4px;
+            }
+            /* 200px where the bubble has them, less where it has not: at a
+               phone's width under a large interface scale the bubble is
+               narrower than that, and the note's own 200px floor (voice-note.ts)
+               pushed the bar and the time out of it, past the window's edge
+               at 150 % (the UI audit of 2026-10-27, C2). It gives way down
+               to its button and its time; the bar is what shortens. */
+            .sound aim-voice-note {
+                flex: 0 1 auto;
+                width: 200px;
+                min-width: auto;
             }
             .sound .expand {
                 display: grid;
@@ -1364,7 +1374,7 @@ export class AimMessageRow extends LitElement {
             ? html`<span class="gutter"
                   >${this.showAvatar
                       ? this.showNick && !own
-                          ? html`<button class="face" title=${author} @click=${this.#openOccupant}>${face}</button>`
+                          ? html`<button class="face" title=${author} aria-label=${author} @click=${this.#openOccupant}>${face}</button>`
                           : face
                       : nothing}</span
               >`
