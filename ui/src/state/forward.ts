@@ -1,5 +1,6 @@
 import { t, tn } from '../i18n/index.js';
 import { isAesgcmUrl } from '../protocol/media.js';
+import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
@@ -168,7 +169,7 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
     for (const m of messages) {
         const a = messageAttachments(m).find((x) => x.type === 'image' || x.type === 'video' || /^(?:image|video)\//.test(x.mime ?? ''));
         if (!a) continue;
-        thumb = a.thumb || '';
+        thumb = inlineThumb(a.thumb);
         const tr = a.url ? store.state.transfers[a.url] : undefined;
         if (!thumb) src = tr?.poster || (a.type === 'image' || (a.mime ?? '').startsWith('image/') ? tr?.src || '' : '');
         break;

@@ -3,19 +3,25 @@ import { customElement, property } from 'lit/decorators.js';
 import type { LinkMetadata } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
 import { sharedStyles } from '../shared-styles.js';
+import { imageSizeOf } from '../../protocol/thumbs.js';
+import { bodyLinks } from '../linkify.js';
 
 /**
  * A link's preview under the words of a message (XEP-0511 Link Metadata,
- * libtacky 1.1.6; #41): the site's name, the page's title, two lines of its
- * description and the thumbnail, as the SENDER's client attached them. Nothing
+ * libtacky 1.1.6; #41): the link's host, the page's title, two lines of its
+ * description and the thumbnail, as the SENDER's client attached them. The
+ * headline is always the host of the address itself, never the sender's
+ * `site` text (the final audit of 2026-10-27, L14: no "PayPal" over another
+ * site). Nothing
  * here is fetched: the picture is drawn only from the `data:` URI the message
  * carried, so showing a preview tells no site that it was read (the setting
  * `link_previews`, Settings, Privacy and security).
  *
  * The whole card is the link, marked `data-ask` as a body's addresses are
  * (state/links.ts), so a tap asks before it leaves the app, showing the
- * address. A preview whose address is not in the body is not drawn: the
- * sender's words are what is linked, never a card standing for another site.
+ * address. A preview whose address is not exactly one of the body's links
+ * (bodyLinks) is not drawn: the sender's words are what is linked, never a
+ * card standing for another site.
  */
 
 /** At most this many previews under one message. */
@@ -50,10 +56,44 @@ export function cleanText(s: unknown, max: number): string {
     return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : flat;
 }
 
-/** The picture of a preview, or '' unless it is a `data:` PNG, JPEG, GIF or WebP small enough. */
+/**
+ * The most pixels a preview's picture may declare (the final audit of
+ * 2026-10-27, L15): a 48 KB GIF or WebP can declare a canvas WebKit pays for
+ * in full when it decodes, three cards a message. A 4K frame passes; a
+ * thumbnail never comes near it.
+ */
+export const MAX_PREVIEW_PIXELS = 10_000_000;
+
+/** safeImage's answers, by URI: a row is drawn again and again. */
+const checked = new Map<string, boolean>();
+const CHECKED_MAX = 256;
+
+/** Whether a `data:` URI's picture declares a size, and one within MAX_PREVIEW_PIXELS; an unread header is refused. */
+function sizeAllowed(uri: string): boolean {
+    const hit = checked.get(uri);
+    if (hit !== undefined) return hit;
+    let ok = false;
+    try {
+        const bin = atob(uri.slice(uri.indexOf(',') + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const size = imageSizeOf(bytes);
+        ok = !!size && size.width > 0 && size.height > 0 && size.width * size.height <= MAX_PREVIEW_PIXELS;
+    } catch {
+        ok = false;
+    }
+    if (checked.size >= CHECKED_MAX) checked.delete(checked.keys().next().value!);
+    checked.set(uri, ok);
+    return ok;
+}
+
+/**
+ * The picture of a preview, or '' unless it is a `data:` PNG, JPEG, GIF or
+ * WebP small enough, in bytes and in the pixels its header declares.
+ */
 export function safeImage(s: unknown): string {
     if (typeof s !== 'string' || s.length > MAX_IMAGE_URI) return '';
-    return IMAGE_URI.test(s) ? s : '';
+    return IMAGE_URI.test(s) && sizeAllowed(s) ? s : '';
 }
 
 /**
@@ -65,10 +105,19 @@ export function shownPreviews(body: string, list: readonly LinkMetadata[] | unde
     if (!Array.isArray(list) || !list.length) return [];
     const out: ShownPreview[] = [];
     const seen = new Set<string>();
+    // The body's own web links, as typed and as linked: a preview's address
+    // must be one of them exactly, not a piece of one (L14: a body linking
+    // https://a.com.evil.net/ admits no card for https://a.com).
+    const links = new Set<string>();
+    for (const r of bodyLinks(body)) {
+        if (r.kind !== 'web') continue;
+        links.add(body.slice(r.start, r.end));
+        links.add(r.href);
+    }
     for (const p of list) {
         if (out.length >= MAX_PREVIEWS) break;
         const url = typeof p?.url === 'string' ? p.url.trim() : '';
-        if (!url || seen.has(url) || !body.includes(url)) continue;
+        if (!url || seen.has(url) || !links.has(url)) continue;
         let host = '';
         try {
             const u = new URL(url);
@@ -185,10 +234,10 @@ export class AimLinkCard extends LitElement {
             target="_blank"
             rel="noopener noreferrer"
             data-ask=""
-            aria-label=${t('Link preview: {title}', { title: p.title || p.site || p.host })}
+            aria-label=${t('Link preview: {title}', { title: p.title || p.host })}
         >
             <span class="what">
-                <span class="site" dir="auto">${p.site || p.host}</span>
+                <span class="site" dir="auto">${p.host}</span>
                 ${p.title ? html`<span class="title" dir="auto">${p.title}</span>` : nothing}
                 ${p.description ? html`<span class="desc" dir="auto">${p.description}</span>` : nothing}
             </span>

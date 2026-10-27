@@ -116,7 +116,11 @@ const HEADER_BYTES = 1 << 20;
  * one read here (PNG, JPEG, WebP, GIF) or the header is not found.
  */
 export async function imageSize(blob: Blob): Promise<{ width: number; height: number } | null> {
-    const b = new Uint8Array(await blob.slice(0, HEADER_BYTES).arrayBuffer());
+    return imageSizeOf(new Uint8Array(await blob.slice(0, HEADER_BYTES).arrayBuffer()));
+}
+
+/** `imageSize` over bytes already at hand (a `data:` URI's, decoded). */
+export function imageSizeOf(b: Uint8Array): { width: number; height: number } | null {
     const at = (i: number) => b[i] ?? 0;
     const be16 = (i: number) => (at(i) << 8) | at(i + 1);
     const le16 = (i: number) => at(i) | (at(i + 1) << 8);

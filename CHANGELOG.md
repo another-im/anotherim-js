@@ -205,6 +205,18 @@ talks to the server.
 - The presence dot in the chat list names the state in your language
   when you point at it ("Online", "Away"), not the raw "available".
 
+**Security**
+- Link previews under "Send and show" no longer open a link's page while
+  you type or paste it: the page is read when you send the message, or
+  when you tap Show preview on the link's chip, and never for a secret
+  chat (OTR or Telegram), where no preview goes. The setting's line says
+  so (final audit 2026-10-27, M5).
+- A received link preview is headed by the link's own address, never the
+  name the sender put in it, and is shown only for a link that is exactly
+  one of the message's links, not part of a longer one (L14); its
+  picture is drawn only when its size is a sane one, and the forward bar
+  draws only an inline thumbnail, like the rest of the app (L15).
+
 
 ## 0.7.6 — 2026-10-27
 

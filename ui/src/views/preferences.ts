@@ -1359,12 +1359,13 @@ export class AimPreferences extends LitElement {
      * making it optional"), libtacky's `link_previews`: Never, Show received
      * (the default) or Send and show. Here among the privacy rows, since the
      * one thing it gives away is ours: sending a preview fetches the page from
-     * this device. Showing one fetches nothing (views/rows/link-card.ts).
+     * this device, at Send or at the chip's "Show preview", never while typing
+     * (state/link-previews.ts). Showing one fetches nothing (views/rows/link-card.ts).
      */
     #linkPreviewsRow() {
         return choiceRow({
             title: t('Link previews'),
-            subtitle: t('Send and show: the site sees your address when you send a link. Received previews are never fetched.'),
+            subtitle: t('Send and show: this device opens the page of a link you send, or of one you tap Show preview for, so the site sees your address; never in secret chats. Received previews are never fetched.'),
             name: 'link-previews',
             options: [
                 { value: 'never', label: t('Never') },

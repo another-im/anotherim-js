@@ -96,6 +96,9 @@ describe('what the forward bar shows', () => {
         const p = forwardPreview(store, ACC, PAVEL, [photo('', { thumb })]);
         expect(p).toMatchObject({ kind: 'image', body: 'Photo', thumb });
         expect(forwardPreview(store, ACC, PAVEL, [photo('the pond')]).body).toBe('the pond');
+        // Only a data: picture, as every other thumbnail (inlineThumb; the final audit of 2026-10-27, L15).
+        expect(forwardPreview(store, ACC, PAVEL, [photo('', { thumb: 'https://tracker.example/p.png' })]).thumb).toBe('');
+        expect(forwardPreview(store, ACC, PAVEL, [photo('', { thumb: 'javascript:alert(1)' })]).thumb).toBe('');
     });
 
     it('a photo with no thumbnail takes the copy this page drew, for the bar to copy', async () => {

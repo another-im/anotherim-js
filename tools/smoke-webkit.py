@@ -4741,6 +4741,23 @@ def composer_screens(theme):
             ('still flat while focused and typed in', BAR_FLAT),
             ('Send is the accent plane on no fill, the rest dim', BAR_DIM),
         ], '', None, theme))
+        # Send and show (the final audit of 2026-10-27, M5): a typed link is
+        # offered with Show preview, nothing read until it is tapped.
+        offer_in = IN_WINDOW.format(BAR_ROOT + ".querySelector('.link-chip.offer .x')")
+        out.append((f'composer link offer{label}{suffix}', width, 720, [
+            OPEN_PAVEL,
+            "anotherim.store.ui.closeAll(); anotherim.store.settings.set('link_previews', 'always')",
+            "",
+            f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = 'the walk https://trails.example.org/lake-loop'; a.dispatchEvent(new Event('input')); }})()",
+            "",
+            ('the link is offered: its host, Show preview and the cross, inside the window', f"(() => {{ const c = {BAR_ROOT}.querySelector('.link-chip.offer'); return !!c && c.querySelector('strong').textContent === 'trails.example.org' && !!c.querySelector('.show') && !!c.querySelector('.x') && {offer_in}; }})()"),
+            ('Show preview and the cross do not overlap the words', f"(() => {{ const c = {BAR_ROOT}.querySelector('.link-chip.offer'); const t = c.querySelector('.text').getBoundingClientRect(); const b = c.querySelector('.show').getBoundingClientRect(); const x = c.querySelector('.x').getBoundingClientRect(); return t.right <= b.left + 0.5 && b.right <= x.left + 0.5; }})()"),
+            f"{BAR_ROOT}.querySelector('.link-chip.offer .show').click()",
+            "",
+            "",
+            ('tapped, the preview read is the chip', f"(() => {{ const c = {BAR_ROOT}.querySelector('.link-chip'); return !!c && !c.classList.contains('offer') && c.textContent.includes('Lake loop'); }})()"),
+            "anotherim.store.settings.set('link_previews', 'sender')",
+        ], '', None, theme))
     return out
 
 

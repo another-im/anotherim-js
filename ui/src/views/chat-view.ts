@@ -104,7 +104,7 @@ import { details } from '../state/details.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
-import { linkPreviews } from '../state/link-previews.js';
+import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './sticker-picker.js';
 import { strangerAddress } from '../state/stranger-name.js';
@@ -3063,10 +3063,14 @@ export class AimChatView extends LitElement {
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 typing(store).typed(this.acc, chat.jid, e.detail.text);
-                // Under Send and show, the preview the words will carry (an edit carries none).
-                linkPreviews(store).typed(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).editing ? '' : e.detail.text);
+                // Under Send and show, the address a preview may go with (an
+                // edit carries none, a secret chat never one): offered, not fetched.
+                const noPreview = drafts(store).get(this.acc, chat.jid).editing || secretChat(chat);
+                linkPreviews(store).typed(this.acc, chat.jid, noPreview ? '' : e.detail.text);
             }}
             .linkPreview=${d.editing ? null : linkPreviews(store).chip(this.acc, chat.jid)}
+            .linkOffer=${d.editing ? null : linkPreviews(store).offer(this.acc, chat.jid)}
+            @link-preview-show=${() => linkPreviews(store).show(this.acc, chat.jid)}
             @link-preview-dismiss=${() => linkPreviews(store).dismiss(this.acc, chat.jid)}
             .mentionSource=${mentionSource(store, this.acc, chat)}
             @compose=${(e: CustomEvent<MentionsDetail>) => {

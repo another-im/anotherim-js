@@ -539,6 +539,24 @@ export class AimComposer extends LitElement {
                 flex: 0 0 auto;
             }
 
+            .banner.link-chip .show {
+                flex: 0 0 auto;
+                align-self: center;
+                padding: 4px 8px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: var(--accent);
+                font: inherit;
+                font-size: var(--font-size-small);
+                cursor: pointer;
+            }
+
+            .banner.link-chip .show:disabled {
+                color: var(--text-dim);
+                cursor: default;
+            }
+
             .banner.link-chip .thumb {
                 width: 36px;
                 height: 36px;
@@ -752,6 +770,13 @@ export class AimComposer extends LitElement {
      * a chip over the field, its cross firing `link-preview-dismiss`.
      */
     @property({ attribute: false }) linkPreview: LinkMetadata | null = null;
+
+    /**
+     * A link the message may carry a preview of, before any is read (Send and
+     * show): a chip with "Show preview" (`link-preview-show`, the one fetch
+     * before Send) and the cross. Nothing is fetched while typing.
+     */
+    @property({ attribute: false }) linkOffer: { url: string; loading: boolean } | null = null;
 
     /**
      * Enter adds a line and arms the send; the next Enter sends (ENTER_MODE,
@@ -1463,7 +1488,7 @@ export class AimComposer extends LitElement {
     /** The link preview going with the words: the picture, the site and the title, and a cross. */
     #linkChip() {
         const p = this.linkPreview;
-        if (!p) return nothing;
+        if (!p) return this.#linkOfferChip();
         const image = safeImage(p.image);
         let site = p.site ?? '';
         if (!site) {
@@ -1481,6 +1506,46 @@ export class AimComposer extends LitElement {
                 <strong dir="auto">${site}</strong>
                 <span dir="auto">${p.title || p.description || p.url}</span>
             </span>
+            <button
+                class="x"
+                type="button"
+                title=${label}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('link-preview-dismiss', {})}
+            >
+                ${icon('close', 16)}<span class="sr-only">${label}</span>
+            </button>
+        </div>`;
+    }
+
+    /** A link not yet previewed: its host, "Show preview" and the cross. */
+    #linkOfferChip() {
+        const o = this.linkOffer;
+        if (!o) return nothing;
+        let host = o.url;
+        try {
+            host = new URL(o.url).hostname.replace(/^www\./, '');
+        } catch {
+            /* the address as typed */
+        }
+        const label = t('Remove link preview');
+        return html`<div class="banner link-chip offer" role="status">
+            <span class="bar"></span>
+            <span class="text">
+                <strong dir="auto">${host}</strong>
+                <span>${t('A preview goes with the link when you send it')}</span>
+            </span>
+            <button
+                class="show"
+                type="button"
+                ?disabled=${o.loading}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('link-preview-show', {})}
+            >
+                ${o.loading ? t('Loading…') : t('Show preview')}
+            </button>
             <button
                 class="x"
                 type="button"
