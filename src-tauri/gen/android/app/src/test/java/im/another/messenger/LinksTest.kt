@@ -35,6 +35,14 @@ class LinksTest {
     }
   }
 
+  @Test fun aPhoneIsOpenedByItsDigitsAlone() {
+    assertTrue(Links.openable("tel:+37255550101"))
+    assertTrue(Links.openable("tel:112"))
+    for (url in listOf("tel:", "tel:+", "tel:+372 5555", "tel:+372-5555", "tel:*123#", "tel:1;phone-context=x", "tel:++1", "tel:" + "1".repeat(33))) {
+      assertFalse(url, Links.openable(url))
+    }
+  }
+
   @Test fun noHostWhitespaceOrGreatLengthIsRefused() {
     for (url in listOf("https://", "http:///etc/passwd", "mailto:", "https://example.com/a b", "https://example.com/\n", "")) {
       assertFalse(url, Links.openable(url))

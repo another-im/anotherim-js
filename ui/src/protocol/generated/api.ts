@@ -2426,6 +2426,64 @@ export type VcardGetReply = {
     url?: string;
 };
 
+/** A person's profile: their XEP-0292 vCard4 item and XEP-0054 vcard-temp merged (the vCard4 item wins whole when there is one, vcard-temp filling only the name fields it lacks). Every field is present, "" or [] when no card has it. docs/modules/vcard.md maps each field to both formats. Other fields may arrive, as strings. */
+export type VcardProfile = {
+    /** Our own profile only: who may read the vCard4 item, contacts (access_model presence or narrower) or public (open); "" when not known yet. Always "" for another JID. */
+    access?: string;
+    /** The birthday, as written: YYYY-MM-DD or --MM-DD for a date (bday, BDAY). */
+    bday?: string;
+    /** The country (adr/country, ADR/CTRY). */
+    country?: string;
+    /** Free text about the person (note, DESC); may hold newlines. */
+    desc?: string;
+    /** The email addresses, in order (email, EMAIL/USERID). */
+    email?: string[];
+    /** The family name (n/surname, N/FAMILY). */
+    family?: string;
+    /** With a JID: 1 when the server answered this request (0: the stored profile, from -cached 1 or because both requests failed). Our own with no JID: 0 until our vcard-temp has been read this session. */
+    fetched?: boolean;
+    /** The formatted name (vCard4 fn, vcard-temp FN). */
+    fn?: string;
+    /** The given name (n/given, N/GIVEN). */
+    given?: string;
+    /** The instant messaging addresses as URIs, xmpp:... among them (impp; vcard-temp's JABBERID holds the first xmpp: one). */
+    impp?: string[];
+    /** Whose profile it is. */
+    jid?: Jid;
+    /** The city or locality (adr/locality, ADR/LOCALITY). */
+    locality?: string;
+    /** The nickname (nickname, NICKNAME). */
+    nickname?: string;
+    /** The organisation (org's first text, ORG/ORGNAME). */
+    org?: string;
+    /** The organisational unit (org's further texts, ORG/ORGUNIT). */
+    orgunit?: string;
+    /** The postal code (adr/code, ADR/PCODE). */
+    postcode?: string;
+    /** The pronouns (RFC 9554 pronouns; vCard4 only, vcard-temp has none). */
+    pronouns?: string;
+    /** The region or state (adr/region, ADR/REGION). */
+    region?: string;
+    /** The role (role, ROLE). */
+    role?: string;
+    /** vcard4 when a vCard4 item was found, vcardtemp when only vcard-temp, "" when neither card exists. */
+    source?: string;
+    /** The street address (adr/street, ADR/STREET). */
+    street?: string;
+    /** The telephone numbers, in order (tel as a tel: URI or text, TEL/NUMBER). */
+    tel?: string[];
+    /** The job title (title, TITLE). */
+    title?: string;
+    /** The time zone: an IANA name such as Europe/Berlin, or an offset +hh:mm (tz, TZ). */
+    tz?: string;
+    /** When the stored cards were last written, Unix milliseconds; 0 for never. */
+    updated?: number;
+    /** The first of urls (the one URL before 1.1.7). */
+    url?: string;
+    /** The web addresses, in order (url, URL). */
+    urls?: string[];
+};
+
 /** One state update of a XEP-0491 WebXDC app instance (reserved at 0.9.9-alpha6; module `webxdc`), as the webxdc_update table already keeps it. Other fields may arrive, as strings. */
 export type WebxdcUpdate = {
     /** The app instance: the id of the message that sent the .xdc. */
@@ -6804,11 +6862,66 @@ export type VcardFetchArgs = {
 export type VcardGetArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** 1: answer the stored profile of jid, sending nothing. */
+    cached?: boolean | 0 | 1;
+    /** Whose profile (ours included); none for our own as held. */
+    jid?: Jid;
 };
 
 export type VcardNickArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type VcardSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** contacts (access_model presence, the default) or public (open); none keeps the last choice. */
+    access?: string;
+    /** The birthday, as written: YYYY-MM-DD or --MM-DD for a date (bday, BDAY). "" drops it. */
+    bday?: string;
+    /** The country (adr/country, ADR/CTRY). "" drops it. */
+    country?: string;
+    /** Free text about the person (note, DESC); may hold newlines. "" drops it. */
+    desc?: string;
+    /** The email addresses, in order (email, EMAIL/USERID). An empty list drops them. */
+    email?: string[];
+    /** The family name (n/surname, N/FAMILY). "" drops it. */
+    family?: string;
+    /** The formatted name (vCard4 fn, vcard-temp FN). "" drops it. */
+    fn?: string;
+    /** The given name (n/given, N/GIVEN). "" drops it. */
+    given?: string;
+    /** The instant messaging addresses as URIs, xmpp:... among them (impp; vcard-temp's JABBERID holds the first xmpp: one). An empty list drops them. */
+    impp?: string[];
+    /** The city or locality (adr/locality, ADR/LOCALITY). "" drops it. */
+    locality?: string;
+    /** The nickname (nickname, NICKNAME). "" drops it. */
+    nickname?: string;
+    /** The organisation (org's first text, ORG/ORGNAME). "" drops it. */
+    org?: string;
+    /** The organisational unit (org's further texts, ORG/ORGUNIT). "" drops it. */
+    orgunit?: string;
+    /** The postal code (adr/code, ADR/PCODE). "" drops it. */
+    postcode?: string;
+    /** The pronouns (RFC 9554 pronouns; vCard4 only, vcard-temp has none). "" drops it. */
+    pronouns?: string;
+    /** The region or state (adr/region, ADR/REGION). "" drops it. */
+    region?: string;
+    /** The role (role, ROLE). "" drops it. */
+    role?: string;
+    /** The street address (adr/street, ADR/STREET). "" drops it. */
+    street?: string;
+    /** The telephone numbers, in order (tel as a tel: URI or text, TEL/NUMBER). An empty list drops them. */
+    tel?: string[];
+    /** The job title (title, TITLE). "" drops it. */
+    title?: string;
+    /** The time zone: an IANA name such as Europe/Berlin, or an offset +hh:mm (tz, TZ). "" drops it. */
+    tz?: string;
+    /** One web address, as urls of one entry; urls wins when both are given. */
+    url?: string;
+    /** The web addresses, in order (url, URL). An empty list drops them. */
+    urls?: string[];
 };
 
 export type VcardSetFieldsArgs = {
@@ -8875,6 +8988,14 @@ export type TuneChangedEvent = {
     uri?: string;
 };
 
+/** A profile we hold changed: a vCard4 event from a contact or our own account, a get that found it different, our own set, or a contact's vcard-temp asked again after its XEP-0153 photo hash moved. vcard get -jid J -cached 1 reads it. */
+export type VcardChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Whose profile. */
+    jid: Jid;
+};
+
 /** A vCard changed. */
 export type VcardUpdateEvent = {
     /** The account the event is about. */
@@ -9095,6 +9216,7 @@ export interface TackyEvents {
     'stories.Retracted': StoriesRetractedEvent;
     'tags.Changed': TagsChangedEvent;
     'tune.Changed': TuneChangedEvent;
+    'vcard.Changed': VcardChangedEvent;
     'vcard.Update': VcardUpdateEvent;
     'video.PreferredCamera': VideoPreferredCameraEvent;
     'webxdc.Realtime': WebxdcRealtimeEvent;
@@ -12146,7 +12268,7 @@ export class TuneWire {
     }
 }
 
-/** vCard-temp: our name and photo, and other people's cards. */
+/** Profiles: XEP-0292 vCard4 over PEP and XEP-0054 vcard-temp as one profile; our name and photo in vcard-temp; other people's cards. */
 export class VcardWire {
     readonly #backend: WireBackend;
 
@@ -12164,13 +12286,13 @@ export class VcardWire {
         return this.#backend.request<T>('vcard', 'clear_photo', args);
     }
 
-    /** Fetch a JID's vCard from the server and answer its common fields. Before 1.0.0-beta2 the reply was an undescribed dict of the four name fields; it is now VcardCard (email and tel are lists). */
+    /** Fetch a JID's vCard from the server and answer its common fields. Before 1.0.0-beta2 the reply was an undescribed dict of the four name fields; it is now VcardCard (email and tel are lists). Since 1.1.7 `set` and `get` -jid speak both vCard4 and vcard-temp; this method stays vcard-temp's. */
     fetch<T = VcardCard>(args: VcardFetchArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'fetch', args);
     }
 
-    /** Our own vCard's common fields: the name, email, tel, url, org, title, role, bday, desc. */
-    get<T = VcardGetReply>(args: VcardGetArgs): Promise<T> {
+    /** A profile: with no jid our own as held (no request); with a jid its vCard4 item (PEP) and its vcard-temp asked afresh, stored and merged. Since 1.1.7 it takes jid and cached and answers VcardProfile, a superset of the fields it answered before (VcardGetReply), so a call with acc alone reads as it did. A card the server will not give (item-not-found, forbidden, service-unavailable...) is no card; a failure such as a timeout keeps what was stored. */
+    get<T = VcardProfile>(args: VcardGetArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'get', args);
     }
 
@@ -12179,17 +12301,22 @@ export class VcardWire {
         return this.#backend.request<T>('vcard', 'nick', args);
     }
 
-    /** Replace some of our vCard's common fields and publish it; every field not given, and every element not read here, is kept. Fetches the vCard first when it is not cached, so nothing on the server is lost; a refusal comes back as the error. */
+    /** Replace the given fields of our profile and publish it: the vCard4 item to PEP at the chosen access, then vcard-temp as its mirror (whole when public; FN, N and NICKNAME only when contacts), unless the server converts vcard-temp itself (XEP-0398). Every field not given, and every element not mapped, is kept. Reads both cards first when they are not held this session, so nothing on the server is lost. A server with no PEP takes only a public profile (vcard-temp alone); contacts there is an error. Text is at most 1024 characters (desc 8192), a list at most 20 entries. */
+    set<T = VcardProfile>(args: VcardSetArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'set', args);
+    }
+
+    /** Replace some of our vCard's common fields and publish it; every field not given, and every element not read here, is kept. Fetches the vCard first when it is not cached, so nothing on the server is lost; a refusal comes back as the error. Since 1.1.7 `set` and `get` -jid speak both vCard4 and vcard-temp; this method stays vcard-temp's, and carries its change into our vCard4 item when there is one. */
     set_fields<T = VcardCard>(args: VcardSetFieldsArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'set_fields', args);
     }
 
-    /** Set the name fields of our vCard. */
+    /** Set the name fields of our vCard. Since 1.1.7 `set` and `get` -jid speak both vCard4 and vcard-temp; this method stays vcard-temp's, and carries its change into our vCard4 item when there is one. */
     set_name<T = Dict>(args: VcardSetNameArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'set_name', args);
     }
 
-    /** Set NICKNAME and republish our vCard. */
+    /** Set NICKNAME and republish our vCard. Since 1.1.7 `set` and `get` -jid speak both vCard4 and vcard-temp; this method stays vcard-temp's, and carries its change into our vCard4 item when there is one. */
     set_nick<T = string>(args: VcardSetNickArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'set_nick', args);
     }
@@ -14813,6 +14940,10 @@ export class VcardTell {
         this.#backend.notify('vcard', 'nick', args);
     }
 
+    set(args: VcardSetArgs): void {
+        this.#backend.notify('vcard', 'set', args);
+    }
+
     set_fields(args: VcardSetFieldsArgs): void {
         this.#backend.notify('vcard', 'set_fields', args);
     }
@@ -15641,6 +15772,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'vcard.fetch': 'request',
     'vcard.get': 'request',
     'vcard.nick': 'request',
+    'vcard.set': 'request',
     'vcard.set_fields': 'request',
     'vcard.set_name': 'request',
     'vcard.set_nick': 'request',

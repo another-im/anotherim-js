@@ -3,9 +3,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import './sheets/share-contact.js';
-import { t, tc } from '../i18n/index.js';
+import { formatLocale, t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
+import { sameChat, type ChatEntry, type Occupant } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
@@ -22,6 +22,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
+import { hasProfile, jobLine, localTime, mailHref, orgLine, placeLine, telHref, vcardProfiles, webHref, type Profile } from '../state/vcard-profiles.js';
 import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
@@ -35,7 +36,7 @@ import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
 import { birthday, shortJid } from './format.js';
-import { linkify, linkStyles } from './linkify.js';
+import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import './avatar.js';
@@ -44,6 +45,7 @@ import './media-browser.js';
 import './sheet.js';
 import './encryption-info.js';
 import './account-menu.js';
+import './profile-editor.js';
 import { mtproto } from '../state/mtproto.js';
 
 /**
@@ -722,8 +724,10 @@ export class AimContactInfo extends LitElement {
     /** Their online resources, most available first (libtacky's `presence resources`). */
     @state() private devices: OnlineDevice[] = [];
 
-    /** The name fields of their vCard; null until answered. */
-    @state() private vcard: VCardName | null = null;
+    /** Their profile card (state/vcard-profiles.ts); null until answered. */
+    private get vcard(): Profile | null {
+        return this.acc && this.jid ? vcardProfiles(this.store).get(this.acc, this.jid) : null;
+    }
 
     /** The nick they publish over PEP (XEP-0172), as libtacky has it; '' while unknown or unset. */
     @state() private pepNick = '';
@@ -762,10 +766,16 @@ export class AimContactInfo extends LitElement {
             accountsState(this.store).subscribe(bump),
             peerPresence(this.store).subscribe(bump),
             mtproto(this.store).subscribe(bump),
+            vcardProfiles(this.store).subscribe(() => {
+                bump();
+                // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it (#61).
+                const nick = this.vcard?.nickname ?? '';
+                if (nick.startsWith('@') && this.kind !== 'self') chatActions(this.store).rememberUsername(this.jid, nick);
+            }),
             this.store.onConnected((acc) => {
                 if (acc !== this.acc) return;
                 void this.#readDevices();
-                void this.#readVCard();
+                this.#readVCard(true);
                 void this.#readNick();
             }),
             // Their PEP nick moved (we advertise +notify, so contacts' come in): read the cache again.
@@ -803,12 +813,13 @@ export class AimContactInfo extends LitElement {
             );
             directories(this.store).ensure(this.acc);
             s.refresh();
+            this.#readVCard();
             return;
         }
         gateways(this.store).ensure(this.acc);
         blocking(this.store).ensure(this.acc);
         void this.#readDevices();
-        void this.#readVCard();
+        this.#readVCard();
         void this.#readNick();
     }
 
@@ -882,16 +893,14 @@ export class AimContactInfo extends LitElement {
         return (entry ? entry.source === 'roster' : !!item) ? 'contact' : 'stranger';
     }
 
-    /** What they published about themselves; a vCard that is not there is an empty one, not an error (vcard.tcl). */
-    async #readVCard() {
-        if (!this.acc || !this.jid) return;
-        try {
-            this.vcard = await this.store.api.vcardFetch(this.acc, this.jid);
-            // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it (#61).
-            if (this.vcard?.nickname?.startsWith('@')) chatActions(this.store).rememberUsername(this.jid, this.vcard.nickname);
-        } catch {
-            // Offline, or a server without vcard-temp: the roster's name alone.
-        }
+    /**
+     * What they published about themselves (state/vcard-profiles.ts): their
+     * vCard4 PEP item, else their vcard-temp; one that is not there is an
+     * empty one, not an error. Read once per page; again on a new connection.
+     */
+    #readVCard(force = false) {
+        if (!this.acc || !this.jid || this.kind === 'occupant') return;
+        vcardProfiles(this.store).ensure(this.acc, this.jid, force);
     }
 
     /**
@@ -1034,7 +1043,36 @@ export class AimContactInfo extends LitElement {
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#listingRows()}</div>
             </section>
+            ${this.#ownProfileCard(name)}
             ${this.#mediaCard(acc, t('Saved messages'))}`;
+    }
+
+    /**
+     * Our own vCard (state/vcard-profiles.ts) as others see it, who may see
+     * it, and Edit profile, which opens the editor (profile-editor.ts).
+     */
+    #ownProfileCard(shownName: string) {
+        const v = this.vcard;
+        const loading = !v && vcardProfiles(this.store).loading(this.acc, this.acc);
+        const facts = v && hasProfile(v) ? this.#profileFacts(v, shownName) : nothing;
+        const empty = !loading && !(v && hasProfile(v));
+        return html`<section class="card info profile" aria-label=${t('Profile')}>
+            <div class="rows">
+                ${loading
+                    ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
+                    : facts}
+                ${empty ? noteRow(t('Add an email, a phone, your work, where you are and more.'), { cls: 'profile-empty' }) : nothing}
+                ${v && hasProfile(v)
+                    ? noteRow(v.access === 'public' ? t('Everyone can see your profile.') : t('Your contacts can see your profile.'), { cls: 'profile-access' })
+                    : nothing}
+                ${actionRow({
+                    title: t('Edit profile'),
+                    cls: 'edit-profile',
+                    disabled: loading,
+                    onClick: () => this.store.ui.open('profile-edit', { acc: this.acc }),
+                })}
+            </div>
+        </section>`;
     }
 
     /**
@@ -1439,12 +1477,27 @@ export class AimContactInfo extends LitElement {
     }
 
     /**
-     * What they say of themselves: the vCard's full, given and family names
-     * and its nickname, each only when set and not the roster's name again.
+     * What they say of themselves (their vCard, state/vcard-profiles.ts),
+     * each fact only where the card has it: the full, given and family
+     * names and the nickname when not the name shown already, pronouns,
+     * About, every phone (a tel: link, and copied by the tool beside it),
+     * email and website (links that ask first, as a message's do), other
+     * chat addresses, the organisation and the job, the place, the
+     * birthday in the reader's words, and the time it is where they are.
+     * While the card is read for the first time, one quiet line says so.
      */
     #vcardFacts(rosterName: string) {
         const v = this.vcard;
-        if (!v) return nothing;
+        if (!v) {
+            return vcardProfiles(this.store).loading(this.acc, this.jid)
+                ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
+                : nothing;
+        }
+        return this.#profileFacts(v, rosterName);
+    }
+
+    /** A profile's facts, for #vcardFacts and our own page. */
+    #profileFacts(v: Profile, shownName: string) {
         // A nickname that is an @username (a gateway's contact) is said to be one.
         const username = v.nickname.startsWith('@');
         const facts: Array<[string, string, string]> = [
@@ -1452,19 +1505,44 @@ export class AimContactInfo extends LitElement {
             [t('Given name'), v.given, 'given'],
             [t('Family name'), v.family, 'family'],
             [username ? t('Username') : t('Nickname'), v.nickname, username ? 'username' : 'nickname'],
-        ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== rosterName);
-        const site = (v.url ?? '').trim();
+        ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== shownName);
+        const org = orgLine(v);
+        const job = jobLine(v);
+        const place = placeLine(v);
+        const time = localTime(v.tz, Date.now(), formatLocale());
         return html`${facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`))}
-        ${v.desc?.trim() ? this.#fact(html`<span class="about">${linkify(v.desc.trim())}</span>`, t('About'), 'vcard vcard-desc') : nothing}
-        ${(v.tel ?? []).map((n) =>
-            this.#fact(
-                html`<button type="button" class="copyable tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>${n}</button>`,
+        ${v.pronouns ? this.#fact(v.pronouns, t('Pronouns'), 'vcard vcard-pronouns') : nothing}
+        ${v.note ? this.#fact(html`<span class="about">${linkify(v.note)}</span>`, t('About'), 'vcard vcard-desc') : nothing}
+        ${v.tel.map((n) => {
+            const href = telHref(n);
+            const copy = html`<button type="button" class="tool copy-tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>
+                ${icon('contentCopy', 20)}<span class="sr-only">${t('Copy')}</span>
+            </button>`;
+            return this.#fact(
+                href
+                    ? html`<a class="link tel" href=${href} title=${t('Call {number}', { number: n })}>${n}</a>`
+                    : html`<button type="button" class="copyable tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>${n}</button>`,
                 t('Phone'),
                 'vcard vcard-tel',
-            ),
-        )}
-        ${v.bday?.trim() ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
-        ${site ? this.#fact(linkify(/^https?:\/\//i.test(site) ? site : `https://${site}`), t('Website'), 'vcard vcard-url') : nothing}`;
+                copy,
+            );
+        })}
+        ${v.email.map((a) => {
+            const href = mailHref(a);
+            return this.#fact(href ? link(a, { href, kind: 'mailto' }) : a, t('Email'), 'vcard vcard-email');
+        })}
+        ${v.url.map((u) => {
+            const href = webHref(u);
+            return this.#fact(href ? link(u, { href, kind: 'web' }) : u, t('Website'), 'vcard vcard-url');
+        })}
+        ${v.impp.map((u) => this.#fact(linkify(u), t('Chat address'), 'vcard vcard-impp'))}
+        ${org ? this.#fact(org, t('Organisation'), 'vcard vcard-org') : nothing}
+        ${job ? this.#fact(job, t('Job title'), 'vcard vcard-title') : nothing}
+        ${place ? this.#fact(place, t('Location'), 'vcard vcard-place') : nothing}
+        ${v.bday ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
+        ${time
+            ? this.#fact(html`<span title=${v.tz}>${t('{time} there', { time })}</span>`, t('Local time'), 'vcard vcard-tz')
+            : nothing}`;
     }
 
     #devicesFact() {

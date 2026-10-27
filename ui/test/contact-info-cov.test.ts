@@ -99,7 +99,7 @@ describe('their devices', () => {
 describe('a server that answers none of the reads', () => {
     it('still draws the page from the roster: no devices, no published names', async () => {
         const { transport, q, redraw } = await mounted(entry({ subscription: 'both' }));
-        transport.fail('vcard', 'fetch', 'service-unavailable');
+        transport.fail('vcard', 'get', 'service-unavailable');
         transport.fail('presence', 'resources', 'not connected');
         transport.fail('nick', 'get', 'not connected');
         await redraw();
@@ -113,16 +113,27 @@ describe('a server that answers none of the reads', () => {
 });
 
 describe('their published card', () => {
-    it('lists their phone numbers, each copied on a tap', async () => {
+    it('lists their phone numbers, each a tel: link and copied by the tool beside it', async () => {
         const { transport, store, el, redraw } = await mounted(entry({}));
-        transport.answer('vcard', 'fetch', { fn: '', given: '', family: '', nickname: '', email: [], tel: ['+372 5555 0101', '+372 5555 0102'] });
+        transport.answer('vcard', 'get', { fn: '', given: '', family: '', nickname: '', email: [], tel: ['+372 5555 0101', '+372 5555 0102'] });
         await redraw();
-        const tels = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.vcard-tel button.tel')];
+        const tels = [...el.shadowRoot!.querySelectorAll<HTMLAnchorElement>('.vcard-tel a.tel')];
         expect(tels.map((b) => b.textContent)).toEqual(['+372 5555 0101', '+372 5555 0102']);
+        expect(tels.map((b) => b.getAttribute('href'))).toEqual(['tel:+37255550101', 'tel:+37255550102']);
         expect(el.shadowRoot!.querySelector('.vcard-tel .caption')!.textContent).toBe('Phone');
         const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined as never);
-        tels[1]!.click();
+        el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.vcard-tel .copy-tel')[1]!.click();
         expect(copy).toHaveBeenCalledWith('+372 5555 0102');
+    });
+
+    it('a number with no digits is copied on a tap, not dialled', async () => {
+        const { transport, store, el, redraw } = await mounted(entry({}));
+        transport.answer('vcard', 'get', { tel: ['ask me'] });
+        await redraw();
+        expect(el.shadowRoot!.querySelector('.vcard-tel a')).toBeNull();
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined as never);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.vcard-tel button.tel')!.click();
+        expect(copy).toHaveBeenCalledWith('ask me');
     });
 });
 

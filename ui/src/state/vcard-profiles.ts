@@ -1,0 +1,336 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { VcardSetArgs } from '../protocol/generated/api.js';
+import { Observable, errorText } from './observable.js';
+import type { Store } from './store.js';
+
+/**
+ * Profile cards (vCards): what a person says about themselves, read with
+ * `vcard get -jid` -- libtacky prefers their XEP-0292 vCard4 PEP item and
+ * falls back to XEP-0054 vcard-temp, merged, cached in the store and
+ * refreshed on a PEP notification or a new photo hash -- and our own,
+ * written with `vcard set`, which publishes both. Gajim, Conversations,
+ * Dino and Monal each read one of the two, so a profile edited here shows
+ * in all of them.
+ *
+ * One cache per account and address; `vcard <Changed>` drops an entry and
+ * reads it again when a view still shows it.
+ */
+
+/** Who may read our vCard4 PEP item (XEP-0292's access model): the roster, or anyone. */
+export type ProfileAccess = 'contacts' | 'public';
+
+export interface Profile {
+    /** FN, the name as a whole. */
+    fn: string;
+    given: string;
+    family: string;
+    nickname: string;
+    email: string[];
+    tel: string[];
+    url: string[];
+    /** XMPP and other IM addresses (IMPP), as URIs. */
+    impp: string[];
+    org: string;
+    orgunit: string;
+    title: string;
+    role: string;
+    /** The address, as far as a profile gives one: the street, the postcode, a town, a region, a country. */
+    street: string;
+    postcode: string;
+    locality: string;
+    region: string;
+    country: string;
+    /** BDAY, as the card has it: YYYY-MM-DD, or --MM-DD without a year. */
+    bday: string;
+    /** NOTE (vCard4) or DESC (vcard-temp): free text about the person. */
+    note: string;
+    /** TZ: an IANA zone name or a UTC offset. */
+    tz: string;
+    /** PRONOUNS (RFC 9554). */
+    pronouns: string;
+    /** Where it was read from: `vcard4`, `vcardtemp`, or '' for nothing published. */
+    source: string;
+    /** When libtacky last stored it, ms since the epoch; 0 when never. */
+    updated: number;
+    /** Our own card only: who may read it. */
+    access: ProfileAccess;
+}
+
+export const EMPTY_PROFILE: Readonly<Profile> = Object.freeze({
+    fn: '',
+    given: '',
+    family: '',
+    nickname: '',
+    email: [],
+    tel: [],
+    url: [],
+    impp: [],
+    org: '',
+    orgunit: '',
+    title: '',
+    role: '',
+    street: '',
+    postcode: '',
+    locality: '',
+    region: '',
+    country: '',
+    bday: '',
+    note: '',
+    tz: '',
+    pronouns: '',
+    source: '',
+    updated: 0,
+    access: 'contacts',
+}) as Readonly<Profile>;
+
+/** The fields a person edits in My profile, as `vcard set` takes them. */
+export type ProfileFields = Omit<Profile, 'source' | 'updated' | 'access'>;
+
+export const TEXT_FIELDS = [
+    'fn',
+    'given',
+    'family',
+    'nickname',
+    'org',
+    'orgunit',
+    'title',
+    'role',
+    'street',
+    'postcode',
+    'locality',
+    'region',
+    'country',
+    'bday',
+    'note',
+    'tz',
+    'pronouns',
+] as const;
+
+export const LIST_FIELDS = ['email', 'tel', 'url', 'impp'] as const;
+
+type Raw = Record<string, JsonValue | undefined>;
+
+function str(v: JsonValue | undefined): string {
+    return typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+}
+
+function list(v: JsonValue | undefined): string[] {
+    const xs = Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v] : [];
+    return xs.map((x) => str(x as JsonValue)).filter((x) => x !== '');
+}
+
+/**
+ * A reply of `vcard get` (or an older backend's `vcard fetch`, whose card
+ * has one `url`) as a Profile: every field
+ * there, empty where the card says nothing, and anything else the reply
+ * carries left out.
+ */
+export function profileFrom(raw: unknown): Profile {
+    const r: Raw = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Raw) : {};
+    const p: Profile = { ...EMPTY_PROFILE, email: [], tel: [], url: [], impp: [] };
+    for (const k of TEXT_FIELDS) p[k] = str(r[k]);
+    for (const k of LIST_FIELDS) p[k] = list(r[k]);
+    // libtacky calls the about text desc (vcard-temp's DESC, vCard4's note) and the websites urls, `url` being the first.
+    if (!p.note) p.note = str(r.desc);
+    if (Array.isArray(r.urls)) p.url = list(r.urls);
+    p.source = str(r.source);
+    p.updated = Number(r.updated ?? 0) || 0;
+    p.access = str(r.access) === 'public' ? 'public' : 'contacts';
+    return p;
+}
+
+/** Whether the card says anything a page would show. */
+export function hasProfile(p: Profile | null | undefined): boolean {
+    if (!p) return false;
+    return TEXT_FIELDS.some((k) => p[k] !== '') || LIST_FIELDS.some((k) => p[k].length > 0);
+}
+
+/** The editable part of a profile, every list a copy. */
+export function fieldsOf(p: Profile): ProfileFields {
+    const f = {} as ProfileFields;
+    for (const k of TEXT_FIELDS) f[k] = p[k];
+    for (const k of LIST_FIELDS) f[k] = [...p[k]];
+    return f;
+}
+
+/** The address in one line, as much of it as there is: "Rüütli 1, 51007 Tartu, Estonia". */
+export function placeLine(p: Profile): string {
+    const town = [p.postcode, p.locality].filter((x) => x !== '').join(' ');
+    return [p.street, town, p.region, p.country].filter((x) => x !== '').join(', ');
+}
+
+/** The organisation line: the unit after the name, "another.im · Apps". */
+export function orgLine(p: Profile): string {
+    return [p.org, p.orgunit].filter((x) => x !== '').join(' · ');
+}
+
+/** The job line: the title, and the role when it says something else. */
+export function jobLine(p: Profile): string {
+    return [p.title, p.role && p.role !== p.title ? p.role : ''].filter((x) => x !== '').join(' · ');
+}
+
+/**
+ * The minutes east of UTC a TZ value names when it is an offset: "+02:00",
+ * "-0500", "UTC+3", "GMT-03:30", "Z"; null for anything else (a zone name).
+ */
+export function tzOffsetMinutes(tz: string): number | null {
+    const s = tz.trim();
+    if (/^(?:z|utc|gmt)$/i.test(s)) return 0;
+    const m = /^(?:utc|gmt)?\s*([+\-\u2212])\s*(\d{1,2})(?::?(\d{2}))?$/i.exec(s);
+    if (!m) return null;
+    const h = Number(m[2]);
+    const min = Number(m[3] ?? 0);
+    if (h > 14 || min > 59) return null;
+    return (m[1] === '+' ? 1 : -1) * (h * 60 + min);
+}
+
+/**
+ * The time it is now where they are, "14:05" in the reader's way of
+ * writing a time, from TZ as an IANA zone ("Europe/Tallinn") or an offset
+ * ("+02:00"); '' when TZ is neither.
+ */
+export function localTime(tz: string, now = Date.now(), locale?: string): string {
+    const s = tz.trim();
+    if (!s) return '';
+    const opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+    const offset = tzOffsetMinutes(s);
+    try {
+        if (offset !== null) {
+            return new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' }).format(new Date(now + offset * 60_000));
+        }
+        return new Intl.DateTimeFormat(locale, { ...opts, timeZone: s }).format(new Date(now));
+    } catch {
+        // Not a zone this engine knows.
+        return '';
+    }
+}
+
+/**
+ * `vcard set`'s arguments for our edited fields (libtacky 1.1.7): the
+ * about text is `desc`, the websites `urls`; every field is given, so an
+ * emptied one is dropped, but the other chat addresses (IMPP), which the
+ * editor does not show, are not, so they stay as they are.
+ */
+export function setArgs(acc: string, f: ProfileFields, access: ProfileAccess): VcardSetArgs {
+    const args: VcardSetArgs = { acc, access };
+    for (const k of TEXT_FIELDS) if (k !== 'note') args[k] = f[k].trim();
+    args.desc = f.note.trim();
+    args.email = f.email.map((x) => x.trim()).filter((x) => x !== '');
+    args.tel = f.tel.map((x) => x.trim()).filter((x) => x !== '');
+    args.urls = f.url.map((x) => x.trim()).filter((x) => x !== '');
+    return args;
+}
+
+/** A tel: link for a number as people write it: its digits, and a + in front when it had one; '' for no digits. */
+export function telHref(number: string): string {
+    const digits = number.replace(/[^0-9]/g, '');
+    if (!digits || digits.length > 32) return '';
+    return `tel:${number.trim().startsWith('+') ? '+' : ''}${digits}`;
+}
+
+/** A mailto: link for an address that looks like one; '' otherwise. */
+export function mailHref(address: string): string {
+    const a = address.trim().replace(/^mailto:/i, '');
+    return /^[^@\s/?&=]+@[^@\s.?&=/]+(?:\.[^@\s.?&=/]+)+$/u.test(a) ? `mailto:${a}` : '';
+}
+
+/** A web address for a URL the card gives, with https:// added when it has no scheme; '' for another scheme. */
+export function webHref(url: string): string {
+    const u = url.trim();
+    if (!u) return '';
+    if (/^https?:\/\//i.test(u)) return u;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return '';
+    return `https://${u}`;
+}
+
+function key(acc: string, jid: string): string {
+    return `${acc}\n${jid}`;
+}
+
+export class VcardProfiles extends Observable {
+    #store: Store;
+    #known = new Map<string, Profile>();
+    #asking = new Set<string>();
+    #failed = new Set<string>();
+    /** Our own card is being written. */
+    saving = false;
+    /** Why the last save failed; '' when it did not. */
+    error = '';
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        // libtacky has the new card stored by the time it says so: read back from its store, nothing sent.
+        store.backend.on('vcard', 'Changed', (args) => this.#moved(String(args.acc ?? ''), String(args.jid ?? args.acc ?? '')));
+    }
+
+    /** The card as last read; null while it is being read the first time or could not be. */
+    get(acc: string, jid: string): Profile | null {
+        return this.#known.get(key(acc, jid)) ?? null;
+    }
+
+    /** It is being read and nothing is known yet: the page says it is loading. */
+    loading(acc: string, jid: string): boolean {
+        const k = key(acc, jid);
+        return !this.#known.has(k) && !this.#failed.has(k);
+    }
+
+    /** Read the card once, unless it is known or being read; `force` reads it again. */
+    ensure(acc: string, jid: string, force = false): void {
+        if (!acc || !jid) return;
+        const k = key(acc, jid);
+        if (this.#asking.has(k) || (!force && (this.#known.has(k) || this.#failed.has(k)))) return;
+        void this.#read(k, acc, jid);
+    }
+
+    async #read(k: string, acc: string, jid: string, cached = false): Promise<void> {
+        this.#asking.add(k);
+        try {
+            const p = profileFrom(await this.#store.api.wire.vcard.get({ acc, jid, ...(cached ? { cached: 1 as const } : {}) }));
+            this.#known.set(k, p);
+            this.#failed.delete(k);
+        } catch {
+            // Offline, or a server with neither: nothing to show, and not asked again until it changes.
+            if (!this.#known.has(k)) this.#failed.add(k);
+        } finally {
+            this.#asking.delete(k);
+            this.changed();
+        }
+    }
+
+    #moved(acc: string, jid: string): void {
+        if (!acc || !jid) return;
+        const k = key(acc, jid);
+        this.#failed.delete(k);
+        // Only a card someone has looked at is read again; the rest wait to be asked.
+        if (this.#known.has(k)) void this.#read(k, acc, jid, true);
+    }
+
+    /**
+     * Write our own card: `vcard set` with every field (an empty one drops
+     * it) and who may read it. True once the server has stored it; false,
+     * with `error` set, when it refused.
+     */
+    async save(acc: string, fields: ProfileFields, access: ProfileAccess): Promise<boolean> {
+        if (this.saving) return false;
+        this.saving = true;
+        this.error = '';
+        this.changed();
+        try {
+            const p = profileFrom(await this.#store.api.wire.vcard.set(setArgs(acc, fields, access)));
+            this.#known.set(key(acc, acc), p);
+            this.#failed.delete(key(acc, acc));
+            return true;
+        } catch (err) {
+            this.error = errorText(err);
+            return false;
+        } finally {
+            this.saving = false;
+            this.changed();
+        }
+    }
+}
+
+export function vcardProfiles(store: Store): VcardProfiles {
+    return store.feature('vcard-profiles', (s) => new VcardProfiles(s));
+}

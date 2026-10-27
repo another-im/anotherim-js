@@ -280,7 +280,7 @@ describe('<aim-contact-info> about a contact', () => {
 
     it('saves on leaving the field, writes nothing when unchanged, and an empty name drops ours for theirs', async () => {
         const { transport, q, el, redraw } = await mounted(entry({}));
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
+        transport.answer('vcard', 'get', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
         await redraw();
         q('.head .rename')!.click();
         await el.updateComplete;
@@ -428,8 +428,8 @@ describe('<aim-contact-info> about a contact', () => {
 
     it('shows the vCard names that are set and not the roster name again', async () => {
         const { transport, q, el, redraw } = await mounted(entry({}));
-        expect(transport.calls('vcard', 'fetch')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '', email: [], tel: [] });
+        expect(transport.calls('vcard', 'get')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('vcard', 'get', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '', email: [], tel: [] });
         await redraw();
         expect(q('.vcard-fn .value')!.textContent).toBe('Reed Moss');
         expect(q('.vcard-fn .caption')!.textContent).toBe('Full name');
@@ -443,7 +443,7 @@ describe('<aim-contact-info> about a contact', () => {
         const { transport, q, el, redraw } = await mounted(entry({}));
         expect(transport.calls('nick', 'get').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'reed@example.net' }]);
         transport.answer('nick', 'get', 'reedy');
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
+        transport.answer('vcard', 'get', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
         await redraw();
         expect(q('.pep-nick .caption')!.textContent).toBe('Nickname');
         expect(q('.pep-nick .value')!.textContent).toBe('reedy');

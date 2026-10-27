@@ -4,6 +4,22 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**New**
+- **Profiles (vCards).** A contact's page shows everything they put in
+  their profile: full name, pronouns, About, phones (tap to call, with a
+  copy button), emails and websites (asked before they open, like links
+  in messages), work, place, birthday in your words, and the time it is
+  where they are ("14:05 there"). Telegram contacts' profiles show too.
+  My profile has a Profile card and Edit profile, where you fill in the
+  same fields and choose who can see them: Contacts (the default) or
+  Everyone. Saving publishes both the newer vCard4 (XEP-0292) and the
+  older vcard-temp (XEP-0054), so Gajim, Conversations, Dino and Monal
+  show it; under Contacts the older copy carries only your name and
+  nickname, because servers let anyone read it. Your picture is not
+  touched (libtacky develop 00e41b89).
+
 ## 0.7.6 — 2026-10-27
 
 Built on libtacky 1.1.6. The release of the 0.7 line after 0.7.5-rc1

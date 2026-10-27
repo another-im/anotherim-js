@@ -1,0 +1,345 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+    EMPTY_PROFILE,
+    fieldsOf,
+    hasProfile,
+    jobLine,
+    localTime,
+    mailHref,
+    orgLine,
+    placeLine,
+    profileFrom,
+    telHref,
+    tzOffsetMinutes,
+    vcardProfiles,
+    webHref,
+} from '../src/state/vcard-profiles.js';
+import type { AimContactInfo } from '../src/views/contact-info.js';
+import type { AimProfileEditor } from '../src/views/profile-editor.js';
+import '../src/views/contact-info.js';
+import '../src/views/profile-editor.js';
+import { calls, overlaysFor, rig, sheetEl, type, until } from './views2-cov-helpers.js';
+
+/*
+ * Profile cards (state/vcard-profiles.ts): a reply read into a Profile, the
+ * lines and links a page draws from one, the cache and its refresh on
+ * `vcard <Changed>`; a contact's page showing every field there is, and
+ * our own page's card and its editor (views/profile-editor.ts) writing
+ * `vcard set` with who may see it.
+ */
+
+afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+});
+
+describe('a reply read into a Profile', () => {
+    it('takes every field, lists as lists, and leaves out what it does not know', () => {
+        const p = profileFrom({
+            fn: ' Pavel Tamm ',
+            email: ['pavel@example.org', '', 7],
+            tel: '+372 5555 0101',
+            url: ['https://pavel.example.org'],
+            tz: 'Europe/Tallinn',
+            pronouns: 'he/him',
+            source: 'vcard4',
+            updated: 1761550000,
+            access: 'public',
+            x_unknown: 'kept by libtacky, not drawn',
+        });
+        expect(p.fn).toBe('Pavel Tamm');
+        expect(p.email).toEqual(['pavel@example.org', '7']);
+        expect(p.tel).toEqual(['+372 5555 0101']);
+        expect(p.url).toEqual(['https://pavel.example.org']);
+        expect(p.pronouns).toBe('he/him');
+        expect([p.source, p.updated, p.access]).toEqual(['vcard4', 1761550000, 'public']);
+        expect('x_unknown' in p).toBe(false);
+    });
+
+    it("reads libtacky's desc and urls (url being the first), an older card's one url, and anything else as empty", () => {
+        const p = profileFrom({ desc: 'About me', urls: ['https://a.example', 'https://b.example'], url: 'https://a.example', access: '' });
+        expect([p.note, p.url, p.access]).toEqual(['About me', ['https://a.example', 'https://b.example'], 'contacts']);
+        expect(profileFrom({ url: 'https://a.example' }).url).toEqual(['https://a.example']);
+        expect(placeLine(profileFrom({ street: 'Rüütli 1', postcode: '51007', locality: 'Tartu', country: 'Estonia' }))).toBe('Rüütli 1, 51007 Tartu, Estonia');
+        expect(profileFrom(null)).toEqual({ ...EMPTY_PROFILE });
+        expect(profileFrom(['not', 'a', 'card'])).toEqual({ ...EMPTY_PROFILE });
+        expect(hasProfile(profileFrom({}))).toBe(false);
+        expect(hasProfile(profileFrom({ tel: ['1'] }))).toBe(true);
+        expect(hasProfile(null)).toBe(false);
+    });
+
+    it('gives the editable fields with copies of the lists', () => {
+        const p = profileFrom({ fn: 'Ann', email: ['a@b.c'], source: 'vcard4' });
+        const f = fieldsOf(p);
+        f.email.push('x@y.z');
+        expect(p.email).toEqual(['a@b.c']);
+        expect('source' in f).toBe(false);
+    });
+});
+
+describe('the lines and links of a card', () => {
+    it('joins the place, the organisation and the job', () => {
+        const p = profileFrom({ locality: 'Tartu', country: 'Estonia', org: 'another.im', orgunit: 'Apps', title: 'Developer', role: 'Developer' });
+        expect(placeLine(p)).toBe('Tartu, Estonia');
+        expect(orgLine(p)).toBe('another.im · Apps');
+        expect(jobLine(p)).toBe('Developer');
+        expect(jobLine(profileFrom({ title: 'Developer', role: 'Maintainer' }))).toBe('Developer · Maintainer');
+    });
+
+    it('reads a time zone as an offset or a zone name, and the time it is there', () => {
+        expect(tzOffsetMinutes('+02:00')).toBe(120);
+        expect(tzOffsetMinutes('-0530')).toBe(-330);
+        expect(tzOffsetMinutes('UTC+3')).toBe(180);
+        expect(tzOffsetMinutes('GMT−03:30')).toBe(-210);
+        expect(tzOffsetMinutes('Z')).toBe(0);
+        expect(tzOffsetMinutes('+15:00')).toBeNull();
+        expect(tzOffsetMinutes('Europe/Tallinn')).toBeNull();
+        const noon = Date.UTC(2026, 9, 27, 12, 5);
+        expect(localTime('+02:00', noon, 'en-GB')).toBe('14:05');
+        expect(localTime('Europe/Tallinn', noon, 'en-GB')).toBe('14:05');
+        expect(localTime('UTC', noon, 'en-GB')).toBe('12:05');
+        expect(localTime('Not/AZone', noon, 'en-GB')).toBe('');
+        expect(localTime('', noon)).toBe('');
+    });
+
+    it('makes tel:, mailto: and web links only of what looks like one', () => {
+        expect(telHref('+372 5555-0101')).toBe('tel:+37255550101');
+        expect(telHref('(01) 234')).toBe('tel:01234');
+        expect(telHref('ask me')).toBe('');
+        expect(telHref('1'.repeat(33))).toBe('');
+        expect(mailHref('ann@example.org')).toBe('mailto:ann@example.org');
+        expect(mailHref('mailto:ann@example.org')).toBe('mailto:ann@example.org');
+        expect(mailHref('not an address')).toBe('');
+        expect(webHref('example.org/me')).toBe('https://example.org/me');
+        expect(webHref('http://example.org')).toBe('http://example.org');
+        expect(webHref('javascript:alert(1)')).toBe('');
+        expect(webHref(' ')).toBe('');
+    });
+});
+
+describe('the cache', () => {
+    it('reads a card once, says it is loading until then, and again on vcard <Changed>', async () => {
+        const r = await rig();
+        const v = vcardProfiles(r.store);
+        expect(v.loading(r.acc, 'pavel@another.im')).toBe(true);
+        v.ensure(r.acc, 'pavel@another.im');
+        v.ensure(r.acc, 'pavel@another.im');
+        await until(() => !!v.get(r.acc, 'pavel@another.im'));
+        expect(v.get(r.acc, 'pavel@another.im')!.fn).toBe('Pavel Tamm');
+        expect(v.loading(r.acc, 'pavel@another.im')).toBe(false);
+        expect(calls(r, 'vcard', 'get').map((c) => c.a)).toEqual([{ acc: r.acc, jid: 'pavel@another.im' }]);
+        v.ensure(r.acc, 'pavel@another.im');
+        expect(calls(r, 'vcard', 'get')).toHaveLength(1);
+        r.backend.notify('mock', 'vcardChanged', { jid: 'pavel@another.im' });
+        await until(() => calls(r, 'vcard', 'get').length === 2);
+        // Read back from libtacky's store, nothing asked of the network.
+        expect(calls(r, 'vcard', 'get')[1]!.a).toEqual({ acc: r.acc, jid: 'pavel@another.im', cached: 1 });
+        // Nobody looked at Mira's: her change reads nothing.
+        r.backend.notify('mock', 'vcardChanged', { jid: 'mira@example.org' });
+        await new Promise((res) => setTimeout(res, 20));
+        expect(calls(r, 'vcard', 'get')).toHaveLength(2);
+        await r.stop();
+    });
+
+    it('a card that cannot be read is not loading and not asked again until it changes', async () => {
+        const r = await rig();
+        r.answer('vcard', 'get', () => {
+            throw new Error('service-unavailable');
+        });
+        const v = vcardProfiles(r.store);
+        v.ensure(r.acc, 'reed@example.net');
+        await until(() => !v.loading(r.acc, 'reed@example.net'));
+        expect(v.get(r.acc, 'reed@example.net')).toBeNull();
+        v.ensure(r.acc, 'reed@example.net');
+        expect(calls(r, 'vcard', 'get')).toHaveLength(1);
+        v.ensure(r.acc, 'reed@example.net', true);
+        await until(() => calls(r, 'vcard', 'get').length === 2);
+        expect(calls(r, 'vcard', 'get')).toHaveLength(2);
+        await r.stop();
+    });
+
+    it('saves our card with vcard set and keeps the answer; a refusal is said', async () => {
+        const r = await rig();
+        const v = vcardProfiles(r.store);
+        const f = fieldsOf(profileFrom({ fn: 'Ann Kask', tel: ['+372 5555 0303'] }));
+        await expect(v.save(r.acc, f, 'public')).resolves.toBe(true);
+        const sent = calls(r, 'vcard', 'set')[0]!.a;
+        expect(sent).toMatchObject({ acc: r.acc, fn: 'Ann Kask', desc: '', tel: ['+372 5555 0303'], email: [], urls: [], street: '', access: 'public' });
+        // The other chat addresses are not the editor's: not sent, so kept.
+        expect('impp' in sent || 'note' in sent || 'url' in sent).toBe(false);
+        expect(v.get(r.acc, r.acc)).toMatchObject({ fn: 'Ann Kask', access: 'public' });
+        r.answer('vcard', 'set', () => {
+            throw new Error('forbidden');
+        });
+        await expect(v.save(r.acc, f, 'contacts')).resolves.toBe(false);
+        expect(v.error).toContain('forbidden');
+        expect(v.saving).toBe(false);
+        await r.stop();
+    });
+});
+
+async function page(jid: string) {
+    const r = await rig();
+    const el = document.createElement('aim-contact-info') as AimContactInfo;
+    el.store = r.store;
+    el.acc = r.acc;
+    el.jid = jid;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const q = <T extends Element = HTMLElement>(sel: string) => el.shadowRoot!.querySelector<T>(sel);
+    const qa = (sel: string) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(sel)];
+    return { r, el, q, qa };
+}
+
+describe("a contact's page", () => {
+    it('says it is loading, then every field there is, each linked where it can be', async () => {
+        let answer: (v: unknown) => void = () => undefined;
+        const { r, el, q, qa } = await page('pavel@another.im');
+        r.answer('vcard', 'get', () => new Promise((res) => (answer = res)));
+        vcardProfiles(r.store).ensure(r.acc, 'pavel@another.im', true);
+        await el.updateComplete;
+        r.answer('vcard', 'get', null);
+        await until(() => !q('.vcard-loading'));
+        const value = (cls: string) => q(`.vcard-${cls} .value`)?.textContent?.trim();
+        expect(value('fn')).toBe('Pavel Tamm');
+        expect(value('pronouns')).toBe('he/him');
+        expect(value('desc')).toBe('Duck pond regular. Writes Tcl since 8.0.');
+        expect(q<HTMLAnchorElement>('.vcard-tel a.tel')!.getAttribute('href')).toBe('tel:+37255550101');
+        expect(q<HTMLAnchorElement>('.vcard-email a')!.getAttribute('href')).toBe('mailto:pavel@example.org');
+        expect(q<HTMLAnchorElement>('.vcard-email a')!.hasAttribute('data-ask')).toBe(true);
+        expect(q<HTMLAnchorElement>('.vcard-url a')!.getAttribute('href')).toBe('https://pavel.example.org');
+        expect(value('org')).toBe('another.im · Apps');
+        expect(value('title')).toBe('Developer');
+        expect(value('place')).toBe('Tartu, Estonia');
+        expect(value('bday')).toMatch(/1990/);
+        expect(q('.vcard-tz .caption')!.textContent).toBe('Local time');
+        expect(value('tz')).toMatch(/^\d{1,2}[:.]\d{2}.*there$/);
+        expect(qa('.vcard-impp')).toEqual([]);
+        answer(null);
+        await r.stop();
+    });
+
+    it("a gateway contact's card: the @username, the bio, the phone and a birthday with no year", async () => {
+        const { r, q } = await page('100200300@telegram.another.im');
+        await until(() => !!q('.vcard-username'));
+        expect(q('.vcard-username .caption')!.textContent).toBe('Username');
+        expect(q('.vcard-username .value')!.textContent).toBe('@marikask');
+        expect(q('.vcard-desc .value')!.textContent!.trim()).toBe('Photographer in Tallinn.');
+        expect(q('.vcard-bday .value')!.textContent).not.toMatch(/\d{4}/);
+        await r.stop();
+    });
+});
+
+describe('our own page', () => {
+    it('shows our card, who may see it, and Edit profile opens the editor', async () => {
+        const { r, el, q } = await page('');
+        el.jid = r.acc;
+        await el.updateComplete;
+        await until(() => !!q('.profile-empty'));
+        expect(q('.card.profile .edit-profile')).not.toBeNull();
+        await vcardProfiles(r.store).save(r.acc, fieldsOf(profileFrom({ fn: 'Ann Kask', locality: 'Tallinn' })), 'public');
+        await el.updateComplete;
+        expect(q('.card.profile .vcard-place .value')!.textContent).toBe('Tallinn');
+        expect(q('.profile-access')!.textContent!.trim()).toBe('Everyone can see your profile.');
+        q<HTMLButtonElement>('.edit-profile')!.click();
+        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'profile-edit', props: { acc: r.acc } });
+        await r.stop();
+    });
+});
+
+async function editor() {
+    const r = await rig();
+    const overlays = await overlaysFor(r.store);
+    r.store.ui.open('profile-edit', { acc: r.acc });
+    const el = await sheetEl<AimProfileEditor>(overlays, 'aim-profile-editor');
+    await until(() => !!el.shadowRoot!.querySelector('#pf-fn'));
+    await el.updateComplete;
+    const q = <T extends Element = HTMLElement>(sel: string) => el.shadowRoot!.querySelector<T>(sel);
+    const qa = <T extends Element = HTMLElement>(sel: string) => [...el.shadowRoot!.querySelectorAll<T>(sel)];
+    return { r, el, q, qa };
+}
+
+describe('the editor', () => {
+    it('edits the fields, adds and removes entries, picks Everyone, and Save writes vcard set and closes', async () => {
+        const { r, el, q, qa } = await editor();
+        expect(q('[data-group=profile-access] [aria-checked=true]')!.textContent!.trim()).toBe('Contacts');
+        expect(q('.access-note')!.textContent).toContain('Only your contacts');
+        type(q('#pf-fn'), 'Ann Kask');
+        type(q('#pf-pronouns'), 'she/her');
+        type(q('#pf-note'), 'Hikes.');
+        type(q('#pf-email-0'), 'ann@example.org');
+        q<HTMLButtonElement>('.add-email')!.click();
+        await el.updateComplete;
+        type(q('#pf-email-1'), 'old@example.org');
+        await el.updateComplete;
+        q<HTMLButtonElement>('.add-email')!.click();
+        await el.updateComplete;
+        // Taken out again, and an empty one left behind is not sent.
+        qa<HTMLButtonElement>('.list-email .remove')[1]!.click();
+        await el.updateComplete;
+        type(q('#pf-tel-0'), '+372 5555 0303');
+        type(q('#pf-locality'), 'Tallinn');
+        type(q('#pf-tz'), '+02:00');
+        await el.updateComplete;
+        expect(q('.pf-tz .hint')!.textContent).toBe('So others see what time it is for you.');
+        qa<HTMLButtonElement>('[data-group=profile-access] button').find((b) => b.textContent!.trim() === 'Everyone')!.click();
+        await el.updateComplete;
+        expect(q('.access-note')!.textContent).toContain('Anyone');
+        q<HTMLButtonElement>('button.save')!.click();
+        await until(() => r.store.ui.state.sheets.length === 0);
+        const sent = calls(r, 'vcard', 'set')[0]!.a;
+        expect(sent).toMatchObject({
+            acc: r.acc,
+            fn: 'Ann Kask',
+            pronouns: 'she/her',
+            desc: 'Hikes.',
+            email: ['ann@example.org'],
+            tel: ['+372 5555 0303'],
+            urls: [],
+            locality: 'Tallinn',
+            tz: '+02:00',
+            access: 'public',
+        });
+        expect(vcardProfiles(r.store).get(r.acc, r.acc)).toMatchObject({ fn: 'Ann Kask', access: 'public' });
+        await r.stop();
+    });
+
+    it("starts from our card, says a time zone it cannot read, takes this device's, and keeps a refusal on screen", async () => {
+        const { r, el, q } = await editor();
+        type(q('#pf-tz'), 'Mars/Olympus');
+        await el.updateComplete;
+        expect(q('.pf-tz .hint')!.textContent).toContain('Not a time zone');
+        const here = q<HTMLButtonElement>('.use-here');
+        if (here) {
+            here.click();
+            await el.updateComplete;
+            expect((q<HTMLInputElement>('#pf-tz')!).value).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+        }
+        r.answer('vcard', 'set', () => {
+            throw new Error('not-allowed');
+        });
+        q<HTMLButtonElement>('button.save')!.click();
+        await until(() => !!q('.save-error'));
+        expect(q('.save-error')!.textContent).toContain('not-allowed');
+        expect(r.store.ui.state.sheets).toHaveLength(1);
+        q<HTMLButtonElement>('button.cancel')!.click();
+        expect(r.store.ui.state.sheets).toHaveLength(0);
+        await r.stop();
+    });
+
+    it('fills in what our card already says', async () => {
+        const r = await rig();
+        await vcardProfiles(r.store).save(r.acc, fieldsOf(profileFrom({ fn: 'Ann Kask', bday: '--03-12', url: ['https://ann.example.org'] })), 'public');
+        const overlays = await overlaysFor(r.store);
+        r.store.ui.open('profile-edit', { acc: r.acc });
+        const el = await sheetEl<AimProfileEditor>(overlays, 'aim-profile-editor');
+        const q = <T extends Element = HTMLElement>(sel: string) => el.shadowRoot!.querySelector<T>(sel);
+        expect(q<HTMLInputElement>('#pf-fn')!.value).toBe('Ann Kask');
+        expect(q<HTMLInputElement>('#pf-url-0')!.value).toBe('https://ann.example.org');
+        // A birthday with no year is not a date the picker takes: a text field keeps it.
+        expect(q<HTMLInputElement>('#pf-bday')!.type).toBe('text');
+        expect(q('[data-group=profile-access] [aria-checked=true]')!.textContent!.trim()).toBe('Everyone');
+        await r.stop();
+    });
+});

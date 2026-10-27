@@ -48,6 +48,17 @@ describe('the link guard', () => {
         expect(h.open).not.toHaveBeenCalled();
     });
 
+    it('a tel: link of digits alone goes to the shell’s opener, or the browser’s own; any other tel: is blocked', () => {
+        const a = document.createElement('a');
+        a.setAttribute('href', 'tel:+37255550101');
+        expect(decide(a, true)).toEqual({ what: 'open', url: 'tel:+37255550101' });
+        expect(decide(a, false)).toEqual({ what: 'native', url: 'tel:+37255550101' });
+        a.setAttribute('href', 'tel:+372 5555');
+        expect(decide(a, true).what).toBe('block');
+        a.setAttribute('href', 'tel:*100%23');
+        expect(decide(a, false).what).toBe('block');
+    });
+
     it('in a shell, window.open hands an xmpp: link to the app and a web link to the opener, and opens nothing else', () => {
         const original = vi.fn(() => null);
         window.open = original as unknown as typeof window.open;
@@ -90,6 +101,18 @@ describe('the platform’s opener', () => {
         // A geo: place opens through the Android shell alone.
         const geo = platformOpener({ tauri: true, android: null, win: { open: vi.fn() } }, async () => async () => null);
         expect(await geo('geo:59.437,24.7536')).toBe(false);
+    });
+
+    it('opens a profile card’s tel: of digits alone, and no other', async () => {
+        const win = { open: vi.fn() };
+        const open = platformOpener({ tauri: false, android: null, win });
+        expect(await open('tel:+37255550101')).toBe(true);
+        expect(win.open).toHaveBeenCalledWith('tel:+37255550101', '_blank', 'noopener,noreferrer');
+        expect(await open('tel:+372;phone-context=x')).toBe(false);
+        const links: string[] = [];
+        const android = platformOpener({ tauri: false, android: { openLink: (u: string) => (links.push(u), 'ok') } as never, win });
+        expect(await android('tel:112')).toBe(true);
+        expect(links).toEqual(['tel:112']);
     });
 
     it('in the desktop app goes to the shell’s link_open by Tauri’s own invoke', async () => {

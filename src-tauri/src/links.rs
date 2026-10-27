@@ -11,8 +11,8 @@
 //! (`xdg-open`, `open`, `rundll32`), as `sso_open`'s and `file_open`'s do.
 //!
 //! The check is narrow on purpose: the address is a remote sender's, and
-//! the opener runs what it is given. Only `http://`, `https://` and
-//! `mailto:` -- never `file:`, a `.desktop` file's `Exec=`, a custom scheme
+//! the opener runs what it is given. Only `http://`, `https://`,
+//! `mailto:` and a `tel:` of digits alone (a profile card's phone) -- never `file:`, a `.desktop` file's `Exec=`, a custom scheme
 //! some installed program claims, or anything starting with `-` that an
 //! opener could read as an option. No whitespace or control characters
 //! either, which a URL never carries raw and an argument should not, and a
@@ -36,8 +36,16 @@ pub fn openable(url: &str) -> Result<&str, String> {
     let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
     let web = lower.starts_with("https://") || lower.starts_with("http://");
     let mail = lower.starts_with("mailto:");
+    if lower.starts_with("tel:") {
+        // Digits, a + in front at most: nothing an opener could read otherwise.
+        let number = url["tel:".len()..].strip_prefix('+').unwrap_or(&url["tel:".len()..]);
+        if number.is_empty() || number.len() > 32 || !number.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("a tel link is digits alone".into());
+        }
+        return Ok(url);
+    }
     if !(web || mail) {
-        return Err("only http, https and mailto links are opened".into());
+        return Err("only http, https, mailto and tel links are opened".into());
     }
     if web {
         // A host, not `https:///etc/passwd` or `http://` alone.
@@ -99,8 +107,18 @@ mod tests {
             "https://[::1]:8080/",
             "mailto:ann@example.com",
             "mailto:ann@example.com?subject=hi",
+            "tel:+37255550101",
+            "tel:112",
+            "TEL:+15550100",
         ] {
             assert_eq!(openable(url), Ok(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_tel_link_is_digits_alone() {
+        for url in ["tel:", "tel:+", "tel:+372 5555", "tel:+372-5555", "tel:*123#", "tel:1;phone-context=x", "tel:++1", "tel:123456789012345678901234567890123"] {
+            assert!(openable(url).is_err(), "{url}");
         }
     }
 

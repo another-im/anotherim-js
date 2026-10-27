@@ -1,35 +1,179 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry } from '../model.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
-import { nowUs } from './fixtures.js';
+import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
+import { nowUs, TELEGRAM_PEER } from './fixtures.js';
+import { BOT_CARD, mockBot } from './content.js';
 
 /*
  * The profile screen's and the contacts-first gate's corner of the mock: the
- * frames the profile screen writes (`vcard get/set_name/clear_name`, `nick
+ * frames the profile screen writes (`vcard get/set/set_name/clear_name`, `nick
  * publish`; `avatar publish` is the accounts mock's), and a stranger to meet
  * the gate. The broker is not the backend, so it is not here: `make dev`
  * signs in through `mock/sso-broker.ts`, which the Vite server answers.
  */
 
-interface OwnCard {
-    fn: string;
-    given: string;
-    family: string;
-    nickname: string;
+/**
+ * Our own card as `vcard set` stores it: every field of a Profile, and who
+ * may read it. `set_name`/`clear_name` (the profile screen's) touch the
+ * names alone.
+ */
+type OwnCard = Record<string, JsonValue>;
+
+const LISTS = ['email', 'tel', 'urls', 'impp'];
+
+const TEXTS = ['fn', 'given', 'family', 'nickname', 'org', 'orgunit', 'title', 'role', 'street', 'postcode', 'locality', 'region', 'country', 'bday', 'desc', 'tz', 'pronouns'];
+
+/** A whole VcardProfile, every field there and empty where the card says nothing, as `vcard get` answers; `url` the first of `urls`. */
+function profile(over: Record<string, JsonValue>): Record<string, JsonValue> {
+    const p: Record<string, JsonValue> = {};
+    for (const k of TEXTS) p[k] = '';
+    for (const k of LISTS) p[k] = [];
+    const out: Record<string, JsonValue> = { ...p, access: '', source: '', fetched: true, updated: 0, ...over };
+    out.url = (out.urls as JsonValue[])[0] ?? '';
+    return out;
 }
+
+/** The showcase's own account (ann), as the README's pictures show her. */
+const SHOWCASE_OWN: OwnCard = {
+    fn: 'Ann Kask',
+    given: 'Ann',
+    family: 'Kask',
+    pronouns: 'she/her',
+    desc: 'Weekend hikes, book club on Thursdays.',
+    email: ['ann@example.org'],
+    urls: ['https://ann.example.org'],
+    locality: 'Tallinn',
+    country: 'Estonia',
+    tz: 'Europe/Tallinn',
+    access: 'contacts',
+};
+
+/**
+ * Contacts' cards, made up: Pavel's is a full vCard4 one, Mira's an older
+ * client's vcard-temp, Mari Kask's what tackygram says of a Telegram user;
+ * the showcase's people have theirs. Anyone else published nothing.
+ */
+const PROFILES: Record<string, Record<string, JsonValue>> = {
+    'pavel@another.im': {
+        fn: 'Pavel Tamm',
+        given: 'Pavel',
+        family: 'Tamm',
+        pronouns: 'he/him',
+        desc: 'Duck pond regular. Writes Tcl since 8.0.',
+        email: ['pavel@example.org'],
+        tel: ['+372 5555 0101'],
+        urls: ['https://pavel.example.org'],
+        org: 'another.im',
+        orgunit: 'Apps',
+        title: 'Developer',
+        locality: 'Tartu',
+        country: 'Estonia',
+        bday: '1990-04-17',
+        tz: 'Europe/Tallinn',
+        source: 'vcard4',
+    },
+    'mira@example.org': {
+        fn: 'Mira Lind',
+        desc: 'Ducks, mostly.',
+        email: ['mira@example.org'],
+        locality: 'Helsinki',
+        country: 'Finland',
+        tz: '+02:00',
+        source: 'vcardtemp',
+    },
+    [TELEGRAM_PEER]: {
+        fn: 'Mari Kask',
+        nickname: '@marikask',
+        desc: 'Photographer in Tallinn.',
+        tel: ['+372 5555 0202'],
+        bday: '--06-21',
+        source: 'vcardtemp',
+    },
+    'lena@example.org': {
+        fn: 'Lena Kask',
+        given: 'Lena',
+        family: 'Kask',
+        nickname: 'lena',
+        email: ['lena@example.org'],
+        org: 'Tcl meetup',
+        source: 'vcardtemp',
+    },
+    'tomas@another.im': {
+        fn: 'Tomas Berg',
+        pronouns: 'he/him',
+        desc: 'Maps every trail before walking it.',
+        tel: ['+46 70 555 01 23'],
+        locality: 'Stockholm',
+        country: 'Sweden',
+        tz: 'Europe/Stockholm',
+        source: 'vcard4',
+    },
+    'noor@example.net': {
+        fn: 'Noor Haddad',
+        title: 'Librarian',
+        org: 'City Library',
+        desc: 'Runs the Thursday book club.',
+        urls: ['https://books.example.net'],
+        locality: 'Riga',
+        country: 'Latvia',
+        tz: 'Europe/Riga',
+        source: 'vcard4',
+    },
+    'jonas@another.im': {
+        fn: 'Jonas Vaitkus',
+        title: 'Product designer',
+        org: 'another.im',
+        email: ['jonas@example.org'],
+        locality: 'Vilnius',
+        country: 'Lithuania',
+        bday: '1988-11-02',
+        tz: 'Europe/Vilnius',
+        source: 'vcard4',
+    },
+};
 
 function card(ctx: MockContext): OwnCard | undefined {
-    return ctx.state.get(`vcard:${ctx.acc}`) as OwnCard | undefined;
+    const had = ctx.state.get(`vcard:${ctx.acc}`) as OwnCard | undefined;
+    if (had || !mockWorld.showcase) return had;
+    ctx.state.set(`vcard:${ctx.acc}`, { ...SHOWCASE_OWN });
+    return ctx.state.get(`vcard:${ctx.acc}`) as OwnCard;
 }
 
-/** The account's own vCard, `{fetched, fn, ...}` as vcard.tcl's `get` answers. */
-mockHandler('vcard.get', (_args, ctx) => {
-    const c = card(ctx);
-    return { fetched: true, fn: c?.fn ?? '', given: c?.given ?? '', family: c?.family ?? '', nickname: c?.nickname ?? '' };
+/**
+ * `vcard get`: our own card with no jid or our own (`{fetched, ...}`, as
+ * the profile screen reads it, and who may see it), else a contact's.
+ */
+mockHandler('vcard.get', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    if (jid && jid !== ctx.acc) {
+        const known = PROFILES[jid];
+        const base = known ? profile(known) : profile({});
+        return (mockBot(ctx, jid) ? { ...base, ...BOT_CARD, urls: [BOT_CARD.url] } : base) as JsonValue;
+    }
+    const c = card(ctx) ?? {};
+    return profile({ jid: ctx.acc, access: 'contacts', source: Object.keys(c).length ? 'vcard4' : '', ...c });
+});
+
+/** `vcard set`: every field given replaces ours ("" or [] drops it), the rest kept; who may see it. */
+mockHandler('vcard.set', (args, ctx) => {
+    const next: OwnCard = { ...(card(ctx) ?? {}) };
+    for (const k of TEXTS) if (typeof args[k] === 'string') next[k] = (args[k] as string).trim();
+    for (const k of LISTS) if (Array.isArray(args[k])) next[k] = (args[k] as JsonValue[]).map(String).filter((x) => x.trim() !== '');
+    if (args.access === 'public' || args.access === 'contacts') next.access = args.access;
+    ctx.state.set(`vcard:${ctx.acc}`, next);
+    ctx.later(() => ctx.emit('vcard', 'Changed', { acc: ctx.acc, jid: ctx.acc }), 10);
+    return profile({ jid: ctx.acc, source: 'vcard4', updated: Date.now(), ...next });
+});
+
+/** For a test or the console: `anotherim.backend.notify('mock', 'vcardChanged', { jid })`, as a contact's PEP notification would. */
+mockHandler('mock.vcardChanged', (args, ctx) => {
+    ctx.emit('vcard', 'Changed', { acc: ctx.acc, jid: String(args.jid ?? ctx.acc) });
+    return null;
 });
 
 mockHandler('vcard.set_name', (args, ctx) => {
     ctx.state.set(`vcard:${ctx.acc}`, {
+        ...(card(ctx) ?? {}),
         fn: String(args.fn ?? ''),
         given: String(args.given ?? ''),
         family: String(args.family ?? ''),
@@ -39,7 +183,10 @@ mockHandler('vcard.set_name', (args, ctx) => {
 });
 
 mockHandler('vcard.clear_name', (_args, ctx) => {
-    ctx.state.delete(`vcard:${ctx.acc}`);
+    const c = { ...(card(ctx) ?? {}) };
+    for (const k of ['fn', 'given', 'family', 'nickname']) delete c[k];
+    if (Object.keys(c).length) ctx.state.set(`vcard:${ctx.acc}`, c);
+    else ctx.state.delete(`vcard:${ctx.acc}`);
     return {};
 });
 

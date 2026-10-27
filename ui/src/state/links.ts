@@ -55,6 +55,11 @@ export function isGeo(url: string): boolean {
     return /^geo:-?\d{1,3}(?:\.\d+)?,-?\d{1,3}(?:\.\d+)?(?:\?q=-?\d{1,3}(?:\.\d+)?,-?\d{1,3}(?:\.\d+)?)?$/i.test(url);
 }
 
+/** A tel: URI of digits alone, a + in front at most (RFC 3966's global or local number, no separators): what the shells open. */
+export function isTel(url: string): boolean {
+    return /^tel:\+?[0-9]{1,32}$/i.test(url);
+}
+
 /** The schemes that leave the app. */
 const OUT = new Set(['http:', 'https:', 'mailto:']);
 
@@ -99,6 +104,9 @@ export function decide(a: HTMLAnchorElement, shell: boolean): { what: 'native' |
     // A place's "Open in maps" on Android (state/content.ts mapsUrl): the
     // shell's opener takes a geo: URI of numbers alone (Links.kt).
     if (url.protocol === 'geo:') return { what: shell && isGeo(url.href) ? 'open' : 'block', url: url.href };
+    // A phone number of a profile card (views/contact-info.ts, state/vcard-profiles.ts telHref):
+    // the dialer, or whatever the system has for tel:; digits alone, a + in front at most.
+    if (url.protocol === 'tel:') return { what: !isTel(url.href) ? 'block' : shell ? 'open' : 'native', url: url.href };
     if (!OUT.has(url.protocol)) return { what: 'block', url: url.href };
     if (shell) return { what: 'open', url: url.href };
     // A link that asks first is never the browser's to follow at once.
@@ -255,7 +263,8 @@ export function platformOpener(
             return false;
         }
         const shell = env.android;
-        if (!OUT.has(parsed.protocol) && !(shell && parsed.protocol === 'geo:' && isGeo(parsed.href))) return false;
+        const tel = parsed.protocol === 'tel:' && isTel(parsed.href);
+        if (!OUT.has(parsed.protocol) && !tel && !(shell && parsed.protocol === 'geo:' && isGeo(parsed.href))) return false;
         if (shell) {
             const answer = shell.openLink(parsed.href);
             if (answer.startsWith('error:')) {

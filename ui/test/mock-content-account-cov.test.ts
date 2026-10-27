@@ -115,13 +115,33 @@ describe('the content rows', () => {
 
 describe('the account\'s own name and nick', () => {
     it('keeps the vCard\'s name until cleared', async () => {
-        await expect(rig.call('vcard', 'get', { acc })).resolves.toEqual({ fetched: true, fn: '', given: '', family: '', nickname: '' });
+        await expect(rig.call('vcard', 'get', { acc })).resolves.toMatchObject({ fetched: true, fn: '', given: '', family: '', nickname: '', access: 'contacts' });
         await expect(rig.call('vcard', 'set_name', { acc, fn: 'Ann Tamm', given: 'Ann', family: 'Tamm' })).resolves.toEqual({});
-        await expect(rig.call('vcard', 'get', { acc })).resolves.toEqual({ fetched: true, fn: 'Ann Tamm', given: 'Ann', family: 'Tamm', nickname: '' });
+        await expect(rig.call('vcard', 'get', { acc })).resolves.toMatchObject({ fetched: true, fn: 'Ann Tamm', given: 'Ann', family: 'Tamm', nickname: '' });
         await rig.call('vcard', 'set_name', { acc });
         await expect(rig.call('vcard', 'get', { acc })).resolves.toMatchObject({ fn: '', nickname: '' });
         await expect(rig.call('vcard', 'clear_name', { acc })).resolves.toEqual({});
         await expect(rig.call('vcard', 'get', { acc })).resolves.toMatchObject({ fn: '' });
+    });
+
+    it('keeps the whole card vcard set writes, who may see it, and tells of the change', async () => {
+        await expect(rig.call('vcard', 'set', { acc, fn: 'Ann Kask', email: ['ann@example.org', ' '], tz: 'Europe/Tallinn', access: 'public' })).resolves.toMatchObject({
+            fn: 'Ann Kask',
+            email: ['ann@example.org'],
+            access: 'public',
+            source: 'vcard4',
+        });
+        await expect(rig.call('vcard', 'get', { acc, jid: acc })).resolves.toMatchObject({ fn: 'Ann Kask', tz: 'Europe/Tallinn', access: 'public' });
+        await rig.after(10);
+        expect(rig.seen('vcard', 'Changed')).toContainEqual({ acc, jid: acc });
+        // A field not given is kept; "" drops one.
+        await rig.call('vcard', 'set', { acc, tz: '' });
+        await expect(rig.call('vcard', 'get', { acc })).resolves.toMatchObject({ fn: 'Ann Kask', tz: '' });
+    });
+
+    it('answers a contact\'s card, empty for someone who published none', async () => {
+        await expect(rig.call('vcard', 'get', { acc, jid: 'pavel@another.im' })).resolves.toMatchObject({ fn: 'Pavel Tamm', source: 'vcard4', tz: 'Europe/Tallinn' });
+        await expect(rig.call('vcard', 'get', { acc, jid: 'nobody@example.org' })).resolves.toMatchObject({ fn: '', email: [], source: '' });
     });
 
     it('publishes our nick, read back by nick get, its change told a moment later', async () => {
