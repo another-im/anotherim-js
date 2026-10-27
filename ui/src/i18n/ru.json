@@ -1740,6 +1740,9 @@
     "That code is for {jid}, not {account}.": "Этот код для {jid}, а не для {account}.",
     "That is not a Matrix ID.": "Это не Matrix ID.",
     "Last seen recently": "В последний раз в сети недавно",
+    "Last seen within a week": "В последний раз в сети на этой неделе",
+    "Last seen within a month": "В последний раз в сети в этом месяце",
+    "Last seen a long time ago": "В последний раз в сети давно",
     "Last seen {date}": "В последний раз в сети {date}",
     "{n} unread in your other accounts": {
         "one": "Непрочитанных в других учётных записях: {n}",

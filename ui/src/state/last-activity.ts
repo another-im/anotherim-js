@@ -2,6 +2,7 @@ import { t } from '../i18n/index.js';
 import { seenAgo, sinceDate } from '../views/format.js';
 import { gatewayFor } from './gateway-chat.js';
 import { Observable } from './observable.js';
+import { showText } from './peer-presence.js';
 import type { Store } from './store.js';
 
 /**
@@ -68,16 +69,90 @@ export function lastActivity(store: Store): LastActivity {
     return store.feature('last-activity', (s) => new LastActivity(s));
 }
 
+/** Telegram's coarse last-seen statuses, as tackygram words them (its gateway.tcl statusWords), in ours. */
+function coarseSeen(words: string): string {
+    switch (words.toLowerCase().replace(/\.$/, '')) {
+        case 'last seen recently':
+            return t('Last seen recently');
+        case 'last seen within a week':
+            return t('Last seen within a week');
+        case 'last seen within a month':
+            return t('Last seen within a month');
+        case 'last seen a long time ago':
+            return t('Last seen a long time ago');
+        default:
+            return '';
+    }
+}
+
+/** The time in an older tackygram's "Last seen 2026-10-26 22:41 UTC", ms since the epoch; 0 for any other words. */
+function utcSeen(words: string): number {
+    const m = /^last seen (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))? ?UTC$/i.exec(words);
+    if (!m) return 0;
+    const ms = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +(m[6] ?? 0));
+    return Number.isFinite(ms) ? ms : 0;
+}
+
 /**
- * The words for a contact who is offline with no status text and no idle
- * time, from when the gateway says they were last online: "Last seen 3
- * hours ago" under a day, "Last seen 3 Oct, 14:20" after; '' when it does
- * not apply or is not known.
+ * A gateway contact's presence line when they are not online (#58): the
+ * way Telegram says it, in the reader's words and time zone, and never in
+ * a colour of its own -- Telegram has no "away", so an away or extended
+ * away from the gateway is offline here. When they were last online comes
+ * from XEP-0319's idle time on their presence (tackygram sends it when
+ * Telegram gives the time), from an older gateway's "Last seen
+ * 2026-10-26 22:41 UTC", or from XEP-0012 (`roster last_activity`, asked
+ * now and then): "Last seen 10 minutes ago" under a day, "Last seen 3 Oct,
+ * 14:20" after. Telegram's coarse statuses (recently, within a week, within
+ * a month, a long time ago) come in our words. A status text of the
+ * contact's own (not "Last seen ...") is left alone, and so is anyone not
+ * behind a gateway: null then, and the ordinary line (state/idle.ts) is
+ * drawn. Online with no idle time and no words is "Online", green.
  */
-export function gatewaySeenText(store: Store, acc: string, jid: string, show: string, status: string, idleSinceUs: number, now = Date.now()): string {
-    if (status || idleSinceUs > 0 || (show !== 'offline' && show !== '')) return '';
-    const seen = lastActivity(store).seen(acc, jid, now);
-    if (!seen) return '';
-    const ago = Math.max(0, now - seen);
-    return ago < 24 * 3600_000 ? seenAgo(ago) : t('Last seen {date}', { date: sinceDate(seen) });
+export function gatewaySeen(
+    store: Store,
+    acc: string,
+    jid: string,
+    show: string,
+    status: string,
+    idleSinceUs: number,
+    now = Date.now(),
+): { text: string; show: 'offline' | 'available' } | null {
+    const words = status.trim();
+    if (show === 'available' || show === 'chat') {
+        // Online by the gateway's word, which Telegram knows for sure: not
+        // the halfway "Last seen recently" a contact with no idle time gets.
+        if (words || idleSinceUs > 0 || !acc || !jid || !gatewayFor(store, acc, jid)) return null;
+        return { text: showText('available'), show: 'available' };
+    }
+    if (show !== 'away' && show !== 'xa' && show !== 'offline' && show !== '') return null;
+    if (words && !/^last seen\b/i.test(words)) return null;
+    if (!acc || !jid || !gatewayFor(store, acc, jid)) return null;
+    const coarse = coarseSeen(words);
+    let seen = idleSinceUs > 0 ? idleSinceUs / 1000 : utcSeen(words);
+    // Telegram gives no time with a coarse status; XEP-0012 is asked only without one.
+    if (!seen && !coarse) seen = lastActivity(store).seen(acc, jid, now);
+    let text = '';
+    if (seen > 0) {
+        const ago = Math.max(0, now - seen);
+        text = ago < 24 * 3600_000 ? seenAgo(ago) : t('Last seen {date}', { date: sinceDate(seen) });
+    } else {
+        // Words with no time in them we could read stay the gateway's;
+        // an away with no words at all is Telegram's "recently".
+        text = coarse || words || (show === 'away' || show === 'xa' ? t('Last seen recently') : '');
+    }
+    return text ? { text, show: 'offline' } : null;
+}
+
+/**
+ * The show a gateway's contact is coloured by in the lists (#58), over
+ * state/idle.ts seenShow: offline for a gateway's away or extended away,
+ * which is Telegram's last seen and not a presence of its own, and online
+ * for its available with no idle time, which Telegram knows for sure;
+ * undefined for anyone else, and for any other show, to be read as usual.
+ */
+export function gatewayShow(store: Store, acc: string, jid: string, show: string | undefined, idleSinceUs = 0): string | undefined {
+    const away = show === 'away' || show === 'xa';
+    const online = (show === 'available' || show === 'chat') && !(idleSinceUs > 0);
+    if (!(away || online) || !acc || !jid || !gatewayFor(store, acc, jid)) return undefined;
+    return away ? 'offline' : 'available';
 }

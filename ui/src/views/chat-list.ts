@@ -31,6 +31,7 @@ import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
 import { seenShow } from '../state/idle.js';
+import { gatewayShow } from '../state/last-activity.js';
 import { unreadTotal } from '../state/unread.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
@@ -1017,7 +1018,7 @@ export class AimChatList extends LitElement {
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
-        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
+        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone((this.store && !engaged ? gatewayShow(this.store, acc, c.jid, c.presence, c.idle_since) : undefined) ?? seenShow(c.presence, c.idle_since, Date.now(), engaged));
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;

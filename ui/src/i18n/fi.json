@@ -1666,6 +1666,9 @@
     "New messages, also while another.im is closed.": "Uudet viestit, myös kun another.im on suljettu.",
     "New messages, also while this page is closed.": "Uudet viestit, myös kun tämä sivu on suljettu.",
     "Last seen recently": "Nähty viimeksi äskettäin",
+    "Last seen within a week": "Nähty viimeksi viikon sisällä",
+    "Last seen within a month": "Nähty viimeksi kuukauden sisällä",
+    "Last seen a long time ago": "Nähty viimeksi kauan sitten",
     "Last seen {date}": "Nähty viimeksi {date}",
     "{n} unread in your other accounts": {
         "one": "{n} lukematon viesti muilla tileilläsi",

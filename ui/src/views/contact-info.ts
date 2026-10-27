@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { gatewaySeenText, lastActivity } from '../state/last-activity.js';
+import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import './sheets/share-contact.js';
 import { t, tc } from '../i18n/index.js';
@@ -1181,8 +1181,8 @@ export class AimContactInfo extends LitElement {
         const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
         const status = tracked ? p.status : (best?.status ?? '');
         const now = Date.now();
-        const gone = gatewaySeenText(this.store, this.acc, this.jid, show, status, idle, now);
-        return { text: gone || seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
+        const gone = gatewaySeen(this.store, this.acc, this.jid, show, status, idle, now);
+        return { text: gone?.text || seenText(show, status, idle, now), tone: presenceTone(gone?.show || seenShow(show, idle, now)) };
     }
 
     #ownPicture(name: string) {
@@ -1479,7 +1479,8 @@ export class AimContactInfo extends LitElement {
      */
     #deviceLine(d: OnlineDevice) {
         const name = deviceName(d);
-        const seen = deviceSeen(d.show || 'available', d.status, d.idleSince);
+        const gone = gatewaySeen(this.store, this.acc, this.jid, d.show || 'available', d.status, d.idleSince ?? 0);
+        const seen = gone ? { tone: 'off', text: gone.text } : deviceSeen(d.show || 'available', d.status, d.idleSince);
         return html`<li class="device" title=${d.resource}>
             ${icon(deviceGlyph(d.form), 16)}
             <span class="device-name"

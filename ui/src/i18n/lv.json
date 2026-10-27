@@ -1700,6 +1700,9 @@
     "That code is for {jid}, not {account}.": "Šis kods ir paredzēts {jid}, nevis {account}.",
     "That is not a Matrix ID.": "Tas nav Matrix ID.",
     "Last seen recently": "Pēdējo reizi redzēts nesen",
+    "Last seen within a week": "Pēdējo reizi redzēts nedēļas laikā",
+    "Last seen within a month": "Pēdējo reizi redzēts mēneša laikā",
+    "Last seen a long time ago": "Pēdējo reizi redzēts sen",
     "Last seen {date}": "Pēdējo reizi redzēts {date}",
     "{n} unread in your other accounts": {
         "zero": "{n} nelasītas ziņas citos jūsu kontos",

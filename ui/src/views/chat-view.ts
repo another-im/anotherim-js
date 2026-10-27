@@ -73,7 +73,7 @@ import './omemo-session-row.js';
 import './rows/service-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
-import { gatewaySeenText, lastActivity } from '../state/last-activity.js';
+import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import './call-notice.js';
 import './request-bar.js';
@@ -2063,11 +2063,11 @@ export class AimChatView extends LitElement {
         // the chat counts as online (XEP-0085).
         const idle = (p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0);
         const engaged = !!this.store && typing(this.store).engaged(this.acc, chat.jid);
-        // A gateway's contact offline with no words and no idle time: when
-        // the gateway says they were last online (XEP-0012, last-activity.ts).
-        const gone = this.store ? gatewaySeenText(this.store, this.acc, chat.jid, show, p?.status ?? '', idle) : '';
-        const text = gone || seenText(show, p?.status ?? '', idle, Date.now(), engaged);
-        const tone = seenShow(show, idle, Date.now(), engaged);
+        // A gateway's contact not online: last seen as Telegram says it, in
+        // our words and zone, and offline in colour (#58, last-activity.ts).
+        const gone = this.store && !engaged ? gatewaySeen(this.store, this.acc, chat.jid, show, p?.status ?? '', idle) : null;
+        const text = gone?.text || seenText(show, p?.status ?? '', idle, Date.now(), engaged);
+        const tone = gone?.show || seenShow(show, idle, Date.now(), engaged);
         this.#seen = { chat, show, status: p?.status ?? '', text: text + tone };
         return html`<span class="subject presence presence--${presenceTone(tone) || 'off'}">${text}</span>`;
     }
@@ -2087,7 +2087,8 @@ export class AimChatView extends LitElement {
             <span class="pop-jid">${chat.jid}</span>
             ${rows.length
                 ? rows.map((r) => {
-                      const seen = deviceSeen(r.show, r.status, r.idleSince);
+                      const gone = this.store ? gatewaySeen(this.store, this.acc, chat.jid, r.show ?? '', r.status, r.idleSince ?? 0) : null;
+                      const seen = gone ? { tone: 'off', text: gone.text } : deviceSeen(r.show, r.status, r.idleSince);
                       return html`<span class="res">
                           <span class="dot dot--${seen.tone}"></span>
                           ${icon(formIcon(r.form), 16)}

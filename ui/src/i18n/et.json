@@ -1666,6 +1666,9 @@
     "New messages, also while another.im is closed.": "Uued sõnumid, ka siis, kui another.im on suletud.",
     "New messages, also while this page is closed.": "Uued sõnumid, ka siis, kui see leht on suletud.",
     "Last seen recently": "Viimati nähtud hiljuti",
+    "Last seen within a week": "Viimati nähtud nädala jooksul",
+    "Last seen within a month": "Viimati nähtud kuu jooksul",
+    "Last seen a long time ago": "Viimati nähtud ammu",
     "Last seen {date}": "Viimati nähtud {date}",
     "{n} unread in your other accounts": {
         "one": "{n} lugemata sõnum teie teistes kontodes",

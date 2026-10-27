@@ -140,6 +140,14 @@ talks to the server.
   finds that contact's chat (or the contact, if you never chatted), and
   a contact whose page you opened is found by their @username from then
   on. Fixes #61.
+- **Telegram's last seen, as Telegram says it.** A Telegram contact who
+  is not online reads "Last seen 10 minutes ago" (or "Last seen 3 Oct,
+  14:20" after a day) in your language and time zone, in grey, the same
+  in the chat header, on their page and in the list; never "Away" in
+  orange and never the gateway's English text in UTC. Telegram's
+  "recently", "within a week", "within a month" and "a long time ago"
+  are translated, and a contact online in Telegram reads "Online".
+  Fixes #58.
 
 ## 0.7.5-rc1 — 2026-10-27
 

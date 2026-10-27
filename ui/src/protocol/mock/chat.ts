@@ -354,6 +354,23 @@ mockHandler('mock.chatState', (args, ctx) => {
 });
 
 /*
+ * Not a tacky call: a contact's presence moving, as tacky's `presence
+ * <Changed>` carries it (the best resource's show and status), for the
+ * smoke's checks of how a gateway contact's last seen is worded (#58).
+ *
+ *     anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: 'Last seen recently' })
+ */
+mockHandler('mock.presence', (args, ctx) => {
+    ctx.emit('presence', 'Changed', {
+        acc: String(args.acc ?? ACCOUNT),
+        jid: String(args.jid ?? ''),
+        show: String(args.show ?? ''),
+        status: String(args.status ?? ''),
+    });
+    return null;
+});
+
+/*
  * Not a tacky call: a reply arriving in a thread of a chat, as tacky's
  * `message <New>` carries one -- the thread, the stamp of its root here,
  * the quote of the root -- for the tests of a root's thread footer and the

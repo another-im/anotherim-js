@@ -669,8 +669,11 @@
     "one": "Last reply {n} minute ago",
     "other": "Last reply {n} minutes ago"
   },
+  "Last seen a long time ago": "",
   "Last seen on {date}": "",
   "Last seen recently": "",
+  "Last seen within a month": "",
+  "Last seen within a week": "",
   "Last seen within the hour": "",
   "Last seen {date}": "",
   "Last seen {n} day ago": {

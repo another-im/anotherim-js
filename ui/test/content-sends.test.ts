@@ -10,7 +10,7 @@ import { botCommands } from '../src/state/bot-commands.js';
 import { cardAction } from '../src/state/content.js';
 import { drafts } from '../src/state/drafts.js';
 import { gatewayChats } from '../src/state/gateway-chat.js';
-import { gatewaySeenText } from '../src/state/last-activity.js';
+import { gatewaySeen } from '../src/state/last-activity.js';
 import { Store } from '../src/state/store.js';
 import { sha256Base64 } from '../src/state/uploads.js';
 import { AimComposer } from '../src/views/composer.js';
@@ -233,13 +233,14 @@ describe("a gateway's contact", () => {
     it('offline with no words says when the gateway saw them last', async () => {
         const r = await rig();
         await gatewayChats(r.store).gatewayOf(r.acc, TELEGRAM_PEER);
-        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', '', 0)).toBe('');
-        await until(() => gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', '', 0) !== '');
-        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', '', 0)).toBe('Last seen 3 hours ago');
-        // Their own words, an idle time, or being online win.
-        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', 'On holiday', 0)).toBe('');
-        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'available', '', 0)).toBe('');
-        expect(gatewaySeenText(r.store, r.acc, PAVEL, 'offline', '', 0)).toBe('');
+        const seen = (show: string, status: string) => gatewaySeen(r.store, r.acc, TELEGRAM_PEER, show, status, 0)?.text ?? '';
+        expect(seen('offline', '')).toBe('');
+        await until(() => seen('offline', '') !== '');
+        expect(seen('offline', '')).toBe('Last seen 3 hours ago');
+        // Their own words stay theirs; online by the gateway is Online.
+        expect(gatewaySeen(r.store, r.acc, TELEGRAM_PEER, 'offline', 'On holiday', 0)).toBeNull();
+        expect(gatewaySeen(r.store, r.acc, TELEGRAM_PEER, 'available', '', 0)).toEqual({ text: 'Online', show: 'available' });
+        expect(gatewaySeen(r.store, r.acc, PAVEL, 'offline', '', 0)).toBeNull();
         await r.stop();
     });
 });

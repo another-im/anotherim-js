@@ -1740,6 +1740,9 @@
     "That code is for {jid}, not {account}.": "Šis kodas skirtas {jid}, o ne {account}.",
     "That is not a Matrix ID.": "Tai nėra Matrix ID.",
     "Last seen recently": "Paskutinį kartą matytas neseniai",
+    "Last seen within a week": "Paskutinį kartą matytas per savaitę",
+    "Last seen within a month": "Paskutinį kartą matytas per mėnesį",
+    "Last seen a long time ago": "Paskutinį kartą matytas seniai",
     "Last seen {date}": "Paskutinį kartą matytas {date}",
     "{n} unread in your other accounts": {
         "one": "{n} neperskaityta žinutė kitose paskyrose",

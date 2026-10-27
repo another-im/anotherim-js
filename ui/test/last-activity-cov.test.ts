@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gateways } from '../src/state/gateways.js';
-import { lastActivity } from '../src/state/last-activity.js';
+import { gatewaySeen, gatewayShow, lastActivity } from '../src/state/last-activity.js';
 import { seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
 
@@ -32,3 +32,49 @@ describe('last seen, refused', () => {
         expect(transport.calls('roster', 'last_activity')).toHaveLength(2);
     });
 });
+
+describe("a gateway contact's last seen as Telegram says it (#58)", () => {
+    async function rig() {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        gateways(store).apply(ACC, [TG] as never);
+        return { transport, store };
+    }
+
+    it('words the exact time in ours, relative under a day, never as Away, never in UTC', async () => {
+        const { transport, store } = await rig();
+        const now = Date.UTC(2026, 9, 27, 12, 0);
+        // XEP-0319 idle with the gateway's own words beside it: ours win.
+        const tenMin = (now - 10 * 60_000) * 1000;
+        expect(gatewaySeen(store, ACC, PEER, 'away', 'Last seen today at 13:50', tenMin, now)).toEqual({ text: 'Last seen 10 minutes ago', show: 'offline' });
+        // An older gateway's raw UTC text, read as the time it is.
+        expect(gatewaySeen(store, ACC, PEER, 'away', 'Last seen 2026-10-27 09:00 UTC', 0, now)).toEqual({ text: 'Last seen 3 hours ago', show: 'offline' });
+        const old = gatewaySeen(store, ACC, PEER, 'xa', 'Last seen 2026-10-20 09:00 UTC', 0, now)!;
+        expect(old.show).toBe('offline');
+        expect(old.text).toMatch(/^Last seen \S/);
+        expect(old.text).not.toContain('UTC');
+        // Telegram's coarse statuses, in our words, nothing asked.
+        expect(gatewaySeen(store, ACC, PEER, 'away', 'Last seen recently', 0, now)).toEqual({ text: 'Last seen recently', show: 'offline' });
+        expect(gatewaySeen(store, ACC, PEER, 'xa', 'Last seen within a week', 0, now)?.text).toBe('Last seen within a week');
+        expect(gatewaySeen(store, ACC, PEER, 'xa', 'Last seen within a month', 0, now)?.text).toBe('Last seen within a month');
+        expect(gatewaySeen(store, ACC, PEER, 'xa', 'Last seen a long time ago', 0, now)?.text).toBe('Last seen a long time ago');
+        expect(transport.calls('roster', 'last_activity')).toEqual([]);
+        // An away with no words and no time yet: Telegram's "recently", and XEP-0012 asked.
+        expect(gatewaySeen(store, ACC, PEER, 'away', '', 0, now)).toEqual({ text: 'Last seen recently', show: 'offline' });
+        expect(transport.calls('roster', 'last_activity')).toHaveLength(1);
+        // Words of their own, and anyone not behind a gateway, are left alone.
+        expect(gatewaySeen(store, ACC, PEER, 'away', 'Out walking', 0, now)).toBeNull();
+        expect(gatewaySeen(store, ACC, 'bob@another.im', 'away', 'Last seen recently', 0, now)).toBeNull();
+        expect(gatewaySeen(store, ACC, PEER, 'dnd', '', 0, now)).toBeNull();
+    });
+
+    it('colours the list by Telegram: away is offline, online with no idle time is online', async () => {
+        const { store } = await rig();
+        expect(gatewayShow(store, ACC, PEER, 'away')).toBe('offline');
+        expect(gatewayShow(store, ACC, PEER, 'xa')).toBe('offline');
+        expect(gatewayShow(store, ACC, PEER, 'available')).toBe('available');
+        expect(gatewayShow(store, ACC, PEER, 'available', 5)).toBeUndefined();
+        expect(gatewayShow(store, ACC, PEER, 'dnd')).toBeUndefined();
+        expect(gatewayShow(store, ACC, 'bob@another.im', 'away')).toBeUndefined();
+    });
+});
+
