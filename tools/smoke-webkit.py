@@ -993,7 +993,25 @@ SCREENS = [
         f"{GREG}.querySelector('.next').click()",
         "",
         ('a QR code to scan, drawn under its label, with no Next: it goes again by itself', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media'); return !!i && i.naturalWidth > 0 && d.querySelector('.fixed .label').textContent === 'QR code' && !{GREG}.querySelector('.next'); }})()"),
+        # #56: the code was a tiny square in the corner of the sheet: it is
+        # centred in the form and at least 240 px wide (the screen allowing),
+        # square, on white in either theme, the instructions said once.
+        ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
+        ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
     ]),
+    ('service discovery link qr phone', 360, 720, [
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "",
+        f"{GREG}.querySelector('.next').click()",
+        "",
+        # #56: the code was a tiny square in the corner of the sheet: it is
+        # centred in the form and at least 240 px wide (the screen allowing),
+        # square, on white in either theme, the instructions said once.
+        ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
+        ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, 'day'),
     # Contacts, the account menu's Contacts: one window (the user,
     # 2026-10-25: "make single window for contacts and bookmarks management.
     # interface should be light and minimalistic but useful"): the search,

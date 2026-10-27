@@ -245,6 +245,39 @@ describe('the Link sheet and Unlink in Service discovery', () => {
         expect(root.querySelector<HTMLElement>('.row.gateway[data-jid="wa.x"]')!.dataset.standing).toBe('linked');
     });
 
+    it('draws the QR code centred and sized to the sheet, and the gateway\'s instructions once (#56)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        // tackygram's <instructions/> are the form's own: said once, by the form.
+        transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        el.registration!.submit({});
+        // XEP-0077 3.3's text on a QR stage is "scan the code", not a refusal: no red line.
+        transport.answer('gateway', 'register', { registered: false, instructions: 'the qr stage', error: 'Scan the code.', form: QR as unknown as JsonValue, media: { qr: { type: 'image/png', data: 'iVBORw0K' } } });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.instructions')).toBeNull();
+        expect(root.querySelector('.refused')).toBeNull();
+        el.registration!.dispose();
+        const form = root.querySelector('aim-data-form')!;
+        await form.updateComplete;
+        expect(form.shadowRoot!.querySelector('.instructions')!.textContent).toBe('the qr stage');
+        const img = form.shadowRoot!.querySelector<HTMLImageElement>('img.media')!;
+        expect(img.classList.contains('code')).toBe(true);
+        const css = String((form.constructor as typeof HTMLElement & { styles: unknown[] }).styles.map(String).join('\n'));
+        expect(css).toMatch(/\.media\.code \{[^}]*margin: 4px auto 10px[^}]*\}/);
+        expect(css).toMatch(/\.media\.code \{[^}]*min-width: min\(100%, 240px\)[^}]*\}/);
+    });
+
     it('the sheet draws the form, sends it with Next, shows the refusal\'s words, and says linked at the end', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);

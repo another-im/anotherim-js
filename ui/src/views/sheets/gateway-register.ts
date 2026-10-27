@@ -102,7 +102,9 @@ export class AimGatewayRegister extends LitElement {
         const waiting = waitingStage(r.form);
         const over = r.phase === 'done' || r.phase === 'already' || r.phase === 'failed';
         return html`<aim-sheet heading=${t('Link {network}', { network })}>
-            ${showForm && r.instructions ? html`<p class="instructions caption">${r.instructions}</p>` : nothing}
+            ${showForm && r.instructions && r.instructions.trim() !== (form?.instructions ?? '').trim()
+                ? html`<p class="instructions caption">${r.instructions}</p>`
+                : nothing}
             ${r.error && r.phase !== 'failed' ? html`<p class="note note--error refused">${r.error}</p>` : nothing}
             ${showForm
                 ? html`<aim-data-form

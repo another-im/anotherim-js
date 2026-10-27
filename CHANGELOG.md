@@ -118,6 +118,13 @@ talks to the server.
   a spinner and "Loading…" in the middle of the screen instead of the
   "Opening your message store…" card.
 
+**Fixed**
+- **The Telegram QR code is big enough to scan.** Linking Telegram by
+  QR code shows the code centred and as wide as the window allows (at
+  least 240 px, less only on a narrow phone), sharp and on white in Day
+  and Night, and the gateway's instructions are said once, not twice
+  and no longer in red. Fixes #56.
+
 ## 0.7.5-rc1 — 2026-10-27
 
 Built on libtacky 1.1.5-rc1. A release candidate for 0.7.5; this entry

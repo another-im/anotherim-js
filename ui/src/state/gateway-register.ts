@@ -160,8 +160,11 @@ export class GatewayRegistration {
             return;
         }
         const media = (r.media && typeof r.media === 'object' ? r.media : {}) as RegistrationState['media'];
-        // An error that only repeats the instructions says nothing more.
-        this.#patch({ phase: 'form', form, media, instructions, url, error: error && error !== instructions ? error : '' });
+        // An error that only repeats the instructions says nothing more; on a
+        // stage only waited on (a QR code) the error's text is the gateway's
+        // "scan the code" (XEP-0077 3.3's what-is-wanted), never a refusal.
+        const said = error && error !== instructions && !waitingStage(form) ? error : '';
+        this.#patch({ phase: 'form', form, media, instructions, url, error: said });
         if (waitingStage(form)) {
             const gen = this.#gen;
             this.#timer = setTimeout(() => {
