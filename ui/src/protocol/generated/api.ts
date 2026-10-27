@@ -527,34 +527,6 @@ export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 
 export type ContentCategory = 'camera' | 'screen';
 export const ContentCategoryValues = ['camera', 'screen'] as const;
 
-/** A custom emoji in a message body (XEP-0514 Emoji Markup, since 1.1.9; reserved at 1.1.6): a XEP-0394 span holding an <emoji/> that names its picture by hash among the message's XEP-0447 files, the text it covers (a :shortcode:, a Unicode emoji) being what a reader without the XEP shows. On a Message every field is set; on `message send` an entry names either a sticker of a held pack (pack_id, sticker_id) or the picture itself (algo, hash, url). A host fetches the picture as a sticker: `http download -auto 1 -sticker 1 -acc A -from <the message's from_jid> -url <url>` (attachment_autofetch_stickers, https, public addresses only, 512 KiB at most, a body that does not hash to `hash` refused); one it does not fetch, or with no url, it shows as the covered text. Other fields may arrive, as strings. */
-export type CustomEmoji = {
-    /** The XEP-0300 hash function naming the picture (sha-256 when the share states one, else its first). On a send: with hash and url, the picture itself, when no pack_id/sticker_id is given. */
-    algo?: string;
-    /** Where the span starts: a character (code point) offset into the body (Message.content.body, the text as kept). */
-    begin: number;
-    /** Where it ends (exclusive); equal to begin, the emoji is inserted there rather than replacing text. */
-    end: number;
-    /** The picture's hash under algo, base64. */
-    hash?: string;
-    /** Since 1.1.9. Its height in pixels as its share states it, 0 when unknown. */
-    height?: number;
-    /** The picture's media type (image/webp, image/png, ...), '' when unknown. */
-    media_type?: string;
-    /** Its shortcode or name (a sticker's Sticker.name), '' when none. On a send by pack_id/sticker_id it overrides the sticker's name. */
-    name?: string;
-    /** Since 1.1.9, `message send` only: the held sticker pack (StickerPack.id) the emoji is a sticker of; with sticker_id libtacky fills algo, hash, url, name and the metadata from it. */
-    pack_id?: string;
-    /** Since 1.1.9. Its size in bytes as its share states it, 0 when unknown. */
-    size?: number;
-    /** Since 1.1.9, `message send` only: the sticker (Sticker.id) within pack_id. */
-    sticker_id?: string;
-    /** The https URL of the picture (its share's url-data source), '' when the message gave none we fetch (shown as the covered text). Required on a send that names the picture itself. */
-    url?: string;
-    /** Since 1.1.9. Its width in pixels as its share states it, 0 when unknown. */
-    width?: number;
-};
-
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
 export type DataForm = {
     fields: FormField[];
@@ -1062,8 +1034,6 @@ export type Message = {
     caption_ts?: TimestampUs;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
-    /** Since 1.1.9 (XEP-0514 Emoji Markup; reserved at 1.1.6): the custom emoji of the body, in body order, offsets into content.body; absent when none and on a tombstone. Kept with a correction's markup (a correction without any drops them), cleared with the body where the body is replaced (a sticker's or a file's stand-in). Their pictures are not attachments. */
-    custom_emoji?: CustomEmoji[];
     edited: boolean;
     edited_ts: TimestampUs;
     /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
@@ -2225,7 +2195,7 @@ export type Sticker = {
     id: string;
     /** The file's media type (`image/webp`, `image/png`, ...), '' when the pack states none. */
     mime: string;
-    /** Its text, the pack item's <desc/> (often an emoji): the sticker row's body, and the <desc/> of the share and of the OOB a sticker goes out with (since 1.1.3 a client without stickers is shown the picture: stickers send) and, since 1.1.9, a XEP-0514 custom emoji's name when one is sent from the pack (message send -custom_emoji pack_id/sticker_id). */
+    /** Its text, the pack item's <desc/> (often an emoji): the sticker row's body, and the <desc/> of the share and of the OOB a sticker goes out with (since 1.1.3 a client without stickers is shown the picture: stickers send). */
     name?: string;
     /** Since 1.0.6. The file's size in bytes as the pack states it, 0 when it does not. */
     size?: number;
@@ -3639,14 +3609,14 @@ export type DiscoItemsArgs = {
 export type EphemeralGetTimerArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat: a contact's bare JID, or a room's as room@service?join (the chat ids `message` uses); a room's bare JID is taken as a contact's. */
+    /** The chat: a contact's bare JID, a room's as room@service?join, or a room PM's room@service/nick (the chat ids `message` uses); a room's bare JID is taken as a contact's. */
     jid: Jid;
 };
 
 export type EphemeralSetTimerArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat: a contact's bare JID, or a room's as room@service?join (the chat ids `message` uses); a room's bare JID is taken as a contact's. */
+    /** The chat: a contact's bare JID, a room's as room@service?join, or a room PM's room@service/nick (the chat ids `message` uses); a room's bare JID is taken as a contact's. */
     jid: Jid;
     /** How long a message lives, in seconds, 0 to 4294967295 (xs:unsignedInt); 0 turns the timer off. */
     seconds: number;
@@ -3694,7 +3664,7 @@ export type FileDescribeArgs = {
 export type FileDownloadArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** An automatic download (the size limits apply). */
+    /** An automatic download (the size limits apply). Gated by `attachment_autofetch` (the sender) and `attachment_autofetch_foreign` (the host); since 1.1.9 one from a host beyond the account's domain is made to the public internet only (https, no proxy, no address of this device or a private network, a redirect's neither). Without it (the user's tap) nothing is gated. */
     auto?: boolean | 0 | 1;
     /** Who sent it. */
     from?: Jid;
@@ -4040,7 +4010,7 @@ export type HttpCancelArgs = {
 export type HttpDownloadArgs = {
     /** The account the exchange is made for: its certificate answers apply and a refused certificate is its `account <CertificateUntrusted>`. Without it, the installation's (`setting <CertificateUntrusted>`). */
     acc?: Jid;
-    /** An automatic fetch (needs `acc`), gated as `file download -auto` is: `attachment_autofetch` never refuses it; otherwise the sender (`from`) must be one the `attachment_autofetch` policy admits (under `contacts`, the default, a contact of the account or the account itself), wherever the URL is (since 1.1.5: before, a URL on the account's domain or below was fetched whoever sent it), and a host other than the account's domain or below needs the `attachment_autofetch_foreign` setting. Every redirect must stay within the account's domain unless `attachment_autofetch_foreign` allows any host. */
+    /** An automatic fetch (needs `acc`), gated as `file download -auto` is: `attachment_autofetch` never refuses it; otherwise the sender (`from`) must be one the `attachment_autofetch` policy admits (under `contacts`, the default, a contact of the account or the account itself), wherever the URL is (since 1.1.5: before, a URL on the account's domain or below was fetched whoever sent it), and a host other than the account's domain or below needs the `attachment_autofetch_foreign` setting. Every redirect must stay within the account's domain unless `attachment_autofetch_foreign` allows any host. Since 1.1.9 a fetch from a host beyond the account's domain is made to the public internet only, as a sticker's is (https, no proxy, no address of this device or a private, shared, link-local, unique-local, multicast or reserved range, a redirect's neither): a share naming http://127.0.0.1:PORT/... or a LAN address is never fetched unasked; the account's own server may be on the LAN or this machine and keeps the plain dial. A download without `auto` (the user's tap) is not gated. */
     auto?: boolean | 0 | 1;
     /** Who sent the URL, for an automatic fetch (`auto`): the sender the `attachment_autofetch` policy (`attachment_autofetch_stickers` for a sticker) judges, and whose share's XEP-0300 hash a sticker is checked against. */
     from?: Jid;
@@ -4052,7 +4022,7 @@ export type HttpDownloadArgs = {
     max_bytes?: number;
     /** Where to write the body, on the host running Tacky. Absent, the bytes come back as `data`. */
     path?: string;
-    /** Since 1.1.5. With `auto`: an automatic sticker fetch, judged by the installation setting `attachment_autofetch_stickers` (`everyone`, the default when unset; `contacts`: a sender who is a contact of the account, or a URL on the account's domain or below; `never`) in place of `attachment_autofetch` and `attachment_autofetch_foreign`. It is https only, at most 512 KiB whatever `max_bytes` says, and made to the public internet only: no proxy (an account with one has it refused), no address of this device or of a private, shared, link-local, unique-local, multicast or reserved range, a redirect's neither (`cannot connect to HOST:PORT: HOST has no public address`). A body that does not hash to what `from`'s share advertised (XEP-0300) is the error `hash mismatch` and nothing is kept. Refused without `auto`. */
+    /** Since 1.1.5. With `auto`: an automatic sticker fetch, judged by the installation setting `attachment_autofetch_stickers` (`everyone`, the default when unset; `contacts`: a sender who is a contact of the account (or the account itself), wherever the URL is -- since 1.1.9 a stranger's sticker on the account's own server is refused too; `never`) in place of `attachment_autofetch` and `attachment_autofetch_foreign`. It is https only, at most 512 KiB whatever `max_bytes` says, and made to the public internet only: no proxy (an account with one has it refused), no address of this device or of a private, shared, link-local, unique-local, multicast or reserved range, a redirect's neither (`cannot connect to HOST:PORT: HOST has no public address`). A body that does not hash to what `from`'s share advertised (XEP-0300) is the error `hash mismatch` and nothing is kept. Refused without `auto`. */
     sticker?: boolean | 0 | 1;
     /** The whole transfer's deadline in milliseconds; absent or 0, it runs while bytes move and ends after 60 s without progress. */
     timeout_ms?: number;
@@ -4635,8 +4605,6 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
-    /** Since 1.1.9 (XEP-0514 Emoji Markup; reserved at 1.1.6): custom emoji in the body, offsets into body as given (0 <= begin <= end <= its length), at most 64; each a sticker of a held pack (pack_id, sticker_id, optionally name) or the picture itself (algo, hash, https url, optionally name, media_type, size, width, height). The stanza carries a XEP-0394 <markup/> with an <emoji/> per entry and a XEP-0447 <file-sharing/> per picture, content inside an OMEMO 2 envelope (none under the legacy profile, whose reader gets the text); the row keeps them (Message.custom_emoji) for a retry or a scheduled send. A bad entry (offsets, no such sticker, no https url, no hash) fails the send before anything is stored or sent. A secret chat (OTR, MTProto) sends the text alone. Empty or absent, the send is as before. */
-    custom_emoji?: CustomEmoji[];
     /** Since 1.1.6 (XEP-0511, module `linkmeta`). Default true: with the setting `link_previews` `always`, a preview of the body's first https link is attached (from `linkmeta preview`'s cache, else fetched now; the row is stored and drawn at once, and the stanza goes once the preview is there or after 5 s without it; a scheduled send or a reply takes only a cached one). False: no preview, as when the composer's preview was removed. Ignored under any other setting. */
     link_preview?: boolean | 0 | 1;
     /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
@@ -7665,7 +7633,7 @@ export type DiscoTruncatedEvent = {
     received: number;
 };
 
-/** A chat's disappearing-messages timer changed (since 1.1.9 emitted): set by us here (set_timer), by our other device, by the peer, or in a room by an occupant, as the newest message naming a timer said. */
+/** A chat's disappearing-messages timer changed (since 1.1.9 emitted): set by us here (set_timer), by our other device, by the peer, or in a room by the room or a moderator of it, as the newest message naming a timer said. */
 export type EphemeralTimerChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10182,7 +10150,7 @@ export class DiscoWire {
     }
 }
 
-/** XEP-0466 Ephemeral Messages (since 1.1.9; reserved at 0.9.9-alpha6): a disappearing-messages timer per chat, a contact's or a room's. While it runs every message we send there carries <ephemeral xmlns='urn:xmpp:ephemeral:0' timer='N'/> in the clear (beside any OMEMO), and every message stored under a timer is deleted from this device once its time is up: ours N seconds after it was sent, a received one N seconds after it was displayed (our read point passing it, `message mark_own_read` here or a read on another device of ours; from its own stamp when it came already read, and from its stamp for a gateway's contact, XEP-0100, whose network deletes from the send). The deletion takes the row, its edits, reactions, votes and downloaded files, whatever `preserve_history` says (ephemeral wins), and is told as `message <Expired>`; each of our devices does the same, nothing is sent. The timer is the value of the newest message of the chat that named one (the bodiless negotiation `set_timer` sends, a message whose body is only the change's XEP-0428 fallback for urn:xmpp:ephemeral:0, which is not stored, or any message carrying the element; one without it changes nothing; a bounce of our negotiation puts the timer back), so it follows the peer, the room and our other devices through carbons and the archive. A change is a notice row (content type `ephemeral_timer`) and `<TimerChanged>`. We advertise urn:xmpp:ephemeral:0. */
+/** XEP-0466 Ephemeral Messages (since 1.1.9; reserved at 0.9.9-alpha6): a disappearing-messages timer per chat, a contact's or a room's. While it runs every message we send there carries <ephemeral xmlns='urn:xmpp:ephemeral:0' timer='N'/> in the clear (beside any OMEMO), and every message stored under a timer is deleted from this device once its time is up: ours N seconds after it was sent, a received one N seconds after it was displayed (our read point passing it, `message mark_own_read` here or a read on another device of ours; from its own stamp when it came already read, and from its stamp for a gateway's contact, XEP-0100, whose network deletes from the send). The deletion takes the row, its edits, reactions, votes and downloaded files, whatever `preserve_history` says (ephemeral wins), and is told as `message <Expired>`; each of our devices does the same, nothing is sent. The timer is the value of the newest message of the chat that named one (the bodiless negotiation `set_timer` sends, a message whose body is only the change's XEP-0428 fallback for urn:xmpp:ephemeral:0, which is not stored, or any message carrying the element; one without it changes nothing; a bounce of our negotiation puts the timer back), so it follows the peer and our other devices through carbons and the archive. A room's timer is a room setting: only a negotiation (bodiless, or the fallback alone) counts there, and only from the room's own JID, our own devices, or an occupant who moderates it (role moderator, or affiliation owner or admin; a negotiation from history only where the room vouches for XEP-0421 occupant ids); anyone else's leaves the room's timer as it was (their message still expires by its own timer). A room PM (room@service/nick) has a timer of its own. A timer under 60 seconds set by anyone but us is taken as 60. A change is a notice row (content type `ephemeral_timer`) and `<TimerChanged>`. We advertise urn:xmpp:ephemeral:0. */
 export class EphemeralWire {
     readonly #backend: WireBackend;
 
@@ -10420,7 +10388,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'invite', args);
     }
 
-    /** Join a group call: one held in a group chat we are in (`jid` the room), a hosted call's room (`jid`, entered hidden under a random nick of this device's), or the call a stored `call_invite` message points at (`chat` and `timestamp`, which also settle that row and answer the inviter's chat with an XEP-0482 accept). We announce <preparing/>, then the payload types the room agrees on, and set up one session with every participant: <Joined>, <PeerJoined> per participant. A failure is <Left> with the reason (not on the guest list, the call has ended, not connected, ...). An error when neither `jid` nor a call invite at `chat`/`timestamp` names a call. Joining a call we are in or entering does nothing. */
+    /** Join a group call: one held in a group chat we are in (`jid` the room), a hosted call's room (`jid`, entered hidden under a random nick of this device's), or the call a stored `call_invite` message points at (`chat` and `timestamp`, which also settle that row and answer the inviter's chat with an XEP-0482 accept). We announce <preparing/>, then the payload types the room agrees on, and set up one session with every participant: <Joined>, <PeerJoined> per participant. A failure is <Left> with the reason (not on the guest list, the call has ended, not connected, ...). An error when neither `jid` nor a call invite at `chat`/`timestamp` names a call, and (since 1.1.9) when `chat` is given and the room is on no service that chat's calls could use (as `start` judges: our own domain or a subdomain, a contact's domain or a subdomain for a 1:1 chat, the group chat's own service): the invite's sender chose it, and joining would send our presence and microphone there. Joining a call we are in or entering does nothing. */
     join<T = string>(args: GroupcallJoinArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'join', args);
     }
@@ -10852,7 +10820,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, or by correcting the one with the buttons. Errors, sending nothing, for a room's chat, a message not stored, our own, a tombstone, or an id the message does not offer. */
+    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, or by correcting the one with the buttons. Errors, sending nothing, for a room's chat, a message not stored, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
     select_action<T = string>(args: MessageSelectActionArgs): Promise<T> {
         return this.#backend.request<T>('message', 'select_action', args);
     }
