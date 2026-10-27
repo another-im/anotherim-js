@@ -113,9 +113,11 @@ describe('Ctrl+C while a field has the caret', () => {
     it('is the field’s: the picture is not copied; with the caret elsewhere it is', async () => {
         const store = fakeStore();
         store.ui.open('media-viewer', {});
+        // Put on the page after the viewer, so not made inert behind it (modal-layer.ts):
+        // a field still alive over the window, as a notice's.
         const field = document.createElement('input');
-        document.body.appendChild(field);
         await mount(store, [item(0)]);
+        document.body.appendChild(field);
         field.focus();
         key(field, 'c', { ctrlKey: true });
         expect(store.copyImage).not.toHaveBeenCalled();

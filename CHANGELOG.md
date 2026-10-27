@@ -224,6 +224,13 @@ talks to the server.
   where white was 2.9:1.
 - The presence dot in the chat list names the state in your language
   when you point at it ("Online", "Away"), not the raw "available".
+- From the keyboard, a sheet, a confirm dialog or a popup menu keeps
+  the focus: Tab goes round it instead of into the chat list and the
+  composer behind it, which can no longer be focused while it is up,
+  and when it closes the focus goes back to the button that opened it.
+  Popup menus also take Home and End, Right arrow on an entry that
+  opens another menu (More), the first letters of an entry to jump to
+  it, and Tab to close.
 
 **Security**
 - Link previews under "Send and show" no longer open a link's page while

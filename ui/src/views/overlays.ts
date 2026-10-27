@@ -9,6 +9,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
+import { holdLayer, letGo, trapTab } from './modal-layer.js';
 import './sheet.js';
 import './features.js';
 
@@ -433,7 +434,10 @@ export class AimOverlays extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.ui = this.store.ui.state;
-        this.#unsubscribe = this.store.ui.subscribe((s) => (this.ui = s));
+        this.#unsubscribe = this.store.ui.subscribe((s) => {
+            this.#letGo(s);
+            this.ui = s;
+        });
         window.addEventListener('keydown', this.#onMediaEscape, true);
         document.addEventListener('keydown', this.#onEscape);
         this.#width = innerWidth;
@@ -446,6 +450,39 @@ export class AimOverlays extends LitElement {
         window.removeEventListener('keydown', this.#onMediaEscape, true);
         document.removeEventListener('keydown', this.#onEscape);
         window.removeEventListener('resize', this.#onResize);
+        this.#menuLayer?.release(false);
+        this.#dialogLayer?.release(false);
+        this.#menuLayer = this.#dialogLayer = null;
+    }
+
+    /*
+     * The popup menu and the confirm/prompt dialog are layers while they
+     * are drawn (modal-layer.ts): the window behind them inert, Tab kept in
+     * them, and the focus back on what had it -- the button that opened the
+     * menu -- when they go (UI audit 0.7.9, K2).
+     */
+    #menuLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
+    #dialogLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
+
+    /** What closed in this change wakes the window behind it now (modal-layer.ts `letGo`), before the next draw removes it. */
+    #letGo(next: UiState) {
+        const prev = this.#drawn;
+        if (!prev || prev === next) return;
+        const root = this.renderRoot;
+        if (prev.menu && !next.menu) root.querySelectorAll('.menu-scrim').forEach(letGo);
+        if (prev.dialog && !next.dialog) root.querySelectorAll('.dialog-scrim').forEach(letGo);
+        const ids = new Set(next.sheets.map((s) => s.id));
+        if (prev.sheets.every((s) => ids.has(s.id))) return;
+        // The slots as last drawn, one per sheet of `prev` in its order.
+        const slots = [...root.querySelectorAll('.sheet-slot')];
+        if (slots.length !== prev.sheets.length) return;
+        prev.sheets.forEach((s, i) => !ids.has(s.id) && letGo(slots[i]!));
+    }
+
+    #layer(held: { el: Element; release: (focusBack?: boolean) => void } | null, el: HTMLElement | null) {
+        if (held?.el === el) return held;
+        held?.release();
+        return el ? { el, release: holdLayer(el) } : null;
     }
 
     /** The window's width at the last resize, to tell a keyboard's coming and going from a resize. */
@@ -526,7 +563,14 @@ export class AimOverlays extends LitElement {
         `;
     }
 
+    /** The state as last drawn. */
+    #drawn: UiState | null = null;
+
     override updated() {
+        this.#drawn = this.ui;
+        // Held before the menu takes the focus, so the layer knows what had it.
+        this.#dialogLayer = this.#layer(this.#dialogLayer, this.renderRoot.querySelector<HTMLElement>('.dialog-scrim'));
+        this.#menuLayer = this.#layer(this.#menuLayer, this.renderRoot.querySelector<HTMLElement>('.menu-scrim'));
         this.#placeMenu();
         // Focus the dialog's field, else its default button, once it is
         // drawn: Cancel when the confirm is destructive (or asks for it with
@@ -636,18 +680,63 @@ export class AimOverlays extends LitElement {
         </div>`;
     }
 
+    /*
+     * The keys of a menu, as a desktop's: Up and Down walk the enabled
+     * items round the ends, Home and End go to the first and the last,
+     * Right (Left in a right-to-left page) opens an item that opens a menu
+     * of its own (More ›), a letter goes to the next item starting with
+     * what was typed in the last half second, Tab closes the menu (the
+     * focus back on what opened it, as Esc), UI audit 0.7.9 K3.
+     */
+    #typeahead = { text: '', at: 0 };
+
     #menuKey(e: KeyboardEvent) {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' || e.key === 'Tab') {
             e.stopPropagation();
+            e.preventDefault();
             this.store.ui.closeMenu();
             return;
         }
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        e.preventDefault();
         const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button:not(:disabled)')];
-        const at = items.indexOf(this.renderRoot.querySelector(':focus') as HTMLButtonElement);
-        const next = items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
-        next?.focus();
+        const at = items.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLButtonElement);
+        const go = (i: number) => {
+            e.preventDefault();
+            items[(i + items.length) % items.length]?.focus();
+        };
+        if (!items.length) return;
+        if (e.key === 'ArrowDown') return go(at + 1);
+        if (e.key === 'ArrowUp') return go(at < 0 ? -1 : at - 1);
+        if (e.key === 'Home') return go(0);
+        if (e.key === 'End') return go(-1);
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
+            const item = items[at];
+            const spec = item && this.#itemSpec(item);
+            if (spec?.more) {
+                e.preventDefault();
+                item.click();
+            }
+            return;
+        }
+        if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const now = Date.now();
+            const text = (now - this.#typeahead.at < 500 ? this.#typeahead.text : '') + e.key.toLocaleLowerCase();
+            this.#typeahead = { text, at: now };
+            const label = (b: HTMLButtonElement) => (b.querySelector('.label .line1, .label')?.textContent ?? '').trim().toLocaleLowerCase();
+            // A repeated letter steps on through the items starting with it; more letters narrow from where the focus is.
+            const one = [...text].every((c) => c === text[0]);
+            const from = one ? at + 1 : Math.max(at, 0);
+            for (let k = 0; k < items.length; k++) {
+                const i = (from + k) % items.length;
+                if (label(items[i]!).startsWith(one ? text[0]! : text)) return go(i);
+            }
+        }
+    }
+
+    /** The menu item a button draws (its place among the items' buttons). */
+    #itemSpec(button: HTMLButtonElement) {
+        const all = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button.item')];
+        return this.ui.menu?.items[all.indexOf(button)];
     }
 
     /*
@@ -700,6 +789,8 @@ export class AimOverlays extends LitElement {
                     e.stopPropagation();
                     cancel();
                 }
+                // Tab goes round the dialog, never into the window behind it.
+                if (e.key === 'Tab') trapTab(e, e.currentTarget as HTMLElement);
             }}
         >
             <form class="dialog" role="alertdialog" aria-label=${d.title} @click=${(e: Event) => e.stopPropagation()} @submit=${submit}>

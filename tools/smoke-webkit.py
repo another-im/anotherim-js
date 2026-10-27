@@ -2942,6 +2942,60 @@ SCREENS += [
         ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
     ], '&window=2&acc=ann%40another.im'),
 ]
+# The modal layers from the keyboard (views/modal-layer.ts; UI audit 0.7.9
+# K1-K3): a sheet, the confirm dialog and the popup menu leave the window
+# behind them inert (a chat row cannot take the focus), Tab goes round them,
+# the focus comes back to what opened them, and the menu's Home, End and
+# type-ahead. Synthetic keys: the engine moves nothing itself, the layer's
+# own handlers do.
+DEEP_ACTIVE = "(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })()"
+def key_js(target, key, shift=False):
+    return f"{target}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', shiftKey: {'true' if shift else 'false'}, bubbles: true, composed: true, cancelable: true }}))"
+LAYER_SHEET = f"{OVERLAYS}.querySelector('aim-presence-sheet').shadowRoot.querySelector('aim-sheet')"
+ROW_TAKES_FOCUS = f"(() => {{ const b = {LIST}.querySelector('li button.row'); b.focus(); const ok = {DEEP_ACTIVE} === b; b.blur(); return ok; }})()"
+IN_LAYER_SHEET = f"(() => {{ const s = {LAYER_SHEET}; for (let n = {DEEP_ACTIVE}; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if (n === s) return true; return false; }})()"
+FOCUSED_LABEL = f"({DEEP_ACTIVE}.querySelector('.label .line1, .label') || {{}}).textContent?.trim()"
+def keyboard_layer_screens(theme, width):
+    return [(f'keyboard layers {width} {theme}', width, 720, [
+        ('a chat row takes the focus with nothing over the window', ROW_TAKES_FOCUS),
+        "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
+        "",
+        ('the sheet is a modal dialog', f"{LAYER_SHEET}.shadowRoot.querySelector('.card').getAttribute('aria-modal') === 'true'"),
+        ('behind the sheet a chat row cannot take the focus', f"!{ROW_TAKES_FOCUS}"),
+        f"{LAYER_SHEET}.shadowRoot.querySelector('.card').focus()",
+        key_js(LAYER_SHEET + ".shadowRoot.querySelector('.card')", 'Tab', True),
+        ('Shift+Tab on the card goes to the sheet\'s last control, not behind it', f"{IN_LAYER_SHEET} && {DEEP_ACTIVE} !== {LAYER_SHEET}.shadowRoot.querySelector('.card')"),
+        key_js(DEEP_ACTIVE, 'Tab'),
+        ('Tab past the last control comes round to the first, in the sheet', f"{IN_LAYER_SHEET} && {DEEP_ACTIVE}.matches('button, input, [tabindex], a[href], select, textarea')"),
+        key_js(DEEP_ACTIVE, 'Escape'),
+        "",
+        ('closed, the window takes the focus again', f"!{OVERLAYS}.querySelector('aim-presence-sheet') && {ROW_TAKES_FOCUS}"),
+        f"{LIST}.querySelector('.title .me').focus()",
+        f"{LIST}.querySelector('.title .me').click()",
+        "",
+        ('the account menu has the focus on its first item', f"{FOCUSED_LABEL} === 'Set status…'"),
+        key_js(DEEP_ACTIVE, 'End'),
+        ('End: the last item', f"{DEEP_ACTIVE} === [...{MENU}.querySelectorAll('button:not(:disabled)')].at(-1)"),
+        key_js(DEEP_ACTIVE, 'Home'),
+        ('Home: the first', f"{FOCUSED_LABEL} === 'Set status…'"),
+        key_js(DEEP_ACTIVE, 's'),
+        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Stickers…'"),
+        ('behind the menu a chat row cannot take the focus', f"!{ROW_TAKES_FOCUS}"),
+        key_js(DEEP_ACTIVE, 'Tab'),
+        "",
+        ('Tab closes the menu, the focus back on the account row', f"!{MENU} && {DEEP_ACTIVE} === {LIST}.querySelector('.title .me')"),
+        "void anotherim.store.ui.confirm({ title: 'Sure?', confirm: 'Yes' })",
+        "",
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').focus()",
+        key_js(f"{OVERLAYS}.querySelector('.dialog button[type=submit]')", 'Tab'),
+        ('Tab past the dialog\'s last button comes round to its first', f"{DEEP_ACTIVE} === {OVERLAYS}.querySelector('.dialog .x')"),
+        key_js(DEEP_ACTIVE, 'Escape'),
+        "",
+        ('the dialog gone, the focus back on the account row', f"!{OVERLAYS}.querySelector('.dialog') && {DEEP_ACTIVE} === {LIST}.querySelector('.title .me')"),
+    ], '', None, theme)]
+
+
+SCREENS += [s for _t in ('night', 'day') for _w in (1100, 360) for s in keyboard_layer_screens(_t, _w)]
 SCREENS += [
     *[(f'account menu phone {_t}', 360, 720, [
         f"{LIST}.querySelector('.title .me').click()",
