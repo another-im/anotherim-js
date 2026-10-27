@@ -150,10 +150,11 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('opens the chat from Message and calls from Call, closing the sheet; Call is greyed when nothing online takes one', async () => {
+    it('opens the chat from Open chat and calls from Call, closing the sheet; Call is greyed when nothing online takes one', async () => {
         const { store, q, el } = await mounted(entry({ callable: true }));
         store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        expect(q('.tile.message')!.textContent!.trim()).toBe('Open chat');
         q('.tile.message')!.click();
         expect(open).toHaveBeenCalledWith('reed@example.net', ACC);
         expect(store.ui.state.sheets).toHaveLength(0);
@@ -688,11 +689,11 @@ describe('<aim-contact-info> about a gateway peer', () => {
 });
 
 describe('<aim-contact-info> about ourselves', () => {
-    it('is My profile: our name with a pencil, Saved messages, Encryption on our keys, More; no Call, switches or Block', async () => {
+    it('is My profile: our name with a pencil, Open chat, Encryption on our keys, More; no Call, switches or Block', async () => {
         const { store, q, qa, el } = await mounted(null, ACC);
         expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('My profile');
         expect(tiles(qa)).toEqual(['message', 'encryption', 'more']);
-        expect(q('.tile.message')!.textContent!.trim()).toBe('Saved messages');
+        expect(q('.tile.message')!.textContent!.trim()).toBe('Open chat');
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe(ACC);
         expect(q('.fact.own-name .pencil')).not.toBeNull();
         expect(q('.chip-bar .set-avatar')).not.toBeNull();
@@ -703,7 +704,7 @@ describe('<aim-contact-info> about ourselves', () => {
         // Encryption opens the window on our own account: our devices.
         q('.tile.encryption')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ACC } });
-        // Saved messages is the chat with ourselves.
+        // Open chat opens the chat with ourselves.
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         q('.tile.message')!.click();
         expect(open).toHaveBeenCalledWith(ACC, ACC);
@@ -712,6 +713,53 @@ describe('<aim-contact-info> about ourselves', () => {
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info']);
         // Our own name is the pencil's, not the head's.
         expect(q('.head .rename')).toBeNull();
+        el.remove();
+    });
+
+    it('lists where we are online as a contact\'s page does, this device first and marked, and follows presence', async () => {
+        const { transport, q, qa, el, redraw } = await mounted(null, ACC);
+        expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: ACC }, expect.any(Number)]]);
+        // What tells this device apart: the resource asked for, and the user-agent id ejabberd's Bind 2 names it by.
+        for (const [, token] of transport.calls('account', 'get')) transport.deliver(['result', token!, { acc: ACC, enabled: true, resource: 'another.im (Js)' }]);
+        transport.answer('account', 'user_agent_id', 'ua-1234');
+        transport.answer('presence', 'resources', {
+            'another.im.Rk2vX0aQ-p': { show: 'away', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: { name: 'another.im', features: [] } },
+            // ejabberd's tail for ann@another.im and ua-1234 (xmpp_stream_in.erl process_bind2).
+            'another.im (Js).BFX9S-6ohC': { show: '', status: '', priority: 0, idle_since: 0, client_form: 'pc', client: { name: 'another.im (Js)', features: [] } },
+        });
+        await redraw();
+        await redraw();
+        expect(q('.fact.devices .caption')!.textContent!.trim()).toBe('Online on');
+        const rows = qa('ul.devices > li.device');
+        expect(rows.map((r) => r.title)).toEqual(['another.im (Js).BFX9S-6ohC', 'another.im.Rk2vX0aQ-p']);
+        expect(rows[0]!.classList.contains('this-device')).toBe(true);
+        expect(rows[0]!.querySelector('.device-here')!.textContent!.trim()).toBe('this device');
+        expect(rows[1]!.querySelector('.device-here')).toBeNull();
+        // A device of ours going offline redraws the list.
+        transport.event('presence', 'Changed', { acc: ACC, jid: ACC, show: 'away', status: '' });
+        await redraw();
+        transport.answer('presence', 'resources', {
+            'another.im (Js).BFX9S-6ohC': { show: '', status: '', priority: 0, idle_since: 0, client_form: 'pc', client: { name: 'another.im (Js)', features: [] } },
+        });
+        await redraw();
+        expect(qa('ul.devices > li.device').map((r) => r.title)).toEqual(['another.im (Js).BFX9S-6ohC']);
+        el.remove();
+    });
+
+    it('marks this device by the resource it asked for where the server binds that one', async () => {
+        const { transport, qa, el, redraw } = await mounted(null, ACC);
+        for (const [, token] of transport.calls('account', 'get')) transport.deliver(['result', token!, { acc: ACC, enabled: true, resource: 'web' }]);
+        transport.fail('account', 'user_agent_id', 'unknown method');
+        transport.answer('presence', 'resources', {
+            phone: { show: '', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
+            web: { show: '', status: '', priority: 0, idle_since: 0, client_form: 'web', client: {} },
+        });
+        await redraw();
+        await redraw();
+        expect(qa('ul.devices > li.device').map((r) => [r.title, r.classList.contains('this-device')])).toEqual([
+            ['web', true],
+            ['phone', false],
+        ]);
         el.remove();
     });
 
@@ -835,6 +883,8 @@ describe('<aim-contact-info> about a room member', () => {
         expect(root.querySelector('.head .rename')).toBeNull();
         expect((root.querySelector('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Room member');
         store.ui.open('contact-info', { acc: ACC, room: ROOM, nick: 'mira' });
+        // Open chat: the private chat with them in that room.
+        expect(root.querySelector('.tile.message')!.textContent!.trim()).toBe('Open chat');
         root.querySelector<HTMLButtonElement>('.tile.message')!.click();
         await new Promise((r) => setTimeout(r, 20));
         expect(store.state.openChat).toBe(`${ROOM}/mira`);

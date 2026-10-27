@@ -9,7 +9,7 @@ import { bookmarks, openRoom } from '../state/bookmarks.js';
 import { isPm } from '../state/muc-pm.js';
 import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
-import { isSelfChat, selfEntry } from '../state/self-chat.js';
+import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { showStatusDots } from '../state/preferences.js';
 import { shareIn } from '../state/share-in.js';
@@ -65,8 +65,9 @@ export function addressShaped(text: string): boolean {
 /**
  * The chat picker: one full-height sheet for "Forward to", "New chat" and
  * "Share to…" (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
- * the rows of the account picked under two strips: "Chats" -- Saved messages
- * first, then the conversations in the list's order, and the bookmarked
+ * the rows of the account picked under two strips: "Chats" -- the chat
+ * with oneself first (our name, picture and address, as a contact's row),
+ * then the conversations in the list's order, and the bookmarked
  * rooms -- and "Contacts", the address book: the roster rows the chat list
  * holds without a conversation (`source === 'roster'`, not `isActive`) and
  * the roster items with no row at all, by name, each with their presence
@@ -537,8 +538,8 @@ export class AimChatPicker extends LitElement {
             out.push({
                 acc,
                 jid: self.jid,
-                name: t('Saved messages'),
-                sub: foreign ? t('Another account') : forward ? t('Forward here to save') : t('Notes to yourself'),
+                name: selfName(this.store, acc),
+                sub: foreign ? t('Another account') : self.jid,
                 groupchat: false,
                 self: true,
                 section: 'chats',
@@ -591,7 +592,7 @@ export class AimChatPicker extends LitElement {
      * roster, and any roster row the list holds that it has not read yet),
      * the rooms by name (the bookmarks, and any room the list holds that is
      * not one), then the other conversations, with someone in neither, in
-     * the list's order. Saved messages is not here: it has its own entries.
+     * the list's order. The chat with oneself is not here: My profile opens it.
      */
     #newChatRows(acc: string): Row[] {
         void this.marksRev;
@@ -897,7 +898,6 @@ export class AimChatPicker extends LitElement {
                         .jid=${r.jid}
                         .name=${r.name}
                         ?room=${r.groupchat}
-                        .mark=${r.self ? 'bookmark' : ''}
                     ></aim-avatar>
                     ${presenceTone(r.presence) && showStatusDots(this.store)
                         ? html`<span class="dot dot--${presenceTone(r.presence)}" data-presence=${r.presence}></span>`

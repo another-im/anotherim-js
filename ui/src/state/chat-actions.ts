@@ -5,7 +5,7 @@ import { CHATLIST_DIALOGS, CHATLIST_OFFLINE, CHATLIST_ROOMS, CHATLIST_SORT } fro
 import { isPm } from './muc-pm.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
-import { isSelfChat } from './self-chat.js';
+import { isSelfChat, selfName } from './self-chat.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
@@ -289,7 +289,7 @@ export class ChatActions {
 
     /**
      * The close verb as the menus and Ctrl+W offer it: "Leave and close…"
-     * for a room we are in, "Close chat" for anything else. Saved messages
+     * for a room we are in, "Close chat" for anything else. The self chat
      * is never closed: it is the one row every account keeps.
      */
     closeEntry(acc: string, chat: ChatEntry): MenuItem | null {
@@ -313,7 +313,7 @@ export class ChatActions {
     }
 
     /**
-     * `rows` in the order the list draws them: Saved messages first once it
+     * `rows` in the order the list draws them: the self chat first once it
      * is pinned, above the other pins, whatever the sort (unpinned it is any
      * chat, in its place); then the pinned run, in pin order, under either
      * sort -- a pin is
@@ -356,7 +356,7 @@ export class ChatActions {
         const q = this.#filter.trim().toLowerCase();
         const shown = this.shown;
         const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
-        return q ? mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid))) : mine;
+        return q ? mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc))) : mine;
     }
 
     /**
@@ -373,7 +373,7 @@ export class ChatActions {
         const q = this.#filter.trim().toLowerCase();
         if (!q) return [];
         const mine = rows.filter((c) => chatAcc(c, acc) === acc);
-        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc, this.usernameOf(c.jid)));
+        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
         const known = new Set(mine.map((c) => c.jid));
         for (const r of this.#store.state.roster) {
             if (known.has(r.jid)) continue;
@@ -392,9 +392,14 @@ export class ChatActions {
                 ...(r.subscription ? { subscription: r.subscription } : {}),
                 acc,
             };
-            if (matchesFilter(c, q, acc, this.usernameOf(c.jid))) out.push(c);
+            if (matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc))) out.push(c);
         }
         return out.sort(byName);
+    }
+
+    /** Our name for the chat with ourselves, which the search finds it by; '' for any other row (and nothing asked for it). */
+    #selfName(c: ChatEntry, acc: string): string {
+        return isSelfChat(c, chatAcc(c, acc)) ? selfName(this.#store, chatAcc(c, acc)) : '';
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {
@@ -408,7 +413,7 @@ export class ChatActions {
  * message either way -- `last_message`, or the `last_activity` stamp a
  * backend from before it sends -- a room we are in or meant to be (joined,
  * joining, or set to autojoin; a bookmark we left is the address book), a
- * chat with a draft, or Saved messages (a row that exists to be opened).
+ * chat with a draft, or the self chat (a row that exists to be opened).
  */
 /** What the list shows, from the sort button's menu. */
 export interface ChatShown {
@@ -499,7 +504,7 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
 }
 
 /**
- * Saved messages -- any account's, each row judged by its own account --
+ * The self chat -- any account's, each row judged by its own account --
  * once pinned, before every other row, above the other pins whatever its
  * place among them; unpinned it is an ordinary chat, 0 here, in its place
  * by activity or name (the user, 2026-10-12: "Saved messages - not pinned
@@ -518,13 +523,14 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
 /**
  * Whether the search box's `q` (trimmed, lower case) finds `c`: in its name
  * or its JID, in the @username it is known by (`username`, a gateway
- * contact's, #61), and for Saved messages also in the name the row shows.
- * `acc` stands in for a row with no account of its own.
+ * contact's, #61), and for the chat with oneself also in the name the row
+ * shows, ours (`self`, state/self-chat.ts selfName). `acc` stands in for a
+ * row with no account of its own.
  */
-export function matchesFilter(c: ChatEntry, q: string, acc: string, username = ''): boolean {
+export function matchesFilter(c: ChatEntry, q: string, acc: string, username = '', self = ''): boolean {
     if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
     if (username && username.toLowerCase().includes(q)) return true;
-    return isSelfChat(c, chatAcc(c, acc)) && t('Saved messages').toLowerCase().includes(q);
+    return !!self && isSelfChat(c, chatAcc(c, acc)) && self.toLowerCase().includes(q);
 }
 
 /** Pinned before unpinned, and within the run by place; 0 for two chats neither pinned. */

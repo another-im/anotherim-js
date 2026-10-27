@@ -104,7 +104,7 @@ export class AimAvatar extends LitElement {
                 border-radius: 25%;
             }
 
-            /* A mark in place of a face: Saved messages' bookmark. */
+            /* A mark in place of a face: the picker's "by address" person. */
             .shape--mark {
                 background: var(--accent);
             }

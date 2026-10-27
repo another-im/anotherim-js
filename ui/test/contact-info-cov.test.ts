@@ -243,7 +243,7 @@ describe('the tiles’ words', () => {
         );
         const { el } = await mounted(entry({ subscription: 'both' }));
         const words = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
-        expect(words.map((w) => w.textContent!.trim())).toEqual(['Message', 'Call', 'Encryption', 'More']);
+        expect(words.map((w) => w.textContent!.trim())).toEqual(['Open chat', 'Call', 'Encryption', 'More']);
         // "Encryption" in German is too long at any size.
         words[2]!.textContent = 'Verschlüsselung';
         const fire = (width: number) => seen!([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);

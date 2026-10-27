@@ -1,3 +1,4 @@
+import { isThisDevice, NO_DEVICE, readThisDevice, type ThisDevice } from '../state/this-device.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
@@ -136,7 +137,7 @@ export function sharingNote(subscription = '', ask = ''): string {
 /**
  * Whom a page is about. One page draws them all; each part shows where it
  * applies:
- *   self      one's own account (the Saved messages chat's page too)
+ *   self      one's own account (the self chat's page too)
  *   contact   someone in the roster
  *   stranger  someone with a chat but never added, or asking to be
  *   occupant  someone in a room, or the other side of a private message there
@@ -167,8 +168,9 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     or F2 on it) turns it into a field, Enter or leaving the field saves,
  *     Escape puts it back, and an empty one drops our name for theirs (the
  *     user, 2026-10-22: "Contact name - we can edit it");
- *   - the tiles: Message (Saved messages, for oneself; a private message,
- *     for an occupant), Call, Encryption -- the Encryption information
+ *   - the tiles: Open chat (the chat with them; with oneself, for oneself;
+ *     the private one, for an occupant -- the user, 2026-10-27: "in other
+ *     contacts profile the Open chat button should also present"), Call, Encryption -- the Encryption information
  *     window, on our own account for oneself, which is where "My OMEMO
  *     keys" went -- and Mute or Unmute, the chat menus' own entry, where
  *     there is a chat to mute ("More button becomes Mute and Unmute");
@@ -179,7 +181,8 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     'more' menu, why its not that");
  *   - the facts, each a value over a dim caption, all read only -- what the
  *     server and they themselves published: the address, copied on a tap,
- *     with its QR code; what their vCard says, where they are online, the
+ *     with its QR code; what their vCard says, where they are online (for
+ *     oneself too, this device marked "this device": state/this-device.ts), the
  *     network a gateway reaches; our own name with a pencil; a room member's
  *     status, role and occupant id;
  *   - what each of you sees of the other's status, as switches (RFC 6121);
@@ -641,6 +644,11 @@ export class AimContactInfo extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* This device of ours: said in place of its show, which the head says. */
+            .device-show.device-here {
+                color: var(--accent);
+            }
+
             .device-show {
                 flex: 0 1 auto;
                 max-width: 60%;
@@ -724,6 +732,9 @@ export class AimContactInfo extends LitElement {
     /** Their online resources, most available first (libtacky's `presence resources`). */
     @state() private devices: OnlineDevice[] = [];
 
+    /** On My profile: what tells this device's resource apart among ours. */
+    @state() private thisDevice: ThisDevice = NO_DEVICE;
+
     /** Their profile card (state/vcard-profiles.ts); null until answered. */
     private get vcard(): Profile | null {
         return this.acc && this.jid ? vcardProfiles(this.store).get(this.acc, this.jid) : null;
@@ -775,6 +786,7 @@ export class AimContactInfo extends LitElement {
             this.store.onConnected((acc) => {
                 if (acc !== this.acc) return;
                 void this.#readDevices();
+                if (this.kind === 'self') void this.#readThisDevice();
                 this.#readVCard(true);
                 void this.#readNick();
             }),
@@ -814,6 +826,9 @@ export class AimContactInfo extends LitElement {
             directories(this.store).ensure(this.acc);
             s.refresh();
             this.#readVCard();
+            // Where we are online, as a contact's page has it, live.
+            void this.#readDevices();
+            void this.#readThisDevice();
             return;
         }
         gateways(this.store).ensure(this.acc);
@@ -922,6 +937,11 @@ export class AimContactInfo extends LitElement {
         }
     }
 
+    async #readThisDevice() {
+        if (!this.acc) return;
+        this.thisDevice = await readThisDevice(this.store, this.acc);
+    }
+
     /** Their online resources and each one's device form (`presence resources`); a service has none. */
     async #readDevices() {
         if (!this.acc || !this.jid || !this.jid.includes('@')) return;
@@ -987,7 +1007,7 @@ export class AimContactInfo extends LitElement {
         // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
         const through = gatewayFor(this.store, this.acc, this.jid);
         const tiles = [
-            this.#tile('message', 'chatBubble', t('Message'), () => this.#message()),
+            this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             through
@@ -1034,17 +1054,17 @@ export class AimContactInfo extends LitElement {
         const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc), a.routeKind(acc));
         const tone = online ? presenceTone(own.of(acc).show) : '';
         const tiles = [
-            this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),
+            this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             this.#tile('encryption', 'lock', t('Encryption'), () => this.#encryption(acc)),
             this.#moreTile('self', null, acc),
         ];
         return html`${this.#head(name, { text: line, tone })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
-                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#listingRows()}</div>
+                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#devicesFact()} ${this.#listingRows()}</div>
             </section>
             ${this.#ownProfileCard(name)}
-            ${this.#mediaCard(acc, t('Saved messages'))}`;
+            ${this.#mediaCard(acc, name)}`;
     }
 
     /**
@@ -1155,7 +1175,7 @@ export class AimContactInfo extends LitElement {
         const pmChat = this.snapshot.chats.find((c) => c.jid === pm) ?? null;
         const hasPm = !!pmChat;
         const tiles = [
-            !self && nick && this.#tile('message', 'chatBubble', t('Private message'), () => this.#pm(nick)),
+            !self && nick && this.#tile('message', 'chatBubble', t('Open chat'), () => this.#pm(nick)),
             this.#muteTile(pmChat),
         ];
         return html`${this.#head(nick, line, { jid: muc?.occupantJid(nick) ?? '', nick, chips })}
@@ -1547,24 +1567,30 @@ export class AimContactInfo extends LitElement {
 
     #devicesFact() {
         if (!this.devices.length) return nothing;
-        return this.#fact(html`<ul class="devices">${this.devices.map((d) => this.#deviceLine(d))}</ul>`, t('Online on'), 'devices');
+        // On My profile this device leads, the rest as a contact's are.
+        const mine = this.kind === 'self' ? (d: OnlineDevice) => isThisDevice(d.resource, this.thisDevice) : () => false;
+        const devices = [...this.devices.filter(mine), ...this.devices.filter((d) => !mine(d))];
+        return this.#fact(html`<ul class="devices">${devices.map((d) => this.#deviceLine(d, mine(d)))}</ul>`, t('Online on'), 'devices');
     }
 
     /**
      * One line of "Online on": the device glyph, its name, and its dot and
      * words as the chat header's devices popover has them (state/idle.ts
-     * deviceSeen): its status text, else its last seen.
+     * deviceSeen): its status text, else its last seen; on My profile, for
+     * this device, "this device" (our show is the head's line).
      */
-    #deviceLine(d: OnlineDevice) {
+    #deviceLine(d: OnlineDevice, here = false) {
         const name = deviceName(d);
         const gone = gatewaySeen(this.store, this.acc, this.jid, d.show || 'available', d.status, d.idleSince ?? 0);
         const seen = gone ? { tone: 'off', text: gone.text } : deviceSeen(d.show || 'available', d.status, d.idleSince);
-        return html`<li class="device" title=${d.resource}>
+        return html`<li class="device ${here ? 'this-device' : ''}" title=${d.resource}>
             ${icon(deviceGlyph(d.form), 16)}
             <span class="device-name"
                 >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
             >
-            <span class="device-show"><span class="dot dot--${seen.tone}"></span>${seen.text}</span>
+            ${here
+                ? html`<span class="device-show device-here"><span class="dot dot--${seen.tone}"></span>${t('this device')}</span>`
+                : html`<span class="device-show"><span class="dot dot--${seen.tone}"></span>${seen.text}</span>`}
         </li>`;
     }
 
@@ -1739,7 +1765,7 @@ export class AimContactInfo extends LitElement {
 
     // -- what the tiles do --------------------------------------------------
 
-    /** The chat with them, or Saved messages for oneself; the sheet goes. */
+    /** The chat with them, or with ourselves for oneself; the sheet goes. */
     #message() {
         this.#close();
         void this.store.openChat(this.jid, this.acc);

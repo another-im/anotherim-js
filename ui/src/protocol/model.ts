@@ -1086,7 +1086,7 @@ export interface ChatEntry {
     draft?: string;
     draft_ts?: string;
     /**
-     * `1` on the chat with one's own bare JID -- Saved messages (STORAGE.md
+     * `1` on the chat with one's own bare JID -- the self chat (STORAGE.md
      * §6.2), labelled by the client without comparing JIDs. Absent from a
      * backend from before it, so `state/self-chat.ts` keeps the comparison.
      */

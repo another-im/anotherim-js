@@ -125,8 +125,31 @@ mockHandler('presence.get', (args, ctx) => {
     return { show: 'offline', status: '', priority: 0, idle_since: 0, client: {} };
 });
 
-mockHandler('presence.resources', (args): JsonValue => {
+mockHandler('presence.resources', (args, ctx): JsonValue => {
     const jid = String(args.jid ?? '').toLowerCase();
+    // Our own account: this tab (the resource `account get` names, so My
+    // profile marks it "this device") and a phone, as ejabberd's Bind 2
+    // names one (<tag>.<tail>), away.
+    if (jid === ctx.acc.toLowerCase()) {
+        return {
+            web: {
+                show: '',
+                status: '',
+                priority: 0,
+                idle_since: 0,
+                client_form: 'web',
+                client: { name: 'another.im (Js)', version: '0.7', features: [] },
+            },
+            'another.im.Rk2vX0aQ-p': {
+                show: 'away',
+                status: '',
+                priority: 0,
+                idle_since: 0,
+                client_form: 'phone',
+                client: { name: 'another.im', version: '0.7', features: ['urn:xmpp:jingle:1'] },
+            },
+        };
+    }
     // One of the mock's people offers commands from their client, and is
     // online on three devices, one of them away with a status line.
     if (jid === `pavel@${DOMAIN}`) {

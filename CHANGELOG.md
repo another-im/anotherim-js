@@ -19,6 +19,12 @@ talks to the server.
   show it; under Contacts the older copy carries only your name and
   nickname, because servers let anyone read it. Your picture is not
   touched (libtacky develop 00e41b89).
+- **You, as a contact.** My profile lists where you are online, as a
+  contact's page does, with this device marked, and its Open chat opens
+  the chat with yourself. That chat, once "Saved messages", now looks like
+  any contact's: your name, your picture and your address. Saved messages
+  left the account menu and the pencil's menu. Every contact's page has
+  Open chat too.
 
 ## 0.7.6 — 2026-10-27
 

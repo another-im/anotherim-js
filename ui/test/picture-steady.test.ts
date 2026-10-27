@@ -144,7 +144,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-describe('a picture of ours in Saved messages, across the chat being opened', () => {
+describe('a picture of ours in the chat with oneself, across the chat being opened', () => {
     it('is one element from its first paint, through its copy landing and the receipts after', async () => {
         const { store, view, stop } = await boot();
         store.api.messageSendFile(ACCOUNT, ACCOUNT, {

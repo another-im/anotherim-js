@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ownPresence } from '../src/state/own-presence.js';
 import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
@@ -401,7 +402,7 @@ describe('<aim-chat-list> with a store', () => {
 // -- the conversations, not the address book (CHATLIST.md §2) ----------------
 
 describe('the active rule', () => {
-    it('keeps a messaged chat, a room we are in or meant to be, a draft and Saved messages', () => {
+    it('keeps a messaged chat, a room we are in or meant to be, a draft and the self chat', () => {
         expect(isActive(chat({ jid: 'said@x', source: 'roster', last_activity: 300 }))).toBe(true);
         expect(
             isActive(chat({ jid: 'tail@x', source: 'free', last_message: { ...CHATS[0]!.last_message!, content: { type: 'text', body: 'hi' } } })),
@@ -518,9 +519,9 @@ describe('the search finds contacts never chatted with (#32)', () => {
     });
 });
 
-// -- Saved messages: an ordinary chat, always first once pinned ---------------
+// -- the self chat: an ordinary chat, always first once pinned ----------------
 
-describe('Saved messages in the list order', () => {
+describe('the self chat in the list order', () => {
     const rows = (pinned = 0) => [
         chat({ jid: 'new@x', name: 'Newest', last_activity: 900 }),
         chat({ jid: 'pin2@x', name: 'Second pin', last_activity: 50, pinned: 2 }),
@@ -539,7 +540,7 @@ describe('Saved messages in the list order', () => {
         const { store } = await seeded(rows());
         const a = chatActions(store);
         a.setSort('name');
-        // "Saved messages" sorts by its JID here (ann@another.im): between Aa Anna and Middle.
+        // The self chat sorts by its JID here (ann@another.im): between Aa Anna and Middle.
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin1@x', 'pin2@x', 'aa@x', ACC, 'mid@x', 'new@x']);
     });
 
@@ -568,10 +569,13 @@ describe('Saved messages in the list order', () => {
         expect(transport.sent.some((f) => f[0] === 'chatlist' && String(f[1]).includes('pin'))).toBe(true);
     });
 
-    it('keeps its place under a search that finds it, by its JID or by the name it shows, and is gone under one that does not', async () => {
+    it('keeps its place under a search that finds it, by its JID or by the name it shows (ours), and is gone under one that does not', async () => {
         const { store } = await seeded(rows(3));
         const a = chatActions(store);
         a.setFilter('saved');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([]);
+        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
+        a.setFilter('lee');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
         a.setFilter('an');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'aa@x']);
@@ -581,13 +585,13 @@ describe('Saved messages in the list order', () => {
 
     it('is drawn where the rows put it: in its place unpinned, first pinned', async () => {
         const plain = await list(rows());
-        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'Saved messages', 'Aa Anna']);
+        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'ann', 'Aa Anna']);
         plain.el.remove();
         const { el, store } = await list(rows(3));
-        expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
+        expect(names(el)).toEqual(['ann', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
         chatActions(store).setSort('name');
         await el.updateComplete;
-        expect(names(el)[0]).toBe('Saved messages');
+        expect(names(el)[0]).toBe('ann');
         el.remove();
     });
 
@@ -597,7 +601,7 @@ describe('Saved messages in the list order', () => {
         el.chats = rows(3);
         document.body.appendChild(el);
         await el.updateComplete;
-        expect(names(el)[0]).toBe('Saved messages');
+        expect(names(el)[0]).toBe('ann');
         el.remove();
     });
 });
@@ -1027,7 +1031,7 @@ describe('closing a chat', () => {
     const item = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry, label: string) =>
         menuItems(menu, { acc: ACC, chat: c }, store).find((i) => i.label === label);
 
-    it('offers Close chat last on the row menu and the header menu, and never for Saved messages', async () => {
+    it('offers Close chat last on the row menu and the header menu, and never for the self chat', async () => {
         const { store } = await seeded(three());
         for (const menu of ['chat-row', 'chat-header'] as const) {
             const items = menuItems(menu, { acc: ACC, chat: store.state.chats[0]! }, store);
@@ -1158,7 +1162,7 @@ describe('closing a chat', () => {
         expect(ctrlW()).toBe(true);
         expect(store.ui.state.dialog?.type).toBe('confirm');
         expect(transport.sent).toEqual([]);
-        // Saved messages is never closed: the key goes through.
+        // The self chat is never closed: the key goes through.
         state.mockReturnValue({ ...store.state, openChat: ACC });
         expect(ctrlW()).toBe(false);
     });
@@ -1236,7 +1240,7 @@ describe('the sort and show menu', () => {
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['r@conf?join']);
         a.setShown('dialogs', true);
         a.setShown('offline', false);
-        // Offline contacts go, a pinned one too; Saved messages and rooms stay.
+        // Offline contacts go, a pinned one too; the self chat and rooms stay.
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'r@conf?join', 'on@x']);
         expect(store.settings.get('chatlist_show_offline', '1')).toBe('0');
     });

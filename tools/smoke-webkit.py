@@ -593,7 +593,7 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
-        ('Saved messages first, then every other chat but a Telegram secret chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return r[0].querySelector('.name').textContent === 'Saved messages' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
+        ('the chat with ourselves first, as a contact\'s row (our name over our address, no bookmark), then every other chat but a Telegram secret chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return jids[0] === 'ann@another.im' && r[0].querySelector('.sub').textContent === 'ann@another.im' && r[0].querySelector('.name').textContent !== 'Saved messages' && !r[0].querySelector('aim-avatar').mark && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
         ('one account in the row, ringed', f"(() => {{ const a = {sheet('aim-chat-picker')}.querySelectorAll('.picker-account'); return a.length === 1 && a[0].getAttribute('aria-pressed') === 'true' && a[0].querySelector('aim-avatar').getBoundingClientRect().width === 52; }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
         ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
@@ -1200,7 +1200,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
         ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
-        ('four equal tiles: Message, Call, Encryption, More (Mute on More, the user, 2026-10-25)', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
+        ('four equal tiles: Open chat, Call, Encryption, More (Mute on More, the user, 2026-10-25)', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
         ('the address with its copy and QR tools', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .copy-address svg') && !!{CI}.querySelector('.fact.address .qr-toggle')"),
         ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
@@ -1587,7 +1587,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         ('the address is shown', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'ann@another.im'"),
         ('the picture chip hangs over the avatar', f"(() => {{ const a = {CI}.querySelector('.tap').getBoundingClientRect(); const c = {CI}.querySelector('.chip-bar').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
-        ('Saved messages, Encryption and More; no Call', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,more'"),
+        ('Open chat, Encryption and More; no Call', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,more'"),
         ('our name in the head is not a rename button', f"!{CI}.querySelector('.head .rename')"),
         ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
         ('under it Phone number, Personal code and the directory switch, off', f"!!{CI}.querySelector('.listing-phone input') && !!{CI}.querySelector('.listing-code input') && {CI}.querySelector('button.switch.listed').getAttribute('aria-checked') === 'false'"),
@@ -2066,7 +2066,8 @@ SCREENS += [
 # The account menu from the account row (account-menu.ts; the user,
 # 2026-10-12: "Reference is telegram ... So we have account selector and
 # then Add account. After that: Set status; My profile; Saved messages;
-# Contacts; Settings ... maybe we even need "More" burger dot menu"): every
+# Contacts; Settings ... maybe we even need "More" burger dot menu"; Saved
+# messages left it for My profile's Open chat on 2026-10-27): every
 # account with its dot and its status, then the rest; More in its place.
 # Then Connection info's tabs, Settings' Accounts and an account's page, and
 # Service discovery, in Night and in Day.
@@ -2077,7 +2078,7 @@ def account_screens(theme):
         # A click: Set status through Calls, then Service discovery (2026-10-27); no accounts, no More.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status, My profile, Saved messages, Stickers, Contacts, Calls, a line, Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Stickers…|Contacts|Calls|-|Service discovery'; }})()"),
+            ('Set status, My profile, Stickers, Contacts, Calls, a line, Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Stickers…|Contacts|Calls|-|Service discovery'; }})()"),
             ('no account, no More, no Night mode', f"!{MENU}.querySelector('.icon-slot aim-avatar') && !{MENU}.querySelector('.more-mark svg') && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
             ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
@@ -2170,6 +2171,95 @@ def account_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
+
+# The chat with oneself as a contact's chat (the user, 2026-10-27: "rename
+# "Saved messages" - let it look like just like self raw contact. but the
+# "Saved messages" button should still point to self contact; Saved
+# messages button should be removed and moved to "Open chat" in My
+# profile"), and "in my profile please add my current online devices - like
+# for other contacts": My profile's Online on, this device marked, its Open
+# chat opening the chat with ourselves, which the list and the header draw
+# with our name, our picture and our address; a contact's page has Open chat
+# too; the account menu has no Saved messages. Desktop and phone, Night and Day.
+SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
+OPEN_SELF = f"{CI}.querySelector('.tile.message').click()"
+MY_PROFILE = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })"
+def self_contact_screens(theme):
+    no_saved = ('no "Saved messages" in the list or the chat', f"!{LIST}.textContent.includes('Saved messages') && !{CHAT}.textContent.includes('Saved messages')")
+    profile_checks = [
+        ('My profile: Open chat, Encryption, More', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Open chat,encryption:Encryption,more:More'"),
+        ('Online on lists our two devices, this one first and marked', f"(() => {{ const d = [...{CI}.querySelectorAll('.fact.devices li.device')]; return d.length === 2 && d[0].classList.contains('this-device') && d[0].querySelector('.device-here').textContent.trim() === 'this device' && !d[1].querySelector('.device-here'); }})()"),
+        ('every device line fits', f"[...{CI}.querySelectorAll('.fact.devices li.device')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
+        ('the tiles fit the width', f"{CI}.querySelector('.tiles').getBoundingClientRect().right <= innerWidth + 0.5"),
+    ]
+    header_checks = [
+        ('the header is ours: our name, our address under it, our picture, no bookmark', f"(() => {{ const h = {CHAT}.querySelector('header'); return h.querySelector('.name').textContent.trim() !== 'Saved messages' && h.querySelector('.subject.self-address').textContent.trim() === 'ann@another.im' && !h.querySelector('aim-avatar').mark; }})()"),
+    ]
+    return [
+        (f'self contact profile {theme}', 1100, 720, [
+            MY_PROFILE,
+            "",
+            "",
+            *profile_checks,
+            f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
+            "",
+        ], '', None, theme),
+        (f'self contact chat {theme}', 1100, 720, [
+            MY_PROFILE,
+            "",
+            OPEN_SELF,
+            "",
+            "",
+            ('Open chat opened the chat with ourselves and closed the page', f"anotherim.store.state.openChat === 'ann@another.im' && !{OVERLAYS}.querySelector('aim-contact-info')"),
+            ('the list row is ours: our name, no bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark; }})()"),
+            *header_checks,
+            no_saved,
+        ], '', None, theme),
+        (f'self contact contact page {theme}', 1100, 720, [
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            "",
+            ('a contact\'s page has Open chat first', f"{CI}.querySelector('.tiles .tile').classList.contains('message') && {CI}.querySelector('.tiles .tile').textContent.trim() === 'Open chat'"),
+            f"{CI}.querySelector('.tiles .tile.message').click()",
+            "",
+            ('and it opens the chat with them', "anotherim.store.state.openChat === 'pavel@another.im'"),
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            "",
+        ], '', None, theme),
+        (f'self contact menu {theme}', 1100, 720, [
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            ('no Saved messages in the account menu', f"![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.includes('Saved messages'))"),
+        ], '', None, theme),
+        (f'self contact profile phone {theme}', 360, 720, [
+            MY_PROFILE,
+            "",
+            "",
+            *profile_checks,
+            f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
+            "",
+        ], '', None, theme),
+        (f'self contact chat phone {theme}', 360, 720, [
+            MY_PROFILE,
+            "",
+            OPEN_SELF,
+            "",
+            "",
+            *header_checks,
+        ], '', None, theme),
+        (f'self contact list phone {theme}', 360, 720, [
+            "anotherim.store.api.messageSend('ann@another.im', 'ann@another.im', 'A note to myself')",
+            "",
+            "",
+            ('the row is ours, among the chats, with no bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark && l.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+        ], '', None, theme),
+        (f'self contact menu phone {theme}', 360, 720, [
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            ('no Saved messages in the account menu', f"![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.includes('Saved messages'))"),
+            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+        ], '', None, theme),
+    ]
+SCREENS += self_contact_screens('night') + self_contact_screens('day')
 
 # The XML console docked in the main window (state/xml-console-dock.ts; the
 # user, 2026-10-25: "it should attach a window like MUC member list. in
@@ -3794,7 +3884,7 @@ SCREENS.append(('media bubbles', 1100, 720, [
 # A picture already drawn is never drawn again (the user, 2026-10-25: "when
 # open a chat (i tried chat with myself) - the attachment previews are in
 # place. but then it blinks with blue for 0.5 sec and then shows again").
-# A picture of ours goes to Saved messages and is drawn there; the chat is
+# A picture of ours goes to the chat with ourselves and is drawn there; the chat is
 # left and opened again, and a probe watches the picture for a second from
 # the open: one <img>, one src, its transfer never fetching again (what
 # took the half second: the original read and decoded on every open), and
@@ -3823,13 +3913,13 @@ SELF_PROBE = (
     "if (performance.now() - t0 < 1000) setTimeout(tick, 4); else { p.done = true; stop(); Cache.prototype.match = match; } }; "
     "anotherim.store.openChat('ann@another.im'); tick()"
 )
-SELF_ROW = f"[...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Saved messages'))"
+SELF_ROW = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
 SCREENS.append(('saved messages picture', 1100, 720, [
     SELF_SEND,
     "anotherim.store.openChat('ann@another.im')",
     "void 0",
     "void 0",
-    ('our picture is drawn in Saved messages', f"{ROWS}.some((r) => {{ const i = r.shadowRoot.querySelector('img.shot'); return r.message?.content?.attachments?.[0]?.url === {SELF_PIC} && !!i && i.complete && i.naturalWidth > 0; }})"),
+    ('our picture is drawn in the chat with ourselves', f"{ROWS}.some((r) => {{ const i = r.shadowRoot.querySelector('img.shot'); return r.message?.content?.attachments?.[0]?.url === {SELF_PIC} && !!i && i.complete && i.naturalWidth > 0; }})"),
     OPEN_PAVEL,
     SELF_PROBE,
     "void 0",

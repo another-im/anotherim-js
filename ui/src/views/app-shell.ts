@@ -409,7 +409,7 @@ export class AimAppShell extends LitElement {
         // A refused sign-in, across the top: the one connection trouble the
         // user has to act on. Everything else is the corner bubble's.
         const error = s.connError[s.activeAccount];
-        // Saved messages, or a room's private message, before its first
+        // The self chat, or a room's private message, before its first
         // message: a row the backend has not made yet (state/self-chat.ts,
         // state/muc-pm.ts).
         // A contact request is a row too, the asker's chat (state/requests.ts).

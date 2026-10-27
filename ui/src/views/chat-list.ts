@@ -8,7 +8,7 @@ import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLi
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
-import { isSelfChat } from '../state/self-chat.js';
+import { isSelfChat, selfName } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
@@ -873,7 +873,7 @@ export class AimChatList extends LitElement {
         return { x: r.left, y: r.bottom + 4 };
     }
 
-    /** The pencil's menu: New chat, then the `compose` menu (Saved messages, Join room, Find people, Invite). */
+    /** The pencil's menu: New chat, then the `compose` menu (Join room, Find people, Invite). */
     #composeMenu = (e: MouseEvent) => {
         if (!this.store) return this.#newChat();
         const r = (e.currentTarget as Element).getBoundingClientRect();
@@ -993,8 +993,9 @@ export class AimChatList extends LitElement {
         const acc = chatAcc(c, this.acc);
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
-        // A private message is the occupant's in the room they are in: "nick · Room".
-        const name = self ? t('Saved messages') : pm ? `${pmNick(c)} · ${pmRoomName(c)}` : c.name || shortJid(c.jid);
+        // A private message is the occupant's in the room they are in: "nick
+        // · Room". The chat with oneself is ours: our name and picture.
+        const name = self ? selfName(this.store, acc) : pm ? `${pmNick(c)} · ${pmRoomName(c)}` : c.name || shortJid(c.jid);
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
@@ -1058,7 +1059,6 @@ export class AimChatList extends LitElement {
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
-                        .mark=${self ? 'bookmark' : ''}
                     ></aim-avatar>
                     ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${c.presence ?? ''}></span>` : nothing}
                 </span>
@@ -1140,7 +1140,7 @@ export class AimChatList extends LitElement {
         const self = selfFirst(this.acc);
         const active = this.chats.filter(isListed).sort((a, b) => self(a, b) || byPin(a, b));
         if (!q) return active;
-        return active.filter((c) => matchesFilter(c, q, this.acc));
+        return active.filter((c) => matchesFilter(c, q, this.acc, '', isSelfChat(c, chatAcc(c, this.acc)) ? selfName(this.store, chatAcc(c, this.acc)) : ''));
     }
 
     /**

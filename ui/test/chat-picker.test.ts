@@ -85,7 +85,7 @@ const pending = (store: Store, jid: string) => {
 };
 
 describe('the forward picker', () => {
-    it('lists every chat but the current one, Saved messages first, under a 560px sheet', async () => {
+    it('lists every chat but the current one, the chat with oneself first as a contact\'s row, under a 560px sheet', async () => {
         const { store, el, root, jids } = await mounted('forward');
         const sheet = root.querySelector('aim-sheet')!;
         expect(sheet.getAttribute('heading')).toBe('Forward to');
@@ -100,10 +100,11 @@ describe('the forward picker', () => {
         expect(jids()).toEqual([ACC, ...others, REED]);
         expect(sections(root)).toEqual(['Chats', 'Contacts']);
         expect(root.querySelector('.segments')).toBeNull();
-        const saved = root.querySelector('.picker-row')!;
-        expect(saved.querySelector('.name')!.textContent).toBe('Saved messages');
-        expect(saved.querySelector('.sub')!.textContent).toBe('Forward here to save');
-        expect((saved.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('bookmark');
+        // Ourselves: our name over our address, our picture, as a contact's row.
+        const self = root.querySelector('.picker-row')!;
+        expect(self.querySelector('.name')!.textContent).toBe('ann');
+        expect(self.querySelector('.sub')!.textContent).toBe(ACC);
+        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('');
         // A person carries the address, a room its kind.
         expect(root.querySelector(`.picker-row[data-jid="${MIRA}"] .sub`)!.textContent).toBe(MIRA);
         expect(root.querySelector('.picker-row[data-jid="tacky@conference.another.im"] .sub')!.textContent).toBe('Room');
@@ -126,7 +127,7 @@ describe('the forward picker', () => {
         expect(rosterGet).toHaveBeenCalledWith(BOB);
         expect(chatList).not.toHaveBeenCalled();
         expect([...root.querySelectorAll('.picker-account')].map((a) => a.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-        // Bob's chats, newest first after Saved messages; a forward cannot reach them, so they say so.
+        // Bob's chats, newest first after the chat with oneself; a forward cannot reach them, so they say so.
         expect(jids()).toEqual([BOB, 'igor@example.org', 'olga@example.org']);
         expect(sections(root)).toEqual(['Chats']);
         expect(rows().every((r) => r.disabled)).toBe(true);
@@ -175,7 +176,7 @@ describe('the forward picker', () => {
         expect(action().textContent!.trim()).toBe('Send to 2 chats');
         row(MIRA).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Forward to Saved messages');
+        expect(action().textContent!.trim()).toBe('Forward to ann');
         row(ACC).click();
         await el.updateComplete;
         expect(action().textContent!.trim()).toBe('Select chats');
@@ -387,7 +388,7 @@ describe('the new chat picker', () => {
         expect(sections(root)).toEqual(['Contacts', 'Rooms']);
         expect(jids()).toEqual([TELEGRAM_PEER, MIRA, NADIA, PAVEL, REED, TACKY]);
         expect(jids()).not.toContain('olga@example.org');
-        // Saved messages has its own entries; a room's private chat is no one's address.
+        // The chat with oneself is My profile's; a room's private chat is no one's address.
         expect(jids()).not.toContain(ACC);
         expect(jids()).not.toContain('tacky@conference.another.im/Kalev');
         // A conversation with someone in neither list: Other chats.

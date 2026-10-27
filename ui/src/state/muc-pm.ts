@@ -6,7 +6,7 @@ import type { Store } from './store.js';
  * chat JID is `room@muc/nick` -- the only chat JID with a resource (a room
  * is `room@muc?join`, a contact bare). tacky's row says so (`pm`) and names
  * the room and the nick; until the first message there is no row, and the
- * shell draws a synthetic one (`withPmRow`), as it does for Saved messages,
+ * shell draws a synthetic one (`withPmRow`), as it does for the self chat,
  * so opening a PM opens a chat and not the blank pane.
  */
 

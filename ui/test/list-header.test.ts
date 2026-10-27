@@ -88,12 +88,12 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account menu from the row: Set status, My profile, Saved messages, Stickers, Contacts, Calls, Service discovery", async () => {
+    it("opens the account menu from the row: Set status, My profile, Stickers, Contacts, Calls, Service discovery", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // The account's own items alone (2026-10-27): the accounts, Add an account and Settings are the aux menu's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Stickers…', 'Contacts', 'Calls', 'Service discovery']);
+        expect(labels).toEqual(['Set status…', 'My profile', 'Stickers…', 'Contacts', 'Calls', 'Service discovery']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();
@@ -135,7 +135,7 @@ describe('the chat list header', () => {
         // The pencil is a menu now: New chat first, then the ways to find or make a chat.
         compose.click();
         const items = store.ui.state.menu!.items;
-        expect(items.map((i) => i.label)).toEqual(['New chat…', 'Saved messages', 'Join room…', 'Find people…', 'Invite a contact…']);
+        expect(items.map((i) => i.label)).toEqual(['New chat…', 'Join room…', 'Find people…', 'Invite a contact…']);
         items[0]!.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['new-chat', { acc: 'ann@another.im' }]]);
         store.ui.closeAll();

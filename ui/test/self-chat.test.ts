@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
 /**
- * Saved messages: the chat with oneself (STORAGE.md §6.2-§6.3). The menu item
- * after New chat, the synthetic row before the first message, the label and
- * the bookmark in the list and in the header.
+ * The chat with oneself (STORAGE.md §6.2-§6.3): the synthetic row before the
+ * first message, and since 2026-10-27 a row and a header like any contact's,
+ * the contact being us -- our name, our picture, our address -- with no
+ * "Saved messages" and no bookmark, and no entry of its own in the pencil's
+ * menu (My profile's Open chat opens it).
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { isSelfChat, selfEntry, withSelfRow } from '../src/state/self-chat.js';
+import { isSelfChat, selfEntry, selfName, withSelfRow } from '../src/state/self-chat.js';
+import { ownPresence } from '../src/state/own-presence.js';
+import { matchesFilter } from '../src/state/chat-actions.js';
 import { menuItems } from '../src/views/menus.js';
 import type { AimAvatar } from '../src/views/avatar.js';
 import type { AimChatList } from '../src/views/chat-list.js';
@@ -85,50 +89,77 @@ describe('the self chat rule', () => {
 });
 
 describe('the pencil\'s menu', () => {
-    it('offers Saved messages first, and it opens the chat with oneself', async () => {
+    it('has no entry for the chat with oneself any more', async () => {
         const { store } = await seeded();
         const labels = menuItems('compose', {}, store).map((i) => i.label);
-        expect(labels[0]).toBe('Saved messages');
-        expect(labels).not.toContain('New chat…');
-        const opened = vi.spyOn(store, 'openChat').mockResolvedValue();
-        menuItems('compose', {}, store).find((i) => i.label === 'Saved messages')!.run();
-        expect(opened).toHaveBeenCalledWith(ACC, ACC);
+        expect(labels).toEqual(['Join room…', 'Find people…', 'Invite a contact…']);
+    });
+});
+
+describe('the name', () => {
+    it('is our nick or vCard name, else our address\'s local part', async () => {
+        expect(selfName(null, ACC)).toBe('ann');
+        const { store } = await seeded();
+        expect(selfName(store, ACC)).toBe('ann');
+        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
+        expect(selfName(store, ACC)).toBe('Ann Lee');
     });
 
-    it('is disabled without an account', async () => {
-        const { backend } = await fakeBackend();
-        const store = new Store(backend);
-        const item = menuItems('compose', {}, store).find((i) => i.label === 'Saved messages')!;
-        expect(item.disabled).toBe(true);
+    it('is what the search finds it by, beside its address; never "Saved messages"', () => {
+        const self = selfEntry(ACC);
+        expect(matchesFilter(self, 'lee', ACC, '', 'Ann Lee')).toBe(true);
+        expect(matchesFilter(self, 'another.im', ACC)).toBe(true);
+        expect(matchesFilter(self, 'saved', ACC, '', 'Ann Lee')).toBe(false);
+        // Only the self chat answers to our name.
+        expect(matchesFilter(chat({ jid: PAVEL, name: 'Pavel' }), 'lee', ACC, '', 'Ann Lee')).toBe(false);
     });
 });
 
 describe('the list and the header', () => {
-    it('labels the self row Saved messages with a bookmark for a face', async () => {
+    it('draws the self row as a contact\'s: our name and our picture, no bookmark', async () => {
         const el = document.createElement('aim-chat-list') as AimChatList;
         el.acc = ACC;
         el.chats = [selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })];
         await mount(el);
         const items = [...el.shadowRoot!.querySelectorAll('li')];
-        expect(items.map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual(['Saved messages', 'Pavel']);
+        expect(items.map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual(['ann', 'Pavel']);
+        expect(el.shadowRoot!.textContent).not.toContain('Saved messages');
         const avatars = items.map((li) => li.querySelector('aim-avatar') as AimAvatar);
-        expect(avatars.map((a) => a.mark)).toEqual(['bookmark', '']);
+        expect(avatars.map((a) => a.mark)).toEqual(['', '']);
+        expect(avatars[0]!.jid).toBe(ACC);
         await avatars[0]!.updateComplete;
-        expect(avatars[0]!.shadowRoot!.querySelector('.shape--mark svg')).not.toBeNull();
-        expect(avatars[1]!.shadowRoot!.querySelector('.shape--mark')).toBeNull();
+        expect(avatars[0]!.shadowRoot!.querySelector('.shape--mark')).toBeNull();
         el.remove();
     });
 
-    it('heads the self chat with Saved messages, the bookmark, and no line under the name', async () => {
+    it('takes our own name from the store, and follows it', async () => {
+        const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
+        const name = vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
+        const el = document.createElement('aim-chat-list') as AimChatList;
+        el.store = store;
+        el.acc = ACC;
+        el.chats = [selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })];
+        await mount(el);
+        const names = () => [...el.shadowRoot!.querySelectorAll('li .name')].map((n) => n.textContent?.trim());
+        expect(names()).toContain('Ann Lee');
+        name.mockReturnValue('Annie');
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(names()).toContain('Annie');
+        el.remove();
+    });
+
+    it('heads the self chat as a contact\'s: our name, our picture, our address under it', async () => {
         const view = document.createElement('aim-chat-view') as AimChatView;
         view.acc = ACC;
         view.chat = selfEntry(ACC);
         view.messages = [];
         await mount(view);
         const header = view.shadowRoot!.querySelector('header')!;
-        expect(header.querySelector('.name')?.textContent?.trim()).toBe('Saved messages');
-        expect(header.querySelector('.subject')).toBeNull();
-        expect((header.querySelector('aim-avatar') as AimAvatar).mark).toBe('bookmark');
+        expect(header.querySelector('.name')?.textContent?.trim()).toBe('ann');
+        expect(header.querySelector('.subject.self-address')?.textContent?.trim()).toBe(ACC);
+        expect((header.querySelector('aim-avatar') as AimAvatar).mark).toBe('');
+        expect(header.textContent).not.toContain('Saved messages');
         view.chat = chat({ jid: PAVEL, name: 'Pavel' });
         await view.updateComplete;
         // A contact's line is their presence, not their JID (the popover has that).

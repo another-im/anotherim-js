@@ -33,7 +33,8 @@ import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone, roomGate, roomOf } from '../state/chat-actions.js';
 import { deviceSeen, seenShow, seenText } from '../state/idle.js';
-import { isSelfChat } from '../state/self-chat.js';
+import { isSelfChat, selfName } from '../state/self-chat.js';
+import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
@@ -1227,6 +1228,8 @@ export class AimChatView extends LitElement {
             details(store).subscribe(bump),
             // And what a room's header says of it (subject, description, headcount).
             roomHeadcount(store).subscribe(bump),
+            // Our own name heads the chat with ourselves.
+            ownPresence(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
@@ -1814,7 +1817,7 @@ export class AimChatView extends LitElement {
                 <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const self = isSelfChat(this.chat, this.acc);
-        const name = self ? t('Saved messages') : isPm(this.chat) ? pmNick(this.chat) : this.chat.name || shortJid(this.chat.jid);
+        const name = self ? selfName(this.store, this.acc) : isPm(this.chat) ? pmNick(this.chat) : this.chat.name || shortJid(this.chat.jid);
         return html`
             ${this.#wallpaper()}
             <header data-window-drag>
@@ -1913,7 +1916,8 @@ export class AimChatView extends LitElement {
 
     // -- header ----------------------------------------------------------
 
-    // Saved messages (STORAGE.md §6.3): the bookmark for a face, no line under the name.
+    // The chat with oneself (STORAGE.md §6.3) is headed as a contact's is,
+    // the contact being us: our name, our picture, and our address under it.
     #header(name: string, self = false) {
         const store = this.store;
         const sel = store ? selection(store) : null;
@@ -1941,14 +1945,13 @@ export class AimChatView extends LitElement {
                     .nick=${pm ? name : ''}
                     .name=${name}
                     ?room=${chat.groupchat}
-                    .mark=${self ? 'bookmark' : ''}
                 ></aim-avatar>
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
                     </span>
                     ${self
-                        ? nothing
+                        ? html`<span class="subject self-address">${chat.jid}</span>`
                         : this.#strangerLine(
                               address,
                               this.#typingLine(chat) ??
@@ -3135,7 +3138,7 @@ export class AimChatView extends LitElement {
      * anyone, or anonymous) -- with the way to the Encryption information
      * window. Quiet on purpose: it says how the next message goes out, it
      * does not ask for anything. None until the state is known, or in
-     * Saved messages. In a room whose last send failed closed, the line
+     * the self chat. In a room whose last send failed closed, the line
      * names the members it could not be encrypted to instead, so the
      * failure is not left to the row alone.
      */

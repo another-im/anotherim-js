@@ -25,7 +25,7 @@ for (let n = 1; n <= 9; n++) {
  * Ctrl+W closes the open chat, as the menus' "Close chat" does, and asks
  * first for a room we are in ("Leave and close…"). A browser keeps Ctrl+W
  * for closing its tab; the desktop shell has none and delivers it. With no
- * chat open, or Saved messages open, the key is let through.
+ * chat open, or the self chat open, the key is let through.
  */
 shortcut('Ctrl+W', (_e, store) => {
     const { activeAccount: acc, openChat } = store.state;

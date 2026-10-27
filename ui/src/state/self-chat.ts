@@ -1,17 +1,29 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { ownPresence } from './own-presence.js';
+import { shortJid } from '../views/format.js';
 
 /**
- * Saved messages: the chat with one's own bare JID (STORAGE.md §6.2). The
+ * The self chat: the chat with one's own bare JID (STORAGE.md §6.2). The
  * backend marks its row `self 1`; a backend from before that sends no such
  * field, so the rule here is the JID comparison first and the flag second.
  * The row exists once a message has been sent to it; until then the shell
- * draws a synthetic one (`withSelfRow`) so the menu item opens a chat and
- * not the blank pane, and the first message makes it real.
+ * draws a synthetic one (`withSelfRow`) so My profile's Open chat opens a
+ * chat and not the blank pane, and the first message makes it real.
+ *
+ * It looks like any contact's chat, the contact being oneself: our name
+ * (`selfName`), our picture and our address, no "Saved messages" and no
+ * bookmark for a face (the user, 2026-10-27: "rename "Saved messages" - let
+ * it look like just like self raw contact"). Nothing changes on the wire.
  */
 export function isSelfChat(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'self'>, acc: string): boolean {
     if (chat.self === 1 || chat.self === true) return true;
     return !!acc && !chat.groupchat && chat.jid === acc;
+}
+
+/** What the self chat is called: our nick or vCard name, else our address's local part. */
+export function selfName(store: Store | null | undefined, acc: string): string {
+    return (store ? ownPresence(store).name(acc) : '') || shortJid(acc);
 }
 
 /** The synthetic row of a self chat that has no history yet. */
@@ -35,17 +47,10 @@ export function selfEntry(acc: string): ChatEntry {
 
 /**
  * The list with `acc`'s self row at its head while that chat is open and
- * the backend has none. Another account's Saved messages is not this one's.
+ * the backend has none. Another account's self chat is not this one's.
  */
 export function withSelfRow(chats: ChatEntry[], acc: string, openChat: string): ChatEntry[] {
     if (!acc || openChat !== acc) return chats;
     if (chats.some((c) => chatAcc(c, acc) === acc && isSelfChat(c, acc))) return chats;
     return [selfEntry(acc), ...chats];
-}
-
-/** Open Saved messages on the active account. */
-export function openSavedMessages(store: Store): Promise<void> {
-    const acc = store.state.activeAccount;
-    if (!acc) return Promise.resolve();
-    return store.openChat(acc, acc);
 }

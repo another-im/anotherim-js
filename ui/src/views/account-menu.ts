@@ -6,7 +6,6 @@ import { offlineHeld } from '../state/preferences.js';
 import { ownPresence } from '../state/own-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { unreadTotal } from '../state/unread.js';
-import { openSavedMessages } from '../state/self-chat.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { shortJid } from './format.js';
@@ -31,8 +30,8 @@ import './sheets/disco-browser.js';
  *   start), its name over its status or connection, the one in front
  *   ticked, each other with what waits in it; picking one brings it to the
  *   front. Then Add account.
- *   Set status, My profile (contact info about oneself), Saved messages,
- *   Contacts (the Contacts window, contacts-sheet.ts), Settings.
+ *   Set status, My profile (contact info about oneself), Contacts (the
+ *   Contacts window, contacts-sheet.ts), Settings.
  *   More ›: XML console and Service discovery (the
  *   gateways to other networks inside it since 2026-10-25) together -- a
  *   second menu in the first one's place -- Night
@@ -110,6 +109,11 @@ import './sheets/disco-browser.js';
  * More went with it: Night mode left it (the theme is Settings' Appearance),
  * XML console and New window moved to the app items, and Service discovery,
  * the last one, onto the menu itself. New window has Ctrl+N (Cmd+N) too.
+ *
+ * Saved messages left the menu on 2026-10-27 (the user: "Saved messages
+ * button should be removed and moved to "Open chat" in My profile"): the
+ * chat with oneself is opened from My profile now, and looks like any
+ * contact's chat (state/self-chat.ts).
  */
 
 /** One account's line: its status while connected, else its connection in words; and the dot's tone. */
@@ -139,7 +143,6 @@ export function accountMenuItems(store: Store, acc: string): MenuItem[] {
     return [
         { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
-        { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
         { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
         ...(modules.calls ? ([{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) }] satisfies MenuItem[]) : []),
