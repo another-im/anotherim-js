@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import type { Store } from '../state/store.js';
 import type { DialogSpec, MenuSpec, UiState } from '../state/ui.js';
 import { sharedStyles } from './shared-styles.js';
@@ -9,6 +10,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
+import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
 import './features.js';
 
@@ -516,8 +518,10 @@ export class AimOverlays extends LitElement {
                     }
                     // Esc is a step back (`detail.back`): a page of the sheet's own first.
                     const onClose = (e: Event) => ((e as CustomEvent<{ back?: boolean } | null>).detail?.back ? this.store.ui.back(s.id) : close());
-                    return html`<div class="sheet-slot" data-kind=${s.kind} @close=${onClose}>
-                        ${render(s.props, { store: this.store, close, id: s.id })}
+                    // The kind's card size (state/dialogs.ts `DialogMeta`) on the slot, inherited by
+                    // the sheet's card; a size set on the kind's own <aim-sheet> still wins.
+                    return html`<div class="sheet-slot" data-kind=${s.kind} style=${ifDefined(slotSize(s.kind))} @close=${onClose}>
+                        ${render(s.props, { store: this.store, close, id: s.id, mode: 'modal' })}
                     </div>`;
                 },
             )}
@@ -760,4 +764,16 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-overlays': AimOverlays;
     }
+}
+
+/**
+ * The modal card's size a kind registered (`registerDialog`'s `width` and
+ * `height`), as the custom properties `<aim-sheet>`'s card reads, for the
+ * slot it is drawn in; undefined for a kind that registered none, whose
+ * card keeps the sheet's defaults or its own inline style.
+ */
+export function slotSize(kind: string): string | undefined {
+    const { width, height } = dialogMeta(kind);
+    const parts = [width ? `--sheet-width: ${width}` : '', height ? `--sheet-height: ${height}` : ''].filter(Boolean);
+    return parts.length ? parts.join('; ') : undefined;
 }
