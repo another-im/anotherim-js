@@ -7,9 +7,9 @@ import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
-import { accountMenuItems, moreMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems, accountSwitcherItems, appMenuItems } from '../src/views/account-menu.js';
+import { contribute } from '../src/views/menus.js';
 import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
-import { currentTheme, forgetTheme } from '../src/state/theme.js';
 import { unreadTotal } from '../src/state/unread.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
@@ -73,55 +73,73 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
     return el;
 }
 
+// What the app contributes after New window (W-offline's Offline mode comes this way); the menus carry it.
+let offline = false;
+contribute('settings', 100, () => [{ label: 'Offline mode (test)', icon: 'globe', toggle: true, checked: offline, run: () => (offline = !offline) }]);
+
 describe('the account menu', () => {
-    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Stickers, Contacts, Calls, Settings and More', async () => {
+    it('is Set status through Calls, then Service discovery: no accounts, Add an account, Settings, XML console, New window or More', async () => {
         const { backend, store } = await opened();
-        // The account's state read (enabled, connected): the row's status.
+        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
+        const items = accountMenuItems(store, ACCOUNT);
+        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Stickers…', 'Contacts', 'Calls', 'Service discovery']);
+        expect(items.some((i) => i.avatar)).toBe(false);
+        // My profile wears one person, Contacts two.
+        expect(items[1]).toMatchObject({ icon: 'person' });
+        expect(items[4]).toMatchObject({ icon: 'group' });
+        items[1]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
+        // Stickers…, right before Contacts (2026-10-27, out of Settings): the account's sticker packs.
+        expect(items[3]).toMatchObject({ icon: 'sticker' });
+        items[3]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
+        items[4]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
+        expect(items[5]).toMatchObject({ icon: 'call' });
+        items[5]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
+        // Service discovery, a line above it: the account's server.
+        expect(items[6]).toMatchObject({ icon: 'search', separator: true });
+        items[6]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
+        for (const gone of ['Add an account…', 'Settings', 'More', 'XML console', 'New window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)'])
+            expect(items.map((i) => i.label)).not.toContain(gone);
+        // Without an account all of it is greyed.
+        expect(accountMenuItems(store, '').every((i) => i.disabled)).toBe(true);
+        await backend.stop();
+    });
+
+    it('has the aux menu: every account with its status, then Add an account, a line, XML console, Settings and what the app adds (Offline mode)', async () => {
+        const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         let added = 0;
-        const at = { x: 0, y: 0 };
-        const items = accountMenuItems(store, ACCOUNT, () => added++, at);
-        expect(items.map((i) => i.label)).toEqual([
-            'ann',
-            'Add an account…',
-            'Set status…',
-            'My profile',
-            'Saved messages',
-            'Stickers…',
-            'Contacts',
-            'Calls',
-            'Settings',
-            'More',
-        ]);
+        const items = accountSwitcherItems(store, ACCOUNT, () => added++, { x: 0, y: 0 });
+        expect(items.map((i) => i.label)).toEqual(['ann', 'Add an account…', 'XML console', 'Settings', 'Offline mode (test)']);
+        expect(items.map((i) => !!i.separator)).toEqual([false, false, true, false, false]);
         // The account: its picture, its status line and the dot, ticked as the one in front.
         expect(items[0]).toMatchObject({ avatar: { acc: ACCOUNT, jid: ACCOUNT }, checked: true });
         expect(items[0]!.subtitle).toBeTruthy();
         expect(items[0]!.dot).toBeDefined();
-        expect(items.at(-1)!.more).toBe(true);
         items[1]!.run();
         expect(added).toBe(1);
-        // My profile wears one person, Contacts two.
-        expect(items[3]).toMatchObject({ icon: 'person' });
-        expect(items[6]).toMatchObject({ icon: 'group' });
         items[3]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
-        // Stickers…, right before Contacts (2026-10-27, out of Settings): the account's sticker packs.
-        expect(items[5]).toMatchObject({ icon: 'sticker' });
-        items[5]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
-        items[6]!.run();
-        // Contacts & Bookmarks (2026-10-22), not the new-chat picker; Find people moved into it.
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
-        expect(items.map((i) => i.label)).not.toContain('Find people');
-        // Calls, right after Contacts (2026-10-22): the account's call log.
-        expect(items[7]).toMatchObject({ icon: 'call' });
-        items[7]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        items[8]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
-        // No Account details, My OMEMO keys, Connection info, XML console or Remove here any more.
-        for (const gone of ['Account details…', 'My OMEMO keys', 'Connection info', 'XML console', 'Remove…', 'Notifications…', 'Preferences…'])
-            expect(items.map((i) => i.label)).not.toContain(gone);
+        // The app's contribution keeps its switch.
+        expect(items[4]).toMatchObject({ toggle: true, checked: false });
+        items[4]!.run();
+        expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).at(-1)).toMatchObject({ checked: true });
+        offline = false;
+        await backend.stop();
+    });
+
+    it('has the "…" menu: the aux menu without the accounts', async () => {
+        const { backend, store } = await opened();
+        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
+        const app = appMenuItems(store, ACCOUNT, () => {});
+        expect(app.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Settings', 'Offline mode (test)']);
+        expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).filter((i) => !i.avatar).map((i) => i.label)).toEqual(app.map((i) => i.label));
+        // XML console wants an account; Add an account and Settings do not.
+        expect(appMenuItems(store, '', () => {}).map((i) => !!i.disabled)).toEqual([false, true, false, false]);
         await backend.stop();
     });
 
@@ -139,12 +157,12 @@ describe('the account menu', () => {
             vi.spyOn(unreadTotal(opened_.store), 'of').mockImplementation((acc) => waiting[acc] ?? 0);
             return opened_;
         }
-        const accs = (items: ReturnType<typeof accountMenuItems>) => items.filter((i) => i.avatar).map((i) => i.avatar!.acc);
+        const accs = (items: ReturnType<typeof accountSwitcherItems>) => items.filter((i) => i.avatar).map((i) => i.avatar!.acc);
 
         it('lists the front account and up to two others with unread messages, the rest under Other accounts (N)', async () => {
             const { backend, store } = await five();
             expect(store.state.accounts).toHaveLength(5);
-            const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+            const items = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
             // The front one first, ticked, then c and d (unread, list order), then the fold.
             expect(accs(items)).toEqual([ACCOUNT, 'c@example.org', 'd@example.org']);
             expect(items[0]).toMatchObject({ checked: true });
@@ -158,7 +176,7 @@ describe('the account menu', () => {
         it('slides the rest in under the row when it is picked, the row now Show fewer, and folds them again', async () => {
             const { backend, store } = await five();
             const at = { x: 3, y: 4 };
-            accountMenuItems(store, ACCOUNT, () => {}, at)[3]!.run();
+            accountSwitcherItems(store, ACCOUNT, () => {}, at)[3]!.run();
             const open = store.ui.state.menu!;
             expect(open).toMatchObject({ x: 3, y: 4 });
             expect(accs(open.items)).toEqual([ACCOUNT, 'c@example.org', 'd@example.org', 'b@example.org', 'e@example.org']);
@@ -170,16 +188,12 @@ describe('the account menu', () => {
             expect(store.state.activeAccount).toBe('b@example.org');
             open.items[3]!.run();
             expect(accs(store.ui.state.menu!.items)).toHaveLength(3);
-            // More's Back returns to the folded menu.
-            accountMenuItems(store, ACCOUNT, () => {}, at, true).find((i) => i.label === 'More')!.run();
-            store.ui.state.menu!.items[0]!.run();
-            expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Other accounts (2)');
             await backend.stop();
         });
 
         it('folds all the others when none has unread messages', async () => {
             const { backend, store } = await five({});
-            const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+            const items = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
             expect(accs(items)).toEqual([ACCOUNT]);
             expect(items[1]).toMatchObject({ label: 'Other accounts (4)', badge: 0 });
             await backend.stop();
@@ -193,7 +207,7 @@ describe('the account menu', () => {
                 expect(store.state.accounts).toHaveLength(3);
                 for (const acc of store.state.accounts) expect(state.known(acc)).toBe(true);
             }, WAIT);
-            const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+            const items = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
             expect(accs(items)).toEqual(store.state.accounts);
             expect(items.map((i) => i.label).some((l) => l.startsWith('Other accounts'))).toBe(false);
             expect(items[3]!.label).toBe('Add an account…');
@@ -201,44 +215,9 @@ describe('the account menu', () => {
         });
     });
 
-    it('opens More in its place: Back, then XML console and Service discovery together (the gateways inside it); Connection info is My profile\'s', async () => {
+    it("the app items' XML console shows the docked console and hides it again, saying Recording while it records out of sight; no window, no sheet", async () => {
         const { backend, store } = await opened();
-        const at = { x: 0, y: 0 };
-        accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
-        const more = store.ui.state.menu!;
-        expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'XML console', 'Service discovery', 'Night mode']);
-        // Connection info left for My profile's More (the user, 2026-10-25).
-        expect(more.items.map((i) => i.label)).not.toContain('Connection info');
-        // Find people is Contacts & Bookmarks'; the server's tools are one group, a line above it, no label.
-        expect(more.items.map((i) => i.label)).not.toContain('Find people');
-        expect(more.items.map((i) => i.label)).not.toContain('Transports');
-        expect(more.items.map((i) => i.label)).not.toContain('External networks');
-        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, true]);
-        expect(more.items[1]).toMatchObject({ icon: 'code' });
-        expect(more.items.map((i) => i.label)).not.toContain('Server commands');
-        more.items[2]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
-        more.items[0]!.run();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
-        // Night mode switches the theme there and then, and back.
-        const night = () => moreMenuItems(store, ACCOUNT, () => {}, at).at(-1)!;
-        const before = currentTheme();
-        expect(night()).toMatchObject({ label: 'Night mode', toggle: true, checked: before === 'night' });
-        night().run();
-        expect(document.documentElement.dataset.theme).toBe(before === 'night' ? 'day' : 'night');
-        expect(night().checked).toBe(before !== 'night');
-        night().run();
-        expect(document.documentElement.dataset.theme).toBe(before);
-        forgetTheme();
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(4);
-        await backend.stop();
-    });
-
-    it("More's XML console shows the docked console and hides it again, saying Recording while it records out of sight; no window, no sheet", async () => {
-        const { backend, store } = await opened();
-        const at = { x: 0, y: 0 };
-        const xml = () => moreMenuItems(store, ACCOUNT, () => {}, at).find((i) => i.label === 'XML console')!;
+        const xml = () => appMenuItems(store, ACCOUNT, () => {}).find((i) => i.label === 'XML console')!;
         const dock = xmlConsoleDock(store);
         const popup = vi.spyOn(window, 'open');
         expect(xml().subtitle).toBeUndefined();

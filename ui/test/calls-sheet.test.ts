@@ -46,7 +46,7 @@ async function opened() {
 
 /** The Calls sheet, opened from the account menu and drawn with whatever `calls history` answered. */
 async function callsSheet(store: Store, overlays: AimOverlays) {
-    accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 })
+    accountMenuItems(store, ACCOUNT)
         .find((i) => i.label === 'Calls')!
         .run();
     await overlays.updateComplete;
@@ -79,14 +79,14 @@ const texts = (root: ShadowRoot, sel: string) => [...root.querySelectorAll(sel)]
 describe('Calls in the account menu', () => {
     it('comes right after Contacts with the telephone, and is greyed out without an account', async () => {
         const { backend, store } = await opened();
-        const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+        const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
         expect(labels.indexOf('Calls')).toBe(labels.indexOf('Contacts') + 1);
         const calls = items.find((i) => i.label === 'Calls')!;
         expect(calls).toMatchObject({ icon: 'call', disabled: false });
         calls.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        expect(accountMenuItems(store, '', () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Calls')!.disabled).toBe(true);
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
         await backend.stop();
     });
 });

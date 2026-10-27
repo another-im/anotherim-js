@@ -451,7 +451,7 @@ describe('Esc and the back gesture', () => {
 });
 
 describe('the menus', () => {
-    it('draw a glyph or a picture beside every item of the account menu, each account with its status dot', async () => {
+    it('draw a glyph or a picture beside every item of the account menus, each account with its status dot', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACCOUNT, 'work@example.org'] }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -465,7 +465,8 @@ describe('the menus', () => {
         el.acc = ACCOUNT;
         document.body.replaceChildren(el, overlays);
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        // The aux account menu, a right-click on the row: the accounts, then the app's items.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
         const items = store.ui.state.menu!.items;
         // Both accounts, Telegram's way: a picture in the glyph's place, the
         // one in front ticked.
@@ -479,14 +480,21 @@ describe('the menus', () => {
         const rows = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
         expect(rows).toHaveLength(items.length);
         for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon], .icon-slot aim-avatar'), row.textContent!).not.toBeNull();
-        // Each account: its picture with a dot and its status under its name; More with its chevron.
+        // Each account: its picture with a dot and its status under its name.
         const accountRows = rows.filter((r) => r.querySelector('.icon-slot aim-avatar'));
         expect(accountRows).toHaveLength(2);
         for (const r of accountRows) {
             expect(r.querySelector('.icon-slot .dot')).not.toBeNull();
             expect(r.querySelector('.label .line2')!.textContent!.trim().length).toBeGreaterThan(0);
         }
-        expect(rows.at(-1)!.querySelector('.more-mark svg')).not.toBeNull();
+        // The account menu proper, a click: every item a glyph, no account.
+        store.ui.closeMenu();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        await overlays.updateComplete;
+        const main = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
+        expect(main.length).toBeGreaterThan(0);
+        for (const row of main) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
+        expect(main.some((r) => r.querySelector('aim-avatar'))).toBe(false);
         await backend.stop();
     });
 

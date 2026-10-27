@@ -113,7 +113,7 @@ describe('the Contacts window', () => {
     it('is what the account menu opens as Contacts, with no Find people of its own there', async () => {
         const { accountMenuItems } = await import('../src/views/account-menu.js');
         const { store } = await contactsSheet();
-        const items = accountMenuItems(store, ACC, () => {}, { x: 0, y: 0 });
+        const items = accountMenuItems(store, ACC);
         expect(items.map((i) => i.label)).not.toContain('Find people');
         const open = vi.mocked(store.ui.open);
         open.mockClear();

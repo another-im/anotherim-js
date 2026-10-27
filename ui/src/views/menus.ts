@@ -18,7 +18,11 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 export interface MenuContexts {
     /** The list header's pencil (chat-list.ts): New chat, then the ways to find or make one. */
     compose: Record<string, never>;
-    /** What the app adds at the end of the account menu (account-menu.ts): Install app. */
+    /**
+     * What the app adds at the end of its own items (account-menu.ts
+     * `appMenuItems`: the aux account menu's and the list header's "…"),
+     * after New window: Offline mode (order 100), Install app (900).
+     */
     settings: Record<string, never>;
     /** A row of the chat list. */
     'chat-row': { acc: string; chat: ChatEntry };

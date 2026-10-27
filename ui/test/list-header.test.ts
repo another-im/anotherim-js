@@ -88,46 +88,42 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account menu from the row: Add an account, Set status, My profile, Saved messages, Stickers, Contacts, Calls, Settings, More", async () => {
+    it("opens the account menu from the row: Set status, My profile, Saved messages, Stickers, Contacts, Calls, Service discovery", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // No account listed yet (the backend has not said which): the rest as Telegram's menu has it.
-        expect(labels).toEqual(['Add an account…', 'Set status…', 'My profile', 'Saved messages', 'Stickers…', 'Contacts', 'Calls', 'Settings', 'More']);
-        expect(labels).not.toContain('Disable');
+        // The account's own items alone (2026-10-27): the accounts, Add an account and Settings are the aux menu's.
+        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Stickers…', 'Contacts', 'Calls', 'Service discovery']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
-        // Running an item closed the menu; open it again for the next.
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        let asked = 0;
-        el.addEventListener('add-account', () => asked++);
-        store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
-        expect(asked).toBe(1);
         store.ui.closeAll();
-        // More opens in its place; Service discovery is there, Connection info is not (My profile's More has it).
+        // Service discovery on the menu itself, a line above it; Connection info is My profile's More.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        store.ui.state.menu!.items.find((i) => i.label === 'More')!.run();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Connection info');
-        store.ui.state.menu!.items.find((i) => i.label === 'Service discovery')!.run();
+        const disco = store.ui.state.menu!.items.at(-1)!;
+        expect(disco).toMatchObject({ label: 'Service discovery', separator: true });
+        expect(disco.more).toBeFalsy();
+        disco.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['disco', { acc: 'ann@another.im', jid: 'another.im' }]]);
         el.remove();
     });
 
-    it('has the glass and the pencil, at the chat header tools\' size, and no burger', async () => {
-        const { el } = await mounted();
-        const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
-        expect(tools.map((b) => b.classList.contains('find') ? 'find' : b.classList.contains('compose') ? 'compose' : 'other')).toEqual(['find', 'compose']);
-        for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
+    it('opens the aux menu on a right-click on the row: Add an account, XML console, Settings', async () => {
+        const { store, el } = await mounted();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
+        // No account listed yet (the backend has not said which).
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Settings']);
+        let asked = 0;
+        el.addEventListener('add-account', () => asked++);
+        store.ui.state.menu!.items[0]!.run();
+        expect(asked).toBe(1);
         el.remove();
     });
 
-    it('ends the account menu with More, on a line of its own, with its chevron', async () => {
-        const { store, el } = await mounted();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
-        const more = store.ui.state.menu!.items.at(-1)!;
-        expect(more.label).toBe('More');
-        expect(more.separator).toBe(true);
-        expect(more.more).toBe(true);
+    it('has the "…", the glass and the pencil, at the chat header tools\' size', async () => {
+        const { el } = await mounted();
+        const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
+        expect(tools.map((b) => (b.classList.contains('app-menu') ? 'app' : b.classList.contains('find') ? 'find' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['app', 'find', 'compose']);
+        for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
         el.remove();
     });
 

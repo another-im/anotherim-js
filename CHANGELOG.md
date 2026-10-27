@@ -7,6 +7,14 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- **Two account menus and a "…" button.** A click or tap on your
+  account name opens what the account does: Set status, My profile,
+  Saved messages, Stickers…, Contacts, Calls and Service discovery. A
+  right-click or a long press on it switches accounts and has Add an
+  account, XML console, Settings and New window. The new "…" button
+  left of the search glass has the same items without the accounts.
+  Night mode left the menu (the theme is in Settings, Appearance), and
+  Ctrl+N (Cmd+N on a Mac) opens a new window in the desktop app.
 - **A short shield menu on your own messages.** When a message went
   to more than three devices nobody has decided about, its shield menu
   now counts them, theirs and yours apart, instead of listing each one,

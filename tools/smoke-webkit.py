@@ -1825,9 +1825,9 @@ SCREENS += [
         ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
         # The list's account button likewise (the user, 2026-10-12: "it
         # should be clickable along full width. now clickable only in
-        # nickname"): from the window buttons to the search glass.
-        ('the account button reaches the search glass',
-         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
+        # nickname"): from the window buttons to the "…" left of the search glass (2026-10-27).
+        ('the account button reaches the "…", the search glass right after it',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), d = {LIST}.querySelector('.title .app-menu').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return d.left - m.right >= 0 && d.left - m.right <= 12 && f.left - d.right >= 0 && f.left - d.right <= 12; }})()"),
         ('and leaves a strip above and below it to drag by',
          f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return m.top - h.top >= 3 && h.bottom - m.bottom >= 3; }})()"),
     ]),
@@ -1844,15 +1844,31 @@ MENU = f"{OVERLAYS}.querySelector('.menu')"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 def account_screens(theme):
     return [
+        # A click: Set status through Calls, then Service discovery (2026-10-27); no accounts, no More.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
-            # Find people moved into Contacts & Bookmarks (2026-10-22).
-            ('then Add an account, Set status, My profile, Saved messages, Stickers, Contacts, Calls, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Stickers…|Contacts|Calls|Settings|More'"),
+            ('Set status, My profile, Saved messages, Stickers, Contacts, Calls, a line, Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Stickers…|Contacts|Calls|-|Service discovery'; }})()"),
+            ('no account, no More, no Night mode', f"!{MENU}.querySelector('.icon-slot aim-avatar') && !{MENU}.querySelector('.more-mark svg') && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
-            ('More wears its chevron', f"!!{MENU}.querySelector('button.item:last-of-type .more-mark svg')"),
             ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+            f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+            "",
+            ('Service discovery opens on the server', f"{DISCO}.querySelector('input.target').value === 'another.im'"),
+        ], '', None, theme),
+        # A right-click (the context-menu key, a long press): the accounts, then the app's own items.
+        (f'account menu aux {theme}', 1100, 720, [
+            f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
+            ('then Add an account, a line, XML console and Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 4).join('|') === 'Add an account…|-|XML console|Settings'; }})()"),
+            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+        ], '', None, theme),
+        # The "…" left of the search glass: the aux menu without the accounts.
+        (f'app menu {theme}', 1100, 720, [
+            f"{LIST}.querySelector('.title .app-menu').click()",
+            ('Add an account, a line, XML console, Settings; no account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.slice(0, 4).join('|') === 'Add an account…|-|XML console|Settings' && !{MENU}.querySelector('.icon-slot aim-avatar'); }})()"),
+            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+            ('the "…" says it opens a menu', f"{LIST}.querySelector('.title .app-menu').getAttribute('aria-haspopup') === 'menu' && {LIST}.querySelector('.title .app-menu .sr-only').textContent.trim() === 'More'"),
         ], '', None, theme),
         # Stickers… left Settings' Appearance for here (2026-10-27).
         (f'account menu stickers {theme}', 1100, 720, [
@@ -1877,14 +1893,6 @@ def account_screens(theme):
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers…').click()",
             "",
             ('the packs over the whole phone, nothing sideways', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-sticker-packs-sheet'); const b = s && s.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!b && b.scrollWidth <= b.clientWidth + 1; }})()"),
-        ], '', None, theme),
-        (f'account menu more {theme}', 1100, 720, [
-            f"{LIST}.querySelector('.title .me').click()",
-            f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            # Find people is Contacts & Bookmarks' (2026-10-22); External networks went into Service discovery (2026-10-25).
-            # Connection info is My profile's More alone since 2026-10-25.
-            ('More is a menu of its own: Back, then XML console and Service discovery together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|XML console|Service discovery|Night mode'"),
-            ('a line above XML console, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('XML console'); return k[i - 1] === '-' && k[i + 1] === 'Service discovery'; }})()"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
@@ -1936,14 +1944,13 @@ SCREENS += account_screens('night') + account_screens('day')
 # The XML console docked in the main window (state/xml-console-dock.ts; the
 # user, 2026-10-25: "it should attach a window like MUC member list. in
 # Android it should be fullscreen but detachable/hideable"): opened from the
-# account menu's More, a column at the right edge beside the room's Members;
+# app's own menu (the "…" in the list header), a column at the right edge beside the room's Members;
 # on a phone the whole window, and put away it records on behind the chip.
 XMLC_DOCKED = f"{SHELL}.querySelector('aside.console aim-xml-console')"
 XMLC_OVER = f"{SHELL}.querySelector('aim-xml-console:not([docked])')"
 XMLC_CHIP = f"{SHELL}.querySelector('aim-xml-console-chip')"
 OPEN_XMLC = [
-    f"{LIST}.querySelector('.title .me').click()",
-    f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+    f"{LIST}.querySelector('.title .app-menu').click()",
     f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim().startsWith('XML console')).click()",
 ]
 def xml_console_screens(theme):
@@ -2501,21 +2508,23 @@ SCREENS += [network_marks_screen('night'), network_marks_screen('day')]
 SCREENS += network_badge_screens('night') + network_badge_screens('day') + network_badge_screens('night', 380) + network_badge_screens('day', 380)
 
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
-# "More..." account menu add "New window"'), over the mock's stand-in
+# "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
+# the aux account menu, and Ctrl+N), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# More ends with New window, and an account's right-click opens "Open in
+# New window after Settings, Ctrl+N, and an account's right-click opens "Open in
 # this window" and "Open in new window". Then a page booted as window 2 on
 # the account, as the shell opens one: the chats, that account in front, and
 # no notices of its own. Two real windows over one backend are the desktop
 # app's alone, so nothing here shows the second window beside the first.
 SCREENS += [
     ('account menu new window', 1100, 720, [
-        f"{LIST}.querySelector('.title .me').click()",
-        f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-        ('More ends with New window', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).at(-1) === 'New window'"),
-        f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+        f"{LIST}.querySelector('.title .app-menu').click()",
+        ('New window right after Settings', f"(() => {{ const l = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return l.indexOf('New window') === l.indexOf('Settings') + 1; }})()"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'New window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
-        f"{LIST}.querySelector('.title .me').click()",
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+        ('Ctrl+N asks for another', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im', 'ann@another.im'])"),
+        f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
         f"{MENU}.querySelector('button.item').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
         ("the account's own menu: Open in this window, Open in new window", f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Open in this window|Open in new window'"),
     ], '&windows'),
@@ -2525,10 +2534,23 @@ SCREENS += [
     ], '&window=2&acc=ann%40another.im'),
 ]
 SCREENS += [
-    ('account menu phone', 380, 720, [
+    *[(f'account menu phone {_t}', 360, 720, [
         f"{LIST}.querySelector('.title .me').click()",
         ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
-    ]),
+    ], '', None, _t) for _t in ('night', 'day')],
+    # The aux menu on a long press: a touch held on the account row.
+    *[(f'account menu aux phone {_t}', 360, 720, [
+        f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', clientX: 60, clientY: 20, bubbles: true, composed: true }}))",
+        "",
+        "",
+        ('a long press brings up the accounts and the app items', f"!!{MENU} && !!{MENU}.querySelector('.icon-slot aim-avatar') && [...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Settings')"),
+        ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
+        f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
+    ], '', None, _t) for _t in ('night', 'day')],
+    *[(f'app menu phone {_t}', 360, 720, [
+        f"{LIST}.querySelector('.title .app-menu').click()",
+        ('the "…" menu fits the phone, the header tools inside it', f"(() => {{ const r = {MENU}.getBoundingClientRect(); const h = [...{LIST}.querySelectorAll('.title .tool')].every((b) => b.getBoundingClientRect().right <= innerWidth); return h && r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
+    ], '', None, _t) for _t in ('night', 'day')],
     ('connection info phone', 380, 720, [
         "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
         ('the page scrolls inside the sheet, nothing sideways', f"(() => {{ const b = {SI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),

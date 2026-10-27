@@ -17,7 +17,7 @@ import { isMuted } from '../state/mute.js';
 import { notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
-import { accountMenuItems } from './account-menu.js';
+import { accountMenuItems, accountSwitcherItems, appMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
 import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
@@ -736,9 +736,11 @@ export class AimChatList extends LitElement {
      * sidebar. Remove sidebar completely."): our avatar with the
      * connection's dot, our nickname or JID over our presence -- the status
      * text while connected, else the show in words, else the connection in
-     * words -- as one button that opens the account menu (the other
-     * accounts to switch to, the account's own items, Add an account, and
-     * the app's settings); then the search glass and the pencil, whose menu
+     * words -- as one button that opens the account menu (the account's
+     * own items) on a click, and on a right-click or a long press the aux
+     * one (the accounts to switch to, Add an account and the app's own
+     * items); then the "…" with those app items alone (2026-10-27), the
+     * search glass and the pencil, whose menu
      * starts a chat or finds one (the user, 2026-10-10: "there should be two
      * icons, search and write"), the size of the chat header's tools.
      */
@@ -758,7 +760,18 @@ export class AimChatList extends LitElement {
         const others = store ? this.#othersUnread(store) : 0;
         return html`<div class="title" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
-            <button class="me" data-window-drag-through title=${`${acc} \u2014 ${line}`} @click=${this.#meMenu}>
+            <button
+                class="me"
+                data-window-drag-through
+                title=${`${acc} \u2014 ${line}`}
+                aria-haspopup="menu"
+                @click=${this.#meMenu}
+                @contextmenu=${this.#meAux}
+                @pointerdown=${this.#mePressStart}
+                @pointermove=${(e: PointerEvent) => this.#pressMove(e)}
+                @pointerup=${() => this.#cancelPress()}
+                @pointercancel=${() => this.#cancelPress()}
+            >
                 <span class="face">
                     <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
                     <span class="state state--${tone}"></span>
@@ -777,6 +790,9 @@ export class AimChatList extends LitElement {
                 </span>
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
+            <button class="tool app-menu" title=${t('More')} aria-haspopup="menu" @click=${this.#appMenu}>
+                ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>
+            </button>
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
                 ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
             </button>
@@ -790,19 +806,69 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the account row (account-menu.ts): every account
-     * with its status, Add account, then Set status, My profile, Saved
-     * messages, Contacts, Settings, and More with the server's own.
+     * The account menu from the account row (account-menu.ts): Set status
+     * through Calls, then Service discovery.
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
-        const acc = this.acc;
-        const r = (e.currentTarget as Element).getBoundingClientRect();
-        const at = { x: r.left, y: r.bottom + 4 };
-        const add = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
-        store.ui.menu({ ...at, items: accountMenuItems(store, acc, add, at) });
+        if (this.#swallowClick) {
+            this.#swallowClick = false;
+            return;
+        }
+        store.ui.menu({ ...this.#under(e.currentTarget as Element), items: accountMenuItems(store, this.acc) });
     };
+
+    /**
+     * The aux account menu, on a right-click, the context-menu key (Shift+F10)
+     * or a long press on the account row: the accounts to switch to, then the
+     * app's own items. Under the row, wherever the press was.
+     */
+    #meAux = (e: MouseEvent) => {
+        e.preventDefault();
+        // A touch's own contextmenu, before our timer: the click after it opens nothing.
+        if (this.#press) this.#swallowClick = true;
+        this.#cancelPress();
+        this.#openAux(e.currentTarget as Element);
+    };
+
+    #openAux(row: Element) {
+        const store = this.store;
+        if (!store) return;
+        const at = this.#under(row);
+        store.ui.menu({ ...at, items: accountSwitcherItems(store, this.acc, this.#addAccount, at) });
+    }
+
+    /** A touch held on the account row opens the aux menu, as a right-click does (the chat rows' long press). */
+    #mePressStart = (e: PointerEvent) => {
+        this.#cancelPress();
+        this.#swallowClick = false;
+        if (e.pointerType !== 'touch') return;
+        const row = e.currentTarget as Element;
+        const { clientX: x, clientY: y } = e;
+        const timer = setTimeout(() => {
+            this.#press = undefined;
+            this.#swallowClick = true;
+            this.#openAux(row);
+        }, LONG_PRESS_MS);
+        this.#press = { timer, x, y };
+    };
+
+    /** The list header's "…", left of the search glass: the aux menu's items without the accounts. */
+    #appMenu = (e: MouseEvent) => {
+        const store = this.store;
+        if (!store) return;
+        const r = (e.currentTarget as Element).getBoundingClientRect();
+        store.ui.menu({ x: r.left, y: r.bottom + 4, items: appMenuItems(store, this.acc, this.#addAccount) });
+    };
+
+    #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+
+    /** Where a menu from the account row opens: under it, at its left edge. */
+    #under(row: Element): { x: number; y: number } {
+        const r = row.getBoundingClientRect();
+        return { x: r.left, y: r.bottom + 4 };
+    }
 
     /** The pencil's menu: New chat, then the `compose` menu (Saved messages, Join room, Find people, Invite). */
     #composeMenu = (e: MouseEvent) => {
