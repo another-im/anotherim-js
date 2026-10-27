@@ -7,6 +7,10 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- **Stickers moved to the account menu.** The account menu has
+  Stickers… right before Contacts, for the sticker packs of the account
+  in front. Settings keeps Show stickers, and its search still finds
+  the packs.
 - **The paperclip picks a file again.** A click or tap opens the file
   picker straight away; a right click or a long press opens the menu
   with File, Location and Contact.

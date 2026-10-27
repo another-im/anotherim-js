@@ -831,7 +831,32 @@ export class AimPreferences extends LitElement {
                     <div class="settings ${this.wide ? 'paned' : ''}">${s.cards()}</div>
                 </div>`,
             )}
+            ${this.#stickerResults()}
             <p class="no-results" hidden>${t('No settings match “{query}”.', { query: this.query.trim() })}</p>
+        </div>`;
+    }
+
+    /**
+     * The sticker packs, in the account menu since 2026-10-27 (account-menu.ts),
+     * still found here: while a search runs, a row for the packs of the
+     * account in front, which opens them over this sheet so Back returns to
+     * the search.
+     */
+    #stickerResults() {
+        const acc = this.store.state.activeAccount;
+        if (!acc) return nothing;
+        return html`<div class="result-group sticker-results" data-section="stickers">
+            <h2 class="group-title">${t('Stickers')}</h2>
+            <div class="settings ${this.wide ? 'paned' : ''}">
+                ${card({ title: ownPresence(this.store).name(acc) || shortJid(acc), cls: 'sticker-links' }, [
+                    actionRow({
+                        title: t('Stickers…'),
+                        subtitle: t('Public packs on your server, and your own.'),
+                        cls: 'sticker-packs',
+                        onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }),
+                    }),
+                ])}
+            </div>
         </div>`;
     }
 
@@ -1109,12 +1134,6 @@ export class AimPreferences extends LitElement {
                 checked: p.get(SHOW_STICKERS) !== '0',
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
-            }),
-            actionRow({
-                title: t('Stickers…'),
-                subtitle: t('Public packs on your server, and your own.'),
-                cls: 'sticker-packs',
-                onClick: () => this.store.ui.open('sticker-packs', { acc: this.store.state.activeAccount, tab: 'all' }),
             }),
             // XEP-0201 threads drawn apart (state/threads.ts), off by default
             // (the user, 2026-10-12: "there should be a setting in the

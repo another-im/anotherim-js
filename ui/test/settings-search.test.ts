@@ -100,6 +100,31 @@ describe('the settings search', () => {
         await backend.stop();
     });
 
+    it('still finds the sticker packs, which moved to the account menu, and opens them for the account in front', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, store, root, el } = await prefsOf(narrow);
+            // Not on Appearance any more; Show stickers (how a sticker is drawn) stays there.
+            expect(root.querySelector('.sticker-packs')).toBeNull();
+            await search(el, 'stickers');
+            expect(shown(root).pages).toEqual(['Appearance', 'Stickers']);
+            expect(shown(root).rows).toEqual(['Show stickers', 'Stickers…']);
+            root.querySelector<HTMLButtonElement>('.sticker-results .sticker-packs')!.click();
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
+            expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
+            // Back returns to the search.
+            expect(store.ui.back()).toBe(true);
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+            await el.updateComplete;
+            expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('stickers');
+            // A search for something else leaves the group out.
+            await search(el, 'enter key');
+            expect(shown(root).pages).not.toContain('Stickers');
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('ignores diacritics, so a plain letter finds an accented one', async () => {
         const { backend, root, el } = await prefsOf(true);
         await search(el, 'Énter');
