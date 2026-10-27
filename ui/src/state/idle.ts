@@ -3,6 +3,7 @@ import { t, tn } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
 import { presenceTone } from './chat-actions.js';
 import { seenAgo, sinceDate } from '../views/format.js';
+import { quotedStatus } from './one-status.js';
 
 /**
  * XEP-0319, last user interaction in presence, both ways (the user,
@@ -68,11 +69,79 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
 }
 
 /**
- * The words under a contact's name: their status text, else the idle
- * time's -- "Last seen 3 hours ago" under a day (the user, 2026-10-06:
- * "instead of 'Last seen at...' we show 'Last seen 3 hours ago' because we
- * know current time"), "Last seen 3 Oct, 14:20" after -- else the show's.
+ * The line under a person's name, in the chat header and on the contact
+ * page (the user, 2026-10-27: "what we display under the name: "<presence
+ * icon> presence text", the color is same as now. in case of missing text
+ * - "Last seen recently" etc. If case of missing it - just "Online/Busy/Not
+ * available". colors same."), one of three:
+ *
+ * - `status`: their one status (state/one-status.ts), led by the presence
+ *   dot in the show's colour, which says the state the words do not;
+ * - `seen`: no status, but a last seen to say -- "Last seen recently" (an
+ *   online presence with no idle time), "Last seen 3 hours ago" under a
+ *   day (the user, 2026-10-06), "Last seen 3 Oct, 14:20" after, or a
+ *   gateway's (`gateway`, last-activity.ts gatewaySeen: Telegram's "within
+ *   a week" and the like, in our words and zone) -- no dot, the words say
+ *   it;
+ * - `state`: neither, the state alone (`stateWord`), no dot.
+ *
+ * The tone, for the words' and the dot's colour, is `seenShow`'s as it
+ * always was (a gateway's is its own: online or offline), whichever line.
  */
+export interface PersonLine {
+    kind: 'status' | 'seen' | 'state';
+    text: string;
+    /** presenceTone's: 'good', 'recent', 'busy', 'bad', or '' for none. */
+    tone: '' | 'good' | 'recent' | 'busy' | 'bad';
+    /** Whether the presence dot leads the words. */
+    dot: boolean;
+}
+
+export function personLine(
+    show: string | undefined,
+    status: string,
+    idleSinceUs: number | undefined,
+    now = Date.now(),
+    engaged = false,
+    gateway: { text: string; show: string } | null = null,
+): PersonLine {
+    if (gateway?.text) {
+        // gatewaySeen gives its words only for a status that is no status of
+        // their own: Telegram's online, or its last seen.
+        const online = gateway.show === 'available';
+        return { kind: online ? 'state' : 'seen', text: online ? stateWord('available') : gateway.text, tone: presenceTone(gateway.show), dot: false };
+    }
+    const seen = seenShow(show, idleSinceUs, now, engaged);
+    const tone = presenceTone(seen);
+    const words = status.trim();
+    if (words) return { kind: 'status', text: quotedStatus(words), tone, dot: true };
+    const idle = idleFor(idleSinceUs, now);
+    if (seen === 'recent') return { kind: 'seen', text: t('Last seen recently'), tone, dot: false };
+    if (idle !== null && (seen === 'away' || seen === 'xa')) {
+        return { kind: 'seen', text: seen === 'xa' ? t('Last seen {date}', { date: sinceDate(now - idle) }) : seenAgo(idle), tone, dot: false };
+    }
+    return { kind: 'state', text: stateWord(seen), tone, dot: false };
+}
+
+/**
+ * The state alone, with no status and no last seen to say: "Online" for
+ * available and free to chat, "Busy" for do not disturb, "Not available"
+ * for away, extended away and offline.
+ */
+export function stateWord(show: string | undefined): string {
+    switch (show) {
+        case 'available':
+        case 'chat':
+        case 'recent':
+            return t('Online');
+        case 'dnd':
+            return t('Busy');
+        default:
+            return t('Not available');
+    }
+}
+
+/** The words of `personLine`, for a line drawn without a gateway's. */
 export function seenText(
     show: string | undefined,
     status: string,
@@ -80,12 +149,7 @@ export function seenText(
     now = Date.now(),
     engaged = false,
 ): string {
-    if (status) return status;
-    const seen = seenShow(show, idleSinceUs, now, engaged);
-    const idle = idleFor(idleSinceUs, now);
-    if (seen === 'recent') return t('Last seen recently');
-    if (idle === null || (seen !== 'away' && seen !== 'xa')) return showText(seen);
-    return seen === 'xa' ? t('Last seen {date}', { date: sinceDate(now - idle) }) : seenAgo(idle);
+    return personLine(show, status, idleSinceUs, now, engaged).text;
 }
 
 /**
@@ -93,24 +157,37 @@ export function seenText(
  * "in popup ... the presence (online/away/xa) - then presence status -
  * then last interaction - then just Online/Away ... each client's last
  * interaction time"): the colour by its own show and idle time
- * (`seenShow`); the words its presence state, then its own <status/> if
- * it has one, then its last interaction (XEP-0319) as "active 3 minutes
- * ago" -- "Away · On the bus · active 3 minutes ago" -- and with neither
- * just the state. The chat header's devices popover and the contact
- * card's "Online on" draw each row from this.
+ * (`seenShow`); its presence state, its own <status/> in quotes
+ * (`quotedStatus`) if it has one, and its last interaction (XEP-0319) as
+ * "active 3 minutes ago". The chat header's devices popover and the
+ * contact card's "Online on" draw each device on two lines from this: the
+ * name with `time` at the end of the first, so a long status can never
+ * push the name out, and `state` · `status` under it, at most two lines.
+ * `text` is the three in one, "Away · “On the bus” · active 3 minutes ago".
  */
 export function deviceSeen(
     show: string | undefined,
     status: string,
     idleSinceUs: number | undefined,
     now = Date.now(),
-): { tone: string; text: string } {
+): { tone: string; text: string; state: string; status: string; time: string } {
     const s = show || 'available';
-    const parts = [showText(s)];
-    if (status.trim()) parts.push(status.trim());
+    const state = showText(s);
+    const quoted = quotedStatus(status);
     const idle = idleFor(idleSinceUs, now);
-    if (idle !== null) parts.push(activeAgo(idle, now));
-    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text: parts.join(' · ') };
+    const time = idle !== null ? activeAgo(idle, now) : '';
+    const text = [state, quoted, time].filter(Boolean).join(' · ');
+    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text, state, status: quoted, time };
+}
+
+/**
+ * A gateway's device (#58, last-activity.ts gatewaySeen) in `deviceSeen`'s
+ * shape: online, or offline with Telegram's last seen as its time.
+ */
+export function gatewayDeviceSeen(gone: { text: string; show: string }): { tone: string; text: string; state: string; status: string; time: string } {
+    if (gone.show === 'available') return { tone: 'good', text: gone.text, state: gone.text, status: '', time: '' };
+    const state = showText('offline');
+    return { tone: 'off', text: `${state} · ${gone.text}`, state, status: '', time: gone.text };
 }
 
 /** A device's last interaction, `ms` ago: "active 3 minutes ago", "active 2 hours ago", "active 3 Oct, 14:20" past a day. */

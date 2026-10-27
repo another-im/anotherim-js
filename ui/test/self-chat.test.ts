@@ -163,7 +163,7 @@ describe('the list and the header', () => {
         view.chat = chat({ jid: PAVEL, name: 'Pavel' });
         await view.updateComplete;
         // A contact's line is their presence, not their JID (the popover has that).
-        expect(view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe('Offline');
+        expect(view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe('Not available');
         expect(view.shadowRoot!.querySelector('header .presence-pop .pop-jid')?.textContent?.trim()).toBe(PAVEL);
         expect((view.shadowRoot!.querySelector('header aim-avatar') as AimAvatar).mark).toBe('');
         view.remove();

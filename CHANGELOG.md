@@ -16,6 +16,17 @@ talks to the server.
   app, and its search still finds the moved items. Add an account is at
   the top of Settings now; the list header's "…" menu is Settings, XML
   console, New window and Offline mode.
+- The line under a person's name, in the chat header and on their page,
+  is one of three: their status after a dot in their presence colour,
+  in quotes, as their own words ("“On the bus”"); with none, when they
+  were last seen ("Last seen recently", "Last seen 5 minutes ago",
+  Telegram's "Last seen within a week"); with neither, just Online, Busy
+  or Not available. Their status is in quotes in the Contacts window,
+  the devices popup and a room's member list too, so words like "You
+  have blocked this contact" can never pass for the app's. In the
+  devices popup and "Online on", each device keeps its name and when it
+  was last used on the first line, with its state and status under it,
+  two lines at most, however long the status.
 
 **New**
 - **Profiles (vCards).** A contact's page shows everything they put in

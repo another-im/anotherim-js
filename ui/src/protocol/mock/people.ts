@@ -1,7 +1,7 @@
 import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
-import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -154,7 +154,7 @@ mockHandler('presence.resources', (args, ctx): JsonValue => {
     // online on three devices, one of them away with a status line, idle
     // for twelve minutes.
     if (jid === `pavel@${DOMAIN}`) {
-        return {
+        return pavelDevices(ctx, {
             'another.im.xac1wFQW-x': {
                 show: 'away',
                 status: 'On the bus',
@@ -181,9 +181,51 @@ mockHandler('presence.resources', (args, ctx): JsonValue => {
                 client_form: 'pc',
                 client: { name: 'another.im', version: '0.6', features: [COMMANDS, 'urn:xmpp:jingle:1'] },
             },
-        };
+        });
     }
     return {};
+});
+
+type DeviceOverride = { show?: string; status?: string };
+
+function deviceOverrides(ctx: MockContext): Map<string, DeviceOverride> {
+    let m = ctx.state.get('device-overrides') as Map<string, DeviceOverride> | undefined;
+    if (!m) {
+        m = new Map();
+        ctx.state.set('device-overrides', m);
+    }
+    return m;
+}
+
+/** Pavel's devices with what `mock.devices` changed on them. */
+function pavelDevices(ctx: MockContext, devices: Record<string, Record<string, JsonValue>>): JsonValue {
+    const over = deviceOverrides(ctx);
+    for (const [resource, d] of Object.entries(devices)) Object.assign(d, over.get('*') ?? {}, over.get(resource) ?? {});
+    return devices;
+}
+
+/*
+ * Not a tacky call: Pavel's devices changing their show or their own
+ * <status/> (one device by `resource`, or every one with `*`), as their
+ * presence would, said as tacky says it -- `presence <Changed>`, then
+ * `status <Changed>` with his one status read again (mood.ts) -- for the
+ * smoke's screens of the line under his name and the devices' rows.
+ *
+ *     anotherim.backend.notify('mock', 'devices', { resource: '*', show: 'dnd', status: '' })
+ */
+mockHandler('mock.devices', (args, ctx) => {
+    const jid = `pavel@${DOMAIN}`;
+    const resource = String(args.resource ?? '*');
+    const change: DeviceOverride = {};
+    if (args.show !== undefined) change.show = String(args.show);
+    if (args.status !== undefined) change.status = String(args.status);
+    const over = deviceOverrides(ctx);
+    if (resource === '*') over.clear();
+    over.set(resource, { ...over.get(resource), ...change });
+    ctx.emit('presence', 'Changed', { acc: ctx.acc, jid, show: change.show ?? 'available', status: '' });
+    const one = findMockHandler('status.get')?.({ acc: ctx.acc, jid }, ctx) as Record<string, JsonValue> | undefined;
+    if (one) ctx.emit('status', 'Changed', { acc: ctx.acc, ...one });
+    return null;
 });
 
 /**

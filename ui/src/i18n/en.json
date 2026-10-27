@@ -187,6 +187,7 @@
   "Both ways": "",
   "Broker address": "",
   "Built": "",
+  "Busy": "",
   "By address": "",
   "CAPTCHA": "",
   "Call": "",
@@ -910,6 +911,7 @@
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "",
   "Not all of this room's member lists could be read: only the members seen in it are encrypted to.": "",
   "Not an address this server can reach: someone@server or a phone number.": "",
+  "Not available": "",
   "Not available in this browser": "",
   "Not available with this app's call engine yet.": "",
   "Not connected": "",
@@ -2265,5 +2267,6 @@
   "{who} could not be made a member of {room}: {why}": "",
   "{who}:": "",
   "{who}: {text}": "",
+  "“{text}”": "",
   "“{text}” is not an address": ""
 }

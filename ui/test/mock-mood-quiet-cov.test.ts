@@ -34,6 +34,19 @@ describe('the one status (libtacky 1.1.7 status module)', () => {
         await expect(rig.call('status', 'get', { acc, jid: PAVEL })).resolves.toMatchObject({ emoji: '', text: 'On the bus', source: 'presence' });
         await expect(rig.call('status', 'get', { acc, jid: 'mira@example.org' })).resolves.toMatchObject({ text: '', source: '' });
     });
+
+    it("changes Pavel's devices for the smoke's status line screens, saying presence and status <Changed>", async () => {
+        await rig.call('mock', 'devices', { resource: '*', show: 'dnd', status: '' });
+        expect(rig.seen('presence', 'Changed').at(-1)).toEqual({ acc, jid: PAVEL, show: 'dnd', status: '' });
+        expect(rig.seen('status', 'Changed').at(-1)).toMatchObject({ acc, jid: PAVEL, text: '', source: '' });
+        const all = (await rig.call('presence', 'resources', { acc, jid: PAVEL })) as Record<string, { show: string; status: string }>;
+        expect(Object.values(all).every((d) => d.show === 'dnd' && d.status === '')).toBe(true);
+        await rig.call('mock', 'devices', { resource: 'another.im.xac1wFQW-x', status: 'Long words' });
+        expect(rig.seen('status', 'Changed').at(-1)).toMatchObject({ jid: PAVEL, text: 'Long words', source: 'presence' });
+        const one = (await rig.call('presence', 'resources', { acc, jid: PAVEL })) as Record<string, { show: string; status: string }>;
+        expect(one['another.im.xac1wFQW-x']).toMatchObject({ show: 'dnd', status: 'Long words' });
+        expect(one.desk).toMatchObject({ show: 'dnd', status: '' });
+    });
 });
 
 describe('our mood', () => {

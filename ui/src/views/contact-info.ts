@@ -16,7 +16,7 @@ import { strangerAddress } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
-import { deviceSeen, seenShow, seenText } from '../state/idle.js';
+import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -48,6 +48,7 @@ import './encryption-info.js';
 import './account-menu.js';
 import './profile-editor.js';
 import { mtproto } from '../state/mtproto.js';
+import { quotedStatus } from '../state/one-status.js';
 
 /**
  * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
@@ -80,6 +81,15 @@ export interface OnlineDevice {
     /** XEP-0319: idle since, microseconds; 0 (or absent) for in use now. */
     idleSince?: number;
 }
+
+/** The presence dot's colour for a tone (presenceTone's), as the chat list's dots have them. */
+const TONE_COLOUR: Record<string, string> = {
+    good: 'var(--positive)',
+    recent: 'var(--presence-recent, var(--positive))',
+    busy: 'var(--warning)',
+    bad: 'var(--negative)',
+    '': 'var(--text-dim)',
+};
 
 /** How available a show is, most first: free to chat, online, away, extended away, do not disturb. */
 function showRank(show: string): number {
@@ -651,6 +661,20 @@ export class AimContactInfo extends LitElement {
                 color: var(--accent);
             }
 
+            /* Its last interaction, at the end of the name's line: a long
+               status under it can never push the name out. */
+            .device-time {
+                flex: 0 1 auto;
+                max-width: 50%;
+                min-width: 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            /* Its state and status, under the name: two lines at most. */
             .device-show {
                 flex: 1 0 100%;
                 min-width: 0;
@@ -658,6 +682,11 @@ export class AimContactInfo extends LitElement {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 overflow-wrap: anywhere;
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+                line-clamp: 2;
+                overflow: hidden;
             }
 
             .device-show .dot,
@@ -1161,7 +1190,7 @@ export class AimContactInfo extends LitElement {
         const occupantId = o?.occupant_id || this.occupantId;
         const real = o?.jid ?? '';
         const line = o
-            ? { text: o.status ? `${showLabel(o.show)} · “${o.status}”` : showLabel(o.show), dot: showTone(o.show) }
+            ? { text: o.status ? `${showLabel(o.show)} · ${quotedStatus(o.status)}` : showLabel(o.show), dot: showTone(o.show) }
             : { text: t('Not in the room now.') };
         const chips = o
             ? html`<div class="chips">
@@ -1230,7 +1259,7 @@ export class AimContactInfo extends LitElement {
      * state/peer-presence.ts), else the device used last, else the chat
      * row's show.
      */
-    #peerLine(entry: ChatEntry | null): { text: string; tone: string } {
+    #peerLine(entry: ChatEntry | null): { text: string; tone: string; dot?: string } {
         const p = peerPresence(this.store).state;
         const tracked = p.acc === this.acc && p.jid === this.jid.toLowerCase();
         const best = this.devices[0];
@@ -1241,7 +1270,10 @@ export class AimContactInfo extends LitElement {
         const status = tracked ? p.status : entry?.status || (best?.status ?? '');
         const now = Date.now();
         const gone = gatewaySeen(this.store, this.acc, this.jid, show, status, idle, now);
-        return { text: gone?.text || seenText(show, status, idle, now), tone: presenceTone(gone?.show || seenShow(show, idle, now)) };
+        // Their status after the presence dot, else their last seen, else
+        // the state alone (state/idle.ts personLine).
+        const line = personLine(show, status, idle, now, false, gone);
+        return { text: line.text, tone: line.tone, ...(line.dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
     }
 
     #ownPicture(name: string) {
@@ -1575,24 +1607,27 @@ export class AimContactInfo extends LitElement {
     }
 
     /**
-     * One line of "Online on": the device glyph, its name, and its dot and
-     * words as the chat header's devices popover has them (state/idle.ts
-     * deviceSeen): its presence state, its own status text, its last
-     * interaction; on My profile, for this device, "this device" (our
-     * show is the head's line).
+     * One entry of "Online on", as the chat header's devices popover has
+     * it (state/idle.ts deviceSeen): the device glyph, its name and its
+     * last interaction at the end of that line; under it its dot, its
+     * presence state and its own status in quotes, two lines at most; on
+     * My profile, for this device, "this device" (our show is the head's
+     * line).
      */
     #deviceLine(d: OnlineDevice, here = false) {
         const name = deviceName(d);
         const gone = gatewaySeen(this.store, this.acc, this.jid, d.show || 'available', d.status, d.idleSince ?? 0);
-        const seen = gone ? { tone: 'off', text: gone.text } : deviceSeen(d.show || 'available', d.status, d.idleSince);
+        const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(d.show || 'available', d.status, d.idleSince);
+        const words = [seen.state, seen.status].filter(Boolean).join(' · ');
         return html`<li class="device ${here ? 'this-device' : ''}" title=${d.resource}>
             ${icon(deviceGlyph(d.form), 16)}
             <span class="device-name"
                 >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
             >
+            ${!here && seen.time ? html`<span class="device-time">${seen.time}</span>` : nothing}
             ${here
                 ? html`<span class="device-show device-here"><span class="dot dot--${seen.tone}"></span>${t('this device')}</span>`
-                : html`<span class="device-show"><span class="dot dot--${seen.tone}"></span>${seen.text}</span>`}
+                : html`<span class="device-show"><span class="dot dot--${seen.tone}"></span>${words}</span>`}
         </li>`;
     }
 

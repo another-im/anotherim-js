@@ -275,7 +275,8 @@ MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySelectorAll('ul.devices > li.device')]; "
                    "const r = d.map((x) => x.getBoundingClientRect()); "
                    "return d.length === 3 && r.every((b, i) => b.height < 70 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
-                   "&& d.at(-1).querySelector('.device-show').textContent.includes(' · On the bus · ') "
+                   "&& d.at(-1).querySelector('.device-show').textContent.includes(' · “On the bus”') "
+                   "&& d.at(-1).querySelector('.device-time').textContent.trim().startsWith('active ') "
                    "&& d.at(-1).querySelector('.device-show .dot').classList.contains('dot--busy') "
                    "&& d.every((x) => { const s = x.querySelector('.device-show'); return s.scrollWidth <= s.clientWidth + 1; }); })()")
 # Telegram secret chats: the mock's ready chat with Mari Kask and the one she offers (mock/mtproto.ts).
@@ -3171,16 +3172,16 @@ def status_screens(theme):
         ], '', None, theme))
     out.append((f'status devices popover{sfx}', 1100, 720, [
         OPEN_PAVEL,
-        ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === 'On the bus'"),
+        ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === '“On the bus”'"),
         SHOW_POP,
         ('a row a device, the name and under it its words', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const w = x.querySelector('.res-show').getBoundingClientRect(); return w.top >= n.bottom - 1 && Math.abs(w.left - n.left) < 2; }}); }})()"),
-        ("the phone's row: its state, its own status, its last interaction", f"[...{POP}.querySelectorAll('.res-show')].some((x) => / · On the bus · \\S/.test(x.textContent))"),
+        ("the phone's row: its state and its own status, its last interaction on the name's line", f"[...{POP}.querySelectorAll('.res')].some((x) => / · “On the bus”$/.test(x.querySelector('.res-show').textContent.trim()) && x.querySelector('.res-time').textContent.trim().startsWith('active '))"),
         ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
     ], '', None, theme))
     for name, w in (('', 1100), ('phone ', 360)):
         out.append((f'{name}status online on{sfx}', w, 720, [
             "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-            ("his one status under his name", f"{CI}.querySelector('.head .status-line').textContent.trim() === 'On the bus'"),
+            ("his one status under his name", f"{CI}.querySelector('.head .status-line').textContent.trim() === '“On the bus”'"),
             f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
             ('Online on: one entry per device, the away one last with its own status', ONLINE_ON_LINES),
         ], '', None, theme))
@@ -3188,6 +3189,100 @@ def status_screens(theme):
 
 
 SCREENS += status_screens('night') + status_screens('day')
+
+# The line under a person's name (the user, 2026-10-27: "what we display
+# under the name: "<presence icon> presence text", the color is same as
+# now. in case of missing text - "Last seen recently" etc. If case of
+# missing it - just "Online/Busy/Not available". colors same."): their
+# status in quotes after the presence dot, else their last seen, else the
+# state alone, in the chat header and on the contact page; and a long
+# status in the devices' rows never pushing a device's name out (hx26's
+# status, 2026-10-27), two lines at most. Desktop and phone, Night and Day.
+PAVEL_LINE = f"{CHAT}.querySelector('header .subject.presence')"
+CI_LINE = f"{CI}.querySelector('.head .status-line')"
+LONG_STATUS = ('You have blocked this contact and cannot receive messages from them. '
+               'This is a status text of two hundred characters, which goes on and on to see '
+               'that it wraps and stops at two lines.')[:200]
+DEVICES = "anotherim.backend.notify('mock', 'devices', {{ resource: {r!r}, show: {show!r}, status: {status!r} }})"
+NO_STATUS = DEVICES.format(r='*', show='available', status='')
+BUSY = DEVICES.format(r='*', show='dnd', status='')
+LONG_PHONE = DEVICES.format(r='another.im.xac1wFQW-x', show='away', status=LONG_STATUS)
+OPEN_PAVEL_INFO = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })"
+# Each device row: the name on the first line, whole in height and not
+# pushed out (a name box at least 3em wide), the words under it in two
+# lines at most.
+POP_ROWS_KEEP_NAMES = (f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ "
+                       "const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time').getBoundingClientRect(); "
+                       "const w = x.querySelector('.res-show'); const wb = w.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(w).lineHeight) || 16; "
+                       "return n.width >= 30 && n.height > 0 && (t.width === 0 || Math.abs(t.top - n.top) < 4) && wb.top >= n.bottom - 1 && wb.height <= 2 * lh + 2; }); })()")
+ONLINE_ON_KEEP_NAMES = (f"(() => {{ const d = [...{CI}.querySelectorAll('ul.devices > li.device')]; return d.length === 3 && d.every((x) => {{ "
+                        "const n = x.querySelector('.device-name').getBoundingClientRect(); const t = x.querySelector('.device-time'); "
+                        "const w = x.querySelector('.device-show'); const wb = w.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(w).lineHeight) || 16; "
+                        "return n.width >= 30 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4) && wb.top >= n.bottom - 1 && wb.height <= 2 * lh + 2; }); })()")
+
+
+def status_line_screens(theme):
+    sfx = '' if theme == 'night' else ' day'
+    out = []
+    for name, w in (('', 1100), ('phone ', 360)):
+        out.append((f'{name}status line header status{sfx}', w, 720, [
+            OPEN_PAVEL,
+            ('1. the status: the presence dot, then his words in quotes', f"{PAVEL_LINE}.textContent.trim() === '“On the bus”' && !!{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.dataset.line === 'status'"),
+            ('the dot in the colour of the words', f"getComputedStyle({PAVEL_LINE}.querySelector('.dot')).backgroundColor === getComputedStyle({PAVEL_LINE}).color || {PAVEL_LINE}.classList.contains('presence--off')"),
+            ('the dot on the line, before the words', f"(() => {{ const d = {PAVEL_LINE}.querySelector('.dot').getBoundingClientRect(); const l = {PAVEL_LINE}.getBoundingClientRect(); return d.width === 8 && d.top >= l.top && d.bottom <= l.bottom + 1 && d.left - l.left < 2; }})()"),
+        ], '', None, theme))
+        out.append((f'{name}status line header seen{sfx}', w, 720, [
+            OPEN_PAVEL,
+            NO_STATUS,
+            '',
+            ('2. no status: the last seen, no dot', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--recent')"),
+        ], '', None, theme))
+        out.append((f'{name}status line header state{sfx}', w, 720, [
+            OPEN_PAVEL,
+            BUSY,
+            '',
+            ('3. neither: the state alone, Busy, red, no dot', f"{PAVEL_LINE}.textContent.trim() === 'Busy' && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--bad')"),
+        ], '', None, theme))
+        out.append((f'{name}status line contact status{sfx}', w, 720, [
+            OPEN_PAVEL,
+            OPEN_PAVEL_INFO,
+            ('1. the status: the presence dot, then his words in quotes', f"{CI_LINE}.textContent.trim() === '“On the bus”' && !!{CI_LINE}.querySelector('.presence-dot')"),
+        ], '', None, theme))
+        out.append((f'{name}status line contact seen{sfx}', w, 720, [
+            OPEN_PAVEL,
+            NO_STATUS,
+            '',
+            OPEN_PAVEL_INFO,
+            ('2. no status: the last seen, no dot', f"{CI_LINE}.textContent.trim() === 'Last seen recently' && !{CI_LINE}.querySelector('.presence-dot')"),
+        ], '', None, theme))
+        out.append((f'{name}status line contact state{sfx}', w, 720, [
+            OPEN_PAVEL,
+            BUSY,
+            '',
+            OPEN_PAVEL_INFO,
+            ('3. neither: the state alone, Busy, no dot', f"{CI_LINE}.textContent.trim() === 'Busy' && !{CI_LINE}.querySelector('.presence-dot')"),
+        ], '', None, theme))
+        out.append((f'{name}status line long popover{sfx}', w, 720, [
+            OPEN_PAVEL,
+            LONG_PHONE,
+            '',
+            SHOW_POP,
+            ('every device keeps its name and time on the first line; the 200-character status under it, two lines at most', POP_ROWS_KEEP_NAMES),
+            ('the long status is there, quoted', f"[...{POP}.querySelectorAll('.res-show')].some((x) => x.textContent.includes('“You have blocked this contact'))"),
+            ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
+        ], '', None, theme))
+        out.append((f'{name}status line long online on{sfx}', w, 720, [
+            OPEN_PAVEL,
+            LONG_PHONE,
+            '',
+            OPEN_PAVEL_INFO,
+            f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
+            ('every device keeps its name and time on the first line; the 200-character status under it, two lines at most', ONLINE_ON_KEEP_NAMES),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += status_line_screens('night') + status_line_screens('day')
 SCREENS += [
     ('phone contact info self', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",

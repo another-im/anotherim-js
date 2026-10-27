@@ -11,6 +11,7 @@ import { showStatusDots } from '../state/preferences.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
+import { quotedStatus } from '../state/one-status.js';
 import { registerSheet } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
@@ -758,7 +759,7 @@ export class AimContactsSheet extends LitElement {
                 </span>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="sub" title=${r.jid}>${chat?.status || r.jid}</span>
+                    <span class="sub" title=${r.jid}>${quotedStatus(chat?.status ?? '') || r.jid}</span>
                 </span>
                 ${hint ? html`<span class="state">${hint}</span>` : nothing}
             </button>

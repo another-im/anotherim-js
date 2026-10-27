@@ -29,6 +29,7 @@ import { icon } from './icon.js';
 import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import { openPm } from '../state/muc-pm.js';
+import { quotedStatus } from '../state/one-status.js';
 import { tintOfNick, unwatchTints, watchTints } from './tint.js';
 import type { IconName } from './icon.js';
 import './avatar.js';
@@ -794,7 +795,7 @@ export class AimMucDetails extends LitElement {
         const self = !!this.room.myNick && o.nick === this.room.myNick;
         // Who they really are where the room says so, else what they said
         // about themselves, quoted because it is theirs and not ours.
-        const second = (o.jid ? bareJid(o.jid) : '') || (o.status ? `“${o.status}”` : '');
+        const second = (o.jid ? bareJid(o.jid) : '') || quotedStatus(o.status ?? '');
         const tone = showTone(o.show);
         const mark = rankMark(o);
         const tint = tintOfNick(o.nick);

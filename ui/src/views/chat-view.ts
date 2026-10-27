@@ -31,8 +31,8 @@ import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
-import { presenceTone, roomGate, roomOf } from '../state/chat-actions.js';
-import { deviceSeen, seenShow, seenText } from '../state/idle.js';
+import { roomGate, roomOf } from '../state/chat-actions.js';
+import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
@@ -565,6 +565,19 @@ export class AimChatView extends LitElement {
             }
 
             /* A contact's presence line takes the dot's colour when online. */
+            /* The presence dot before a status (state/idle.ts personLine). */
+            .presence > .dot {
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                margin-right: 5px;
+                border-radius: 50%;
+                background: var(--text-dim);
+                vertical-align: middle;
+                position: relative;
+                top: -1px;
+            }
+
             .presence--good {
                 color: var(--positive);
             }
@@ -593,8 +606,11 @@ export class AimChatView extends LitElement {
                 top: calc(100% + 2px);
                 left: 48px;
                 z-index: 20;
+                /* As wide as its rows want, not the header's name column:
+                   a device's name and its time keep one line. */
+                width: max-content;
                 min-width: 220px;
-                max-width: min(360px, 80vw);
+                max-width: min(360px, calc(100vw - 68px));
                 padding: 8px 10px;
                 border-radius: var(--radius-card);
                 border: var(--hairline-width) solid var(--hairline);
@@ -604,6 +620,14 @@ export class AimChatView extends LitElement {
                 text-align: left;
                 font-weight: 400;
                 font-size: var(--font-size-small);
+            }
+
+            /* One pane (app-shell.ts): under the picture, the width the
+               window has. */
+            @media (max-width: 720px) {
+                .presence-pop {
+                    left: 0;
+                }
             }
 
             .who-button:hover .presence-pop,
@@ -621,12 +645,13 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
             }
 
-            /* Two lines a device: the dot, glyph and name, and under the
-               name its state · status · last interaction (idle.ts
-               deviceSeen), which may wrap. */
+            /* Two lines a device (idle.ts deviceSeen): the dot, glyph and
+               name with its last interaction at the end, which a long
+               status can never push out; under the name its state and
+               status, at most two lines. */
             .res {
                 display: grid;
-                grid-template-columns: 10px 16px minmax(0, 1fr);
+                grid-template-columns: 10px 16px minmax(3em, 1fr) auto;
                 align-items: center;
                 column-gap: 6px;
                 row-gap: 1px;
@@ -649,10 +674,23 @@ export class AimChatView extends LitElement {
                 font-size: 0.85em;
             }
 
+            .res-time {
+                max-width: 14em;
+                color: var(--text-dim);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
             .res-show {
-                grid-column: 3;
+                grid-column: 3 / -1;
                 color: var(--text-dim);
                 overflow-wrap: anywhere;
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+                line-clamp: 2;
+                overflow: hidden;
             }
 
             .res .dot {
@@ -1120,7 +1158,9 @@ export class AimChatView extends LitElement {
         this.#minute ??= setInterval(() => {
             const seen = this.#seen;
             const idle = seen?.chat.idle_since ?? 0;
-            if (seen && seenText(seen.show, seen.status, idle) + seenShow(seen.show, idle) !== seen.text) this.requestUpdate();
+            if (!seen) return;
+            const line = personLine(seen.show, seen.status, idle);
+            if (line.text + line.tone !== seen.text) this.requestUpdate();
         }, 60_000);
         if (typeof ResizeObserver === 'function') {
             this.#resize = new ResizeObserver(() => {
@@ -2079,10 +2119,13 @@ export class AimChatView extends LitElement {
         // A gateway's contact not online: last seen as Telegram says it, in
         // our words and zone, and offline in colour (#58, last-activity.ts).
         const gone = this.store && !engaged ? gatewaySeen(this.store, this.acc, chat.jid, show, p?.status ?? '', idle) : null;
-        const text = gone?.text || seenText(show, p?.status ?? '', idle, Date.now(), engaged);
-        const tone = gone?.show || seenShow(show, idle, Date.now(), engaged);
-        this.#seen = { chat, show, status: p?.status ?? '', text: text + tone };
-        return html`<span class="subject presence presence--${presenceTone(tone) || 'off'}">${text}</span>`;
+        // Their status after the presence dot, else their last seen, else
+        // the state alone (state/idle.ts personLine).
+        const line = personLine(show, p?.status ?? '', idle, Date.now(), engaged, gone);
+        this.#seen = { chat, show, status: p?.status ?? '', text: line.text + line.tone };
+        return html`<span class="subject presence presence--${line.tone || 'off'}" data-line=${line.kind}
+            >${line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing}${line.text}</span
+        >`;
     }
 
     /**
@@ -2102,7 +2145,8 @@ export class AimChatView extends LitElement {
             ${rows.length
                 ? rows.map((r) => {
                       const gone = this.store ? gatewaySeen(this.store, this.acc, chat.jid, r.show ?? '', r.status, r.idleSince ?? 0) : null;
-                      const seen = gone ? { tone: 'off', text: gone.text } : deviceSeen(r.show, r.status, r.idleSince);
+                      const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(r.show, r.status, r.idleSince);
+                      const words = [seen.state, seen.status].filter(Boolean).join(' · ');
                       return html`<span class="res">
                           <span class="dot dot--${seen.tone}"></span>
                           ${icon(formIcon(r.form), 16)}
@@ -2111,7 +2155,8 @@ export class AimChatView extends LitElement {
                                   ? html` <span class="res-tag">${deviceTag(r.client, r.resource)}</span>`
                                   : nothing}</span
                           >
-                          <span class="res-show">${seen.text}</span>
+                          <span class="res-time">${seen.time}</span>
+                          ${words ? html`<span class="res-show" title=${words}>${words}</span>` : nothing}
                       </span>`;
                   })
                 : html`<span class="res res--none">${showText('offline')}</span>`}

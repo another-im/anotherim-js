@@ -46,7 +46,7 @@ describe('the colour a contact is drawn in', () => {
 
 describe('the words under their name', () => {
     it('are their status text first', () => {
-        expect(seenText('available', 'at work', ago(AWAY_MS * 2), NOW)).toBe('at work');
+        expect(seenText('available', 'at work', ago(AWAY_MS * 2), NOW)).toBe('“at work”');
     });
 
     it('are the idle time without one', () => {
@@ -56,7 +56,7 @@ describe('the words under their name', () => {
         expect(seenText('available', '', ago(AWAY_MS - 60_000), NOW)).toBe('Last seen 23 hours ago');
         expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).toMatch(/^Last seen \S/);
         expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).not.toBe('Last seen recently');
-        expect(seenText('away', '', 0, NOW)).toBe('Away');
+        expect(seenText('away', '', 0, NOW)).toBe('Not available');
     });
 
     it('say "Last seen recently" with no idle time to go by, and "Online" while the contact types', () => {

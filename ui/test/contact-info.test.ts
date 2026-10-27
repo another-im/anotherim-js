@@ -120,7 +120,7 @@ describe('<aim-contact-info> about a contact', () => {
     it('draws the head, the four tiles, the facts, the status switches and the last card; no keys on the page', async () => {
         const { transport, q, qa, el } = await mounted(entry({ subscription: 'from', callable: true }));
         expect(q('.head .name .name-text')!.textContent).toBe('Reed');
-        expect(q('.head .status-line')!.textContent!.trim()).toBe('Offline');
+        expect(q('.head .status-line')!.textContent!.trim()).toBe('Not available');
         expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe('reed@example.net');
         expect(q('.fact.address .caption')!.textContent).toBe('XMPP address');
@@ -146,7 +146,7 @@ describe('<aim-contact-info> about a contact', () => {
             phone: { show: 'away', status: 'On the bus', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
         });
         await redraw();
-        expect(q('.head .status-line')!.textContent!.trim()).toBe('On the bus');
+        expect(q('.head .status-line')!.textContent!.trim()).toBe('“On the bus”');
         el.remove();
     });
 
@@ -335,16 +335,18 @@ describe('<aim-contact-info> about a contact', () => {
         const line = (r: HTMLElement) => ({
             name: r.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim(),
             show: r.querySelector('.device-show')!.textContent!.trim(),
+            time: r.querySelector('.device-time')?.textContent!.trim() ?? '',
         });
         expect(rows.map(line)).toEqual([
             // The words the header's popover gives each (state/idle.ts
             // deviceSeen; the user, 2026-10-27): the presence state, then
-            // the device's own status, then its last interaction.
-            { name: 'another.im (Js) web.vIRz', show: 'Free to chat' },
-            { name: 'laptop', show: 'Online · Writing tests' },
-            { name: 'another.im xac1wFQW-x', show: 'Away · On the bus' },
-            { name: 'Desktop.fbf0e0e2', show: 'Do not disturb' },
-            { name: 'zz', show: expect.stringMatching(/^Away · active /) },
+            // the device's own status in quotes, under the name; its last
+            // interaction at the end of the name's line.
+            { name: 'another.im (Js) web.vIRz', show: 'Free to chat', time: '' },
+            { name: 'laptop', show: 'Online · “Writing tests”', time: '' },
+            { name: 'another.im xac1wFQW-x', show: 'Away · “On the bus”', time: '' },
+            { name: 'Desktop.fbf0e0e2', show: 'Do not disturb', time: '' },
+            { name: 'zz', show: 'Away', time: expect.stringMatching(/^active /) },
         ]);
         expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
         expect(deviceGlyph('phone')).toBe('smartphone');
@@ -378,7 +380,7 @@ describe('<aim-contact-info> about a contact', () => {
             const card = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')].map((r) => ({
                 name: r.title,
                 dot: [...r.querySelector('.device-show .dot')?.classList ?? []].find((c) => c.startsWith('dot--')) ?? '',
-                text: r.querySelector('.device-show')!.textContent!.trim(),
+                text: [r.querySelector('.device-show')!.textContent!.trim(), r.querySelector('.device-time')?.textContent!.trim() ?? ''].join(' | '),
             }));
 
             // The header's popover, on the same three resources.
@@ -410,14 +412,14 @@ describe('<aim-contact-info> about a contact', () => {
             await view.updateComplete;
             const pop = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')].map((r) => ({
                 dot: [...r.querySelector('.dot')!.classList].find((c) => c.startsWith('dot--')) ?? '',
-                text: r.querySelector('.res-show')!.textContent!.trim(),
+                text: [r.querySelector('.res-show')!.textContent!.trim(), r.querySelector('.res-time')?.textContent!.trim() ?? ''].join(' | '),
             }));
             view.remove();
 
             expect(pop.map((r) => [r.dot, r.text])).toEqual([
-                ['dot--busy', 'Away · active 9 minutes ago'],
-                ['dot--busy', 'Online · active 1 hour ago'],
-                ['dot--bad', expect.stringMatching(/^Extended away · active .*18/)],
+                ['dot--busy', 'Away | active 9 minutes ago'],
+                ['dot--busy', 'Online | active 1 hour ago'],
+                ['dot--bad', expect.stringMatching(/^Extended away \| active .*18/)],
             ]);
             expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
             expect(card.map((r) => [r.dot, r.text])).toEqual(pop.map((r) => [r.dot, r.text]));
