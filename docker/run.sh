@@ -162,6 +162,19 @@ if [ -e "$tacky/.git" ]; then
 fi
 : "${ANOTHER_IM_TACKY_VERSION:=unknown}"
 export ANOTHER_IM_COMMIT ANOTHER_IM_TACKY_VERSION
+# And for the Makefile's check-pins (tools/check-pins.sh), for the same
+# reason: the nested libtacky's commit, the one this checkout pins, and
+# whether a tracked file of it changed. Not for a backend from outside
+# (ANOTHER_IM_TACKY), which check-pins leaves to its caller.
+if [ -z "${ANOTHER_IM_TACKY-}" ] && [ -e "$tacky/.git" ]; then
+    : "${ANOTHER_IM_TACKY_HEAD:=$(git -C "$tacky" rev-parse HEAD 2>/dev/null || true)}"
+    : "${ANOTHER_IM_TACKY_PIN:=$(git -C "$checkout" rev-parse HEAD:libtacky 2>/dev/null || true)}"
+    if [ -z "${ANOTHER_IM_TACKY_DIRTY-}" ] && changed=$(git -C "$tacky" status --porcelain --untracked-files=no 2>/dev/null); then
+        ANOTHER_IM_TACKY_DIRTY=$([ -n "$changed" ] && echo 1 || echo 0)
+    fi
+    export ANOTHER_IM_TACKY_HEAD ANOTHER_IM_TACKY_PIN
+    [ -z "${ANOTHER_IM_TACKY_DIRTY-}" ] || export ANOTHER_IM_TACKY_DIRTY
+fi
 
 env_args=()
 for name in $(compgen -e); do

@@ -36,10 +36,13 @@
 //! 1): `<name>.store.TAG`, TAG naming the data directory (profile.rs,
 //! `store_scoped`), so two installs with stores of their own (the Flatpak
 //! beside the AppImage, a profile, a directory given by hand) never share or
-//! replace a K2. The names from before ([`Names::Legacy`]: the names above,
-//! or `<name>.profile.NAME` under `--profile`) are read when the store's own
-//! keep nothing, so a store split before still opens; they are never written
-//! or removed again. `presence_key_create` hands back a K2 that is kept
+//! replace a K2; since the audit of 2026-10-27 (S1) TAG is over the
+//! directory normalised, with a config directory given by hand folded in.
+//! The names from before -- [`Names::Rc1`], the ones 0.7.5-rc1 gave the
+//! store (its directory as spelled), then [`Names::Legacy`], the names above
+//! or `<name>.profile.NAME` under `--profile` -- are read in that order when
+//! the store's own keep nothing, so a store split before still opens; they
+//! are never written or removed again. `presence_key_create` hands back a K2 that is kept
 //! rather than writing a new one over it, unless the page says it replaces
 //! it (presence_key.rs, `create_kept`).
 //!
@@ -66,12 +69,14 @@ const PRESENCE_ENTRY: &str = "message-store-presence-key";
 #[cfg(target_os = "windows")]
 const CHALLENGE_ENTRY: &str = "message-store-presence-challenge";
 
-/// Which names a K2 is kept under: the store's own, or the ones from
-/// before the scoping by store, read only.
+/// Which names a K2 is kept under: the store's own, or, read only, the
+/// ones 0.7.5-rc1 gave the store (its directory as spelled) and the ones
+/// from before the scoping by store.
 #[cfg(not(target_os = "android"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Names {
     Own,
+    Rc1,
     Legacy,
 }
 
@@ -80,6 +85,7 @@ impl Names {
     fn of(self, base: &str) -> String {
         match self {
             Names::Own => crate::profile::store_scoped(base),
+            Names::Rc1 => crate::profile::rc1_scoped(base),
             Names::Legacy => crate::profile::legacy_scoped(base),
         }
     }
@@ -590,16 +596,17 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// This store's K2 under its own names, and the one under the names from
-/// before the scoping by store, when those can be asked at all.
+/// This store's K2 under its own names, and the ones under the names from
+/// before (rc1's, then the ones from before the scoping by store, in the
+/// order they are tried), those that can be asked at all.
 struct Scoped {
     own: Box<dyn Presence>,
-    legacy: Option<Box<dyn Presence>>,
+    older: Vec<Box<dyn Presence>>,
 }
 
 impl Scoped {
-    fn legacy(&self) -> Option<&dyn Presence> {
-        self.legacy.as_deref()
+    fn older(&self) -> Vec<&dyn Presence> {
+        self.older.iter().map(|o| o.as_ref()).collect()
     }
 }
 
@@ -607,7 +614,7 @@ impl Scoped {
 fn presence() -> Result<Scoped, String> {
     presence_key::set_fresh(fresh);
     let own = platform(Names::Own).map_err(|e| e.to_string())?;
-    Ok(Scoped { own, legacy: platform(Names::Legacy).ok() })
+    Ok(Scoped { own, older: [Names::Rc1, Names::Legacy].into_iter().filter_map(|n| platform(n).ok()).collect() })
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -630,7 +637,7 @@ impl From<Probe> for ProbeReply {
 /// `{available, hardware, kind}`; none where nothing answers. Never prompts.
 #[tauri::command]
 pub async fn presence_key_probe() -> ProbeReply {
-    blocking(|| Ok(presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), p.legacy())).unwrap_or(Probe::NONE)))
+    blocking(|| Ok(presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), &p.older())).unwrap_or(Probe::NONE)))
         .await
         .unwrap_or(Probe::NONE)
         .into()
@@ -677,14 +684,15 @@ pub async fn presence_key_create(reason: String, replace: Option<bool>) -> Resul
 pub async fn presence_key_read(reason: String) -> Result<Option<KeyReply>, String> {
     blocking(move || {
         let p = presence()?;
-        let prompts = if p.own.holds().unwrap_or(true) { p.own.prompts() } else { p.legacy().map_or(p.own.prompts(), |l| l.prompts()) };
-        presence_key::read_scoped(p.own.as_ref(), p.legacy(), &reason).map(|k| k.map(|k| reply(k, prompts))).map_err(|e| e.to_string())
+        let older = p.older();
+        let prompts = if p.own.holds().unwrap_or(true) { p.own.prompts() } else { presence_key::held(&older).map_or(p.own.prompts(), |l| l.prompts()) };
+        presence_key::read_scoped(p.own.as_ref(), &older, &reason).map(|k| k.map(|k| reply(k, prompts))).map_err(|e| e.to_string())
     })
     .await
 }
 
-/// Forget this store's own K2; the one under the names from before is left,
-/// as it may be another install's.
+/// Forget this store's own K2; the ones under the names from before (rc1's
+/// too) are left, as they may be another install's.
 #[tauri::command]
 pub async fn presence_key_delete() -> Result<(), String> {
     blocking(|| presence()?.own.delete().map_err(|e| e.to_string())).await

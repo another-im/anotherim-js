@@ -22,8 +22,10 @@
 //!   instance starts beside any other; one started with a directory flag by
 //!   hand is treated the same way.
 //! - the shell's secrets and files kept outside the store are the
-//!   profile's own: the credential store entries ([`scoped`]) and the
-//!   UnifiedPush keys, the push mute lists and the outbox ([`subdir`]).
+//!   profile's own: the credential store entries ([`store_scoped`]) and the
+//!   UnifiedPush keys, the push mute lists and the outbox ([`subdir`]). An
+//!   instance with directories given by hand and no profile keeps those
+//!   files under `stores/TAG`, its store's (the audit of 2026-10-27, S2).
 //! - the windows' titles say it: "another.im — NAME" ([`title`]).
 //!
 //! The default profile, none named, is what it always was: no directory
@@ -35,10 +37,15 @@
 //! Before, the name was the profile's alone, so a second install with a
 //! store of its own (the Flatpak beside the AppImage: another data
 //! directory, one Secret Service) took the first one's entry, made its own
-//! key there, and left the first store with a key nothing kept. The names
-//! from before ([`legacy_scoped`]: the entry itself, or `.profile.NAME`) are
-//! still read when the store's own keep nothing, so a store keyed under
-//! them opens as it did; they are never written or removed again.
+//! key there, and left the first store with a key nothing kept. Since the
+//! audit of 2026-10-27 (S1) the hash is over the directory [`normalise`]d
+//! (`/x/a/` and `/x/a` are one store) and takes in a config directory given
+//! by hand ([`config_dir_by_hand`]: K1's tier lives there). The names from
+//! before are still read when the store's own keep nothing, in this order:
+//! the one 0.7.5-rc1 gave ([`rc1_scoped`]: the directory as spelled), then
+//! the one from before the scoping ([`legacy_scoped`]: the entry itself, or
+//! `.profile.NAME`); a store keyed under them opens as it did, and they are
+//! never written or removed again.
 //! Plain `std`, so `make test-shell` compiles this file alone.
 
 use std::path::{Path, PathBuf};
@@ -209,12 +216,10 @@ pub fn scoped_for(base: &str, profile: Option<&str>) -> String {
     }
 }
 
-/// The data directory a backend started with `args` keeps its store in: a
-/// `-data-dir` (`--data-dir`, `=` or apart; the last one given) the
-/// command line names, else profile `profile`'s ([`dir_args`]), else taco's
-/// own. A relative directory is taken from the working directory, as the
-/// backend takes it. None when the environment names no home at all.
-pub fn data_dir_for(args: &[String], profile: Option<&str>, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+/// The last value `args` give the backend's directory flag `flag` (its
+/// name without dashes: `data-dir`; `--` or `-`, `=` or apart). None when
+/// it is not given, or given empty.
+fn flag_value(args: &[String], flag: &str) -> Option<String> {
     let mut named: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -222,16 +227,29 @@ pub fn data_dir_for(args: &[String], profile: Option<&str>, os: Os, app: &str, v
             continue;
         }
         let bare = a.trim_start_matches('-');
-        if bare == "data-dir" {
+        if bare == flag {
             named = it.next().cloned().or(named);
-        } else if let Some(v) = bare.strip_prefix("data-dir=") {
+        } else if let Some(v) = bare.strip_prefix(flag).and_then(|r| r.strip_prefix('=')) {
             named = Some(v.to_owned());
         }
     }
-    let dir = match named.filter(|v| !v.is_empty()) {
+    named.filter(|v| !v.is_empty())
+}
+
+/// The directory `which` of a backend started with `args`: the one the
+/// command line names, else profile `profile`'s ([`dir_args`]), else taco's
+/// own. A relative directory is taken from the working directory, as the
+/// backend takes it. None when the environment names no home at all.
+fn dir_for(which: Which, args: &[String], profile: Option<&str>, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let flag = match which {
+        Which::Config => "config-dir",
+        Which::Data => "data-dir",
+        Which::Cache => "cache-dir",
+    };
+    let dir = match flag_value(args, flag) {
         Some(d) => PathBuf::from(d),
         None => {
-            let base = taco_dir(Which::Data, os, app, var)?;
+            let base = taco_dir(which, os, app, var)?;
             match profile {
                 Some(name) => under(&base, name),
                 None => base,
@@ -241,27 +259,171 @@ pub fn data_dir_for(args: &[String], profile: Option<&str>, os: Os, app: &str, v
     Some(std::path::absolute(&dir).unwrap_or(dir))
 }
 
-/// A store's tag: 16 hex digits of FNV-1a 64 over its data directory's
-/// path. Not a secret and not a check, only a name that differs between
-/// two stores on one computer (the audit of 2026-10-26, finding 1).
-pub fn store_tag(dir: &Path) -> String {
+/// The data directory a backend started with `args` keeps its store in: a
+/// `-data-dir` (`--data-dir`, `=` or apart; the last one given) the
+/// command line names, else profile `profile`'s ([`dir_args`]), else taco's
+/// own. A relative directory is taken from the working directory, as the
+/// backend takes it. None when the environment names no home at all.
+pub fn data_dir_for(args: &[String], profile: Option<&str>, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    dir_for(Which::Data, args, profile, os, app, var)
+}
+
+/// The config directory `args` name by hand when it is not the one the
+/// backend would take without it (profile `profile`'s, else taco's): the
+/// store's K1 tier (accounts.db) lives there, so such an instance is a
+/// store of its own even with the default data directory (the audit of
+/// 2026-10-27, S1). None when no `-config-dir` is given, or it names the
+/// usual one in another spelling.
+pub fn config_dir_by_hand(args: &[String], profile: Option<&str>, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    flag_value(args, "config-dir")?;
+    let given = dir_for(Which::Config, args, profile, os, app, &var)?;
+    match dir_for(Which::Config, &[], profile, os, app, &var) {
+        Some(usual) if normalise(&usual, os) == normalise(&given, os) => None,
+        _ => Some(given),
+    }
+}
+
+/// `dir` as one spelling of the directory it names: made absolute, `.`
+/// dropped and `..` taken back, no trailing separator; then the longest part
+/// of it that exists as the file system resolves it (links; on Windows the
+/// `\\?\` prefix canonicalising adds taken off again), the rest after it as
+/// spelled; and on Windows in ASCII lower case, since its paths match
+/// whatever the case. The audit of 2026-10-27, S1: `/x/a/` and `/x/a` were
+/// two stores' names for one.
+pub fn normalise(dir: &Path, os: Os) -> PathBuf {
+    use std::path::Component;
+    let abs = std::path::absolute(dir).unwrap_or_else(|_| dir.to_owned());
+    // Lexically first, so a `..` past a part not made yet is taken back the
+    // same way before and after it is made.
+    let mut lexical = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                lexical.pop();
+            }
+            other => lexical.push(other),
+        }
+    }
+    let mut head = lexical.clone();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let resolved = loop {
+        if let Ok(real) = std::fs::canonicalize(&head) {
+            break Some(real);
+        }
+        match head.file_name().map(|n| n.to_owned()) {
+            Some(name) if head.pop() => tail.push(name),
+            _ => break None,
+        }
+    };
+    let mut out = match resolved {
+        Some(real) => {
+            let mut p = strip_verbatim(real);
+            for name in tail.iter().rev() {
+                p.push(name);
+            }
+            p
+        }
+        None => lexical,
+    };
+    if os == Os::Windows {
+        out = PathBuf::from(out.to_string_lossy().to_ascii_lowercase());
+    }
+    out
+}
+
+/// A Windows canonical path without its `\\?\` (or `\\?\UNC\`) prefix, as
+/// the same path is spelled without it; any other path as it is.
+fn strip_verbatim(p: PathBuf) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        p
+    }
+}
+
+/// 16 hex digits of FNV-1a 64 over `bytes`.
+fn fnv1a(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in dir.to_string_lossy().bytes() {
-        h ^= u64::from(b);
+    for b in bytes {
+        h ^= u64::from(*b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
     format!("{h:016x}")
 }
 
-/// A credential store entry's (or a platform key's) name for the store in
-/// `dir`: `base.store.TAG` ([`store_tag`]), so two installs with stores of
-/// their own -- the Flatpak beside the AppImage, a directory given by hand
-/// -- never share an entry, though they share the Secret Service, the
-/// Keychain or the Credential Manager. With no directory known, the name
+/// A store's tag: FNV-1a 64 ([`fnv1a`]) over its data directory,
+/// [`normalise`]d, and the config directory given by hand when there is one
+/// ([`config_dir_by_hand`]), normalised too. Not a secret and not a check,
+/// only a name that differs between two stores on one computer and is the
+/// same for one store however its directories are spelled (the audits of
+/// 2026-10-26, finding 1, and 2026-10-27, S1).
+pub fn store_tag_on(dir: &Path, config: Option<&Path>, os: Os) -> String {
+    let mut text = normalise(dir, os).to_string_lossy().into_owned();
+    if let Some(c) = config {
+        // NUL is in no path, so no data directory alone spells this.
+        text.push_str("\0config\0");
+        text.push_str(&normalise(c, os).to_string_lossy());
+    }
+    fnv1a(text.as_bytes())
+}
+
+/// [`store_tag_on`] this platform, for a data directory alone.
+pub fn store_tag(dir: &Path) -> String {
+    store_tag_on(dir, None, Os::this())
+}
+
+/// The tag 0.7.5-rc1 gave the store in `dir`: FNV-1a over the directory's
+/// spelling (`std::path::absolute`, nothing resolved). Read only, as a
+/// fallback, so a store keyed by rc1 still opens.
+pub fn rc1_tag(dir: &Path) -> String {
+    fnv1a(dir.to_string_lossy().as_bytes())
+}
+
+/// Where a store is, for its keys' names: its data directory and the
+/// config directory given by hand, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Store {
+    pub data: PathBuf,
+    pub config: Option<PathBuf>,
+}
+
+impl Store {
+    /// The store a backend started with `args` keeps; None when the
+    /// environment names no home at all.
+    pub fn for_args(args: &[String], profile: Option<&str>, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<Store> {
+        let data = data_dir_for(args, profile, os, app, &var)?;
+        Some(Store { data, config: config_dir_by_hand(args, profile, os, app, &var) })
+    }
+
+    /// Its tag ([`store_tag_on`]).
+    pub fn tag(&self, os: Os) -> String {
+        store_tag_on(&self.data, self.config.as_deref(), os)
+    }
+}
+
+/// A credential store entry's (or a platform key's) name for `store`:
+/// `base.store.TAG` ([`Store::tag`]), so two installs with stores of their
+/// own -- the Flatpak beside the AppImage, a directory given by hand --
+/// never share an entry, though they share the Secret Service, the
+/// Keychain or the Credential Manager. With no store known, the name
 /// before the scoping ([`scoped_for`]).
-pub fn store_scoped_for(base: &str, dir: Option<&Path>, profile: Option<&str>) -> String {
+pub fn store_scoped_for(base: &str, store: Option<&Store>, profile: Option<&str>, os: Os) -> String {
+    match store {
+        Some(s) => format!("{base}.store.{}", s.tag(os)),
+        None => scoped_for(base, profile),
+    }
+}
+
+/// The name 0.7.5-rc1 gave `base` for the store in data directory `dir`
+/// ([`rc1_tag`]), read only; with no directory known, the name before the
+/// scoping, as rc1 had it.
+pub fn rc1_scoped_for(base: &str, dir: Option<&Path>, profile: Option<&str>) -> String {
     match dir {
-        Some(d) => format!("{base}.store.{}", store_tag(d)),
+        Some(d) => format!("{base}.store.{}", rc1_tag(d)),
         None => scoped_for(base, profile),
     }
 }
@@ -272,6 +434,25 @@ pub fn subdir_for(base: &Path, profile: Option<&str>) -> PathBuf {
     match profile {
         Some(name) => under(base, name),
         None => base.to_owned(),
+    }
+}
+
+/// The directory for the shell's own files beside store `own` (the
+/// outbox, the UnifiedPush keys, the push mute lists): a profile's
+/// ([`subdir_for`]) under `--profile`; with no profile but directories
+/// given by hand that make another store than the default one (`default`),
+/// `base/stores/TAG` ([`Store::tag`]), as its keys are that store's own (the
+/// audit of 2026-10-27, S2: such an instance trimmed the default store's
+/// pending-upload copies, which it knew nothing of); else `base`, the
+/// default install's as it always was.
+pub fn store_subdir_for(base: &Path, profile: Option<&str>, own: Option<&Store>, default: Option<&Store>, os: Os) -> PathBuf {
+    if profile.is_some() {
+        return subdir_for(base, profile);
+    }
+    match (own, default) {
+        (Some(o), Some(d)) if o.tag(os) != d.tag(os) => base.join("stores").join(o.tag(os)),
+        (Some(o), None) => base.join("stores").join(o.tag(os)),
+        _ => base.to_owned(),
     }
 }
 
@@ -323,23 +504,37 @@ pub fn scoped(base: &str) -> String {
     scoped_for(base, current().as_deref())
 }
 
-/// This process's store's data directory ([`data_dir_for`]); none on Android,
-/// where the keys are the Kotlin side's.
+/// This process's store ([`Store::for_args`]); none on Android, where the
+/// keys are the Kotlin side's. The directories as given are kept; their
+/// [`normalise`]d form is taken at each use, so a directory made after the
+/// first look resolves as it will at the next start.
+pub fn store() -> Option<Store> {
+    static STORE: OnceLock<Option<Store>> = OnceLock::new();
+    STORE
+        .get_or_init(|| {
+            if cfg!(target_os = "android") {
+                return None;
+            }
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            Store::for_args(&args, current().as_deref(), Os::this(), APP_NAME, |k| std::env::var(k).ok())
+        })
+        .clone()
+}
+
+/// This process's store's data directory ([`data_dir_for`]).
 pub fn data_dir() -> Option<PathBuf> {
-    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    DIR.get_or_init(|| {
-        if cfg!(target_os = "android") {
-            return None;
-        }
-        let args: Vec<String> = std::env::args().skip(1).collect();
-        data_dir_for(&args, current().as_deref(), Os::this(), APP_NAME, |k| std::env::var(k).ok())
-    })
-    .clone()
+    store().map(|s| s.data)
 }
 
 /// [`store_scoped_for`] this process's store: the name its keys are kept under.
 pub fn store_scoped(base: &str) -> String {
-    store_scoped_for(base, data_dir().as_deref(), current().as_deref())
+    store_scoped_for(base, store().as_ref(), current().as_deref(), Os::this())
+}
+
+/// The name 0.7.5-rc1 kept this process's keys under ([`rc1_scoped_for`]):
+/// read, never written or removed, so a store keyed by rc1 still opens.
+pub fn rc1_scoped(base: &str) -> String {
+    rc1_scoped_for(base, data_dir().as_deref(), current().as_deref())
 }
 
 /// The name this process's keys had before the scoping by store
@@ -349,9 +544,15 @@ pub fn legacy_scoped(base: &str) -> String {
     scoped(base)
 }
 
-/// [`subdir_for`] this process's profile.
+/// [`store_subdir_for`] this process: its profile's, else its store's when
+/// that is not the default one, else `base`.
 pub fn subdir(base: &Path) -> PathBuf {
-    subdir_for(base, current().as_deref())
+    let default = if cfg!(target_os = "android") {
+        None
+    } else {
+        Store::for_args(&[], None, Os::this(), APP_NAME, |k| std::env::var(k).ok())
+    };
+    store_subdir_for(base, current().as_deref(), store().as_ref(), default.as_ref(), Os::this())
 }
 
 /// [`title_for`] this process's profile.
@@ -502,23 +703,145 @@ mod tests {
         assert_eq!(data_dir_for(&v(&[]), None, Os::Linux, APP_NAME, env(&[])), None);
     }
 
+    fn at(data: &str) -> Store {
+        Store { data: PathBuf::from(data), config: None }
+    }
+
     #[test]
     fn two_stores_never_share_a_key_name() {
-        let appimage = Path::new("/home/ann/.local/share/libtacky/another-im-js");
-        let flatpak = Path::new("/home/ann/.var/app/im.another.messenger/data/libtacky/another-im-js");
-        let a = store_scoped_for("message-store-device-key", Some(appimage), None);
-        let b = store_scoped_for("message-store-device-key", Some(flatpak), None);
+        let appimage = at("/home/ann/.local/share/libtacky/another-im-js");
+        let flatpak = at("/home/ann/.var/app/im.another.messenger/data/libtacky/another-im-js");
+        let a = store_scoped_for("message-store-device-key", Some(&appimage), None, Os::Linux);
+        let b = store_scoped_for("message-store-device-key", Some(&flatpak), None, Os::Linux);
         assert_ne!(a, b);
         assert!(a.starts_with("message-store-device-key.store.") && a.len() == "message-store-device-key.store.".len() + 16, "{a}");
         // The same directory, the same name, every start.
-        assert_eq!(a, store_scoped_for("message-store-device-key", Some(appimage), Some("ignored")));
-        assert_eq!(store_tag(appimage), store_tag(&appimage.to_path_buf()));
-        // FNV-1a 64's own vector: the empty input is the offset basis.
-        assert_eq!(store_tag(Path::new("")), "cbf29ce484222325");
-        assert_eq!(store_tag(Path::new("a")), "af63dc4c8601ec8c");
+        assert_eq!(a, store_scoped_for("message-store-device-key", Some(&appimage), Some("ignored"), Os::Linux));
+        // FNV-1a 64's own vectors: the empty input is the offset basis.
+        assert_eq!(fnv1a(b""), "cbf29ce484222325");
+        assert_eq!(fnv1a(b"a"), "af63dc4c8601ec8c");
+        assert_eq!(rc1_tag(Path::new("a")), "af63dc4c8601ec8c");
         // No directory known: the name from before.
-        assert_eq!(store_scoped_for("k", None, None), "k");
-        assert_eq!(store_scoped_for("k", None, Some("w")), "k.profile.w");
+        assert_eq!(store_scoped_for("k", None, None, Os::Linux), "k");
+        assert_eq!(store_scoped_for("k", None, Some("w"), Os::Linux), "k.profile.w");
+    }
+
+    /// A tree of the test's own: `real/store` made, `link` a link to `real`.
+    fn tree(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("profile-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("real").join("store")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
+        std::fs::canonicalize(&root).unwrap()
+    }
+
+    #[test]
+    fn one_directory_in_any_spelling_is_one_tag() {
+        // The audit of 2026-10-27, S1: rc1 hashed the spelling.
+        for os in [Os::Linux, Os::Mac, Os::Windows] {
+            let t = |d: &str| store_tag_on(Path::new(d), None, os);
+            assert_eq!(t("/x/a/"), t("/x/a"));
+            assert_eq!(t("/x/a//"), t("/x/a"));
+            assert_eq!(t("/x/./a"), t("/x/a"));
+            assert_eq!(t("/x/b/../a"), t("/x/a"));
+            assert_ne!(t("/x/a"), t("/x/b"));
+        }
+        assert_ne!(rc1_tag(Path::new("/x/a/")), rc1_tag(Path::new("/x/a")), "rc1's own tag stays what it was");
+        // Windows: whatever the case.
+        assert_eq!(store_tag_on(Path::new("/Users/Ann/Data"), None, Os::Windows), store_tag_on(Path::new("/users/ann/data"), None, Os::Windows));
+        assert_ne!(store_tag_on(Path::new("/Users/Ann/Data"), None, Os::Linux), store_tag_on(Path::new("/users/ann/data"), None, Os::Linux));
+        // A directory that is there: as the file system resolves it, links too;
+        // one not made yet resolves the same way once it is.
+        let root = tree("spelling");
+        let real = root.join("real").join("store");
+        assert_eq!(normalise(&root.join("real").join("x").join("..").join("store"), Os::Linux), real);
+        #[cfg(unix)]
+        {
+            assert_eq!(normalise(&root.join("link").join("store"), Os::Linux), real);
+            assert_eq!(normalise(&root.join("link").join("later"), Os::Linux), root.join("real").join("later"));
+        }
+        let before = store_tag_on(&root.join("link").join("later").join("deeper"), None, Os::Linux);
+        std::fs::create_dir_all(root.join("real").join("later").join("deeper")).unwrap();
+        assert_eq!(store_tag_on(&root.join("link").join("later").join("deeper"), None, Os::Linux), before);
+        assert_eq!(store_tag_on(&root.join("real").join("later").join("deeper/"), None, Os::Linux), before);
+        // Relative: from the working directory.
+        assert_eq!(normalise(Path::new("rel/./x/"), Os::Linux), normalise(&std::env::current_dir().unwrap().join("rel").join("x"), Os::Linux));
+        std::fs::remove_dir_all(&root).unwrap();
+        // Windows' verbatim prefix is no part of the name.
+        assert_eq!(strip_verbatim(PathBuf::from(r"\\?\C:\x")), PathBuf::from(r"C:\x"));
+        assert_eq!(strip_verbatim(PathBuf::from(r"\\?\UNC\srv\share\x")), PathBuf::from(r"\\srv\share\x"));
+        assert_eq!(strip_verbatim(PathBuf::from("/x")), PathBuf::from("/x"));
+    }
+
+    #[test]
+    fn a_config_directory_given_by_hand_is_a_store_of_its_own() {
+        let home = [("HOME", "/home/ann")];
+        let st = |args: &[&str], p: Option<&str>| Store::for_args(&v(args), p, Os::Linux, APP_NAME, env(&home)).unwrap();
+        let default = st(&[], None);
+        assert_eq!(default.config, None);
+        // --config-dir alone: the default data directory, but K1's tier elsewhere.
+        let own = st(&["--config-dir", "/elsewhere"], None);
+        assert_eq!(own.data, default.data);
+        assert_eq!(own.config, Some(PathBuf::from("/elsewhere")));
+        assert_ne!(own.tag(Os::Linux), default.tag(Os::Linux));
+        assert_ne!(
+            store_scoped_for("message-store-device-key", Some(&own), None, Os::Linux),
+            store_scoped_for("message-store-device-key", Some(&default), None, Os::Linux)
+        );
+        // In any spelling, and = or apart.
+        assert_eq!(st(&["-config-dir=/elsewhere/"], None).tag(Os::Linux), own.tag(Os::Linux));
+        // The usual directory given by hand is no other store.
+        assert_eq!(st(&["--config-dir", "/home/ann/.config/libtacky/another-im-js/"], None), default);
+        let work = st(&[], Some("work"));
+        assert_eq!(st(&["--config-dir", "/home/ann/.config/libtacky/another-im-js/profiles/work"], Some("work")), work);
+        assert_ne!(st(&["--config-dir", "/home/ann/.config/libtacky/another-im-js"], Some("work")), work);
+        // A data directory alone keeps the tag it has.
+        assert_eq!(st(&["--data-dir", "/d/"], None).tag(Os::Linux), store_tag_on(Path::new("/d"), None, Os::Linux));
+        assert_eq!(st(&["--cache-dir", "/c"], None), default);
+        // rc1's name: the data directory's spelling alone.
+        assert_eq!(
+            rc1_scoped_for("k", Some(&own.data), None),
+            format!("k.store.{}", rc1_tag(Path::new("/home/ann/.local/share/libtacky/another-im-js")))
+        );
+        assert_eq!(rc1_scoped_for("k", None, Some("w")), "k.profile.w");
+    }
+
+    #[test]
+    fn the_shells_own_files_follow_the_store() {
+        // The audit of 2026-10-27, S2: an instance with directories given by
+        // hand and no profile kept its outbox, push keys and mute lists in the
+        // default install's directory, and trimmed copies it did not know.
+        let home = [("HOME", "/home/ann")];
+        let st = |args: &[&str], p: Option<&str>| Store::for_args(&v(args), p, Os::Linux, APP_NAME, env(&home));
+        let default = st(&[], None);
+        let base = Path::new("/home/ann/.local/share/im.another.messenger");
+        let sub = |args: &[&str], p: Option<&str>| store_subdir_for(base, p, st(args, p).as_ref(), default.as_ref(), Os::Linux);
+        // The default install, and a profile: as they always were.
+        assert_eq!(sub(&[], None), base);
+        assert_eq!(sub(&["--cache-dir", "/c"], None), base, "the default store's own, whatever its cache");
+        assert_eq!(sub(&["--config-dir", "/home/ann/.config/libtacky/another-im-js"], None), base);
+        assert_eq!(sub(&[], Some("work")), base.join("profiles").join("work"));
+        assert_eq!(sub(&["--data-dir", "/x"], Some("work")), base.join("profiles").join("work"));
+        // A store of its own by hand: its own directory, by its tag.
+        let x = sub(&["--data-dir", "/x"], None);
+        assert_eq!(x, base.join("stores").join(store_tag_on(Path::new("/x"), None, Os::Linux)));
+        assert_eq!(sub(&["-data-dir=/x/"], None), x, "one store, one directory, in any spelling");
+        let y = sub(&["--data-dir", "/y"], None);
+        let c = sub(&["--config-dir", "/elsewhere"], None);
+        // Two instances' outboxes are two folders, neither inside the other,
+        // so a trim in one (outbox.rs lists its own folder alone, and keeps
+        // only paths whose parent it is) never names the other's copies.
+        let dirs = [base.join("outbox"), x.join("outbox"), y.join("outbox"), c.join("outbox")];
+        for (i, a) in dirs.iter().enumerate() {
+            for b in &dirs[i + 1..] {
+                assert!(a != b && !a.starts_with(b) && !b.starts_with(a), "{a:?} {b:?}");
+            }
+        }
+        // No home known: a directory given by hand is still its own store.
+        let bare = Store { data: PathBuf::from("/x"), config: None };
+        assert_eq!(store_subdir_for(base, None, Some(&bare), None, Os::Linux), x);
+        assert_eq!(store_subdir_for(base, None, None, None, Os::Linux), base);
     }
 
     #[test]

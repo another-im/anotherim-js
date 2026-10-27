@@ -42,7 +42,16 @@ bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky
 
 # A home of its own.
 home=$out/home
-rm -rf "$home" && mkdir -p "$home/.config" "$home/.local/share" "$home/.cache" "$home/run"
+# $XDG_DATA_HOME is reached through a link, as a home may have it: the
+# store's key names hash the directory resolved, 0.7.5-rc1's hashed it as
+# spelled, and app_tests' keys() wants the two apart (the audit of
+# 2026-10-27, S1).
+data_home() {
+    mkdir -p "$home/.local" "$home/.data-real"
+    ln -sfn "$home/.data-real" "$home/.local/share"
+}
+rm -rf "$home" && mkdir -p "$home/.config" "$home/.cache" "$home/run"
+data_home
 chmod 700 "$home/run"
 export HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" XDG_RUNTIME_DIR="$home/run"
 
@@ -91,8 +100,9 @@ tail -3 "$out/stderr.txt" >&2 || true
 # - with the session (--background alone) as an AppImage, $XDG_CONFIG_HOME
 #   empty: the window shown with no tray, and closed with none.
 fresh_home() {
-    rm -rf "$home/.config" "$home/.local" "$home/.cache" "$home/opened.txt" "$home/Dl" "$home/.flatpak-info"
-    mkdir -p "$home/.config" "$home/.local/share" "$home/.cache"
+    rm -rf "$home/.config" "$home/.local" "$home/.data-real" "$home/.cache" "$home/opened.txt" "$home/Dl" "$home/.flatpak-info"
+    mkdir -p "$home/.config" "$home/.cache"
+    data_home
     start_broadway
 }
 app_run() {

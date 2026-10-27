@@ -85,14 +85,19 @@ pub fn create_kept(own: &dyn Vault, fresh: &[u8; KEY_LEN]) -> Result<Vec<u8>, St
 }
 
 /// The page's `device_key_read`: the key of this store's own entry, else
-/// the one kept under the name from before the scoping by store
-/// (`legacy`), which a store encrypted before it was keyed under.
-pub fn read_scoped(own: &dyn Vault, legacy: Option<&dyn Vault>) -> Result<Option<Vec<u8>>, String> {
-    match (read(own)?, legacy) {
-        (Some(k), _) => Ok(Some(k)),
-        (None, Some(old)) => read(old),
-        (None, None) => Ok(None),
+/// the first one kept under the names from before (`older`, in order: the
+/// name 0.7.5-rc1 gave the store, then the one from before the scoping by
+/// store), which a store encrypted before was keyed under.
+pub fn read_scoped(own: &dyn Vault, older: &[&dyn Vault]) -> Result<Option<Vec<u8>>, String> {
+    if let Some(k) = read(own)? {
+        return Ok(Some(k));
     }
+    for old in older {
+        if let Some(k) = read(*old)? {
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -226,25 +231,41 @@ mod tests {
         let a = create_kept(&appimage, &[0xa; KEY_LEN]).unwrap();
         let f = create_kept(&flatpak, &[0xf; KEY_LEN]).unwrap();
         assert_ne!(a, f);
-        assert_eq!(read_scoped(&appimage, None), Ok(Some(a)));
-        assert_eq!(read_scoped(&flatpak, None), Ok(Some(f)));
+        assert_eq!(read_scoped(&appimage, &[]), Ok(Some(a)));
+        assert_eq!(read_scoped(&flatpak, &[]), Ok(Some(f)));
     }
 
     #[test]
     fn a_store_keyed_under_the_old_name_still_opens() {
         let (own, legacy) = (Memory::default(), Memory::default());
         *legacy.kept.borrow_mut() = Some(vec![0x1e; KEY_LEN]);
-        assert_eq!(read_scoped(&own, Some(&legacy)), Ok(Some(vec![0x1e; KEY_LEN])));
+        assert_eq!(read_scoped(&own, &[&legacy]), Ok(Some(vec![0x1e; KEY_LEN])));
         // A second install beside it makes its own key under its own name; the old entry is left alone.
         let other = Memory::default();
         assert_eq!(create_kept(&other, &[2; KEY_LEN]), Ok(vec![2; KEY_LEN]));
-        assert_eq!(read_scoped(&own, Some(&legacy)), Ok(Some(vec![0x1e; KEY_LEN])));
+        assert_eq!(read_scoped(&own, &[&legacy]), Ok(Some(vec![0x1e; KEY_LEN])));
         assert_eq!(*legacy.kept.borrow(), Some(vec![0x1e; KEY_LEN]));
         // The store's own entry, once there (a new key after Start over), wins.
         create_kept(&own, &[3; KEY_LEN]).unwrap();
-        assert_eq!(read_scoped(&own, Some(&legacy)), Ok(Some(vec![3; KEY_LEN])));
+        assert_eq!(read_scoped(&own, &[&legacy]), Ok(Some(vec![3; KEY_LEN])));
         // Neither: none.
-        assert_eq!(read_scoped(&Memory::default(), Some(&Memory::default())), Ok(None));
+        assert_eq!(read_scoped(&Memory::default(), &[&Memory::default(), &Memory::default()]), Ok(None));
+    }
+
+    #[test]
+    fn a_store_keyed_by_rc1_still_opens_before_the_oldest_name() {
+        // The audit of 2026-10-27, S1: rc1's spelling-based name is read after
+        // the store's own and before the names from before the scoping.
+        let (own, rc1, legacy) = (Memory::default(), Memory::default(), Memory::default());
+        *legacy.kept.borrow_mut() = Some(vec![0x1e; KEY_LEN]);
+        assert_eq!(read_scoped(&own, &[&rc1, &legacy]), Ok(Some(vec![0x1e; KEY_LEN])));
+        *rc1.kept.borrow_mut() = Some(vec![0xc1; KEY_LEN]);
+        assert_eq!(read_scoped(&own, &[&rc1, &legacy]), Ok(Some(vec![0xc1; KEY_LEN])));
+        create_kept(&own, &[3; KEY_LEN]).unwrap();
+        assert_eq!(read_scoped(&own, &[&rc1, &legacy]), Ok(Some(vec![3; KEY_LEN])));
+        // Neither older one is written by any of it.
+        assert_eq!(*rc1.kept.borrow(), Some(vec![0xc1; KEY_LEN]));
+        assert_eq!(*legacy.kept.borrow(), Some(vec![0x1e; KEY_LEN]));
     }
 
     #[test]

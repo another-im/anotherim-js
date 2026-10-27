@@ -462,24 +462,31 @@ pub fn create_kept(own: &dyn Presence, reason: &str, replace: bool) -> Result<[u
 
 /// The page's `presence_key_read`: this store's own K2 when anything is
 /// kept for it, else the one kept under the names from before the scoping
-/// by store (`legacy`), which a store split before was keyed under.
-pub fn read_scoped(own: &dyn Presence, legacy: Option<&dyn Presence>, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
+/// by store (`older`, in order: the names 0.7.5-rc1 gave the store, then
+/// the ones from before the scoping by store), which a store split before
+/// was keyed under.
+pub fn read_scoped(own: &dyn Presence, older: &[&dyn Presence], reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
     if own.holds()? {
         return own.read(reason);
     }
-    match legacy {
-        Some(old) if old.holds().unwrap_or(false) => old.read(reason),
-        _ => Ok(None),
+    match held(older) {
+        Some(old) => old.read(reason),
+        None => Ok(None),
     }
+}
+
+/// The first of `older` that keeps a K2.
+pub fn held<'a>(older: &[&'a dyn Presence]) -> Option<&'a dyn Presence> {
+    older.iter().copied().find(|o| o.holds().unwrap_or(false))
 }
 
 /// The page's `presence_key_probe`: what this store keeps decides, else
 /// what is kept under the old names, else what a new one would be.
-pub fn probe_scoped(own: &dyn Presence, legacy: Option<&dyn Presence>) -> Probe {
-    match legacy {
-        Some(old) if !own.holds().unwrap_or(true) && old.holds().unwrap_or(false) => old.probe(),
-        _ => own.probe(),
+pub fn probe_scoped(own: &dyn Presence, older: &[&dyn Presence]) -> Probe {
+    if own.holds().unwrap_or(true) {
+        return own.probe();
     }
+    held(older).map_or_else(|| own.probe(), |old| old.probe())
 }
 
 /// The CSPRNG the platform arms give: set once by presence_keyring.rs; the
@@ -1025,8 +1032,8 @@ mod tests {
         appimage.kept.set(&[0xa; KEY_LEN]).unwrap();
         // The second install's first start: its own entry, the first one's untouched.
         assert_eq!(create_kept(&flatpak, "r", false), Ok([5; KEY_LEN]));
-        assert_eq!(read_scoped(&appimage, None, "r"), Ok(Some([0xa; KEY_LEN])));
-        assert_eq!(read_scoped(&flatpak, None, "r"), Ok(Some([5; KEY_LEN])));
+        assert_eq!(read_scoped(&appimage, &[], "r"), Ok(Some([0xa; KEY_LEN])));
+        assert_eq!(read_scoped(&flatpak, &[], "r"), Ok(Some([5; KEY_LEN])));
     }
 
     #[test]
@@ -1034,18 +1041,35 @@ mod tests {
         set_fresh(|| [5; KEY_LEN]);
         let (own, legacy) = (linux(), linux());
         legacy.kept.set(&[0x1e; KEY_LEN]).unwrap();
-        assert_eq!(read_scoped(&own, Some(&legacy), "r"), Ok(Some([0x1e; KEY_LEN])));
-        assert_eq!(probe_scoped(&own, Some(&legacy)), legacy.probe());
+        assert_eq!(read_scoped(&own, &[&legacy], "r"), Ok(Some([0x1e; KEY_LEN])));
+        assert_eq!(probe_scoped(&own, &[&legacy]), legacy.probe());
         // Its own K2, once made, is the one read; the old entry stays as it was.
         create_kept(&own, "r", false).unwrap();
-        assert_eq!(read_scoped(&own, Some(&legacy), "r"), Ok(Some([5; KEY_LEN])));
+        assert_eq!(read_scoped(&own, &[&legacy], "r"), Ok(Some([5; KEY_LEN])));
         assert_eq!(legacy.kept.get().unwrap(), Some(vec![0x1e; KEY_LEN]));
         // Neither keeps one: none, and no old K2 for a store that has its own challenge.
-        assert_eq!(read_scoped(&linux(), Some(&linux()), "r"), Ok(None));
+        assert_eq!(read_scoped(&linux(), &[&linux()], "r"), Ok(None));
         let h = hello(true);
         h.create_with("Protect", &[3; KEY_LEN]).unwrap();
         h.signer.gone.set(true);
-        assert_eq!(read_scoped(&h, Some(&legacy), "r"), Ok(None));
+        assert_eq!(read_scoped(&h, &[&legacy], "r"), Ok(None));
+    }
+
+    #[test]
+    fn a_store_split_by_rc1_still_opens_before_the_oldest_names() {
+        // The audit of 2026-10-27, S1: rc1's spelling-based names, after the
+        // store's own and before the ones from before the scoping.
+        set_fresh(|| [5; KEY_LEN]);
+        let (own, rc1, legacy) = (linux(), linux(), linux());
+        legacy.kept.set(&[0x1e; KEY_LEN]).unwrap();
+        assert_eq!(read_scoped(&own, &[&rc1, &legacy], "r"), Ok(Some([0x1e; KEY_LEN])));
+        rc1.kept.set(&[0xc1; KEY_LEN]).unwrap();
+        assert_eq!(read_scoped(&own, &[&rc1, &legacy], "r"), Ok(Some([0xc1; KEY_LEN])));
+        assert_eq!(probe_scoped(&own, &[&rc1, &legacy]), rc1.probe());
+        create_kept(&own, "r", false).unwrap();
+        assert_eq!(read_scoped(&own, &[&rc1, &legacy], "r"), Ok(Some([5; KEY_LEN])));
+        assert_eq!(rc1.kept.get().unwrap(), Some(vec![0xc1; KEY_LEN]));
+        assert_eq!(legacy.kept.get().unwrap(), Some(vec![0x1e; KEY_LEN]));
     }
 
     #[test]
