@@ -745,9 +745,11 @@ describe('others\u2019 sticker pictures under the autofetch policy (the audit of
         await el.updateComplete;
         // Never the reader's ask: the policy, the host rules and the cap decide.
         expect(load).not.toHaveBeenCalled();
-        // The tapped sticker and three of the pack: four at once.
+        // The tapped sticker and three of the pack: four at once. The tapped
+        // one is its sender's URL, judged as the sender's (U4); the pack's
+        // are the publisher's its URI names.
         expect(auto).toHaveBeenCalledTimes(4);
-        expect(auto.mock.calls.map((c) => c[1])).toEqual(Array(4).fill('pavel@another.im'));
+        expect(auto.mock.calls.map((c) => c[1])).toEqual(['stranger@evil.example', ...Array(3).fill('pavel@another.im')]);
         expect(auto.mock.calls[1]).toEqual(['https://tracker.example/0.webp', 'pavel@another.im', 'image/png', 500_000_000]);
         // Two finish (one refused by the policy): two more start.
         transfers[URL_] = { state: 'done', loaded: 1, total: 1, src: 'blob:x', width: 1, height: 1, error: '' };

@@ -330,8 +330,11 @@ export class AimStickerPackSheet extends LitElement {
         // Each URL the account's own packs name is the reader's own; any
         // other is the publisher's files, under the autofetch policy
         // (the audit of 2026-10-26, finding 7).
+        // The tapped sticker's own URL is its sender's choice, judged as
+        // the sender's (the audit of 2026-10-27, U4); the pack's URI names
+        // the JID whose node holds the pack's own pictures.
         const from = packOwner(this.shown?.uri || this.uri) || this.from || '?';
-        if (this.url && this.phase !== 'ready') loadPackStickers(this.store, this.acc, [{ url: this.url, mime: this.mime }], from, false);
+        if (this.url && this.phase !== 'ready') loadPackStickers(this.store, this.acc, [{ url: this.url, mime: this.mime }], this.from || '?', false);
         const p = this.#current();
         if (p) loadPackStickers(this.store, this.acc, p.stickers, from, this.#held());
     }
