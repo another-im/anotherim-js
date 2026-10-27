@@ -1165,7 +1165,6 @@
     "Stop sharing": "Не показывать",
     "Stop sharing your status?": "Перестать показывать ваш статус?",
     "Stop trusting this certificate?": "Перестать доверять этому сертификату?",
-    "Strangers, contact requests, typing, last active, blocked": "Незнакомцы, запросы контакта, набор текста, активность, блокировки",
     "Stream management": "Управление потоком",
     "Subject": "Тема",
     "Submit": "Отправить",
@@ -1800,7 +1799,6 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Закрытое окно прячется в трей; another.im остаётся на связи и сообщает о сообщениях. Выйти можно из меню трея или по Ctrl+Q. Если выключено, закрытие окна завершает работу программы.",
     "Combine notifications": "Объединять уведомления",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Нужен значок в трее, а эта рабочая среда не может его показать. Закрытие окна завершает работу программы.",
-    "Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Внешний вид». До тех пор закрытие окна завершает работу программы.",
     "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Или оставьте another.im работать: когда значок в трее показан, закрытое окно прячется в трей, соединение сохраняется, а о сообщении сообщается как обычно.",
     "Allow them to see my status": "Разрешить видеть мой статус",
     "More": "Ещё",
@@ -1848,7 +1846,6 @@
         "many": "{n} голосов",
         "other": "{n} голоса"
     },
-    "Add, edit or remove accounts; push": "Добавление, изменение и удаление аккаунтов; push",
     "Alerts, close to tray": "Оповещения, сворачивание в трей",
     "Features": "Возможности",
     "It did not answer.": "Ответа нет.",
@@ -1916,8 +1913,6 @@
     "Security emoji": "Эмодзи безопасности",
     "Session": "Сеанс",
     "Sound output": "Вывод звука",
-    "Sound, combining": "Звук, объединение",
-    "Sound, combining, staying connected": "Звук, объединение, связь после закрытия",
     "State": "Состояние",
     "Switch camera": "Сменить камеру",
     "The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.": "Встроенный движок не сообщает статистику: кодеки, битрейт, разрешение, задержка, потеря пакетов, джиттер и пара кандидатов ICE недоступны.",
@@ -2406,7 +2401,6 @@
     "Stop recording and close the console": "Остановить запись и закрыть консоль",
     "Show the XML console (recording {account})": "Показать XML-консоль (идёт запись {account})",
     "Available once you are online": "Доступно, когда вы в сети",
-    "Avatars, stickers, message styling, details, Enter key": "Аватары, стикеры, оформление сообщений, сведения, клавиша Enter",
     "Change time": "Изменить время",
     "Checking whether this chat can be scheduled…": "Проверяем, можно ли планировать сообщения в этом чате…",
     "Could not schedule the message: {error}": "Не удалось запланировать сообщение: {error}",
@@ -2539,5 +2533,11 @@
     "That picture is too large to keep on this device.": "Это изображение слишком велико, чтобы хранить его на этом устройстве.",
     "The version, commit, build date and where it runs, as plain text for a bug report.": "Версия, коммит, дата сборки и где запущено — простым текстом, для отчёта об ошибке.",
     "Theme": "Тема",
-    "WebSocket": "WebSocket"
+    "WebSocket": "WebSocket",
+    "Add, edit or remove accounts; push, blocked contacts": "Добавление, изменение и удаление аккаунтов; push, заблокированные контакты",
+    "Enter key, avatars, stickers, text formatting": "Клавиша Enter, аватары, стикеры, форматирование текста",
+    "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Настройки», «Уведомления». До тех пор закрытие окна завершает работу программы.",
+    "Sound, combining, muted chats": "Звук, объединение, заглушённые чаты",
+    "Sound, combining, muted chats, tray": "Звук, объединение, заглушённые чаты, трей",
+    "Strangers, contact requests, typing, last active, history": "Незнакомцы, запросы контакта, набор текста, активность, история"
 }

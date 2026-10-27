@@ -64,7 +64,10 @@ talks to the server.
   the version and libtacky; the commit, build date and where it runs
   are in Copy all, and the media engine shows only when it is
   unavailable. The account page's Advanced is now WebSocket, and the
-  cards no longer repeat the page's title. An account's page no longer
+  cards no longer repeat the page's title. Show icon in the tray now sits on
+  Notifications right above Stay connected when closed, which needs it,
+  and Filter muted chats on the server moved there too, as it is about
+  push. The category lines in the list say what each page holds now. An account's page no longer
   shows a push card that only said to turn notifications on. Database
   encryption is one status line, with when the messages lock in it, and
   an action only while the data is not encrypted (Remove encryption… is

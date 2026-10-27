@@ -1147,7 +1147,6 @@
     "Stop sharing": "Beigt rādīt",
     "Stop sharing your status?": "Beigt rādīt jūsu statusu?",
     "Stop trusting this certificate?": "Pārtraukt uzticēties šim sertifikātam?",
-    "Strangers, contact requests, typing, last active, blocked": "Svešinieki, kontaktu pieprasījumi, rakstīšana, pēdējā aktivitāte, bloķētie",
     "Stream management": "Straumes pārvaldība",
     "Subject": "Tēma",
     "Submit": "Iesniegt",
@@ -1760,7 +1759,6 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Aizverot logu, tas tiek paslēpts paplātē; another.im paliek savienots un paziņo par ziņojumiem. Iziet var paplātes izvēlnē vai ar Ctrl+Q. Ja izslēgts, loga aizvēršana aizver lietotni.",
     "Combine notifications": "Apvienot paziņojumus",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Nepieciešama paplātes ikona, ko šī darbvirsma nevar parādīt. Loga aizvēršana aizver lietotni.",
-    "Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.": "Nepieciešama paplātes ikona: sadaļā Izskats ieslēdziet “Rādīt ikonu paplātē”. Līdz tam loga aizvēršana aizver lietotni.",
     "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Vai arī atstājiet another.im darbojamies: kad paplātes ikona ir redzama, loga aizvēršana to paslēpj paplātē, savienojums saglabājas un par ziņojumu tiek paziņots kā parasti.",
     "Allow them to see my status": "Ļaut viņiem redzēt manu statusu",
     "More": "Vairāk",
@@ -1801,7 +1799,6 @@
         "one": "{n} balss",
         "other": "{n} balsis"
     },
-    "Add, edit or remove accounts; push": "Pievienot, labot vai noņemt kontus; push paziņojumi",
     "Alerts, close to tray": "Brīdinājumi, aizvērt uz paplāti",
     "Features": "Iespējas",
     "It did not answer.": "Tas neatbildēja.",
@@ -1867,8 +1864,6 @@
     "Security emoji": "Drošības emocijzīmes",
     "Session": "Sesija",
     "Sound output": "Skaņas izvade",
-    "Sound, combining": "Skaņa, apvienošana",
-    "Sound, combining, staying connected": "Skaņa, apvienošana, savienojuma saglabāšana",
     "State": "Stāvoklis",
     "Switch camera": "Pārslēgt kameru",
     "The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.": "Iebūvētais dzinējs nesniedz statistiku: kodeki, bitu ātrumi, izšķirtspēja, aprites laiks, pakešu zudums, trīce un ICE kandidātu pāris nav pieejami.",
@@ -2343,7 +2338,6 @@
     "Stop recording and close the console": "Apturēt ierakstīšanu un aizvērt konsoli",
     "Show the XML console (recording {account})": "Rādīt XML konsoli (ieraksta: {account})",
     "Available once you are online": "Pieejams, kad būsiet tiešsaistē",
-    "Avatars, stickers, message styling, details, Enter key": "Avatāri, uzlīmes, ziņu noformējums, informācija, taustiņš Enter",
     "Change time": "Mainīt laiku",
     "Checking whether this chat can be scheduled…": "Pārbauda, vai šajā sarunā var ieplānot ziņas…",
     "Could not schedule the message: {error}": "Neizdevās ieplānot ziņu: {error}",
@@ -2466,5 +2460,11 @@
     "That picture is too large to keep on this device.": "Šis attēls ir pārāk liels, lai to glabātu šajā ierīcē.",
     "The version, commit, build date and where it runs, as plain text for a bug report.": "Versija, commit, būvējuma datums un kur tā darbojas, kā vienkāršs teksts kļūdas ziņojumam.",
     "Theme": "Tēma",
-    "WebSocket": "WebSocket"
+    "WebSocket": "WebSocket",
+    "Add, edit or remove accounts; push, blocked contacts": "Pievienot, mainīt vai noņemt kontus; push, bloķētie kontakti",
+    "Enter key, avatars, stickers, text formatting": "Enter taustiņš, avatāri, uzlīmes, teksta formatējums",
+    "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Nepieciešama paplātes ikona: ieslēdziet “Rādīt ikonu paplātē” sadaļā Iestatījumi, Paziņojumi. Līdz tam loga aizvēršana aptur lietotni.",
+    "Sound, combining, muted chats": "Skaņa, apvienošana, apklusinātās sarunas",
+    "Sound, combining, muted chats, tray": "Skaņa, apvienošana, apklusinātās sarunas, paplāte",
+    "Strangers, contact requests, typing, last active, history": "Svešinieki, kontaktu pieprasījumi, rakstīšana, pēdējā aktivitāte, vēsture"
 }

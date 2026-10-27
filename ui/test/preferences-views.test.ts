@@ -516,15 +516,16 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers "Filter muted chats on the server" on the Privacy page, off by default, a flip registering push again', async () => {
+    it('offers "Filter muted chats on the server" on the Notifications page, off by default, a flip registering push again', async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('preferences', { section: 'privacy' });
+        store.ui.open('preferences', { section: 'notifications' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await quiet(store);
         await el.updateComplete;
-        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .server-mute-lists')!;
+        // A push setting (the review of 2026-10-27), its privacy wording kept.
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.notices .server-mute-lists')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(el.shadowRoot!.querySelector('.privacy')!.textContent).toContain('sent to your own server');
+        expect(sw().closest('.row')!.textContent).toContain('sent to your own server');
         const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
         sw().click();
         await vi.waitFor(async () => {
@@ -1086,7 +1087,7 @@ describe('the settings categories', () => {
             'details-pane': 'chats',
             '[data-group="enter-mode"]': 'chats',
             'contacts-first': 'privacy',
-            'server-mute-lists': 'privacy',
+            'server-mute-lists': 'notifications',
             'preserve-history': 'privacy',
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
@@ -1133,14 +1134,15 @@ describe('the settings categories', () => {
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
         expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, language');
-        expect(sub('chats')).toBe('Avatars, stickers, message styling, details, Enter key');
-        expect(sub('accounts')).toBe('Add, edit or remove accounts; push');
-        expect(sub('notifications')).toBe('Sound, combining');
+        expect(sub('chats')).toBe('Enter key, avatars, stickers, text formatting');
+        expect(sub('accounts')).toBe('Add, edit or remove accounts; push, blocked contacts');
+        expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
-        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked');
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, history');
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
-        expect(sub('advanced')).toBe('Log, certificates');
+        // No certificates to list in a browser tab.
+        expect(sub('advanced')).toBe('Log');
         // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.
         expect(sub('about')).toBe('Version, libtacky, build, database encryption');
         await backend.stop();

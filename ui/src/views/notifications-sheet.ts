@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { Push, type PushState, type PushStatus } from '../state/push.js';
+import { Push, SERVER_MUTE_LISTS, serverMuteLists, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon } from './icon.js';
@@ -194,7 +194,7 @@ export class AimNotificationSettings extends LitElement {
         this.#off.push(
             push.subscribe((s) => (this.push = s)),
             this.store.settings.subscribe((key) => {
-                if (key === NOTIFY_SOUND || key === NOTIFY_SOUND_NAME || key === NOTIFY_THROTTLE) bump();
+                if (key === NOTIFY_SOUND || key === NOTIFY_SOUND_NAME || key === NOTIFY_THROTTLE || key === SERVER_MUTE_LISTS) bump();
             }),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             deliveryOf(this.store).subscribe(bump),
@@ -215,6 +215,8 @@ export class AimNotificationSettings extends LitElement {
             ...this.#lockScreenCalls(),
             ...(sound ? this.#soundRows() : []),
             this.#combineRow(),
+            this.#serverMutesRow(),
+            android ? nothing : this.#trayIconRow(),
             android ? nothing : this.#stayRow(),
             this.#deliveryRow(),
         ]);
@@ -336,6 +338,47 @@ export class AimNotificationSettings extends LitElement {
             options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
             value: NOTIFY_THROTTLE_CHOICES.includes(throttle) ? throttle : 0,
             onPick: (s) => p.set(NOTIFY_THROTTLE, String(s)),
+        });
+    }
+
+    /*
+     * Whether push registrations carry the mute lists (`state/push.ts`
+     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
+     * device keeps a muted chat's push quiet; on, the server drops it, and
+     * learns whom you muted. A flip registers every account again. A push
+     * setting, so on this page since 2026-10-27 (it was on Privacy); its
+     * line still says what the server learns.
+     */
+    #serverMutesRow() {
+        return toggleRow({
+            title: t('Filter muted chats on the server'),
+            subtitle: t(
+                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
+            ),
+            checked: serverMuteLists(this.store),
+            cls: 'server-mute-lists',
+            onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
+        });
+    }
+
+    /*
+     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
+     * "Show icon in the tray", on by default, drawn only where the system
+     * can show an icon -- Windows, macOS, and a Linux desktop with a
+     * StatusNotifier host (not GNOME without the AppIndicator extension).
+     * A flip shows or hides the icon at once. Right above "Stay connected
+     * when closed", which needs it (the review of 2026-10-27; it was on
+     * Appearance).
+     */
+    #trayIconRow() {
+        const tray = trayOf(this.store);
+        if (!tray?.supported) return nothing;
+        return toggleRow({
+            title: t('Show icon in the tray'),
+            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
+            checked: tray.showIcon,
+            cls: 'tray-icon',
+            onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
         });
     }
 

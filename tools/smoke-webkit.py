@@ -1717,7 +1717,7 @@ SCREENS += [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('one card, no heading', f"(() => {{ const c = {NOTICES}.querySelectorAll('.card'); return c.length === 1 && !c[0].querySelector('header'); }})()"),
         # (The mock is a browser tab, whose one line about notifying comes first.)
-        ('Sound, Combine notifications and Stay connected when closed, in that order, and nothing else', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); return rows.join('|') === 'Sound|Combine notifications|Stay connected when closed'; }})()"),
+        ('Sound, Combine notifications, Filter muted chats on the server, Show icon in the tray and Stay connected when closed, in that order, and nothing else', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); return rows.join('|') === 'Sound|Combine notifications|Filter muted chats on the server|Show icon in the tray|Stay connected when closed'; }})()"),
         ('Sound says the rising pair', f"{NOTICES}.querySelector('.notify-sound').textContent.includes('Rising pair')"),
         ('Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('Messages within this time of a notification come as one.'); }})()"),
         ('no This device, no While the window is closed, no Delivery, no distributor card', f"!{PREFS}.querySelector('.card.desktop, .card.closed, .card.alerts, .delivery-card, .row.delivery') && !{NOTICES}.textContent.includes('New messages are announced')"),
@@ -1766,33 +1766,34 @@ for _theme in ('night', 'day'):
     ], '', None, _theme))
 
 # The tray's two settings (the user, 2026-10-12), over the mock's stand-in
-# tray: "Show icon in the tray" beside the title bar's switch where the
-# system can show one, on by default and gone where it cannot; "Stay
-# connected when closed" on the Notifications page, free while the icon is
-# shown and greyed with its reason otherwise.
+# tray, side by side on the Notifications page since the review of
+# 2026-10-27: "Show icon in the tray" where the system can show one, on by
+# default and gone where it cannot, right above "Stay connected when
+# closed", free while the icon is shown and greyed with its reason
+# otherwise; and "Filter muted chats on the server" on the same card.
+TRAY_ICON = f"{PREFS}.querySelector('.notices .tray-icon')"
 SCREENS += [
     ('settings tray', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        ('"Show icon in the tray" is offered, on', f"{PREFS}.querySelector('.tray-icon')?.getAttribute('aria-checked') === 'true'"),
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('"Show icon in the tray" is offered, on, right above "Stay connected when closed"', f"{TRAY_ICON}?.getAttribute('aria-checked') === 'true' && !!{TRAY_ICON}.closest('.row').nextElementSibling.querySelector('.stay-connected')"),
         ('"Stay connected when closed" can be turned on', f"!!{STAY} && !{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false'"),
         f"{STAY}.click()",
         ('and is', f"{STAY}.getAttribute('aria-checked') === 'true'"),
+        f"{TRAY_ICON}.click()",
+        ('the icon off', f"{TRAY_ICON}.getAttribute('aria-checked') === 'false'"),
+        ('greys "Stay connected when closed", saying where the icon is turned on', f"{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false' && {STAY}.closest('.row').textContent.includes('Show icon in the tray')"),
+        ('"Filter muted chats on the server" is on this card', f"!!{PREFS}.querySelector('.notices .server-mute-lists')"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        f"{PREFS}.querySelector('.tray-icon').click()",
-        ('the icon off', f"{PREFS}.querySelector('.tray-icon').getAttribute('aria-checked') === 'false'"),
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('greys "Stay connected when closed", saying where the icon is turned on', f"{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.notices').textContent.includes('Show icon in the tray')"),
+        ('no tray or muted-chats rows on Appearance', f"!{PREFS}.querySelector('.tray-icon, .server-mute-lists')"),
     ], '&tray', None, 'day'),
     ('settings tray icon', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        f"{PREFS}.querySelector('.tray-icon').scrollIntoView({{ block: 'center' }})",
-        ('beside the title bar\'s switch place, on', f"{PREFS}.querySelector('.tray-icon').getAttribute('aria-checked') === 'true'"),
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        f"{TRAY_ICON}.scrollIntoView({{ block: 'center' }})",
+        ('beside "Stay connected when closed", on', f"{TRAY_ICON}.getAttribute('aria-checked') === 'true'"),
     ], '&tray', None, 'night'),
     ('settings no tray', 1440, 960, [
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        ('no "Show icon in the tray" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'appearance' && !{PREFS}.querySelector('.tray-icon')"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('no "Show icon in the tray" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'notifications' && !{PREFS}.querySelector('.tray-icon')"),
         ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {PREFS}.querySelector('.notices').textContent.includes('this desktop cannot show')"),
     ], '&tray=none', None, 'day'),
 ]

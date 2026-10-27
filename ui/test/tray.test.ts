@@ -312,10 +312,12 @@ describe('The tray in Preferences', () => {
         await el.updateComplete;
     };
 
-    it('offers "Show icon in the tray" on Appearance where the system can show one, on by default, and the switch tells the shell', async () => {
-        const { st, el, root } = await prefs({}, 'appearance');
-        const sw = () => root.querySelector<HTMLButtonElement>('.tray-icon');
+    it('offers "Show icon in the tray" on Notifications, right above "Stay connected when closed", where the system can show one, on by default, and the switch tells the shell', async () => {
+        const { st, el, root } = await prefs({});
+        const sw = () => root.querySelector<HTMLButtonElement>('.notices .tray-icon');
         expect(sw()).not.toBeNull();
+        // The pair together (the review of 2026-10-27), and gone from Appearance.
+        expect(sw()!.closest('.row')!.nextElementSibling!.querySelector('.stay-connected')).not.toBeNull();
         expect(root.textContent).toContain('Show icon in the tray');
         expect(sw()!.getAttribute('aria-checked')).toBe('true');
         sw()!.click();
@@ -325,7 +327,7 @@ describe('The tray in Preferences', () => {
     });
 
     it('does not offer the icon where the system cannot show one: GNOME without the AppIndicator extension', async () => {
-        const { st, el, root } = await prefs({ supported: false }, 'appearance');
+        const { st, el, root } = await prefs({ supported: false });
         expect(root.querySelector('.tray-icon')).toBeNull();
         // A host turning up: offered at once.
         st.host(true);
@@ -362,7 +364,7 @@ describe('The tray in Preferences', () => {
         const sw = root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
         expect(sw.disabled).toBe(true);
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.notices')!.textContent).toContain('Show icon in the tray');
+        expect(sw.closest('.row')!.textContent).toContain('turn on “Show icon in the tray” in Settings, Notifications');
     });
 
     it('greys it with no tray at all, the reason given', async () => {

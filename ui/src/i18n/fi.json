@@ -1131,7 +1131,6 @@
     "Stop sharing": "Lopeta jakaminen",
     "Stop sharing your status?": "Lopetetaanko tilasi jakaminen?",
     "Stop trusting this certificate?": "Lopetetaanko tämän varmenteen luottaminen?",
-    "Strangers, contact requests, typing, last active, blocked": "Tuntemattomat, yhteyspyynnöt, kirjoittaminen, viimeksi aktiivinen, estetyt",
     "Stream management": "Virran hallinta",
     "Subject": "Aihe",
     "Submit": "Lähetä",
@@ -1720,7 +1719,6 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Ikkunan sulkeminen piilottaa sen ilmoitusalueelle; another.im pysyy yhteydessä ja ilmoittaa viesteistä. Lopeta ilmoitusalueen valikosta tai näppäimillä Ctrl+Q. Pois päältä ikkunan sulkeminen lopettaa sovelluksen.",
     "Combine notifications": "Yhdistä ilmoitukset",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen, jota tämä työpöytä ei voi näyttää. Ikkunan sulkeminen lopettaa sovelluksen.",
-    "Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen: ota ”Näytä kuvake ilmoitusalueella” käyttöön kohdassa Ulkoasu. Siihen asti ikkunan sulkeminen lopettaa sovelluksen.",
     "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Tai pidä another.im käynnissä: kun ilmoitusalueen kuvake näkyy, ikkunan sulkeminen piilottaa sen ilmoitusalueelle, yhteys pysyy auki ja viestistä ilmoitetaan tavalliseen tapaan.",
     "Allow them to see my status": "Salli heidän nähdä tilani",
     "More": "Lisää",
@@ -1754,7 +1752,6 @@
         "one": "{n} ääni",
         "other": "{n} ääntä"
     },
-    "Add, edit or remove accounts; push": "Lisää, muokkaa tai poista tilejä; push-ilmoitukset",
     "Alerts, close to tray": "Ilmoitukset, sulje ilmoitusalueelle",
     "Features": "Ominaisuudet",
     "It did not answer.": "Se ei vastannut.",
@@ -1818,8 +1815,6 @@
     "Security emoji": "Turvaemojit",
     "Session": "Istunto",
     "Sound output": "Äänen ulostulo",
-    "Sound, combining": "Ääni, yhdistäminen",
-    "Sound, combining, staying connected": "Ääni, yhdistäminen, yhteydessä pysyminen",
     "State": "Tila",
     "Switch camera": "Vaihda kameraa",
     "The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.": "Sisäänrakennettu moottori ei raportoi tilastoja: koodekit, bittinopeudet, resoluutio, viive, pakettihäviö, värinä ja ICE-ehdokaspari eivät ole saatavilla.",
@@ -2280,7 +2275,6 @@
     "Stop recording and close the console": "Lopeta tallennus ja sulje konsoli",
     "Show the XML console (recording {account})": "Näytä XML-konsoli (tallentaa: {account})",
     "Available once you are online": "Käytettävissä, kun olet verkossa",
-    "Avatars, stickers, message styling, details, Enter key": "Profiilikuvat, tarrat, viestien muotoilu, tiedot, Enter-näppäin",
     "Change time": "Vaihda aikaa",
     "Checking whether this chat can be scheduled…": "Tarkistetaan, voiko tähän keskusteluun ajastaa viestejä…",
     "Could not schedule the message: {error}": "Viestiä ei voitu ajastaa: {error}",
@@ -2393,5 +2387,11 @@
     "That picture is too large to keep on this device.": "Kuva on liian suuri säilytettäväksi tällä laitteella.",
     "The version, commit, build date and where it runs, as plain text for a bug report.": "Versio, commit, käännöspäivä ja ajoympäristö pelkkänä tekstinä vikailmoitusta varten.",
     "Theme": "Teema",
-    "WebSocket": "WebSocket"
+    "WebSocket": "WebSocket",
+    "Add, edit or remove accounts; push, blocked contacts": "Lisää, muokkaa tai poista tilejä; push-ilmoitukset, estetyt yhteystiedot",
+    "Enter key, avatars, stickers, text formatting": "Enter-näppäin, profiilikuvat, tarrat, tekstin muotoilu",
+    "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen: ota ”Näytä kuvake ilmoitusalueella” käyttöön kohdassa Asetukset, Ilmoitukset. Siihen asti ikkunan sulkeminen lopettaa sovelluksen.",
+    "Sound, combining, muted chats": "Ääni, yhdistäminen, mykistetyt keskustelut",
+    "Sound, combining, muted chats, tray": "Ääni, yhdistäminen, mykistetyt keskustelut, ilmoitusalue",
+    "Strangers, contact requests, typing, last active, history": "Tuntemattomat, yhteyspyynnöt, kirjoittaminen, viimeksi aktiivinen, historia"
 }

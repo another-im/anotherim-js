@@ -1165,7 +1165,6 @@
     "Stop sharing": "Neberodyti",
     "Stop sharing your status?": "Neberodyti jūsų būsenos?",
     "Stop trusting this certificate?": "Nebepasitikėti šiuo sertifikatu?",
-    "Strangers, contact requests, typing, last active, blocked": "Nepažįstamieji, kontakto užklausos, rašymas, paskutinis aktyvumas, blokuoti",
     "Stream management": "Srauto valdymas",
     "Subject": "Tema",
     "Submit": "Pateikti",
@@ -1800,7 +1799,6 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Uždarius langą, jis paslepiamas dėkle; another.im lieka prisijungusi ir praneša apie žinutes. Išeikite per dėklo meniu arba su Ctrl+Q. Išjungus, uždarius langą programa baigia darbą.",
     "Combine notifications": "Sujungti pranešimus",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Reikia dėklo piktogramos, kurios šis darbalaukis negali rodyti. Uždarius langą programa baigia darbą.",
-    "Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.": "Reikia dėklo piktogramos: skiltyje Išvaizda įjunkite „Rodyti piktogramą dėkle“. Iki tol uždarius langą programa baigia darbą.",
     "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Arba palikite another.im veikti: kai rodoma dėklo piktograma, uždarius langą jis paslepiamas dėkle, ryšys išlieka, o apie žinutę pranešama kaip įprasta.",
     "Allow them to see my status": "Leisti jiems matyti mano būseną",
     "More": "Daugiau",
@@ -1848,7 +1846,6 @@
         "many": "{n} balso",
         "other": "{n} balsų"
     },
-    "Add, edit or remove accounts; push": "Pridėti, keisti ar šalinti paskyras; tiesioginiai pranešimai",
     "Alerts, close to tray": "Įspėjimai, uždaryti į dėklą",
     "Features": "Galimybės",
     "It did not answer.": "Jis neatsakė.",
@@ -1916,8 +1913,6 @@
     "Security emoji": "Saugos jaustukai",
     "Session": "Seansas",
     "Sound output": "Garso išvestis",
-    "Sound, combining": "Garsas, sujungimas",
-    "Sound, combining, staying connected": "Garsas, sujungimas, ryšio palaikymas",
     "State": "Būsena",
     "Switch camera": "Perjungti kamerą",
     "The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.": "Integruotas variklis nepateikia statistikos: kodekai, spartos, raiška, atsako laikas, paketų praradimas, drebėjimas ir ICE kandidatų pora nepasiekiami.",
@@ -2406,7 +2401,6 @@
     "Stop recording and close the console": "Stabdyti įrašymą ir uždaryti konsolę",
     "Show the XML console (recording {account})": "Rodyti XML konsolę (įrašoma: {account})",
     "Available once you are online": "Bus galima, kai prisijungsite",
-    "Avatars, stickers, message styling, details, Enter key": "Avatarai, lipdukai, žinučių stilius, informacija, klavišas Enter",
     "Change time": "Keisti laiką",
     "Checking whether this chat can be scheduled…": "Tikrinama, ar šiame pokalbyje galima planuoti žinutes…",
     "Could not schedule the message: {error}": "Nepavyko suplanuoti žinutės: {error}",
@@ -2539,5 +2533,11 @@
     "That picture is too large to keep on this device.": "Šis paveikslėlis per didelis, kad būtų laikomas šiame įrenginyje.",
     "The version, commit, build date and where it runs, as plain text for a bug report.": "Versija, commit, sukūrimo data ir kur veikia, paprastu tekstu klaidos pranešimui.",
     "Theme": "Tema",
-    "WebSocket": "WebSocket"
+    "WebSocket": "WebSocket",
+    "Add, edit or remove accounts; push, blocked contacts": "Pridėti, keisti ar šalinti paskyras; push, užblokuoti kontaktai",
+    "Enter key, avatars, stickers, text formatting": "Enter klavišas, avatarai, lipdukai, teksto formatavimas",
+    "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Reikia dėklo piktogramos: įjunkite „Rodyti piktogramą dėkle“ skiltyje Nustatymai, Pranešimai. Iki tol lango uždarymas išjungia programą.",
+    "Sound, combining, muted chats": "Garsas, sujungimas, nutildyti pokalbiai",
+    "Sound, combining, muted chats, tray": "Garsas, sujungimas, nutildyti pokalbiai, dėklas",
+    "Strangers, contact requests, typing, last active, history": "Nepažįstamieji, kontaktų užklausos, rašymas, paskutinis aktyvumas, istorija"
 }

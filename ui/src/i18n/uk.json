@@ -1165,7 +1165,6 @@
     "Stop sharing": "Не показувати",
     "Stop sharing your status?": "Більше не показувати ваш статус?",
     "Stop trusting this certificate?": "Припинити довіряти цьому сертифікату?",
-    "Strangers, contact requests, typing, last active, blocked": "Незнайомці, запити контакту, набір тексту, активність, блокування",
     "Stream management": "Керування потоком",
     "Subject": "Тема",
     "Submit": "Надіслати",
@@ -1800,7 +1799,6 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Закрите вікно ховається в трей; another.im залишається на зв’язку й сповіщає про повідомлення. Вийти можна з меню трею або через Ctrl+Q. Якщо вимкнено, закриття вікна завершує роботу програми.",
     "Combine notifications": "Об’єднувати сповіщення",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Потрібен значок у треї, а це робоче середовище не може його показати. Закриття вікна завершує роботу програми.",
-    "Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.": "Потрібен значок у треї: увімкніть «Показувати значок у треї» в розділі «Вигляд». Доти закриття вікна завершує роботу програми.",
     "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Або залиште another.im працювати: коли значок у треї показано, закрите вікно ховається в трей, з’єднання не обривається, а про повідомлення сповіщається як завжди.",
     "Allow them to see my status": "Дозволити бачити мій статус",
     "More": "Ще",
@@ -1848,7 +1846,6 @@
         "many": "{n} голосів",
         "other": "{n} голосу"
     },
-    "Add, edit or remove accounts; push": "Додавання, зміна та видалення облікових записів; push",
     "Alerts, close to tray": "Сповіщення, згортання в трей",
     "Features": "Можливості",
     "It did not answer.": "Відповіді немає.",
@@ -1916,8 +1913,6 @@
     "Security emoji": "Емодзі безпеки",
     "Session": "Сеанс",
     "Sound output": "Виведення звуку",
-    "Sound, combining": "Звук, об’єднання",
-    "Sound, combining, staying connected": "Звук, об’єднання, зв’язок після закриття",
     "State": "Стан",
     "Switch camera": "Змінити камеру",
     "The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.": "Вбудований рушій не повідомляє статистику: кодеки, бітрейт, роздільність, затримка, втрата пакетів, джитер і пара кандидатів ICE недоступні.",
@@ -2406,7 +2401,6 @@
     "Stop recording and close the console": "Зупинити запис і закрити консоль",
     "Show the XML console (recording {account})": "Показати XML-консоль (триває запис {account})",
     "Available once you are online": "Доступно, коли ви в мережі",
-    "Avatars, stickers, message styling, details, Enter key": "Аватари, стікери, оформлення повідомлень, відомості, клавіша Enter",
     "Change time": "Змінити час",
     "Checking whether this chat can be scheduled…": "Перевіряємо, чи можна планувати повідомлення в цьому чаті…",
     "Could not schedule the message: {error}": "Не вдалося запланувати повідомлення: {error}",
@@ -2539,5 +2533,11 @@
     "That picture is too large to keep on this device.": "Це зображення завелике, щоб зберігати його на цьому пристрої.",
     "The version, commit, build date and where it runs, as plain text for a bug report.": "Версія, коміт, дата збірки і де запущено — простим текстом, для звіту про помилку.",
     "Theme": "Тема",
-    "WebSocket": "WebSocket"
+    "WebSocket": "WebSocket",
+    "Add, edit or remove accounts; push, blocked contacts": "Додавання, зміна й видалення облікових записів; push, заблоковані контакти",
+    "Enter key, avatars, stickers, text formatting": "Клавіша Enter, аватари, стікери, форматування тексту",
+    "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Потрібен значок у треї: увімкніть «Показувати значок у треї» в розділі «Налаштування», «Сповіщення». Доти закриття вікна завершує роботу програми.",
+    "Sound, combining, muted chats": "Звук, об'єднання, заглушені чати",
+    "Sound, combining, muted chats, tray": "Звук, об'єднання, заглушені чати, трей",
+    "Strangers, contact requests, typing, last active, history": "Незнайомці, запити контакту, набір тексту, активність, історія"
 }

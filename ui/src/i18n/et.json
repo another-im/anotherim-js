@@ -1131,7 +1131,6 @@
     "Stop sharing": "Lõpeta jagamine",
     "Stop sharing your status?": "Lõpetad oma oleku jagamise?",
     "Stop trusting this certificate?": "Lõpetada selle sertifikaadi usaldamine?",
-    "Strangers, contact requests, typing, last active, blocked": "Võõrad, kontaktisoovid, trükkimine, viimati aktiivne, blokeeritud",
     "Stream management": "Voohaldus",
     "Subject": "Teema",
     "Submit": "Saada",
@@ -1720,7 +1719,6 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Akna sulgemine peidab selle salve; another.im jääb ühendatuks ja teatab sõnumitest. Välju salve menüüst või klahvidega Ctrl+Q. Väljas olles sulgeb akna sulgemine rakenduse.",
     "Combine notifications": "Koonda teavitused",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vajab salveikooni, mida see töölaud näidata ei saa. Akna sulgemine sulgeb rakenduse.",
-    "Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.": "Vajab salveikooni: lülita jaotises Välimus sisse „Näita ikooni salves“. Seni sulgeb akna sulgemine rakenduse.",
     "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Või hoia another.im töös: kui salveikoon on nähtav, peidab akna sulgemine selle salve, ühendus jääb püsima ja sõnumist teatatakse nagu ikka.",
     "Allow them to see my status": "Luba neil minu olekut näha",
     "More": "Veel",
@@ -1754,7 +1752,6 @@
         "one": "{n} hääl",
         "other": "{n} häält"
     },
-    "Add, edit or remove accounts; push": "Kontode lisamine, muutmine ja eemaldamine; tõuketeavitused",
     "Alerts, close to tray": "Märguanded, sulgemine salve",
     "Features": "Võimalused",
     "It did not answer.": "See ei vastanud.",
@@ -1818,8 +1815,6 @@
     "Security emoji": "Turvaemojid",
     "Session": "Seanss",
     "Sound output": "Heli väljund",
-    "Sound, combining": "Heli, koondamine",
-    "Sound, combining, staying connected": "Heli, koondamine, ühendatuks jäämine",
     "State": "Olek",
     "Switch camera": "Vaheta kaamerat",
     "The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.": "Sisseehitatud mootor statistikat ei anna: koodekid, bitikiirused, eraldusvõime, edasi-tagasi aeg, pakettide kadu, värin ja ICE kandidaatide paar pole saadaval.",
@@ -2280,7 +2275,6 @@
     "Stop recording and close the console": "Lõpeta salvestamine ja sulge konsool",
     "Show the XML console (recording {account})": "Näita XML-konsooli (salvestab: {account})",
     "Available once you are online": "Saadaval, kui oled võrgus",
-    "Avatars, stickers, message styling, details, Enter key": "Avatarid, kleebised, sõnumite vormindus, üksikasjad, Enter-klahv",
     "Change time": "Muuda aega",
     "Checking whether this chat can be scheduled…": "Kontrollin, kas selles vestluses saab sõnumeid ajastada…",
     "Could not schedule the message: {error}": "Sõnumit ei õnnestunud ajastada: {error}",
@@ -2393,5 +2387,11 @@
     "That picture is too large to keep on this device.": "See pilt on selles seadmes hoidmiseks liiga suur.",
     "The version, commit, build date and where it runs, as plain text for a bug report.": "Versioon, commit, ehituse kuupäev ja käituskoht lihttekstina, veateate jaoks.",
     "Theme": "Teema",
-    "WebSocket": "WebSocket"
+    "WebSocket": "WebSocket",
+    "Add, edit or remove accounts; push, blocked contacts": "Kontode lisamine, muutmine või eemaldamine; push, blokeeritud kontaktid",
+    "Enter key, avatars, stickers, text formatting": "Enter-klahv, avatarid, kleebised, teksti vormindus",
+    "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Vajab salve ikooni: lülitage sisse „Näita ikooni salves” jaotises Seaded, Teavitused. Seni lõpetab akna sulgemine rakenduse.",
+    "Sound, combining, muted chats": "Heli, ühendamine, vaigistatud vestlused",
+    "Sound, combining, muted chats, tray": "Heli, ühendamine, vaigistatud vestlused, salv",
+    "Strangers, contact requests, typing, last active, history": "Võõrad, kontaktisoovid, tippimine, viimati aktiivne, ajalugu"
 }

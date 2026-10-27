@@ -60,9 +60,9 @@ import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
-import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
+import { SERVER_MUTE_LISTS } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
-import { notificationStyles, pushOf } from './notifications-sheet.js';
+import { notificationStyles } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
@@ -691,7 +691,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'accounts',
                 title: t('Accounts'),
-                subtitle: t('Add, edit or remove accounts; push'),
+                subtitle: t('Add, edit or remove accounts; push, blocked contacts'),
                 icon: 'login',
                 cards: () => this.#accounts(),
             },
@@ -705,7 +705,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'chats',
                 title: t('Chats'),
-                subtitle: t('Avatars, stickers, message styling, details, Enter key'),
+                subtitle: t('Enter key, avatars, stickers, text formatting'),
                 icon: 'chatBubble',
                 cards: () => [this.#chats(p)],
             },
@@ -719,14 +719,14 @@ export class AimPreferences extends LitElement {
             {
                 id: 'notifications',
                 title: t('Notifications'),
-                subtitle: desktopShell ? t('Sound, combining, staying connected') : t('Sound, combining'),
+                subtitle: desktopShell ? t('Sound, combining, muted chats, tray') : t('Sound, combining, muted chats'),
                 icon: 'notifications',
                 cards: () => [this.#notifications()],
             },
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, last active, blocked'),
+                subtitle: t('Strangers, contact requests, typing, last active, history'),
                 icon: 'shield',
                 cards: () => [this.#privacy(p)],
             },
@@ -747,7 +747,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'advanced',
                 title: t('Advanced'),
-                subtitle: t('Log, certificates'),
+                subtitle: this.appCerts?.length && !certificatesByBrowser() ? t('Log, certificates') : t('Log'),
                 icon: 'wrench',
                 cards: () => [this.#diagnostics(p), this.#certificatesCard()],
             },
@@ -1006,7 +1006,6 @@ export class AimPreferences extends LitElement {
                 }),
                 ...this.#wallpaper(),
                 ...windowFrameRows(() => this.rev++),
-                this.#trayIconRow(),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
@@ -1474,24 +1473,6 @@ export class AimPreferences extends LitElement {
         });
     }
 
-    /*
-     * Whether push registrations carry the mute lists (`state/push.ts`
-     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
-     * device keeps a muted chat's push quiet; on, the server drops it, and
-     * learns whom you muted. A flip registers every account again.
-     */
-    #serverMutesRow() {
-        return toggleRow({
-            title: t('Filter muted chats on the server'),
-            subtitle: t(
-                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
-            ),
-            checked: serverMuteLists(this.store),
-            cls: 'server-mute-lists',
-            onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
-        });
-    }
-
     #keepDecrypted(p: Preferences) {
         return toggleRow({
             title: t('Keep attachments decrypted on disk'),
@@ -1501,25 +1482,6 @@ export class AimPreferences extends LitElement {
             checked: p.get(KEEP_DECRYPTED) === '1',
             cls: 'keep-attachments-decrypted',
             onChange: (on) => p.set(KEEP_DECRYPTED, on ? '1' : '0'),
-        });
-    }
-
-    /*
-     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
-     * "Show icon in the tray", on by default, beside the title bar's switch,
-     * drawn only where the system can show an icon -- Windows, macOS, and a
-     * Linux desktop with a StatusNotifier host (not GNOME without the
-     * AppIndicator extension). A flip shows or hides the icon at once.
-     */
-    #trayIconRow() {
-        const tray = trayOf(this.store);
-        if (!tray?.supported) return nothing;
-        return toggleRow({
-            title: t('Show icon in the tray'),
-            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
-            checked: tray.showIcon,
-            cls: 'tray-icon',
-            onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
         });
     }
 
@@ -1547,7 +1509,6 @@ export class AimPreferences extends LitElement {
             this.#contactsFirst(),
             this.#typingRow(),
             this.#idleRow(),
-            this.#serverMutesRow(),
             this.#preserveHistory(),
             this.#screenRow(),
         ]);

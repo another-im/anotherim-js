@@ -35,7 +35,7 @@ export function stayConnectedRow(available: boolean, supported: boolean, checked
                 ? t('Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.')
                 : t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
             : supported
-              ? t('Needs the tray icon: turn on “Show icon in the tray” in Appearance. Until then, closing the window quits.')
+              ? t('Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.')
               : t('Needs a tray icon, which this desktop cannot show. Closing the window quits.'),
         checked: available && checked,
         disabled: !available,
