@@ -1,10 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { keyed } from 'lit/directives/keyed.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
-import { chatSide } from './chat-side.js';
 import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
@@ -18,8 +16,7 @@ import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows } from '../state/requests.js';
 import { withPmRow } from '../state/muc-pm.js';
 import { withGatewayRow } from '../state/gateway-contacts.js';
-import { sameChat, type ChatEntry } from '../protocol/model.js';
-import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
+import { sameChat } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -32,10 +29,10 @@ import './new-device-prompt.js';
 import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
 import './pane-divider.js';
-import './column-divider.js';
+import { AttachedColumns, attachedColumnsStyles } from './attached-columns.js';
+import { chatSide } from './chat-side.js';
 import './xml-console-chip.js';
 import './sheets/xml-console.js';
-import { CONSOLE_MIN_WIDTH, consoleFullScreen, xmlConsoleDock } from '../state/xml-console-dock.js';
 import './storage-gate.js';
 import './sticker-pack-sheet.js';
 import './call-dock.js';
@@ -72,7 +69,9 @@ import { addContactNamed } from '../state/contact-name.js';
  * steps aside first, as it does for a narrow window anyway; with no room
  * even for the console alone (and on a phone, and in the Android app) the
  * console is drawn over the whole window instead. Hidden while it records,
- * a chip in the corner says so and brings it back.
+ * a chip in the corner says so and brings it back. The columns, the room
+ * they have and the console over the window are the attached dialogs'
+ * (views/attached-columns.ts).
  *
  * Everything the user does leaves here as a call on the store; nothing below
  * this element knows a backend exists.
@@ -84,6 +83,8 @@ export class AimAppShell extends LitElement {
         // The details panel belongs to the open chat: drawn in the chat
         // side's colours, as the conversation is (views/chat-side.ts).
         chatSide('.details'),
+        // The columns beside the chat: the details, the docked console.
+        attachedColumnsStyles,
         css`
             /*
              * The window, as a fixed box with no inset: 100dvh was a quarter
@@ -137,40 +138,6 @@ export class AimAppShell extends LitElement {
                 display: contents;
             }
 
-            /* The conversation's details beside the chat (details_pane
-               sidebar): a fixed column with a hairline between, the sheet
-               inside drawn inline rather than over a scrim. */
-            aside.details {
-                display: flex;
-                flex-direction: column;
-                flex: 0 0 auto;
-                width: var(--details-width, 340px);
-                min-height: 0;
-                min-width: 0;
-                border-left: var(--hairline-width) solid var(--hairline);
-                background: var(--surface);
-            }
-
-            /* A room's members: a narrower list, flush against the chat (the
-               user, 2026-10-20, after Fluux's 256px pane). The room the
-               shell measures for (#measureRoom) is still the wider page's. */
-            aside.details.members {
-                width: var(--members-width, 264px);
-            }
-
-            /* The XML console docked at the right edge (state/xml-console-dock.ts),
-               its width the reader's (--console-width, the shell's measure). */
-            aside.console {
-                display: flex;
-                flex-direction: column;
-                flex: 0 0 auto;
-                width: var(--console-width, 380px);
-                min-height: 0;
-                min-width: 0;
-                border-left: var(--hairline-width) solid var(--hairline);
-                background: var(--surface);
-            }
-
             /* One pane at phone width: the list, or the chat
                once one is open; the details always as a sheet there. */
             @media (max-width: 720px) {
@@ -191,10 +158,7 @@ export class AimAppShell extends LitElement {
                 :host([data-pane='chat']) .list-column,
                 :host([data-pane='chat']) aim-chat-list,
                 :host(:not([data-pane='chat'])) aim-chat-view,
-                aim-pane-divider,
-                aim-column-divider,
-                aside.console,
-                aside.details {
+                aim-pane-divider {
                     display: none;
                 }
             }
@@ -217,12 +181,6 @@ export class AimAppShell extends LitElement {
      */
     @state() private pendingSignIn = '';
     @state() private rev = 0;
-    /**
-     * What the window leaves a column at the right edge with the chat kept
-     * at MIN_CHAT_BESIDE_COLUMN (`#measureRoom`): the console docks while
-     * this is at least CONSOLE_MIN_WIDTH.
-     */
-    @state() private consoleRoom = Infinity;
 
     #unsubscribe: (() => void) | undefined;
     #offConnected: (() => void) | undefined;
@@ -253,20 +211,20 @@ export class AimAppShell extends LitElement {
     };
 
     #offLayer: (() => void) | undefined;
-    #offDetails: (() => void) | undefined;
-    #offDock: (() => void) | undefined;
-    /** Watches the panes and the list (its divider) for the room the details column needs. */
-    #roomWatch: ResizeObserver | undefined;
-    /** The panes element the watch is on. */
-    #roomWatched: HTMLElement | undefined;
+    /**
+     * The details column and the docked console (views/attached-columns.ts).
+     * Made with the shell, so its step back is registered before the
+     * shell's own and taken after it: the add-account sheet first.
+     */
+    #columns = new AttachedColumns(this, () => this.store);
     #offRequests: (() => void) | undefined;
     #offLinkVerified: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         window.addEventListener('keydown', this.#onKey);
-        // Esc takes the details panel down before it would close the
-        // add-account sheet: the panel is the topmost layer of the window.
+        // Esc closes the add-account sheet before it takes the columns
+        // down (views/attached-columns.ts, a layer below this one).
         this.#offLayer = onDismissLayer(() => {
             if (this.sheet !== 'none') {
                 // A way in's screen goes back to the menu first.
@@ -274,24 +232,7 @@ export class AimAppShell extends LitElement {
                 return true;
             }
             // The welcome screen's way in goes back to its first screen.
-            if (this.renderRoot.querySelector('aim-welcome')?.back()) return true;
-            // The XML console put away, recording on: the rightmost column,
-            // or the whole window over everything.
-            const dock = xmlConsoleDock(this.store);
-            if (dock.shown) {
-                dock.hide();
-                return true;
-            }
-            const d = details(this.store);
-            if (!d.visible || !this.#columnDrawn()) return false;
-            d.close();
-            return true;
-        });
-        this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
-        this.#offDock = xmlConsoleDock(this.store).subscribe(() => {
-            this.requestUpdate();
-            // The console's column taken or given back: the details column asks again.
-            if (this.#roomWatch) this.#measureRoom();
+            return !!this.renderRoot.querySelector('aim-welcome')?.back();
         });
         this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
@@ -332,11 +273,6 @@ export class AimAppShell extends LitElement {
         super.disconnectedCallback();
         window.removeEventListener('keydown', this.#onKey);
         this.#offLayer?.();
-        this.#offDetails?.();
-        this.#offDock?.();
-        this.#roomWatch?.disconnect();
-        this.#roomWatch = undefined;
-        this.#roomWatched = undefined;
         this.#offRequests?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
@@ -471,9 +407,9 @@ export class AimAppShell extends LitElement {
                     @open-sticker=${(e: CustomEvent<Record<string, string>>) =>
                         this.store.ui.open('sticker-pack', { acc: s.activeAccount, ...e.detail })}
                 ></aim-chat-view>
-                ${this.#detailsPane(s, chat)} ${this.#consoleDocked()}
+                ${this.#columns.columns(chat)}
             </div>
-            ${this.#consoleOver()}
+            ${this.#columns.over()}
             <aim-xml-console-chip .store=${this.store}></aim-xml-console-chip>
             ${this.#welcome(s)}
             ${this.sheet === 'account'
@@ -490,76 +426,6 @@ export class AimAppShell extends LitElement {
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
         `;
-    }
-
-    /**
-     * The open chat's details beside it, while the panel is up
-     * (`details(store).open`, under the `details_pane` preference): the
-     * contact's page or the room's, or the room's people, drawn inline.
-     * Keyed by the chat and the page, since
-     * either page reads its subject once, when it connects; the panel
-     * follows the open chat and goes with it.
-     */
-    /** Whether the column draws a page: a room's people are only drawn beside a room. */
-    #columnDrawn(): boolean {
-        const s = this.store.state;
-        const chat = s.chats.find((c) => sameChat(c, s.activeAccount, s.openChat));
-        return details(this.store).panel !== 'people' || !!chat?.groupchat;
-    }
-
-    #detailsPane(s: AppState, chat: ChatEntry | null) {
-        const d = details(this.store);
-        if (!d.visible || !chat) return nothing;
-        const acc = s.activeAccount;
-        // A room's people: no page for a chat that is not a room.
-        const people = d.panel === 'people';
-        if (people && !chat.groupchat) return nothing;
-        return html`<aside class="details ${people ? 'members' : ''}" @close=${() => d.close()}>
-            ${keyed(
-                `${acc} ${chat.jid} ${d.panel}`,
-                people
-                    ? html`<aim-muc-details inline people .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
-                    : chat.groupchat
-                    ? html`<aim-muc-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
-                    : html`<aim-contact-info inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-info>`,
-            )}
-        </aside>`;
-    }
-
-    /** Whether the shown console docks: not on a phone or in the Android app, and room for its narrowest. */
-    #consoleDocks(): boolean {
-        return !consoleFullScreen() && this.consoleRoom >= CONSOLE_MIN_WIDTH;
-    }
-
-    /** The docked console's width: the reader's, within the room the window leaves. */
-    #consoleWidth(): number {
-        return Math.max(CONSOLE_MIN_WIDTH, Math.min(xmlConsoleDock(this.store).width, this.consoleRoom));
-    }
-
-    /** The XML console as a column at the right edge, with its edge to drag. */
-    #consoleDocked() {
-        const dock = xmlConsoleDock(this.store);
-        const c = dock.console;
-        if (!dock.shown || !c || !this.#consoleDocks()) return nothing;
-        const width = this.#consoleWidth();
-        return html`<aim-column-divider
-                .width=${width}
-                .min=${CONSOLE_MIN_WIDTH}
-                .max=${Number.isFinite(this.consoleRoom) ? this.consoleRoom : Infinity}
-                label=${t('Resize the XML console')}
-                @resize-column=${(e: CustomEvent<{ width: number }>) => dock.setWidth(e.detail.width)}
-            ></aim-column-divider>
-            <aside class="console" style="--console-width: ${width}px">
-                ${keyed(c, html`<aim-xml-console docked .store=${this.store} .capture=${c}></aim-xml-console>`)}
-            </aside>`;
-    }
-
-    /** The XML console over the whole window, where it does not dock. */
-    #consoleOver() {
-        const dock = xmlConsoleDock(this.store);
-        const c = dock.console;
-        if (!dock.shown || !c || this.#consoleDocks()) return nothing;
-        return keyed(c, html`<aim-xml-console .store=${this.store} .capture=${c}></aim-xml-console>`);
     }
 
     /** A row picked; the open chat's own row gives the caret back to its field. */
@@ -594,46 +460,9 @@ export class AimAppShell extends LitElement {
     }
 
     override updated() {
-        this.#watchRoom();
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
         if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
-    }
-
-    /**
-     * Whether the details column fits beside the chat: the panes' width
-     * less the list's, the divider's and the column's own leaves the chat
-     * MIN_CHAT_BESIDE_COLUMN. Read as the window or the list's divider moves,
-     * so the column steps out of the way and back (state/details.ts).
-     */
-    #watchRoom(): void {
-        if (typeof ResizeObserver !== 'function') return;
-        const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
-        const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
-        if (!panes || !list) return;
-        // The panes drawn anew (the storage gate or the welcome in their
-        // place meanwhile) are new elements: the watch moves to them.
-        if (this.#roomWatched === panes) return;
-        this.#roomWatch?.disconnect();
-        this.#roomWatch = new ResizeObserver(() => this.#measureRoom());
-        this.#roomWatch.observe(panes);
-        this.#roomWatch.observe(list);
-        this.#roomWatched = panes;
-        this.#measureRoom();
-    }
-
-    #measureRoom(): void {
-        const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
-        const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
-        if (!panes || !list) return;
-        const divider = this.renderRoot.querySelector<HTMLElement>('aim-pane-divider')?.offsetWidth ?? 0;
-        const column = parseFloat(getComputedStyle(this).getPropertyValue('--details-width')) || 340;
-        // What a column at the right edge may take with the chat kept at its narrowest.
-        const room = panes.clientWidth - list.offsetWidth - divider - MIN_CHAT_BESIDE_COLUMN;
-        if (room !== this.consoleRoom) this.consoleRoom = room;
-        // The console docked takes its share first: the details column steps aside before it.
-        const taken = xmlConsoleDock(this.store).shown && this.#consoleDocks() ? this.#consoleWidth() : 0;
-        details(this.store).setRoom(room - taken - column >= 0);
     }
 
     #welcome(s: AppState) {

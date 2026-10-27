@@ -2,6 +2,8 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { sameChat } from '../protocol/model.js';
 import { DETAILS_PANE, ROOM_MEMBERS } from './preferences.js';
+import { DETAILS_COLUMN_WIDTH, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
+import type { AttachedSpec, UiEnv } from './ui.js';
 
 /*
  * The page about the open conversation -- the contact's for a 1:1 chat, the
@@ -13,8 +15,8 @@ import { DETAILS_PANE, ROOM_MEMBERS } from './preferences.js';
  *
  * The column has no conversation of its own: it always shows the open chat
  * on the active account, so opening another chat with it up shows that
- * one's page, and with no chat open the shell draws nothing. What is kept
- * here is only whether it is up. At phone width there is no room beside the
+ * one's page, and with no chat open the shell draws nothing. Whether it is
+ * up is the dialogs' `details` slot (state/ui.ts). At phone width there is no room beside the
  * chat, and the sheet is opened whatever the preference says.
  *
  * The header's name and the chat-header menu's "Details…" both come here
@@ -46,14 +48,69 @@ export type DetailsPanel = 'info' | 'people';
  */
 export const MIN_CHAT_BESIDE_COLUMN = 380;
 
+/** The open conversation's own page beside it: a contact's (a room member's in a private message too). */
+export const CONTACT_INFO_META: DialogMeta = {
+    surfaces: ['modal', 'attached'],
+    width: '460px',
+    slot: 'details',
+    columnWidth: DETAILS_COLUMN_WIDTH,
+    noRoom: 'hide',
+    follow: 'open-chat',
+};
+/** A room's own page beside it. */
+export const MUC_DETAILS_META: DialogMeta = { ...CONTACT_INFO_META, width: '520px' };
+/** A room's people beside it, in the details column's place (its room measured as the wider page's). */
+export const MUC_PEOPLE_META: DialogMeta = {
+    surfaces: ['modal', 'attached'],
+    slot: 'details',
+    columnWidth: DETAILS_COLUMN_WIDTH,
+    noRoom: 'hide',
+    follow: 'open-chat',
+};
+
+/*
+ * Said here, where the column's rules live, as well as by the views that
+ * draw the three (contact-info.ts, muc-details.ts register their renderers
+ * with the same metas): the placement below asks for them whether or not a
+ * view was imported.
+ */
+registerDialogMeta('contact-info', CONTACT_INFO_META);
+registerDialogMeta('muc-details', MUC_DETAILS_META);
+registerDialogMeta('muc-people', MUC_PEOPLE_META);
+
+/** The kind the column's page is drawn as: the people, or the open chat's own page by its kind. */
+function kindOf(panel: DetailsPanel, groupchat: boolean): string {
+    if (panel === 'people') return 'muc-people';
+    return groupchat ? 'muc-details' : 'contact-info';
+}
+
+/**
+ * What the dialog policy is told of this store's page: the window, the room
+ * the shell measured, the preferences, and the open chat on the account in
+ * front. The shell hands it to `Ui.useEnv` (views/attached-columns.ts).
+ */
+export function storeEnv(store: Store): UiEnv {
+    return { ...readEnv(store), openChat: store.state.openChat, activeAccount: store.state.activeAccount };
+}
+
+/*
+ * Where the column is is the dialogs' state (state/ui.ts `attached`, the
+ * `details` slot; the unified dialogs, the user, 2026-10-27): this class is
+ * what the column means -- which page, the people coming up by themselves,
+ * `room_members` -- and asks the dialog policy (state/dialogs.ts) where a
+ * page goes. It is the column's controller, not its owner: `shown`,
+ * `panel` and `visible` read the slot.
+ */
 export class Details extends Observable {
     #store: Store;
-    #shown = false;
+    /** The page last up, kept as before once the column is put away. */
     #panel: DetailsPanel = 'info';
-    /** Whether the window has room for the column beside the chat (the shell measures it, `setRoom`). */
-    #room = true;
+    /** The room the shell measured before a test's `setRoom(false)` took it away. */
+    #roomBefore = Infinity;
     /** The open chat last looked at, `acc jid`: a room's people come up once per opening. */
     #seen = '';
+    /** What was last told: the slot's occupant and whether it is on screen. */
+    #told = '';
 
     constructor(store: Store) {
         super();
@@ -61,14 +118,32 @@ export class Details extends Observable {
         // Switched back to the sheet while the column is up: it goes, rather
         // than staying as the one column the preference no longer allows.
         store.settings.subscribe((key, value) => {
-            if (key === DETAILS_PANE && value !== 'sidebar' && this.#shown && this.#panel === 'info') this.close();
+            if (key === DETAILS_PANE && value !== 'sidebar' && this.shown && this.panel === 'info') this.close();
         });
         store.subscribe(() => this.#opened());
+        // The column's watchers are told when the slot moves or the room
+        // for it comes or goes, not on every sheet and toast.
+        this.#told = this.#state();
+        store.ui.subscribe(() => {
+            const now = this.#state();
+            if (now === this.#told) return;
+            this.#told = now;
+            this.changed();
+        });
+    }
+
+    #state(): string {
+        const a = this.#spec();
+        return a ? `${a.id} ${this.visible}` : '';
+    }
+
+    #spec(): AttachedSpec | undefined {
+        return this.#store.ui.attached('details');
     }
 
     /** Whether the side column is up. It shows `store.state.openChat` on `store.state.activeAccount`. */
     get shown(): boolean {
-        return this.#shown;
+        return !!this.#spec();
     }
 
     /**
@@ -77,56 +152,81 @@ export class Details extends Observable {
      * room; meanwhile what opens a page opens it as the sheet.
      */
     get visible(): boolean {
-        return this.#shown && this.#room;
+        return this.shown && this.#store.ui.visible('details');
     }
 
-    /** The shell's measure of whether the column fits beside the chat (MIN_CHAT_BESIDE_COLUMN). */
+    /**
+     * Whether the column fits beside the chat, said as a yes or no: the
+     * shell measures pixels now (`Ui.setRoom`, views/attached-columns.ts);
+     * this stays for what said it this way. No room is the room the
+     * column needs less one pixel; room again is what was there before.
+     */
     setRoom(room: boolean): void {
-        if (room === this.#room) return;
-        this.#room = room;
-        this.changed();
+        const ui = this.#store.ui;
+        const fits = ui.room - ui.taken() - DETAILS_COLUMN_WIDTH >= 0;
+        if (room === fits) return;
+        if (room) {
+            ui.setRoom(this.#roomBefore);
+            return;
+        }
+        this.#roomBefore = ui.room;
+        ui.setRoom(ui.taken() + DETAILS_COLUMN_WIDTH - 1);
     }
 
     /** The column's page while it is up. */
     get panel(): DetailsPanel {
-        return this.#panel;
+        const a = this.#spec();
+        return a ? (a.kind === 'muc-people' ? 'people' : 'info') : this.#panel;
     }
 
     /** The page about `jid`: the column when the preference and the window allow it, else the sheet. */
     open(acc: string, jid: string, groupchat: boolean): void {
-        if (this.#sidebar()) {
-            this.#show('info');
-            return;
-        }
         // One page for every person, a room's member in a private message
         // too (contact-info.ts); a room has its own.
-        this.#store.ui.open(groupchat ? 'muc-details' : 'contact-info', { acc, jid });
+        const kind = kindOf('info', groupchat);
+        if (this.#mode(kind, acc, jid) === 'attached') {
+            this.#show('info', acc, jid, groupchat);
+            return;
+        }
+        this.#store.ui.open(kind, { acc, jid });
     }
 
     /** Put the column away; the people put away stay away for the next room (`room_members`). */
     close(): void {
-        if (!this.#shown) return;
-        if (this.#panel === 'people') this.#store.settings.set(ROOM_MEMBERS, '0');
-        this.#shown = false;
-        this.changed();
+        if (!this.shown) return;
+        if (this.panel === 'people') this.#store.settings.set(ROOM_MEMBERS, '0');
+        this.#store.ui.detach('details');
     }
 
     /** The header's tap with the details on screen puts them away; otherwise as `open`. */
     toggle(acc: string, jid: string, groupchat: boolean): void {
-        if (this.visible && this.#panel === 'info') this.close();
+        if (this.visible && this.panel === 'info') this.close();
         else this.open(acc, jid, groupchat);
     }
 
     /** The People button: the room's people in the column, put away by a second tap; a sheet on a phone. */
     togglePeople(acc: string, jid: string): void {
-        if (this.visible && this.#panel === 'people') {
+        if (this.visible && this.panel === 'people') {
             this.close();
             return;
         }
-        if (this.#wide()) {
+        if (this.#mode('muc-people', acc, jid) === 'attached') {
             this.#store.settings.set(ROOM_MEMBERS, '1');
-            this.#show('people');
+            this.#show('people', acc, jid, true);
         } else this.#store.ui.open('muc-people', { acc, jid });
+    }
+
+    /**
+     * Where the page goes (state/dialogs.ts `dialogMode`). Whoever comes
+     * here -- the header, the chat header's menu, the encryption bar --
+     * asks for the open conversation's own page, so the policy is told
+     * that `jid` is the open one: today's rule, which never looked. (The
+     * Contacts window's Details… comes here for a contact that may not be
+     * the open chat, and the column it brings up shows the open chat, as it
+     * always has; the policy's "anyone else's page is a sheet" is for 0.8.)
+     */
+    #mode(kind: string, acc: string, jid: string): DialogMode {
+        return dialogMode(kind, dialogMeta(kind), { acc, jid }, readEnv(this.#store), { openChat: jid, activeAccount: acc });
     }
 
     /**
@@ -143,26 +243,20 @@ export class Details extends Observable {
         // A room's row may land after it is opened (a join): asked again then.
         if (jid && !chat) return;
         this.#seen = key;
-        if (!chat?.groupchat || this.#shown || this.#phone()) return;
+        if (!chat?.groupchat || this.shown || this.#phone()) return;
         if (this.#store.settings.get(ROOM_MEMBERS, '1') === '0') return;
-        this.#show('people');
+        this.#show('people', acc, jid, true);
     }
 
-    #show(panel: DetailsPanel): void {
-        if (this.#shown && this.#panel === panel) return;
-        this.#shown = true;
+    /**
+     * Up with this page. The column follows the open chat (the meta's
+     * `follow`), so its props only say what it was opened for; the page
+     * already up is left as it is, as the column always did.
+     */
+    #show(panel: DetailsPanel, acc: string, jid: string, groupchat: boolean): void {
+        if (this.shown && this.panel === panel) return;
         this.#panel = panel;
-        this.changed();
-    }
-
-    /** The preference says column, and the window is wider than a phone. */
-    #sidebar(): boolean {
-        return this.#store.settings.get(DETAILS_PANE, 'modal') === 'sidebar' && this.#wide();
-    }
-
-    /** Wider than a phone (the shell's own 720px), and room beside the chat: a column fits there. */
-    #wide(): boolean {
-        return this.#room && !this.#phone();
+        this.#store.ui.attach(kindOf(panel, groupchat), { acc, jid });
     }
 
     /** The shell's own 720px: one pane at a time, no column anywhere. */

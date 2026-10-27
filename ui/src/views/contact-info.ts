@@ -29,7 +29,8 @@ import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
 import { modules } from '../edition.js';
 import { below, contribute, menuItems } from './menus.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
+import { CONTACT_INFO_META } from '../state/details.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
 import { NARROW, dialogLayout } from './sheet.js';
@@ -1814,12 +1815,14 @@ function asFlag(v: unknown): boolean {
 }
 
 /** `{acc, jid}` for anyone (our own account's JID for ourselves), or `{acc, room, nick, occupantId}` for a room's member. */
-registerSheet('contact-info', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
+// A sheet, or the details column's page for the open chat (state/details.ts, views/attached-columns.ts).
+registerDialog('contact-info', CONTACT_INFO_META, (props, { store, mode, subject }) => {
+    const acc = subject?.acc ?? String(props.acc ?? store.state.activeAccount);
     return html`<aim-contact-info
+        ?inline=${mode === 'attached'}
         .store=${store}
         .acc=${acc}
-        .jid=${String(props.jid ?? '')}
+        .jid=${subject?.jid ?? String(props.jid ?? '')}
         .room=${String(props.room ?? '')}
         .nick=${String(props.nick ?? '')}
         .occupantId=${String(props.occupantId ?? '')}
