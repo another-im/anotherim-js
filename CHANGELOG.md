@@ -149,6 +149,11 @@ talks to the server.
   "recently", "within a week", "within a month" and "a long time ago"
   are translated, and a contact online in Telegram reads "Online".
   Fixes #58.
+- **No flood of "wants to add you" after linking Telegram.** Requests
+  from contacts of a gateway you linked are accepted and added without a
+  question, also in the first moments after linking, before the gateway
+  had confirmed the link. The app's part of #54; which contacts the
+  Telegram gateway brings over is its own.
 
 ## 0.7.5-rc1 — 2026-10-27
 
