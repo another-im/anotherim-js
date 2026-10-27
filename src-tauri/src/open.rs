@@ -60,7 +60,8 @@ pub const NOT_OPENED: &str = "not opened";
 /// and scripts; Linux's launchers, scripts and packages; archives of
 /// Java and Python; the Office formats that carry macros, or reach out
 /// (with the old binary formats, RTF, Office XML, web queries and
-/// OneNote); web pages and SVG, which run script in a
+/// OneNote); certificates, which install as trusted; web pages, web
+/// archives and SVG, which run script in a
 /// browser tab; disk images, which mount and may autorun.
 const NEVER_OPENED: &[&str] = &[
     // Windows
@@ -73,6 +74,12 @@ const NEVER_OPENED: &[&str] = &[
     // desktop files, Windows Sandbox, themes and search connectors that
     // reach a network share (the audit of 2026-10-23)
     "appref-ms", "msu", "cab", "vsto", "rdp", "wsb", "theme", "themepack", "deskthemepack", "searchconnector-ms",
+    // Certificates (opening one offers to install it as trusted), Access
+    // shortcuts and runtime databases, printer exports (installed drivers),
+    // Visual Studio macros, Exchange shortcuts, Outlook profiles, and the
+    // network-location shortcuts Explorer follows (the audit of 2026-10-27)
+    "cer", "crt", "der", "p7b", "p7c", "pfx", "p12", "accdr", "mam", "maq", "mas", "mat", "maw", "printerexport",
+    "vsmacros", "xnk", "prf", "afploc", "ftploc", "smbloc",
     // Office with macros, and the old binary formats
     "doc", "dot", "docm", "dotm", "xls", "xlt", "xlsm", "xltm", "xlsb", "xlam", "xll", "ppt", "pot", "pptm", "potm",
     "ppsm", "ppam", "sldm", "xla", "xlw", "pps", "ppa", "iqy", "slk", "rtf", "xml", "one",
@@ -83,8 +90,8 @@ const NEVER_OPENED: &[&str] = &[
     "desktop", "sh", "bash", "zsh", "csh", "ksh", "fish", "run", "bin", "out", "elf", "so", "ko", "appimage", "deb",
     "rpm", "snap", "flatpak", "flatpakref", "flatpakrepo",
     // anywhere
-    "jar", "jnlp", "py", "pyc", "pyw", "pyz", "pyzw", "pl", "rb", "php", "apk", "xapk", "aab", "html", "htm", "xhtml", "xht",
-    "shtml", "mht", "mhtml", "svg", "svgz",
+    "jar", "jnlp", "py", "pyc", "pyo", "pyw", "pyz", "pyzw", "pl", "rb", "php", "apk", "xapk", "aab", "html", "htm", "xhtml", "xht",
+    "shtml", "mht", "mhtml", "webarchive", "svg", "svgz",
 ];
 
 /// Whether "Open" takes a file called `name`: it has an extension, and its
@@ -466,7 +473,13 @@ mod tests {
         let (dir, _) = downloads();
         for name in ["invoice.pdf.hta", "run.bat", "x.js", "x.command", "setup.EXE", "a.desktop", "page.html", "p.svg", "m.docm", "noextension", ".pdf",
             // The audit of 2026-10-23.
-            "invoice.appref-ms", "tool.pyz", "update.msu", "addin.vsto", "old.XLA", "query.iqy", "letter.rtf", "notes.one", "work.rdp", "a.theme", "x.searchconnector-ms", "p.mobileconfig"] {
+            "invoice.appref-ms", "tool.pyz", "update.msu", "addin.vsto", "old.XLA", "query.iqy", "letter.rtf", "notes.one", "work.rdp", "a.theme", "x.searchconnector-ms", "p.mobileconfig",
+            // The audit of 2026-10-27 (S5): certificates, Access shortcuts,
+            // printer exports, VS macros, IE and FTP/SMB locations, old Python
+            // bytecode, Outlook profiles, Safari archives.
+            "root.cer", "ca.CRT", "a.der", "chain.p7b", "chain.p7c", "id.pfx", "id.p12", "db.accdr", "f.mam", "q.maq",
+            "s.mas", "t.mat", "v.maw", "printers.printerexport", "m.vsmacros", "x.xnk", "outlook.prf", "old.pyo",
+            "share.afploc", "share.ftploc", "share.smbloc", "page.webarchive"] {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
             let err = saved_file(file.to_str().unwrap(), &dir, &none()).unwrap_err();
