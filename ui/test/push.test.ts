@@ -425,7 +425,7 @@ describe('Push', () => {
             via: () => 'fcm',
         };
         let changed: (() => void) | undefined;
-        const { transport, push } = await setup({
+        const { transport, push, records } = await setup({
             shell,
             x25519: async () => false,
             enabled: { get: () => true, set: () => {} },
@@ -452,6 +452,8 @@ describe('Push', () => {
         transport.answer('push', 'set_target', '');
         await done;
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
+        // What a session of the call tier declares a new token with.
+        expect(records.get('ann@another.im')).toMatchObject({ module: 'androidFromDisco', muteLists: false });
         // A new token: registered again, the old node withdrawn.
         token = 'fcm-token-2';
         changed!();
@@ -582,5 +584,91 @@ describe('Push under offline mode (state/offline.ts)', () => {
         transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
         await settle();
         expect(transport.calls('search', 'services')).toHaveLength(1);
+    });
+});
+
+describe('Push in the call tier (storage `call`: the messages locked)', () => {
+    const ANN = 'ann@another.im';
+    async function locked(current: { token?: string; endpoint?: string; p256dh?: string; auth?: string; envelope_key?: string }, rec: Partial<PushRecord> = {}, via = 'fcm') {
+        const shell: ShellPush = {
+            subscribe: vi.fn(async () => Promise.reject(new Error('no subscribe while locked'))),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => via,
+            current: async () => current,
+        };
+        const t = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+        const real = t.store.state;
+        vi.spyOn(t.store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'call' });
+        t.records.set(ANN, {
+            acc: ANN,
+            tag: 'TAG',
+            privateKey: null,
+            publicKey: 'X25519PUB=',
+            node: 'fcm-token-1',
+            service: 'push.another.im',
+            module: 'androidFromDisco',
+            muteLists: false,
+            ...rec,
+        });
+        return { ...t, shell };
+    }
+
+    it('declares a token that changed while locked with the module kept, withdraws the old one, and asks the server nothing else', async () => {
+        const { transport, push, records, shell } = await locked({ token: 'fcm-token-2', envelope_key: 'X25519PUB=' });
+        const done = push.register(ANN);
+        await settle();
+        expect(transport.calls('search', 'services')).toHaveLength(0);
+        expect(transport.calls('disco', 'info')).toHaveLength(0);
+        expect(shell.subscribe).not.toHaveBeenCalled();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0]).toEqual({
+            acc: ANN,
+            serviceJid: 'push.another.im',
+            node: 'fcm-token-2',
+            muteLists: false,
+            options: { pushModule: 'androidFromDisco', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
+        });
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ANN, serviceJid: 'push.another.im', node: 'fcm-token-1' });
+        expect(records.get(ANN)?.node).toBe('fcm-token-2');
+        expect(push.state.accounts[ANN]?.status).toBe('on');
+    });
+
+    it('with the token as registered, sends nothing: libtacky enables the kept targets itself', async () => {
+        const { transport, push } = await locked({ token: 'fcm-token-1', envelope_key: 'X25519PUB=' });
+        await push.register(ANN);
+        await settle();
+        expect(transport.calls('push', 'set_target')).toHaveLength(0);
+        expect(transport.calls('search', 'services')).toHaveLength(0);
+        expect(push.state.accounts[ANN]?.status).toBe('on');
+    });
+
+    it('a UnifiedPush endpoint that changed is declared as its node', async () => {
+        const { transport, push } = await locked(
+            { endpoint: 'https://up.example/new', p256dh: 'BP', auth: 'AU', envelope_key: 'K=' },
+            { node: encodeNode('https://up.example/old', 'BP', 'AU', 'TAG'), module: 'webpush' },
+            'unifiedpush',
+        );
+        const done = push.register(ANN);
+        await settle();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].node).toBe(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG'));
+        transport.answer('push', 'set_target', '');
+        await done;
+    });
+
+    it('a record from an older page, with no module kept, waits for the unlock', async () => {
+        const { transport, push } = await locked({ token: 'fcm-token-2' }, { module: undefined });
+        await push.register(ANN);
+        await settle();
+        expect(transport.calls('push', 'set_target')).toHaveLength(0);
+        expect(transport.calls('search', 'services')).toHaveLength(0);
+    });
+
+    it('nothing registered yet: nothing to do until the unlock', async () => {
+        const { transport, push } = await locked({ token: 'fcm-token-2' }, { node: '', service: '' });
+        await push.register(ANN);
+        await settle();
+        expect(transport.sent.filter(([m]) => m === 'push' || m === 'search')).toHaveLength(0);
     });
 });
