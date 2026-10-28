@@ -41,6 +41,7 @@ class PushServiceImpl : PushService() {
   }
 
   override fun onMessage(message: PushMessage, instance: String) {
+    Log.i(TAG, "unifiedpush: received, decrypted ${message.decrypted}")
     if (!message.decrypted) {
       Log.w(TAG, "a push the connector could not decrypt")
       return
@@ -75,7 +76,10 @@ class PushServiceImpl : PushService() {
     fun deliver(context: Context, content: ByteArray) {
       // The live session announces its own messages while the page is in
       // front, as the desktop connector defers to a focused window.
-      if (MainActivity.inFront) return
+      if (MainActivity.inFront) {
+        Log.i(TAG, "push: the app is in front, its live session tells of it")
+        return
+      }
       // The app's own backend is in this process, out of sight: the push
       // says its session is gone or held (a frozen process, Doze), so it is
       // woken to take what waits (PushWakeWorker), the messages locked or
@@ -83,13 +87,14 @@ class PushServiceImpl : PushService() {
       if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
       val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
       if (out.has("error")) {
-        Log.w(TAG, "push: " + out.optString("error"))
+        Log.w(TAG, "push: not opened: " + out.optString("error"))
         return
       }
       // Who and how many, never what was said (PushNotices, push_notice.rs).
       val push = PushNotices.fromOpen(out)
       val acc = push.acc
       val jid = push.jid
+      val who = PushLog.chat(acc, jid)
       if (push.call) {
         // A call: the native surface rings now, from the summary's caller,
         // and reconciles with the propose once the backend has it
@@ -97,6 +102,7 @@ class PushServiceImpl : PushService() {
         // caller in the summary there is nothing to ring for by name, and the
         // plain notice says a call is coming.
         if (jid.isNotEmpty()) {
+          Log.i(TAG, "push: a call, rung ($who)")
           val shell = CallsShell.get(context)
           shell.onMain { shell.coordinator.pushRinging(acc, jid) }
           return
@@ -106,7 +112,10 @@ class PushServiceImpl : PushService() {
       // outright, mention or not; where mentions get through, a push the
       // summary flags as a mention alerts and any other is shown silent.
       val decision = PushMutes.decide(context, acc, jid, push.call, push.mention)
-      if (decision == PushMutes.Decision.DROP) return
+      if (decision == PushMutes.Decision.DROP) {
+        Log.i(TAG, "push: a muted chat, dropped ($who)")
+        return
+      }
       // No activity and no backend in this process: connect and fetch, and
       // post the real notices (PushConnectWorker). The summary is kept and
       // shown only if the run cannot do that (PushConnect.Run.fallback). A
@@ -114,17 +123,22 @@ class PushServiceImpl : PushService() {
       if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
         PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis())
         PushConnectWorker.enqueue(context)
+        Log.i(TAG, "push: no app up, a headless run connects for it ($who)")
         return
       }
       // A repeat inside the window (PushNotices.alerts) updates the notice
       // without a second sound: one message pushed three times alerts once.
-      val repeat = !PushNotices.alerts(push.key, System.currentTimeMillis())
-      ShellNotifications.showSealed(
+      // A message the live session (or an earlier push) told of already is
+      // not posted again (PushNotices.told, ShellNotifications.showSealed).
+      val repeat = !PushNotices.told(push.key, push.ids) && !PushNotices.alerts(push.key, System.currentTimeMillis())
+      val shown = ShellNotifications.showSealed(
         context, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
         silent = decision == PushMutes.Decision.SILENT || repeat,
         // Sent quietly: in the shade, on the quiet channel (PushNotices.QUIET_CHANNEL).
         quietChannel = push.silent,
+        ids = push.ids,
       )
+      if (shown) Log.i(TAG, "push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
     }
 
     /** The connector's distributors, listed once (PushRegistration says why). */

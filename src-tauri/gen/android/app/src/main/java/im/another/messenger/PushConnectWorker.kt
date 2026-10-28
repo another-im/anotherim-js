@@ -39,6 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
     val ctx = applicationContext
+    val started = System.currentTimeMillis()
+    Log.i(PushServiceImpl.TAG, "connect-on-push: run started, ${PushConnect.pending(ctx).size} pushes kept")
     try {
       connect(ctx)
     } catch (e: Throwable) {
@@ -49,6 +51,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       }
     }
+    Log.i(PushServiceImpl.TAG, "connect-on-push: run ended after ${System.currentTimeMillis() - started} ms")
     return Result.success()
   }
 
@@ -307,7 +310,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       // A catch-up can alert several times for one chat: the first rings,
       // the rest within the window only update it (PushNotices.alerts).
       val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
-      ShellNotifications.showMessage(ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat, quietChannel = n.silent)
+      ShellNotifications.showMessage(
+        ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat, quietChannel = n.silent,
+        ids = PushNotices.idsOf(args),
+      )
       run.shown.add(PushConnect.chatKey(n.key))
     }
   }

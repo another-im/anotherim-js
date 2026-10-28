@@ -94,7 +94,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
-/// as JSON `{"acc","jid","kind","title","body","count","mention","silent"}`, or
+/// as JSON `{"acc","jid","kind","title","body","count","mention","silent","ids"}`, or
 /// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
 /// you"), never a message's text; `mention` the summary's flag, which
 /// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
@@ -143,9 +143,12 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // Sent quietly (mod_apush's `silent`): the "Quiet messages"
             // channel (ShellNotifications.kt). Never a call's.
             let silent = !call && summary.as_ref().is_some_and(|s| s.silent);
+            // The message's ids (PushNotices.Push.ids): a notice the live
+            // session posted for the same message is not posted again.
+            let ids: Vec<String> = summary.as_ref().map(|s| [s.id.clone(), s.archive_id.clone()].into_iter().filter(|i| !i.is_empty()).collect()).unwrap_or_default();
             let jid = summary.map(|s| s.sender).unwrap_or_default();
             let kind = if call { "voip" } else { "alert" };
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent })
+            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids })
         }
     };
     ret(&env, out.to_string())

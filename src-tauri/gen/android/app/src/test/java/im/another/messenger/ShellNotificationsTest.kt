@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -292,5 +293,42 @@ class ShellNotificationsTest {
     assertTrue(ShellNotifications.allowed(app))
     shadowOf(Robo.nm).setNotificationsEnabled(false)
     assertFalse(ShellNotifications.allowed(app))
+  }
+
+  // -- one message, told of once (PushNotices.told) ----------------------------
+
+  @Test fun aPushForAMessageTheLiveSessionShowedIsNotPostedEvenAfterTheNoticeWent() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, ids = listOf("m1", "A1"))
+    // The push names the same message.
+    assertFalse(ShellNotifications.showSealed(app, bob, "bob@x", "1 new message", "ann@x", "bob@x", 1, ids = listOf("A1")))
+    assertEquals("hi", chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // Read in the app: the notice goes, and the late push brings none back.
+    ShellNotifications.withdraw(app, bob)
+    assertFalse(ShellNotifications.showSealed(app, bob, "bob@x", "1 new message", "ann@x", "bob@x", 1, ids = listOf("m1")))
+    assertNull(chat(bob))
+    // Another message's push is posted.
+    assertTrue(ShellNotifications.showSealed(app, bob, "bob@x", "1 new message", "ann@x", "bob@x", 1, ids = listOf("m2")))
+  }
+
+  @Test fun theLiveNoticeForAMessageAPushRangForReplacesItQuietly() {
+    assertTrue(ShellNotifications.showSealed(app, bob, "bob@x", "1 new message", "ann@x", "bob@x", 1, ids = listOf("m1")))
+    assertNotEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(chat(bob)!!))
+    // Read by the live session with an older unread beside it: counted
+    // beyond what the push rang for, which alone would ring again.
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 2, ids = listOf("m1"))
+    val n = chat(bob)!!
+    assertEquals("hi", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(n))
+    // The next message rings.
+    ShellNotifications.showMessage(app, bob, "Bob", "and this", "ann@x", "bob@x", unread = 3, ids = listOf("m2"))
+    assertNotEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(chat(bob)!!))
+  }
+
+  @Test fun aSealedMessageOfTheCallTierAPushRangForIsCountedQuietlyAndTheOtherWayRoundNotPostedAgain() {
+    assertTrue(ShellNotifications.showSealed(app, bob, "bob@x", "1 new message", "ann@x", "bob@x", 1, ids = listOf("m1")))
+    ShellNotifications.showLocked(app, bob, "Bob", "1 new message", "ann@x", "bob@x", 1, ids = listOf("m1"))
+    assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(chat(bob)!!))
+    ShellNotifications.showLocked(app, room, "Room", "1 new message", "ann@x", "room@muc.x", 1, ids = listOf("r1"))
+    assertFalse(ShellNotifications.showSealed(app, room, "room@muc.x", "1 new message", "ann@x", "room@muc.x", 1, ids = listOf("r1")))
   }
 }

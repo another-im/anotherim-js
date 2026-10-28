@@ -164,6 +164,8 @@ pub fn summary_of(json: &str) -> Summary {
         sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
         mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
         silent: v.get("silent").and_then(|m| m.as_bool()) == Some(true),
+        id: text("id"),
+        archive_id: text("archive_id"),
     }
 }
 
@@ -220,8 +222,9 @@ mod tests {
         let open = |e| summary_of(&open_envelope(e, &recipient()).unwrap());
         // the vectors name the account (mod_apush's `account`), as every summary does
         let acc = || "ann@another.im".to_owned();
-        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), account: acc(), ..Default::default() });
-        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), account: acc(), ..Default::default() });
+        // mod_apush names the message: its id (here the vector's "m1"), and an archive id where there is one.
+        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), account: acc(), id: "m1".into(), ..Default::default() });
+        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), account: acc(), id: "sid-1".into(), ..Default::default() });
         assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), account: acc(), ..Default::default() });
     }
 
@@ -249,6 +252,14 @@ mod tests {
         let room = r#"{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","mention":true,"silent":true}"#;
         let s = summary_of(room);
         assert!(s.mention && s.silent);
+    }
+
+    #[test]
+    fn reads_the_message_ids() {
+        let s = summary_of(r#"{"v":2,"kind":"message","chat":"bob@example.org","count":1,"id":"m1","archive_id":"A1"}"#);
+        assert_eq!((s.id.as_str(), s.archive_id.as_str()), ("m1", "A1"));
+        let none = summary_of(r#"{"v":2,"kind":"message","chat":"bob@example.org","id":7}"#);
+        assert_eq!((none.id.as_str(), none.archive_id.as_str()), ("", ""));
     }
 
     #[test]

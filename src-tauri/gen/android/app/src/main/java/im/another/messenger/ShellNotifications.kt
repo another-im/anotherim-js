@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -124,6 +125,7 @@ object ShellNotifications {
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
     sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
+    ids: List<String> = emptyList(),
   ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
@@ -131,7 +133,11 @@ object ShellNotifications {
     val shade = shade(context, now)
     val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
     else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
-    post(context, post.notice, silent || !post.alert, shade, quietChannel)
+    // A message a push already rang for: its words replace the push's, quietly.
+    val pushed = PushNotices.toldByPush(key, ids)
+    if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
+    post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
+    PushNotices.noteTold(key, ids, byPush = false)
   }
 
   /**
@@ -214,14 +220,23 @@ object ShellNotifications {
   @Synchronized
   fun showSealed(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
-    silent: Boolean = false, quietChannel: Boolean = false,
-  ) {
-    if (!allowed(context)) return
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
+  ): Boolean {
+    if (!allowed(context)) return false
     val key = ChatNotices.key(rawKey)
+    // The live session (or an earlier push) told of this message already
+    // (PushNotices.told): nothing to add, whether its notice still shows,
+    // was read, or was swiped away.
+    if (PushNotices.told(key, ids)) {
+      Log.i(PushServiceImpl.TAG, "push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
+      return false
+    }
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
-    val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return
+    val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return false
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
+    PushNotices.noteTold(key, ids, byPush = true)
+    return true
   }
 
   /**
@@ -233,14 +248,18 @@ object ShellNotifications {
   @Synchronized
   fun showLocked(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
-    silent: Boolean = false, quietChannel: Boolean = false,
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
   ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
-    post(context, post.notice, silent || !post.alert, shade, quietChannel)
+    // A message a push already rang for: counted, without a second sound.
+    val pushed = PushNotices.toldByPush(key, ids)
+    if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
+    post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
+    PushNotices.noteTold(key, ids, byPush = false)
   }
 
   private fun post(

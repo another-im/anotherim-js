@@ -261,4 +261,18 @@ class PushServiceRoboTest {
     assertEquals("t3", PushServiceImpl.fcmPrefs(app).getString("token", ""))
     PushServiceImpl.fcmFailed("again")
   }
+
+  @Test fun aPushForAMessageTheLiveSessionShowedIsNotShownTwice() {
+    // the user, 2026-10-28: the server may push while the live session also delivers
+    NativeFake.appUp = true
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", unread = 1, ids = listOf("m1", "A1"))
+    ShellNotifications.withdraw(app, "ann@x\u001fbob@x")
+    open("""{"acc":"ann@x","jid":"bob@x","count":1,"ids":["m1","A1"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNull(chat("ann@x", "bob@x"))
+    // Another message is shown.
+    open("""{"acc":"ann@x","jid":"bob@x","count":1,"ids":["m2"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNotNull(chat("ann@x", "bob@x"))
+  }
 }

@@ -64,10 +64,10 @@ class ShellBridgeTest {
 
   @Test fun theNoticesThePagePostsAndWithdraws() {
     assertTrue(bridge.notificationsAllowed())
-    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true)
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "")
     val n = Robo.notices().values.single()
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
-    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false)
+    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "")
     assertEquals(3, Robo.notices().size) // two chats and their summary
     bridge.withdraw("ann@x\u001fbob@x")
     bridge.withdraw("ann@x\u001fcid@x")
@@ -105,8 +105,8 @@ class ShellBridgeTest {
     bridge.pushMap("tag1", "ann@x")
     assertEquals(listOf("tag1=ann@x"), NativeFake.maps)
     // A chat muted outright loses its notice; one muted with mentions on keeps it.
-    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false)
-    bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false)
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "")
+    bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "")
     bridge.pushMutes("ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     assertEquals(PushMutes.Decision.DROP, PushMutes.decide(app, "ann@x", "bob@x", false))
     assertEquals(setOf(ChatNotices.key("ann@x\u001froom@muc.x").hashCode()), Robo.notices().keys)

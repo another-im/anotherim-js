@@ -8285,7 +8285,7 @@ export type MtprotoStateEvent = {
     layer: number;
     /** The resource of the device that owns the chat. */
     owner: string;
-    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), or an abort's `seq`, `layer`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
+    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
     reason: string;
     /** Where the chat stands. */
     state: MtprotoChatState;
@@ -8569,9 +8569,13 @@ export type NotifyNotifyEvent = {
     acc: Jid;
     /** The preview text: the body, or a share's caption; since 1.0.0-beta2 a XEP-0245 /me action reads `* <nick> <rest>`. Since 1.1.0-beta1 a secret chat's (ChatEntry kind `secret`) is `Secret message`, never its text. */
     body?: string;
+    /** Since 1.1.12. The message's origin-id, else its id attribute, "" for none: with `server_id`, what a host that also shows pushes matches mod_apush's summary (`id`, `archive_id`) against, so one message is told of once. */
+    id?: string;
     jid?: Jid;
     mention?: boolean;
     nick?: string;
+    /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
+    server_id?: string;
     /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
     silent?: boolean;
     timestamp?: number;
@@ -8586,10 +8590,14 @@ export type NotifySealedEvent = {
     chat: Jid;
     /** Whether it came encrypted (OMEMO, OTR). */
     encrypted: boolean;
+    /** Since 1.1.12. The message's origin-id, else its id attribute, "" for none, as `<Notify>`'s. */
+    id?: string;
     /** `chat` (a 1:1), `pm` (a room's private message) or `groupchat` (a room's message). */
     kind: string;
     /** The occupant's nick for `pm` and `groupchat`, "" for `chat`. */
     nick?: string;
+    /** Since 1.1.12. The <stanza-id/> of our account's archive (the room's for a room's message), "" for none, as `<Notify>`'s. */
+    server_id?: string;
     /** Since 1.1.4. The message carried the silent marker (urn:tacky:silent:0, or <no-notify xmlns='urn:xmpp:hints'/>) beside its payload: tell of it quietly. */
     silent: boolean;
     /** When it arrived, in microseconds since the epoch. */

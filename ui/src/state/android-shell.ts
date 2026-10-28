@@ -24,15 +24,17 @@ export interface AndroidShell {
     /**
      * A chat's message: `text` alone, `sender` the room member ("" in a 1:1),
      * the chat's `unread`, `quiet` without sound, `silent` sent quietly (the
-     * "Quiet messages" channel, ShellNotifications.kt).
+     * "Quiet messages" channel, ShellNotifications.kt), `ids` the message's
+     * id and archive id one a line ("" for none), which a push for the same
+     * message is matched against (PushNotices.told).
      */
-    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean): void;
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string): void;
     /**
      * A message kept sealed while the messages are locked with the phone
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
      * many came for the chat since the lock. Absent on an older shell.
      */
-    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean): void;
+    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean, ids: string): void;
     withdraw(key: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;

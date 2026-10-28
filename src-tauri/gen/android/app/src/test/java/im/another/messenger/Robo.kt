@@ -53,6 +53,7 @@ object Robo {
     (getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
     setStatic(ShellNotifications::class.java, "sealing", false)
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
+    PushNotices.forgetTold()
     SealedNotices.forget()
     PushWake.holdMs = PushWake.HOLD_MS
     setStatic(PushServiceImpl::class.java, "cache", null)

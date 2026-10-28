@@ -31,7 +31,11 @@ import androidx.work.WorkerParameters
  */
 class PushWakeWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
-    if (!PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) return Result.success()
+    if (!PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) {
+      Log.i(PushServiceImpl.TAG, "push wake: not needed now (in front, or no backend of the app's)")
+      return Result.success()
+    }
+    Log.i(PushServiceImpl.TAG, "push wake: started, the backend told the network changed")
     val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
     if (reply.contains("\"error\"")) Log.w(TAG, "conn network_changed: $reply")
     var held = 0L
@@ -39,6 +43,7 @@ class PushWakeWorker(context: Context, params: WorkerParameters) : Worker(contex
       Thread.sleep(STEP_MS)
       held += STEP_MS
     }
+    Log.i(PushServiceImpl.TAG, "push wake: ended after $held ms${if (isStopped) ", stopped" else ""}")
     return Result.success()
   }
 

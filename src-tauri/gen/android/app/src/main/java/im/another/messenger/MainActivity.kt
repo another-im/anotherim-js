@@ -587,21 +587,24 @@ class MainActivity : TauriActivity() {
      * A chat's message, read: `text` the message, `sender` a room member's
      * nick ("" in a 1:1), `unread` the chat's count, `quiet` shown without
      * sound (the throttle's catch-up, state/notifications.ts), `silent` the
-     * message was sent quietly (`notify <Notify>`): the quiet channel.
+     * message was sent quietly (`notify <Notify>`): the quiet channel;
+     * `ids` the message's id and archive id, one a line, which a push for
+     * the same message is matched against (PushNotices.told).
      */
     @JavascriptInterface
-    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean) {
-      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent)
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String) {
+      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids))
     }
 
     /**
      * A message that came while the messages were locked with the phone
      * (state/notifications.ts, libtacky's `notify <Sealed>`): who and how
-     * many since the lock, never what (ShellNotifications.showLocked).
+     * many since the lock, never what (ShellNotifications.showLocked);
+     * `ids` as [notify]'s.
      */
     @JavascriptInterface
-    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean, silent: Boolean) {
-      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet, quietChannel = silent)
+    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean, silent: Boolean, ids: String) {
+      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids))
     }
 
     @JavascriptInterface

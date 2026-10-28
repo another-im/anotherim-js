@@ -89,6 +89,7 @@ object SealedNotices {
     ShellNotifications.showLocked(
       context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), PushNotices.newMessages(n), s.acc, s.chat, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
+      ids = PushNotices.idsOf(args),
     )
   }
 }
