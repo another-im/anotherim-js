@@ -487,14 +487,17 @@ describe('the menus', () => {
             expect(r.querySelector('.icon-slot .dot')).not.toBeNull();
             expect(r.querySelector('.label .line2')!.textContent!.trim().length).toBeGreaterThan(0);
         }
-        // The account menu proper, a click: every item a glyph, no account.
+        // The account menu proper, a click: the other account with its
+        // picture and dot (#62), then every item a glyph.
         store.ui.closeMenu();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         await overlays.updateComplete;
         const main = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
-        expect(main.length).toBeGreaterThan(0);
-        for (const row of main) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
-        expect(main.some((r) => r.querySelector('aim-avatar'))).toBe(false);
+        expect(main.length).toBeGreaterThan(1);
+        expect(main[0]!.querySelector('.icon-slot aim-avatar')).not.toBeNull();
+        expect(main[0]!.querySelector('.icon-slot .dot')).not.toBeNull();
+        for (const row of main.slice(1)) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
+        expect(main.filter((r) => r.querySelector('aim-avatar'))).toHaveLength(1);
         await backend.stop();
     });
 

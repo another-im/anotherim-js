@@ -14,8 +14,9 @@ import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
  * The list header's two ways into the account menus (2026-10-27): a click
- * on the account row is the account menu (Set status, My profile, Contacts,
- * then Service discovery and Stickers); a right-click, the context-menu key or a long press is
+ * on the account row is the account menu (the other accounts since #62,
+ * then Set status, My profile, Contacts, then Service discovery and
+ * Stickers); a right-click, the context-menu key or a long press is
  * the aux one (the accounts, then the app's own items); and the "…" left of
  * the search glass is the app's items alone.
  */
@@ -44,13 +45,15 @@ const touch = (type: string) => new PointerEvent(type, { pointerType: 'touch', c
 afterEach(() => vi.useRealTimers());
 
 describe('the list header’s account menus', () => {
-    it('opens the account menu on a click: no accounts, Service discovery then Stickers last', async () => {
+    it('opens the account menu on a click: the other account, then Set status, Service discovery then Stickers last', async () => {
         const { backend, store, q, labels } = await header();
         q('.me').click();
-        expect(labels()[0]).toBe('Set status…');
+        // The account not in front first (#62), then the front one's own items.
+        expect(store.ui.state.menu!.items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual(['work@example.org']);
+        expect(labels()[1]).toBe('Set status…');
         expect(labels().slice(-2)).toEqual(['Service discovery', 'Stickers…']);
         expect(labels()).not.toContain('Account settings');
-        expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
+        expect(labels()).not.toContain('Add an account…');
         await backend.stop();
     });
 
@@ -83,7 +86,8 @@ describe('the list header’s account menus', () => {
         vi.advanceTimersByTime(100);
         me.dispatchEvent(touch('pointerup'));
         me.click();
-        expect(labels()[0]).toBe('Set status…');
+        expect(labels()[1]).toBe('Set status…');
+        expect(labels()).not.toContain('Add an account…');
         // A mouse held down is no long press.
         store.ui.closeMenu();
         me.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }));
