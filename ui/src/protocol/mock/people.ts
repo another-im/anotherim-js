@@ -731,8 +731,10 @@ mockHandler('gateway.registration', (args, ctx): JsonValue => {
     if (jid !== TELEGRAM) throw new Error('The service does not register accounts (service-unavailable)');
     const tg = tgState(ctx);
     if (tg.linked) return { registered: true, instructions: 'Linked to Telegram as Ann Tamm.' };
-    const form = tg.step === 'code' ? TG_CODE() : TG_METHOD();
-    if (tg.step === 'qr') tg.step = 'idle';
+    // A get starts over: tackygram 0.3.13 cancels the login under way, QR
+    // or phone (#63), and answers the choice of method.
+    tg.step = 'idle';
+    const form = TG_METHOD();
     return { registered: false, instructions: form.instructions, form: form as unknown as JsonValue, media: {} };
 });
 
