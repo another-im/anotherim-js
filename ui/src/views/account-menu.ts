@@ -139,6 +139,12 @@ import './sheets/disco-browser.js';
  * open chat with myself"): it opens that same chat, on the account the
  * menu is for, and the chat stays a contact's, with no pin or name of its
  * own.
+ *
+ * On 2026-10-29 the accounts not in front came back to the head of the
+ * menu a click opens (#62, bmt: "other accounts are visible and switchable
+ * on a normal click"): each as the aux menu draws it, a line, then Set
+ * status and the rest; with one account the menu is as it was. The aux
+ * menu keeps the accounts, Add an account and the app's items.
  */
 
 /** One account's line: its status while connected, else its connection in words; and the dot's tone. */
@@ -160,18 +166,24 @@ const ACCOUNTS_SHOWN = 3;
 const UNREAD_SHOWN = 2;
 
 /**
- * The account menu (a click or a tap on the account row): what the account
- * in front does, from Set status to Calls, then Service discovery.
+ * The account menu (a click or a tap on the account row): the other
+ * accounts to switch to (`otherAccountItems`, none with one account), then
+ * what the account in front does, from Set status to Contacts, then
+ * Service discovery and Stickers….
  */
 export function accountMenuItems(store: Store, acc: string): MenuItem[] {
     const has = !!acc;
-    return [
+    // The other accounts first, a click away (#62, bmt: "other accounts are
+    // visible and switchable on a normal click"), then what the one in
+    // front does.
+    const others = otherAccountItems(store, acc);
+    const own: MenuItem[] = [
         // The user, 2026-10-27: "final layout: Set status; My profile;
         // [Saved messages;] Contacts; <separator>; Service discovery; Stickers. The "Calls"
         // button goes to "..."" -- and no Account settings: an account's
         // settings, Disable and Remove among them, are Settings, Accounts'
         // alone (preferences.ts), as in 0.7.0.
-        { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
+        { label: t('Set status…'), icon: 'edit', disabled: !has, ...(others.length ? { separator: true } : {}), run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         // Saved messages is back as an entry only (the user, 2026-10-29: "the
         // button in account menu should stay. It should open chat with
@@ -182,6 +194,43 @@ export function accountMenuItems(store: Store, acc: string): MenuItem[] {
         { label: t('Service discovery'), icon: 'search', separator: true, disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
         { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
     ];
+    return [...others, ...own];
+}
+
+/**
+ * The account menu's head (#62): every listed account but the one in
+ * front, one entry each, drawn as the aux menu draws them (`accountRow`),
+ * picking one bringing it to the front. Nothing with one account. Kept
+ * apart so that a mode with no account in front (0.8's single mode) can
+ * leave it out.
+ */
+export function otherAccountItems(store: Store, acc: string): MenuItem[] {
+    return accountsState(store)
+        .listed(store.state.accounts)
+        .filter((x) => x !== acc)
+        .map((x) => accountRow(store, x, acc));
+}
+
+/**
+ * One account's entry, in the aux menu and at the head of the account
+ * menu: its picture with the dot, its name over its status or connection,
+ * ticked when in front, else with what waits in it; picking it brings it
+ * to the front.
+ */
+function accountRow(store: Store, x: string, acc: string): MenuItem {
+    const line = accountLine(store, x);
+    const name = ownPresence(store).name(x) || shortJid(x);
+    return {
+        label: name,
+        subtitle: line.text,
+        dot: line.tone,
+        avatar: { acc: x, jid: x, name },
+        checked: x === acc,
+        badge: x === acc ? 0 : unreadTotal(store).of(x),
+        run: () => store.selectAccount(x),
+        // Its own menu: its windows; its settings are Settings, Accounts' (2026-10-27).
+        ...(canOpenWindows() ? { context: accountWindowItems(store, x) } : {}),
+    };
 }
 
 /**
@@ -195,22 +244,7 @@ export function accountMenuItems(store: Store, acc: string): MenuItem[] {
  */
 export function accountSwitcherItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }, expanded = false): MenuItem[] {
     const unread = unreadTotal(store);
-    const own = ownPresence(store);
-    const row = (x: string): MenuItem => {
-        const line = accountLine(store, x);
-        const name = own.name(x) || shortJid(x);
-        return {
-            label: name,
-            subtitle: line.text,
-            dot: line.tone,
-            avatar: { acc: x, jid: x, name },
-            checked: x === acc,
-            badge: x === acc ? 0 : unread.of(x),
-            run: () => store.selectAccount(x),
-            // Its own menu: its windows; its settings are Settings, Accounts' (2026-10-27).
-            ...(canOpenWindows() ? { context: accountWindowItems(store, x) } : {}),
-        };
-    };
+    const row = (x: string): MenuItem => accountRow(store, x, acc);
     const all = accountsState(store).listed(store.state.accounts);
     let accounts: MenuItem[];
     if (all.length <= ACCOUNTS_SHOWN) accounts = all.map(row);

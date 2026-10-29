@@ -814,8 +814,9 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the account row (account-menu.ts): Set status
-     * through Calls, then Service discovery.
+     * The account menu from the account row (account-menu.ts): the other
+     * accounts to switch to (#62), then Set status through Contacts, then
+     * Service discovery and Stickers….
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;

@@ -117,8 +117,10 @@ describe('the account menu', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
         for (const gone of ['Calls', 'Account settings', 'Add an account…', 'Settings', 'More', 'XML console', 'New window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)'])
             expect(items.map((i) => i.label)).not.toContain(gone);
-        // Without an account all of it is greyed.
-        expect(accountMenuItems(store, '').every((i) => i.disabled)).toBe(true);
+        // Without an account in front its own items are greyed; the accounts to pick from stay (#62).
+        const none = accountMenuItems(store, '');
+        expect(none.filter((i) => !i.avatar).every((i) => i.disabled)).toBe(true);
+        expect(none.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual([ACCOUNT]);
         await backend.stop();
     });
 
