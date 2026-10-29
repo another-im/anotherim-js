@@ -4,7 +4,7 @@ import type { ChatEntry, RosterItem } from '../src/protocol/model.js';
 import { gateways } from '../src/state/gateways.js';
 import { gatewaySeen } from '../src/state/last-activity.js';
 import { deviceSeen, gatewayDeviceSeen, personLine, stateWord } from '../src/state/idle.js';
-import { quotedStatus } from '../src/state/one-status.js';
+import { statusText } from '../src/state/one-status.js';
 import type { PeerPresenceState, PeerResource } from '../src/state/peer-presence.js';
 import type { Store } from '../src/state/store.js';
 import '../src/views/contacts.js';
@@ -21,9 +21,9 @@ import { flush } from './fake-transport.js';
  * under the name: "<presence icon> presence text", the color is same as
  * now. in case of missing text - "Last seen recently" etc. If case of
  * missing it - just "Online/Busy/Not available". colors same."), and a
- * status shown as the person's own words, in quotes, never as the app's
- * (hx26's "You have blocked this contact and cannot receive messages from
- * them." read as a notice of ours).
+ * status shown as the person's own words, plain (the user, 2026-10-29:
+ * quotes around it are a bug; they were added for hx26's "You have
+ * blocked this contact..." reading as a notice of ours).
  */
 
 const ACC = 'ann@another.im';
@@ -41,16 +41,16 @@ afterEach(() => {
 });
 
 describe('the line under the name (state/idle.ts personLine)', () => {
-    it('1. a status: the presence dot, then the status in quotes, in the colour of the state', () => {
-        expect(personLine('available', '🚌 On the bus', ago(60_000), NOW)).toEqual({ kind: 'status', text: '“🚌 On the bus”', tone: 'good', dot: true });
-        expect(personLine('dnd', 'Recording', 0, NOW)).toEqual({ kind: 'status', text: '“Recording”', tone: 'bad', dot: true });
+    it('1. a status: the presence dot, then the status plain, no quotes (the user, 2026-10-29), in the colour of the state', () => {
+        expect(personLine('available', '🚌 On the bus', ago(60_000), NOW)).toEqual({ kind: 'status', text: '🚌 On the bus', tone: 'good', dot: true });
+        expect(personLine('dnd', 'Recording', 0, NOW)).toEqual({ kind: 'status', text: 'Recording', tone: 'bad', dot: true });
         expect(personLine('available', 'At work', 0, NOW)).toMatchObject({ kind: 'status', tone: 'recent', dot: true });
         expect(personLine('away', 'Lunch', ago(30 * 60_000), NOW)).toMatchObject({ kind: 'status', tone: 'busy', dot: true });
         expect(personLine('xa', 'Holiday', 0, NOW)).toMatchObject({ kind: 'status', tone: 'bad', dot: true });
         // Offline with a status (their mood stands): the dim dot.
-        expect(personLine('offline', 'Holiday', 0, NOW)).toMatchObject({ kind: 'status', text: '“Holiday”', tone: '', dot: true });
+        expect(personLine('offline', 'Holiday', 0, NOW)).toMatchObject({ kind: 'status', text: 'Holiday', tone: '', dot: true });
         // Words that read like ours are theirs all the same.
-        expect(personLine('available', BLOCKED, 0, NOW).text).toBe(`“${BLOCKED}”`);
+        expect(personLine('available', BLOCKED, 0, NOW).text).toBe(BLOCKED);
     });
 
     it('2. no status: the last seen, no dot, colours as before', () => {
@@ -76,12 +76,12 @@ describe('the line under the name (state/idle.ts personLine)', () => {
         expect(['available', 'chat', 'dnd', 'away', 'xa', 'offline', ''].map(stateWord)).toEqual(['Online', 'Online', 'Busy', 'Not available', 'Not available', 'Not available', 'Not available']);
     });
 
-    it('for a gateway contact: their own status quoted with the dot, Telegram\'s last seen without, its online alone', async () => {
+    it('for a gateway contact: their own status plain with the dot, Telegram\'s last seen without, its online alone', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         gateways(store).apply(ACC, [TG] as never);
         const line = (show: string, status: string, idle = 0) => personLine(show, status, idle, NOW, false, gatewaySeen(store, ACC, TG_PEER, show, status, idle, NOW));
         // 1. A status of their own (not Telegram's "Last seen ...").
-        expect(line('away', 'Gone fishing')).toEqual({ kind: 'status', text: '“Gone fishing”', tone: 'busy', dot: true });
+        expect(line('away', 'Gone fishing')).toEqual({ kind: 'status', text: 'Gone fishing', tone: 'busy', dot: true });
         // 2. Telegram's last seen, in our words and zone, offline in colour.
         expect(line('xa', 'Last seen within a week')).toEqual({ kind: 'seen', text: 'Last seen within a week', tone: '', dot: false });
         expect(line('away', '', ago(10 * 60_000))).toEqual({ kind: 'seen', text: 'Last seen 10 minutes ago', tone: '', dot: false });
@@ -90,10 +90,10 @@ describe('the line under the name (state/idle.ts personLine)', () => {
         expect(line('available', '')).toEqual({ kind: 'state', text: 'Online', tone: 'good', dot: false });
     });
 
-    it("quotes a status in the reader's quotes, and nothing for none", () => {
-        expect(quotedStatus('  On the bus ')).toBe('“On the bus”');
-        expect(quotedStatus('')).toBe('');
-        expect(quotedStatus('   ')).toBe('');
+    it("gives a status plain, with no quotes, and nothing for none", () => {
+        expect(statusText('  On the bus ')).toBe('On the bus');
+        expect(statusText('')).toBe('');
+        expect(statusText('   ')).toBe('');
     });
 });
 
@@ -141,11 +141,12 @@ async function header(jid: string, peer: Partial<PeerPresenceState>, store?: Sto
 }
 
 describe('the chat header', () => {
-    it('1. a status: the dot in the colour of the state, then the status in quotes', async () => {
+    it('1. a status: the dot in the colour of the state, then the status plain, no quotes (the user, 2026-10-29)', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const h = await header(REED, { show: 'dnd', status: BLOCKED, resources: [resource({ resource: 'phone', show: 'dnd' })] });
-        expect(h.text).toBe(`“${BLOCKED}”`);
+        expect(h.text).toBe(BLOCKED);
+        expect(h.text).not.toMatch(/[“”«»„"]/);
         expect(h.dot).toBe('dot--bad');
         expect(h.tone).toBe('presence--bad');
         expect(h.line.dataset.line).toBe('status');
@@ -175,7 +176,7 @@ describe('the chat header', () => {
         expect([off.text, off.dot, off.tone]).toEqual(['Not available', null, 'presence--off']);
     });
 
-    it("for a gateway contact: Telegram's last seen with no dot, their own status quoted after the dot", async () => {
+    it("for a gateway contact: Telegram's last seen with no dot, their own status plain after the dot", async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const { store } = await seededStore({ [ACC]: [] });
@@ -184,13 +185,13 @@ describe('the chat header', () => {
         expect([seen.text, seen.dot, seen.tone]).toEqual(['Last seen within a week', null, 'presence--off']);
         seen.view.remove();
         const own = await header(TG_PEER, { show: 'away', status: 'Gone fishing', oneStatus: 'Gone fishing' }, store);
-        expect([own.text, own.dot]).toEqual(['“Gone fishing”', 'dot--busy']);
+        expect([own.text, own.dot]).toEqual(['Gone fishing', 'dot--busy']);
         own.view.remove();
         const online = await header(TG_PEER, { show: 'available', resources: [resource({ resource: 'tg' })] }, store);
         expect([online.text, online.dot, online.tone]).toEqual(['Online', null, 'presence--good']);
     });
 
-    it('the devices popover: the name and the time on the first line whatever the status, the status quoted under it, two lines at most', async () => {
+    it('the devices popover: the name and the time on the first line whatever the status, the status under it, two lines at most', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const h = await header(REED, {
@@ -206,8 +207,8 @@ describe('the chat header', () => {
         expect(cells[0]).toEqual(['dot', expect.anything(), 'res-name', 'res-time', 'res-show']);
         expect(rows.map((r) => r.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['another.im (tui) xJg87D4QmP', 'another.im (Js) jhoWcivGQ-']);
         expect(rows[0]!.querySelector('.res-time')!.textContent!.trim()).toBe('active 15 hours ago');
-        expect(rows[0]!.querySelector('.res-show')!.textContent!.trim()).toBe(`Away · “${LONG}”`);
-        expect(rows[1]!.querySelector('.res-show')!.textContent!.trim()).toBe(`Away · “${BLOCKED}”`);
+        expect(rows[0]!.querySelector('.res-show')!.textContent!.trim()).toBe(`Away · ${LONG}`);
+        expect(rows[1]!.querySelector('.res-show')!.textContent!.trim()).toBe(`Away · ${BLOCKED}`);
         // The words are clamped to two lines; the name's column cannot go to nothing.
         const css = (h.view.constructor as typeof AimChatView).styles;
         const text = (Array.isArray(css) ? css.flat(9) : [css]).map((c) => String((c as { cssText?: string }).cssText ?? '')).join('\n');
@@ -218,9 +219,9 @@ describe('the chat header', () => {
     it("words a device's line in deviceSeen's parts, and a gateway's device as offline with Telegram's last seen as its time", () => {
         expect(deviceSeen('away', 'On the bus', ago(3 * 60_000), NOW)).toEqual({
             tone: 'good',
-            text: 'Away · “On the bus” · active 3 minutes ago',
+            text: 'Away · On the bus · active 3 minutes ago',
             state: 'Away',
-            status: '“On the bus”',
+            status: 'On the bus',
             time: 'active 3 minutes ago',
         });
         expect(gatewayDeviceSeen({ text: 'Last seen 15 hours ago', show: 'offline' })).toEqual({ tone: 'off', text: 'Offline · Last seen 15 hours ago', state: 'Offline', status: '', time: 'Last seen 15 hours ago' });
@@ -250,11 +251,11 @@ async function contactPage(row: ChatEntry, before?: (store: Store) => void) {
 }
 
 describe('the contact page', () => {
-    it('1. a status: the dot, then the status in quotes', async () => {
+    it('1. a status: the dot, then the status plain, no quotes (the user, 2026-10-29)', async () => {
         const p = await contactPage(chatRow({ jid: REED, subscription: 'both', presence: 'available', status: BLOCKED }));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
-        expect(p.line()).toEqual({ text: `“${BLOCKED}”`, dot: 'var(--presence-recent, var(--positive))', tone: 'tone-recent' });
+        expect(p.line()).toEqual({ text: `${BLOCKED}`, dot: 'var(--presence-recent, var(--positive))', tone: 'tone-recent' });
     });
 
     it('2. no status: the last seen, no dot', async () => {
@@ -282,7 +283,7 @@ describe('the contact page', () => {
         expect(p.line()).toEqual({ text: 'Last seen within a week', dot: null, tone: '' });
     });
 
-    it('"Online on": the name and its time on the first line, the quoted status under it, clamped', async () => {
+    it('"Online on": the name and its time on the first line, the status under it, clamped', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const p = await contactPage(chatRow({ jid: REED, subscription: 'both' }));
@@ -294,7 +295,7 @@ describe('the contact page', () => {
         expect([...li.children].map((c) => c.className || c.tagName.toLowerCase())).toEqual([expect.anything(), 'device-name', 'device-time', 'device-show']);
         expect(li.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('another.im (tui) xJg87D4QmP');
         expect(li.querySelector('.device-time')!.textContent!.trim()).toBe('active 15 hours ago');
-        expect(li.querySelector('.device-show')!.textContent!.trim()).toBe(`Away · “${LONG}”`);
+        expect(li.querySelector('.device-show')!.textContent!.trim()).toBe(`Away · ${LONG}`);
         const css = (p.el.constructor as unknown as { styles: unknown }).styles;
         const text = (Array.isArray(css) ? css.flat(9) : [css]).map((c) => String((c as { cssText?: string }).cssText ?? '')).join('\n');
         expect(text).toMatch(/\.device-show\s*\{[^}]*-webkit-line-clamp:\s*2/);
@@ -302,7 +303,7 @@ describe('the contact page', () => {
 });
 
 describe('the Contacts window', () => {
-    it("gives a contact's status as their words, in quotes, and the address with none", async () => {
+    it("gives a contact's status as their words, with no quotes, and the address with none", async () => {
         const { store } = await seededStore({ [ACC]: [chatRow({ jid: REED, status: BLOCKED }), chatRow({ jid: 'bob@example.org' })] });
         const roster: RosterItem[] = [
             { jid: REED, name: 'Reed', groups: [], subscription: 'both', approved: true },
@@ -318,7 +319,7 @@ describe('the Contacts window', () => {
         for (let i = 0; i < 3; i++) await flush();
         await el.updateComplete;
         const sub = (jid: string) => el.shadowRoot!.querySelector(`.entry.contact[data-jid="${jid}"] .sub`)!.textContent!.trim();
-        expect(sub(REED)).toBe(`“${BLOCKED}”`);
+        expect(sub(REED)).toBe(BLOCKED);
         expect(sub('bob@example.org')).toBe('bob@example.org');
     });
 });

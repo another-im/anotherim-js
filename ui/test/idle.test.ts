@@ -46,7 +46,7 @@ describe('the colour a contact is drawn in', () => {
 
 describe('the words under their name', () => {
     it('are their status text first', () => {
-        expect(seenText('available', 'at work', ago(AWAY_MS * 2), NOW)).toBe('“at work”');
+        expect(seenText('available', 'at work', ago(AWAY_MS * 2), NOW)).toBe('at work');
     });
 
     it('are the idle time without one', () => {

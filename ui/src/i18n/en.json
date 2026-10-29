@@ -2348,6 +2348,5 @@
   "{who} could not be made a member of {room}: {why}": "",
   "{who}:": "",
   "{who}: {text}": "",
-  "“{text}”": "",
   "“{text}” is not an address": ""
 }

@@ -2329,7 +2329,6 @@
     "{who} could not be made a member of {room}: {why}": "No se pudo hacer a {who} miembro de {room}: {why}",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
-    "“{text}”": "«{text}»",
     "“{text}” is not an address": "«{text}» no es una dirección",
     "About you": "Sobre ti",
     "Add an email, a phone, your work, where you are and more.": "Añade un correo, un teléfono, tu trabajo, dónde estás y más.",
