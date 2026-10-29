@@ -14,6 +14,7 @@ import type {
     LogTail,
     Mention,
     MessageOwnReadReply,
+    MessageReader,
     MessageRevision,
     Mood,
     MoodValue,
@@ -811,6 +812,15 @@ export class TackyApi {
      */
     messageRevisions(acc: string, jid: string, timestamp: number): Promise<MessageRevision[]> {
         return this.wire.message.revisions<MessageRevision[]>({ acc, chat: jid, timestamp });
+    }
+
+    /**
+     * Who read a room (libtacky 1.1.14, `message readers`): each occupant's
+     * newest displayed marker, newest first; with `timestamp`, only those
+     * who read that message. A 1:1 chat answers [].
+     */
+    messageReaders(acc: string, jid: string, timestamp = 0): Promise<MessageReader[]> {
+        return this.wire.message.readers<MessageReader[]>({ acc, chat: jid, ...(timestamp ? { timestamp } : {}) });
     }
 
     /**

@@ -119,7 +119,7 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; opacity: var(--read-eye-opacity, 0.5); }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
         expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
         expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
         expect(flat).not.toContain('.row > .read-eye');

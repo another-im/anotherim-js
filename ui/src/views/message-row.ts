@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { closeEdgeTakes } from './swipe-close.js';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
@@ -494,7 +494,71 @@ export class AimMessageRow extends LitElement {
                widest part. */
             .meta .read-eye {
                 display: inline-flex;
+                align-items: center;
                 opacity: var(--read-eye-opacity, 0.5);
+            }
+
+            /* How many read it, right after the eye (2026-10-29: "just
+               (eye) 10"): the meta line's own small figures, the eye's
+               colour and strength. */
+            .meta .read-count {
+                margin-inline-start: 2px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            /* A count other than 1 is a control: the eye and its number
+               open who read it, with nothing of a button's own look. */
+            .meta button.read-eye {
+                padding: 0;
+                margin: 0;
+                border: 0;
+                background: none;
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+                border-radius: 4px;
+            }
+            .meta button.read-eye:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+
+            .readers-pop {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+                z-index: 20;
+                min-width: 140px;
+                max-height: 50vh;
+                overflow-y: auto;
+                padding: 6px 0;
+                border-radius: 8px;
+                background: var(--surface);
+                color: var(--text-primary);
+                /* A hairline, not a shadow: a page's rows carry no blur
+                   (the paint budget, chat-view.ts). */
+                border: 1px solid var(--hairline);
+                opacity: 1;
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                text-align: start;
+                white-space: normal;
+            }
+            .readers-pop .readers-head {
+                padding: 2px 12px 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+            }
+            .readers-pop ul {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+            }
+            .readers-pop li {
+                padding: 2px 12px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .row--own .meta .read-eye--verified {
@@ -1163,6 +1227,25 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) readHere = false;
 
     /**
+     * How many read it, after the eye (the user, 2026-10-29: "(eye) 1 which
+     * means "1 person read it". in public chats we can have "10 persons
+     * read it". just (eye) 10"): 1 in a 1:1 chat, a room's readers of this
+     * row (state/readers.ts); 0 draws the eye alone (a room's readers not
+     * read yet, or read markers turned off).
+     */
+    @property({ type: Number }) readCount = 0;
+
+    /**
+     * Who read it, by name, for a count other than 1 ("when it is not 1,
+     * you can hover the (eye) 10 and watch particpiants (who read it)
+     * list"): shown on hovering the eye with a mouse, or tapping it.
+     */
+    @property({ attribute: false }) readers: readonly string[] = [];
+
+    /** The readers' list is open, and where: the eye's box when it opened. */
+    @state() private readersAt: DOMRect | null = null;
+
+    /**
      * The row went in the clear in a chat whose encryption is on (the chat
      * view knows the chat's state): its bubble is red, with "Not encrypted".
      */
@@ -1241,6 +1324,7 @@ export class AimMessageRow extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#closeReaders();
         clearTimeout(this.#tick);
         this.#tick = undefined;
         unwatchTints(this);
@@ -1249,6 +1333,17 @@ export class AimMessageRow extends LitElement {
 
     override updated() {
         this.#followIntent();
+        // The readers' list in the top layer (the Popover API): a row is
+        // contained (bubble-styles.ts), which would make it the list's
+        // frame and paint the rows after it over the list.
+        const pop = this.renderRoot.querySelector<HTMLElement>('.readers-pop');
+        if (pop && typeof pop.showPopover === 'function' && !pop.matches(':popover-open')) {
+            try {
+                pop.showPopover();
+            } catch {
+                /* Not connected any more: nothing to show. */
+            }
+        }
     }
 
     /** Whether this row carries the attachment at `url` (a direct one's url included). */
@@ -1396,6 +1491,7 @@ export class AimMessageRow extends LitElement {
                     : nothing}
             </div>
             ${own ? gutter : nothing}
+            ${this.readersAt && readHere ? this.#readersList(this.readersAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
@@ -2710,12 +2806,112 @@ export class AimMessageRow extends LitElement {
         return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
     }
 
-    /** The chat's one eye, in the newest of our messages the other side has read; in its shield's colour, at half strength. */
+    /**
+     * The chat's one eye, in the newest of our messages the other side has
+     * read; in its shield's colour, at half strength, and right after it
+     * how many read it. A count other than 1 opens the list of who: on
+     * hovering it with a mouse (a pointer that can hover), on a tap or a
+     * click (touch, the keyboard), closed by leaving it, a tap elsewhere,
+     * Escape or another tap.
+     */
     #readEye(m: Message) {
         const verified = m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
-        return html`<span class="read-eye ${verified ? 'read-eye--verified' : ''}" role="img" title=${t('Read up to here')} aria-label=${t('Read up to here')}
-            >${readEye(16)}</span
-        >`;
+        const n = this.readCount;
+        const cls = `read-eye ${verified ? 'read-eye--verified' : ''}`;
+        const count = n > 0 ? html`<span class="read-count">${n}</span>` : nothing;
+        if (n <= 1 || !this.readers.length) {
+            const label = n > 0 ? tn('Read by {n} person', 'Read by {n} people', n, { n }) : t('Read up to here');
+            return html`<span class=${cls} role="img" title=${label} aria-label=${label}>${readEye(16)}${count}</span>`;
+        }
+        const label = tn('Read by {n} person', 'Read by {n} people', n, { n });
+        return html`<button
+                class="${cls} read-eye--list"
+                aria-label=${label}
+                aria-haspopup="true"
+                aria-expanded=${this.readersAt ? 'true' : 'false'}
+                @pointerenter=${this.#readersHover}
+                @pointerleave=${this.#readersLeave}
+                @pointerdown=${(e: Event) => e.stopPropagation()}
+                @click=${this.#readersToggle}
+                @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === 'Escape' && this.readersAt) {
+                        e.stopPropagation();
+                        this.#closeReaders();
+                    }
+                }}
+            >
+                ${readEye(16)}${count}</button
+            >`;
+    }
+
+    /**
+     * The list of who read it, over the eye (under it near the window's
+     * top), in the top layer so neither the feed's scroll nor the rows
+     * after this one cover it.
+     */
+    #readersList(at: DOMRect) {
+        const above = at.top > window.innerHeight / 2;
+        const width = 220;
+        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
+        return html`<div class="readers-pop" popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
+            <div class="readers-head">${tn('Read by {n} person', 'Read by {n} people', this.readers.length, { n: this.readers.length })}</div>
+            <ul>
+                ${this.readers.map((name) => html`<li>${name}</li>`)}
+            </ul>
+        </div>`;
+    }
+
+    #readersHover = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse') return;
+        this.#openReaders(e.currentTarget as HTMLElement);
+    };
+
+    #readersLeave = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse' || this.#readersPinned) return;
+        this.#closeReaders();
+    };
+
+    /** A tap or a click: the list stays until another tap, one elsewhere or Escape. */
+    #readersToggle = (e: Event) => {
+        e.stopPropagation();
+        if (this.selecting) return;
+        if (this.readersAt && this.#readersPinned) {
+            this.#closeReaders();
+            return;
+        }
+        this.#openReaders(e.currentTarget as HTMLElement);
+        this.#readersPinned = true;
+    };
+
+    #readersPinned = false;
+
+    #openReaders(eye: HTMLElement) {
+        this.readersAt = eye.getBoundingClientRect();
+        if (!this.#readersAway) {
+            this.#readersAway = (ev: Event) => {
+                if (!ev.composedPath().includes(eye)) this.#closeReaders();
+            };
+            // The next turn: the tap that opened it is not the one that closes it.
+            setTimeout(() => {
+                if (!this.#readersAway) return;
+                document.addEventListener('pointerdown', this.#readersAway, true);
+                // The feed's scroll is not composed: a wheel stands for it.
+                document.addEventListener('wheel', this.#readersAway, true);
+            });
+        }
+    }
+
+    #readersAway: ((ev: Event) => void) | null = null;
+
+    #closeReaders() {
+        this.#readersPinned = false;
+        if (this.#readersAway) {
+            document.removeEventListener('pointerdown', this.#readersAway, true);
+            document.removeEventListener('wheel', this.#readersAway, true);
+            this.#readersAway = null;
+        }
+        if (this.readersAt) this.readersAt = null;
     }
 }
 

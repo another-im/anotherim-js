@@ -23,6 +23,7 @@ import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shield
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
+import { readers } from '../state/readers.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
@@ -1423,6 +1424,8 @@ export class AimChatView extends LitElement {
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
+            // Who read a room, the count after the eye (state/readers.ts).
+            readers(store).subscribe(bump),
             // The "N scheduled" chip over the composer.
             schedule(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
@@ -2483,6 +2486,7 @@ export class AimChatView extends LitElement {
         // array (message-row.ts `newestRead`). A window away from the chat's
         // end has none: the newest read row may lie past it.
         const readTs = this.hist?.atTail === false ? 0 : newestRead(this.messages);
+        const read = readTs ? this.#readBy(chat, readTs) : NO_READERS;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2629,6 +2633,8 @@ export class AimChatView extends LitElement {
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     ?readHere=${readTs !== 0 && m.timestamp === readTs}
+                    .readCount=${m.timestamp === readTs ? read.count : 0}
+                    .readers=${m.timestamp === readTs ? read.names : NO_NAMES}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
             );
@@ -3774,6 +3780,23 @@ export class AimChatView extends LitElement {
     #keysWatched = '';
     #keysOff: (() => void) | undefined;
 
+    /**
+     * How many read the row the eye is on, and who (the user, 2026-10-29:
+     * "(eye) 1 which means "1 person read it". in public chats we can have
+     * "10 persons read it""): a 1:1 chat's one peer, a room's readers of it
+     * (state/readers.ts), by nick, else the address the room showed. None
+     * with read markers off, and none in a room whose readers are not read
+     * yet (the eye alone).
+     */
+    #readBy(chat: ChatEntry, ts: number): { count: number; names: readonly string[] } {
+        const store = this.store;
+        if (!store || !readers(store).counting) return NO_READERS;
+        if (!chat.groupchat) return ONE_READER;
+        const rs = readers(store).of(this.acc, chat.jid, ts);
+        if (!rs.length) return NO_READERS;
+        return { count: rs.length, names: rs.map((r) => r.nick || r.real_jid || r.reader) };
+    }
+
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
@@ -4189,6 +4212,9 @@ export function phoneLayout(): boolean {
  * is not drawn again (a fresh `[]` per row per redraw redrew them all).
  */
 const NO_MARKS: TextRange[] = [];
+const NO_NAMES: readonly string[] = [];
+const NO_READERS = { count: 0, names: NO_NAMES };
+const ONE_READER = { count: 1, names: NO_NAMES };
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);

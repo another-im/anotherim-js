@@ -2361,5 +2361,9 @@
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
     "“{text}” is not an address": "„{text}” pole aadress",
-    "Unmute": "Lõpeta vaigistus"
+    "Unmute": "Lõpeta vaigistus",
+    "Read by {n} person": {
+        "one": "Luges {n} inimene",
+        "other": "Luges {n} inimest"
+    }
 }

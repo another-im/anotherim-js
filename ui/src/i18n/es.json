@@ -2437,5 +2437,10 @@
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
     "“{text}” is not an address": "«{text}» no es una dirección",
-    "Unmute": "Activar sonido"
+    "Unmute": "Activar sonido",
+    "Read by {n} person": {
+        "one": "Leído por {n} persona",
+        "many": "Leído por {n} personas",
+        "other": "Leído por {n} personas"
+    }
 }

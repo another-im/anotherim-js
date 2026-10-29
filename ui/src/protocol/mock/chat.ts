@@ -353,6 +353,58 @@ mockHandler('mock.chatState', (args, ctx) => {
     return null;
 });
 
+/**
+ * A room's readers as tacky keeps them (chat_reader, `message readers`):
+ * each occupant's newest read point, per room, newest first.
+ */
+function readersOf(ctx: MockContext, jid: string): Array<Record<string, JsonValue>> {
+    const all = (ctx.state.get('readers') ?? new Map()) as Map<string, Array<Record<string, JsonValue>>>;
+    ctx.state.set('readers', all);
+    let list = all.get(jid);
+    if (!list) all.set(jid, (list = []));
+    return list;
+}
+
+mockHandler('message.readers', (args, ctx) => {
+    // The mock's rooms go by their bare JID (tacky's by room@service?join).
+    if (!ctx.chats.some((c) => c.groupchat && c.jid === ctx.jid)) return [];
+    const since = Number(args.timestamp ?? 0);
+    return readersOf(ctx, ctx.jid).filter((r) => Number(r.timestamp) >= since) as unknown as JsonValue;
+});
+
+/*
+ * Not a tacky call: an occupant's XEP-0333 displayed marker arriving in a
+ * room, as tacky tells it (`message <Readers>`, and `<Status>` read for
+ * every row of ours up to it), for the WebKit smoke's eye screens and the
+ * console. `timestamp` is the row read up to, 0 the room's newest; `nicks`
+ * several readers at once.
+ *
+ *     anotherim.backend.notify('mock', 'readers', { jid: 'tacky@conference.another.im', nicks: ['reed', 'mira'] })
+ */
+mockHandler('mock.readers', (args, ctx) => {
+    const acc = String(args.acc ?? ACCOUNT);
+    const jid = String(args.jid ?? '');
+    const all = rows(ctx, jid);
+    const ts = Number(args.timestamp ?? 0) || all[all.length - 1]?.timestamp || nowUs();
+    const nicks = Array.isArray(args.nicks) ? args.nicks.map(String) : [String(args.nick ?? 'reed')];
+    const list = readersOf(ctx, jid);
+    for (const nick of nicks) {
+        const reader = `occ:${nick}`;
+        const at = list.findIndex((r) => r.reader === reader);
+        if (at >= 0 && Number(list[at]!.timestamp) >= ts) continue;
+        if (at >= 0) list.splice(at, 1);
+        const row = { reader, nick, real_jid: '', timestamp: ts };
+        list.unshift(row);
+        ctx.emit('message', 'Readers', { acc, jid, ...row });
+    }
+    for (const m of all) {
+        if (!m.is_outgoing || m.timestamp > ts || m.remote_status === 'read') continue;
+        m.remote_status = 'read';
+        ctx.emit('message', 'Status', { acc, jid, timestamp: m.timestamp, remote_status: 'read' });
+    }
+    return null;
+});
+
 /*
  * Not a tacky call: a contact's presence moving, as tacky's `presence
  * <Changed>` carries it (the best resource's show and status), for the

@@ -1152,6 +1152,10 @@
   "Reaction not sent: {reason}": "",
   "Read": "",
   "Read a picture instead": "",
+  "Read by {n} person": {
+    "one": "Read by {n} person",
+    "other": "Read by {n} people"
+  },
   "Read up to here": "",
   "Reading…": "",
   "Reason": "",

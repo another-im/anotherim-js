@@ -1223,6 +1223,18 @@ export type MessageOwnReadReply = {
     unread?: number;
 };
 
+/** Since 1.1.14. One reader of a room (`message readers`, `message <Readers>`). */
+export type MessageReader = {
+    /** The nick they marked under, for display. */
+    nick: string;
+    /** Who it is, stable across nick changes: `occ:<id>` (the room's XEP-0421 occupant id), `jid:<bare>` (the real JID the room showed) or `nick:<nick>` (neither known). */
+    reader: string;
+    /** Their real bare JID where the room shows it, else empty. */
+    real_jid: string;
+    /** The stamp of the newest message they read; every message at or before it is read by them. */
+    timestamp: TimestampUs;
+};
+
 /** Since 1.0.0-rc1. One kept form of a message (`message revisions`): what it said before a correction, each correction, and its retraction. */
 export type MessageRevision = {
     /** The form's files as the row named them ({url name mime size}); empty for text, a correction and a retraction. Since 1.1.3, while `preserve_history` is on, a retracted message's downloaded copy stays on the device as well; off, it is deleted with the retraction, and turning the setting off deletes those kept. */
@@ -4511,6 +4523,15 @@ export type MessageReactArgs = {
     emoji: string;
     /** The message's stamp in microseconds, its key within the chat. */
     timestamp: TimestampUs;
+};
+
+export type MessageReadersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's chat JID (room@service?join). */
+    chat: Jid;
+    /** A message's stamp: only the readers who read it. 0 or absent: every reader of the room. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageResendArgs = {
@@ -8069,6 +8090,22 @@ export type MessageReactionsEvent = {
     timestamp?: number;
 };
 
+/** Since 1.1.14. One reader of a room read further (a newer XEP-0333 displayed marker from them): their read point is now the message at `timestamp`. During a catch-up told once when it settles. The rows of ours it covered get `<Status>` with `remote_status` `read`. */
+export type MessageReadersEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The room's chat JID (room@service?join). */
+    jid?: Jid;
+    /** Their nick when they marked it. */
+    nick?: string;
+    /** The reader's key, as `MessageReader.reader`. */
+    reader?: string;
+    /** Their real bare JID where the room shows it, else empty. */
+    real_jid?: string;
+    /** The stamp of the message they read up to. */
+    timestamp?: TimestampUs;
+};
+
 /** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. An MTProto secret chat's message deleted by the peer (DeleteMessages), by `message retract` or by its self-destruct timer is never told so: it is retracted (`<Retracted>`), what it said kept as its history. */
 export type MessageRemovedEvent = {
     /** The account the event is about. */
@@ -9252,6 +9289,7 @@ export interface TackyEvents {
     'message.New': MessageNewEvent;
     'message.OwnRead': MessageOwnReadEvent;
     'message.Reactions': MessageReactionsEvent;
+    'message.Readers': MessageReadersEvent;
     'message.Removed': MessageRemovedEvent;
     'message.Retracted': MessageRetractedEvent;
     'message.Status': MessageStatusEvent;
@@ -10796,6 +10834,11 @@ export class MessageWire {
     /** Toggle one emoji in our reactions to a message (XEP-0444). */
     react<T = string>(args: MessageReactArgs): Promise<T> {
         return this.#backend.request<T>('message', 'react', args);
+    }
+
+    /** Who read a room: each occupant whose XEP-0333 displayed marker we hold, with how far it reads (a marker covers every message up to the one it names, so a reader of a later message read this one too). With `timestamp`, only those who read the message there: its count of readers. Newest read first. A reader is one person however many devices or nicks: the room's XEP-0421 occupant id where the room vouches for ids, else the real JID it shows, else the nick held live. Our own markers are not readers. A 1:1 chat or a room PM answers an empty list: its one reader is the row's `remote_status` `read`. Rooms get markers only from clients that send them (another.im since 1.1.14, to messages that asked with <markable/>, which our room messages do; Conversations in members-only rooms); `send_chat_markers` "0" stops ours, not the counting of others'. */
+    readers<T = MessageReader[]>(args: MessageReadersArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'readers', args);
     }
 
     /** Send a failed message again. */
@@ -13756,6 +13799,10 @@ export class MessageTell {
         this.#backend.notify('message', 'react', args);
     }
 
+    readers(args: MessageReadersArgs): void {
+        this.#backend.notify('message', 'readers', args);
+    }
+
     resend(args: MessageResendArgs): void {
         this.#backend.notify('message', 'resend', args);
     }
@@ -15699,6 +15746,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.pull': 'request',
     'message.raw_xml': 'request',
     'message.react': 'request',
+    'message.readers': 'request',
     'message.resend': 'notify',
     'message.retract': 'request',
     'message.retry': 'notify',
