@@ -1050,12 +1050,29 @@ MACOS_TARGET ?= aarch64-apple-darwin
 # tauri's create-dmg skip the Finder styling, which fails (-10810) outside a
 # logged-in GUI session.
 MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtackymedia_webrtc.dylib
+#
+# Tauri leaves the bundle with the linker's ad hoc signature, which the
+# keychain knows by the code's hash: each new build is a new app to it, and
+# "another.im wants to access key ... in your keychain" comes back after
+# every update, "Always Allow" or not (docs/macos.md, "A stable signature
+# without a Developer ID"). Where the build Mac has its own identity
+# (tools/macos-local-identity.sh, MACOS_SIGNING_DIR), the bundle is signed
+# with it too, into bundle/signed/ beside Tauri's: the .app and a .dmg.
+MACOS_SIGNING_DIR ?= $(HOME)/.another-im-signing
+MACOS_SIGNING_NAME ?= another.im local
+MACOS_BUNDLE = $(TAURI)/target/$(MACOS_TARGET)/release/bundle
 
 ifeq ($(UNAME_S),Darwin)
-## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS)
+## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS); signed with the build Mac's own identity too, where it has one
 bundle-macos: check-pins build $(LIBTACKY) $(MACOS_WEBRTC)
 	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
 	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtackymedia_webrtc.dylib"}}}'
+	@if [ -f "$(MACOS_SIGNING_DIR)/signing.keychain-db" ]; then \
+	    tools/sign-macos.sh -n -k "$(MACOS_SIGNING_DIR)/signing.keychain-db" -i "$(MACOS_SIGNING_NAME)" \
+	        -e $(TAURI)/Entitlements.plist -o $(MACOS_BUNDLE)/signed $(MACOS_BUNDLE)/macos/another.im.app; \
+	else \
+	    echo "bundle-macos: no $(MACOS_SIGNING_DIR)/signing.keychain-db, so the bundle keeps its ad hoc signature (tools/macos-local-identity.sh makes one)"; \
+	fi
 
 ifeq ($(LINK_ROOT),$(TACKY_ABS))
 $(MACOS_WEBRTC):

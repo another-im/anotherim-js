@@ -17,7 +17,11 @@
 #   -e PLIST          entitlements (default: src-tauri/Entitlements.plist of
 #                     this checkout, else Entitlements.plist beside the app)
 #   -n                sign only, no notarising or stapling (a trial run;
-#                     -i - signs ad hoc)
+#                     -i - signs ad hoc; a build for testers signed with the
+#                     build Mac's own identity, tools/macos-local-identity.sh)
+#   -k KEYCHAIN       the keychain the identity is in (default: the user's
+#                     search list), unlocked first with KEYCHAIN's
+#                     keychain-password beside it when there is one
 #
 # Output in DIR: another.im.app (signed, notarised, stapled) and
 # another-im-tauri-<version>-<arch>.dmg (the same, around it), with its
@@ -30,16 +34,18 @@ ID=
 PROFILE=another-im
 ENTITLEMENTS=
 NOTARISE=1
+KEYCHAIN=
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
-while getopts o:i:p:e:nh opt; do
+while getopts o:i:p:e:k:nh opt; do
     case $opt in
         o) OUT=$OPTARG ;;
         i) ID=$OPTARG ;;
         p) PROFILE=$OPTARG ;;
         e) ENTITLEMENTS=$OPTARG ;;
         n) NOTARISE=0 ;;
+        k) KEYCHAIN=$OPTARG ;;
         *) usage ;;
     esac
 done
@@ -61,8 +67,16 @@ if [ -z "$ENTITLEMENTS" ]; then
 fi
 [ -f "${ENTITLEMENTS:-}" ] || die "no Entitlements.plist (give one with -e)"
 
+KC_ARGS=()
+if [ -n "$KEYCHAIN" ]; then
+    [ -f "$KEYCHAIN" ] || die "no keychain $KEYCHAIN"
+    pw=$(dirname "$KEYCHAIN")/keychain-password
+    [ -f "$pw" ] && security unlock-keychain -p "$(cat "$pw")" "$KEYCHAIN"
+    KC_ARGS=(--keychain "$KEYCHAIN")
+fi
+
 if [ -z "$ID" ]; then
-    ids=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p')
+    ids=$(security find-identity -v -p codesigning ${KEYCHAIN:+"$KEYCHAIN"} | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p')
     case $(printf '%s' "$ids" | grep -c .) in
         1) ID=$ids ;;
         0) die "no Developer ID Application identity in this user's keychain (docs/macos.md, Once per Mac)" ;;
@@ -87,9 +101,14 @@ case $(lipo -archs "$SRC_APP/Contents/MacOS/$EXE") in
 esac
 DMG=another-im-tauri-$VERSION-$ARCH.dmg
 
-# A timestamp needs a real identity; ad hoc (-i -) goes without.
+# A timestamp needs Apple's identity; ad hoc (-i -) and the build Mac's own
+# go without.
 TS=--timestamp
-[ "$ID" = - ] && TS=--timestamp=none
+case $ID in "Developer ID Application:"*) ;; *) TS=--timestamp=none ;; esac
+# The hardened runtime is for notarisation, which only a Developer ID gets.
+# Without a team, its library validation would refuse the webrtc dylib.
+RUNTIME=(--options runtime)
+case $ID in "Developer ID Application:"*) ;; *) RUNTIME=() ;; esac
 
 echo "app:          $SRC_APP ($VERSION, $ARCH)"
 echo "identity:     $ID"
@@ -129,12 +148,15 @@ step "Sign the code inside the bundle"
 # refuses unsigned code anywhere (the webrtc dylib under Resources).
 find "$APP/Contents" -path "$APP/Contents/MacOS/$EXE" -prune -o \
      -type f \( -name '*.dylib' -o -name '*.so' \) -print | while read -r lib; do
-    codesign --force --options runtime $TS --sign "$ID" "$lib"
+    codesign --force ${RUNTIME[@]+"${RUNTIME[@]}"} $TS ${KC_ARGS[@]+"${KC_ARGS[@]}"} --sign "$ID" "$lib"
 done
 
-step "Sign the app (hardened runtime, entitlements)"
-codesign --force --options runtime $TS --entitlements "$ENTITLEMENTS" --sign "$ID" "$APP"
+step "Sign the app (entitlements; the hardened runtime for a Developer ID)"
+codesign --force ${RUNTIME[@]+"${RUNTIME[@]}"} $TS ${KC_ARGS[@]+"${KC_ARGS[@]}"} --entitlements "$ENTITLEMENTS" --sign "$ID" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
+# What the keychain's "Always Allow" remembers: with a certificate, the
+# identifier and that certificate, the same for every build signed so.
+codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => /designated: /p'
 
 if [ "$NOTARISE" = 1 ]; then
     step "Notarise and staple the app"
@@ -150,7 +172,7 @@ ditto "$APP" "$WORK/dmg-src/$APP_NAME"
 ln -s /Applications "$WORK/dmg-src/Applications"
 rm -f "$OUT/$DMG"
 hdiutil create -quiet -volname another.im -srcfolder "$WORK/dmg-src" -format UDZO "$OUT/$DMG"
-codesign --force $TS --sign "$ID" "$OUT/$DMG"
+codesign --force $TS ${KC_ARGS[@]+"${KC_ARGS[@]}"} --sign "$ID" "$OUT/$DMG"
 
 if [ "$NOTARISE" = 1 ]; then
     step "Notarise and staple the dmg"
