@@ -104,6 +104,7 @@ import { details } from '../state/details.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
+import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './sticker-picker.js';
@@ -457,6 +458,14 @@ export class AimChatView extends LitElement {
                    traffic lights under the overlay title bar (window-frame.ts). */
                 header {
                     padding-left: max(var(--gutter), var(--traffic-lights, 0px));
+                }
+
+                /* The swipe to the left that closes the chat (swipe-close.ts):
+                   the sideways drag is the page's here, the feed scrolls
+                   up and down as ever. */
+                header,
+                .feed {
+                    touch-action: pan-y;
                 }
             }
 
@@ -1252,8 +1261,44 @@ export class AimChatView extends LitElement {
         });
     })();
 
+    /** The swipe to the left that closes the chat at phone width (swipe-close.ts). */
+    #swipe = new SwipeClose({
+        element: this,
+        mayStart: (e) => this.#swipeMayStart(e),
+        close: () => this.store?.closeChat(),
+    });
+
+    #swipeMayStart(e: PointerEvent): boolean {
+        const path = e.composedPath();
+        const root = this.renderRoot;
+        const feed = root.querySelector('.feed');
+        const head = [...root.children].find((n) => n.tagName === 'HEADER');
+        const ui = this.store?.ui;
+        const active = deepActiveElement();
+        return swipeMayStart({
+            pointerType: e.pointerType,
+            primary: e.isPrimary !== false,
+            narrow: !!this.chat && typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches,
+            textSelected: hasTextSelection(),
+            picking: !!this.store && selection(this.store).count > 0,
+            typing:
+                (this.composer?.hasCaret ?? false) ||
+                (active instanceof HTMLElement && (active.isContentEditable || active.matches('input, textarea, select'))),
+            covered: !ui || ui.state.sheets.length > 0 || !!ui.state.menu || !!ui.state.dialog || ui.shellModal,
+            onChat: (!!feed && path.includes(feed)) || (!!head && path.includes(head)),
+            ownGesture: ownHorizontalGesture(path, this),
+            atEdge: inCloseEdge(e.clientX, window.innerWidth),
+        });
+    }
+
     override connectedCallback() {
         super.connectedCallback();
+        this.addEventListener('pointerdown', this.#swipe.down);
+        this.addEventListener('pointermove', this.#swipe.move);
+        this.addEventListener('pointerup', this.#swipe.up);
+        this.addEventListener('pointercancel', this.#swipe.up);
+        this.addEventListener('click', this.#swipe.click, true);
+        this.addEventListener('touchmove', this.#swipe.touchmove, { passive: false });
         this.addEventListener('click', this.#afterButton);
         // A contact's idle time ages with no stanza to say so (state/idle.ts).
         this.#minute ??= setInterval(() => {
@@ -1318,6 +1363,13 @@ export class AimChatView extends LitElement {
         this.removeEventListener('dragleave', this.#onDragLeave);
         this.removeEventListener('drop', this.#onDrop);
         this.removeEventListener('pointermove', this.#onPointerMove);
+        this.removeEventListener('pointerdown', this.#swipe.down);
+        this.removeEventListener('pointermove', this.#swipe.move);
+        this.removeEventListener('pointerup', this.#swipe.up);
+        this.removeEventListener('pointercancel', this.#swipe.up);
+        this.removeEventListener('click', this.#swipe.click, true);
+        this.removeEventListener('touchmove', this.#swipe.touchmove);
+        this.#swipe.cancel();
         this.#offShellDrop?.();
         this.#offShellDrop = null;
         this.#cancelLockPress();
