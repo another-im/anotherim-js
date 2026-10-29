@@ -4,8 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.13 — 2026-10-29
 
+Built on libtacky 1.1.13; pairs with tackygram 0.3.11.
+
+- File uploads no longer stall and reconnect on a busy phone uplink, and
+  Retry after a cancelled upload sends the file again instead of failing
+  with "file is not readable".
+- A message too long for the server (over 32 KB) is offered as a text
+  file, or split into parts.
 - Saved messages is back in the account menu, right after My profile: it
   opens the chat with yourself, which stays an ordinary chat.
 - The chat with yourself shows your status under your name again, or

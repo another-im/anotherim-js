@@ -3271,7 +3271,7 @@ def keyboard_layer_screens(theme, width):
         key_js(DEEP_ACTIVE, 'Home'),
         ('Home: the first', f"{FOCUSED_LABEL} === 'Set status…'"),
         key_js(DEEP_ACTIVE, 's'),
-        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Service discovery'"),
+        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Saved messages'"),
         ('behind the menu a chat row cannot take the focus', f"!{ROW_TAKES_FOCUS}"),
         key_js(DEEP_ACTIVE, 'Tab'),
         "",
