@@ -4,6 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.14 — 2026-10-29
+
+Built on libtacky 1.1.14; pairs with tackygram 0.3.11.
+
+- The read eye on your messages says how many read them: 1 in a chat
+  with one person, the count in a room. Hover it (or tap it on a phone)
+  to see who read it in a room. Readers come from the read markers other
+  people's apps send; another.im itself sends rooms none.
+
 ## 0.7.13 — 2026-10-29
 
 Built on libtacky 1.1.13; pairs with tackygram 0.3.11.

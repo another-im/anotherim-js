@@ -42,6 +42,14 @@
   </developer>
 
   <releases>
+    <release version="0.7.14" date="2026-10-29" type="stable">
+      <description>
+        <p>
+          another.im 0.7.14, built on libtacky 1.1.14: the read eye on your
+          messages shows how many people read them, and in a room who.
+        </p>
+      </description>
+    </release>
     <release version="0.7.13" date="2026-10-29" type="stable">
       <description>
         <p>
