@@ -614,6 +614,20 @@ export class AimChatView extends LitElement {
                 background: var(--menu-hover);
             }
 
+            /* The one box under the name that the typing line and the line
+               it stands for take turns in (the user, 2026-10-29: "The typing
+               notification is still sometime overlaps the status"). It stays
+               while its content changes, one line high whichever is in it,
+               and contains its paint: the engine repaints the whole of it on
+               each turn and draws nothing of the outgoing line outside it. */
+            .under {
+                display: block;
+                min-width: 0;
+                height: calc(var(--font-size-small) * var(--line-height, 1.45));
+                overflow: hidden;
+                contain: paint;
+            }
+
             .subject {
                 display: block;
                 color: var(--text-dim);
@@ -2163,19 +2177,21 @@ export class AimChatView extends LitElement {
                         <span class="name">${name}</span>
                         ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>
-                    ${self
-                        ? this.#selfLine()
-                        : this.#strangerLine(
-                              address,
-                              this.#typingLine(chat) ??
-                                  (chat.groupchat
-                                      ? this.#roomLine(chat)
-                                      : pm
-                                        ? this.#pmLine(chat)
-                                        : secret
-                                          ? html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
-                                          : this.#presenceLine(chat)),
-                          )}
+                    <span class="under"
+                        >${self
+                            ? this.#selfLine()
+                            : this.#strangerLine(
+                                  address,
+                                  this.#typingLine(chat) ??
+                                      (chat.groupchat
+                                          ? this.#roomLine(chat)
+                                          : pm
+                                            ? this.#pmLine(chat)
+                                            : secret
+                                              ? html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
+                                              : this.#presenceLine(chat)),
+                              )}</span
+                    >
                 </span>
                 <span class="sr-only">${info}</span>
                 ${plain ? nothing : this.#presencePop(chat)}

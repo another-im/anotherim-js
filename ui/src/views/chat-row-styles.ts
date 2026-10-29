@@ -178,6 +178,9 @@ export const chatRowStyles = css`
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        /* Who is typing and the preview take turns in it (typing-dots.ts):
+           repainted whole on each turn, nothing of the outgoing one left. */
+        contain: paint;
     }
 
     /* The run a search matched: bold alone is easy to lose in a dimmed line,
