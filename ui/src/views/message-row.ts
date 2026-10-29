@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, svg } from 'lit';
 import { closeEdgeTakes } from './swipe-close.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -75,6 +75,13 @@ export function pendingOpen(): { url: string; kind: 'image' | 'video' } | null {
 function intend(i: OpenIntent): void {
     intent = i;
     document.addEventListener('pointerdown', tapElsewhere, true);
+}
+
+/** A GIF at its end: from the start again (`#animation`'s loop). */
+function replay(e: Event): void {
+    const v = e.currentTarget as HTMLVideoElement;
+    v.currentTime = 0;
+    void v.play()?.catch(() => undefined);
 }
 
 function giveUp(): void {
@@ -2008,7 +2015,7 @@ export class AimMessageRow extends LitElement {
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
         // Any other sticker (a video or Telegram's Lottie one) is still: never fetched nor played.
         if (sticker) return this.#stillSticker(a, sticker);
-        if (a.kind === 'animation' && isVideo(a)) return this.#animation(a, tr);
+        if (isAnimation(a)) return this.#animation(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
         // A file here to open: a click on its name asks Open or Save…
         // (chat-actions.ts openOrSave).
@@ -2281,15 +2288,36 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * A GIF (Telegram's animation, an MP4 with no sound): played at once,
-     * muted and looping, without controls, once fetched; before, its
-     * thumbnail with "GIF" on it, a tap fetching it.
+     * A GIF (Telegram's animation, an MP4 with no sound; a secret chat's,
+     * or a share marked urn:tacky:animation:0 through the gateway, #65):
+     * played at once, muted and looping, without controls, name, running
+     * time or size, once fetched (under the auto-download policy, as a
+     * picture), a tap opening it in the viewer; before, its thumbnail with
+     * "GIF" on it, a tap fetching it.
      */
     #animation(a: Attachment, tr: Transfer | undefined) {
         const ratio = clipBox(a.thumb_width || a.width || tr?.width || 0, a.thumb_height || a.height || tr?.height || 0);
         if (tr?.state === 'done') {
+            // `.muted` too: the attribute alone does not mute a cloned
+            // template's element everywhere, and only a muted clip may
+            // play by itself. Looped by hand, from its end: WebKitGTK's
+            // GStreamer player hangs the web process on `loop` over an
+            // H.264 MP4 (what every Telegram GIF is), seen in the WebKit
+            // smoke; going back to the start on `ended` plays on.
             return html`<div class="player">
-                <video class="clip animation" src=${tr.src} style=${ratio} autoplay muted loop playsinline title=${a.name || t('GIF')}></video>
+                <video
+                    class="clip animation"
+                    src=${tr.src}
+                    style=${ratio}
+                    autoplay
+                    muted
+                    .muted=${true}
+                    playsinline
+                    disablepictureinpicture
+                    title=${t('Open')}
+                    @ended=${replay}
+                    @click=${() => (giveUp(), this.#view(a, 'video'))}
+                ></video>
             </div>`;
         }
         return html`<button
@@ -2297,11 +2325,11 @@ export class AimMessageRow extends LitElement {
             style=${ratio}
             @click=${() => this.#load(a)}
             ?disabled=${tr?.state === 'active'}
-            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('GIF')}
+            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : t('GIF')}
         >
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
             <span class="gif-badge">${t('GIF')}</span>
-            <span class="clip-meta"><span>${tr?.state === 'active' ? percent(tr) : size(a.size)}</span></span>
+            ${tr?.state === 'active' ? html`<span class="clip-meta"><span>${percent(tr)}</span></span>` : nothing}
         </button>`;
     }
 

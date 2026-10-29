@@ -480,6 +480,30 @@ export const HISTORY: Record<string, Message[]> = {
             from_jid: TELEGRAM_PEER,
             content: text('Tere! Writing from Telegram.'),
         }),
+        /*
+         * A Telegram GIF through the gateway (#65): a silent MP4 the share
+         * marks urn:tacky:animation:0, which libtacky reads as kind
+         * `animation`: it plays in place, muted and looping, no name.
+         */
+        msg({
+            timestamp: NOW - 50 * HOUR + 2 * MINUTE,
+            is_outgoing: false,
+            nick: 'Mari Kask',
+            from_jid: TELEGRAM_PEER,
+            content: media('', [
+                attachment({
+                    url: 'https://example.org/upload/tg/IMG_5649.MOV',
+                    type: 'file',
+                    name: 'IMG_5649.MOV',
+                    size: 183_402,
+                    mime: 'video/mp4',
+                    kind: 'animation',
+                    width: 480,
+                    height: 270,
+                    duration: 2400,
+                }),
+            ]),
+        }),
         msg({
             timestamp: NOW - 49 * HOUR,
             is_outgoing: true,

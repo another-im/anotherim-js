@@ -1013,6 +1013,15 @@ export function isVideo(a: Pick<Attachment, 'kind' | 'mime' | 'type'>): boolean 
 }
 
 /**
+ * A GIF that is a clip (Telegram's silent MP4: a secret chat's, or a share
+ * marked urn:tacky:animation:0 through the gateway): played in place at
+ * once, muted and looping. A real image/gif is a picture.
+ */
+export function isAnimation(a: Pick<Attachment, 'kind' | 'mime' | 'type'>): boolean {
+    return a.kind === 'animation' && a.type !== 'image' && isVideo(a);
+}
+
+/**
  * `message/upload_slot` -- a XEP-0363 slot, and whether to encrypt into it.
  *
  * The two answers come together on purpose. Only the backend knows a chat's

@@ -11,7 +11,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { messageAttachments, sameChat, storageGating } from '../protocol/model.js';
+import { isAnimation, messageAttachments, sameChat, storageGating } from '../protocol/model.js';
 import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
@@ -1679,12 +1679,13 @@ export class Store {
     /**
      * Start the downloads a rendered message implies.
      *
-     * Images and video notes, and `auto` for anything not our own: our own
+     * Images, video notes and GIFs, and `auto` for anything not our own: our own
      * sends quote a public URL we just put there, so there is nothing to be
      * careful about. `ChatModel::fetchThumbs` draws the same line for
      * pictures; a video note joins them because it plays in place, muted, as
      * it scrolls into view (`<aim-video-note>`), as Telegram's circles do --
-     * under the same policy and size cap. Asked for unconditionally,
+     * under the same policy and size cap; a GIF (`isAnimation`) too, since it
+     * plays by itself, looping (#65). Asked for unconditionally,
      * because `Attachments` joins a fetch in flight and answers a finished one
      * from memory -- a second record of what we have already asked for would
      * only be a staler copy of that one.
@@ -1696,7 +1697,7 @@ export class Store {
             // Our own file sent by path, whatever it is: the viewer, Open
             // and "Save…" read it there, a direct one's `p2p:` url too (#47).
             if (m.is_outgoing && a.path) this.#attachments.notePath(a.url, a.path);
-            if (a.type !== 'image' && a.kind !== 'video_note') continue;
+            if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
                 // A sticker's picture under stickers' own choice (Settings,
@@ -1731,7 +1732,7 @@ export class Store {
                 // Every file of ours, not only what is drawn in place: a
                 // video or a file opens from its path as well (#47).
                 this.#attachments.notePath(a.url, a.path);
-                if ((a.type !== 'image' && a.kind !== 'video_note') || this.#attachments.get(a.url)) continue;
+                if ((a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) || this.#attachments.get(a.url)) continue;
                 // The picture the page drew while it went up, when it did;
                 // else read from the path.
                 if (this.#settleOwn(a.url, a.path)) continue;
