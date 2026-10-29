@@ -46,9 +46,7 @@ static LOCK: std::sync::Mutex<SleepLock> = std::sync::Mutex::new(SleepLock::new(
 /// [SleepLock] decides, and the wake's wait run on a thread of its own.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn heard(app: &AppHandle, event: Event) {
-    if crate::app::tracing() {
-        eprintln!("anotherim: the device said {event:?}");
-    }
+    crate::lock_log::note(&format!("the device said {event:?}"));
     let steps = {
         let mut lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let steps = lock.heard(event);
@@ -75,11 +73,15 @@ fn run(app: &AppHandle, steps: Vec<Step>) {
     for step in steps {
         match step {
             Step::Page(event) => {
+                crate::lock_log::note(&format!("to the pages: {event}"));
                 let _ = app.emit(event, ());
             }
             Step::Ask(module, method, args) => {
-                std::thread::spawn(move || {
-                    if let Err(err) = crate::app::shell_request(module, method, args) {
+                crate::lock_log::note(&format!("asking libtacky: {module} {method} {args}"));
+                std::thread::spawn(move || match crate::app::shell_request(module, method, args) {
+                    Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
+                    Err(err) => {
+                        crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
                         eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
                     }
                 });

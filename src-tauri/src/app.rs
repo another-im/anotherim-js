@@ -244,9 +244,25 @@ pub(crate) fn shell_takes(frame: &str) -> bool {
     if tracing() {
         eprintln!("<- {frame}");
     }
+    note_storage_event(frame);
     #[cfg(target_os = "android")]
     crate::native_calls::on_frame(frame);
     false
+}
+
+/// libtacky's storage events in the lock's log (lock_log.rs): the name and
+/// the reason, nothing else of the frame.
+fn note_storage_event(frame: &str) {
+    if !frame.starts_with(r#"["event","storage","#) {
+        return;
+    }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(frame) else { return };
+    let name = v.get(2).and_then(|n| n.as_str()).unwrap_or("");
+    if !name.contains("ock") && !name.contains("Destroyed") {
+        return;
+    }
+    let reason = v.get(3).and_then(|a| a.get("reason")).map(|r| r.to_string()).unwrap_or_default();
+    crate::lock_log::note(&format!("libtacky: storage {name} {reason}"));
 }
 
 /// A backend frame to the page's window.
@@ -970,6 +986,11 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // The system's sleep closes the messages' tier on macOS and
             // Windows, the screen's lock holds the prompt (device_lock.rs);
             // nothing on Linux and Android.
+            #[cfg(not(target_os = "android"))]
+            if let Some(dir) = crate::profile::data_dir() {
+                crate::lock_log::set_file(dir.join("lock.log"));
+                crate::lock_log::note(&format!("started, version {}", env!("CARGO_PKG_VERSION")));
+            }
             crate::device_lock_watch::install(app.handle());
             if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
                 page_window_made(&w);

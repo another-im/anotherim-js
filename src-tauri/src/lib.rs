@@ -161,6 +161,11 @@ mod device_keyring;
 pub mod presence_key;
 #[cfg(feature = "desktop")]
 mod presence_keyring;
+// The credential store's entries read once per process (the user on
+// 0.7.11: the Mac's keychain asked ten times at a start), and the lock's
+// own log: plain `std` (`make test-shell`).
+pub mod kept_cache;
+pub mod lock_log;
 // The messages lock with the device (2026-10-25): what macOS and Windows
 // say of the session's lock and what the shell sends libtacky for it,
 // plain `std` (`make test-shell`); the hooks in device_lock_watch.rs.
