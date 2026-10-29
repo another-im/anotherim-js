@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "file_dropped",
     "clipboard_image",
     "clipboard_put_image",
+    "sticker_webp",
     "notify_show",
     "notify_withdraw",
     "unifiedpush_status",

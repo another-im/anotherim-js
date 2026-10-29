@@ -115,6 +115,7 @@ export class TauriTransport implements Transport {
         open: async (path) => {
             await this.#call<null>('file_open', { path });
         },
+        stickerWebp: async (bytes) => new Uint8Array(await this.#call<ArrayBuffer>('sticker_webp', bytes, bodyHeaders('sticker', bytes))),
     };
 
     /** libtacky runs with `-transfer builtin` here (`args.rs`): it uploads from a path itself. */

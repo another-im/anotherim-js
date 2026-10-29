@@ -123,6 +123,13 @@ export interface TransportFiles {
      */
     putClipboardImage?(bytes: Uint8Array, mime: string): Promise<void>;
     /**
+     * A picture as a sticker: lossless WebP fitted into 512 px, from the
+     * shell's `sticker_webp` (src-tauri/src/sticker_webp.rs). Rejects when
+     * it cannot be made, and the caller keeps the original
+     * (state/sticker-webp.ts). Absent: the page uses a canvas.
+     */
+    stickerWebp?(bytes: Uint8Array): Promise<Uint8Array>;
+    /**
      * Open a file `save` put down, with the platform's own opener: the
      * desktop shell's `file_open`, which takes a file directly in the
      * downloads folder or one this run of the shell saved wherever its

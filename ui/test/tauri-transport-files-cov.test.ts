@@ -60,6 +60,18 @@ describe('the shell\'s files', () => {
     });
 });
 
+describe('a sticker made WebP by the shell', () => {
+    it('sends the picture as a raw body and answers the WebP the shell wrote', async () => {
+        const t = new TauriTransport();
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+        invoke.mockResolvedValueOnce(new Uint8Array([0x52, 0x49]).buffer);
+        await expect(t.files.stickerWebp!(png)).resolves.toEqual(new Uint8Array([0x52, 0x49]));
+        expect(invoke).toHaveBeenCalledWith('sticker_webp', png, { headers: { 'x-name': 'sticker', 'x-size': '4' } });
+        invoke.mockRejectedValueOnce('not a PNG, JPEG, GIF or WebP picture');
+        await expect(t.files.stickerWebp!(png)).rejects.toBe('not a PNG, JPEG, GIF or WebP picture');
+    });
+});
+
 describe('a send the shell refused', () => {
     it('is reported, and the page goes on', async () => {
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);

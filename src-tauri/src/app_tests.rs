@@ -720,6 +720,20 @@ fn files(cx: &Ctx) {
     assert_eq!(next(&drops), json!({ "stage": "leave" }));
     quiet(&drops);
     let _ = app.emit("unused", ());
+
+    // sticker_webp: a picture as a WebP sticker, raw and as Android's
+    // numbers; anything else an error the page keeps the original on.
+    let mut png = Vec::new();
+    {
+        use image::ImageEncoder as _;
+        image::codecs::png::PngEncoder::new(&mut png).write_image(&[255, 0, 0, 255].repeat(4), 2, 2, image::ExtendedColorType::Rgba8).unwrap();
+    }
+    let webp = invoke_raw(&main, "sticker_webp", raw(&png), &[]).unwrap().raw();
+    assert!(webp.starts_with(b"RIFF") && &webp[8..12] == b"WEBP");
+    let numbers = InvokeBody::Json(json!(png.iter().map(|&b| u64::from(b)).collect::<Vec<_>>()));
+    assert_eq!(invoke_raw(&main, "sticker_webp", numbers, &[]).unwrap().raw(), webp);
+    assert!(invoke_raw(&main, "sticker_webp", raw(b"<svg/>"), &[]).is_err());
+    assert!(invoke_raw(&main, "sticker_webp", raw(&png[..20]), &[]).is_err());
 }
 
 /// The state sign-in's loopback, and the system browser for links.
