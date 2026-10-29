@@ -175,8 +175,9 @@ build is a new app to the keychain, and the dialogs come back after each
 update. Up to 0.7.11 a start also read the two items eight times, so an
 update meant eight dialogs. Since then each item is read once per process
 (`src-tauri/src/kept_cache.rs`): a start reads the device key, the presence
-item, and the presence key again at the unlock. That is two dialogs per item
-the first time, none after **Always Allow**.
+item, and the presence key again at the unlock. That is at most three
+dialogs (one for the device key, two for the presence item), and none once
+each item has had **Always Allow**.
 
 A build signed with a certificate is known by its identifier and that
 certificate (`identifier "im.another.messenger" and certificate leaf =
