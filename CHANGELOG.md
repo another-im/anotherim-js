@@ -4,6 +4,26 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.12 — 2026-10-29
+
+Built on libtacky 1.1.12; pairs with tackygram 0.3.11.
+
+- Push: the phone stays registered for push while your messages are
+  locked, a push token that changed meanwhile is registered at the next
+  connection, and a message the open app already showed is never
+  notified a second time. Pair it with the server's mod_apush of
+  2026-10-28, which pushes a message the phone has not acknowledged
+  within 5 seconds.
+- Swipe a chat to the left to close it (phone). A swipe that starts on a
+  message still replies to it; along the right edge it always closes.
+- The picture and video viewer hides its controls after a few seconds,
+  so a screenshot is seen whole; a tap brings them back.
+- Statuses are shown without quotes.
+- Mac: each keychain item is read once per start (3 prompts at most on
+  a new build instead of a dozen), and builds signed with the local
+  another.im identity keep "Always Allow" across updates; a lock.log
+  records why the messages closed.
+
 ## 0.7.11 — 2026-10-28
 
 Built on libtacky 1.1.11; pairs with tackygram 0.3.11.

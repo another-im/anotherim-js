@@ -2050,8 +2050,8 @@ SCREENS = [
     for theme in ('night', 'day')
     for kind, param, words, lock, loss in (
         ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', '', 'If the system keyring is reset or lost'),
-        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac locks and open again with Touch ID or your password.', 'If the system keyring is reset or lost'),
-        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC locks and open again with Windows Hello.', 'If the system keyring is reset or lost'),
+        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac sleeps and open again with Touch ID or your password.', 'If the system keyring is reset or lost'),
+        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC sleeps and open again with Windows Hello.', 'If the system keyring is reset or lost'),
         ('no keyring', 'none', 'No keyring was found on this system.', '', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
