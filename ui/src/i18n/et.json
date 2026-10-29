@@ -2349,5 +2349,6 @@
     "Trying again in a few seconds…": "Proovin mõne sekundi pärast uuesti…",
     "Add an account, or open one to edit it": "Lisa konto või ava see muutmiseks",
     "Version, build, encryption, log": "Versioon, järk, krüptimine, logi",
-    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus"
+    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus",
+    "Saved messages": "Salvestatud sõnumid"
 }

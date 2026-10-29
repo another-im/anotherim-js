@@ -2501,5 +2501,6 @@
     "Trying again in a few seconds…": "Ещё одна попытка через несколько секунд…",
     "Add an account, or open one to edit it": "Добавьте аккаунт или откройте его, чтобы изменить",
     "Version, build, encryption, log": "Версия, сборка, шифрование, журнал",
-    "Version, build, encryption, log, install": "Версия, сборка, шифрование, журнал, установка"
+    "Version, build, encryption, log, install": "Версия, сборка, шифрование, журнал, установка",
+    "Saved messages": "Избранное"
 }

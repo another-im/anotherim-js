@@ -54,3 +54,13 @@ export function withSelfRow(chats: ChatEntry[], acc: string, openChat: string): 
     if (chats.some((c) => chatAcc(c, acc) === acc && isSelfChat(c, acc))) return chats;
     return [selfEntry(acc), ...chats];
 }
+
+/**
+ * Open the chat with ourselves on `acc` (the account menu's Saved messages,
+ * as My profile's Open chat): the row the list draws for it until a first
+ * message makes it real (`withSelfRow`).
+ */
+export function openSelfChat(store: Store, acc: string): Promise<void> {
+    if (!acc) return Promise.resolve();
+    return store.openChat(acc, acc);
+}

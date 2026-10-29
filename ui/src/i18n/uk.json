@@ -2501,5 +2501,6 @@
   "Trying again in a few seconds…": "Ще одна спроба за кілька секунд…",
   "Add an account, or open one to edit it": "Додайте обліковий запис або відкрийте його, щоб змінити",
   "Version, build, encryption, log": "Версія, збірка, шифрування, журнал",
-  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення"
+  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення",
+  "Saved messages": "Збережені повідомлення"
 }

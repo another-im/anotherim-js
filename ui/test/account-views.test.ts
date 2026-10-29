@@ -87,29 +87,35 @@ let offline = false;
 contribute('settings', 100, () => [{ label: 'Offline mode (test)', icon: 'globe', toggle: true, checked: offline, run: () => (offline = !offline) }]);
 
 describe('the account menu', () => {
-    it('is Set status, My profile, Contacts, a line, Service discovery and Stickers: no Calls, Account settings, accounts, Add an account, Settings, XML console, New window or More', async () => {
+    it('is Set status, My profile, Saved messages, Contacts, a line, Service discovery and Stickers: no Calls, Account settings, accounts, Add an account, Settings, XML console, New window or More', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = accountMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Contacts', 'Service discovery', 'Stickers…']);
-        expect(items.map((i) => !!i.separator)).toEqual([false, false, false, true, false]);
+        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Contacts', 'Service discovery', 'Stickers…']);
+        expect(items.map((i) => !!i.separator)).toEqual([false, false, false, false, true, false]);
         expect(items.some((i) => i.avatar)).toBe(false);
-        // My profile wears one person, Contacts two.
+        // My profile wears one person, Saved messages a bookmark, Contacts two.
         expect(items[1]).toMatchObject({ icon: 'person' });
-        expect(items[2]).toMatchObject({ icon: 'group' });
+        expect(items[2]).toMatchObject({ icon: 'bookmark' });
+        expect(items[3]).toMatchObject({ icon: 'group' });
         items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
+        // Saved messages (the user, 2026-10-29): the chat with ourselves.
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         items[2]!.run();
+        expect(open).toHaveBeenCalledWith(ACCOUNT, ACCOUNT);
+        open.mockRestore();
+        items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
         // Service discovery, a line above it: the account's server.
-        expect(items[3]).toMatchObject({ icon: 'search', separator: true });
-        items[3]!.run();
+        expect(items[4]).toMatchObject({ icon: 'search', separator: true });
+        items[4]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         // Stickers…, last: the account's sticker packs.
-        expect(items[4]).toMatchObject({ icon: 'sticker' });
-        items[4]!.run();
+        expect(items[5]).toMatchObject({ icon: 'sticker' });
+        items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
-        for (const gone of ['Calls', 'Account settings', 'Add an account…', 'Settings', 'More', 'XML console', 'New window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)', 'Saved messages'])
+        for (const gone of ['Calls', 'Account settings', 'Add an account…', 'Settings', 'More', 'XML console', 'New window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)'])
             expect(items.map((i) => i.label)).not.toContain(gone);
         // Without an account all of it is greyed.
         expect(accountMenuItems(store, '').every((i) => i.disabled)).toBe(true);

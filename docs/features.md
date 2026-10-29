@@ -19,7 +19,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Reply, edit, react, forward, pin, multi-select
 - Retracted messages kept, with edit history
 - Threads
-- A chat with yourself, opened from My profile
+- A chat with yourself, opened from My profile or the account menu's Saved messages, your status under your name
 - Search in a chat or across an account
 - Albums with captions
 - Silent and scheduled messages (long press on Send)

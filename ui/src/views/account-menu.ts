@@ -9,6 +9,7 @@ import { unreadTotal } from '../state/unread.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { shortJid } from './format.js';
+import { openSelfChat } from '../state/self-chat.js';
 import { contribute, menuItems } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { modules } from '../edition.js';
@@ -132,7 +133,12 @@ import './sheets/disco-browser.js';
  * Saved messages left the menu on 2026-10-27 (the user: "Saved messages
  * button should be removed and moved to "Open chat" in My profile"): the
  * chat with oneself is opened from My profile now, and looks like any
- * contact's chat (state/self-chat.ts).
+ * contact's chat (state/self-chat.ts). It came back on 2026-10-29 as an
+ * entry alone, right after My profile (the user: "We removed the 'Saved
+ * messages' logic but the button in account menu should stay. It should
+ * open chat with myself"): it opens that same chat, on the account the
+ * menu is for, and the chat stays a contact's, with no pin or name of its
+ * own.
  */
 
 /** One account's line: its status while connected, else its connection in words; and the dot's tone. */
@@ -161,12 +167,17 @@ export function accountMenuItems(store: Store, acc: string): MenuItem[] {
     const has = !!acc;
     return [
         // The user, 2026-10-27: "final layout: Set status; My profile;
-        // Contacts; <separator>; Service discovery; Stickers. The "Calls"
+        // [Saved messages;] Contacts; <separator>; Service discovery; Stickers. The "Calls"
         // button goes to "..."" -- and no Account settings: an account's
         // settings, Disable and Remove among them, are Settings, Accounts'
         // alone (preferences.ts), as in 0.7.0.
         { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
+        // Saved messages is back as an entry only (the user, 2026-10-29: "the
+        // button in account menu should stay. It should open chat with
+        // myself"): the chat with ourselves, as My profile's Open chat opens
+        // it, drawn there as any contact's (state/self-chat.ts).
+        { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
         { label: t('Service discovery'), icon: 'search', separator: true, disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
         { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },

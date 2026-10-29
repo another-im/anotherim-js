@@ -2156,7 +2156,7 @@ export class AimChatView extends LitElement {
                         ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>
                     ${self
-                        ? html`<span class="subject self-address">${chat.jid}</span>`
+                        ? this.#selfLine()
                         : this.#strangerLine(
                               address,
                               this.#typingLine(chat) ??
@@ -2261,6 +2261,25 @@ export class AimChatView extends LitElement {
      * rows (the user, 2026-10-02), and the popover says it all; the header
      * button keeps its title only where there is no popover (rooms, self).
      */
+    /**
+     * Under our own name in the chat with ourselves: our status as a
+     * contact's is drawn (state/idle.ts personLine, the status-line policy
+     * of 2026-10-27), the presence dot and our status, else our
+     * availability alone (Online, Busy, Not available) -- never a last
+     * seen, this device being in the chat. Offline while the account is
+     * not connected. Live: ownPresence's changes redraw the view (the user,
+     * 2026-10-29: "in chat with myself, my status is missing now").
+     */
+    #selfLine() {
+        const store = this.store;
+        const me = store ? ownPresence(store).of(this.acc) : null;
+        const up = !!store && store.state.connState[this.acc] === 'connected';
+        const line = personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up);
+        return html`<span class="subject presence self-line presence--${line.tone || 'off'}" data-line=${line.kind} title=${this.chat?.jid ?? nothing}
+            >${line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing}${line.text}</span
+        >`;
+    }
+
     /** What the presence line last said, so the minute's check redraws only when it moved. */
     #seen: { chat: ChatEntry; show: string; status: string; text: string } | undefined;
     #minute: ReturnType<typeof setInterval> | undefined;
