@@ -2442,5 +2442,16 @@
         "one": "Leído por {n} persona",
         "many": "Leído por {n} personas",
         "other": "Leído por {n} personas"
-    }
+    },
+    "Compare this emoji with the other person's app.": {
+        "one": "Compara este emoji con la app de la otra persona.",
+        "many": "Compara estos {n} emojis con la app de la otra persona.",
+        "other": "Compara estos {n} emojis con la app de la otra persona."
+    },
+    "Compare this emoji with the other person's {network} app.": {
+        "one": "Compara este emoji con la app de {network} de la otra persona.",
+        "many": "Compara estos {n} emojis con la app de {network} de la otra persona.",
+        "other": "Compara estos {n} emojis con la app de {network} de la otra persona."
+    },
+    "If they differ, someone is between the gateway and {peer}.": "Si no coinciden, alguien se ha interpuesto entre la pasarela y {peer}."
 }

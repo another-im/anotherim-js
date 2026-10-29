@@ -52,8 +52,13 @@ class BootTransport extends FakeTransport {
     }
     override send(frame: OutboundFrame) {
         super.send(frame);
-        const [module, method, , token] = frame as [string, string, Record<string, JsonValue>, number | undefined];
+        const [module, method, args, token] = frame as [string, string, Record<string, JsonValue>, number | undefined];
         if (token === undefined) return;
+        // A Telegram gateway's domain, as its disco#info names it (state/gateway-chat.ts).
+        if (module === 'disco' && method === 'info' && args?.jid === 'telegram.example.test') {
+            queueMicrotask(() => this.deliver(['result', token, { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }]));
+            return;
+        }
         const answers: Record<string, JsonValue> = {
             'storage.status': 'plaintext',
             'audio.engine': this.engine,
@@ -780,6 +785,83 @@ describe('the call screen', () => {
         panel.querySelector<HTMLButtonElement>('[data-action=close-panel]')!.click();
         await w.view()!.updateComplete;
         expect(root(w).querySelector('.panel')).toBeNull();
+    });
+
+    it('shows a gateway\'s SAS (Telegram\'s four emoji, no names) with words for the other person\'s Telegram app', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: '100200300@telegram.example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        // libtacky 1.1.15 (calls.tcl "A gateway's SAS"): no indices, the gateway's emoji, empty names.
+        w.transport.event('calls', 'Security', {
+            acc: ACC,
+            sid: 's',
+            encryption: 'none',
+            trust: '',
+            dtls_local: 'AB:CD:EF',
+            dtls_remote: '01:23:45',
+            sas: [],
+            sas_emoji: ['🎅', '🍓', '🚲', '🦉'],
+            sas_names: ['', '', '', ''],
+        });
+        await w.settle();
+        expect(w.store.state.calls['s']).toMatchObject({ sasGateway: true });
+        const keys = root(w).querySelector<HTMLButtonElement>('.keys')!;
+        expect(keys.textContent!.trim()).toBe('🎅🍓🚲🦉');
+        // Read aloud as the emoji themselves, not as four blanks.
+        expect(keys.getAttribute('aria-label')).toBe('Security emoji: 🎅, 🍓, 🚲, 🦉');
+        keys.click();
+        await w.settle();
+        await flush();
+        await w.view()!.updateComplete;
+        const panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.querySelectorAll('.sas span')).toHaveLength(4);
+        expect(panel.querySelectorAll('.sas small')).toHaveLength(0);
+        expect(panel.querySelector('.sas')!.getAttribute('aria-label')).toBe('Security emoji: 🎅, 🍓, 🚲, 🦉');
+        const words = panel.textContent!.replace(/\s+/g, ' ');
+        expect(words).toContain("Compare these 4 emoji with the other person's Telegram app.");
+        expect(words).toContain('If they differ, someone is between the gateway and 100200300@telegram.example.test.');
+        expect(words).not.toContain('seven');
+    });
+
+    it('a gateway\'s SAS from a domain not known as one still drops the names and the "seven"', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.transport.event('calls', 'Security', { acc: ACC, sid: 's', encryption: 'none', sas: [], sas_emoji: ['🎅', '🍓', '🚲', '🦉'], sas_names: ['', '', '', ''] });
+        await w.settle();
+        root(w).querySelector<HTMLButtonElement>('.keys')!.click();
+        await w.view()!.updateComplete;
+        const panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.querySelectorAll('.sas small')).toHaveLength(0);
+        const words = panel.textContent!.replace(/\s+/g, ' ');
+        expect(words).toContain("Compare these 4 emoji with the other person's app.");
+        expect(words).not.toContain('seven');
+    });
+
+    it('our seven (with indices and names) are no gateway\'s: the names under them and the seven-emoji words', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.transport.event('calls', 'Security', {
+            acc: ACC,
+            sid: 's',
+            encryption: 'none',
+            sas: [9, 26, 2, 54, 40, 31, 11],
+            sas_emoji: ['🐓', '🌽', '🦁', '🚀', '🎁', '🤖', '🐢'],
+            sas_names: ['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle'],
+        });
+        await w.settle();
+        expect(w.store.state.calls['s']).toMatchObject({ sasGateway: false });
+        root(w).querySelector<HTMLButtonElement>('.keys')!.click();
+        await w.view()!.updateComplete;
+        const panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
+        expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle']);
+        expect(panel.textContent).toContain('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.');
+        expect(panel.textContent).not.toContain('other person');
     });
 
     it('with video: the peer fills the stage, our tile in a corner, and the controls fade until the pointer moves', async () => {

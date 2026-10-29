@@ -403,6 +403,7 @@ function liveCall(over: Partial<Call> = {}): CallSync {
         encryption: 'none',
         trust: '',
         sas: [],
+        sasGateway: false,
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,

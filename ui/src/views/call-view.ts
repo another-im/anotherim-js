@@ -8,7 +8,7 @@ import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSampl
 import { copyText } from '../state/clipboard.js';
 import { sameChat, type MediaEngine } from '../protocol/model.js';
 import type { CallRow, MediaStatus } from '../protocol/generated/api.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -19,6 +19,8 @@ import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
 import './avatar.js';
 import { strangerAddress } from '../state/stranger-name.js';
+import { gatewayChats } from '../state/gateway-chat.js';
+import { networkName } from '../state/network-badge.js';
 import type { CallWindowMode } from '../state/call-window.js';
 
 /**
@@ -1028,6 +1030,8 @@ export class AimCallView extends LitElement {
             d.subscribe((s) => (this.devices = s)),
             this.store.subscribe((s) => this.#read(s)),
             native.onRoute((r) => ((this.route = r), this.requestUpdate())),
+            // A gateway's SAS names its network once the peer's domain said what it is.
+            gatewayChats(this.store).subscribe(() => this.requestUpdate()),
         ];
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
@@ -1411,13 +1415,13 @@ export class AimCallView extends LitElement {
         return html`<span class="status" role="status">${callWindowStatus(c)}</span>`;
     }
 
-    /** The call's security code, libtacky's seven emoji (`<Security>`), which a tap explains. */
+    /** The call's security code, libtacky's seven emoji (`<Security>`) or a gateway's (Telegram's four), which a tap explains. */
     #keys(c: Call) {
         return html`<button
             class="keys"
             data-action="keys"
             title=${t('Security emoji')}
-            aria-label=${t('Security emoji: {names}', { names: c.sas.map((e) => e.name).join(', ') })}
+            aria-label=${t('Security emoji: {names}', { names: sasWords(c) })}
             aria-pressed=${this.panel === 'keys' ? 'true' : 'false'}
             @click=${() => this.#toggle('keys')}
         >
@@ -1669,15 +1673,38 @@ export class AimCallView extends LitElement {
         return html`<section class="panel panel--keys" role="dialog" aria-label=${t('Security emoji')}>
             ${this.#panelHead(t('Security emoji'))}
             <div class="content">
-                <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: c.sas.map((e) => e.name).join(', ') })}>
-                    ${c.sas.map((e) => html`<span>${e.emoji}<small>${e.name}</small></span>`)}
+                <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: sasWords(c) })}>
+                    ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
-                <p>${t('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.')}</p>
-                <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>
+                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.')}</p>
+                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>`}
                 ${verdict}
             </div>
         </section>`;
     }
+
+    /**
+     * A gateway's SAS, explained (libtacky 1.1.15, "A gateway's SAS"): the
+     * emoji the other person's app on that network shows for the call
+     * (Telegram's four), as many as the gateway sent, with no names; the
+     * person by name, a Telegram user's address being only a number.
+     */
+    #gatewayWords(c: Call) {
+        const g = gatewayChats(this.store).want(c.acc, c.peer);
+        const network = g ? networkName(g) : '';
+        const n = c.sas.length;
+        return html`<p>
+                ${network
+                    ? tn("Compare this emoji with the other person's {network} app.", "Compare these {n} emoji with the other person's {network} app.", n, { network })
+                    : tn("Compare this emoji with the other person's app.", "Compare these {n} emoji with the other person's app.", n)}
+            </p>
+            <div class="compare">${t('If they differ, someone is between the gateway and {peer}.', { peer: this.peerName || c.peer })}</div>`;
+    }
+}
+
+/** The security emoji read aloud: their names, or the emoji themselves where they have none (a gateway's). */
+function sasWords(c: Pick<Call, 'sas'>): string {
+    return c.sas.map((e) => e.name || e.emoji).join(', ');
 }
 
 function streamVideo(s: MediaStream | null): boolean {

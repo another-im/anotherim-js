@@ -91,9 +91,17 @@ export interface Call {
      * The short authentication string, once both DTLS fingerprints are known
      * (`<Security>`): seven emoji the two ends compare aloud, which catch a
      * fingerprint swapped in the signalling whether or not OMEMO sealed it.
-     * Empty until then.
+     * Empty until then. On a call to a gateway's user (libtacky 1.1.15,
+     * "A gateway's SAS") the gateway's network's emoji instead, Telegram's
+     * four, with no names: see `sasGateway`.
      */
     sas: SasEmoji[];
+    /**
+     * Whether `sas` is a gateway's (its network's emoji, compared with the
+     * other person's app there) rather than our seven: `<Security>` gave
+     * emoji with no indices into our table and no names.
+     */
+    sasGateway: boolean;
     /** Our DTLS fingerprint and the peer's, as `<Security>` carries them; '' until then. */
     dtlsLocal: string;
     dtlsRemote: string;
@@ -491,6 +499,7 @@ export class Calls {
                 encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
                 trust: row.encryption === 'omemo' ? str(row.omemo_trust) : '',
                 sas: sasOf(row.sas_emoji, row.sas_names),
+                sasGateway: sasFromGateway(row.sas, row.sas_emoji, row.sas_names),
             });
         }
     }
@@ -580,6 +589,7 @@ export class Calls {
                         encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
                         trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
                         sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
+                        sasGateway: sasFromGateway(args.sas as unknown, args.sas_emoji as unknown, args.sas_names as unknown),
                         dtlsLocal,
                         dtlsRemote,
                     };
@@ -1016,6 +1026,7 @@ function blank(key: string, sid: string, acc: string): Call {
         encryption: 'none',
         trust: '',
         sas: [],
+        sasGateway: false,
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,
@@ -1063,6 +1074,17 @@ function message(err: unknown): string {
 }
 
 /** The SAS as the wire carries it (two parallel lists) into one list of emoji with names. */
+/**
+ * Whether a `<Security>`'s (or a list row's) SAS is a gateway's: emoji with
+ * no indices into our table and no names (libtacky 1.1.15, calls.tcl "A
+ * gateway's SAS"). Our own seven always come with their names.
+ */
+export function sasFromGateway(indices: unknown, emoji: unknown, names: unknown): boolean {
+    if (!Array.isArray(emoji) || emoji.length === 0) return false;
+    if (Array.isArray(indices) && indices.length > 0) return false;
+    return !Array.isArray(names) || names.every((n) => !n);
+}
+
 export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {
     if (!Array.isArray(emoji)) return [];
     const n = Array.isArray(names) ? names : [];
