@@ -2424,5 +2424,14 @@
     "Trying again in a few seconds…": "Reintentando en unos segundos…",
     "Add an account, or open one to edit it": "Añade una cuenta o ábrela para editarla",
     "Version, build, encryption, log": "Versión, compilación, cifrado, registro",
-    "Version, build, encryption, log, install": "Versión, compilación, cifrado, registro, instalación"
+    "Version, build, encryption, log, install": "Versión, compilación, cifrado, registro, instalación",
+    "Split into {n} message": {
+        "one": "Dividir en {n} mensaje",
+        "many": "Dividir en {n} mensajes",
+        "other": "Dividir en {n} mensajes"
+    },
+    "This message is long ({size}).": "Este mensaje es largo ({size}).",
+    "Long message": "Mensaje largo",
+    "Send as a text file": "Enviar como archivo de texto",
+    "Too long for your server": "Demasiado largo para tu servidor"
 }

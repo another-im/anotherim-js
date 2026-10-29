@@ -2501,5 +2501,15 @@
   "Trying again in a few seconds…": "Ще одна спроба за кілька секунд…",
   "Add an account, or open one to edit it": "Додайте обліковий запис або відкрийте його, щоб змінити",
   "Version, build, encryption, log": "Версія, збірка, шифрування, журнал",
-  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення"
+  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення",
+  "Split into {n} message": {
+    "one": "Розділити на {n} повідомлення",
+    "few": "Розділити на {n} повідомлення",
+    "many": "Розділити на {n} повідомлень",
+    "other": "Розділити на {n} повідомлення"
+  },
+  "This message is long ({size}).": "Це довге повідомлення ({size}).",
+  "Long message": "Довге повідомлення",
+  "Send as a text file": "Надіслати текстовим файлом",
+  "Too long for your server": "Задовге для вашого сервера"
 }

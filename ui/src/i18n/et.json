@@ -2349,5 +2349,13 @@
     "Trying again in a few seconds…": "Proovin mõne sekundi pärast uuesti…",
     "Add an account, or open one to edit it": "Lisa konto või ava see muutmiseks",
     "Version, build, encryption, log": "Versioon, järk, krüptimine, logi",
-    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus"
+    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus",
+    "Split into {n} message": {
+        "one": "Jaga {n} sõnumiks",
+        "other": "Jaga {n} sõnumiks"
+    },
+    "This message is long ({size}).": "See sõnum on pikk ({size}).",
+    "Long message": "Pikk sõnum",
+    "Send as a text file": "Saada tekstifailina",
+    "Too long for your server": "Sinu serveri jaoks liiga pikk"
 }
