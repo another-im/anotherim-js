@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
+import { closeEdgeTakes } from './swipe-close.js';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
@@ -1632,7 +1633,8 @@ export class AimMessageRow extends LitElement {
             });
             if (this.dispatchEvent(press)) this.#menu(x, y, true);
         }, LONG_PRESS_MS);
-        if (this.message && !this.message.retracted && !this.selecting) {
+        // The right edge's band is the close swipe's at phone width (swipe-close.ts): no reply starts there.
+        if (this.message && !this.message.retracted && !this.selecting && !closeEdgeTakes(x)) {
             this.#swipe = { id: e.pointerId, x, y, pull: 0, decided: false };
         }
     }

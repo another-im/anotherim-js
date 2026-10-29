@@ -480,7 +480,7 @@ MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySelectorAll('ul.devices > li.device')]; "
                    "const r = d.map((x) => x.getBoundingClientRect()); "
                    "return d.length === 3 && r.every((b, i) => b.height < 70 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
-                   "&& d.at(-1).querySelector('.device-show').textContent.includes(' · “On the bus”') "
+                   "&& d.at(-1).querySelector('.device-show').textContent.includes(' · On the bus') "
                    "&& d.at(-1).querySelector('.device-time').textContent.trim().startsWith('active ') "
                    "&& d.at(-1).querySelector('.device-show .dot').classList.contains('dot--busy') "
                    "&& d.every((x) => { const s = x.querySelector('.device-show'); return s.scrollWidth <= s.clientWidth + 1; }); })()")
@@ -3529,16 +3529,16 @@ def status_screens(theme):
         ], '', None, theme))
     out.append((f'status devices popover{sfx}', 1100, 720, [
         OPEN_PAVEL,
-        ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === '“On the bus”'"),
+        ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === 'On the bus'"),
         SHOW_POP,
         ('a row a device, the name and under it its words', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const w = x.querySelector('.res-show').getBoundingClientRect(); return w.top >= n.bottom - 1 && Math.abs(w.left - n.left) < 2; }}); }})()"),
-        ("the phone's row: its state and its own status, its last interaction on the name's line", f"[...{POP}.querySelectorAll('.res')].some((x) => / · “On the bus”$/.test(x.querySelector('.res-show').textContent.trim()) && x.querySelector('.res-time').textContent.trim().startsWith('active '))"),
+        ("the phone's row: its state and its own status, its last interaction on the name's line", f"[...{POP}.querySelectorAll('.res')].some((x) => / · On the bus$/.test(x.querySelector('.res-show').textContent.trim()) && x.querySelector('.res-time').textContent.trim().startsWith('active '))"),
         ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
     ], '', None, theme))
     for name, w in (('', 1100), ('phone ', 360)):
         out.append((f'{name}status online on{sfx}', w, 720, [
             "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-            ("his one status under his name", f"{CI}.querySelector('.head .status-line').textContent.trim() === '“On the bus”'"),
+            ("his one status under his name", f"{CI}.querySelector('.head .status-line').textContent.trim() === 'On the bus'"),
             f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
             ('Online on: one entry per device, the away one last with its own status', ONLINE_ON_LINES),
         ], '', None, theme))
@@ -3584,8 +3584,9 @@ def status_line_screens(theme):
     for name, w in (('', 1100), ('phone ', 360)):
         out.append((f'{name}status line header status{sfx}', w, 720, [
             OPEN_PAVEL,
-            ('1. the status: the presence dot, then his words in quotes', f"{PAVEL_LINE}.textContent.trim() === '“On the bus”' && !!{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.dataset.line === 'status'"),
+            ('1. the status: the presence dot, then his words, plain, no quotes', f"{PAVEL_LINE}.textContent.trim() === 'On the bus' && !!{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.dataset.line === 'status'"),
             ('the dot in the colour of the words', f"getComputedStyle({PAVEL_LINE}.querySelector('.dot')).backgroundColor === getComputedStyle({PAVEL_LINE}).color || {PAVEL_LINE}.classList.contains('presence--off')"),
+            ('no quote marks around it anywhere in the header (the user, 2026-10-29)', f"!/[“”«»„\"]/.test({CHAT}.querySelector('header').textContent)"),
             ('the dot on the line, before the words', f"(() => {{ const d = {PAVEL_LINE}.querySelector('.dot').getBoundingClientRect(); const l = {PAVEL_LINE}.getBoundingClientRect(); return d.width === 8 && d.top >= l.top && d.bottom <= l.bottom + 1 && d.left - l.left < 2; }})()"),
         ], '', None, theme))
         out.append((f'{name}status line header seen{sfx}', w, 720, [
@@ -3603,7 +3604,7 @@ def status_line_screens(theme):
         out.append((f'{name}status line contact status{sfx}', w, 720, [
             OPEN_PAVEL,
             OPEN_PAVEL_INFO,
-            ('1. the status: the presence dot, then his words in quotes', f"{CI_LINE}.textContent.trim() === '“On the bus”' && !!{CI_LINE}.querySelector('.presence-dot')"),
+            ('1. the status: the presence dot, then his words, plain, no quotes', f"{CI_LINE}.textContent.trim() === 'On the bus' && !!{CI_LINE}.querySelector('.presence-dot')"),
         ], '', None, theme))
         out.append((f'{name}status line contact seen{sfx}', w, 720, [
             OPEN_PAVEL,
@@ -3625,7 +3626,7 @@ def status_line_screens(theme):
             '',
             SHOW_POP,
             ('every device keeps its name and time on the first line; the 200-character status under it, two lines at most', POP_ROWS_KEEP_NAMES),
-            ('the long status is there, quoted', f"[...{POP}.querySelectorAll('.res-show')].some((x) => x.textContent.includes('“You have blocked this contact'))"),
+            ('the long status is there, plain', f"[...{POP}.querySelectorAll('.res-show')].some((x) => x.textContent.includes('You have blocked this contact'))"),
             ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
         ], '', None, theme))
         out.append((f'{name}status line long online on{sfx}', w, 720, [
@@ -4419,6 +4420,56 @@ def viewer_screens(width, theme):
 
 for _theme in ('night', 'day'):
     SCREENS += viewer_screens(1100, _theme) + viewer_screens(380, _theme)
+
+
+# The viewer's controls fade (views/controls-fade.ts; the user, 2026-10-29:
+# "controls should fade within 5 seconds or similar, because when we view
+# screenshots in the phone the info pane overlaps the screenshot and it is
+# not viewable at full"): shown as it opens, gone after 4.5 s with nothing
+# done -- the close, the arrows, the file's lines and the tools, the picture
+# whole -- and back for a tap on the picture. The empty steps let the real
+# clock run past the wait.
+FADED = (f"(() => {{ const f = {VIEWER_FRAME}; if (!f.classList.contains('chrome-off')) return false; "
+         f"return [{VIEWER_SHUT}, {VIEWER_INFO}, {VIEWER_TOOLS}, ...{VIEWER}.querySelectorAll('.step')].every((x) => getComputedStyle(x).opacity === '0' && getComputedStyle(x).pointerEvents === 'none'); }})()")
+SHOWN = (f"(() => {{ const f = {VIEWER_FRAME}; return !f.classList.contains('chrome-off') && getComputedStyle({VIEWER_INFO}).opacity === '1' && getComputedStyle({VIEWER_TOOLS}).opacity === '1'; }})()")
+PHOTO_TAP = (f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); const s = {VIEWER_STAGE}; const r = i.getBoundingClientRect(); "
+             "const at = { pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, bubbles: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; "
+             "i.dispatchEvent(new PointerEvent('pointerdown', at)); s.dispatchEvent(new PointerEvent('pointerup', at)); i.dispatchEvent(new MouseEvent('click', at)); })()")
+MOUSE_MOVE = f"{VIEWER_STAGE}.dispatchEvent(new PointerEvent('pointermove', {{ pointerId: 1, pointerType: 'mouse', bubbles: true, composed: true, clientX: 300, clientY: 300 }}))"
+IDLE_WAIT = [''] * 8  # 4.8 s of the virtual clock: past the 4.5 s wait, whose timer the steps then wait for
+SCREENS += [
+    ('phone viewer controls fade', 380, 720, [
+        OPEN_VIEWER.replace('INDEX', '0'),
+        ('the picture decoded', f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); return !!i && i.naturalWidth === 1600; }})()"),
+        ('the controls show as it opens: the file at the top, the tools at the bottom', SHOWN),
+        *IDLE_WAIT,
+        ('after the wait they are gone: no close, arrows, file lines or tools over the picture, none takes a tap', FADED),
+        ('still in the page for a screen reader', f"{VIEWER_INFO}.querySelector('.name').textContent.trim() === 'pond.jpg' && !!{VIEWER_SHUT}"),
+        PHOTO_TAP,
+        '',
+        ('a tap on the picture brings them back', SHOWN),
+        PHOTO_TAP,
+        '',
+        ('another tap hides them again', FADED),
+        PHOTO_TAP,
+        '',
+        ('and back', SHOWN),
+        *IDLE_WAIT,
+        ('and gone again on their own: the shot shows the picture whole', FADED),
+    ]),
+    ('viewer controls fade mouse', 1100, 720, [
+        OPEN_VIEWER.replace('INDEX', '0'),
+        ('the controls show as it opens', SHOWN),
+        *IDLE_WAIT,
+        ('gone after the wait', FADED),
+        MOUSE_MOVE,
+        ('the mouse moving brings them back', SHOWN),
+        *IDLE_WAIT,
+        ('and they go once it rests', FADED),
+        f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowRight', bubbles: true, composed: true }}))",
+        ('a key shows them', SHOWN),
+    ]),
+]
 
 
 # The clip a phone sends: H.264 (constrained baseline) with AAC in MP4, 0.6 s

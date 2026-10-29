@@ -12,8 +12,6 @@
  * characters, holding a pictographic character.
  */
 
-import { t } from '../i18n/index.js';
-
 export interface OneStatus {
     emoji: string;
     text: string;
@@ -50,15 +48,12 @@ export const STATUS_EMOJI: readonly string[] = [
 ];
 
 /**
- * A person's status as their own words, in the reader's typographic quotes
- * (“…” en, «…» ru, uk and es, „…“ et): a status is whatever they typed,
- * and one that reads like ours ("You have blocked this contact and cannot
- * receive messages from them.") must not pass for the app speaking.
- * Wherever a person's status is shown (the chat header, the contact page,
- * the Contacts window, the devices popover and "Online on", a room
- * member's) it goes through this; '' stays ''.
+ * A person's status as it is shown wherever it is (the chat header, the
+ * contact page, the Contacts window, the devices popover and "Online on",
+ * a room member's line): their words, plain, with no quotes around them
+ * (the user, 2026-10-29: the header's "This is my status" in quotes is a
+ * bug); '' stays ''.
  */
-export function quotedStatus(text: string): string {
-    const words = text.trim();
-    return words ? t('“{text}”', { text: words }) : '';
+export function statusText(text: string): string {
+    return text.trim();
 }

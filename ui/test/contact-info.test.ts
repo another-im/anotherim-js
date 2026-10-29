@@ -146,7 +146,7 @@ describe('<aim-contact-info> about a contact', () => {
             phone: { show: 'away', status: 'On the bus', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
         });
         await redraw();
-        expect(q('.head .status-line')!.textContent!.trim()).toBe('“On the bus”');
+        expect(q('.head .status-line')!.textContent!.trim()).toBe('On the bus');
         el.remove();
     });
 
@@ -343,8 +343,8 @@ describe('<aim-contact-info> about a contact', () => {
             // the device's own status in quotes, under the name; its last
             // interaction at the end of the name's line.
             { name: 'another.im (Js) web.vIRz', show: 'Free to chat', time: '' },
-            { name: 'laptop', show: 'Online · “Writing tests”', time: '' },
-            { name: 'another.im xac1wFQW-x', show: 'Away · “On the bus”', time: '' },
+            { name: 'laptop', show: 'Online · Writing tests', time: '' },
+            { name: 'another.im xac1wFQW-x', show: 'Away · On the bus', time: '' },
             { name: 'Desktop.fbf0e0e2', show: 'Do not disturb', time: '' },
             { name: 'zz', show: 'Away', time: expect.stringMatching(/^active /) },
         ]);
@@ -846,7 +846,7 @@ describe('<aim-contact-info> about a room member', () => {
         expect(root.querySelector('.head .name')!.textContent).toBe('mira');
         expect(root.querySelector('.chips .role')!.textContent).toBe('Participant');
         expect(root.querySelector('.chips .affiliation')!.textContent).toBe('Member');
-        expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Away · “At the pond”');
+        expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Away · At the pond');
         expect(root.querySelector('.real-jid .jid')!.textContent!.trim()).toBe('mira@example.org');
         expect(root.querySelector('.tile.call, .tile.encryption, .card.sharing, .card.last')).toBeNull();
         // No More: the real JID copies from its fact, and there is no private chat to mute yet.

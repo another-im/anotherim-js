@@ -2256,7 +2256,6 @@
     "{who} could not be made a member of {room}: {why}": "Kasutajat {who} ei õnnestunud teha ruumi {room} liikmeks: {why}",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
-    "“{text}”": "„{text}“",
     "“{text}” is not an address": "„{text}” pole aadress",
     "About you": "Sinust",
     "Add an email, a phone, your work, where you are and more.": "Lisa e-post, telefon, töökoht, asukoht ja muud.",

@@ -49,7 +49,7 @@ import './account-menu.js';
 import './profile-editor.js';
 import './own-sessions.js';
 import { mtproto } from '../state/mtproto.js';
-import { quotedStatus } from '../state/one-status.js';
+import { statusText } from '../state/one-status.js';
 
 /**
  * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
@@ -1176,7 +1176,7 @@ export class AimContactInfo extends LitElement {
         const occupantId = o?.occupant_id || this.occupantId;
         const real = o?.jid ?? '';
         const line = o
-            ? { text: o.status ? `${showLabel(o.show)} · ${quotedStatus(o.status)}` : showLabel(o.show), dot: showTone(o.show) }
+            ? { text: o.status ? `${showLabel(o.show)} · ${statusText(o.status)}` : showLabel(o.show), dot: showTone(o.show) }
             : { text: t('Not in the room now.') };
         const chips = o
             ? html`<div class="chips">

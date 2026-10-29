@@ -14,6 +14,7 @@ import { icon } from './icon.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { deepActiveElement } from './sheet.js';
+import { ControlsFade } from './controls-fade.js';
 
 /*
  * The media viewer: one picture, video or sound of a chat at a time, over
@@ -153,6 +154,8 @@ const SWIPE = 60;
 const EDGE = 30;
 /** How far a press may wander and still be a tap. */
 const TAP = 6;
+/** How long a tap on a picture waits for a second one, the double tap that zooms. */
+const DOUBLE_TAP_MS = 320;
 
 type Failure = 'fetch' | 'show';
 
@@ -456,6 +459,38 @@ export class AimMediaViewer extends LitElement {
             }
 
             /*
+             * The controls fade (controls-fade.ts; the user, 2026-10-29: "the
+             * info pane overlaps the screenshot and it is not viewable at
+             * full"): gone, they let no tap through and the picture is
+             * whole; a keyboard's focus still reaches them, and shows them.
+             */
+            .band,
+            .info,
+            .tools,
+            .step {
+                transition: opacity 220ms ease-out;
+            }
+
+            .frame.chrome-off .shut,
+            .frame.chrome-off .band,
+            .frame.chrome-off .info,
+            .frame.chrome-off .tools,
+            .frame.chrome-off .step {
+                opacity: 0;
+                pointer-events: none;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .band,
+                .info,
+                .tools,
+                .step,
+                .shut {
+                    transition: none;
+                }
+            }
+
+            /*
              * The whole window at phone width (sheet.ts): the stage black
              * under the picture, and the band split (the user, 2026-10-26:
              * "on mobiles the part with file name and metadata should go
@@ -551,6 +586,9 @@ export class AimMediaViewer extends LitElement {
     /** A zoomed picture is being dragged: the cursor grabs. */
     @state() private panning = false;
 
+    /** The controls show (controls-fade.ts): they go after a while with nothing done. */
+    @state() private chrome = true;
+
     #asked = new Set<string>();
     #alive = false;
     #pointers = new Map<number, { x: number; y: number }>();
@@ -563,7 +601,19 @@ export class AimMediaViewer extends LitElement {
     /** The press began on the picture, with the main button: a click there zooms. */
     #onPhoto = false;
     #lastTap = { t: 0, x: 0, y: 0 };
-    #onKey = (e: KeyboardEvent) => this.#key(e);
+    /** The press began on a video: a tap there shows or hides the controls. */
+    #onMovie = false;
+    /** A single tap on the picture waits this out to be sure it is not the first of a double tap (which zooms). */
+    #tapWait: ReturnType<typeof setTimeout> | undefined;
+    /** The mouse is over one of the controls: they stay. */
+    #hovering = false;
+    #fade: ControlsFade | null = null;
+    /** The controls were gone as the press began: a tap on the backdrop brings them back rather than closing. */
+    #hiddenAtDown = false;
+    #onKey = (e: KeyboardEvent) => {
+        this.#fade?.show();
+        this.#key(e);
+    };
     /*
      * The viewer's keys whatever has the focus (#29; the user, 2026-10-24:
      * "in image viewer keys shortcuts are not working: right/left,
@@ -584,6 +634,7 @@ export class AimMediaViewer extends LitElement {
     #onWindowKey = (e: KeyboardEvent) => {
         if (e.defaultPrevented || e.isComposing || e.composedPath().includes(this)) return;
         if (!this.#onTop()) return;
+        this.#fade?.show();
         if (e.key === 'Escape') {
             // The engine's own full screen goes first, as overlays.ts's Escape lets it.
             if (document.fullscreenElement || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -602,6 +653,12 @@ export class AimMediaViewer extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.#alive = true;
+        this.#fade = new ControlsFade(
+            (shown) => (this.chrome = shown),
+            () => this.#controlHeld(),
+        );
+        this.chrome = true;
+        this.#fade.show();
         this.addEventListener('keydown', this.#onKey);
         window.addEventListener('keydown', this.#onWindowKey, true);
         document.addEventListener('fullscreenchange', this.#onFullscreen);
@@ -610,6 +667,9 @@ export class AimMediaViewer extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#alive = false;
+        this.#fade?.stop();
+        this.#fade = null;
+        clearTimeout(this.#tapWait);
         this.removeEventListener('keydown', this.#onKey);
         window.removeEventListener('keydown', this.#onWindowKey, true);
         document.removeEventListener('fullscreenchange', this.#onFullscreen);
@@ -665,6 +725,52 @@ export class AimMediaViewer extends LitElement {
             this.#settle();
         }
     }
+
+    /** Whether the controls show, for a test. */
+    get controlsShown(): boolean {
+        return this.chrome;
+    }
+
+    /**
+     * The controls must stay while the reader is on one: the mouse over it,
+     * or the keyboard's focus in it (a tap's focus is no keyboard's: it
+     * does not hold them, or a phone's tapped Save would keep them for good).
+     */
+    #controlHeld(): boolean {
+        if (this.#hovering) return true;
+        const active = deepActiveElement();
+        if (!active || !this.#holds(active) || !this.#isControl(active)) return false;
+        try {
+            return active.matches(':focus-visible');
+        } catch {
+            return true;
+        }
+    }
+
+    /** Whether an element is one of the controls that fade. */
+    #isControl(el: Element): boolean {
+        return !!el.closest?.('.shut, .band, .info, .tools, .step');
+    }
+
+    /** The controls' share of the frame's events: shown by the mouse and the keyboard's focus, kept up by any touch. */
+    #framePointer = (e: PointerEvent) => {
+        if (e.pointerType === 'mouse') {
+            const target = e.composedPath()[0] as Element | undefined;
+            this.#hovering = !!target && target instanceof Element && this.#isControl(target);
+            this.#fade?.show();
+        } else {
+            this.#fade?.poke();
+        }
+    };
+
+    #frameLeave = (e: PointerEvent) => {
+        if (e.pointerType === 'mouse') this.#hovering = false;
+    };
+
+    #frameFocus = (e: FocusEvent) => {
+        const target = e.composedPath()[0] as Element | undefined;
+        if (target instanceof Element && this.#isControl(target)) this.#fade?.show();
+    };
 
     /** The item shown, for a test. */
     get current(): ViewerItem | undefined {
@@ -767,6 +873,7 @@ export class AimMediaViewer extends LitElement {
         this.at = n;
         this.#resetZoom();
         this.#settle();
+        this.#fade?.poke();
     }
 
     /** `back`: Escape's step back (sheet.ts), the button's and the backdrop's plain close otherwise. */
@@ -875,16 +982,19 @@ export class AimMediaViewer extends LitElement {
         e.preventDefault();
         const p = this.#fromCentre(e.clientX, e.clientY);
         this.#zoomAt(p.x, p.y, this.zoom * Math.exp(-e.deltaY * 0.002));
+        this.#fade?.show();
     }
 
     #down(e: PointerEvent) {
         const target = e.composedPath()[0] as Element | undefined;
         this.#backdropTapped = false;
+        this.#hiddenAtDown = !this.chrome;
         // The controls are their own: a press on a button or a sound's player is not a gesture.
         if (target?.closest?.('button, audio')) return;
         if (!this.#pointers.size) {
             this.#onBackdrop = target === e.currentTarget && e.button === 0;
             this.#onPhoto = !!target?.closest?.('.photo') && e.button === 0;
+            this.#onMovie = !!target?.closest?.('.movie') && e.button === 0;
         }
         this.#pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this.items[this.at]?.kind === 'image') {
@@ -970,16 +1080,29 @@ export class AimMediaViewer extends LitElement {
             this.#toggleZoom(e.clientX, e.clientY);
             return;
         }
-        // A double tap on a picture, by touch.
+        // A double tap on a picture, by touch; a single one shows or hides
+        // the controls, once the double tap's moment has passed.
         if (kind === 'image' && e.pointerType !== 'mouse' && Math.hypot(dx, dy) < 10 && dt < 300) {
             const last = this.#lastTap;
-            if (e.timeStamp - last.t < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
+            clearTimeout(this.#tapWait);
+            this.#tapWait = undefined;
+            if (e.timeStamp - last.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
                 this.#lastTap = { t: 0, x: 0, y: 0 };
                 this.#toggleZoom(e.clientX, e.clientY);
+                this.#fade?.poke();
             } else {
                 this.#lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+                if (this.#onPhoto) {
+                    this.#tapWait = setTimeout(() => {
+                        this.#tapWait = undefined;
+                        this.#fade?.toggle();
+                    }, DOUBLE_TAP_MS);
+                }
             }
+            return;
         }
+        // A tap on a video (its own controls answer it too).
+        if (kind === 'video' && e.pointerType !== 'mouse' && this.#onMovie && Math.hypot(dx, dy) < 10 && dt < 300) this.#fade?.toggle();
     }
 
     /**
@@ -990,6 +1113,12 @@ export class AimMediaViewer extends LitElement {
     #backdropClick(e: MouseEvent) {
         if (!this.#backdropTapped || e.composedPath()[0] !== e.currentTarget) return;
         this.#backdropTapped = false;
+        // The controls gone, the first tap anywhere is for them: where the
+        // close button was is no place for the viewer to vanish.
+        if (this.#hiddenAtDown) {
+            this.#fade?.show();
+            return;
+        }
         const clientX = e.clientX;
         const r = this.renderRoot.querySelector('.stage')?.getBoundingClientRect();
         if (r && this.items.length > 1) {
@@ -1091,7 +1220,13 @@ export class AimMediaViewer extends LitElement {
         // and the counter at the bottom left, the tools at the bottom right,
         // in a band that fades in over the picture's lower edge.
         return html`<aim-sheet stage bare own-close heading=${title}>
-            <div class="frame ${item ? item.kind : ''}">
+            <div
+                class="frame ${item ? item.kind : ''} ${this.chrome ? '' : 'chrome-off'}"
+                @pointerdown=${this.#framePointer}
+                @pointermove=${this.#framePointer}
+                @pointerleave=${this.#frameLeave}
+                @focusin=${this.#frameFocus}
+            >
                 <div
                     class="stage ${this.panning ? 'panning' : ''}"
                     tabindex="-1"

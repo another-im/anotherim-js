@@ -771,3 +771,106 @@ describe('the selection bar', () => {
         await room.done();
     });
 });
+
+// -- swipe to close -----------------------------------------------------------
+
+describe('swipe the chat to the left to close it (the user, 2026-10-29)', () => {
+    async function narrow<T>(fn: () => Promise<T>): Promise<T> {
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 400;
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 720px'), media: q, addEventListener() {}, removeEventListener() {} }));
+        try {
+            return await fn();
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+            vi.unstubAllGlobals();
+        }
+    }
+
+    it('a leftward drag off the bubbles, past the threshold, goes back to the list; short of it, the chat stays', async () => {
+        await narrow(async () => {
+            const p = await page();
+            await p.view.updateComplete;
+            const scroll = p.view.shadowRoot!.querySelector('.scroll')!;
+            touch(scroll, 'pointerdown', 300, 300, { isPrimary: true });
+            touch(scroll, 'pointermove', 280, 300, { isPrimary: true });
+            // 50 px, under even a fling's share of the width.
+            touch(scroll, 'pointermove', 250, 302, { isPrimary: true });
+            touch(scroll, 'pointerup', 250, 302, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(p.store.state.openChat).toBe(PAVEL);
+            touch(scroll, 'pointerdown', 300, 300, { isPrimary: true });
+            touch(scroll, 'pointermove', 280, 300, { isPrimary: true });
+            expect(p.view.style.transform).toBe('translateX(-20px)');
+            touch(scroll, 'pointermove', 120, 305, { isPrimary: true });
+            touch(scroll, 'pointerup', 120, 305, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(p.store.state.openChat).toBe('');
+            expect(p.view.style.transform).toBe('');
+            await p.done();
+        });
+    });
+
+    it("a drag from the right edge's band closes even over a bubble, and the bubble's reply stands aside there", async () => {
+        await narrow(async () => {
+            const p = await page();
+            await p.view.updateComplete;
+            const row = p.rows().find((r) => r.message && !r.message.retracted)!;
+            await row.updateComplete;
+            const replies: unknown[] = [];
+            row.addEventListener('swipe-reply', (e) => replies.push((e as CustomEvent).detail));
+            const bubble = row.shadowRoot!.querySelector('.bubble')!;
+            touch(bubble, 'pointerdown', 392, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 372, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 200, 300, { isPrimary: true });
+            touch(bubble, 'pointerup', 200, 300, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(replies).toEqual([]);
+            expect(p.store.state.openChat).toBe('');
+            await p.done();
+        });
+    });
+
+    it('on a bubble the same drag is the reply swipe, never the close; nor with the composer holding the caret, nor wide', async () => {
+        await narrow(async () => {
+            const p = await page();
+            await p.view.updateComplete;
+            const row = p.rows().find((r) => r.message && !r.message.retracted)!;
+            await row.updateComplete;
+            const replies: unknown[] = [];
+            row.addEventListener('swipe-reply', (e) => replies.push((e as CustomEvent).detail));
+            const bubble = row.shadowRoot!.querySelector('.bubble')!;
+            touch(bubble, 'pointerdown', 300, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 280, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 120, 300, { isPrimary: true });
+            touch(bubble, 'pointerup', 120, 300, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(replies.length).toBe(1);
+            expect(p.store.state.openChat).toBe(PAVEL);
+            // The keyboard up: the composer has the caret.
+            const c = await p.composer();
+            c.focus();
+            const scroll = p.view.shadowRoot!.querySelector('.scroll')!;
+            if (c.hasCaret) {
+                touch(scroll, 'pointerdown', 300, 300, { isPrimary: true });
+                touch(scroll, 'pointermove', 280, 300, { isPrimary: true });
+                touch(scroll, 'pointermove', 100, 300, { isPrimary: true });
+                touch(scroll, 'pointerup', 100, 300, { isPrimary: true });
+                await new Promise((r) => setTimeout(r, 260));
+                expect(p.store.state.openChat).toBe(PAVEL);
+            }
+            await p.done();
+        });
+        // Both panes stand: no close swipe.
+        const p = await page();
+        await p.view.updateComplete;
+        const scroll = p.view.shadowRoot!.querySelector('.scroll')!;
+        touch(scroll, 'pointerdown', 900, 300, { isPrimary: true });
+        touch(scroll, 'pointermove', 880, 300, { isPrimary: true });
+        touch(scroll, 'pointermove', 300, 300, { isPrimary: true });
+        touch(scroll, 'pointerup', 300, 300, { isPrimary: true });
+        await new Promise((r) => setTimeout(r, 260));
+        expect(p.store.state.openChat).toBe(PAVEL);
+        await p.done();
+    });
+});

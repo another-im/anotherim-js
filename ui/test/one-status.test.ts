@@ -49,9 +49,9 @@ const ago = (ms: number) => (NOW - ms) * 1000;
  */
 describe("a device's words (state/idle.ts deviceSeen)", () => {
     it('says the state, the status and the last interaction, and only what is there', () => {
-        expect(deviceSeen('away', 'On the bus', ago(3 * 60_000), NOW).text).toBe('Away · “On the bus” · active 3 minutes ago');
+        expect(deviceSeen('away', 'On the bus', ago(3 * 60_000), NOW).text).toBe('Away · On the bus · active 3 minutes ago');
         expect(deviceSeen('available', '', ago(2 * 3600_000), NOW).text).toBe('Online · active 2 hours ago');
-        expect(deviceSeen('dnd', 'Recording', 0, NOW).text).toBe('Do not disturb · “Recording”');
+        expect(deviceSeen('dnd', 'Recording', 0, NOW).text).toBe('Do not disturb · Recording');
         expect(deviceSeen('', '', 0, NOW).text).toBe('Online');
         expect(deviceSeen('xa', '', 0, NOW).text).toBe('Extended away');
     });

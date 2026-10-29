@@ -3,7 +3,7 @@ import { t, tn } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
 import { presenceTone } from './chat-actions.js';
 import { seenAgo, sinceDate } from '../views/format.js';
-import { quotedStatus } from './one-status.js';
+import { statusText } from './one-status.js';
 
 /**
  * XEP-0319, last user interaction in presence, both ways (the user,
@@ -114,7 +114,7 @@ export function personLine(
     const seen = seenShow(show, idleSinceUs, now, engaged);
     const tone = presenceTone(seen);
     const words = status.trim();
-    if (words) return { kind: 'status', text: quotedStatus(words), tone, dot: true };
+    if (words) return { kind: 'status', text: statusText(words), tone, dot: true };
     const idle = idleFor(idleSinceUs, now);
     if (seen === 'recent') return { kind: 'seen', text: t('Last seen recently'), tone, dot: false };
     if (idle !== null && (seen === 'away' || seen === 'xa')) {
@@ -157,13 +157,13 @@ export function seenText(
  * "in popup ... the presence (online/away/xa) - then presence status -
  * then last interaction - then just Online/Away ... each client's last
  * interaction time"): the colour by its own show and idle time
- * (`seenShow`); its presence state, its own <status/> in quotes
- * (`quotedStatus`) if it has one, and its last interaction (XEP-0319) as
+ * (`seenShow`); its presence state, its own <status/>, plain
+ * (`statusText`) if it has one, and its last interaction (XEP-0319) as
  * "active 3 minutes ago". The chat header's devices popover and the
  * contact card's "Online on" draw each device on two lines from this: the
  * name with `time` at the end of the first, so a long status can never
  * push the name out, and `state` · `status` under it, at most two lines.
- * `text` is the three in one, "Away · “On the bus” · active 3 minutes ago".
+ * `text` is the three in one, "Away · On the bus · active 3 minutes ago".
  */
 export function deviceSeen(
     show: string | undefined,
@@ -173,11 +173,11 @@ export function deviceSeen(
 ): { tone: string; text: string; state: string; status: string; time: string } {
     const s = show || 'available';
     const state = showText(s);
-    const quoted = quotedStatus(status);
+    const own = statusText(status);
     const idle = idleFor(idleSinceUs, now);
     const time = idle !== null ? activeAgo(idle, now) : '';
-    const text = [state, quoted, time].filter(Boolean).join(' · ');
-    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text, state, status: quoted, time };
+    const text = [state, own, time].filter(Boolean).join(' · ');
+    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text, state, status: own, time };
 }
 
 /**

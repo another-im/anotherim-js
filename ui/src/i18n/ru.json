@@ -2402,7 +2402,6 @@
     "{who} could not be made a member of {room}: {why}": "{who} не удалось сделать участником {room}: {why}",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
-    "“{text}”": "«{text}»",
     "“{text}” is not an address": "«{text}» — не адрес",
     "About you": "О себе",
     "Add an email, a phone, your work, where you are and more.": "Добавьте почту, телефон, работу, где вы находитесь и многое другое.",
