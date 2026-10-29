@@ -3822,6 +3822,84 @@ SCREENS.append(('typing ends', 1100, 720, [
     ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
 ]))
 
+
+# Who is typing never overlaps the status (the user, 2026-10-29: "The typing
+# notification is still sometime overlaps the status"): the header keeps one
+# box under the name (.under), one line high whatever is in it, and the
+# typing line and the line it stands for take turns in it -- the very same
+# box before, during and after -- with no two runs of words in the header
+# over one another; the dots beat by their offset and colour, never by a
+# transform or opacity, which an engine draws on layers of their own apart
+# from the line (typing-dots.ts). In a 1:1, for a stranger (the address
+# leading the line), in a room with three typers; at a phone's 360px and a
+# desktop's 1100px, in Night and Day.
+UNDER = f"{CHAT}.querySelector('header .who .under')"
+# Every run of words in the header's name column, but an address's head and
+# tail (address-tag.ts lays its cut tail over the clipped head by design).
+NO_OVERLAP = (f"(() => {{ const who = {CHAT}.querySelector('header .who'); const boxes = []; const w = document.createTreeWalker(who, NodeFilter.SHOW_TEXT); let n; "
+              "while ((n = w.nextNode())) { if (!n.textContent.trim() || n.parentElement.closest('.addr')) continue; const r = document.createRange(); r.selectNodeContents(n); "
+              "for (const b of r.getClientRects()) if (b.width && b.height) boxes.push(b); } "
+              "return boxes.length >= 2 && boxes.every((a, i) => boxes.every((b, j) => j <= i || a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)); })()")
+ONE_LINE_UNDER = f"(() => {{ const u = {UNDER}; return !!u && u === window.__under && {CHAT}.querySelectorAll('header .who .under').length === 1 && Math.abs(u.getBoundingClientRect().height - window.__underH) < 0.5; }})()"
+DOTS_PAINTED = (f"(() => {{ const d = [...{CHAT}.querySelectorAll('header .typing-dots i')]; return d.length === 3 && d.every((i) => {{ const c = getComputedStyle(i); "
+                "return c.transform === 'none' && c.opacity === '1' && c.position === 'relative' && /typing-dot/.test(c.animationName); }); })()")
+def typing_overlap_screens():
+    out = []
+    keep = f"window.__under = {UNDER}; window.__underH = window.__under.getBoundingClientRect().height"
+    for w in (360, 1100):
+        for theme in ('night', 'day'):
+            sfx = f'{w}' + ('' if theme == 'night' else ' day')
+            pav = lambda st: CHAT_STATE.format(jid=f"{{ jid: 'pavel@another.im', state: '{st}' }}")
+            out.append((f'typing overlap {sfx}', w, 720, [
+                OPEN_PAVEL,
+                "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+                keep,
+                ('the status alone under the name', f"!!{UNDER}.querySelector(':scope > .subject.presence') && {UNDER}.children.length === 1"),
+                pav('composing'),
+                ('typing takes its place, in the same box, one line high', f"{ONE_LINE_UNDER} && {UNDER}.children.length === 1 && {UNDER}.firstElementChild.classList.contains('typing-line') && !{CHAT}.querySelector('header .presence')"),
+                ('nothing in the header over anything else', NO_OVERLAP),
+                ('the dots beat by offset and colour, not on layers of their own', DOTS_PAINTED),
+                ('the box contains its paint', f"getComputedStyle({UNDER}).contain.includes('paint')"),
+                pav('gone'),
+                ('the status comes back in the same box, and typing is gone', f"{ONE_LINE_UNDER} && {UNDER}.children.length === 1 && !!{UNDER}.querySelector(':scope > .subject.presence') && !{CHAT}.querySelector('header .typing-line, header .typing-dots')"),
+                ('nothing over anything after it either', NO_OVERLAP),
+                pav('composing'),
+                pav('paused'),
+                pav('composing'),
+                ('typing again after a pause, still one line', f"{ONE_LINE_UNDER} && {UNDER}.children.length === 1 && {UNDER}.firstElementChild.classList.contains('typing-line')"),
+            ], '', None, theme))
+            out.append((f'typing overlap stranger {sfx}', w, 720, [
+                MEET_STRANGERS,
+                "",
+                f"anotherim.store.openChat('{LONG_JID}')",
+                "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+                keep,
+                CHAT_STATE.format(jid=f"{{ jid: '{LONG_JID}', state: 'composing' }}"),
+                ('the address leads, typing after it in place of the status, one line', f"{ONE_LINE_UNDER} && !!{UNDER}.querySelector('.stranger-line .rest > .typing-line') && !{CHAT}.querySelector('header .presence')"),
+                ('nothing in the header over anything else', NO_OVERLAP),
+                CHAT_STATE.format(jid=f"{{ jid: '{LONG_JID}', state: 'gone' }}"),
+                ('the status comes back after the address', f"{ONE_LINE_UNDER} && !!{UNDER}.querySelector('.stranger-line .rest > .presence') && !{CHAT}.querySelector('header .typing-line')"),
+                ('nothing over anything after it either', NO_OVERLAP),
+            ], '', None, theme))
+            room = lambda n, st: CHAT_STATE.format(jid=f"{{ jid: 'tacky@conference.another.im', nick: '{n}', state: '{st}' }}")
+            out.append((f'typing overlap room {sfx}', w, 720, [
+                OPEN_ROOM,
+                "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+                keep,
+                room('mira', 'composing'), room('reed', 'composing'), room('kalev', 'composing'),
+                ('three typers in place of the room line, one line', f"{ONE_LINE_UNDER} && {UNDER}.children.length === 1 && {UNDER}.textContent.trim() === '3 people are typing' && !{CHAT}.querySelector('header .room-line')"),
+                ('nothing in the header over anything else', NO_OVERLAP),
+                room('mira', 'gone'), room('reed', 'gone'),
+                ('one left, still alone in the box', f"{ONE_LINE_UNDER} && {UNDER}.children.length === 1 && {UNDER}.textContent.trim() === 'kalev is typing'"),
+                room('kalev', 'gone'),
+                ('the room line comes back', f"{ONE_LINE_UNDER} && {UNDER}.children.length === 1 && !!{UNDER}.querySelector(':scope > .room-line') && !{CHAT}.querySelector('header .typing-line')"),
+                ('nothing over anything after it either', NO_OVERLAP),
+            ], '', None, theme))
+    return out
+
+
+SCREENS += typing_overlap_screens()
+
 # A thread's root with "Use threads" on (the user, 2026-10-12: "the threads
 # should be displayed like /tmp/mm.png (but to match our style)"): under
 # reed's question in the room, the faces of the three who replied, stacked,

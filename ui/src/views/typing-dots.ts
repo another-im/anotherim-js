@@ -18,11 +18,13 @@ export const typingStyles = css`
        .subject, the row's .preview), whichever order the sheets come in.
        A light tint of the accent rather than the accent itself, as
        Telegram's sky blue (the user, 2026-10-13: "typing notification
-       should be way too lighter"): a passing state, not a link. */
+       should be way too lighter"): a passing state, not a link. The tint
+       is a property of its own so the dots' beat can mix from it. */
     .typing-line,
     .subject.typing-line,
     .preview .typing-line {
-        color: color-mix(in oklab, var(--accent) 72%, white);
+        --typing-ink: color-mix(in oklab, var(--accent) 72%, white);
+        color: var(--typing-ink);
         font-weight: 400;
     }
 
@@ -41,12 +43,25 @@ export const typingStyles = css`
         vertical-align: 0.1em;
     }
 
+    /* The beat moves each dot by its offset and fades it by its colour,
+       never by transform or opacity (the user, 2026-10-29: "The typing
+       notification is still sometime overlaps the status"). Those two are
+       the properties an engine animates on a compositing layer of the
+       dot's own, apart from the line's paint: when the line gave way to
+       the status, the dots' layers went with a repaint the engine had to
+       be told of, and WebKitGTK (its damage tracking, NVIDIA under
+       Wayland with explicit sync off, nvidia_wayland.rs) sometimes kept
+       the last frame's dots and words over the status drawn in their
+       place. Offset and colour are painted with the line itself, so the
+       status that replaces it repaints all of it. */
     .typing-dots i {
         flex: 0 0 auto;
+        position: relative;
+        top: 0;
         width: 0.26em;
         height: 0.26em;
         border-radius: 50%;
-        background: currentColor;
+        background-color: color-mix(in oklab, var(--typing-ink, currentColor) 55%, transparent);
         animation: typing-dot 1.2s ease-in-out infinite;
     }
 
@@ -62,19 +77,19 @@ export const typingStyles = css`
         0%,
         60%,
         100% {
-            opacity: 0.55;
-            transform: translateY(0);
+            top: 0;
+            background-color: color-mix(in oklab, var(--typing-ink, currentColor) 55%, transparent);
         }
         30% {
-            opacity: 1;
-            transform: translateY(-0.12em);
+            top: -0.12em;
+            background-color: var(--typing-ink, currentColor);
         }
     }
 
     @media (prefers-reduced-motion: reduce) {
         .typing-dots i {
             animation: none;
-            opacity: 0.7;
+            background-color: color-mix(in oklab, var(--typing-ink, currentColor) 70%, transparent);
         }
     }
 `;
