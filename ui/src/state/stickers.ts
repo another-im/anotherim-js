@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import type { Sticker, StickerAdded, StickerPack, StickersCreateProgressEvent } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
+import { stickerPicture } from './sticker-webp.js';
 
 /**
  * The setting that keeps an account's recently sent stickers, under
@@ -163,8 +164,9 @@ export class Stickers extends Observable {
     }
 
     /**
-     * Pictures picked here into a held pack: each written where the backend
-     * can open it, and all of them added by one `stickers add_files -paths
+     * Pictures picked here into a held pack: each made a lossless WebP of
+     * at most 512 px where it can be (`stickerPicture`, else kept as it
+     * is), written where the backend can open it, and all of them added by one `stickers add_files -paths
      * -pack_id` (since 1.1.2), which uploads them in turn and republishes
      * the pack once, under a new id it answers as `pack_id`; the copies
      * dropped once it has answered. Answers the pack as it is then (null
@@ -176,7 +178,10 @@ export class Stickers extends Observable {
         const paths: string[] = [];
         let got: StickerAdded;
         try {
-            for (const f of pictures) paths.push(await files.put(f.name || 'sticker', new Uint8Array(await f.arrayBuffer())));
+            for (const f of pictures) {
+                const pic = await stickerPicture(f, files);
+                paths.push(await files.put(pic.name, pic.bytes));
+            }
             got = await this.#store.api.wire.stickers.add_files({ acc, paths, pack_id: packId });
         } catch (err) {
             throw new StickerAddError(packId, err);
@@ -243,7 +248,8 @@ export class Stickers extends Observable {
 
     /**
      * A pack of the account's own made from pictures picked here: each
-     * written where the backend can open it, as an attachment sent from a
+     * made a WebP sticker as `addFiles` makes one, written where the
+     * backend can open it, as an attachment sent from a
      * path is, handed to `stickers create_pack`, and the copies dropped
      * once it has answered -- libtacky uploads every picture before it
      * does, which for many pictures is minutes, so the request has no
@@ -257,7 +263,10 @@ export class Stickers extends Observable {
         this.#making.set(acc, null);
         this.changed();
         try {
-            for (const f of pictures) paths.push(await files.put(f.name || 'sticker', new Uint8Array(await f.arrayBuffer())));
+            for (const f of pictures) {
+                const pic = await stickerPicture(f, files);
+                paths.push(await files.put(pic.name, pic.bytes));
+            }
             const id = await this.#store.api.wire.stickers.create_pack({
                 acc,
                 name,

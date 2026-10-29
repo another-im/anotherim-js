@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:image"]
 ## The tests' stand-in for libtacky.a: the binding's four C functions in
 ## Rust (src/fake_tacky.rs), so the binding and the Tauri glue over it build
 ## and run under `make coverage-shell-all` with no backend archive. build.rs
@@ -64,6 +64,11 @@ sha2 = { version = "0.10", optional = true }
 aes-gcm = { version = "0.10", optional = true }
 rand = { version = "0.8", optional = true }
 base64 = { version = "0.22", optional = true }
+# A picture made into a sticker (src/sticker_webp.rs): PNG, JPEG (zune-jpeg),
+# GIF and WebP decoded, fitted into 512 px and written as lossless WebP
+# (image-webp), all pure Rust; no libpng, libjpeg or libwebp. The version
+# tauri already links (with image-png); no default formats, no rayon.
+image = { version = "0.25.9", optional = true, default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))'.dependencies]
 # Desktop notifications (src/notify.rs). The webview grants no Notification
@@ -137,6 +142,11 @@ windows-future = { version = "0.2", optional = true }
 [target.'cfg(target_os = "android")'.dependencies]
 # The push entries Kotlin calls (src/push_android.rs).
 jni = { version = "0.21", optional = true }
+
+[dev-dependencies]
+# The sticker conversion's property tests (src/sticker_webp_tests.rs): any
+# bytes, and the fixtures mutated, never panic. No fuzz setup in this crate.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

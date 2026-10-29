@@ -26,6 +26,7 @@
         "allow-file-dropped",
         "allow-clipboard-image",
         "allow-clipboard-put-image",
+        "allow-sticker-webp",
         "allow-notify-show",
         "allow-notify-withdraw",
         "allow-unifiedpush-status",

@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+- A picture you add as a sticker, to your own pack or to a new pack made
+  from files, is saved as a lossless WebP of at most 512 pixels on its
+  longer side, its photo metadata left behind. If it cannot be converted,
+  the picture goes up as it was. Stickers you already have stay as they are.
+
 ## 0.7.14 — 2026-10-29
 
 Built on libtacky 1.1.14; pairs with tackygram 0.3.11.

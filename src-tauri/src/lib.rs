@@ -38,6 +38,9 @@ mod clipboard;
 mod clipboard_pick;
 #[cfg(feature = "desktop")]
 mod files;
+// A picture added as a sticker, made lossless WebP of at most 512 px.
+#[cfg(feature = "desktop")]
+mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
 #[cfg(feature = "desktop")]
