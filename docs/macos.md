@@ -156,6 +156,70 @@ Notes:
   launch. Under the hardened runtime that is allowed because both are signed by
   the same team. A call has not been tried with a signed build yet.
 
+## A stable signature without a Developer ID
+
+The app's two keys live in the login keychain (the `keyring` crate's
+generic passwords, service `im.another.desktop`): the device key
+`message-store-device-key.store.TAG`, and beside it
+`message-store-presence-key.store.TAG`, which on an ad-hoc build holds the
+presence key itself (below). Each keychain item has an access list of the
+apps that may read it without asking. The app that made an item is on it;
+any other app gets "another.im wants to access key "im.another.desktop" in
+your keychain", where **Allow** lets that one read through and **Always
+Allow** puts the app on the list.
+
+The list knows an app by its designated requirement. Tauri leaves the
+bundle with the linker's ad-hoc signature, whose requirement is the code's
+hash (`codesign -d -r- another.im.app` says `cdhash H"..."`). So every new
+build is a new app to the keychain, and the dialogs come back after each
+update. Up to 0.7.11 a start also read the two items eight times, so an
+update meant eight dialogs. Since then each item is read once per process
+(`src-tauri/src/kept_cache.rs`): a start reads the device key, the presence
+item, and the presence key again at the unlock. That is at most three
+dialogs (one for the device key, two for the presence item), and none once
+each item has had **Always Allow**.
+
+A build signed with a certificate is known by its identifier and that
+certificate (`identifier "im.another.messenger" and certificate leaf =
+H"..."`), the same for every build signed with it, so **Always Allow** holds
+across updates. Without a Developer ID, the build Mac gets an identity of its
+own, once:
+
+```sh
+tools/macos-local-identity.sh            # ~/.another-im-signing: keychain, password, .p12 backup
+```
+
+`make bundle-macos` then signs the bundle with it too, into
+`src-tauri/target/aarch64-apple-darwin/release/bundle/signed/` (the `.app` and
+`another-im-tauri-<version>-aarch64.dmg`). By hand it is:
+
+```sh
+tools/sign-macos.sh -n -k ~/.another-im-signing/signing.keychain-db -i "another.im local" -o out path/to/another.im.app
+```
+
+Back up `identity.p12` and `identity-password`. A new certificate makes a new
+app again, to every Mac that said **Always Allow**. The signature is not a
+Developer ID: Gatekeeper still refuses a downloaded copy, as it refuses the
+ad-hoc one (right-click → Open, or `xattr -d com.apple.quarantine`). The
+hardened runtime is left off for it, since it is only needed for
+notarisation, and without a team its library validation would refuse the
+webrtc dylib. The first start of a build signed this way asks once more per
+item: the old items' lists hold the last ad-hoc build. After **Always
+Allow**, only Touch ID or the password at the presence key's unlock is left.
+
+## The lock's log
+
+`~/Library/Application Support/libtacky/another-im-js/lock.log` (beside the
+store; `src-tauri/src/lock_log.rs`) has one line for each of the following:
+what the Mac said (screen locked or unlocked, sleep, wake), each
+`storage close_main` the shell sent and libtacky's answer, each
+`storage <Locked>` and its reason, each presence key command and how it
+ended, and each keychain read or write that reached the keychain. It never
+holds a key. When the messages close at an unexpected moment, this file
+says why. A MacBook on battery often idle-sleeps a minute after its display
+goes off (`pmset -g custom`: `sleep 1`, `displaysleep 2`). That sleep is
+the system's, and it closes the messages as designed.
+
 ## The presence key: Developer ID versus an ad-hoc build
 
 Since the split-vault design (2026-10-20) the messages on disk open with a
@@ -169,7 +233,13 @@ Making an enclave key in the data-protection keychain needs an
 application identifier, which the Developer ID signature gives the app (team
 K78H7BT98L, hardened runtime). `Entitlements.plist` needs nothing more for
 it: no keychain-access-groups entry, since the app's own default group is
-used. The ad-hoc bundle `make bundle-macos` makes has no application
+used. That is not checked yet: Apple documents the data-protection keychain
+on macOS as needing a keychain-access-groups or application-identifier
+entitlement, and a Developer ID app gets one only through an embedded
+provisioning profile. If a signed build still lands on the fallbacks,
+Preferences says so, and a Developer ID provisioning profile for
+`im.another.messenger` is what to add. A self-signed identity (above) can
+never have one. The ad-hoc bundle `make bundle-macos` makes has no application
 identifier, and the keychain refuses it with errSecMissingEntitlement
 (-34018). The app then falls back, by itself and in this order, to a
 data-protection keychain item with the same "user presence" access control,

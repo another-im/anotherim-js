@@ -91,12 +91,49 @@ impl Names {
     }
 }
 
+/// A credential store entry and its name, read through this process's
+/// cache (kept_cache.rs): its sealed blob or marker is asked of the
+/// keychain once per process; K2 itself, where the entry is K2 (the plain
+/// fallback), only its length is kept, and K2 is read again at each unlock.
 #[cfg(not(target_os = "android"))]
-struct Entry(keyring::Entry);
+struct Entry {
+    entry: keyring::Entry,
+    name: String,
+}
 
 #[cfg(not(target_os = "android"))]
 fn entry(names: Names, name: &str) -> Result<Entry, PresenceError> {
-    keyring::Entry::new(SERVICE, &names.of(name)).map(Entry).map_err(map_error)
+    let name = names.of(name);
+    keyring::Entry::new(SERVICE, &name).map(|entry| Entry { entry, name }).map_err(map_error)
+}
+
+/// The bytes an entry keeps that are K2 itself: never held in the cache.
+#[cfg(not(target_os = "android"))]
+fn secret(bytes: &[u8]) -> bool {
+    bytes.len() == KEY_LEN
+}
+
+#[cfg(not(target_os = "android"))]
+impl Entry {
+    fn fetch(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+        crate::lock_log::note(&format!("keychain read {}", self.name));
+        let got = match self.entry.get_secret() {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(map_error(e)),
+        };
+        if let Err(e) = &got {
+            crate::lock_log::note(&format!("keychain read {} failed: {e}", self.name));
+        }
+        got
+    }
+
+    /// What the entry keeps, K2 measured and wiped: no second read for the
+    /// kind of key ([crate::kept_cache::Cache::shape]).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn shape(&self) -> Result<crate::kept_cache::Shape, PresenceError> {
+        crate::kept_cache::global().shape(&self.name, secret, || self.fetch())
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -110,18 +147,21 @@ fn map_error(e: keyring::Error) -> PresenceError {
 #[cfg(not(target_os = "android"))]
 impl Kept for Entry {
     fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
-        match self.0.get_secret() {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(map_error(e)),
-        }
+        crate::kept_cache::global().read(&self.name, secret, || self.fetch())
     }
     fn set(&self, bytes: &[u8]) -> Result<(), PresenceError> {
-        self.0.set_secret(bytes).map_err(map_error)
+        crate::kept_cache::global().written(&self.name);
+        crate::lock_log::note(&format!("keychain write {}", self.name));
+        self.entry.set_secret(bytes).map_err(map_error)
     }
     fn delete(&self) -> Result<(), PresenceError> {
-        match self.0.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        crate::kept_cache::global().written(&self.name);
+        crate::lock_log::note(&format!("keychain remove {}", self.name));
+        match self.entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {
+                crate::kept_cache::global().removed(&self.name);
+                Ok(())
+            }
             Err(e) => Err(map_error(e)),
         }
     }
@@ -519,16 +559,15 @@ mod mac {
     pub struct Mac(pub Names);
 
     impl Mac {
+        /// Read once per process (kept_cache.rs): K2 itself is measured,
+        /// never kept; the marker and the sealed blob are no secret.
         fn held(&self) -> Result<Held, PresenceError> {
-            Ok(match kept(self.0)?.get()? {
-                None => Held::Nothing,
-                Some(b) if b == ACL_MARKER => Held::Acl,
-                Some(mut b) if b.len() == KEY_LEN => {
-                    // K2 itself: looked at for its length only.
-                    wipe(&mut b);
-                    Held::Plain
-                }
-                Some(_) => Held::Sealed,
+            use crate::kept_cache::Seen;
+            Ok(match kept(self.0)?.shape()? {
+                Seen::Absent => Held::Nothing,
+                Seen::Kept(b) if b == ACL_MARKER => Held::Acl,
+                Seen::Secret(_) => Held::Plain,
+                Seen::Kept(_) => Held::Sealed,
             })
         }
 
@@ -678,10 +717,21 @@ impl From<Probe> for ProbeReply {
 /// `{available, hardware, kind}`; none where nothing answers. Never prompts.
 #[tauri::command]
 pub async fn presence_key_probe() -> ProbeReply {
-    blocking(|| Ok(presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), &p.older())).unwrap_or(Probe::NONE)))
+    let p = blocking(|| Ok(presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), &p.older())).unwrap_or(Probe::NONE)))
         .await
-        .unwrap_or(Probe::NONE)
-        .into()
+        .unwrap_or(Probe::NONE);
+    crate::lock_log::note(&format!("presence key probe: available {}, {}", p.available, p.kind.as_str()));
+    p.into()
+}
+
+/// A presence key command's end in the lock's log (lock_log.rs): never the key.
+fn noted<T>(what: &str, out: &Result<Option<T>, String>) {
+    let said = match out {
+        Ok(Some(_)) => "opened".to_owned(),
+        Ok(None) => "none kept".to_owned(),
+        Err(e) => format!("failed: {e}"),
+    };
+    crate::lock_log::note(&format!("presence key {what}: {said}"));
 }
 
 /// K2 for the page, with whether a prompt stood in front of it (the review
@@ -712,11 +762,14 @@ fn reply(mut k: [u8; KEY_LEN], prompted: bool) -> KeyReply {
 /// was gone or refused). Exactly `cancelled` when the person backed out.
 #[tauri::command]
 pub async fn presence_key_create(reason: String, replace: Option<bool>) -> Result<KeyReply, String> {
-    blocking(move || {
+    crate::lock_log::note(&format!("presence key create (replace {})", replace.unwrap_or(false)));
+    let out = blocking(move || {
         let p = presence()?.own;
         presence_key::create_kept(p.as_ref(), &reason, replace.unwrap_or(false)).map(|k| reply(k, p.prompts())).map_err(|e| e.to_string())
     })
-    .await
+    .await;
+    noted("create", &out.as_ref().map(Some).map_err(|e| e.clone()));
+    out
 }
 
 /// What `presence_key_read` answers, exactly, for a prompt the gate put up
@@ -733,21 +786,26 @@ pub const SCREEN_LOCKED: &str = "screen-locked";
 #[tauri::command]
 pub async fn presence_key_read(reason: String, auto: Option<bool>) -> Result<Option<KeyReply>, String> {
     if auto.unwrap_or(false) && crate::device_lock::screen_locked() {
+        crate::lock_log::note("presence key read: held, the screen is locked");
         return Err(SCREEN_LOCKED.into());
     }
-    blocking(move || {
+    crate::lock_log::note(&format!("presence key read ({})", if auto.unwrap_or(false) { "the gate's own" } else { "a tap" }));
+    let out = blocking(move || {
         let p = presence()?;
         let older = p.older();
         let prompts = if p.own.holds().unwrap_or(true) { p.own.prompts() } else { presence_key::held(&older).map_or(p.own.prompts(), |l| l.prompts()) };
         presence_key::read_scoped(p.own.as_ref(), &older, &reason).map(|k| k.map(|k| reply(k, prompts))).map_err(|e| e.to_string())
     })
-    .await
+    .await;
+    noted("read", &out);
+    out
 }
 
 /// Forget this store's own K2; the ones under the names from before (rc1's
 /// too) are left, as they may be another install's.
 #[tauri::command]
 pub async fn presence_key_delete() -> Result<(), String> {
+    crate::lock_log::note("presence key delete");
     blocking(|| presence()?.own.delete().map_err(|e| e.to_string())).await
 }
 
@@ -762,5 +820,38 @@ mod tests {
         let mut expect = [0u8; 32];
         hkdf::Hkdf::<sha2::Sha256>::new(Some(crate::presence_key::SALT), &sig).expand(&challenge, &mut expect).unwrap();
         assert_eq!(crate::presence_key::derive_k2(&sig, &challenge), expect);
+    }
+
+    /// On a Mac with a default keychain (the user on 0.7.11: "it asks 10
+    /// times"): a start as the page makes it -- the device key's probe and
+    /// read, the presence key's probe, its read, and the probe again of a
+    /// page reloaded -- asks the keychain three times over two entries,
+    /// where it asked eight times. K2 kept as an ad hoc build keeps it,
+    /// the plain entry behind LocalAuthentication, whose prompt cannot be
+    /// answered over ssh: the read stops there, after its one keychain read.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "needs a default keychain the test may write to; cargo test -- --ignored"]
+    fn a_start_on_a_mac_asks_the_keychain_once_per_entry() {
+        use crate::presence_key::Kept;
+        use tauri::async_runtime::block_on;
+        let cache = crate::kept_cache::global();
+        block_on(crate::device_keyring::device_key_create()).expect("K1 kept");
+        super::entry(super::Names::Own, super::PRESENCE_ENTRY).unwrap().set(&[7u8; 32]).expect("K2 kept");
+        cache.forget_all();
+        let before = cache.fetches();
+        assert!(block_on(crate::device_keyring::device_key_probe()));
+        assert!(block_on(crate::device_keyring::device_key_read()).unwrap().is_some());
+        let probe = block_on(super::presence_key_probe());
+        assert!(probe.available);
+        assert_eq!(probe.kind, "secret-service");
+        let read = block_on(super::presence_key_read("test".into(), None));
+        eprintln!("the read over ssh: {:?}", read.as_ref().map(|r| r.is_some()));
+        let _ = block_on(super::presence_key_probe());
+        let _ = block_on(crate::device_keyring::device_key_read());
+        assert_eq!(cache.fetches() - before, 3, "K1 once, the K2 entry for its kind once, K2 itself at the read");
+        block_on(crate::device_keyring::device_key_delete()).unwrap();
+        block_on(super::presence_key_delete()).unwrap();
+        assert!(block_on(crate::device_keyring::device_key_read()).unwrap().is_none());
     }
 }

@@ -25,8 +25,21 @@
 use crate::device_key::{self, Vault, VaultError};
 use base64::Engine;
 
+/// An entry and its name, read through this process's cache
+/// (kept_cache.rs): K1 is asked of the keychain once per process, not at
+/// every probe and read (the user on 0.7.11: "it asks 10 times").
 #[cfg(not(target_os = "android"))]
-struct Keyring(keyring::Entry);
+struct Keyring {
+    entry: keyring::Entry,
+    name: String,
+}
+
+#[cfg(not(target_os = "android"))]
+impl Keyring {
+    fn named(name: String) -> Result<Self, VaultError> {
+        keyring::Entry::new(SERVICE, &name).map(|entry| Keyring { entry, name }).map_err(map_error)
+    }
+}
 
 #[cfg(not(target_os = "android"))]
 const SERVICE: &str = "im.another.desktop";
@@ -36,7 +49,7 @@ const ENTRY: &str = "message-store-device-key";
 /// This store's own entry.
 #[cfg(not(target_os = "android"))]
 fn keyring() -> Result<Keyring, VaultError> {
-    keyring::Entry::new(SERVICE, &crate::profile::store_scoped(ENTRY)).map(Keyring).map_err(map_error)
+    Keyring::named(crate::profile::store_scoped(ENTRY))
 }
 
 /// The entries under the names from before, read only, in the order they
@@ -46,7 +59,7 @@ fn keyring() -> Result<Keyring, VaultError> {
 fn older() -> Vec<Keyring> {
     [crate::profile::rc1_scoped(ENTRY), crate::profile::legacy_scoped(ENTRY)]
         .iter()
-        .filter_map(|name| keyring::Entry::new(SERVICE, name).map(Keyring).ok())
+        .filter_map(|name| Keyring::named(name.clone()).ok())
         .collect()
 }
 
@@ -61,18 +74,32 @@ fn map_error(e: keyring::Error) -> VaultError {
 #[cfg(not(target_os = "android"))]
 impl Vault for Keyring {
     fn get(&self) -> Result<Option<Vec<u8>>, VaultError> {
-        match self.0.get_secret() {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(map_error(e)),
+        let got = crate::kept_cache::global().read(&self.name, |_| false, || {
+            crate::lock_log::note(&format!("keychain read {}", self.name));
+            match self.entry.get_secret() {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(e) => Err(map_error(e)),
+            }
+        });
+        if let Err(e) = &got {
+            crate::lock_log::note(&format!("keychain read {} failed: {e}", self.name));
         }
+        got
     }
     fn set(&self, secret: &[u8]) -> Result<(), VaultError> {
-        self.0.set_secret(secret).map_err(map_error)
+        crate::kept_cache::global().written(&self.name);
+        crate::lock_log::note(&format!("keychain write {}", self.name));
+        self.entry.set_secret(secret).map_err(map_error)
     }
     fn delete(&self) -> Result<(), VaultError> {
-        match self.0.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        crate::kept_cache::global().written(&self.name);
+        crate::lock_log::note(&format!("keychain remove {}", self.name));
+        match self.entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {
+                crate::kept_cache::global().removed(&self.name);
+                Ok(())
+            }
             Err(e) => Err(map_error(e)),
         }
     }

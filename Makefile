@@ -447,7 +447,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback aumid device_key presence_key device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland
+SHELL_TEST_MODULES := loopback aumid device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -1050,12 +1050,29 @@ MACOS_TARGET ?= aarch64-apple-darwin
 # tauri's create-dmg skip the Finder styling, which fails (-10810) outside a
 # logged-in GUI session.
 MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtackymedia_webrtc.dylib
+#
+# Tauri leaves the bundle with the linker's ad hoc signature, which the
+# keychain knows by the code's hash: each new build is a new app to it, and
+# "another.im wants to access key ... in your keychain" comes back after
+# every update, "Always Allow" or not (docs/macos.md, "A stable signature
+# without a Developer ID"). Where the build Mac has its own identity
+# (tools/macos-local-identity.sh, MACOS_SIGNING_DIR), the bundle is signed
+# with it too, into bundle/signed/ beside Tauri's: the .app and a .dmg.
+MACOS_SIGNING_DIR ?= $(HOME)/.another-im-signing
+MACOS_SIGNING_NAME ?= another.im local
+MACOS_BUNDLE = $(TAURI)/target/$(MACOS_TARGET)/release/bundle
 
 ifeq ($(UNAME_S),Darwin)
-## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS)
+## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS); signed with the build Mac's own identity too, where it has one
 bundle-macos: check-pins build $(LIBTACKY) $(MACOS_WEBRTC)
 	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
 	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtackymedia_webrtc.dylib"}}}'
+	@if [ -f "$(MACOS_SIGNING_DIR)/signing.keychain-db" ]; then \
+	    tools/sign-macos.sh -n -k "$(MACOS_SIGNING_DIR)/signing.keychain-db" -i "$(MACOS_SIGNING_NAME)" \
+	        -e $(TAURI)/Entitlements.plist -o $(MACOS_BUNDLE)/signed $(MACOS_BUNDLE)/macos/another.im.app; \
+	else \
+	    echo "bundle-macos: no $(MACOS_SIGNING_DIR)/signing.keychain-db, so the bundle keeps its ad hoc signature (tools/macos-local-identity.sh makes one)"; \
+	fi
 
 ifeq ($(LINK_ROOT),$(TACKY_ABS))
 $(MACOS_WEBRTC):
