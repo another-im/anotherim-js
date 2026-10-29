@@ -2424,5 +2424,8 @@
     "Trying again in a few seconds…": "Reintentando en unos segundos…",
     "Add an account, or open one to edit it": "Añade una cuenta o ábrela para editarla",
     "Version, build, encryption, log": "Versión, compilación, cifrado, registro",
-    "Version, build, encryption, log, install": "Versión, compilación, cifrado, registro, instalación"
+    "Version, build, encryption, log, install": "Versión, compilación, cifrado, registro, instalación",
+    "The file could not be read. Try sending it again": "No se pudo leer el archivo. Intenta enviarlo de nuevo",
+    "Your server did not answer the upload request. Try again": "Tu servidor no respondió a la solicitud de subida. Inténtalo de nuevo",
+    "The upload stalled. Try again": "La subida se detuvo. Inténtalo de nuevo"
 }

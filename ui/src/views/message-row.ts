@@ -2862,7 +2862,23 @@ export function sendErrorText(error: string): string {
     if (/^PUT status=\S+ code=413\b/.test(error)) return t('The file is larger than your server accepts');
     if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
     if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
-    return error;
+    // The file, or the copy the backend staged of it, could not be opened
+    // (`file not readable`; before libtacky 1.1.13 a Retry could meet the
+    // cancelled upload's deleted ciphertext and say "PUT: transfer
+    // request: -file is not readable: /data/user/..."): plain words, never
+    // the path (the user, 2026-10-29). A file truly gone shows the row's
+    // own "no longer on this device" line instead (`goneFiles`).
+    if (/\bnot readable\b/.test(error)) return t('The file could not be read. Try sending it again');
+    if (/^upload service discovery failed\b/.test(error)) return t('Your server did not answer the upload request. Try again');
+    if (error === 'timeout') return t('The upload stalled. Try again');
+    return withoutPaths(error);
+}
+
+/** `error` with any absolute path on this device cut down to its file name: a raw path means nothing to the reader. */
+function withoutPaths(error: string): string {
+    // Not inside a url ("https://host/x"): a path starts after a space, a
+    // colon and a space, or the start, never after a letter, a colon or a slash.
+    return error.replace(/(?<![\w:/\\])(?:[A-Za-z]:\\|\/)(?:[^\s/\\:]+[/\\])+([^\s/\\:]+)/g, '$1');
 }
 
 /** The words for a failure code when tacky gave none of its own. */

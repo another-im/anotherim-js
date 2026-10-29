@@ -1574,6 +1574,7 @@
   "The encryption keys are still being fetched. Try again in a moment.": "",
   "The file could not be decrypted: what the server sent does not match the key in the message.": "",
   "The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.": "",
+  "The file could not be read. Try sending it again": "",
   "The file is larger than your server accepts": "",
   "The file is larger than your server accepts ({max})": "",
   "The gateway asks nothing to link.": "",
@@ -1642,6 +1643,7 @@
   "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "",
   "The sticker is not the picture its pack names.": "",
   "The two do not match yet.": "",
+  "The upload stalled. Try again": "",
   "The upload was cut off when the app closed": "",
   "The version, commit, build date and where it runs, as plain text for a bug report.": "",
   "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "",
@@ -1970,6 +1972,7 @@
     "one": "Your server did not accept the change for {n} contact.",
     "other": "Your server did not accept the change for {n} contacts."
   },
+  "Your server did not answer the upload request. Try again": "",
   "Your server doesn't list sessions: these are your devices online now.": "",
   "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.": "",
   "Your server takes no file uploads": "",

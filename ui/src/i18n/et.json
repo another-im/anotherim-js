@@ -2349,5 +2349,8 @@
     "Trying again in a few seconds…": "Proovin mõne sekundi pärast uuesti…",
     "Add an account, or open one to edit it": "Lisa konto või ava see muutmiseks",
     "Version, build, encryption, log": "Versioon, järk, krüptimine, logi",
-    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus"
+    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus",
+    "The file could not be read. Try sending it again": "Faili ei õnnestunud lugeda. Proovi uuesti saata",
+    "Your server did not answer the upload request. Try again": "Server ei vastanud üleslaadimise päringule. Proovi uuesti",
+    "The upload stalled. Try again": "Üleslaadimine jäi seisma. Proovi uuesti"
 }

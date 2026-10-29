@@ -35,6 +35,41 @@ describe("a failed send's words", () => {
         expect(failReasonText('upload')).toBe('Upload failed');
     });
 
+    /*
+     * The user, 2026-10-29: a Retry after a cancel said "file is not
+     * readable: /data/user/...another/libtacky/upload...". The words are
+     * plain, and no path of this device reaches the row.
+     */
+    it('never shows a path of this device', () => {
+        expect(sendErrorText('file not readable')).toBe('The file could not be read. Try sending it again');
+        expect(
+            sendErrorText('PUT: transfer request: -file is not readable: /data/user/0/im.another.messenger/cache/libtacky/another-im-js/attachments/upload/1761700000000000.enc'),
+        ).toBe('The file could not be read. Try sending it again');
+        expect(sendErrorText('upload service discovery failed: remote-server-timeout')).toBe('Your server did not answer the upload request. Try again');
+        expect(sendErrorText('timeout')).toBe('The upload stalled. Try again');
+        expect(sendErrorText('encrypt: couldn\'t open "/data/user/0/im.another.messenger/outbox/pic.jpg": no such file')).toBe(
+            'encrypt: couldn\'t open "pic.jpg": no such file',
+        );
+        expect(sendErrorText('encrypt: C:\\Users\\ann\\AppData\\outbox\\a b.png gone')).toBe('encrypt: a b.png gone');
+        expect(sendErrorText('PUT status=error code=0 (https://up.example/put/abc/pic.png: refused)')).toBe(
+            'PUT status=error code=0 (https://up.example/put/abc/pic.png: refused)',
+        );
+    });
+
+    it('shows the plain words on the row of a Retry that met a missing copy', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = failed({
+            fail_reason: 'upload',
+            error: 'PUT: transfer request: -file is not readable: /data/user/0/im.another.messenger/cache/x/upload/1.enc',
+        });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const why = el.shadowRoot!.querySelector('.failed-line .why')?.textContent ?? '';
+        expect(why).toBe('The file could not be read. Try sending it again');
+        expect(el.shadowRoot!.querySelector('.failed-line .retry-send')).not.toBeNull();
+        el.remove();
+    });
+
     it('shows them on the row, over the bare code', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = failed({ fail_reason: 'upload', error: 'file exceeds server limit (11534336 > 10485760)' });
