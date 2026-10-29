@@ -4658,6 +4658,52 @@ ALBUM_CHECKS = [
     ('nothing scrolls sideways', "(() => { const b = document.getElementById('smoke-album'); return b.scrollWidth <= b.clientWidth + 1; })()"),
 ]
 SCREENS.append(('album', 1100, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
+
+# A Telegram GIF through the gateway (#65): the mock's Telegram chat has one
+# (fixtures.ts, IMG_5649.MOV, video/mp4, kind `animation` as libtacky reads
+# urn:tacky:animation:0). The page's XHR is a stand-in that serves it the
+# H.264 clip above (the mock's upload host is not on the network), so the
+# auto-download fetches it as from any contact, and the row plays it in place
+# at once, muted and looping, with no controls, play button, name, length or
+# size -- WebKit's autoplay policy lets a muted clip play by itself. The clip
+# is the one above without its sound track (its AAC trak cut out of the moov,
+# the video's chunk offsets moved by as much), as a Telegram GIF has none.
+# `loop` over an H.264 MP4 hangs this WebKit's web process, sound or not,
+# so the row loops by hand, from `ended`; the screen sees it play on.
+SMOKE_GIF = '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'
+FAKE_GIF_XHR = (
+    "window.XMLHttpRequest = class { constructor() { this.l = {}; this.upload = { addEventListener() {} }; this.status = 0; this.statusText = ''; this.response = null; this.responseType = ''; this.timeout = 0; } "
+    "open(m, u) { this.u = u; } setRequestHeader() {} addEventListener(k, f) { (this.l[k] = this.l[k] || []).push(f); } "
+    "getResponseHeader(h) { return h.toLowerCase() === 'content-type' && this.status === 200 ? 'video/mp4' : null; } abort() {} "
+    "send() { setTimeout(() => { if (this.u.endsWith('/IMG_5649.MOV')) { this.status = 200; this.response = Uint8Array.from(atob('SMOKE'), (c) => c.charCodeAt(0)).buffer; } else { this.status = 404; this.statusText = 'Not Found'; } "
+    "(this.l.load || []).forEach((f) => f()); }, 50); } }; "
+    "anotherim.store.openChat('100200300@telegram.another.im')"
+).replace('SMOKE', SMOKE_GIF)
+GIF_ROW = f"{ROWS}.find((r) => r.message?.content?.attachments?.[0]?.kind === 'animation')"
+GIF_VIDEO = f"{GIF_ROW}?.shadowRoot.querySelector('video.clip.animation')"
+
+
+def gif_screens(width, theme):
+    phone = ' phone' if width < 600 else ''
+    day = ' day' if theme == 'day' else ''
+    return (f'telegram gif{phone}{day}', width, 760, [
+        FAKE_GIF_XHR,
+        '',
+        ('the GIF arrived as an animation, fetched by itself: a video in place', f"!!{GIF_VIDEO}"),
+        ('it plays at once: not paused, the clock moves', f"(() => {{ const v = {GIF_VIDEO}; return !v.paused && v.currentTime > 0 && !v.error; }})()"),
+        ('muted, inline, with no controls', f"(() => {{ const v = {GIF_VIDEO}; return v.muted && v.autoplay && v.hasAttribute('playsinline') && !v.controls; }})()"),
+        f"{GIF_VIDEO}.addEventListener('ended', () => {{ window.__gifEnds = (window.__gifEnds || 0) + 1; }})",
+        ('and looping: past its end (0.6 s) it plays on from the start', f"(window.__gifEnds || 0) >= 1 && !{GIF_VIDEO}.paused && !{GIF_VIDEO}.error"),
+        ('no play button, name, length or size: none of the video card', f"(() => {{ const r = {GIF_ROW}.shadowRoot; return !r.querySelector('.play, .clip-name, .clip-meta, .attachment, .gif-badge') && !r.textContent.includes('IMG_5649') && !/\\d+ KB/.test(r.textContent); }})()"),
+        ('it keeps its shape (480x270) and stays inside its bubble and the window', f"(() => {{ const v = {GIF_VIDEO}.getBoundingClientRect(); const b = {GIF_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); "
+         "return v.width > 60 && Math.abs(v.height / v.width - 270 / 480) < 0.05 && v.left >= b.left - 0.5 && v.right <= b.right + 0.5 && v.right <= innerWidth; })()"),
+        ('nothing scrolls sideways', "document.documentElement.scrollWidth <= innerWidth + 1"),
+    ], '', None, theme)
+
+
+for _w in (1100, 360):
+    for _theme in ('night', 'day'):
+        SCREENS.append(gif_screens(_w, _theme))
 SCREENS.append(('album phone', 360, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
 
 # The media bubbles keep their size (message-row.ts shotBox, clipBox; the
