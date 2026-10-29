@@ -774,7 +774,7 @@ export class ChatHistory {
                 // the policy as a new row's is (`onInserted`).
                 if (sourceCame(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
-                messages = messages.with(at, withSenderFlag({ ...messages[at]!, ...m }, m.untrusted_sender === true));
+                messages = messages.with(at, withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -808,7 +808,7 @@ export class ChatHistory {
                 return m;
             }
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
-            return withSenderFlag({ ...old, ...m }, m.untrusted_sender === true);
+            return withSenderFlag(merged(old, m), m.untrusted_sender === true);
         });
         for (const m of was) if (m.timestamp > top) messages.push(m);
         this.#synced = top;
@@ -869,6 +869,27 @@ export function sourceCame(was: Message, next: Message): boolean {
     const before = was.content?.attachments ?? [];
     const after = next.content?.attachments ?? [];
     return after.some((a, i) => !!a.url && before[i] !== undefined && !before[i]!.url);
+}
+
+/**
+ * The keys libtacky derives from a row's words (its body, a file's caption)
+ * and leaves out when the words have none: styling, mentions, hidden
+ * links and spoilers, link previews, the caption's own row.
+ */
+const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts'] as const;
+
+/**
+ * A row shown merged with a newer report of it. A whole row (one with its
+ * `content`) takes the words' keys from the new report alone: a caption
+ * folded in or edited, or a text edited, without styling or mentions must
+ * not keep the old words' tree, which `#body` draws in place of the text
+ * (the old caption under the new picture).
+ */
+function merged(was: Message, next: Message): Message {
+    const m = { ...was, ...next };
+    if (!next.content) return m;
+    for (const k of WORDS_KEYS) if (!(k in next)) delete m[k];
+    return m;
 }
 
 function withSenderFlag(m: Message, flag: boolean): Message {

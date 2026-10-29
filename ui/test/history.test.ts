@@ -431,6 +431,27 @@ describe('ChatHistory live events', () => {
         transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: row(200, { edited: true }) as unknown as JsonValue });
         expect(history.state.messages[1]!.edited).toBe(true);
     });
+
+    it('drops the old words\' styling and mentions when a caption folds in or changes (fix/captions)', async () => {
+        const media = (caption: string, over: Partial<Message> = {}) =>
+            row(200, { is_outgoing: true, content: { type: 'media', caption, attachments: [] } as unknown as Message['content'], ...over });
+        const old = media('*old* words', {
+            styled: [{ type: 'paragraph', text: 'old words' }] as unknown as Message['styled'],
+            mentions: [{ begin: 0, end: 3, uri: 'xmpp:x@y' }] as unknown as Message['mentions'],
+            caption_ts: 201,
+        });
+        const { transport, history } = await opened(true, [row(100), old]);
+        // The new caption has no directive and no mention: the row says none.
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: media('new words', { caption_ts: 205 }) as unknown as JsonValue });
+        const m = history.state.messages[1]!;
+        expect(messageBody(m)).toBe('new words');
+        expect(m.styled).toBeUndefined();
+        expect(m.mentions).toBeUndefined();
+        expect(m.caption_ts).toBe(205);
+        // A patch without the words (no content) leaves them alone.
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: { timestamp: 100, edited: true } as unknown as JsonValue });
+        expect(messageBody(history.state.messages[0]!)).toBe('m100');
+    });
 });
 
 describe('ChatHistory jumps', () => {

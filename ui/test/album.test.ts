@@ -70,4 +70,48 @@ describe('sending two files or more from the composer', () => {
         expect((sent[0]!.files as unknown[]).length).toBe(2);
         await backend.stop();
     });
+
+    it('sends a file object sent before without its old caption (fix/captions)', async () => {
+        const { Backend } = await import('../src/protocol/backend.js');
+        const { MockTransport } = await import('../src/protocol/mock/mock-transport.js');
+        const { Store } = await import('../src/state/store.js');
+        const PAVEL = 'pavel@another.im';
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        const sent: Array<Record<string, unknown>> = [];
+        const notify = backend.notify.bind(backend);
+        backend.notify = (m, n, a) => {
+            if (m === 'message' && (n === 'send_album' || n === 'send_file')) sent.push({ n, ...(a as object) });
+            notify(m, n, a);
+        };
+        const wait = async (n: number) => {
+            const deadline = Date.now() + 3000;
+            while (sent.length < n && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+        };
+        // One File object twice, as a refused schedule puts it back into the tray.
+        const pic = new File(['a'], 'a.png', { type: 'image/png' });
+        store.sendFile([pic], { caption: 'the old words' });
+        await wait(1);
+        expect(sent[0]!.caption).toBe('the old words');
+        store.sendFile([pic]);
+        await wait(2);
+        expect(sent[1]!.caption).toBeUndefined();
+        // Second in a list: the words are the first file's only.
+        const other = new File(['b'], 'b.png', { type: 'image/png' });
+        store.sendFile([other, pic], { caption: 'new words' });
+        await wait(4);
+        const byName = new Map(sent.slice(2).map((x) => [x.name, x.caption]));
+        expect(byName.get('b.png')).toBe('new words');
+        expect(byName.get('a.png')).toBeUndefined();
+        // And an album's first picture draws no old caption while it goes up.
+        store.sendFile([pic], { caption: 'again old' });
+        await wait(5);
+        store.sendAlbum([pic, other], 'album words');
+        expect(store.state.uploads.filter((u) => u.caption).map((u) => [u.name, u.caption])).toEqual([['b.png', 'album words']]);
+        await backend.stop();
+    });
 });

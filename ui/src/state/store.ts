@@ -773,6 +773,11 @@ export class Store {
                 const caption = extra.caption?.trim() || undefined;
                 const mentions = caption ? fitMentions(caption, extra.mentions) : [];
                 this.#sends.set(file, { caption, replyTo: extra.replyTo || undefined, ...(mentions.length ? { mentions } : {}) });
+            } else {
+                // Not this file's words: a file object sent before (put back
+                // into the tray by a refused schedule, `Drafts.restore`) must
+                // not take its old caption out again.
+                this.#sends.delete(file);
             }
             this.#send(activeAccount, openChat, file);
             any = true;
@@ -812,7 +817,9 @@ export class Store {
     sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length) return;
-        // The caption under the album, shown under the page's last row while the files go up.
+        // The caption under the album, shown under the page's last row while
+        // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
+        for (const f of files) this.#sends.delete(f);
         const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : ''));
         const fit = fitMentions(caption, mentions);
         detach(
