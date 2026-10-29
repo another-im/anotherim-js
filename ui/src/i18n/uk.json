@@ -2501,5 +2501,8 @@
   "Trying again in a few seconds…": "Ще одна спроба за кілька секунд…",
   "Add an account, or open one to edit it": "Додайте обліковий запис або відкрийте його, щоб змінити",
   "Version, build, encryption, log": "Версія, збірка, шифрування, журнал",
-  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення"
+  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення",
+  "The file could not be read. Try sending it again": "Не вдалося прочитати файл. Спробуйте надіслати ще раз",
+  "Your server did not answer the upload request. Try again": "Сервер не відповів на запит вивантаження. Спробуйте ще раз",
+  "The upload stalled. Try again": "Вивантаження зупинилося. Спробуйте ще раз"
 }
