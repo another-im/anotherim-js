@@ -49,7 +49,7 @@ export class Readers extends Observable {
             this.changed();
         });
         // Read markers off (libtacky's send_chat_markers "0", no control
-        // of the app's yet): ours go to no one, and no count is shown.
+        // of the app's yet): no marker of ours goes to a contact (rooms get none from us at all), and no count is shown.
         store.settings.read(SEND_CHAT_MARKERS).catch(() => '');
         store.settings.subscribe((k) => {
             if (k === SEND_CHAT_MARKERS) this.changed();
