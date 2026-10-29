@@ -9,6 +9,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
+import { utf8Length } from '../state/long-message.js';
 import {
     applyPick,
     everyoneMatches,
@@ -731,6 +732,15 @@ export class AimComposer extends LitElement {
      * `live()` and leave itself undrawn while the words come.
      */
     @property({ type: String }) value = '';
+
+    /**
+     * Past this many bytes of UTF-8 the words are long (state/long-message.ts):
+     * Send leaves them in the field and fires `long-compose` (a
+     * `MentionsDetail`), so the host can ask how they are to go, and a
+     * Cancel there loses nothing. 0, the default, never asks. An edit is
+     * never asked about: a correction cannot be split or made a file.
+     */
+    @property({ type: Number }) longAt = 0;
 
     @property({ attribute: false }) banner: ComposerBanner | null = null;
 
@@ -2086,6 +2096,13 @@ export class AimComposer extends LitElement {
         if (this.disabled) return;
         const body = this.draft.trim();
         if (!body && !this.emptySends && (!this.tray.length || this.editing)) return;
+        if (this.longAt > 0 && !this.editing && utf8Length(body) > this.longAt) {
+            const mentions = mentionsIn(body, this.#pending);
+            this.#closePicker();
+            this.cmdPicker = null;
+            this.#fire('long-compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
+            return;
+        }
         this.draft = '';
         this.value = '';
         if (this.area) this.area.style.height = 'auto';

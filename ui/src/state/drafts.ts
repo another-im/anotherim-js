@@ -8,6 +8,7 @@ import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
 import { errorText } from './observable.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
+import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -73,6 +74,9 @@ export interface Draft {
      */
     at: number;
 }
+
+/** How long words go when the reader was asked (state/long-message.ts): as a text file, or split. */
+export type LongWay = 'file' | 'split';
 
 const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [], at: 0 };
 /** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
@@ -268,9 +272,9 @@ export class Drafts {
      * (state/forward.ts); it is not scheduled (the Send menu offers no
      * schedule while one waits), and goes with a sound whatever the words do.
      */
-    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}): void {
+    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}, long?: LongWay): void {
         const d = this.get(acc, jid);
-        const body = d.text.trim();
+        let body = d.text.trim();
         if (d.editing && d.caption) {
             const ts = d.editing;
             const fit = fitMentions(body, mentions);
@@ -303,21 +307,38 @@ export class Drafts {
         // scheduled caption a second after its file); a plain send is
         // called as it always was.
         const plain = !opts.silent && !opts.at && opts.linkPreview !== false;
-        if (d.tray.length >= 2) {
-            const files = d.tray.map((f) => f.file);
+        // Long words (state/long-message.ts), as the reader chose: a text
+        // file among the files, its first line the caption; or numbered
+        // parts after the files, the reply on the first thing sent.
+        const files = d.tray.map((f) => f.file);
+        let parts: ReturnType<typeof splitMessage> = [];
+        if (long === 'file' && body) {
+            files.push(textFile(body));
+            body = textFileCaption(body);
+            mentions = [];
+        } else if (long === 'split' && body) {
+            parts = splitMessage(body, partLimit(longThreshold(learnedLimit(acc))));
+            body = '';
+        }
+        if (files.length >= 2) {
             if (plain) this.#store.sendAlbum(files, body, replyTo, mentions);
             else this.#store.sendAlbum(files, body, replyTo, mentions, opts);
-        } else if (d.tray.length) {
-            this.#store.sendFile(
-                d.tray.map((f) => f.file),
-                plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts },
-            );
+        } else if (files.length) {
+            this.#store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
         }
         for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
-        if (body && !d.tray.length) {
+        if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);
         }
+        parts.forEach((p, i) => {
+            const reply = i === 0 && !files.length ? replyTo : 0;
+            // Scheduled, each a second after the one before, so they arrive in order.
+            const at = opts.at ? { at: opts.at + i * 1_000_000 } : {};
+            const o = { ...opts, ...at };
+            if (plain) this.#store.send(p.text, reply, partMentions(mentions, p));
+            else this.#store.send(p.text, reply, partMentions(mentions, p), o);
+        });
         // A scheduled send leaves the forward waiting: it cannot be scheduled.
         const forwarding = !!fwd && !opts.at;
         if (fwd && forwarding) {

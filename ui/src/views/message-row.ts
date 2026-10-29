@@ -18,6 +18,7 @@ import './rows/contact-card.js';
 import './rows/poll-card.js';
 import { shownPreviews } from './rows/link-card.js';
 import { mentionTarget } from '../state/mentions.js';
+import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
 import { rowActions } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
@@ -514,6 +515,9 @@ export class AimMessageRow extends LitElement {
                 margin-top: 4px;
                 font-size: var(--font-size-tiny);
                 color: var(--negative);
+            }
+            .failed-line.too-long {
+                flex-wrap: wrap;
             }
             .failed-line .why {
                 min-width: 0;
@@ -1778,6 +1782,11 @@ export class AimMessageRow extends LitElement {
         this.#fire('open-thread', { ts: this.message.timestamp });
     }
 
+    #resendLong(e: Event, way: 'file' | 'split') {
+        e.stopPropagation();
+        if (this.message) this.#fire('long-resend', { ts: this.message.timestamp, way });
+    }
+
     #retrySend = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('retry-message', { ts: this.message.timestamp });
@@ -1801,6 +1810,21 @@ export class AimMessageRow extends LitElement {
         // path): the transfer's own words while they are known, which a
         // restart forgets; the row keeps no reason of its own.
         const upload = isLocalUpload(m);
+        // Over the server's limit: no retry sends it, so the long words'
+        // two ways are offered instead (state/long-message.ts).
+        const words = m.fail_reason === 'too-large' && !upload ? messageBody(m).trim() : '';
+        if (words) {
+            const n = splitMessage(words, partLimit(longThreshold(limitFromError(m.error)))).length;
+            return html`<div class="failed-line too-long">
+                <span class="why">${t('Too long for your server')}</span>
+                <button class="retry-send long-file" @click=${(e: Event) => this.#resendLong(e, 'file')}>${t('Send as a text file')}</button>
+                ${n >= 2
+                    ? html`<button class="retry-send long-split" @click=${(e: Event) => this.#resendLong(e, 'split')}>
+                          ${tn('Split into {n} message', 'Split into {n} messages', n)}
+                      </button>`
+                    : nothing}
+            </div>`;
+        }
         const why =
             (m.error ? sendErrorText(m.error) : '') ||
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
@@ -2857,6 +2881,7 @@ export function isLocalUpload(m: Message): boolean {
  * the send said something, and that is better than nothing.
  */
 export function sendErrorText(error: string): string {
+    if (limitFromError(error)) return t('Too long for your server');
     const limit = /^file exceeds server limit \((\d+) > (\d+)\)$/.exec(error);
     if (limit) return t('The file is larger than your server accepts ({max})', { max: size(Number(limit[2])) });
     if (/^PUT status=\S+ code=413\b/.test(error)) return t('The file is larger than your server accepts');
@@ -2890,6 +2915,8 @@ export function failReasonText(reason: string | undefined): string {
             return t('Could not encrypt');
         case 'policy-violation':
             return t('The server refused it');
+        case 'too-large':
+            return t('Too long for your server');
         case 'delivery':
             return t('Could not deliver');
         case 'declined':

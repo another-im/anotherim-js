@@ -396,6 +396,7 @@ export class AimOverlays extends LitElement {
 
             .dialog .buttons {
                 display: flex;
+                flex-wrap: wrap;
                 justify-content: flex-end;
                 gap: 8px;
             }

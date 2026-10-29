@@ -4,6 +4,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
+import { learnLimit } from './long-message.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -545,6 +546,8 @@ export class ChatHistory {
                     this.#unreachable = null;
                     if (!patch.error) patch.error = t('Could not encrypt for {members}', { members: who.join(', ') });
                 }
+                // Over the server's limit: what it takes, for the next long send (state/long-message.ts).
+                if (patch.fail_reason === 'too-large') learnLimit(this.#state.acc, patch.error);
                 // A row going again (a retry) forgets the words it failed with.
                 if (patch.server_status !== undefined && patch.server_status !== 'failed' && !('error' in patch)) {
                     this.#patchRow(ts, (m) => {

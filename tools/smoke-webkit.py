@@ -5412,6 +5412,59 @@ IDLE_JS = r"""
 """
 
 
+# Long messages (the user, 2026-10-29: "some servers have stanza limit ...
+# split a message or attach as text"): past 32 KB Send asks in the shared
+# dialog -- Send as a text file first and the default, Split into N
+# messages, Cancel -- every button on a phone's screen, and Cancel keeps
+# the words; a row the server's limit refused (the mock's 256 KiB, as
+# libtacky's) offers the same two ways in place of Retry.
+LONG_WORDS = "'Long text. '.repeat(4000)"
+LONG_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+LONG_DLG = f"{OVERLAYS}.querySelector('.dialog')"
+LONG_TYPE = f"(() => {{ const a = {LONG_COMPOSER}.querySelector('textarea'); a.focus(); a.value = {LONG_WORDS}; a.dispatchEvent(new Event('input')); }})()"
+LONG_ASKED = ('Send asks: Long message, its size, the text file first and the default, the split with its count, Cancel',
+              f"(() => {{ const d = {LONG_DLG}; if (!d) return false; const b = [...d.querySelectorAll('.buttons button')]; "
+              "return d.querySelector('h2').textContent.trim() === 'Long message' && d.textContent.includes('This message is long (43 KB).') "
+              "&& b.map((x) => x.textContent.trim()).join('|') === 'Cancel|Split into 3 messages|Send as a text file' && b.at(-1).type === 'submit'; })()")
+LONG_FITS = ('the dialog and each of its buttons inside the window',
+             f"(() => {{ const d = {LONG_DLG}.getBoundingClientRect(); return d.left >= 0 && d.right <= innerWidth + 0.5 && d.bottom <= innerHeight + 0.5 "
+             f"&& [...{LONG_DLG}.querySelectorAll('.buttons button')].every((x) => {{ const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= d.left - 0.5 && r.right <= d.right + 0.5 && x.scrollWidth <= x.clientWidth + 1; }}); }})()")
+
+
+def long_message_screens(theme):
+    out = []
+    for w, h, tag in ((360, 720, ' phone'), (1100, 720, '')):
+        out.append((f'long message{tag} {theme}', w, h, [
+            OPEN_PAVEL,
+            '',
+            LONG_TYPE,
+            f"{LONG_COMPOSER}.querySelector('.send').click()",
+            LONG_ASKED,
+            LONG_FITS,
+            f"{LONG_DLG}.querySelector('.buttons .cancel').click()",
+            ('Cancel keeps the words in the field, nothing sent', f"!{LONG_DLG} && {LONG_COMPOSER}.querySelector('textarea').value.length === 44000 && !{ROWS}.some((r) => r.message?.is_outgoing && (r.message.content?.body ?? '').includes('Long text. Long text.'))"),
+            f"{LONG_COMPOSER}.querySelector('.send').click()",
+            LONG_ASKED,
+            f"{LONG_DLG}.querySelector('.buttons .alternate').click()",
+            ('Split sent three numbered parts in order and emptied the field', f"(() => {{ const b = {ROWS}.filter((r) => r.message?.is_outgoing && / \\(\\d\\/3\\)$/.test(r.message.content?.body ?? '')).map((r) => r.message.content.body); "
+             f"return b.length === 3 && b.every((x, i) => x.endsWith(` (${{i + 1}}/3)`) && new TextEncoder().encode(x).length <= 16384) && {LONG_COMPOSER}.querySelector('textarea').value === ''; }})()"),
+        ], '', None, theme))
+    out.append((f'long message refused phone {theme}', 360, 720, [
+        OPEN_PAVEL,
+        '',
+        "anotherim.store.send('Refused words. '.repeat(20000))",
+        ('the refused row says why and offers the two ways, no Retry', f"(() => {{ const r = {ROWS}.filter((x) => x.message?.fail_reason === 'too-large').at(-1); const l = r?.shadowRoot.querySelector('.failed-line.too-long'); "
+         "return !!l && l.querySelector('.why').textContent.trim() === 'Too long for your server' && [...l.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Send as a text file|Split into 19 messages'; })()"),
+        ('its buttons inside the bubble’s column at a phone’s width', f"(() => {{ const r = {ROWS}.filter((x) => x.message?.fail_reason === 'too-large').at(-1); return [...r.shadowRoot.querySelectorAll('.failed-line button')].every((b) => {{ const x = b.getBoundingClientRect(); return x.left >= 0 && x.right <= innerWidth + 0.5; }}); }})()"),
+        f"{ROWS}.filter((x) => x.message?.fail_reason === 'too-large').at(-1).shadowRoot.querySelector('.long-split').click()",
+        ('Split sent the words again in nineteen parts', f"{ROWS}.filter((r) => r.message?.is_outgoing && / \\(\\d+\\/19\\)$/.test(r.message.content?.body ?? '') && r.message.server_status !== 'failed').length === 19"),
+    ], '', None, theme))
+    return out
+
+
+SCREENS += long_message_screens('night') + long_message_screens('day')
+
+
 def _probe_clean(text, name):
     try:
         p = json.loads(text)

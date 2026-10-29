@@ -32,6 +32,9 @@ import { mockScheduleSubmit } from './schedule.js';
  * - `unknownMethodsError` defaults on, which is the every-token-gets-a-reply rule (libtacky's docs/using.md): a method we do
  *   not implement must still answer its token.
  */
+/** The stanza limit the mock's stream holds to: libtacky's 256 KiB fallback. */
+const MOCK_MAX_STANZA = 262144;
+
 export class MockTransport implements Transport {
     #onFrame: ((frame: InboundFrame) => void) | null = null;
     #chats: ChatEntry[] = structuredClone(CHATS);
@@ -780,6 +783,23 @@ export class MockTransport implements Transport {
                 // composer's preview was removed (`link_preview` false).
                 const off = args.link_preview === false || args.link_preview === 0;
                 const previews = !off && this.#settings.get('link_previews') === 'always' ? mockPreviewsFor(body) : [];
+                // Over the stream's limit (XEP-0478, 256 KiB when the server
+                // advertises none): libtacky writes nothing and fails the
+                // row, its words naming both lengths (tacky-core `check_sent`).
+                const bytes = new TextEncoder().encode(body).length + 200;
+                if (bytes > MOCK_MAX_STANZA) {
+                    this.#outgoing(
+                        jid,
+                        { type: 'text', body },
+                        {
+                            server_status: 'failed',
+                            fail_reason: 'too-large',
+                            error: `send: the element is ${bytes} bytes written, over the ${MOCK_MAX_STANZA} this stream's server accepts in one element`,
+                        },
+                        false,
+                    );
+                    return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
+                }
                 this.#outgoing(jid, { type: 'text', body }, {
                     ...(previews.length ? { link_metadata: previews } : {}),
                     ...(args.thread ? { thread: String(args.thread) } : {}),

@@ -4,14 +4,16 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isNotice, isService, messageAttachments, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, type Draft } from '../state/drafts.js';
+import { drafts, type Draft, type LongWay } from '../state/drafts.js';
+import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
+import { askLongWay } from './long-message.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
@@ -2077,6 +2079,9 @@ export class AimChatView extends LitElement {
                         if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.id);
                     }}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
+                    @long-resend=${(e: CustomEvent<{ ts: number; way: LongWay }>) => {
+                        if (this.store && this.chat) this.#resendLong(this.store, e.detail.ts, e.detail.way);
+                    }}
                     @retry-message=${(e: CustomEvent<{ ts: number }>) => {
                         const m = this.#find(e.detail.ts);
                         if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
@@ -3130,17 +3135,9 @@ export class AimChatView extends LitElement {
             @link-preview-show=${() => linkPreviews(store).show(this.acc, chat.jid)}
             @link-preview-dismiss=${() => linkPreviews(store).dismiss(this.acc, chat.jid)}
             .mentionSource=${mentionSource(store, this.acc, chat)}
-            @compose=${(e: CustomEvent<MentionsDetail>) => {
-                typing(store).sent(this.acc, chat.jid);
-                // A preview removed from the chip goes as `-link_preview 0`.
-                const words = drafts(store).get(this.acc, chat.jid).text.trim();
-                const opts = {
-                    ...(e.detail?.silent ? { silent: true } : {}),
-                    ...(e.detail?.at ? { at: e.detail.at } : {}),
-                    ...linkPreviews(store).take(this.acc, chat.jid, words),
-                };
-                drafts(store).send(this.acc, chat.jid, e.detail?.mentions, opts);
-            }}
+            .longAt=${longThreshold(learnedLimit(this.acc))}
+            @compose=${(e: CustomEvent<MentionsDetail>) => this.#compose(store, chat.jid, e.detail)}
+            @long-compose=${(e: CustomEvent<MentionsDetail>) => void this.#composeLong(store, chat.jid, e.detail)}
             @edit-newest=${this.#onEditNewest}
             @reply-step=${this.#onReplyStep}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
@@ -3161,6 +3158,52 @@ export class AimChatView extends LitElement {
                       @dismiss=${() => this.#closeStickers()}
                   ></aim-sticker-picker>`
                 : nothing}</aim-composer>`;
+    }
+
+    /** The composer's words sent (`compose`), the long ones as the reader chose (`long`). */
+    #compose(store: Store, jid: string, detail: MentionsDetail | undefined, long?: LongWay) {
+        typing(store).sent(this.acc, jid);
+        // A preview removed from the chip goes as `-link_preview 0`.
+        const words = drafts(store).get(this.acc, jid).text.trim();
+        const opts = {
+            ...(detail?.silent ? { silent: true } : {}),
+            ...(detail?.at ? { at: detail.at } : {}),
+            ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
+        };
+        drafts(store).send(this.acc, jid, detail?.mentions, opts, long);
+    }
+
+    /**
+     * Long words at Send (state/long-message.ts): asked how they go, a text
+     * file or split; Cancel leaves them in the field, as typed.
+     */
+    async #composeLong(store: Store, jid: string, detail: MentionsDetail) {
+        const acc = this.acc;
+        const way = await askLongWay(store, acc, detail.body);
+        // The chat may have changed under the dialog: the words were this one's.
+        if (!way || this.acc !== acc || this.chat?.jid !== jid) return;
+        this.#compose(store, jid, detail, way);
+    }
+
+    /**
+     * A message the server's limit refused (fail_reason `too-large`), sent
+     * again the way its row offered: as a text file, or split, under the
+     * limit the refusal named. The failed row stays, as every row does.
+     */
+    #resendLong(store: Store, ts: number, way: LongWay) {
+        const m = this.#find(ts);
+        if (!m) return;
+        learnLimit(this.acc, m.error);
+        const body = messageBody(m).trim();
+        if (!body) return;
+        const reply = m.reply_to_ts || 0;
+        if (way === 'file') {
+            store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply });
+            return;
+        }
+        splitMessage(body, partLimit(longThreshold(limitFromError(m.error) || learnedLimit(this.acc)))).forEach((p, i) =>
+            store.send(p.text, i === 0 ? reply : 0),
+        );
     }
 
     /**
