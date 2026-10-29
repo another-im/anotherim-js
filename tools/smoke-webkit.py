@@ -3338,6 +3338,15 @@ def keyboard_layer_screens(theme, width):
 
 
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 360) for s in keyboard_layer_screens(_t, _w)]
+# A second account beside ann, enabled, ann still in front (#62's screens).
+TWO_ACCOUNTS = [
+    "anotherim.store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' })",
+    "anotherim.store.api.accountEnable('bob@work.example')",
+    "",
+    ('two accounts, ann in front', "anotherim.store.state.accounts.length === 2 && anotherim.store.state.activeAccount === 'ann@another.im'"),
+]
+# The focused menu entry's name: an account's line1 alone, not its status under it.
+FOCUSED_NAME = f"({DEEP_ACTIVE}.querySelector('.label .line1') || {DEEP_ACTIVE}.querySelector('.label') || {{}}).textContent?.trim()"
 SCREENS += [
     *[(f'account menu phone {_t}', 360, 720, [
         f"{LIST}.querySelector('.title .me').click()",
@@ -3352,6 +3361,49 @@ SCREENS += [
         ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
     ], '', None, _t) for _t in ('night', 'day')],
+    # #62 (bmt: "other accounts are visible and switchable on a normal
+    # click"): with a second account the click's menu lists it first, with
+    # its picture, dot and status, then a line and Set status and the rest;
+    # the arrow keys reach it and Enter brings it to the front.
+    *[(f'account menu two accounts {_w} {_t}', _w, 720, [
+        *TWO_ACCOUNTS,
+        f"{LIST}.querySelector('.title .me').focus()",
+        f"{LIST}.querySelector('.title .me').click()",
+        "",
+        ('bob first, with his picture, dot and status, not ticked; a line; then Set status through Stickers', f"(() => {{ const b = {MENU}.querySelector('button.item'); const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !b.querySelector('.checked') && k.join('|') === 'bob|-|Set status…|My profile|Saved messages|Contacts|-|Service discovery|Stickers…'; }})()"),
+        ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+        key_js(DEEP_ACTIVE, 'Home'),
+        ('Home: the other account', f"{FOCUSED_NAME} === 'bob'"),
+        key_js(DEEP_ACTIVE, 'ArrowDown'),
+        ('ArrowDown: Set status', f"{FOCUSED_NAME} === 'Set status…'"),
+        key_js(DEEP_ACTIVE, 'ArrowUp'),
+        ('ArrowUp: back on the other account', f"{FOCUSED_NAME} === 'bob'"),
+    ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
+    # Enter on it (the keyboard) and a tap on it (the phone) bring it to the front.
+    ('account menu two accounts enter', 1100, 720, [
+        *TWO_ACCOUNTS,
+        f"{LIST}.querySelector('.title .me').focus()",
+        f"{LIST}.querySelector('.title .me').click()",
+        "",
+        key_js(DEEP_ACTIVE, 'Home'),
+        ('Home: the other account', f"{FOCUSED_NAME} === 'bob'"),
+        # Enter is the focused button's own press (a key event made up in the page does not press it).
+        ('the focused entry is a button, which Enter presses', f"{DEEP_ACTIVE}.matches('button.item')"),
+        f"{DEEP_ACTIVE}.click()",
+        "",
+        ('Enter brings bob to the front and closes the menu', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{MENU}"),
+    ], '', None, 'night'),
+    ('account menu two accounts tap', 360, 720, [
+        *TWO_ACCOUNTS,
+        f"{LIST}.querySelector('.title .me').click()",
+        "",
+        f"{MENU}.querySelector('button.item').click()",
+        "",
+        ('a tap on bob brings him to the front and closes the menu', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{MENU}"),
+        f"{LIST}.querySelector('.title .me').click()",
+        "",
+        ("now ann is the menu's first entry", f"{MENU}.querySelector('button.item .line1').textContent.trim() === 'ann'"),
+    ], '', None, 'day'),
     *[(f'app menu phone {_t}', 360, 720, [
         f"{LIST}.querySelector('.title .app-menu').click()",
         ('the "…" menu fits the phone, the header tools inside it', f"(() => {{ const r = {MENU}.getBoundingClientRect(); const h = [...{LIST}.querySelectorAll('.title .tool')].every((b) => b.getBoundingClientRect().right <= innerWidth); return h && r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
