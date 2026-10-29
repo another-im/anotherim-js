@@ -142,4 +142,46 @@ class PushNoticesTest {
     assertFalse(PushNotices.alerts(k, t0))
     PushNotices.forgetAlert(k)
   }
+
+  @Test fun aPushNamesItsMessagesIds() {
+    assertEquals(listOf("m1", "A1"), open("jid" to "bob@x", "ids" to org.json.JSONArray(listOf("m1", "", "A1"))).ids)
+    assertEquals(emptyList<String>(), open("jid" to "bob@x").ids)
+    assertEquals(listOf("m1", "A1"), PushNotices.idsOf("m1\n\nA1\n"))
+    assertEquals(listOf("A2"), PushNotices.idsOf(JSONObject().put("id", "").put("server_id", "A2")))
+  }
+
+  @Test fun aMessageToldOfIsKnownByChatAndByWhom() {
+    PushNotices.forgetTold()
+    val bob = "ann@x\u001fbob@x"
+    val room = "ann@x\u001froom@muc.x"
+    assertFalse(PushNotices.told(bob, listOf("m1")))
+    PushNotices.noteTold(bob, listOf("m1", "A1"), byPush = true)
+    // Either id, and the key as a push spells it (case) or the page does.
+    assertTrue(PushNotices.told("Ann@X\u001fBob@X", listOf("A1")))
+    assertTrue(PushNotices.toldByPush(bob, listOf("x", "m1")))
+    // Another chat's message with the same id is another message.
+    assertFalse(PushNotices.told(room, listOf("m1")))
+    // A room by its bookmark's `?join` is the room.
+    PushNotices.noteTold("$room?join", listOf("r1"), byPush = false)
+    assertTrue(PushNotices.told(room, listOf("r1")))
+    assertFalse(PushNotices.toldByPush(room, listOf("r1")))
+    // The live session read what a push told of: still the push's for the sound...
+    PushNotices.noteTold(bob, listOf("m1"), byPush = false)
+    assertFalse(PushNotices.toldByPush(bob, listOf("m1")))
+    // ...and a later push never takes the live one's place.
+    PushNotices.noteTold(bob, listOf("m1"), byPush = true)
+    assertFalse(PushNotices.toldByPush(bob, listOf("m1")))
+    // No ids, nothing known.
+    assertFalse(PushNotices.told(bob, emptyList()))
+    PushNotices.forgetTold()
+  }
+
+  @Test fun theToldIdsAreCapped() {
+    PushNotices.forgetTold()
+    val bob = "ann@x\u001fbob@x"
+    for (i in 0..PushNotices.TOLD_KEPT) PushNotices.noteTold(bob, listOf("m$i"), byPush = true)
+    assertFalse(PushNotices.told(bob, listOf("m0")))
+    assertTrue(PushNotices.told(bob, listOf("m${PushNotices.TOLD_KEPT}")))
+    PushNotices.forgetTold()
+  }
 }

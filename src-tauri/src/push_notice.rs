@@ -42,6 +42,12 @@ pub struct Summary {
     /// (urn:tacky:silent:0, libtacky's docs/protocol/silent-0.md), so its
     /// notice goes up without sound, vibration or banner, but goes up.
     pub silent: bool,
+    /// The message's id and its archive id (mod_apush's `id`,
+    /// `archive_id`), "" for none: what the Android shell matches a live
+    /// notice's against (libtacky's `notify <Notify>` `id`, `server_id`), so
+    /// one message is told of once.
+    pub id: String,
+    pub archive_id: String,
 }
 
 /// A JID as notice keys compare it: the local part and the domain

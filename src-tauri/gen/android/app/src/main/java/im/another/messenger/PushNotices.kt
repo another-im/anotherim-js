@@ -18,6 +18,8 @@ object PushNotices {
     val mention: Boolean = false,
     /** Sent quietly (the summary's `silent`): posted on [QUIET_CHANNEL]. */
     val silent: Boolean = false,
+    /** The message's id and archive id, as far as the summary names them ([told]). */
+    val ids: List<String> = emptyList(),
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
@@ -66,7 +68,61 @@ object PushNotices {
       jid.isNotEmpty() -> if (mention) mentioned(count) else newMessages(count)
       else -> out.optString("body").ifEmpty { "New message" }
     }
-    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention, silent)
+    val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
+    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention, silent, ids)
+  }
+
+  /**
+   * The ids of a message a notice is for, as the page hands them over the
+   * bridge (one a line, state/notifications.ts) or a `notify <Notify>`
+   * names them (`id`, `server_id`): "" ones dropped.
+   */
+  fun idsOf(lines: String): List<String> = lines.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+  fun idsOf(notify: JSONObject): List<String> = listOf(notify.optString("id"), notify.optString("server_id")).filter { it.isNotEmpty() }
+
+  /**
+   * The messages told of lately, by chat key and id: the server may push a
+   * message the live session has shown already (it pushes while the session
+   * is held inactive, XEP-0352, or not answering), and the live session may
+   * read one a push has announced, minutes later, when the held stanzas
+   * come. mod_apush's summary names the message (`id`, `archive_id`) and
+   * libtacky's notices the same two, so one message is told of once: a push
+   * for a message told of is not posted ([told]), and a live notice for one
+   * a push told of updates it without a second sound ([toldByPush]).
+   * The counts and windows of ChatNotices stay for the pushes and notices
+   * that name no id (an older server, an older backend). In memory: the
+   * page, the push service and the headless run share the process.
+   */
+  const val TOLD_KEPT = 1024
+
+  private val toldIds = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>): Boolean = size > TOLD_KEPT
+  }
+
+  private fun toldKey(key: String, id: String) = ChatNotices.key(key) + "\u001f" + id
+
+  /** Whether any of `ids` was told of for the chat `key`, by a push or the live session. */
+  @Synchronized
+  fun told(key: String, ids: List<String>): Boolean = ids.any { toldIds.containsKey(toldKey(key, it)) }
+
+  /** Whether a push told of any of `ids` for the chat `key`. */
+  @Synchronized
+  fun toldByPush(key: String, ids: List<String>): Boolean = ids.any { toldIds[toldKey(key, it)] == true }
+
+  /** `ids` told of for `key`, by a push (`byPush`) or the live session; a push never takes a live one's place. */
+  @Synchronized
+  fun noteTold(key: String, ids: List<String>, byPush: Boolean) {
+    for (id in ids) {
+      val k = toldKey(key, id)
+      toldIds[k] = byPush && (toldIds[k] ?: true)
+    }
+  }
+
+  /** For the tests. */
+  @Synchronized
+  fun forgetTold() {
+    toldIds.clear()
   }
 
   /** The channel of the chats' notices: new messages, with sound and a heads-up. */

@@ -81,6 +81,14 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(n.shown.map(([, a]) => [a.title, a.body, a.icon])).toEqual([['Mira Kask', 'tea?', 'data:image/png;base64,iVBORw==']]);
     });
 
+    it("carries the message's ids where libtacky names them, for the Android shell to match a push against", async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, id: 'm1', server_id: 'A1' });
+        transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: 'two', unread: 1, id: '', server_id: 'R2' });
+        transport.event('notify', 'Notify', { acc: ANN, jid: `${MIRA}x`, nick: 'X', body: 'three', unread: 1 });
+        expect(n.shown.map(([, a]) => a.ids)).toEqual([['m1', 'A1'], ['R2'], undefined]);
+    });
+
     it('leaves the picture out while none is loaded', async () => {
         const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })], [WORK]: [] });
         transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });

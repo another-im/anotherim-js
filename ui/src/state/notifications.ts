@@ -221,6 +221,18 @@ export interface Alert {
     sealed?: boolean;
     /** Sent quietly (`notify <Notify>`/`<Sealed>` `silent`): shown without sound, vibration or banner. */
     silent?: boolean;
+    /**
+     * The message's id and archive id (`notify <Notify>`/`<Sealed>` `id`,
+     * `server_id`), where libtacky names them: the Android shell matches a
+     * push's summary against them, so one message is told of once
+     * (PushNotices.told).
+     */
+    ids?: string[];
+}
+
+/** The message's ids an event of `notify` names, "" ones left out. */
+function idsOf(args: Record<string, unknown>): string[] {
+    return [str(args.id), str(args.server_id)].filter((x) => x !== '');
 }
 
 /** Whether the page's window is in front and has the keyboard. */
@@ -347,6 +359,7 @@ export class Notifications {
                 mention,
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
                 ...(flag(args.silent) ? { silent: true } : {}),
+                ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
             });
         };
         const onRead = (args: Record<string, unknown>) => {
@@ -424,6 +437,7 @@ export class Notifications {
                 mention: false,
                 sealed: true,
                 ...(flag(args.silent) ? { silent: true } : {}),
+                ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
             });
         };
         // A Telegram secret chat's message waiting at the gateway for the
@@ -746,11 +760,13 @@ export class AndroidNotifier implements Notifier {
         // Who and how many, never what (ShellNotifications.showLocked): on
         // top of the chat's messages read before the lock, as their count.
         if (a.sealed && this.#shell.notifyLocked) {
-            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet, !!a.silent);
+            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet, !!a.silent, (a.ids ?? []).join('\n'));
             return;
         }
-        // Sent quietly: the shell's "Quiet messages" channel, not only this post's silence.
-        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent);
+        // Sent quietly: the shell's "Quiet messages" channel, not only this
+        // post's silence. The ids one a line: a push for the same message is
+        // not shown again (PushNotices.told).
+        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'));
     }
 
     withdraw(key: string): void {
