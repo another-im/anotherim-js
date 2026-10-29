@@ -93,7 +93,7 @@ describe('the chat list header', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // The account's own items alone (2026-10-27): the accounts, Add an account and Settings are the aux menu's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Contacts', 'Service discovery', 'Stickers…']);
+        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Contacts', 'Service discovery', 'Stickers…']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();

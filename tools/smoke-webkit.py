@@ -2343,7 +2343,8 @@ SCREENS += [
 # 2026-10-12: "Reference is telegram ... So we have account selector and
 # then Add account. After that: Set status; My profile; Saved messages;
 # Contacts; Settings ... maybe we even need "More" burger dot menu"; Saved
-# messages left it for My profile's Open chat on 2026-10-27): every
+# messages left it for My profile's Open chat on 2026-10-27 and came back,
+# an entry alone, on 2026-10-29): every
 # account with its dot and its status, then the rest; More in its place.
 # Then Connection info's tabs, the account's page (from Settings, Accounts:
 # Account settings left every menu on 2026-10-27) and Service discovery, in
@@ -2355,11 +2356,11 @@ def account_screens(theme):
         # A click (the user, 2026-10-27: "final layout: Set status; My profile; Contacts; <separator>; Service discovery; Stickers"); no accounts, no More.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status, My profile, Contacts, a line, Service discovery, Stickers; no Calls, no Account settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Contacts|-|Service discovery|Stickers…'; }})()"),
+            ('Set status, My profile, Saved messages, Contacts, a line, Service discovery, Stickers; no Calls, no Account settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Contacts|-|Service discovery|Stickers…'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
             ('no account, no More, no Night mode', f"!{MENU}.querySelector('.icon-slot aim-avatar') && !{MENU}.querySelector('.more-mark svg') && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
-            ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
+            ('My profile wears one person, Saved messages a bookmark, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Service discovery').click()",
             "",
@@ -2478,7 +2479,10 @@ SCREENS += account_screens('night') + account_screens('day')
 # for other contacts": My profile's Online on, this device marked, its Open
 # chat opening the chat with ourselves, which the list and the header draw
 # with our name, our picture and our address; a contact's page has Open chat
-# too; the account menu has no Saved messages. Desktop and phone, Night and Day.
+# too. Since 2026-10-29 (the user: "the button in account menu should stay.
+# It should open chat with myself. And in chat with myself, my status is
+# missing now") the account menu's Saved messages opens that chat, and its
+# header says our status under our name. Desktop and phone, Night and Day.
 SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
 OPEN_SELF = f"{CI}.querySelector('.tile.message').click()"
 MY_PROFILE = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })"
@@ -2493,7 +2497,7 @@ def self_contact_screens(theme):
         ('the tiles fit the width', f"{CI}.querySelector('.tiles').getBoundingClientRect().right <= innerWidth + 0.5"),
     ]
     header_checks = [
-        ('the header is ours: our name, our address under it, our picture, no bookmark', f"(() => {{ const h = {CHAT}.querySelector('header'); return h.querySelector('.name').textContent.trim() !== 'Saved messages' && h.querySelector('.subject.self-address').textContent.trim() === 'ann@another.im' && !h.querySelector('aim-avatar').mark; }})()"),
+        ('the header is ours: our name, our status under it (no last seen), our address in its title, our picture, no bookmark', f"(() => {{ const h = {CHAT}.querySelector('header'); const l = h.querySelector('.subject.self-line'); return h.querySelector('.name').textContent.trim() !== 'Saved messages' && !!l && l.textContent.trim().length > 0 && !l.textContent.includes('Last seen') && l.title === 'ann@another.im' && !h.querySelector('.self-address') && !h.querySelector('aim-avatar').mark; }})()"),
     ]
     return [
         (f'self contact profile {theme}', 1100, 720, [
@@ -2528,7 +2532,7 @@ def self_contact_screens(theme):
         (f'self contact menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('no Saved messages in the account menu', f"![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.includes('Saved messages'))"),
+            ('Saved messages right after My profile, with a bookmark', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()); return k.indexOf('Saved messages') === k.indexOf('My profile') + 1 && [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Saved messages').querySelector('.icon-slot [data-icon]').dataset.icon === 'bookmark'; }})()"),
         ], '', None, theme),
         (f'self contact profile phone {theme}', 360, 720, [
             MY_PROFILE,
@@ -2555,11 +2559,45 @@ def self_contact_screens(theme):
         (f'self contact menu phone {theme}', 360, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('no Saved messages in the account menu', f"![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.includes('Saved messages'))"),
+            ('Saved messages right after My profile, with a bookmark', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()); return k.indexOf('Saved messages') === k.indexOf('My profile') + 1 && [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Saved messages').querySelector('.icon-slot [data-icon]').dataset.icon === 'bookmark'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
     ]
 SCREENS += self_contact_screens('night') + self_contact_screens('day')
+
+# Saved messages from the account menu opens the chat with ourselves, whose
+# header says our status, the dot and the words, and follows a change at
+# once (the user, 2026-10-29). Desktop and phone, Night and Day.
+def saved_status_screens(theme):
+    st = sheet('aim-presence-sheet')
+    def set_status(emoji, text):
+        return [
+            "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
+            "",
+            f"{st}.querySelector('.emoji[data-emoji=\"{emoji}\"]').click()",
+            f"(() => {{ const i = {st}.querySelector('#presence-status'); i.value = '{text}'; i.dispatchEvent(new Event('input')); }})()",
+            f"{st}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))",
+            "",
+            "",
+        ]
+    line = f"{CHAT}.querySelector('header .subject.self-line')"
+    out = []
+    for name, w in (('', 1100), ('phone ', 360)):
+        out.append((f'saved messages {name}status {theme}', w, 720, [
+            *set_status('🌴', 'On vacation'),
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Saved messages').click()",
+            "",
+            "",
+            ('Saved messages opened the chat with ourselves', "anotherim.store.state.openChat === 'ann@another.im'"),
+            ('our status under our name, after the dot', f"{line}.textContent.trim() === '🌴 On vacation' && !!{line}.querySelector('.dot')"),
+            ('the line fits the header', f"{line}.getBoundingClientRect().right <= innerWidth + 0.5"),
+            *set_status('🎧', 'Recording'),
+            ('a new status shows at once', f"{line}.textContent.trim() === '🎧 Recording'"),
+        ], '', None, theme))
+    return out
+SCREENS += saved_status_screens('night') + saved_status_screens('day')
 
 # Sessions in My profile (the user, 2026-10-27, for 0.7.8: "in App it should
 # go as a button in my profile (or like we're seeing devices of our contact -

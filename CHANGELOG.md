@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+- Saved messages is back in the account menu, right after My profile: it
+  opens the chat with yourself, which stays an ordinary chat.
+- The chat with yourself shows your status under your name again, or
+  Online, Busy or Not available, and follows it as you change it.
+
 ## 0.7.12 — 2026-10-29
 
 Built on libtacky 1.1.12; pairs with tackygram 0.3.11.

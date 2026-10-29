@@ -4,13 +4,16 @@
  * first message, and since 2026-10-27 a row and a header like any contact's,
  * the contact being us -- our name, our picture, our address -- with no
  * "Saved messages" and no bookmark, and no entry of its own in the pencil's
- * menu (My profile's Open chat opens it).
+ * menu (My profile's Open chat opens it). Since 2026-10-29 the account menu's
+ * Saved messages opens it too, an entry alone, and its header says our own
+ * status under our name.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { isSelfChat, selfEntry, selfName, withSelfRow } from '../src/state/self-chat.js';
+import { isSelfChat, openSelfChat, selfEntry, selfName, withSelfRow } from '../src/state/self-chat.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
 import { ownPresence } from '../src/state/own-presence.js';
 import { matchesFilter } from '../src/state/chat-actions.js';
 import { menuItems } from '../src/views/menus.js';
@@ -149,7 +152,7 @@ describe('the list and the header', () => {
         el.remove();
     });
 
-    it('heads the self chat as a contact\'s: our name, our picture, our address under it', async () => {
+    it('heads the self chat as a contact\'s: our name, our picture, our status under it', async () => {
         const view = document.createElement('aim-chat-view') as AimChatView;
         view.acc = ACC;
         view.chat = selfEntry(ACC);
@@ -157,7 +160,9 @@ describe('the list and the header', () => {
         await mount(view);
         const header = view.shadowRoot!.querySelector('header')!;
         expect(header.querySelector('.name')?.textContent?.trim()).toBe('ann');
-        expect(header.querySelector('.subject.self-address')?.textContent?.trim()).toBe(ACC);
+        // Our status under it (2026-10-29), our address in its title.
+        expect(header.querySelector('.subject.self-line')?.textContent?.trim()).toBe('Not available');
+        expect(header.querySelector<HTMLElement>('.subject.self-line')?.title).toBe(ACC);
         expect((header.querySelector('aim-avatar') as AimAvatar).mark).toBe('');
         expect(header.textContent).not.toContain('Saved messages');
         view.chat = chat({ jid: PAVEL, name: 'Pavel' });
@@ -166,6 +171,76 @@ describe('the list and the header', () => {
         expect(view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe('Not available');
         expect(view.shadowRoot!.querySelector('header .presence-pop .pop-jid')?.textContent?.trim()).toBe(PAVEL);
         expect((view.shadowRoot!.querySelector('header aim-avatar') as AimAvatar).mark).toBe('');
+        view.remove();
+    });
+});
+
+describe('Saved messages in the account menu (the user, 2026-10-29)', () => {
+    it('comes right after My profile, a bookmark, and opens the chat with ourselves, the synthetic row standing in', async () => {
+        const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
+        const items = accountMenuItems(store, ACC);
+        expect(items.map((i) => i.label).slice(0, 4)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Contacts']);
+        const saved = items.find((i) => i.label === 'Saved messages')!;
+        expect(saved).toMatchObject({ icon: 'bookmark', disabled: false });
+        saved.run();
+        await vi.waitFor(() => expect(store.state.openChat).toBe(ACC));
+        expect(store.state.activeAccount).toBe(ACC);
+        // No row from the backend yet: the list draws the synthetic one.
+        expect(withSelfRow(store.state.chats, ACC, store.state.openChat)[0]).toMatchObject({ jid: ACC, self: 1 });
+        // Not pinned, not named: the chat stays a contact's.
+        expect(saved.label).toBe('Saved messages');
+        expect(selfName(store, ACC)).toBe('ann');
+    });
+
+    it('opens nothing without an account', async () => {
+        const { store } = await seeded();
+        const open = vi.spyOn(store, 'openChat');
+        await openSelfChat(store, '');
+        expect(open).not.toHaveBeenCalled();
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Saved messages')!.disabled).toBe(true);
+    });
+});
+
+describe('our status in the self chat\'s header (the user, 2026-10-29: "in chat with myself, my status is missing now")', () => {
+    it('is the dot and our status, else our availability, offline while the account is down, and follows a change', async () => {
+        const { transport, store } = await seeded([selfEntry(ACC)]);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = ACC;
+        view.chat = selfEntry(ACC);
+        view.messages = [];
+        await mount(view);
+        const line = () => view.shadowRoot!.querySelector<HTMLElement>('header .subject.self-line')!;
+        // Not connected: Not available, dim.
+        expect(line().textContent?.trim()).toBe('Not available');
+        expect(line().classList.contains('presence--off')).toBe(true);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        transport.event('presence', 'Own', { acc: ACC, show: 'available', status: '' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(line().textContent?.trim()).toBe('Online'));
+        expect(line().dataset.line).toBe('state');
+        expect(line().querySelector('.dot')).toBeNull();
+        expect(line().title).toBe(ACC);
+        // A status: the dot in the show's tone, then the words plain.
+        transport.event('presence', 'Own', { acc: ACC, show: 'dnd', status: '🎧 Recording' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(line().textContent?.trim()).toBe('🎧 Recording'));
+        expect(line().dataset.line).toBe('status');
+        expect(line().querySelector('.dot.dot--bad')).not.toBeNull();
+        expect(line().textContent).not.toMatch(/[“”"]/);
+        // Busy without words; never a "Last seen" for ourselves.
+        transport.event('presence', 'Own', { acc: ACC, show: 'dnd', status: '' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(line().textContent?.trim()).toBe('Busy'));
+        expect(view.shadowRoot!.querySelector('header')!.textContent).not.toContain('Last seen');
+        // The link drops: Not available again.
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(line().textContent?.trim()).toBe('Not available'));
         view.remove();
     });
 });
