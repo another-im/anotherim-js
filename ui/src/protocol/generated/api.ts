@@ -144,7 +144,7 @@ export type Attachment = {
     hash?: string;
     /** The original's height in pixels (XEP-0446 <height/>), 0 when unknown. */
     height?: number;
-    /** `voice` or `video_note` for a recorded note, since 1.1.3 `animation` for a GIF of an MTProto secret chat (the network's animated document, drawn looping and silent), '' for any other file. */
+    /** `voice` or `video_note` for a recorded note, since 1.1.3 `animation` for a GIF of an MTProto secret chat (the network's animated document, drawn looping and silent), since 1.1.16 also for a video or GIF share whose XEP-0446 <file/> carries urn:tacky:animation:0 (a Telegram GIF through a gateway), '' for any other file. */
     kind?: string;
     localpath?: string;
     mime: string;
@@ -271,7 +271,7 @@ export type CallRow = {
     peer_ringing: boolean;
     /** The peer muted its video (<PeerState>). */
     peer_video_muted: boolean;
-    /** The short authentication string once both DTLS fingerprints are known (calls.tcl, "The SAS"): seven indices into the SAS emoji, and the emoji and names they stand for, in order. */
+    /** The short authentication string once both DTLS fingerprints are known (calls.tcl, "The SAS"): seven indices into the SAS emoji, and the emoji and names they stand for, in order. On a call to a gateway's user, once the gateway sent its network's emoji (calls.tcl, "A gateway's SAS", since 1.1.15): no indices, those emoji (Telegram's four), and empty names. */
     sas?: number[];
     sas_emoji?: string[];
     sas_names?: string[];
