@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.7.15" date="2026-10-30" type="stable">
+      <description>
+        <p>
+          another.im 0.7.15, built on libtacky 1.1.15: captions stay on their
+          picture on every device; other accounts in the account menu; Telegram
+          GIFs play in place and calls show Telegram's verification emoji;
+          stickers are saved as WebP; no reconnect loop on a busy link.
+        </p>
+      </description>
+    </release>
     <release version="0.7.14" date="2026-10-29" type="stable">
       <description>
         <p>

@@ -4,8 +4,22 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.15 — 2026-10-30
 
+Built on libtacky 1.1.15; pairs with tackygram 0.3.13.
+
+- Captions stay on their picture on every device, in rooms too, and a
+  changed caption no longer shows the old one's words.
+- The "typing…" line no longer lingers over the status under a name.
+- The account menu (a normal click on your name) lists your other
+  accounts at its top, so you can switch without a right click (#62).
+- Telegram: Cancel ends a QR or phone login, and the next Link asks
+  again; Back is gone (#63). Telegram GIFs play in place, muted and
+  looping, without a play button or file name (#65).
+- A call to a Telegram contact shows Telegram's four verification emoji,
+  the same the other person sees.
+- No reconnect loop when many messages wait for the server (linking a
+  large Telegram account, #53).
 - A picture you add as a sticker, to your own pack or to a new pack made
   from files, is saved as a lossless WebP of at most 512 pixels on its
   longer side, its photo metadata left behind. If it cannot be converted,
