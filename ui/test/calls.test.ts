@@ -636,6 +636,20 @@ describe('the verification verdict', () => {
         expect(calls()['r']!.sas).toEqual([{ emoji: 'y', name: 'Lion' }]);
     });
 
+    it('marks a gateway\'s SAS (no indices, no names) apart from our seven, from <Security> and from a list row', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]!.sasGateway).toBe(false);
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', sas: [], sas_emoji: ['a', 'b', 'c', 'd'], sas_names: ['', '', '', ''] });
+        expect(calls()[sid]).toMatchObject({ sasGateway: true, sas: [{ emoji: 'a', name: '' }, { emoji: 'b', name: '' }, { emoji: 'c', name: '' }, { emoji: 'd', name: '' }] });
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', sas: [0, 63], sas_emoji: ['x', 'y'], sas_names: ['Dog', 'Pin'] });
+        expect(calls()[sid]!.sasGateway).toBe(false);
+        eng.seed(ACC, [
+            { sid: 'g', peer: '1@tg.x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'none', omemo_trust: '', sas: [], sas_emoji: ['a', 'b', 'c', 'd'], sas_names: ['', '', '', ''] },
+        ]);
+        expect(calls()['g']!.sasGateway).toBe(true);
+    });
+
     it('survives the state changes that follow it', async () => {
         const { transport, eng, calls } = await engine();
         const sid = await eng.start(ACC, 'pavel@example.test');

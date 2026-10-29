@@ -281,6 +281,14 @@
   "Commit": "",
   "Compare the fingerprint with the one the server’s administrator gives you before you trust it.": "",
   "Compare these with {peer}. If they differ, someone is between you.": "",
+  "Compare this emoji with the other person's app.": {
+    "one": "Compare this emoji with the other person's app.",
+    "other": "Compare these {n} emoji with the other person's app."
+  },
+  "Compare this emoji with the other person's {network} app.": {
+    "one": "Compare this emoji with the other person's {network} app.",
+    "other": "Compare these {n} emoji with the other person's {network} app."
+  },
   "Compromised": "",
   "Compromised - key changed": "",
   "Compromised keys: {n}": "",
@@ -589,6 +597,7 @@
   "I have an account": "",
   "I2P's SOCKS port": "",
   "Identity": "",
+  "If they differ, someone is between the gateway and {peer}.": "",
   "If this image and text look the same on {name}'s device, end-to-end encryption is guaranteed.": "",
   "If this was not you, decline it: someone else may have signed in to {jid}.": "",
   "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "",

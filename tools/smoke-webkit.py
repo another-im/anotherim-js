@@ -471,6 +471,8 @@ SID = "Object.keys(anotherim.store.state.calls)[0]"
 RING = "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 0 })"
 ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
 CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
+# A Telegram user ringing us through the gateway (mock/mtproto.ts's Mari Kask).
+RING_GATEWAY = "anotherim.backend.notify('mock', 'incomingCall', { from: '100200300@telegram.another.im', video: 0 })"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 # Contact info's "Online on": three devices of the mock's Pavel, each an
 # entry of its own (the name, and under it the state, the device's own
@@ -1873,6 +1875,35 @@ SCREENS = [
         ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
         f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
+    ]),
+    # The call's security code, tapped open (call-view.ts #keysPanel): our
+    # seven emoji with their names on an XMPP call, and on a call to a
+    # Telegram user the gateway's four, no names, in words for their
+    # Telegram app (libtacky 1.1.15, "A gateway's SAS").
+    ('call security panel', 1100, 720, [
+        RING,
+        ANSWER,
+        CONNECT,
+        ('the band shows the seven emoji', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🐓🌽🦁🚀🎁🤖🐢'"),
+        f"{CALLVIEW}.querySelector('.keys').click()",
+        ('seven emoji, each with its name', f"{CALLVIEW}.querySelectorAll('.panel--keys .sas span').length === 7 && [...{CALLVIEW}.querySelectorAll('.panel--keys .sas small')].map((x) => x.textContent).join() === 'Rooster,Corn,Lion,Rocket,Gift,Robot,Turtle'"),
+        ('the seven-emoji words', f"{CALLVIEW}.querySelector('.panel--keys').textContent.includes('the same seven emoji')"),
+    ]),
+    ('call security panel gateway', 1100, 720, [
+        RING_GATEWAY,
+        ANSWER,
+        f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID}, gateway: 1 }})",
+        ('the band shows Telegram\'s four', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🎅🍓🚲🦉'"),
+        f"{CALLVIEW}.querySelector('.keys').click()",
+        ('four emoji and no empty name slots', f"{CALLVIEW}.querySelectorAll('.panel--keys .sas span').length === 4 && {CALLVIEW}.querySelectorAll('.panel--keys .sas small').length === 0"),
+        ('words for the other person\'s Telegram app, no "seven"', f"(() => {{ const t = {CALLVIEW}.querySelector('.panel--keys').textContent.replace(/\\s+/g, ' '); return t.includes(\"Compare these 4 emoji with the other person's Telegram app.\") && !t.includes('seven'); }})()"),
+    ]),
+    ('call security panel gateway phone', 380, 720, [
+        RING_GATEWAY,
+        ANSWER,
+        f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID}, gateway: 1 }})",
+        f"{CALLVIEW}.querySelector('.keys').click()",
+        ('the panel fits a phone', f"(() => {{ const p = {CALLVIEW}.querySelector('.panel--keys'); return !!p && p.getBoundingClientRect().right <= innerWidth + 0.5 && p.scrollWidth <= p.clientWidth + 1; }})()"),
     ]),
     ('voice note', 1100, 720, [
         OPEN_PAVEL,

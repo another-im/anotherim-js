@@ -2365,5 +2365,14 @@
     "Read by {n} person": {
         "one": "Luges {n} inimene",
         "other": "Luges {n} inimest"
-    }
+    },
+    "Compare this emoji with the other person's app.": {
+        "one": "Võrdle seda emojit teise inimese rakendusega.",
+        "other": "Võrdle neid {n} emojit teise inimese rakendusega."
+    },
+    "Compare this emoji with the other person's {network} app.": {
+        "one": "Võrdle seda emojit teise inimese {network}-rakendusega.",
+        "other": "Võrdle neid {n} emojit teise inimese {network}-rakendusega."
+    },
+    "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel."
 }

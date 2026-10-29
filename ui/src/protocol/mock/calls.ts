@@ -2,7 +2,7 @@ import type { Args, JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
 import { ACCOUNT, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
-import { mockSecurity } from './call-security.js';
+import { mockGatewaySecurity, mockSecurity } from './call-security.js';
 import { mockFrames } from './video-frames.js';
 import { useFrameSource } from '../video-frames.js';
 
@@ -81,11 +81,19 @@ mockHandler('mock.incomingCall', (args: Args, ctx: MockContext) => {
  * no microphone to connect one with.
  *
  *     anotherim.backend.notify('mock', 'callActive', { sid })
+ *
+ * With `gateway: 1`, a call to a gateway's user: no OMEMO verdict, and the
+ * gateway's SAS (Telegram's four emoji) in place of our seven.
  */
 mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
     const sid = String(args.sid ?? '');
     const acc = String(args.acc ?? ACCOUNT);
     if (!sid) throw new Error('mock.callActive: sid missing');
+    if (args.gateway) {
+        ctx.emit('calls', 'Security', mockGatewaySecurity(acc, sid));
+        ctx.emit('calls', 'Active', { acc, sid, since: nowUs() });
+        return sid;
+    }
     ctx.emit('calls', 'Encryption', {
         acc,
         sid,

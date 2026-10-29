@@ -87,6 +87,12 @@ function networkWord(n: Network, g: GatewayChat): string {
     }
 }
 
+/** The network behind a gateway in a word (Telegram, Matrix), '' for a bridge we know no network of. */
+export function networkName(g: GatewayChat): string {
+    const n = networkOfKind(g.kind);
+    return n === 'bridge' ? '' : networkWord(n, g);
+}
+
 /** What the picture's badge says: the network, and its words ("Telegram contact", "Matrix room"). */
 export interface NetworkBadge {
     network: Network;
