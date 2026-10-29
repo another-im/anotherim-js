@@ -181,7 +181,7 @@ describe('registering with a gateway (GatewayRegistration)', () => {
     });
 });
 
-describe('Back from the QR code to the choice of method (#55)', () => {
+describe('no Back; Cancel drops the login and the next Link starts at the choice (#55, #63)', () => {
     async function linkSheet() {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -193,88 +193,92 @@ describe('Back from the QR code to the choice of method (#55)', () => {
         el.acc = ACC;
         el.jid = 'tg.x';
         el.name = 'Telegram';
-        el.sheetId = id;
         document.body.appendChild(el);
         await el.updateComplete;
         return { transport, store, el, id, root: el.shadowRoot! };
     }
 
-    it('goes back from the QR code to the method, asks afresh (which drops the login at the gateway), and drops the held round', async () => {
+    it('shows no Back at any stage; Cancel on the QR code closes the sheet and asks afresh, which drops the login at the gateway', async () => {
         vi.useFakeTimers();
-        const { transport, store, el, id, root } = await linkSheet();
+        const { transport, el, root } = await linkSheet();
         transport.answer('gateway', 'registration', { registered: false, instructions: 'Link your Telegram account.', form: PHONE as unknown as JsonValue });
         await vi.advanceTimersByTimeAsync(0);
         await el.updateComplete;
-        // The first stage has no Back: Esc closes the sheet as before.
         expect(root.querySelector('.back')).toBeNull();
-        expect(el.registration!.canGoBack).toBe(false);
         root.querySelector<HTMLButtonElement>('.next')!.click();
         transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue, media: { qr: { type: 'image/png', data: 'AAAA' } } });
         await vi.advanceTimersByTimeAsync(0);
         await el.updateComplete;
         expect(el.registration!.state.form).toEqual(QR);
-        // The QR code goes again by itself; Back while that round is held.
+        expect(root.querySelector('.back')).toBeNull();
+        // The QR code goes again by itself; Cancel while that round is held.
         await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS);
         expect(transport.calls('gateway', 'register')).toHaveLength(2);
         const asked = transport.calls('gateway', 'registration').length;
-        root.querySelector<HTMLButtonElement>('.back')!.click();
-        await el.updateComplete;
-        // The method at once, and a fresh get, which tackygram 0.3.6 answers by dropping the QR login.
-        expect(el.registration!.state).toMatchObject({ phase: 'form', form: PHONE, instructions: 'Link your Telegram account.', error: '' });
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        const cancel = root.querySelector<HTMLButtonElement>('.dismiss')!;
+        expect(cancel.textContent!.trim()).toBe('Cancel');
+        cancel.click();
+        expect(closed).toHaveBeenCalledTimes(1);
+        el.remove();
+        // The sheet gone: a fresh get, which tackygram answers by cancelling the login.
         expect(transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
-        expect(root.querySelector('.back')).toBeNull();
-        expect(root.querySelector('.next')).not.toBeNull();
-        // The held round's answer is too late; an older gateway that answers
-        // the get with the QR code again leaves the method drawn.
+        // The held round's answer goes nowhere, and no round follows.
         transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue });
-        transport.answer('gateway', 'registration', { registered: false, form: QR as unknown as JsonValue });
         await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS * 2);
-        expect(el.registration!.state.form).toEqual(PHONE);
         expect(transport.calls('gateway', 'register')).toHaveLength(2);
-        // The phone number this time: a new login, from the method stage.
-        el.registration!.submit({ phone: ['+3725551234'] });
-        expect(transport.calls('gateway', 'register')[2]![0]).toMatchObject({ form: PHONE, values: { phone: '+3725551234' } });
-        transport.answer('gateway', 'register', { registered: false, form: CODE as unknown as JsonValue });
-        await vi.advanceTimersByTimeAsync(0);
-        // Esc on the code stage goes back too; the gateway's fresh method replaces the one drawn.
-        expect(store.ui.back(id)).toBe(true);
-        expect(el.registration!.state.form).toEqual(PHONE);
-        const fresh = stageForm('method', [{ var: 'phone', type: 'text-single', label: 'Phone', required: false, value: [] }]);
-        transport.answer('gateway', 'registration', { registered: false, form: fresh as unknown as JsonValue });
-        await vi.advanceTimersByTimeAsync(0);
-        expect(el.registration!.state.form).toEqual(fresh);
-        expect(store.ui.state.sheets.some((s) => s.id === id)).toBe(true);
-        // From the method, Esc closes the sheet.
+    });
+
+    it('Esc on a later stage closes the sheet rather than going back a step', async () => {
+        const { transport, store, el, id } = await linkSheet();
+        transport.answer('gateway', 'registration', { registered: false, form: CODE as unknown as JsonValue });
+        await flush();
+        await el.updateComplete;
         expect(store.ui.back(id)).toBe(true);
         expect(store.ui.state.sheets.some((s) => s.id === id)).toBe(false);
+        el.remove();
     });
 
-    it('opened on a login under way, Back asks afresh and shows the method the gateway answers', async () => {
-        const { transport, el, root } = await linkSheet();
-        transport.answer('gateway', 'registration', { registered: false, form: QR as unknown as JsonValue });
+    it('Link again after a Cancel draws what the gateway answers, the choice of method', async () => {
+        const first = await linkSheet();
+        first.transport.answer('gateway', 'registration', { registered: false, form: QR as unknown as JsonValue });
         await flush();
-        await el.updateComplete;
-        root.querySelector<HTMLButtonElement>('.back')!.click();
-        expect(el.registration!.state.phase).toBe('asking');
-        transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        const asked = first.transport.calls('gateway', 'registration').length;
+        first.el.remove();
+        expect(first.transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
+        const again = await linkSheet();
+        again.transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
         await flush();
-        expect(el.registration!.state).toMatchObject({ phase: 'form', form: PHONE });
-        el.registration!.dispose();
+        await again.el.updateComplete;
+        expect(again.el.registration!.state).toMatchObject({ phase: 'form', form: PHONE });
+        expect(again.root.querySelector('.back')).toBeNull();
+        again.el.remove();
     });
 
-    it('closed half way through a login, asks afresh so the gateway drops it; closed on the method or linked, asks nothing', async () => {
-        const { transport, reg } = await (async () => {
-            const { transport, backend } = await fakeBackend();
-            return { transport, reg: new GatewayRegistration(backend, ACC, 'tg.x') };
-        })();
+    it('closed half way through a login (or with the choice sent and unanswered), asks afresh; closed on the method or linked, asks nothing', async () => {
+        const { transport, backend } = await fakeBackend();
+        const reg = new GatewayRegistration(backend, ACC, 'tg.x');
         reg.start();
         transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
         await flush();
         reg.submit({});
         transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue });
         await flush();
+        expect(reg.loginUnderWay).toBe(true);
         reg.dispose();
         expect(transport.calls('gateway', 'registration')).toHaveLength(2);
+        // The phone number sent, the code not asked yet: under way too.
+        const sent = await fakeBackend();
+        const mid = new GatewayRegistration(sent.backend, ACC, 'tg.x');
+        mid.start();
+        sent.transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        expect(mid.loginUnderWay).toBe(false);
+        mid.submit({ phone: ['+3725551234'] });
+        expect(mid.loginUnderWay).toBe(true);
+        mid.dispose();
+        expect(sent.transport.calls('gateway', 'registration')).toHaveLength(2);
         const other = await fakeBackend();
         const quiet = new GatewayRegistration(other.backend, ACC, 'tg.x');
         quiet.start();

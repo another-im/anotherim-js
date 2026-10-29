@@ -309,9 +309,12 @@ describe('the Telegram gateway', () => {
 
         const code = await rig.call<Reg>('gateway', 'register', { acc, jid: TG, form: reg.form, values: { method: 'phone', phone: '+37251234567' } });
         expect(code.form!.fields.find((f) => f.var === 'step')!.value).toEqual(['code']);
-        // Asked again mid-login, the gateway shows the code stage it is at.
+        // Asked again mid-login (the app's Cancel), the gateway drops the login and offers the method (#63).
         const mid = await rig.call<Reg>('gateway', 'registration', { acc, jid: TG });
-        expect(mid.form!.fields.find((f) => f.var === 'step')!.value).toEqual(['code']);
+        expect(mid.form!.fields.find((f) => f.var === 'step')!.value).toEqual(['method']);
+        const dropped = await rig.call<Reg>('gateway', 'register', { acc, jid: TG, form: code.form, values: { code: '12345' } });
+        expect(dropped.form!.fields.find((f) => f.var === 'step')!.value).toEqual(['method']);
+        await rig.call<Reg>('gateway', 'register', { acc, jid: TG, form: reg.form, values: { method: 'phone', phone: '+37251234567' } });
 
         const wrong = await rig.call<Reg>('gateway', 'register', { acc, jid: TG, form: code.form, values: { code: '11111' } });
         expect(wrong).toMatchObject({ registered: false, error: 'wrong code' });
