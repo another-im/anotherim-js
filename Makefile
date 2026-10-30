@@ -246,7 +246,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit release-check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -633,6 +633,11 @@ web-smoke: web
 bench-store: web
 	@test -f build/bench-seed/manifest.json || { $(WORKER_MAKE) boot && $(NODE) tools/bench-store-seed.mjs build/bench-seed; }
 	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
+
+## bench-catchup: time the page in WebKitGTK under an account catch-up's frames, played by the mock
+##   (tools/bench-catchup-webkit.py; BENCH_MODES=archive,archive+console,live BENCH_PAGES=10 BENCH_GAP=1450 BENCH_CHATS=40)
+bench-catchup: build-mock
+	$(PYTHON) tools/bench-catchup-webkit.py $(MOCKDIST)
 
 ## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack;
 ##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default)

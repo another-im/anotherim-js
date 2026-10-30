@@ -1,0 +1,181 @@
+import type { Args, JsonValue } from '../frames.js';
+import type { ChatEntry, Message } from '../model.js';
+import { ACCOUNT, nowUs } from './fixtures.js';
+import { mockHandler, type MockContext } from './handlers.js';
+
+/**
+ * An account catch-up's frames at a real one's pace, for timing the page
+ * under it (tools/bench-catchup-webkit.py, the user 2026-10-30: "the sync
+ * takes long time and took many CPU"):
+ *
+ *     anotherim.backend.notify('mock', 'catchupBurst', { pages: 10, gap: 1450, chats: 40, console: 1 })
+ *
+ * What libtacky 1.1.15 sends for a page of 250 archived results (counted
+ * with tests/client/bench_catchup_page.tcl over the host's emit): no `<New>`
+ * -- a catch-up page is stored, not told -- but per chat the page touched a
+ * `<Tail>` and a `chatlist <Item>`, and the corrections (`<Edited>`),
+ * reactions and receipts (`<Status>`) it carried, about 80 frames; then a
+ * `<CatchupDone>` per chat and the account's. `mode: 'live'` sends every
+ * message as a `<New>` with its `<Tail>` and `<Item>` instead, as a flush
+ * of the offline store or a resumed stream's backlog does. `console: 1`
+ * adds the stream itself as `account <XmlConsole>`, 250 elements of the
+ * archive's sizes (3.5 KB on average, our own OMEMO copies 8 KB) a page,
+ * as with the XML console open. `window.__burst` says how far it got.
+ */
+
+const NOISE = 'MwohCiAgIHN6b3htUkpkb3h2TXVsYm9rZW04b0dxYjN5QXZxdzRJd2QrWENyZ1dIUTB5dmp0cEJYNlk1dGdCMzdaQTBBRnVqa25oOVgrY0k0dTlKZXZQWk9qZVdlZ3B2aDBETWZ6NWNBdk4v';
+
+/** An archived result as the console shows it: an OMEMO message to us, `keys` key elements in it. */
+function archived(acc: string, id: number, from: string, keys: number): string {
+    const key = (rid: number) => `<key rid='${rid}' kex='true'>${NOISE}${NOISE}${NOISE}</key>`;
+    return (
+        `<message xmlns='jabber:client' from='${acc}' to='${acc}/another.im (Js).v64df9eGbG'><result xmlns='urn:xmpp:mam:2' id='${1793338648743207 + id}' queryid='mam-cf5a634b043297ff-91'>` +
+        `<forwarded xmlns='urn:xmpp:forward:0'><message xmlns='jabber:client' from='${from}' to='${acc}' type='chat' id='${id}'>` +
+        `<encrypted xmlns='urn:xmpp:omemo:2'><header sid='537865017'><keys jid='${acc}'>${Array.from({ length: keys }, (_, i) => key(783403283 + i)).join('')}</keys></header><payload>${NOISE}</payload></encrypted>` +
+        `<encryption xmlns='urn:xmpp:eme:0' name='OMEMO' namespace='urn:xmpp:omemo:2'/><store xmlns='urn:xmpp:hints'/><request xmlns='urn:xmpp:receipts'/><markable xmlns='urn:xmpp:chat-markers:0'/>` +
+        `<body>I sent you an OMEMO encrypted message but your client doesn't support OMEMO.</body></message>` +
+        `<delay xmlns='urn:xmpp:delay' from='another.im' stamp='2026-10-30T04:36:33.527958Z'/></forwarded></result></message>`
+    );
+}
+
+function text(ts: number, body: string, outgoing: boolean): Message {
+    return {
+        timestamp: ts,
+        is_outgoing: outgoing,
+        nick: outgoing ? '' : 'Peer',
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        encryption: 'omemo',
+        omemo_profiles: ['v2'],
+        content: { type: 'text', body },
+    };
+}
+
+mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
+    const acc = ACCOUNT;
+    const pages = Number(args.pages ?? 10);
+    const per = Number(args.per ?? 250);
+    const gap = Number(args.gap ?? 1450);
+    const nChats = Number(args.chats ?? 40);
+    const live = args.mode === 'live';
+    const consoleOn = Number(args.console ?? 0) === 1;
+    const open = String(args.open ?? '');
+    const progress = { page: 0, pages, frames: 0, done: false, started: performance.now(), ended: 0, marks: [] as number[], cost: {} as Record<string, number> };
+    (globalThis as { __burst?: unknown }).__burst = progress;
+    const emit = (module: string, name: string, a: Record<string, JsonValue>) => {
+        progress.frames++;
+        // The page's handlers run inside the emit: their synchronous share, by event.
+        const t0 = performance.now();
+        ctx.emit(module, name, a);
+        const k = `${module} ${name}`;
+        progress.cost[k] = (progress.cost[k] ?? 0) + performance.now() - t0;
+    };
+
+    // The list the walk lands in: the fixture's chats and as many more as asked.
+    const jids: string[] = ctx.chats.map((c) => c.jid);
+    for (let i = 0; jids.length < nChats; i++) {
+        const jid = `peer${String(i).padStart(2, '0')}@another.im`;
+        const entry: ChatEntry = {
+            jid,
+            name: `Peer ${i}`,
+            source: 'roster',
+            subscription: 'both',
+            groupchat: false,
+            autojoin: false,
+            last_activity: nowUs() - (i + 60) * 3_600_000_000,
+            unread: 0,
+            unread_mentions: 0,
+            approved: true,
+            groups: [],
+            pinned: 0,
+            callable: false,
+        };
+        ctx.chats.push(entry);
+        jids.push(jid);
+        emit('chatlist', 'Item', { acc, jid, item: entry as unknown as JsonValue });
+    }
+    const counts = new Map<string, number>();
+    let ts = nowUs() - pages * per * 2_000_000;
+    let seq = 0;
+
+    const page = () => {
+        progress.marks.push(performance.now());
+        // A page's messages spread over a dozen chats, the open one among them.
+        const touched = new Set<string>();
+        const rows: Array<[string, Message]> = [];
+        for (let i = 0; i < per; i++) {
+            const jid = i % 7 === 0 && open ? open : jids[(seq * 13 + i * 7) % Math.min(jids.length, 12 + (seq % 5))]!;
+            ts += 2_000_000;
+            seq++;
+            const outgoing = i % 3 === 0;
+            const m = text(ts, `archived line ${seq} ${'x'.repeat(20 + (seq % 60))}`, outgoing);
+            rows.push([jid, m]);
+            touched.add(jid);
+            (ctx.history[jid] ??= []).push(m);
+            counts.set(jid, (counts.get(jid) ?? 0) + 1);
+            if (consoleOn) {
+                const xml = archived(acc, seq, outgoing ? `${acc}/another.im (Js).loUd2vjlA4` : `${jid}/phone`, outgoing ? 10 : 2);
+                emit('account', 'XmlConsole', { acc, dir: 'in', xml, bytes: xml.length, ts: Date.now() });
+            }
+            if (live) {
+                emit('message', 'New', { acc, jid, message: m as unknown as JsonValue });
+                emit('message', 'Tail', { acc, jid, timestamp: m.timestamp, thread: '' });
+                const c = ctx.chats.find((x) => x.jid === jid);
+                if (c) {
+                    c.last_message = m;
+                    c.last_activity = m.timestamp;
+                    if (!outgoing && jid !== open) c.unread = (c.unread ?? 0) + 1;
+                    emit('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
+                }
+            }
+        }
+        if (!live) {
+            // What a page tells: corrections, reactions and receipts for rows
+            // stored before it (the open chat's among them), then per chat
+            // touched its tail and its row.
+            for (let i = 0; i < per / 10; i++) {
+                const [jid, m] = rows[i * 10]!;
+                emit('message', 'Edited', { acc, jid, message: { ...m, edited: true, edited_ts: m.timestamp + 1 } as unknown as JsonValue });
+                emit('message', 'Status', { acc, jid, timestamp: m.timestamp, remote_status: 'received' });
+            }
+            for (let i = 0; i < per / 20; i++) {
+                const [jid, m] = rows[i * 20 + 5]!;
+                emit('message', 'Reactions', { acc, jid, timestamp: m.timestamp, reactions: { '👍': ['peer'] } });
+            }
+            for (const jid of touched) {
+                const newest = rows.filter(([j]) => j === jid).at(-1)![1];
+                emit('message', 'Tail', { acc, jid, timestamp: newest.timestamp, thread: '' });
+                const c = ctx.chats.find((x) => x.jid === jid);
+                if (c) {
+                    c.last_message = newest;
+                    c.last_activity = newest.timestamp;
+                    emit('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
+                }
+            }
+        }
+        progress.page++;
+        if (progress.page < pages) {
+            setTimeout(page, gap);
+            return;
+        }
+        if (!live) {
+            for (const [jid, n] of counts) {
+                const c = ctx.chats.find((x) => x.jid === jid);
+                if (c && jid !== open) {
+                    c.unread = (c.unread ?? 0) + Math.ceil(n / 2);
+                    emit('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
+                }
+                emit('message', 'CatchupDone', { acc, jid, count: n });
+            }
+        }
+        emit('message', 'CatchupDone', { acc, jid: '', count: seq });
+        progress.done = true;
+        progress.ended = performance.now();
+    };
+
+    emit('message', 'CatchupStarted', { acc, jid: '' });
+    setTimeout(page, 0);
+});
