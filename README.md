@@ -103,7 +103,7 @@ through its JSON wire API.
 |---|---|---|---:|---:|---|
 | `ui/` | TypeScript | the client: views (42,617), state (24,716), protocol and the mock backend (9,909), the rest (1,758) | 79,000 | 84,528 | 98.6% |
 | | JS | two boot scripts that catch an old browser | 73 | -- | not measured |
-| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 9,623 | 6,164 | 95.4% (all of `src-tauri/src` on Linux, measured 2026-10-27) |
+| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 9,623 | 6,164 | 96.2% (all of `src-tauri/src` on Linux) |
 | `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 5,544 | 7,315 | 96.5% |
 | `worker/` | JS | the worker, its OPFS store and file system | 880 | 1,997 | 99.9% |
 | | C | the backend host compiled to wasm | 439 | -- | not measured |
@@ -122,9 +122,8 @@ Measured on 2026-10-30 for v0.7.16 (libtacky b745bf93, v1.1.16).
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
   over every `ui/src` file but the generated API: 59,733 of 60,590 lines,
   90.8% of branches. `make coverage-shell-all` runs all of `src-tauri/src`
-  on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 95.4% on
-  2026-10-27 (not measured again: its glue test stops at the store-key
-  check, on v0.7.15 too).
+  on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 9,210 of
+  9,573 source lines (96.2%).
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
   Robolectric: 3,452 of 3,578 lines (96.5%). `make coverage-worker` runs the
   worker's node suites: 873 of 874 lines. Measured 2026-10-30.

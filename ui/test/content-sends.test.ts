@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -160,8 +160,14 @@ describe('cards and the attach menu', () => {
         const r = await rig();
         await r.store.openChat(PAVEL);
         const api = r.store.api.wire.message;
+        // Both in one millisecond, as a fast machine sends them: each row
+        // still has a timestamp of its own (unique within a chat, as
+        // libtacky's store keys it).
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
         const c = await api.send_contact({ acc: r.acc, jid: PAVEL, contact_jid: 'lena@example.org', name: 'Lena' });
         const l = await api.send_location({ acc: r.acc, jid: PAVEL, lat: 59.43, lon: 24.75, name: 'Office' });
+        now.mockRestore();
+        expect(l).not.toBe(c);
         await until(() => [c, l].every((ts) => r.store.state.messages.some((m) => m.timestamp === ts)));
         const by = (ts: number) => r.store.state.messages.find((m) => m.timestamp === ts)!.content!;
         expect(by(c)).toMatchObject({ type: 'contact', jid: 'lena@example.org', name: 'Lena' });
