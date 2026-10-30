@@ -119,6 +119,18 @@ mockHandler('mock.xmlConsole', (args: Args, ctx: MockContext) => {
     return null;
 });
 
+/*
+ * Not a tacky call: any event as tacky would send it, for the steady-state
+ * bench's states that have no scripted cause in the mock (a reconnect's
+ * wait, a walk that has not ended).
+ *
+ *     anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'waiting', retry_in: 60000 } })
+ */
+mockHandler('mock.emit', (args: Args, ctx: MockContext) => {
+    ctx.emit(String(args.module ?? ''), String(args.name ?? ''), (args.args ?? {}) as Record<string, JsonValue>);
+    return null;
+});
+
 mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
     const acc = ACCOUNT;
     const pages = Number(args.pages ?? 10);

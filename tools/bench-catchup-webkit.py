@@ -100,6 +100,9 @@ SCENARIOS = {
     'voice': {'setup': [WORLD, f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).scrollIntoView({{ block: 'center' }})"],
               'drive': f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).shadowRoot.querySelector('.play').click()"},
     'gif': {'open': '', 'setup': [WORLD, _smoke_gif(), '']},
+    # The same GIF scrolled out of sight under 40 newer lines.
+    'gif-away': {'open': '', 'setup': [WORLD, _smoke_gif(), '', "for (let i = 0; i < 40; i++) anotherim.backend.notify('mock', 'threadReply', { jid: '100200300@telegram.another.im', body: 'a newer line ' + i })", '',
+                                       f"(() => {{ const v = {ROWS}.map((r) => r.shadowRoot.querySelector('video.clip.animation')).find(Boolean); window.__gifSeen = v ? v.getBoundingClientRect().bottom : -1; }})()"]},
     'call': {'setup': [WORLD, "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 0 })", f"{CALLVIEW}.querySelector('[data-action=accept]').click()",
                        f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"]},
     'call-docked': {'setup': [WORLD, "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 0 })", f"{CALLVIEW}.querySelector('[data-action=accept]').click()",
@@ -111,6 +114,8 @@ SCENARIOS = {
     'contacts': {'setup': [WORLD, "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })"]},
     'accounts2': {'setup': [WORLD, "anotherim.store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' })", "anotherim.store.api.accountEnable('bob@work.example')"]},
     'console-docked': {'setup': [WORLD, *OPEN_XMLC], 'drive': EVERY.format(js="anotherim.backend.notify('mock', 'xmlConsole', {})", ms=1000)},
+    'waiting': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'waiting', retry_in: 600000 } })"]},
+    'catching-up': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'CatchupStarted', args: { acc: 'ann@another.im', jid: '' } })"]},
     'console-away': {'setup': [WORLD, *OPEN_XMLC, '', ESC], 'drive': EVERY.format(js="anotherim.backend.notify('mock', 'xmlConsole', {})", ms=1000)},
 }
 
@@ -182,7 +187,11 @@ TRACE_REPORT = r"""
         for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
     }
     const anims = roots.flatMap((r) => r.getAnimations()).filter((a) => a.playState === 'running').map(describe);
-    return JSON.stringify({ cbs: T.cbs, renders: T.renders, events: T.events, anims });
+    const media = roots.flatMap((r) => [...r.querySelectorAll('video, audio')]).map((v) => {
+        const b = v.getBoundingClientRect();
+        return v.localName + (v.paused ? ' paused' : ' playing') + (b.bottom <= 0 || b.top >= innerHeight || !b.width ? ' out of sight' : ' in sight');
+    });
+    return JSON.stringify({ cbs: T.cbs, renders: T.renders, events: T.events, anims, media });
 })()
 """
 
@@ -512,6 +521,9 @@ def trace_lines(t: dict) -> list:
     if t.get('anims'):
         from collections import Counter
         out.append('    running animations: ' + '; '.join(f'{a} x{n}' for a, n in Counter(t['anims']).most_common(8)))
+    if t.get('media'):
+        from collections import Counter
+        out.append('    media: ' + '; '.join(f'{a} x{n}' for a, n in Counter(t['media']).most_common(8)))
     return out
 
 
