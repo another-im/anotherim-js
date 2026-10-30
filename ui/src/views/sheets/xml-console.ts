@@ -195,8 +195,19 @@ export class AimXmlConsole extends LitElement {
                 padding: 4px 0;
             }
 
+            /* An element off screen is neither laid out nor painted: a
+               catch-up is 250 elements of 3.5-8 KB a page, and the list
+               laid out every one of them, a 1000 elements under the
+               auto-scroll, as each page came in -- 280-460 ms of the
+               page's thread a page in WebKitGTK and a third of a core,
+               160 ms and a fifth with this (make bench-catchup; the user,
+               2026-10-30: "the sync takes long time and took many CPU",
+               with the console open). The height an element had when last
+               drawn stands in for it, a guess until then. */
             .entry {
                 border-bottom: var(--hairline-width) solid var(--hairline);
+                content-visibility: auto;
+                contain-intrinsic-size: auto 320px;
             }
 
             .entry summary {

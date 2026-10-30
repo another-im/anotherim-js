@@ -81,6 +81,12 @@ export class GatewayChats {
     #asking = new Map<string, Promise<GatewayChat | null>>();
     /** Domains whose `disco info` failed, asked again on the account's next connect. */
     #failed = new Set<string>();
+    /**
+     * Of those, the ones no server answered for (remote-server-not-found,
+     * remote-server-timeout): nobody there to ask anything else of either,
+     * a contact's OMEMO lists included, until the next connect.
+     */
+    #dead = new Set<string>();
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -88,6 +94,7 @@ export class GatewayChats {
         gateways(store).subscribe(() => this.#changed());
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}|`)) this.#failed.delete(k);
+            for (const k of [...this.#dead]) if (k.startsWith(`${acc}|`)) this.#dead.delete(k);
         });
     }
 
@@ -157,14 +164,38 @@ export class GatewayChats {
                     if (g) this.#changed();
                     return g;
                 },
-                () => {
+                (err: unknown) => {
                     this.#failed.add(k);
+                    if (/remote-server-(not-found|timeout)/.test(err instanceof Error ? err.message : String(err))) this.#dead.add(k);
                     return null;
                 },
             )
             .finally(() => this.#asking.delete(k));
         this.#asking.set(k, p);
         return p;
+    }
+
+    /** Whether no server answered for the peer's domain when its `disco info` was asked this session. */
+    unreachable(acc: string, jid: string): boolean {
+        const domain = peerDomain(acc, jid);
+        return !!domain && this.#dead.has(`${acc}|${domain}`);
+    }
+
+    /**
+     * What the peer's domain is, once its `disco info` has answered (or
+     * failed): the gateway the chat goes through or is with, or null --
+     * at once for our own server's people and a domain already asked.
+     */
+    settled(acc: string, jid: string): Promise<GatewayChat | null> {
+        const now = this.encryptionGateway(acc, jid);
+        if (now) return Promise.resolve(now);
+        const domain = peerDomain(acc, jid) || selfDomain(acc, jid);
+        if (!domain) return Promise.resolve(null);
+        try {
+            return this.#ask(acc, domain).then(() => this.encryptionGateway(acc, jid));
+        } catch {
+            return Promise.resolve(null);
+        }
     }
 
     /** `gatewayFor`, with the domain asked about behind it when that is still to do. */

@@ -93,3 +93,13 @@ describe('the console in a window of its own', () => {
         expect(capture.enabled).toBe(true);
     });
 });
+
+describe('the list under a catch-up', () => {
+    it('lays out only the elements on screen: each row skips its layout and paint while off it', () => {
+        const styles = (customElements.get('aim-xml-console') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles;
+        const css = styles.map((x) => x.cssText).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+        const entry = /\n\s*\.entry \{([^}]*)\}/.exec(css)?.[1] ?? '';
+        expect(entry).toMatch(/content-visibility:\s*auto/);
+        expect(entry).toMatch(/contain-intrinsic-size:\s*auto \d+px/);
+    });
+});
