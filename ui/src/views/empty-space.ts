@@ -73,6 +73,7 @@
  * browser's menu: it is the browser's page as much as ours.
  */
 import { hasTextSelection } from './text-selection.js';
+import { watchKeyboard } from './soft-keyboard.js';
 
 /** What a press on any of these does is its own. */
 const OWN_PRESS = new Set([
@@ -264,6 +265,8 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         if (e.composedPath().some((n) => n instanceof Element && isTextField(n))) return;
         e.preventDefault();
     };
+    // Which keyboard the keys come from, for soft-keyboard.ts's caret rules.
+    const unwatch = watchKeyboard(win);
     win.addEventListener('mousedown', mousedown, true);
     win.addEventListener('pointerdown', touchDown, { capture: true, passive: true });
     win.addEventListener('pointermove', touchMove, { capture: true, passive: true });
@@ -275,6 +278,7 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
     // Android: bubbling, so a menu of the app's has cancelled it by the time it gets here.
     else if (opts.shell) win.addEventListener('contextmenu', contextmenu);
     return () => {
+        unwatch();
         win.removeEventListener('mousedown', mousedown, true);
         win.removeEventListener('pointerdown', touchDown, true);
         win.removeEventListener('pointermove', touchMove, true);
