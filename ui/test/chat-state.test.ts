@@ -214,6 +214,52 @@ describe('OmemoChats', () => {
         expect(transport.calls('omemo', 'chat_state')).toHaveLength(2);
     });
 
+    it("prepares only a chat a view looks at: a catch-up's <ChatState> for any other chat fetches nothing", async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        const MIRA = 'mira@another.im';
+        const unknown = { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' };
+        transport.event('omemo', 'ChatState', { acc: ACC, jid: MIRA, state: { jid: MIRA, ...unknown } });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        // Opened: its state is known already, and now it is fetched ahead, once.
+        expect(omemo.get(ACC, MIRA)).toMatchObject({ known: true, peerSupports: 'unknown' });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: MIRA }, undefined]]);
+        omemo.get(ACC, MIRA);
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toHaveLength(1);
+    });
+
+    it('fetches no keys for a gateway\'s user, nor for anyone on a domain no server answers for, and does for a plain server once it has answered', async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        const unknown = (jid: string) => ({ jid, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        const open = async (jid: string, info: (() => void) | null) => {
+            omemo.get(ACC, jid);
+            if (info) info();
+            transport.answer('omemo', 'chat_state', unknown(jid));
+            await flush();
+            await flush();
+        };
+        // A Telegram user at tackygram: its domain says gateway/telegram.
+        await open('100200300@telegram.example', () =>
+            transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }),
+        );
+        // A gateway that is gone (the user's tg.another.im): no server answers for it.
+        await open('4242@tg.example', () => transport.fail('disco', 'info', 'remote-server-not-found: tg.example'));
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        // A person on another server: asked of once its domain is known for one.
+        const BOB = 'bob@elsewhere.example';
+        omemo.get(ACC, BOB);
+        transport.answer('omemo', 'chat_state', unknown(BOB));
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+    });
+
     it('switches a chat on by hand even when it is already on by default, making the choice the user\'s', async () => {
         const { transport, store } = await begun();
         const omemo = new OmemoChats(store);
