@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.7.17" date="2026-10-30" type="stable">
+      <description>
+        <p>
+          another.im 0.7.17, built on libtacky 1.1.17: a touch screen with a
+          physical keyboard gets its cursor placed again and taps outside
+          the chat feed work again; a gateway or server that is briefly
+          unreachable no longer causes key lookups for its contacts; a
+          contact typing no longer costs half a CPU core.
+        </p>
+      </description>
+    </release>
     <release version="0.7.16" date="2026-10-30" type="stable">
       <description>
         <p>

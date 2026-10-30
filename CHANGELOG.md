@@ -4,6 +4,22 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.17 — 2026-10-30
+
+Built on libtacky 1.1.17; pairs with tackygram 0.3.13.
+
+- A phone with a Bluetooth keyboard, or a tablet with a keyboard cover,
+  gets its cursor placed again once a key is typed; a tap on a message
+  row in selection mode, an occupant row or the call screen works again
+  with the keyboard down.
+- A gateway whose server is briefly unreachable, or that only the roster
+  knows, no longer triggers key lookups for its contacts; a server marked
+  unreachable is asked again after ten minutes.
+- Less CPU while the app sits open: a contact typing, in the open chat
+  or in a chat list row, no longer makes the whole list lay itself out
+  again on every beat of the dots (half a core down to a few percent).
+- Test suite: the known timing flakes fixed.
+
 ## 0.7.16 — 2026-10-30
 
 Built on libtacky 1.1.16; pairs with tackygram 0.3.13.
