@@ -295,6 +295,47 @@ describe('OmemoChats', () => {
         }
     });
 
+    // The 2026-10-30 audit of 0.7.16, L2: a gateway whose disco#info failed
+    // for a passing reason (restarting, an IQ timeout) became a plain chat
+    // whose users' keys were fetched again.
+    it('takes a domain whose disco#info failed as a gateway when the roster holds its own JID (an XEP-0100 registration), and fetches no keys for its users', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const booted = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ACC]);
+        await flush();
+        transport.answer('chatlist', 'get', [] as never);
+        transport.answer('roster', 'get', [{ jid: 'tg.example', name: 'Telegram', subscription: 'both', approved: true, groups: [] }] as never);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await booted;
+        expect(store.state.activeAccount).toBe(ACC);
+        expect(store.state.roster.map((r) => r.jid)).toContain('tg.example');
+        const omemo = new OmemoChats(store);
+        const USER = '4242@tg.example';
+        omemo.get(ACC, USER);
+        transport.fail('disco', 'info', 'service-unavailable');
+        transport.answer('omemo', 'chat_state', { jid: USER, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        await flush();
+        await flush();
+        expect(gatewayChats(store).encryptionGateway(ACC, USER)).toMatchObject({ jid: 'tg.example' });
+        expect(omemo.get(ACC, USER)).toMatchObject({ known: true, enabled: false });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        // A domain the roster knows nothing of stays a plain chat after a failure, as before.
+        const CAROL = 'carol@other.example';
+        omemo.get(ACC, CAROL);
+        transport.fail('disco', 'info', 'service-unavailable');
+        await flush();
+        expect(gatewayChats(store).encryptionGateway(ACC, CAROL)).toBeNull();
+    });
+
     it('switches a chat on by hand even when it is already on by default, making the choice the user\'s', async () => {
         const { transport, store } = await begun();
         const omemo = new OmemoChats(store);

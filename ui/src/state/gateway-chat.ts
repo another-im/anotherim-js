@@ -162,6 +162,23 @@ export class GatewayChats {
         this.#failed.delete(k);
     }
 
+    /**
+     * A gateway known without its `disco info`, for when that failed: the
+     * account's roster holding the domain's own JID, which an XEP-0100
+     * registration puts there (the 2026-10-30 audit of 0.7.16, L2: a
+     * gateway restarting, or an IQ timing out, made its users plain chats
+     * whose keys were fetched and failed again). What an earlier answer
+     * said stays in `#known` across connects already. Nothing is written
+     * to the browser's storage: which networks an account bridges to is
+     * the account's business, not a plain file's.
+     */
+    #remembered(acc: string, domain: string): GatewayChat | null {
+        const st = this.#store.state;
+        if (st.activeAccount !== acc) return null;
+        const item = st.roster.find((r) => r.jid.toLowerCase() === domain.toLowerCase());
+        return item ? { jid: domain, kind: '', name: item.name ?? '' } : null;
+    }
+
     /** The domain's gateway, its `disco info` asked once when the server does not list it. */
     #ask(acc: string, domain: string): Promise<GatewayChat | null> {
         const now = this.#lookup(acc, domain);
@@ -186,7 +203,12 @@ export class GatewayChats {
                         // Told when it lapses, so a chat looked at meanwhile is prepared then.
                         setTimeout(() => this.#changed(), DEAD_MS + 1);
                     }
-                    return null;
+                    const g = this.#remembered(acc, domain);
+                    if (g) {
+                        this.#known.set(k, g);
+                        this.#changed();
+                    }
+                    return g;
                 },
             )
             .finally(() => this.#asking.delete(k));
