@@ -8,6 +8,7 @@ import { AuthorNames } from '../src/state/authors.js';
 import { ChatSearch, DEBOUNCE_MS } from '../src/state/chat-search.js';
 import { Drafts } from '../src/state/drafts.js';
 import { OmemoChats } from '../src/state/omemo-chat.js';
+import { DEAD_MS, gatewayChats } from '../src/state/gateway-chat.js';
 import { Selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -256,6 +257,42 @@ describe('OmemoChats', () => {
         transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
         await flush();
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+    });
+
+    // The 2026-10-30 audit of 0.7.16, L1: a domain marked down was left
+    // unprobed until the next connect; libtacky's own mark lasts ten minutes.
+    it('asks a domain that no server answered for again once its mark lapses, and then fetches the chat ahead', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { transport, store } = await begun();
+            const omemo = new OmemoChats(store);
+            const BOB = 'bob@elsewhere.example';
+            omemo.get(ACC, BOB);
+            transport.fail('disco', 'info', 'remote-server-timeout: elsewhere.example');
+            transport.answer('omemo', 'chat_state', { jid: BOB, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+            await flush();
+            await flush();
+            expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+            expect(gatewayChats(store).unreachable(ACC, BOB)).toBe(true);
+            // Within the ten minutes: nothing asked again, however often the chat is drawn.
+            omemo.get(ACC, BOB);
+            await flush();
+            expect(transport.calls('disco', 'info')).toHaveLength(1);
+            let told = 0;
+            omemo.subscribe(() => told++);
+            await vi.advanceTimersByTimeAsync(DEAD_MS + 5);
+            expect(told).toBeGreaterThan(0);
+            expect(gatewayChats(store).unreachable(ACC, BOB)).toBe(false);
+            omemo.get(ACC, BOB);
+            await flush();
+            expect(transport.calls('disco', 'info')).toHaveLength(2);
+            transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
+            await flush();
+            await flush();
+            expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('switches a chat on by hand even when it is already on by default, making the choice the user\'s', async () => {

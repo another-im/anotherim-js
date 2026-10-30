@@ -187,11 +187,10 @@ export class OmemoChats {
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
         const k = key(acc, jid);
-        if (!this.#wanted.has(k)) {
-            this.#wanted.add(k);
-            const s = this.#state.get(k);
-            if (s) this.#prepare(acc, jid, s);
-        }
+        this.#wanted.add(k);
+        // Also later: a domain down when the chat was first looked at is asked again once its mark lapses.
+        const known = this.#state.get(k);
+        if (known && !this.#prepared.has(k)) this.#prepare(acc, jid, known);
         if (!this.#rooms.has(k) && gatewayChats(this.#store).wantEncryption(acc, jid)) {
             this.#read(acc, jid);
             return THROUGH_GATEWAY;
@@ -334,11 +333,17 @@ export class OmemoChats {
     #prepare(acc: string, jid: string, s: OmemoChatState): void {
         const k = key(acc, jid);
         if (!(s.enabled || s.peerSupports === 'unknown') || this.#prepared.has(k) || this.#rooms.has(k)) return;
-        this.#prepared.add(k);
         const gw = gatewayChats(this.#store);
+        // Down lately: left until the mark lapses (gateway-chat.ts DEAD_MS), then asked again.
+        if (gw.unreachable(acc, jid)) return;
+        this.#prepared.add(k);
         void gw.settled(acc, jid).then((g) => {
             // Forgotten meanwhile (a reconnect): that session's ask is its own.
-            if (!this.#prepared.has(k) || g || gw.unreachable(acc, jid)) return;
+            if (!this.#prepared.has(k) || g) return;
+            if (gw.unreachable(acc, jid)) {
+                this.#prepared.delete(k);
+                return;
+            }
             this.#store.api.omemoPrepareChat(acc, jid);
         });
     }
