@@ -1,10 +1,11 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind } from '../protocol/model.js';
+import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
+import { captchas } from '../state/captcha.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
@@ -1255,7 +1256,7 @@ export class AimChatList extends LitElement {
             );
             return;
         }
-        const subtitle = roomStatusLine(c) || strangerAddress(this.store, acc, c);
+        const subtitle = roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid))) || strangerAddress(this.store, acc, c);
         openMenu(
             this.store,
             'chat-row',

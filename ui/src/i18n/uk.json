@@ -2534,5 +2534,15 @@
         "many": "Порівняйте ці {n} емодзі із застосунком {network} співрозмовника.",
         "other": "Порівняйте ці {n} емодзі із застосунком {network} співрозмовника."
     },
-    "If they differ, someone is between the gateway and {peer}.": "Якщо вони відрізняються, між шлюзом і {peer} хтось є."
+    "If they differ, someone is between the gateway and {peer}.": "Якщо вони відрізняються, між шлюзом і {peer} хтось є.",
+    "Verify to join {room}": "Підтвердьте, щоб увійти до {room}",
+    "Verification request": "Запит на перевірку",
+    "{room} asks you to prove you are a person before it lets you in.": "{room} просить підтвердити, що ви людина, перш ніж впустити вас.",
+    "{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.": "{jid} просить вас розв'язати CAPTCHA. Ви нікуди там не входите, тож це може бути хитрість, щоб ви розв'язали її за когось іншого. Скасуйте, якщо не чекали цього.",
+    "Wrong answer.": "Неправильна відповідь.",
+    "Joining again…": "Входимо знову…",
+    "The verification to join {room} expired.": "Час на перевірку для входу до {room} минув.",
+    "This room asks you to verify before it lets you in.": "Ця кімната просить пройти перевірку, перш ніж впустити вас.",
+    "Verify…": "Пройти перевірку…",
+    "Waiting for verification…": "Чекає на перевірку…"
 }

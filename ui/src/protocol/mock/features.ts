@@ -20,6 +20,7 @@ import './stickers.js';
 import './content.js';
 import './profile.js';
 import './rooms.js';
+import './captcha.js';
 import './server-info.js';
 import './schedule.js';
 import './ephemeral.js';

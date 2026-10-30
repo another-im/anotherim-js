@@ -28,5 +28,6 @@ import './media-browser.js';
 import './contacts-first.js';
 import './sso-signin.js';
 import './rooms.js';
+import './captcha-sheet.js';
 
 import 'virtual:optional-modules';

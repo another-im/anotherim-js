@@ -550,8 +550,10 @@ export function chatActions(store: Store): ChatActions {
  * What the row menu says under a room's title (`ChatRowMenu.qml`
  * `statusLine`). States nobody can do anything about say nothing.
  */
-export function roomStatusLine(chat: ChatEntry): string {
+export function roomStatusLine(chat: ChatEntry, verifying = false): string {
     if (!chat.groupchat) return '';
+    // The room holds our join for its CAPTCHA (state/captcha.ts).
+    if (verifying && chat.room_state !== 'joined') return t('Waiting for verification…');
     switch (chat.room_state) {
         case 'error': {
             const reason = joinFailure(chat);
@@ -613,10 +615,16 @@ export interface RoomGate {
     failed: boolean;
     /** The nickname was in use: another can be picked. */
     nick: boolean;
+    /** The room asks a CAPTCHA before it lets us in: "Verify…" brings its dialog back. */
+    verify?: boolean;
 }
 
-export function roomGate(chat: ChatEntry, connected: boolean): RoomGate | null {
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false): RoomGate | null {
     if (!chat.groupchat || !connected) return null;
+    // The join waits for our answer (state/captcha.ts): nothing goes to the room till then.
+    if (verifying && chat.room_state !== 'joined') {
+        return { why: t('This room asks you to verify before it lets you in.'), failed: false, nick: false, verify: true };
+    }
     switch (chat.room_state) {
         case 'error':
             return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: chat.room_error === 'conflict' };

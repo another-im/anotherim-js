@@ -37,6 +37,7 @@ import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallp
 import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
+import { captchas } from '../state/captcha.js';
 import { serviceActor } from './rows/service-row.js';
 import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
@@ -1448,6 +1449,8 @@ export class AimChatView extends LitElement {
             details(store).subscribe(bump),
             // And what a room's header says of it (subject, description, headcount).
             roomHeadcount(store).subscribe(bump),
+            // A room's join held for its CAPTCHA (state/captcha.ts, the room gate).
+            captchas(store).subscribe(bump),
             // Our own name heads the chat with ourselves.
             ownPresence(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
@@ -3132,7 +3135,7 @@ export class AimChatView extends LitElement {
         this.#drawnDraft = { acc: this.acc, jid: chat.jid, draft: d };
         // A room we cannot write to: why, and the way in, over a composer
         // that keeps the draft but sends nothing (`roomGate`).
-        const out = roomGate(chat, store.state.connState[this.acc] === 'connected');
+        const out = roomGate(chat, store.state.connState[this.acc] === 'connected', !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)));
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         return html`${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out

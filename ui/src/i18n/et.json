@@ -2374,5 +2374,15 @@
         "one": "Võrdle seda emojit teise inimese {network}-rakendusega.",
         "other": "Võrdle neid {n} emojit teise inimese {network}-rakendusega."
     },
-    "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel."
+    "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel.",
+    "Verify to join {room}": "Kinnita, et liituda: {room}",
+    "Verification request": "Kontrollipäring",
+    "{room} asks you to prove you are a person before it lets you in.": "{room} palub enne sisselaskmist tõestada, et oled inimene.",
+    "{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.": "{jid} palub sul lahendada CAPTCHA. Sa ei liitu seal millegagi, nii et see võib olla trikk, et lahendaksid selle kellegi teise eest. Tühista, kui sa seda ei oodanud.",
+    "Wrong answer.": "Vale vastus.",
+    "Joining again…": "Liitun uuesti…",
+    "The verification to join {room} expired.": "Ruumiga {room} liitumise kontroll aegus.",
+    "This room asks you to verify before it lets you in.": "See ruum palub enne sisselaskmist kontrolli läbida.",
+    "Verify…": "Kinnita…",
+    "Waiting for verification…": "Ootab kontrolli…"
 }
