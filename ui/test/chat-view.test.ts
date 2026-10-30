@@ -18,6 +18,7 @@ import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
 import { chooseWallpaperImage, clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { resetKeyboard, watchKeyboard } from '../src/views/soft-keyboard.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
 import { chatTrust, outgoingTrust } from '../src/views/shield.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
@@ -1313,6 +1314,59 @@ describe('<aim-chat-view> opening a chat', () => {
             window.matchMedia = real;
             (window as { innerWidth: number }).innerWidth = width;
         }
+    });
+
+    // The 2026-10-30 audit, M1: a tablet in a keyboard cover or a phone with
+    // a Bluetooth keyboard raises no on-screen keyboard, and its keys after
+    // a chat switch went nowhere. A key only a physical keyboard sends gives
+    // the caret rules back, at any width; an on-screen keyboard's IME key
+    // takes them away again.
+    it('puts the caret in the field on a touch screen once a physical keyboard was seen, at any width, and stops again on an on-screen keyboard', async () => {
+        const real = window.matchMedia;
+        window.matchMedia = ((q: string) =>
+            ({ matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+        const width = window.innerWidth;
+        const unwatch = watchKeyboard(window);
+        const key = (init: KeyboardEventInit & { keyCode?: number }) => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+        try {
+            for (const w of [900, 380]) {
+                (window as { innerWidth: number }).innerWidth = w;
+                resetKeyboard();
+                const { store, view, done } = await page();
+                await settle();
+                expect(focused(view)).toBe(false);
+                // A Tab from the cover's keys.
+                key({ key: 'Tab', keyCode: 9 });
+                await store.openChat(ROOM);
+                await settle();
+                await store.openChat(PAVEL);
+                await settle();
+                expect(focused(view)).toBe(true);
+                // The on-screen keyboard after all: its characters come as the IME key.
+                key({ key: 'Unidentified', keyCode: 229 });
+                (view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea') as HTMLTextAreaElement).blur();
+                await store.openChat(ROOM);
+                await settle();
+                await store.openChat(PAVEL);
+                await settle();
+                expect(focused(view)).toBe(false);
+                await done();
+            }
+        } finally {
+            unwatch();
+            resetKeyboard();
+            window.matchMedia = real;
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+    });
+
+    // The 2026-10-30 audit, M2: the empty-space rule swallows a finger's tap
+    // only where it is marked quiet, and the feed's scroller is the place.
+    it('marks the feed’s scroller as the background where a finger’s tap is no click', async () => {
+        const { view, done } = await page();
+        await settle();
+        expect(view.shadowRoot!.querySelector('.scroll')!.hasAttribute('data-quiet-taps')).toBe(true);
+        await done();
     });
 
     // The user, 2026-10-13: "focus on inputbar. then click on omemo. exit omemo. focus lost. same for

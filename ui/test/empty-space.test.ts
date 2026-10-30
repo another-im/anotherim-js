@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -166,6 +166,8 @@ describe('a press on empty space', () => {
     it('keeps the caret in the field for a finger’s tap and makes no tap of it, which leaves a button, a link and text their own', () => {
         off = installEmptySpace(document, { shell: true });
         const { q, field } = scene();
+        // The feed's background (chat-view.ts's scroller is marked so).
+        q('.pane').setAttribute('data-quiet-taps', '');
         let clicks = 0;
         let downs = 0;
         q('.pane').addEventListener('click', () => clicks++);
@@ -201,6 +203,52 @@ describe('a press on empty space', () => {
         expect(tap(sheet).defaultPrevented).toBe(true);
         expect(tap(scrim).defaultPrevented).toBe(true);
         expect(clicks).toBe(2);
+    });
+
+    // The 2026-10-30 audit, M2: a cancelled touchend takes the click with
+    // it, so only the feed's own background is quiet; an empty-looking spot
+    // elsewhere may be something's to click.
+    it('swallows a finger’s tap only on the feed’s background: an occupant row, the call stage and a row in selection mode still click', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q, field } = scene();
+        let clicks = 0;
+        // An occupant row of the people pane, outside any feed.
+        q('.claimed').addEventListener('click', () => clicks++);
+        expect(tap(q('.claimed')).defaultPrevented).toBe(true);
+        expect(clicks).toBe(1);
+        expect(document.activeElement).toBe(field);
+        // A row in a feed: beside its bubble the gap is quiet, until the row is in selection mode.
+        q('.pane').setAttribute('data-quiet-taps', '');
+        const row = document.createElement('aim-message-row');
+        const root = row.attachShadow({ mode: 'open' });
+        root.innerHTML = `<div class="row"><div class="bubble"><div class="body">hi</div></div></div>`;
+        q('.pane').append(row);
+        row.addEventListener('click', () => clicks++, true);
+        const gap = root.querySelector('.row')!;
+        expect(tap(gap).type).toBe('touchend');
+        expect(clicks).toBe(1);
+        row.setAttribute('selecting', '');
+        expect(tap(gap).type).toBe('mousedown');
+        expect(clicks).toBe(2);
+        expect(document.activeElement).toBe(field);
+    });
+
+    it('takes a finger resting up to the long press (500 ms) on the feed as a tap', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q } = scene();
+        q('.pane').setAttribute('data-quiet-taps', '');
+        let now = 1_000_000;
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        try {
+            const pointer = { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 7, button: 0, isPrimary: true, clientX: 50, clientY: 50 };
+            q('.pane').dispatchEvent(new PointerEvent('pointerdown', pointer));
+            now += 480;
+            const end = new Event('touchend', { bubbles: true, composed: true, cancelable: true });
+            q('.pane').dispatchEvent(end);
+            expect(end.defaultPrevented).toBe(true);
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     it('does not bring the focus into the field for a finger’s tap when it was elsewhere', () => {

@@ -74,6 +74,9 @@ function fromInfo(domain: string, info: JsonValue | null | undefined): GatewayCh
     return null;
 }
 
+/** How long a domain no server answered for is left alone: libtacky's own DOMAIN_DOWN_MS (omemo.tcl), ten minutes. */
+export const DEAD_MS = 10 * 60_000;
+
 export class GatewayChats {
     #store: Store;
     /** What `disco info` said of each domain, by `acc|domain`: the gateway, or null for none. */
@@ -83,10 +86,13 @@ export class GatewayChats {
     #failed = new Set<string>();
     /**
      * Of those, the ones no server answered for (remote-server-not-found,
-     * remote-server-timeout): nobody there to ask anything else of either,
-     * a contact's OMEMO lists included, until the next connect.
+     * remote-server-timeout), with when the mark lapses: nobody there to
+     * ask anything else of either, a contact's OMEMO lists included, for
+     * `DEAD_MS` or until the next connect, whichever comes first. Then the
+     * domain is asked again (the 2026-10-30 audit of 0.7.16, L1: a passing
+     * server-to-server outage had kept its people unprobed all session).
      */
-    #dead = new Set<string>();
+    #dead = new Map<string, number>();
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -94,7 +100,7 @@ export class GatewayChats {
         gateways(store).subscribe(() => this.#changed());
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}|`)) this.#failed.delete(k);
-            for (const k of [...this.#dead]) if (k.startsWith(`${acc}|`)) this.#dead.delete(k);
+            for (const k of [...this.#dead.keys()]) if (k.startsWith(`${acc}|`)) this.#dead.delete(k);
         });
     }
 
@@ -148,10 +154,36 @@ export class GatewayChats {
         return this.#ask(acc, domain);
     }
 
+    /** A down-mark that has lapsed goes, and with it the failure, so the domain is asked again. */
+    #lapse(k: string): void {
+        const until = this.#dead.get(k);
+        if (until === undefined || until > Date.now()) return;
+        this.#dead.delete(k);
+        this.#failed.delete(k);
+    }
+
+    /**
+     * A gateway known without its `disco info`, for when that failed: the
+     * account's roster holding the domain's own JID, which an XEP-0100
+     * registration puts there (the 2026-10-30 audit of 0.7.16, L2: a
+     * gateway restarting, or an IQ timing out, made its users plain chats
+     * whose keys were fetched and failed again). What an earlier answer
+     * said stays in `#known` across connects already. Nothing is written
+     * to the browser's storage: which networks an account bridges to is
+     * the account's business, not a plain file's.
+     */
+    #remembered(acc: string, domain: string): GatewayChat | null {
+        const st = this.#store.state;
+        if (st.activeAccount !== acc) return null;
+        const item = st.roster.find((r) => r.jid.toLowerCase() === domain.toLowerCase());
+        return item ? { jid: domain, kind: '', name: item.name ?? '' } : null;
+    }
+
     /** The domain's gateway, its `disco info` asked once when the server does not list it. */
     #ask(acc: string, domain: string): Promise<GatewayChat | null> {
         const now = this.#lookup(acc, domain);
         const k = `${acc}|${domain}`;
+        this.#lapse(k);
         if (now || this.#known.has(k) || this.#failed.has(k)) return Promise.resolve(now);
         const asking = this.#asking.get(k);
         if (asking) return asking;
@@ -166,8 +198,17 @@ export class GatewayChats {
                 },
                 (err: unknown) => {
                     this.#failed.add(k);
-                    if (/remote-server-(not-found|timeout)/.test(err instanceof Error ? err.message : String(err))) this.#dead.add(k);
-                    return null;
+                    if (/remote-server-(not-found|timeout)/.test(err instanceof Error ? err.message : String(err))) {
+                        this.#dead.set(k, Date.now() + DEAD_MS);
+                        // Told when it lapses, so a chat looked at meanwhile is prepared then.
+                        setTimeout(() => this.#changed(), DEAD_MS + 1);
+                    }
+                    const g = this.#remembered(acc, domain);
+                    if (g) {
+                        this.#known.set(k, g);
+                        this.#changed();
+                    }
+                    return g;
                 },
             )
             .finally(() => this.#asking.delete(k));
@@ -175,10 +216,13 @@ export class GatewayChats {
         return p;
     }
 
-    /** Whether no server answered for the peer's domain when its `disco info` was asked this session. */
+    /** Whether no server answered for the peer's domain when its `disco info` was last asked, within `DEAD_MS`. */
     unreachable(acc: string, jid: string): boolean {
         const domain = peerDomain(acc, jid);
-        return !!domain && this.#dead.has(`${acc}|${domain}`);
+        if (!domain) return false;
+        const k = `${acc}|${domain}`;
+        this.#lapse(k);
+        return this.#dead.has(k);
     }
 
     /**
