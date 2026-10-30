@@ -174,7 +174,7 @@ def run(mode: str, probe: bool) -> dict:
         evaluate(f'String(!!({js}))', seen)
 
     def ready():
-        setup = f"anotherim.store.openChat('{OPEN}');"
+        setup = f"anotherim.store.openChat('{OPEN}'); {os.environ.get('BENCH_SETUP', '')};"
         if 'console' in mode:
             setup += " anotherim.store.feature('xml-console-dock', () => { throw new Error('no dock') }).open('ann@another.im');"
         evaluate(f'(() => {{ {setup} return "" }})()', lambda _: later(2500, start))
@@ -220,24 +220,30 @@ def run(mode: str, probe: bool) -> dict:
 
 
 hz = os.sysconf('SC_CLK_TCK')
+REPS = int(os.environ.get('BENCH_REPS') or 1)
+
+
+def median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else 0
+
+
 for mode in MODES:
-    # The probe keeps the thread turning, which is CPU of its own: the
-    # process's CPU is read from a run without it.
-    r = run(mode, True)
-    plain = run(mode, False)
-    for k in ('ticks0', 'ticks1', 't0', 't1'):
-        if k in plain:
-            r[k] = plain[k]
-    if 'error' in r:
-        print(f'bench-catchup {mode}: ERROR {r["error"]}')
-        continue
-    cpu = (r['ticks1'] - r['ticks0']) * 1000 / hz
-    span = (r['t1'] - r['t0']) * 1000
-    pages = r['pages']
-    print(f'bench-catchup {mode}: {len(pages)} pages, {r["frames"]} frames, {r["chats"]} chats; '
-          f'main thread busy {r["during"]:.0f} ms during + {r["after"]:.0f} ms after '
-          f'(per page median {sorted(pages)[len(pages) // 2] if pages else 0:.1f} ms, max {max(pages, default=0):.1f} ms, longest task {r["longest"]:.1f} ms); '
-          f'web process CPU {cpu:.0f} ms over {span:.0f} ms wall ({cpu * 100 / span:.0f} %)')
-    cost = r.get('cost') or {}
-    if cost:
-        print('    synchronous in the handlers: ' + ', '.join(f'{k} {v:.0f} ms' for k, v in sorted(cost.items(), key=lambda kv: -kv[1]) if v >= 1))
+    for rep in range(REPS):
+        # The probe keeps the thread turning, which is CPU of its own: the
+        # process's CPU is read from a run without it.
+        r = run(mode, True)
+        plain = run(mode, False)
+        if 'error' in r or 'error' in plain:
+            print(f'bench-catchup {mode}: ERROR {r.get("error") or plain.get("error")}')
+            continue
+        cpu = (plain['ticks1'] - plain['ticks0']) * 1000 / hz
+        span = (plain['t1'] - plain['t0']) * 1000
+        pages = r['pages']
+        print(f'bench-catchup {mode}: {len(pages)} pages, {r["frames"]} frames, {r["chats"]} chats; '
+              f'main thread busy {r["during"]:.0f} ms during + {r["after"]:.0f} ms after '
+              f'(per page median {median(pages):.1f} ms, max {max(pages, default=0):.1f} ms, longest task {r["longest"]:.1f} ms); '
+              f'web process CPU {cpu:.0f} ms over {span:.0f} ms wall ({cpu * 100 / span:.0f} %)')
+        cost = r.get('cost') or {}
+        if cost:
+            print('    synchronous in the handlers: ' + ', '.join(f'{k} {v:.0f} ms' for k, v in sorted(cost.items(), key=lambda kv: -kv[1]) if v >= 1))
