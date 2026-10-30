@@ -217,6 +217,15 @@ mod store {
     use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
 
     pub static FAIL: AtomicU8 = AtomicU8::new(0);
+
+    /// The credential store failing as FAIL's `mode` says (0: not), from a
+    /// process's start: this process's cache (kept_cache.rs) forgets what
+    /// reads found, as it keeps an entry read for the process (a locked
+    /// store would not be asked again).
+    pub fn fail(mode: u8) {
+        FAIL.store(mode, Ordering::SeqCst);
+        crate::kept_cache::global().forget_all();
+    }
     static KEPT: Mutex<BTreeMap<(String, String), Vec<u8>>> = Mutex::new(BTreeMap::new());
 
     fn failure() -> keyring::Result<()> {
@@ -269,12 +278,16 @@ mod store {
     }
 
     /// Keep `secret` as if an install had: another store's, or one from before the scoping.
+    /// The entry is forgotten by this process's cache (kept_cache.rs), as if the app
+    /// started after the install: the cache keeps what a read found for the process
+    /// (an absent entry too), so an entry made behind its back was never read.
     pub fn put(service: &str, user: &str, secret: Option<&[u8]>) {
         let mut k = KEPT.lock().unwrap();
         match secret {
             Some(s) => k.insert((service.to_owned(), user.to_owned()), s.to_vec()),
             None => k.remove(&(service.to_owned(), user.to_owned())),
         };
+        crate::kept_cache::global().written(user);
     }
 }
 
@@ -836,15 +849,15 @@ fn keys(cx: &Ctx) {
     assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
     ok(&main, "device_key_delete", json!({}));
     // A locked store: no key to be had, and said so.
-    store::FAIL.store(1, Ordering::SeqCst);
+    store::fail(1);
     assert_eq!(ok(&main, "device_key_probe", json!({})), json!(false));
     assert!(err(&main, "device_key_read", json!({})).contains("locked"));
     assert!(err(&main, "device_key_delete", json!({})).contains("locked"));
-    store::FAIL.store(2, Ordering::SeqCst);
+    store::fail(2);
     assert!(err(&main, "device_key_create", json!({})).contains("Secret Service"));
-    store::FAIL.store(3, Ordering::SeqCst);
+    store::fail(3);
     assert!(!err(&main, "device_key_read", json!({})).is_empty());
-    store::FAIL.store(0, Ordering::SeqCst);
+    store::fail(0);
 
     assert_eq!(ok(&main, "presence_key_probe", json!({})), json!({ "available": true, "hardware": false, "kind": "secret-service" }));
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
@@ -874,12 +887,12 @@ fn keys(cx: &Ctx) {
     store::put(SVC, &k2_rc1, None);
     store::put(SVC, k2_old, None);
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
-    store::FAIL.store(1, Ordering::SeqCst);
+    store::fail(1);
     assert_eq!(ok(&main, "presence_key_probe", json!({})), json!({ "available": false, "hardware": false, "kind": "none" }));
     assert!(err(&main, "presence_key_read", json!({ "reason": "r" })).contains("locked"));
-    store::FAIL.store(3, Ordering::SeqCst);
+    store::fail(3);
     assert!(!err(&main, "presence_key_create", json!({ "reason": "r" })).is_empty());
-    store::FAIL.store(0, Ordering::SeqCst);
+    store::fail(0);
 }
 
 /// The delivery sheet's two settings: hide on close (the tray's "Stay
