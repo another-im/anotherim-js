@@ -214,12 +214,23 @@ WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtackymedia_webrtc.so
 LINK_ROOT ?= $(if $(filter libtacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
 LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 
+# The Rust profile of the backend's own crate (tacky-core: the stream, the
+# XML and JSON, the keyring). libtacky's deps.mk defaults it to debug, for
+# iterating on libtacky itself; an app links the release one, as the Android,
+# Windows, iOS and wasm lanes already do through their own makefiles. Until
+# 0.7.16 the host lane (make app, the AppImage, the Flatpak) left it unsaid
+# and shipped a debug tacky-core, whose XML parse is about six times slower:
+# a day's archive catch-up took the laptop twice the iPhone's time (the
+# user, 2026-10-30). BACKEND_PROFILE=debug asks for the old one.
+BACKEND_PROFILE ?= release
+
 # What the backend's make is told. On the command line, because tcl.mk
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.
 BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
     LIBRESSL_BUILD=$(BACKEND_ABS)/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     TACKY_MEDIA_BUILD=$(BACKEND_ABS)/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
-    CARGO_TARGET_DIR=$(BACKEND_ABS)/target LIBOUT=$(ROOT_LIBTACKY) \
+    CARGO_TARGET_DIR=$(BACKEND_ABS)/target CARGO_PROFILE=$(BACKEND_PROFILE) \
+    LIBOUT=$(ROOT_LIBTACKY) \
     $(if $(JOBS),JOBS=$(JOBS))
 
 # The worker's tarballs and wasm cargo tree follow the nested backend's
