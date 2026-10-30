@@ -101,43 +101,45 @@ through its JSON wire API.
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: views (41,838), state (24,224), protocol and the mock backend (9,667), the rest (1,756) | 77,485 | 82,057 | 99.0% |
+| `ui/` | TypeScript | the client: views (42,617), state (24,716), protocol and the mock backend (9,909), the rest (1,758) | 79,000 | 84,528 | 98.6% |
 | | JS | two boot scripts that catch an old browser | 73 | -- | not measured |
-| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 8,768 | 5,807 | 95.4% (all of `src-tauri/src` on Linux) |
-| `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 5,437 | 7,204 | 96.5% |
+| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 9,623 | 6,164 | 95.4% (all of `src-tauri/src` on Linux, measured 2026-10-27) |
+| `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 5,544 | 7,315 | 96.5% |
 | `worker/` | JS | the worker, its OPFS store and file system | 880 | 1,997 | 99.9% |
 | | C | the backend host compiled to wasm | 439 | -- | not measured |
 | | Tcl | a package index for stubs | 4 | -- | not measured |
-| **total** | TypeScript 77,485 · Rust 8,768 · Kotlin 5,437 · JS 953 · C 439 · Tcl 4 | | **93,086** | **97,065** | |
-| everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 9,092 | -- | -- |
+| **total** | TypeScript 79,000 · Rust 9,623 · Kotlin 5,544 · JS 953 · C 439 · Tcl 4 | | **95,563** | **100,004** | |
+| everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 9,989 | -- | -- |
 
-Measured on 2026-10-27 at 7a0cf4ed, v0.7.10 (libtacky 1b5b33de, v1.1.10).
+Measured on 2026-10-30 for v0.7.16 (libtacky b745bf93, v1.1.16).
 
 - *code*: non-blank, non-comment lines of the files git tracks, by the
   rules of libtacky's `tools/stats.py`. The generated wire API
-  (`ui/src/protocol/generated/api.ts`, 15,991 lines), JSON, CSS, HTML and
+  (`ui/src/protocol/generated/api.ts`, 16,047 lines), JSON, CSS, HTML and
   the language catalogues are not counted.
 - *tests*: `ui/test/`, `src-tauri/tests/`, Rust `#[cfg(test)]` modules,
   Kotlin `src/test/` and `src/testGms/`, `worker/test/`.
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
-  over every `ui/src` file but the generated API: 58,663 of 59,277 lines,
+  over every `ui/src` file but the generated API: 59,733 of 60,590 lines,
   90.8% of branches. `make coverage-shell-all` runs all of `src-tauri/src`
-  on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 95.4%.
+  on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 95.4% on
+  2026-10-27 (not measured again: its glue test stops at the store-key
+  check, on v0.7.15 too).
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
-  Robolectric: 3,380 of 3,501 lines (96.5%). `make coverage-worker` runs the
-  worker's node suites: 873 of 874 lines. Measured 2026-10-27.
+  Robolectric: 3,452 of 3,578 lines (96.5%). `make coverage-worker` runs the
+  worker's node suites: 873 of 874 lines. Measured 2026-10-30.
 
 ### Tests
 
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 388 | 4,300 | 2026-10-27: 4,292 passed, 8 skipped |
-| Types and catalogues | `make check` | -- | -- | 2026-10-27: passed, 2,122 strings in all five languages |
-| Shell, plain-std modules | `make test-shell` | 34 | 274 | 2026-10-27: all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 396 | 4,452 | 2026-10-30: 4,444 passed, 8 skipped |
+| Types and catalogues | `make check` | -- | -- | 2026-10-30: passed, 2,135 strings in all five languages |
+| Shell, plain-std modules | `make test-shell` | 36 | 294 | 2026-10-30: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
-| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 48 | 492 | 2026-10-27: all passed |
-| wasm worker under node | `make test-worker` | 5 | -- | 2026-10-27: all passed |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 7,315 checks | 2026-10-27: all passed |
+| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 46 | 502 | 2026-10-30: all passed |
+| wasm worker under node | `make test-worker` | 5 | -- | 2026-10-30: all passed |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 7,754 checks | 2026-10-30: all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## Docs

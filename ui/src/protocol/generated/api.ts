@@ -144,7 +144,7 @@ export type Attachment = {
     hash?: string;
     /** The original's height in pixels (XEP-0446 <height/>), 0 when unknown. */
     height?: number;
-    /** `voice` or `video_note` for a recorded note, since 1.1.3 `animation` for a GIF of an MTProto secret chat (the network's animated document, drawn looping and silent), since 1.1.16 also for a video or GIF share whose XEP-0446 <file/> carries urn:tacky:animation:0 (a Telegram GIF through a gateway), '' for any other file. */
+    /** `voice` or `video_note` for a recorded note, since 1.1.3 `animation` for a GIF of an MTProto secret chat (the network's animated document, drawn looping and silent), since 1.1.15 also for a video or GIF share whose XEP-0446 <file/> carries urn:tacky:animation:0 (a Telegram GIF through a gateway), '' for any other file. */
     kind?: string;
     localpath?: string;
     mime: string;
@@ -7504,13 +7504,13 @@ export type CapsServerFeaturesEvent = {
     identities?: string;
 };
 
-/** Someone asks us to solve a CAPTCHA. Only a message whose form is FORM_TYPE urn:xmpp:captcha and whose challenge field repeats the message's id is one; a carbon is not. */
+/** Someone asks us to solve a CAPTCHA. Only a message whose form is FORM_TYPE urn:xmpp:captcha and whose challenge field repeats the message's id is one; a carbon is not. A proof of work from our server or a room we know is not told (the library answers it) unless its label is refused, it is not found within 90 seconds or the challenger refuses the answer (since 1.1.16). */
 export type CaptchaChallengeEvent = {
     /** The form's from field: the entity our held stanza was addressed to (the room joined), empty when absent. */
     about: string;
     /** The account the event is about. */
     acc: Jid;
-    /** The challenge form, hidden fields included; a field's media names its image by cid (in media) or by uri (to fetch). */
+    /** The challenge form, hidden fields included; a field's media names its image by cid (in media) or by uri (to fetch). A SHA-256 proof-of-work field beside a field for a person is left out (since 1.1.16), so the typed answer completes the form. */
     form: DataForm;
     /** Who asks: the room or server the answer goes to. */
     from: Jid;
@@ -9944,7 +9944,7 @@ export class CapsWire {
     }
 }
 
-/** XEP-0158 CAPTCHA challenges that arrive in a message (a room on a join, a server holding a stanza): the host is told, draws the form and answers. A challenge is kept in memory for 15 minutes, at most 16 at once, and belongs to the stream it came on. */
+/** XEP-0158 CAPTCHA challenges that arrive in a message (a room on a join, a server holding a stanza): the host is told, draws the form and answers. A proof of work (the form's SHA-256 field) from our server or a room we know is solved and answered by the library with no <Challenge> (since 1.1.16); the host hears one only when there is something to answer or the proof could not be given. A challenge is kept in memory for 15 minutes, at most 16 at once, and belongs to the stream it came on. */
 export class CaptchaWire {
     readonly #backend: WireBackend;
 
