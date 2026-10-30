@@ -29,6 +29,18 @@
  * tap with the focus elsewhere is the engine's own, so a phone's keyboard
  * is never brought up by it.
  *
+ * But a tap with the focus kept in the field did bring it up (the user,
+ * 2026-10-30: "keyboard popping up in scrolled chats"): Chromium, the
+ * Android WebView's engine, asks for the on-screen keyboard after every
+ * tap it makes while a field has the focus, so with the keyboard put down
+ * by Back -- the caret still in the composer -- each tap on the feed's
+ * gaps put it back up. So a finger's tap on empty space, with a text field
+ * focused, has its `touchend` cancelled: the engine makes no tap of it --
+ * no compatibility mousedown (the focus stays), no click, no keyboard --
+ * and a keyboard that is up stays up. A finger that moves (a scroll) or
+ * rests (a long press) is left alone, and so is a tap in a sheet or the
+ * overlays, whose scrims close on their click.
+ *
  * The native menu. In the Tauri shells a right-click nothing claims opened
  * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
  * menu of this app's.
@@ -99,6 +111,16 @@ function deepFocus(doc: Document): Element | null {
     return el;
 }
 
+/**
+ * Take the caret out of the text field that has it, if one does: for a
+ * finger's long press, after which Chromium raises the on-screen keyboard
+ * when the focused field holds text (message-row.ts).
+ */
+export function releaseField(doc: Document): void {
+    const el = deepFocus(doc);
+    if (isTextField(el)) (el as HTMLElement).blur();
+}
+
 /** Whether `el` takes typing: a textarea, a text-like input, an editable element. */
 export function isTextField(el: Element | null): boolean {
     if (!el) return false;
@@ -162,6 +184,13 @@ export interface EmptySpaceOptions {
     dev?: boolean;
 }
 
+/** How far a finger may wander and still tap, as message-row.ts's long press allows. */
+const TAP_SLOP_PX = 10;
+/** A finger down longer than this is a long press, not a tap. */
+const TAP_MS = 450;
+/** Taps in these are theirs: a sheet (its host is its scrim) and the overlays (the menu's and the dialog's scrims). */
+const LAYERS = new Set(['AIM-SHEET', 'AIM-OVERLAYS']);
+
 /** Installs both rules on `doc`'s window; returns their removal. */
 export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () => void {
     const win = doc.defaultView;
@@ -185,12 +214,38 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         if (hasTextSelection(doc)) return;
         e.preventDefault();
     };
+    // A finger's tap on empty space with a field focused: see the header.
+    let touch: { id: number; x: number; y: number; at: number } | null = null;
+    const touchDown = (e: PointerEvent) => {
+        touch = null;
+        if (e.pointerType !== 'touch' || !e.isPrimary || !isTextField(deepFocus(doc))) return;
+        const path = e.composedPath();
+        if (!pressIsEmpty(path) || path.some((n) => n instanceof Element && LAYERS.has(n.tagName))) return;
+        touch = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now() };
+    };
+    const touchMove = (e: PointerEvent) => {
+        if (!touch || e.pointerId !== touch.id) return;
+        if (Math.abs(e.clientX - touch.x) > TAP_SLOP_PX || Math.abs(e.clientY - touch.y) > TAP_SLOP_PX) touch = null;
+    };
+    const touchGone = (e: PointerEvent) => {
+        if (touch && e.pointerId === touch.id && e.type === 'pointercancel') touch = null;
+    };
+    const touchEnd = (e: TouchEvent) => {
+        const t = touch;
+        touch = null;
+        if (!t || !e.cancelable || Date.now() - t.at > TAP_MS || !isTextField(deepFocus(doc))) return;
+        e.preventDefault();
+    };
     const desktopMenu = (e: MouseEvent) => {
         if (opts.dev && e.shiftKey) return;
         if (e.composedPath().some((n) => n instanceof Element && isTextField(n))) return;
         e.preventDefault();
     };
     win.addEventListener('mousedown', mousedown, true);
+    win.addEventListener('pointerdown', touchDown, { capture: true, passive: true });
+    win.addEventListener('pointermove', touchMove, { capture: true, passive: true });
+    win.addEventListener('pointercancel', touchGone, { capture: true, passive: true });
+    win.addEventListener('touchend', touchEnd, { capture: true, passive: false });
     // The desktop: in the capture phase, so no handler that stops the event
     // and no exception further down can let the webview's menu through.
     if (opts.desktop) win.addEventListener('contextmenu', desktopMenu, true);
@@ -198,6 +253,10 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
     else if (opts.shell) win.addEventListener('contextmenu', contextmenu);
     return () => {
         win.removeEventListener('mousedown', mousedown, true);
+        win.removeEventListener('pointerdown', touchDown, true);
+        win.removeEventListener('pointermove', touchMove, true);
+        win.removeEventListener('pointercancel', touchGone, true);
+        win.removeEventListener('touchend', touchEnd, true);
         win.removeEventListener('contextmenu', desktopMenu, true);
         win.removeEventListener('contextmenu', contextmenu);
     };

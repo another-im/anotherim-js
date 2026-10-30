@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { closeEdgeTakes } from './swipe-close.js';
+import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
@@ -1706,8 +1707,14 @@ export class AimMessageRow extends LitElement {
     #onContextMenu(e: MouseEvent) {
         e.preventDefault();
         // The engine's own long-press menu event (Android's WebView sends
-        // one): the long press below is the finger's, and it decides.
-        if (this.#touching) return;
+        // one): the long press below is the finger's, and it decides. Right
+        // after it the engine raises the keyboard if the field with the
+        // caret holds text, so the field lets go of it now: the menu coming
+        // would take it anyway, and the keyboard would rise under it.
+        if (this.#touching) {
+            releaseField(document);
+            return;
+        }
         this.#menu(e.clientX, e.clientY, false);
     }
 

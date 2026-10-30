@@ -482,6 +482,36 @@ describe('the long press of a row', () => {
     });
 });
 
+describe('the long press of a row, with the caret in a field', () => {
+    afterEach(() => vi.useRealTimers());
+
+    // The engine's long press (its contextmenu) raises the keyboard when the
+    // focused field holds text, before the menu comes; the field lets go of
+    // the caret there, so the keyboard is not brought up under the menu.
+    it('takes the caret out of the field at the engine’s long-press event', async () => {
+        vi.useFakeTimers();
+        const field = document.createElement('textarea');
+        field.value = 'a draft';
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        document.body.append(field, el);
+        el.message = msg(9);
+        await el.updateComplete;
+        const bubble = el.shadowRoot!.querySelector('.bubble')!;
+        field.focus();
+        expect(document.activeElement).toBe(field);
+        // A mouse's right click leaves the field alone.
+        bubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
+        expect(document.activeElement).toBe(field);
+        pointer(bubble, 'pointerdown', 100, { pointerType: 'touch', pointerId: 7 });
+        bubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
+        expect(document.activeElement).not.toBe(field);
+        vi.advanceTimersByTime(600);
+        pointer(bubble, 'pointerup', 100, { pointerType: 'touch', pointerId: 7 });
+        el.remove();
+        field.remove();
+    });
+});
+
 describe('in the chat page', () => {
     it('sweeps by mouse, Esc clears, and a long press opens the menu, whose Select starts selection mode', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
