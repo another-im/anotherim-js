@@ -27,6 +27,8 @@
  * focus to the opener for a moment.
  */
 
+import { keyboardPops } from './soft-keyboard.js';
+
 /** Never made inert behind a layer: they are drawn above every layer. */
 const KEEP = 'aim-window-controls, aim-backend-notice, aim-connection-notice';
 
@@ -95,9 +97,9 @@ function giveBack(layer: Layer, el: HTMLElement): void {
     if (now && now !== document.body && !composedContains(el, now)) return;
     const back = returnTarget(layer);
     if (!back) return;
-    // Not into a field on a phone, where focusing one pops the keyboard
-    // uninvited (chat-view.ts's `phoneLayout`, the same 600px).
-    if (back.matches('input, textarea, [contenteditable]') && innerWidth < 600) return;
+    // Not into a field on a phone or a touch screen, where focusing one
+    // pops the keyboard uninvited (soft-keyboard.ts).
+    if (back.matches('input, textarea, [contenteditable]') && keyboardPops()) return;
     back.focus({ preventScroll: true });
 }
 

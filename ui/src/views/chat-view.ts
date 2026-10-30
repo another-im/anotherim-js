@@ -31,6 +31,7 @@ import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { canEnable, encryptionReason, encryptionTitle, openEncryptionInfo, roomEncryptionReason, roomEncryptionTitle } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
+import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
@@ -1235,7 +1236,8 @@ export class AimChatView extends LitElement {
     #onWindowFocus = () => {
         const range = this.#caretAtBlur;
         this.#caretAtBlur = null;
-        if (!range) return;
+        // Not on a touch screen, where the field taking it back is the keyboard coming up.
+        if (!range || keyboardPops()) return;
         // After the browser's own focus return, which may already have done it.
         setTimeout(() => {
             const composer = this.composer;
@@ -1549,7 +1551,8 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Whether the caret may be put back in the field now, on a desktop: a
+     * Whether the caret may be put back in the field now, on a desktop (no
+     * phone width, no touch screen without a mouse, soft-keyboard.ts): a
      * chat open with a field that takes text, nothing floating over it, no
      * messages selected, the chat's search bar not open, no thread pane
      * (which has a field of its own), and the focus not in another field
@@ -1559,7 +1562,7 @@ export class AimChatView extends LitElement {
     #mayTakeCaret(): boolean {
         const store = this.store;
         const composer = this.composer;
-        if (!store || !this.chat || !composer || composer.disabled || !this.isConnected || phoneLayout()) return false;
+        if (!store || !this.chat || !composer || composer.disabled || !this.isConnected || keyboardPops()) return false;
         const ui = store.ui.state;
         if (ui.sheets.length || ui.menu || ui.dialog || certificates(store).pending) return false;
         if (selection(store).count || chatSearch(store).state.open) return false;
@@ -1786,15 +1789,17 @@ export class AimChatView extends LitElement {
     /**
      * Opening a chat puts the caret in the field at once (`ChatPage.qml`'s
      * `forceActiveFocus` on load), from the list, the picker, a key or a
-     * link alike -- except at phone width, where focusing pops the keyboard
-     * over the conversation just opened; there the field waits to be
+     * link alike -- except at phone width or on a touch screen
+     * (soft-keyboard.ts), where focusing pops the keyboard over the
+     * conversation just opened; there the field waits to be
      * tapped, as the Qt client's phone rule has it. The composer's own
      * textarea renders a microtask after this element, so the focus waits
      * for it; the draft's caret rule (`#focusForDraft`) is folded in, so a
      * chat opened with a reply pending is not focused twice.
      */
     #focusOnOpen() {
-        this.#focusForDraft();
+        // A reply or an edit left pending in the chat asks for no keyboard on a touch screen.
+        this.#focusForDraft(keyboardPops());
         this.focusComposer();
     }
 
@@ -1907,7 +1912,7 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The caret back in the field, by the phone-width rule above: for the
+     * The caret back in the field, by the touch-screen rule above: for the
      * open chat's row picked again, which took the focus and switched
      * nothing, so `#focusOnOpen` never ran.
      *
@@ -1921,7 +1926,7 @@ export class AimChatView extends LitElement {
             const ui = this.store?.ui.state;
             return !!ui && (ui.sheets.length > 0 || !!ui.menu || !!ui.dialog);
         };
-        if (phoneLayout() || layerUp()) return;
+        if (keyboardPops() || layerUp()) return;
         const composer = this.composer;
         if (!composer) return;
         void composer.updateComplete.then(() => {
@@ -4034,8 +4039,8 @@ export class AimChatView extends LitElement {
         if (ok) off();
     }
 
-    /** The caret goes to the field when a reply or an edit begins. */
-    #focusForDraft() {
+    /** The caret goes to the field when a reply or an edit begins; `quiet` only notes it (a chat opened with one pending). */
+    #focusForDraft(quiet = false) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
@@ -4043,7 +4048,7 @@ export class AimChatView extends LitElement {
         const now = d.editing ? `e${d.editing}` : d.reply ? `r${d.reply.ts}` : '';
         if (now !== this.#composing) {
             this.#composing = now;
-            if (now) this.composer?.focus();
+            if (now && !quiet) this.composer?.focus();
         }
     }
 
