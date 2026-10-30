@@ -646,7 +646,8 @@ bench-store: web
 	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
 
 ## bench-catchup: time the page in WebKitGTK under an account catch-up's frames, played by the mock
-##   (tools/bench-catchup-webkit.py; BENCH_MODES=archive,archive+console,live BENCH_PAGES=10 BENCH_GAP=1450 BENCH_CHATS=40)
+##   (tools/bench-catchup-webkit.py; BENCH_MODES=archive,archive+console,live BENCH_PAGES=10 BENCH_GAP=1450 BENCH_CHATS=40);
+##   the steady-state scenarios are modes too (BENCH_MODES=list40,chat200,typing,... BENCH_SPAN=20000, the list in the tool)
 bench-catchup: build-mock
 	$(PYTHON) tools/bench-catchup-webkit.py $(MOCKDIST)
 
