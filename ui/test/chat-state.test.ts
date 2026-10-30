@@ -128,7 +128,7 @@ describe('Drafts', () => {
 });
 
 describe('Selection', () => {
-    it('copies bodies oldest first, drops an armed selection of one after an action, and clears on a switch', async () => {
+    it('copies bodies oldest first, and clears on a switch', async () => {
         const { backend, store } = await onMock();
         const sel = new Selection(store);
         const [first, second] = HISTORY[PAVEL]!;
@@ -149,11 +149,9 @@ describe('Selection', () => {
         expect(store.state.activeAccount).toBe('ann@another.im');
         expect(sel.text()).toMatch(/^pavel@another\.im, \[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\n/);
         sel.clear();
-        sel.arm(first!);
-        expect(sel.lone).toBe(first);
-        sel.dropArmed();
         expect(sel.count).toBe(0);
         sel.toggle(first!);
+        expect(sel.lone).toBe(first);
         await store.openChat('mira@example.org');
         expect(sel.count).toBe(0);
         await backend.stop();

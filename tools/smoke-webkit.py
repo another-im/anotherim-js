@@ -768,17 +768,21 @@ SCREENS = [
         ('nor a bubble', f"{USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) === 'none'"),
         ('the composer still does', f"{USER_SELECT}({COMPOSER}.querySelector('textarea')) === 'text'"),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        # A long press picks the message and does nothing more; letting go
-        # opens no menu (the user, 2026-10-23: "to open popup you need to
-        # release and hold again"). Moving across rows would pick a run.
-        ('a long press selects the message, the menu not yet open', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
-        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
-        ('and letting go there opens no menu and keeps the pick', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
+        # A long press opens the message's menu at once and picks nothing
+        # (the user, 2026-10-30: "not possible to open context menu (because
+        # of selects)"); the menu's Select starts selection mode, where a
+        # long press is still the menu of the message pressed.
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        ("a second long press on the picked message opens the bubble's menu", f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
+        ("a long press opens the bubble's menu, with Select and Select text, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && t.includes('Select text') && t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
-        ('and its release leaves the menu open and the message picked', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && anotherim.store.feature('selection').count === 1"),
-        "document.getElementById('smoke-coarse').remove(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+        ('and its release leaves the menu open, still nothing picked', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && !anotherim.store.feature('selection').count"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Select').click()",
+        ('Select picks the message and closes the menu', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
+        f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-3).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
+        ('in selection mode a long press on another message opens its menu', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && anotherim.store.feature('selection').count === 1"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
+        "anotherim.store.ui.closeMenu(); anotherim.store.feature('selection').clear()",
+        "document.getElementById('smoke-coarse').remove()",
         ('with a mouse a bubble is selectable as before', f"{COARSE_MEDIA}('not all') && {USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) !== 'none'"),
         ('and a chat list row too', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) !== 'none' && {COARSE_MEDIA}('(pointer: coarse)')"),
     ]),
@@ -805,6 +809,20 @@ SCREENS = [
         ('every row has its circle, one ticked', f"(() => {{ const rows = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message); return rows.length > 1 && rows.every((r) => !!r.shadowRoot.querySelector('.pick')) && rows.filter((r) => r.shadowRoot.querySelector('.pick.on')).length === 1; }})()"),
         ('the circles line up at the right edge', f"(() => {{ const xs = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message).map((r) => Math.round(r.shadowRoot.querySelector('.pick').getBoundingClientRect().right)); return xs.every((x) => Math.abs(x - xs[0]) <= 1); }})()"),
     ]),
+    # The same at a phone's width: a finger on a bubble is its menu, and
+    # neither the long press nor letting go puts the caret in the field
+    # (on a phone that is the keyboard coming up uninvited).
+    ('touch menu phone', 380, 720, [
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 420 }}))",
+        ("a long press opens the bubble's menu with Select, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && !anotherim.store.feature('selection').count; }})()"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 420 }))",
+        ('the menu inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
+        "anotherim.store.ui.closeMenu()",
+        ('closing it leaves the caret out of the field', f"!{COMPOSER}.querySelector('textarea').matches(':focus')"),
+        "document.getElementById('smoke-coarse').remove()",
+    ], '', None, 'day'),
     ('selection phone', 380, 720, [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",

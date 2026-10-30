@@ -11,7 +11,7 @@ import '../sheet.js';
  * as it opens, for the platform's own selection handles (the user,
  * 2026-10-23: "we need a possibility to hold among the text (or just 'select
  * text' menu item) that will help to copy selected text in android"). On a
- * touch screen the bubble's long press is the selection gesture
+ * touch screen the bubble's long press opens the message's menu
  * (drag-select.ts), so the finger cannot pick words there. Copy takes the
  * words picked inside the block (the last pick there, should the tap on it
  * have ended the selection), or the whole text when none are.

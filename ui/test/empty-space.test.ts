@@ -63,13 +63,23 @@ function press(target: Element, init: { pointerType?: string; button?: number } 
 /**
  * A finger's tap as Chromium (the Android WebView) delivers it: the pointer
  * and touch events while the finger is down, then, once it lifts without
- * having moved, the compatibility `mousedown`, whose default moves the
- * focus as a mouse's does, and the click.
+ * having moved and its `touchend` was not cancelled, the compatibility
+ * `mousedown`, whose default moves the focus as a mouse's does, and the
+ * click. A cancelled `touchend` makes no tap at all: no mousedown, no
+ * click, and nothing for the WebView to raise the keyboard for. Returns
+ * the cancelled `touchend`, or the `mousedown`. `move` is how far the
+ * finger travels before it lifts (a scroll).
  */
-function tap(target: Element) {
-    const pointer = { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 7, button: 0, isPrimary: true };
+function tap(target: Element, move = 0): Event {
+    const pointer = { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 7, button: 0, isPrimary: true, clientX: 50, clientY: 50 };
     target.dispatchEvent(new PointerEvent('pointerdown', pointer));
-    target.dispatchEvent(new PointerEvent('pointerup', pointer));
+    target.dispatchEvent(new Event('touchstart', { bubbles: true, composed: true, cancelable: true }));
+    if (move) target.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY: 50 + move }));
+    target.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientY: 50 + move }));
+    const end = new Event('touchend', { bubbles: true, composed: true, cancelable: true });
+    target.dispatchEvent(end);
+    if (end.defaultPrevented) return end;
+    if (move) return end;
     const md = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0 });
     target.dispatchEvent(md);
     if (!md.defaultPrevented) {
@@ -150,17 +160,22 @@ describe('a press on empty space', () => {
     });
 
     // The user, on a phone with a keyboard of its own: "Touching empty
-    // space with a finger is enough for the focus to drop".
-    it('keeps the caret in the field for a finger’s tap, which leaves a button, a link and text their own', () => {
+    // space with a finger is enough for the focus to drop"; and on one
+    // without (2026-10-30): "keyboard popping up in scrolled chats" -- a
+    // tap the WebView makes while a field has the focus raises its keyboard.
+    it('keeps the caret in the field for a finger’s tap and makes no tap of it, which leaves a button, a link and text their own', () => {
         off = installEmptySpace(document, { shell: true });
         const { q, field } = scene();
         let clicks = 0;
+        let downs = 0;
         q('.pane').addEventListener('click', () => clicks++);
+        q('.pane').addEventListener('mousedown', () => downs++);
         expect(tap(q('.pane')).defaultPrevented).toBe(true);
         expect(tap(q('.gap')).defaultPrevented).toBe(true);
         expect(document.activeElement).toBe(field);
-        // The click comes all the same.
-        expect(clicks).toBe(2);
+        // No tap at all: the touchend was cancelled, so no mousedown and no click.
+        expect(downs).toBe(0);
+        expect(clicks).toBe(0);
         expect(tap(q('.btn')).defaultPrevented).toBe(false);
         expect(document.activeElement).toBe(q('.btn'));
         field.focus();
@@ -168,6 +183,24 @@ describe('a press on empty space', () => {
         expect(document.activeElement).toBe(q('.link'));
         field.focus();
         expect(tap(q('.words')).defaultPrevented).toBe(false);
+    });
+
+    it('leaves a finger that moves (a scroll) and a tap in a sheet or the overlays (a scrim closes on its click) to the engine', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q, field } = scene();
+        expect(tap(q('.pane'), 40).defaultPrevented).toBe(false);
+        const sheet = document.createElement('aim-sheet');
+        const overlays = document.createElement('aim-overlays');
+        const scrim = document.createElement('div');
+        overlays.append(scrim);
+        document.body.append(sheet, overlays);
+        field.focus();
+        let clicks = 0;
+        sheet.addEventListener('click', () => clicks++);
+        scrim.addEventListener('click', () => clicks++);
+        expect(tap(sheet).defaultPrevented).toBe(true);
+        expect(tap(scrim).defaultPrevented).toBe(true);
+        expect(clicks).toBe(2);
     });
 
     it('does not bring the focus into the field for a finger’s tap when it was elsewhere', () => {

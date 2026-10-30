@@ -1266,6 +1266,55 @@ describe('<aim-chat-view> opening a chat', () => {
         await done();
     });
 
+    // The user, 2026-10-30: "keyboard popping up in scrolled chats". A touch
+    // screen with no mouse -- a tablet, a phone on its side, a foldable --
+    // is wider than the phone rule's 600px, and focusing the field there
+    // raises the keyboard just the same.
+    it('puts no caret in the field uninvited on a wide touch screen: not on opening, a feed tap, a menu closing, a reply pending, nor the window coming back', async () => {
+        const real = window.matchMedia;
+        window.matchMedia = ((q: string) =>
+            ({ matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 900;
+        try {
+            const { store, view, done } = await page();
+            await settle();
+            expect(focused(view)).toBe(false);
+            // A tap on the feed (its click) and a menu coming and going.
+            view.shadowRoot!.querySelector('.scroll')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
+            await settle();
+            expect(focused(view)).toBe(false);
+            store.ui.menu({ x: 0, y: 0, items: [{ label: 'x', run: () => undefined }] });
+            await settle();
+            store.ui.closeMenu();
+            await settle();
+            expect(focused(view)).toBe(false);
+            // The window coming back after the field had the caret (the keyboard put down by Back meanwhile).
+            const area = view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!;
+            area.focus();
+            window.dispatchEvent(new Event('blur'));
+            area.blur();
+            window.dispatchEvent(new Event('focus'));
+            await settle();
+            expect(focused(view)).toBe(false);
+            // A chat opened again with a reply pending in it.
+            const m = store.state.messages.find((x) => !x.is_outgoing && !x.retracted)!;
+            drafts(store).replyTo(ACC, PAVEL, m);
+            await settle();
+            area.blur();
+            await store.openChat(ROOM);
+            await settle();
+            await store.openChat(PAVEL);
+            await settle();
+            expect(focused(view)).toBe(false);
+            drafts(store).cancelReply(ACC, PAVEL);
+            await done();
+        } finally {
+            window.matchMedia = real;
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+    });
+
     // The user, 2026-10-13: "focus on inputbar. then click on omemo. exit omemo. focus lost. same for
     // gallery etc. we should always preserve focus on input bar except rare cases such as selections".
     it('gives the caret back to the field when a sheet or a menu closes, and after a button clicked with the pointer', async () => {
