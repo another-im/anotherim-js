@@ -4,6 +4,22 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.16 — 2026-10-30
+
+Built on libtacky 1.1.16; pairs with tackygram 0.3.13.
+
+- Catching up after a day offline takes a fraction of the time and CPU:
+  the desktop builds now ship the optimised engine core (they linked a
+  debug one since the nested backend began), the chat list no longer
+  re-reads the whole archive, and the engine does far less per archived
+  message.
+- The XML console stays cheap while a sync runs; a long console no
+  longer slows the app.
+- No more OMEMO device lookups for a gateway's contacts or a server that
+  is gone.
+- On a phone, tapping or scrolling a chat no longer raises the keyboard.
+- A long press on a message opens its menu again.
+
 ## 0.7.15 — 2026-10-30
 
 Built on libtacky 1.1.15; pairs with tackygram 0.3.13.

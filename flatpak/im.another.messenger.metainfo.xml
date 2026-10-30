@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.16" date="2026-10-30" type="stable">
+      <description>
+        <p>
+          another.im 0.7.16, built on libtacky 1.1.16: catching up after a
+          day offline takes a fraction of the time and CPU (the desktop
+          builds ship the optimised engine core); the XML console stays
+          cheap during a sync; no OMEMO lookups for gateway contacts or
+          servers that are gone; on a phone, scrolling a chat no longer
+          raises the keyboard and a long press opens a message's menu.
+        </p>
+      </description>
+    </release>
     <release version="0.7.15" date="2026-10-30" type="stable">
       <description>
         <p>
