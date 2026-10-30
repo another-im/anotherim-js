@@ -81,9 +81,18 @@ function line(...runs: Array<StyledRun | StyledRun[]>): StyledBlock {
     return { kind: 'plain', runs: runs.flat() };
 }
 
-/** Microseconds, which is the only unit any timestamp here is in. */
+/**
+ * Microseconds, which is the only unit any timestamp here is in. Never the
+ * same twice: a row's timestamp is unique within its chat in libtacky (the
+ * store's key), and two sends in one millisecond shared one here.
+ */
+let lastUs = 0;
 export function nowUs(): number {
-    return Date.now() * US;
+    const t = Date.now() * US;
+    // Within the millisecond of the last one: the next microsecond. A clock
+    // set back (a test's fake time) is taken as it is.
+    lastUs = t <= lastUs && t > lastUs - US ? lastUs + 1 : t;
+    return lastUs;
 }
 
 /**
