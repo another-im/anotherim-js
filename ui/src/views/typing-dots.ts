@@ -38,9 +38,23 @@ export const typingStyles = css`
         gap: 0.16em;
         height: 1ex;
         margin-right: 0.3em;
-        /* An empty inline-flex box sits on the baseline by its foot; lifted
-           a little so the dots' middle meets the lowercase letters'. */
-        vertical-align: 0.1em;
+        /* A layout boundary of its own (the user, 2026-10-30: "sometimes
+           the js/tauri version takes too much cpu"): the beat moves the
+           dots by an offset, which is laid out, and every frame of it laid
+           out the column around them -- a row's dots relaid the whole chat
+           list, 53 % of a core in WebKitGTK, 6 % so. Sized by itself (the
+           three dots and two gaps, one ex high), so nothing inside it moves
+           anything outside; its layout contained, never its paint (the
+           beat rises to the box's top edge, where a clip would cut the
+           dots' rims). */
+        width: calc(3 * 0.26em + 2 * 0.16em);
+        contain: layout size style;
+        /* Lifted a little so the dots' middle meets the lowercase letters':
+           0.1em above where the middle dot's foot on the baseline put it
+           before the box was size-contained, which sits it by its own
+           foot instead, 0.5ex - 0.13em lower (measured in WebKitGTK: the
+           dots within 0.02px of where they were). */
+        vertical-align: calc(0.23em - 0.5ex);
     }
 
     /* The beat moves each dot by its offset and fades it by its colour,

@@ -304,6 +304,26 @@ describe('the dots', () => {
         expect(frames).not.toMatch(/transform|opacity/);
         expect(text).not.toMatch(/\.typing-dots i \{[^}]*(transform|opacity|will-change)/);
     });
+
+    // The user, 2026-10-30: "sometimes the js/tauri version takes too much
+    // cpu". An offset is laid out: each frame of the beat dirtied the layout
+    // of everything around the dots -- the chat list's whole column for a
+    // row's dots, 53 % of a core in WebKitGTK (make bench-catchup
+    // BENCH_MODES=typing-list) against 6 % with the box a layout boundary
+    // of its own: sized by itself (its three dots and two gaps, one ex
+    // high) and containing its layout, never its paint (the beat rises to
+    // the box's top edge, and a clip there would cut the dot's rim).
+    it('beat inside a box of their own, whose layout stops at its edge', () => {
+        const text = typingStyles.cssText.replace(/\s+/g, ' ');
+        const box = /\.typing-dots \{([^}]*)\}/.exec(text)?.[1] ?? '';
+        expect(box).toMatch(/contain: layout size style;/);
+        expect(box).toMatch(/width: calc\(3 \* 0\.26em \+ 2 \* 0\.16em\);/);
+        expect(box).toMatch(/height: 1ex;/);
+        expect(box).not.toMatch(/contain:[^;]*(paint|strict|content)/);
+        // The same three dots and gaps the width is made of.
+        expect(text).toMatch(/\.typing-dots i \{[^}]*width: 0\.26em;/);
+        expect(box).toMatch(/gap: 0\.16em;/);
+    });
 });
 
 describe('one box under the name', () => {

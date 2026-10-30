@@ -54,6 +54,83 @@ function text(ts: number, body: string, outgoing: boolean): Message {
     };
 }
 
+/** The fixture's chats and as many roster chats more as `n` asks; every JID, in order. */
+function padChats(ctx: MockContext, n: number, told: (item: Record<string, JsonValue>) => void): string[] {
+    const jids: string[] = ctx.chats.map((c) => c.jid);
+    for (let i = 0; jids.length < n; i++) {
+        const jid = `peer${String(i).padStart(2, '0')}@another.im`;
+        if (jids.includes(jid)) continue;
+        const entry: ChatEntry = {
+            jid,
+            name: `Peer ${i}`,
+            source: 'roster',
+            subscription: 'both',
+            groupchat: false,
+            autojoin: false,
+            last_activity: nowUs() - (i + 60) * 3_600_000_000,
+            unread: 0,
+            unread_mentions: 0,
+            approved: true,
+            groups: [],
+            pinned: 0,
+            callable: false,
+        };
+        ctx.chats.push(entry);
+        jids.push(jid);
+        told(entry as unknown as Record<string, JsonValue>);
+    }
+    return jids;
+}
+
+/*
+ * Not a tacky call: the steady-state bench's world (tools/bench-catchup-webkit.py,
+ * the user 2026-10-30: "sometimes the js/tauri version takes too much cpu") --
+ * a chat list of `chats` rows, and `messages` rows of history in `jid`, older
+ * than what the fixtures hold, so an open chat has a long feed to sit on.
+ *
+ *     anotherim.backend.notify('mock', 'steadyWorld', { chats: 40, jid: 'pavel@another.im', messages: 200 })
+ */
+mockHandler('mock.steadyWorld', (args: Args, ctx: MockContext) => {
+    const acc = ACCOUNT;
+    padChats(ctx, Number(args.chats ?? 40), (item) => ctx.emit('chatlist', 'Item', { acc, jid: String(item.jid), item }));
+    const jid = String(args.jid ?? '');
+    const n = Number(args.messages ?? 0);
+    if (jid && n > 0) {
+        const list = (ctx.history[jid] ??= []);
+        const first = list[0]?.timestamp ?? nowUs();
+        const older: Message[] = [];
+        for (let i = 0; i < n; i++) {
+            older.push(text(first - (n - i) * 90_000_000, `line ${i} of the long feed ${'y'.repeat(10 + ((i * 37) % 120))}`, i % 3 === 0));
+        }
+        list.unshift(...older);
+    }
+    return null;
+});
+
+/*
+ * Not a tacky call: one stanza on the XML console's stream (`account
+ * <XmlConsole>`), for the steady-state bench's console scenarios.
+ *
+ *     anotherim.backend.notify('mock', 'xmlConsole', { xml: "<presence from='pavel@another.im/phone'/>" })
+ */
+mockHandler('mock.xmlConsole', (args: Args, ctx: MockContext) => {
+    const xml = String(args.xml ?? `<presence xmlns='jabber:client' from='pavel@another.im/phone' to='${ACCOUNT}'><show>away</show></presence>`);
+    ctx.emit('account', 'XmlConsole', { acc: ACCOUNT, dir: String(args.dir ?? 'in'), xml, bytes: xml.length, ts: Date.now() });
+    return null;
+});
+
+/*
+ * Not a tacky call: any event as tacky would send it, for the steady-state
+ * bench's states that have no scripted cause in the mock (a reconnect's
+ * wait, a walk that has not ended).
+ *
+ *     anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'waiting', retry_in: 60000 } })
+ */
+mockHandler('mock.emit', (args: Args, ctx: MockContext) => {
+    ctx.emit(String(args.module ?? ''), String(args.name ?? ''), (args.args ?? {}) as Record<string, JsonValue>);
+    return null;
+});
+
 mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
     const acc = ACCOUNT;
     const pages = Number(args.pages ?? 10);
@@ -75,28 +152,7 @@ mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
     };
 
     // The list the walk lands in: the fixture's chats and as many more as asked.
-    const jids: string[] = ctx.chats.map((c) => c.jid);
-    for (let i = 0; jids.length < nChats; i++) {
-        const jid = `peer${String(i).padStart(2, '0')}@another.im`;
-        const entry: ChatEntry = {
-            jid,
-            name: `Peer ${i}`,
-            source: 'roster',
-            subscription: 'both',
-            groupchat: false,
-            autojoin: false,
-            last_activity: nowUs() - (i + 60) * 3_600_000_000,
-            unread: 0,
-            unread_mentions: 0,
-            approved: true,
-            groups: [],
-            pinned: 0,
-            callable: false,
-        };
-        ctx.chats.push(entry);
-        jids.push(jid);
-        emit('chatlist', 'Item', { acc, jid, item: entry as unknown as JsonValue });
-    }
+    const jids = padChats(ctx, nChats, (item) => emit('chatlist', 'Item', { acc, jid: String(item.jid), item }));
     const counts = new Map<string, number>();
     let ts = nowUs() - pages * per * 2_000_000;
     let seq = 0;
