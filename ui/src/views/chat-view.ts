@@ -2080,6 +2080,7 @@ export class AimChatView extends LitElement {
                     : nothing}
                 <div
                     class="scroll"
+                    data-quiet-taps
                     @click=${this.#refocus}
                     @scroll=${this.#scrollListener}
                     @message-menu=${this.#onMessageMenu}

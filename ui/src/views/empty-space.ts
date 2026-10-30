@@ -37,9 +37,14 @@
  * gaps put it back up. So a finger's tap on empty space, with a text field
  * focused, has its `touchend` cancelled: the engine makes no tap of it --
  * no compatibility mousedown (the focus stays), no click, no keyboard --
- * and a keyboard that is up stays up. A finger that moves (a scroll) or
- * rests (a long press) is left alone, and so is a tap in a sheet or the
- * overlays, whose scrims close on their click.
+ * and a keyboard that is up stays up. Only on the feed's own background
+ * (an element marked `data-quiet-taps`, chat-view.ts's scroller): a
+ * cancelled `touchend` takes the click with it, and elsewhere an empty-
+ * looking spot may be something's to click -- an occupant row in the
+ * people pane, the call's stage, a row picked or unpicked by a tap in
+ * selection mode (the 2026-10-30 audit, M2). A finger that moves (a
+ * scroll) or rests (a long press) is left alone, and so is a tap in a
+ * sheet or the overlays, whose scrims close on their click.
  *
  * The native menu. In the Tauri shells a right-click nothing claims opened
  * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
@@ -184,12 +189,30 @@ export interface EmptySpaceOptions {
     dev?: boolean;
 }
 
-/** How far a finger may wander and still tap, as message-row.ts's long press allows. */
-const TAP_SLOP_PX = 10;
-/** A finger down longer than this is a long press, not a tap. */
-const TAP_MS = 450;
 /** Taps in these are theirs: a sheet (its host is its scrim) and the overlays (the menu's and the dialog's scrims). */
 const LAYERS = new Set(['AIM-SHEET', 'AIM-OVERLAYS']);
+/** How far a finger may wander and still tap, as message-row.ts's long press allows. */
+const TAP_SLOP_PX = 10;
+/** A finger down longer than this is a long press, not a tap: message-row.ts's LONG_PRESS_MS, so no rest falls between the two. */
+const TAP_MS = 500;
+/** The attribute that marks a feed's background as a place where a tap is no click of anyone's. */
+export const QUIET_TAPS = 'data-quiet-taps';
+
+/**
+ * Whether a finger's tap at `path` may be swallowed: on a feed's own
+ * background (`QUIET_TAPS`), and not on a row in selection mode, whose
+ * tap anywhere picks it (message-row.ts `#onPick`).
+ */
+function quietTap(path: readonly EventTarget[]): boolean {
+    let quiet = false;
+    for (const n of path) {
+        if (!(n instanceof Element)) continue;
+        if (n.tagName === 'AIM-MESSAGE-ROW' && n.hasAttribute('selecting')) return false;
+        if (LAYERS.has(n.tagName)) return false;
+        if (n.hasAttribute(QUIET_TAPS)) quiet = true;
+    }
+    return quiet;
+}
 
 /** Installs both rules on `doc`'s window; returns their removal. */
 export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () => void {
@@ -220,7 +243,7 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         touch = null;
         if (e.pointerType !== 'touch' || !e.isPrimary || !isTextField(deepFocus(doc))) return;
         const path = e.composedPath();
-        if (!pressIsEmpty(path) || path.some((n) => n instanceof Element && LAYERS.has(n.tagName))) return;
+        if (!pressIsEmpty(path) || !quietTap(path)) return;
         touch = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now() };
     };
     const touchMove = (e: PointerEvent) => {

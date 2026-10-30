@@ -1315,6 +1315,15 @@ describe('<aim-chat-view> opening a chat', () => {
         }
     });
 
+    // The 2026-10-30 audit, M2: the empty-space rule swallows a finger's tap
+    // only where it is marked quiet, and the feed's scroller is the place.
+    it('marks the feed’s scroller as the background where a finger’s tap is no click', async () => {
+        const { view, done } = await page();
+        await settle();
+        expect(view.shadowRoot!.querySelector('.scroll')!.hasAttribute('data-quiet-taps')).toBe(true);
+        await done();
+    });
+
     // The user, 2026-10-13: "focus on inputbar. then click on omemo. exit omemo. focus lost. same for
     // gallery etc. we should always preserve focus on input bar except rare cases such as selections".
     it('gives the caret back to the field when a sheet or a menu closes, and after a button clicked with the pointer', async () => {
