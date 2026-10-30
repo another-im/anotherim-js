@@ -116,6 +116,10 @@ SCENARIOS = {
     'console-docked': {'setup': [WORLD, *OPEN_XMLC], 'drive': EVERY.format(js="anotherim.backend.notify('mock', 'xmlConsole', {})", ms=1000)},
     'waiting': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'waiting', retry_in: 600000 } })"]},
     'catching-up': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'CatchupStarted', args: { acc: 'ann@another.im', jid: '' } })"]},
+    # The window hidden (minimised, put in the tray) with an animation running: does the engine still draw it?
+    'typing-list-hidden': {'open': 'mira@another.im', 'setup': [WORLD], 'hidden': True, 'drive': "anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })"},
+    'waiting-hidden': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'waiting', retry_in: 600000 } })"], 'hidden': True},
+    'catching-up-hidden': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'CatchupStarted', args: { acc: 'ann@another.im', jid: '' } })"], 'hidden': True},
     'console-away': {'setup': [WORLD, *OPEN_XMLC, '', ESC], 'drive': EVERY.format(js="anotherim.backend.notify('mock', 'xmlConsole', {})", ms=1000)},
 }
 
