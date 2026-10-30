@@ -232,8 +232,8 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
                 run: () => void copyImageOf(store, image.url, image.mime),
             },
         // The words in a block of their own for the selection handles: a
-        // finger cannot pick them in the bubble, whose long press selects
-        // the message (sheets/message-text.ts).
+        // finger cannot pick them in the bubble, whose long press opens
+        // this menu (sheets/message-text.ts).
         live &&
             !m.sticker &&
             !!messageBody(m) && {

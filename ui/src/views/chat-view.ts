@@ -1260,7 +1260,7 @@ export class AimChatView extends LitElement {
     #offWallpaper: (() => void) | null = null;
     #offShellDrop: (() => void) | null = null;
 
-    /** Sweeping over rows to pick them, by mouse or by finger (drag-select.ts). */
+    /** Sweeping over rows to pick them by mouse, and a finger's long press (drag-select.ts). */
     #sweep = (() => {
         const view = this;
         return new DragSelect({
@@ -1273,7 +1273,7 @@ export class AimChatView extends LitElement {
             get selection() {
                 return view.store && view.chat ? selection(view.store) : null;
             },
-            openMenu: (ts, x, y) => view.#openMenu(ts, x, y, true),
+            openMenu: (ts, x, y) => view.#openMenu(ts, x, y),
             sweeping: (on) => view.toggleAttribute('sweeping', on),
         });
     })();
@@ -2059,7 +2059,6 @@ export class AimChatView extends LitElement {
                 @pointerdown=${this.#sweep.down}
                 @mousedown=${this.#sweep.mousedown}
                 @message-press=${this.#sweep.press}
-                @touchmove=${this.#sweep.touchmove}
                 @click=${this.#sweep.click}
                 @selectstart=${this.#sweep.selectstart}
             >
@@ -3050,30 +3049,22 @@ export class AimChatView extends LitElement {
 
     /**
      * A right-click or long press: the menu the features contributed, with
-     * the reaction bar on top. A long press selects its message on the way;
-     * taking any action from the menu drops that selection again.
+     * the reaction bar on top. Neither picks the message: the menu's Select
+     * does (the user, 2026-10-30: "not possible to open context menu
+     * (because of selects)"), and a selection already made stays as it is.
      */
-    #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number; long: boolean }>) {
-        this.#openMenu(e.detail.ts, e.detail.x, e.detail.y, e.detail.long);
+    #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number }>) {
+        this.#openMenu(e.detail.ts, e.detail.x, e.detail.y);
     }
 
-    #openMenu(ts: number, x: number, y: number, long: boolean) {
+    #openMenu(ts: number, x: number, y: number) {
         const store = this.store;
         const chat = this.chat;
         const m = this.#find(ts);
         if (!store || !chat || !m) return;
-        const sel = selection(store);
-        // A call's bubble is never selected, and takes no reaction.
+        // A call's bubble takes no reaction.
         const call = m.content?.type === 'call';
-        // Nor is a row no selection takes (an unreadable run's pill, a notice).
-        if (long && !call && selectable(m)) sel.arm(m);
-        const items = menuItems('message', { acc: this.acc, chat, message: m }, store).map((i) => ({
-            ...i,
-            run: () => {
-                sel.dropArmed();
-                i.run();
-            },
-        }));
+        const items = menuItems('message', { acc: this.acc, chat, message: m }, store);
         store.ui.menu({
             x,
             y,
@@ -3086,10 +3077,7 @@ export class AimChatView extends LitElement {
                       mine: Object.entries(m.reactions ?? {})
                           .filter(([, r]) => r.mine)
                           .map(([emoji]) => emoji),
-                      pick: (emoji) => {
-                          sel.dropArmed();
-                          react(store, this.acc, chat.jid, m.timestamp, emoji);
-                      },
+                      pick: (emoji) => react(store, this.acc, chat.jid, m.timestamp, emoji),
                   },
         });
     }
