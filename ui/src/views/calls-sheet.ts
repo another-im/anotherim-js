@@ -8,7 +8,6 @@ import { t } from '../i18n/index.js';
 import { registerDialog } from './sheets/registry.js';
 import { callSpan, clock, dayLabel, shortJid } from './format.js';
 import { callTitle, callTone } from './call-log-row.js';
-import { callOffered, placeCall } from './call-ask.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -42,9 +41,8 @@ export function callChat(m: CallRow): string {
  *   in the call bubble's words (Outgoing call, Missed video call, ...),
  *   with how long it lasted when it connected;
  *   at the right the telephone, or the camera for a video call, which rings
- *   the contact back the same way -- for a roster contact, asking "Call
- *   anyway?" first where the chat list says they cannot take a call, for a
- *   stranger only where they can, never for a room (call-ask.ts);
+ *   the contact back the same way -- only where the chat list says they can
+ *   take a call (`callable`), never for a room;
  *   a tap on the row opens that chat.
  *
  * It reads the log again when a call ends while it is open (`calls
@@ -303,8 +301,8 @@ export class AimCallsSheet extends LitElement {
         const address = chat && !pm ? strangerAddress(this.store, this.acc, chat) : '';
         const length = call.state === 'ended' ? callSpan(call.duration_ms) : '';
         const own = call.direction === 'out';
-        // Every call button's rule (call-ask.ts): never a room or a PM, a roster contact always, a stranger where they can take one.
-        const back = callOffered(chat);
+        // The call-log bubble's rule: a contact the list says can take a call, never a room.
+        const back = !!chat && !room && !pm && chat.callable === true;
         const kind = call.video ? t('Video call') : t('Audio call');
         return html`<li class="call call--${tone}" data-jid=${jid} data-ts=${m.timestamp}>
             <button class="row" @click=${() => this.#open(jid)}>
@@ -324,7 +322,7 @@ export class AimCallsSheet extends LitElement {
                 </span>
             </button>
             ${back
-                ? html`<button class="back" title=${kind} aria-label=${kind} ?disabled=${this.#busy()} @click=${() => void this.#callBack(chat!, call.video)}>
+                ? html`<button class="back" title=${kind} aria-label=${kind} ?disabled=${this.#busy()} @click=${() => this.#callBack(jid, call.video)}>
                       ${icon(call.video ? 'videoCam' : 'call', 22)}
                   </button>`
                 : nothing}
@@ -341,17 +339,11 @@ export class AimCallsSheet extends LitElement {
         this.#close();
     }
 
-    /**
-     * Ring them back as the call bubble does, after "Call anyway?" where the
-     * list says they cannot take a call (call-ask.ts); the call's own screen
-     * takes over. Cancel leaves the sheet as it was.
-     */
-    #callBack(chat: ChatEntry, video: boolean) {
-        return placeCall(this.store, chat, (anyway) => {
-            if (this.acc && this.acc !== this.store.state.activeAccount) this.store.selectAccount(this.acc);
-            this.store.startCall(chat.jid, video, anyway);
-            this.#close();
-        });
+    /** Ring them back as the call bubble does; the call's own screen takes over. */
+    #callBack(jid: string, video: boolean) {
+        if (this.acc && this.acc !== this.store.state.activeAccount) this.store.selectAccount(this.acc);
+        this.store.startCall(jid, video);
+        this.#close();
     }
 
     #close() {

@@ -101,7 +101,6 @@ import { newestRead, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
-import { callOffered, placeCall } from './call-ask.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
@@ -2583,9 +2582,8 @@ export class AimChatView extends LitElement {
                     html`<aim-call-log-row
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .jid=${callOffered(chat) ? chat.jid : ''}
+                        .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
                         ?busy=${this.#busy()}
-                        @start-call=${this.#callFromLog}
                         ?gutter=${gutter}
                         ?room=${chat.groupchat}
                     ></aim-call-log-row>`,
@@ -4196,36 +4194,36 @@ export class AimChatView extends LitElement {
 
     /**
      * The call button, for a contact only: a room has no one to ring, nor
-     * has a private message with one of its occupants. Disabled while a
-     * call with this contact is up, since the backend would refuse a second
-     * one anyway.
-     *
-     * Offered for a roster contact who is offline, or whose online
-     * resources advertise no call features (`callable` not true), too (the user,
-     * 2026-10-31: "sometimes it shows contact is offline and it is unable
-     * to make a call -- however i guess we should be able to but with
-     * confirmation"): the engine's XEP-0353 propose goes to the bare JID
-     * with a store hint, so a phone asleep behind push may still ring. The
-     * call is asked about first (`#placeCall`), as it may ring out
-     * unanswered.
+     * has a private message with one of its occupants, and nor has a
+     * contact whose online resources advertise no call features
+     * (`callable`) -- a call to them would ring out for a minute and end
+     * unanswered, so none is offered. Disabled while a call with this
+     * contact is up, since the backend would refuse a second one anyway.
      *
      * One button and a menu, on the desktop as on a phone (the user,
      * 2026-10-12: "no videocall button (neither no popup menu how do we
      * call, audio or video)"): Audio call and Video call, the second greyed
      * where the engine cannot do video (`callMenu`).
+     *
+     * While our own account is not connected the presence table is empty
+     * and every contact reads as not callable, so the button would vanish
+     * whenever we drop (the user, 2026-10-31: "if we're offline and
+     * reconnecting we may show call button but inactive"): for a roster
+     * contact it is drawn greyed then, its title saying why, whatever
+     * `callable` last said, since that cannot be known offline.
      */
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        // Rooms, PMs, Telegram secret chats; a stranger only where the list
-        // says they can take a call (call-ask.ts, the rule for every entry point).
-        if (!callOffered(this.chat)) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat)) return nothing;
+        const offline = callOfflineTitle(this.store?.state.connState[this.acc]);
+        if (offline ? this.chat.source !== 'roster' : !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"
-            title=${t('Call')}
+            title=${offline || t('Call')}
             aria-haspopup="menu"
-            ?disabled=${busy}
+            ?disabled=${busy || !!offline}
             @click=${(e: MouseEvent) => this.#callMenu(e.currentTarget as Element)}
         >
             ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>
@@ -4235,7 +4233,7 @@ export class AimChatView extends LitElement {
     #callMenu(button: Element) {
         if (!this.chat || !this.store) return;
         const r = button.getBoundingClientRect();
-        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => void this.#placeCall(video)) });
+        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */
@@ -4243,34 +4241,31 @@ export class AimChatView extends LitElement {
         return this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
     }
 
-    /**
-     * A call from the header's menu: at once to a contact the list says can
-     * take one; to anyone else after the app's own confirm, which says the
-     * call may ring out unanswered. Cancel starts nothing; Call starts it as
-     * the header always did, `anyway` telling the store the user was asked
-     * (call-ask.ts, shared with every other way to start a call).
-     */
-    /**
-     * A logged call's glyph (call-log-row.ts): the header's way, the
-     * question first where the list says the contact cannot take a call;
-     * the row's own `start-call` goes no further than this view.
-     */
-    #callFromLog = (e: CustomEvent<{ jid: string; video: boolean }>) => {
-        e.stopPropagation();
-        void this.#placeCall(e.detail.video);
-    };
-
-    async #placeCall(video: boolean) {
-        const chat = this.chat;
-        if (!chat) return;
-        if (chat.callable !== true && !this.store) return;
-        await placeCall(this.store!, chat, (anyway) => this.#startCall(chat.jid, video, anyway));
-    }
-
-    #startCall(jid: string, video: boolean, anyway: boolean) {
+    #startCall(video: boolean) {
+        if (!this.chat) return;
         this.dispatchEvent(
-            new CustomEvent('start-call', { detail: { jid, video, anyway }, bubbles: true, composed: true }),
+            new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
         );
+    }
+}
+
+/**
+ * Why the header's call button is greyed while our account is not
+ * connected: "Reconnecting…" while it waits to try again, "Connecting…"
+ * while it is on its way up, "Offline" otherwise; "" when connected.
+ */
+function callOfflineTitle(state: string | undefined): string {
+    switch (state) {
+        case 'connected':
+            return '';
+        case 'waiting':
+            return t('Reconnecting…');
+        case 'connecting':
+        case 'authenticating':
+        case 'binding':
+            return t('Connecting…');
+        default:
+            return t('Offline');
     }
 }
 

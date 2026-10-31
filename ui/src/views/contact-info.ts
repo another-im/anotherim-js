@@ -37,7 +37,6 @@ import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
 import { birthday, shortJid } from './format.js';
-import { callOffered, placeCall, type CallPeer } from './call-ask.js';
 import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
@@ -1040,14 +1039,10 @@ export class AimContactInfo extends LitElement {
         const off = st.known && !st.enabled;
         // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
         const through = encryptionGateway(this.store, this.acc, this.jid);
-        // Whom Call rings: their chat list entry, or their roster item where
-        // they have no entry yet; offered as the chat header offers it,
-        // asked about where they cannot take a call (call-ask.ts).
-        const peer: CallPeer | null = entry ?? (item ? { jid: this.jid, name: rosterName, source: 'roster', groupchat: false } : null);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
-                this.#tile('call', 'call', t('Call'), () => this.#call(peer, name), { disabled: !callOffered(peer) }),
+                this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             through
                 ? this.#tile('encryption gateway', 'lockOpen', gatewayLine(), () => this.#encryption(this.jid), {
                       off: true,
@@ -1819,13 +1814,9 @@ export class AimContactInfo extends LitElement {
         void this.store.openChat(this.jid, this.acc);
     }
 
-    /** The call, after "Call anyway?" where the list says they cannot take one; the sheet goes once it starts, and stays on Cancel. */
-    #call(peer: CallPeer | null, name: string) {
-        const jid = this.jid;
-        void placeCall(this.store, { jid, name, callable: peer?.callable }, (anyway) => {
-            this.#close();
-            this.store.startCall(jid, false, anyway);
-        });
+    #call() {
+        this.#close();
+        this.store.startCall(this.jid);
     }
 
     /** The sheet goes when a tile takes the reader elsewhere; beside the chat there is none to close. */

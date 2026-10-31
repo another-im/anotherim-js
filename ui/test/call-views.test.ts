@@ -326,11 +326,9 @@ describe('the call sheet', () => {
     });
 
     // The peer's entry moving to not callable (they went offline, which is
-    // often why the call is over) keeps "Call again" for a roster contact,
-    // which then asks "Call anyway?" (the user, 2026-10-31: "yes, add the
-    // confirmation to other call entry points", views/call-ask.ts); a
-    // stranger's goes until the list says they can take one again.
-    it('offers "Call again" to a roster contact who cannot take a call, after "Call anyway?"', async () => {
+    // often why the call is over) takes "Call again" away; the list saying
+    // so again brings it back.
+    it('offers "Call again" only while the list says the peer can take one', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         await w.settle();
@@ -342,57 +340,8 @@ describe('the call sheet', () => {
         const pavel = { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1 };
         w.transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: false } });
         await w.settle();
-        expect(actions()).toEqual(['again', 'dismiss']);
-        w.transport.sent = [];
-        const again = () => el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=again]')!.click();
-        // Cancel: nothing rings.
-        again();
-        await w.settle();
-        let d = w.store.ui.state.dialog;
-        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
-        expect(d?.type === 'confirm' && d.text).toContain('Pavel looks offline');
-        if (d?.type === 'confirm') d.resolve(false);
-        await w.settle();
-        expect(w.transport.calls('calls', 'start')).toEqual([]);
-        expect(w.store.state.callNotices).toEqual({});
-        // Call: rung, whatever the list says.
-        again();
-        await w.settle();
-        d = w.store.ui.state.dialog;
-        if (d?.type === 'confirm') d.resolve(true);
-        await w.settle();
-        expect(w.transport.calls('calls', 'start').map(([a]) => a)).toEqual([{ acc: ACC, to: 'pavel@example.test', video: 0 }]);
-        expect(w.store.state.callNotices).toEqual({});
-    });
-
-    it('rings again at once, nothing asked, while the list says the peer can take a call', async () => {
-        const w = await window_();
-        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
-        await w.settle();
-        const el = w.view()!;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
-        await w.settle();
-        w.transport.sent = [];
-        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=again]')!.click();
-        await w.settle();
-        expect(w.store.ui.state.dialog).toBeNull();
-        expect(w.transport.calls('calls', 'start').map(([a]) => a)).toEqual([{ acc: ACC, to: 'pavel@example.test', video: 0 }]);
-    });
-
-    it('offers a stranger "Call again" only while the list says they can take one', async () => {
-        const w = await window_();
-        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'mallory@evil.test' });
-        await w.settle();
-        const el = w.view()!;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
-        await w.settle();
-        const actions = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
-        expect(actions()).toEqual(['again', 'dismiss']);
-        const mallory = { jid: 'mallory@evil.test', name: 'Pavel', name_source: 'carried', source: 'free', last_activity: 0 };
-        w.transport.event('chatlist', 'Item', { acc: ACC, item: { ...mallory, callable: false } });
-        await w.settle();
         expect(actions()).toEqual(['dismiss']);
-        w.transport.event('chatlist', 'Item', { acc: ACC, item: { ...mallory, callable: true } });
+        w.transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: true } });
         await w.settle();
         expect(actions()).toEqual(['again', 'dismiss']);
     });

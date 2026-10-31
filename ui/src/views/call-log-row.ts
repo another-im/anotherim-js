@@ -164,7 +164,7 @@ export class AimCallLogRow extends LitElement {
 
     @property({ attribute: false }) message: Message | null = null;
 
-    /** Whom the glyph rings: the chat this row sits in, '' where no call is offered (call-ask.ts `callOffered`); the chat view asks before a call to one who cannot take it. */
+    /** Whom the glyph rings: the chat this row sits in, '' when it cannot take a call. */
     @property() jid = '';
 
     /** True while a call with this contact is already up, when a second one would be refused. */

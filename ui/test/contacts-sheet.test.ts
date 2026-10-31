@@ -229,7 +229,7 @@ describe('the Contacts window', () => {
         expect(sections()).toEqual(['Contacts', 'Rooms']);
     });
 
-    it("opens a contact's chat on a tap; its \"…\" has Open chat, Start call, Details…, Groups…, Rename…, the subscription's verbs and Remove…", async () => {
+    it("opens a contact's chat on a tap; its \"…\" has Open chat, Details…, Groups…, Rename…, the subscription's verbs and Remove…", async () => {
         const { store, root, menu, closed } = await contactsSheet();
         const openChat = vi.spyOn(store, 'openChat').mockResolvedValue();
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .open')!.click();
@@ -237,48 +237,10 @@ describe('the Contacts window', () => {
         expect(closed()).toBe(1);
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .row-more')!.click();
         expect(menu()!.title).toBe('Bob');
-        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Start call', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // A right-click is the same menu.
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="alice@tg.x"] .open')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         expect(menu()!.title).toBe('Alice');
-    });
-
-    // The user, 2026-10-31: "yes, add the confirmation to other call entry
-    // points": Start call for every contact, as the chat header has it,
-    // "Call anyway?" first where the list says they cannot take one
-    // (views/call-ask.ts); the sheet goes once the call starts.
-    it('offers Start call for a contact who cannot take one, asking "Call anyway?" first; Cancel keeps the sheet', async () => {
-        const { store, root, pick, closed } = await contactsSheet();
-        const start = vi.spyOn(store, 'startCall').mockImplementation(() => {});
-        root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .row-more')!.click();
-        pick('Start call');
-        await flush();
-        let d = store.ui.state.dialog;
-        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
-        expect(d?.type === 'confirm' && d.text).toContain('Bob looks offline');
-        if (d?.type === 'confirm') d.resolve(false);
-        await flush();
-        expect(start).not.toHaveBeenCalled();
-        expect(closed()).toBe(0);
-        root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .row-more')!.click();
-        pick('Start call');
-        await flush();
-        d = store.ui.state.dialog;
-        if (d?.type === 'confirm') d.resolve(true);
-        await flush();
-        expect(start).toHaveBeenCalledWith('bob@example.org', false, true);
-        expect(closed()).toBe(1);
-    });
-
-    it('rings a contact the list says can take a call at once, nothing asked', async () => {
-        const { store, el, closed } = await contactsSheet();
-        const start = vi.spyOn(store, 'startCall').mockImplementation(() => {});
-        const carol = ROSTER[2]!;
-        const entry = { jid: carol.jid, name: 'Carol', groupchat: false, source: 'roster', unread: 0, unread_mentions: 0, autojoin: false, callable: true } as never;
-        el.contactItems(carol, entry, { x: 0, y: 0 }).find((i) => i.label === 'Start call')!.run();
-        expect(store.ui.state.dialog).toBeNull();
-        expect(start).toHaveBeenCalledWith('carol@example.org', false, false);
-        expect(closed()).toBe(1);
     });
 
     it('opens a room we are in at once and joins one we are not in first; its "…" ticks Join automatically, edits or removes the bookmark', async () => {

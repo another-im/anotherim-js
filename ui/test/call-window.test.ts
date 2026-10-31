@@ -738,47 +738,6 @@ describe('<aim-call-window>', () => {
         expect(m.log.filter((l) => l.startsWith('act') || l.startsWith('done'))).toEqual([]);
     });
 
-    // Call again in the call's own window asks "Call anyway?" there, drawn
-    // by the window's own overlays, where the peer looks offline (the user,
-    // 2026-10-31: "yes, add the confirmation to other call entry points");
-    // its Call goes to the owner as again-anyway, its Cancel nowhere.
-    it('asks "Call anyway?" in the window before Call again rings a peer who cannot take a call', async () => {
-        const m = await mounted();
-        m.ears.sync!(liveCall({ state: 'ended' }));
-        await m.settle();
-        m.transport.event('chatlist', 'Item', { acc: ACC, item: { jid: PEER, name: 'Pavel', source: 'roster', last_activity: 1, callable: false } });
-        await m.settle();
-        const view = m.el.shadowRoot!.querySelector('aim-call-view')!;
-        await view.updateComplete;
-        const again = () => view.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=again]')!.click();
-        const overlays = m.el.shadowRoot!.querySelector('aim-overlays')!;
-        again();
-        await m.settle();
-        await overlays.updateComplete;
-        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
-        expect(dlg.querySelector('h2')!.textContent).toBe('Call anyway?');
-        expect(dlg.textContent).toContain('Pavel looks offline');
-        // Esc is the question's Cancel: nothing goes to the owner.
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-        await m.settle();
-        expect(m.store.ui.state.dialog).toBeNull();
-        expect(m.log.filter((l) => l.startsWith('act'))).toEqual([]);
-        again();
-        await m.settle();
-        await overlays.updateComplete;
-        overlays.shadowRoot!.querySelector<HTMLButtonElement>('.dialog button[type=submit]')!.click();
-        await m.settle();
-        expect(m.log.filter((l) => l.startsWith('act'))).toEqual(['act k1 again-anyway']);
-        // Callable again: Call again goes at once, as before.
-        m.transport.event('chatlist', 'Item', { acc: ACC, item: { jid: PEER, name: 'Pavel', source: 'roster', last_activity: 1, callable: true } });
-        await m.settle();
-        await view.updateComplete;
-        again();
-        await m.settle();
-        expect(m.store.ui.state.dialog).toBeNull();
-        expect(m.log.filter((l) => l.startsWith('act'))).toEqual(['act k1 again-anyway', 'act k1 again']);
-    });
-
     it('asks with no name in a window that has not heard its call', async () => {
         const m = await mounted();
         m.ears.close!();

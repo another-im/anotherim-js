@@ -17,9 +17,9 @@ Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
 - Android: when the keyboard rises while you have scrolled up, the feed
   keeps the messages you were reading in view instead of hiding them
   under the keyboard, and scrolls back when it goes.
-- "Call anyway?" is asked at every call entry point (contact page,
-  contacts, calls sheet, Call again), not only in the chat header;
-  roster contacts are always offered a call.
+- The chat header's call button is shown disabled while your account is
+  offline or reconnecting, instead of disappearing; the "Call anyway?"
+  confirmation of 0.7.18 is withdrawn.
 - "Remove account" is now "Log out" (the local cache goes, the account
   stays on the server, as before).
 

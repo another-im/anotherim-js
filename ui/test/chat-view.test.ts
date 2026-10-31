@@ -1736,150 +1736,6 @@ describe('the header\'s encryption button', () => {
     });
 });
 
-// The user, 2026-10-31: "sometimes it shows contact is offline and it is
-// unable to make a call -- however i guess we should be able to but with
-// confirmation to make a call to offline user."
-describe('<aim-chat-view> call button for a contact who cannot take a call', () => {
-    const NADIA = 'nadia@example.org';
-    const callButton = (view: AimChatView) => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools button.call');
-    const pick = (store: Store, label: string) => store.ui.state.menu!.items.find((i) => i.label === label)!.run();
-
-    it('is offered for a contact the list says cannot take a call', async () => {
-        const { store, view, done } = await page(NADIA);
-        await settle();
-        await view.updateComplete;
-        expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
-        const button = callButton(view);
-        expect(button).not.toBeNull();
-        expect(button!.disabled).toBe(false);
-        await done();
-    });
-
-    it('asks first; Cancel starts nothing', async () => {
-        const { store, view, overlays, frames, done } = await page(NADIA);
-        await settle();
-        await view.updateComplete;
-        callButton(view)!.click();
-        pick(store, 'Audio call');
-        await settle();
-        const dialog = store.ui.state.dialog;
-        expect(dialog?.type).toBe('confirm');
-        await overlays.updateComplete;
-        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
-        expect(dlg.querySelector('h2')!.textContent).toBe('Call anyway?');
-        expect(dlg.textContent).toContain('Nadia looks offline');
-        expect(dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.textContent!.trim()).toBe('Call');
-        if (dialog?.type === 'confirm') dialog.resolve(false);
-        await settle();
-        expect(frames('calls', 'start')).toEqual([]);
-        expect(store.state.callNotices).toEqual({});
-        await done();
-    });
-
-    it('asks first; Call starts the call to the bare JID', async () => {
-        const { store, view, frames, done } = await page(NADIA);
-        await settle();
-        await view.updateComplete;
-        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
-        view.addEventListener('start-call', (e) => asked.push((e as CustomEvent).detail));
-        // The shell's own handler (app-shell.ts), which the page has not mounted.
-        view.addEventListener('start-call', (e) => {
-            const d = (e as CustomEvent<{ jid: string; video: boolean; anyway?: boolean }>).detail;
-            store.startCall(d.jid, d.video, d.anyway === true);
-        });
-        callButton(view)!.click();
-        pick(store, 'Audio call');
-        await settle();
-        const dialog = store.ui.state.dialog;
-        expect(dialog?.type).toBe('confirm');
-        if (dialog?.type === 'confirm') dialog.resolve(true);
-        await settle();
-        expect(asked).toEqual([{ jid: NADIA, video: false, anyway: true }]);
-        expect(frames('calls', 'start').map((a) => a.to)).toEqual([NADIA]);
-        expect(store.state.callNotices).toEqual({});
-        await done();
-    });
-
-    it('asks nothing for a contact who can take a call', async () => {
-        const { store, view, done } = await page();
-        await settle();
-        await view.updateComplete;
-        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
-        view.addEventListener('start-call', (e) => asked.push((e as CustomEvent).detail));
-        callButton(view)!.click();
-        pick(store, 'Audio call');
-        await settle();
-        expect(store.ui.state.dialog).toBeNull();
-        expect(asked).toEqual([{ jid: PAVEL, video: false, anyway: false }]);
-        await done();
-    });
-
-    it('is not offered to someone with no roster item whom the list says cannot take a call', async () => {
-        const { store, view, done } = await page(NADIA);
-        await settle();
-        view.chat = { ...store.state.chats.find((c) => c.jid === NADIA)!, source: 'free', subscription: 'none' };
-        await view.updateComplete;
-        expect(callButton(view)).toBeNull();
-        view.chat = { ...view.chat, callable: true };
-        await view.updateComplete;
-        expect(callButton(view)).not.toBeNull();
-        await done();
-    });
-
-    // A logged call's glyph (call-log-row.ts) goes the header's way (the
-    // user, 2026-10-31: "yes, add the confirmation to other call entry
-    // points"): offered for a roster contact who cannot take a call, asked
-    // about first; at once for one who can.
-    it("asks before a logged call's glyph rings a contact who cannot take a call", async () => {
-        const { store, view, event, done } = await page();
-        await settle();
-        const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
-        event('chatlist', 'Item', { acc: store.state.activeAccount, item: { ...pavel, callable: false } as never });
-        await settle();
-        await view.updateComplete;
-        expect(view.chat?.callable).toBe(false);
-        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
-        view.addEventListener('start-call', (e) => asked.push((e as CustomEvent).detail));
-        const row = view.shadowRoot!.querySelector('aim-call-log-row')!;
-        await row.updateComplete;
-        expect(row.jid).toBe(PAVEL);
-        const glyph = () => row.shadowRoot!.querySelector<HTMLButtonElement>('.back')!;
-        glyph().click();
-        await settle();
-        let d = store.ui.state.dialog;
-        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
-        if (d?.type === 'confirm') d.resolve(false);
-        await settle();
-        expect(asked).toEqual([]);
-        glyph().click();
-        await settle();
-        d = store.ui.state.dialog;
-        if (d?.type === 'confirm') d.resolve(true);
-        await settle();
-        expect(asked).toEqual([{ jid: PAVEL, video: row.message!.content!.video === true, anyway: true }]);
-        // Callable again: rung at once.
-        event('chatlist', 'Item', { acc: store.state.activeAccount, item: { ...pavel, callable: true } as never });
-        await settle();
-        await view.updateComplete;
-        glyph().click();
-        await settle();
-        expect(store.ui.state.dialog).toBeNull();
-        expect(asked.at(-1)).toMatchObject({ jid: PAVEL, anyway: false });
-        expect(asked).toHaveLength(2);
-        await done();
-    });
-
-    it('is not offered in a room, a private message or a Telegram secret chat', async () => {
-        for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
-            const { view, done } = await page(jid);
-            await settle();
-            await view.updateComplete;
-            expect(callButton(view)).toBeNull();
-            await done();
-        }
-    });
-});
-
 // The user, 2026-10-31: "the status circle (colored -- online offline etc)
 // should be moved upstairs, to the nick line (now its in presence line)".
 describe('<aim-chat-view> presence dot on the name line', () => {
@@ -1910,5 +1766,100 @@ describe('<aim-chat-view> presence dot on the name line', () => {
         await view.updateComplete;
         expect(view.shadowRoot!.querySelector('header .dot')).toBeNull();
         await done();
+    });
+});
+
+// The user, 2026-10-31: "the call button is missing literally only when we're
+// offline and reconnecting... so if we're offline and reconnecting we may show
+// call button but inactive". While our account is not connected the presence
+// table is empty and every contact reads as not callable, so the header shows
+// the button greyed for a roster contact; connected, the old rule: shown only
+// where the list says the contact can take a call.
+describe('<aim-chat-view> call button while our account is offline', () => {
+    const NADIA = 'nadia@example.org';
+    const callButton = (view: AimChatView) => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools button.call');
+    const up = async (store: Store) => vi.waitFor(() => expect(store.state.connState[ACC]).toBe('connected'), WAIT);
+    const conn = async (view: AimChatView, event: (m: string, n: string, a: Record<string, JsonValue>) => void, state: string) => {
+        event('conn', 'State', { acc: ACC, state });
+        await settle();
+        await view.updateComplete;
+    };
+
+    it('connected: enabled for a contact who can take a call', async () => {
+        const { store, view, done } = await page();
+        await up(store);
+        await view.updateComplete;
+        const button = callButton(view);
+        expect(button).not.toBeNull();
+        expect(button!.disabled).toBe(false);
+        expect(button!.title).toBe('Call');
+        await done();
+    });
+
+    it('connected: no button for a contact the list says cannot take a call', async () => {
+        const { store, view, done } = await page(NADIA);
+        await up(store);
+        await view.updateComplete;
+        expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
+        expect(callButton(view)).toBeNull();
+        await done();
+    });
+
+    it('disconnected: shown and disabled for a roster contact, callable or not, titled Offline', async () => {
+        for (const jid of [PAVEL, NADIA]) {
+            const { store, view, event, done } = await page(jid);
+            await up(store);
+            await conn(view, event, 'disconnected');
+            const button = callButton(view);
+            expect(button).not.toBeNull();
+            expect(button!.disabled).toBe(true);
+            expect(button!.title).toBe('Offline');
+            button!.click();
+            expect(store.ui.state.menu).toBeNull();
+            await done();
+        }
+    });
+
+    it('reconnecting and connecting: disabled, the title says which', async () => {
+        const { store, view, event, done } = await page(NADIA);
+        await up(store);
+        await conn(view, event, 'waiting');
+        expect(callButton(view)?.disabled).toBe(true);
+        expect(callButton(view)?.title).toBe('Reconnecting…');
+        for (const state of ['connecting', 'authenticating', 'binding']) {
+            await conn(view, event, state);
+            expect(callButton(view)?.disabled).toBe(true);
+            expect(callButton(view)?.title).toBe('Connecting…');
+        }
+        await done();
+    });
+
+    it('follows the account back up: the old rule again', async () => {
+        const nadia = await page(NADIA);
+        await up(nadia.store);
+        await conn(nadia.view, nadia.event, 'disconnected');
+        expect(callButton(nadia.view)?.disabled).toBe(true);
+        await conn(nadia.view, nadia.event, 'connected');
+        expect(callButton(nadia.view)).toBeNull();
+        await nadia.done();
+
+        const pavel = await page();
+        await up(pavel.store);
+        await conn(pavel.view, pavel.event, 'disconnected');
+        expect(callButton(pavel.view)?.disabled).toBe(true);
+        await conn(pavel.view, pavel.event, 'connected');
+        expect(callButton(pavel.view)?.disabled).toBe(false);
+        expect(callButton(pavel.view)?.title).toBe('Call');
+        await pavel.done();
+    });
+
+    it('offline too: none in a room, a private message or a stranger\'s chat', async () => {
+        for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
+            const { store, view, event, done } = await page(jid);
+            await up(store);
+            await conn(view, event, 'disconnected');
+            expect(callButton(view)).toBeNull();
+            await done();
+        }
     });
 });

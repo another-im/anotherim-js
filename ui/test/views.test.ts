@@ -616,23 +616,19 @@ describe('<aim-chat-view>', () => {
         expect(row.message).toBe(calls[0]);
     });
 
-    // The row's glyph hangs on its jid, handed over by the header's rule
-    // (views/call-ask.ts): a roster contact always (asked about where they
-    // cannot take a call, chat-view.test.ts), a stranger only while the
-    // entry says they can take one.
-    it('gives a call row a roster contact to ring back, a stranger only while they can take a call', async () => {
+    // The row's "Call again" hangs on its jid, and the jid is handed over
+    // only while the entry says the peer can take a call -- the same flag
+    // that shows the header's buttons, so nothing rings out to no answer.
+    it('gives a call row nobody to ring back while the contact cannot take a call', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = { ...chat, callable: false };
         el.messages = HISTORY[chat.jid]!;
         await el.updateComplete;
         const row = el.shadowRoot!.querySelector('aim-call-log-row')!;
-        expect(row.jid).toBe(chat.jid);
-        el.chat = { ...chat, source: 'free', callable: false };
-        await el.updateComplete;
         expect(row.jid).toBe('');
         await row.updateComplete;
-        expect(row.shadowRoot!.querySelector('.back')).toBeNull();
-        el.chat = { ...chat, source: 'free', callable: true };
+        expect(row.shadowRoot!.querySelector('.again')).toBeNull();
+        el.chat = { ...chat, callable: true };
         await el.updateComplete;
         expect(row.jid).toBe(chat.jid);
     });
@@ -888,10 +884,16 @@ describe('calls in the chat view', () => {
         ...over,
     });
 
-    /** A store over a fake backend, and the menus its ui is asked to open. */
+    /**
+     * A store over a fake backend, its account connected (the header greys
+     * the button while it is not), and the menus its ui is asked to open.
+     */
     const menuStore = async () => {
-        const { backend } = await fakeBackend();
+        const { backend, transport } = await fakeBackend();
         const store = new Store(backend);
+        // begin() wires the store's events before its first await.
+        void store.begin();
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
         const opened: MenuSpec[] = [];
         store.ui.subscribe((u) => {
             if (u.menu && u.menu !== opened.at(-1)) opened.push(u.menu);
@@ -899,10 +901,17 @@ describe('calls in the chat view', () => {
         return { opened, store };
     };
 
-    it('offers a call to a contact as one button, whose menu has an audio and a video call', async () => {
+    /** A chat view on `menuStore`'s connected account. */
+    const callView = async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         const { opened, store } = await menuStore();
         el.store = store;
+        el.acc = 'ann@another.im';
+        return { el, opened, store };
+    };
+
+    it('offers a call to a contact as one button, whose menu has an audio and a video call', async () => {
+        const { el, opened } = await callView();
         el.chat = contact;
         el.videoCalls = true;
         await el.updateComplete;
@@ -931,24 +940,21 @@ describe('calls in the chat view', () => {
         expect(asked).toEqual([false]);
     });
 
-    // The entry's `callable` follows the peer's presence, and the button no
-    // longer comes and goes with it (the user, 2026-10-31: "we should be able
-    // to but with confirmation to make a call to offline user"): it is there
-    // for a contact who cannot take a call and for an entry without the field
-    // (an older backend) too; chat-view.test.ts has the confirm.
-    it('offers a call whether or not the contact can take one', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
+    // The entry's `callable` follows the peer's presence: the button comes and
+    // goes with it, and an entry without the field (an older backend) offers none.
+    it('offers a call only while the contact can take one', async () => {
+        const { el } = await callView();
         el.videoCalls = true;
         el.chat = { ...contact, callable: false };
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
         el.chat = { ...contact, callable: true };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
         const { callable: _absent, ...older } = contact;
         el.chat = older;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
     });
 
     it('has no one to ring in a room', async () => {
@@ -960,28 +966,25 @@ describe('calls in the chat view', () => {
     });
 
     it('the menu\'s entries name the contact and whether video was asked', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
-        const { opened, store } = await menuStore();
-        el.store = store;
+        const { el, opened } = await callView();
         el.chat = contact;
         el.videoCalls = true;
         await el.updateComplete;
-        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
-        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean; anyway: boolean }>).detail));
+        const asked: Array<{ jid: string; video: boolean }> = [];
+        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
         el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.click();
         opened[0]!.items[1]!.run();
         opened[0]!.items[0]!.run();
-        // A contact who can take a call: no question asked, `anyway` false.
         expect(asked).toEqual([
-            { jid: contact.jid, video: true, anyway: false },
-            { jid: contact.jid, video: false, anyway: false },
+            { jid: contact.jid, video: true },
+            { jid: contact.jid, video: false },
         ]);
     });
 
     // The call itself is the sheet's and the dock's (call-dock.ts); the chat
     // only knows not to offer a second one.
     it('disables the call button while a call with the contact is up, and draws no card of its own', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
+        const { el } = await callView();
         el.chat = contact;
         el.videoCalls = true;
         el.call = call();

@@ -193,42 +193,14 @@ describe('the row menu', () => {
         expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0' });
     });
 
-    // A roster contact none of whose online resources can take a call -- a
-    // text-only client, nothing online, an older backend that sends no
-    // `callable` -- is offered one too, asked about first as the chat header
-    // asks (the user, 2026-10-31: "yes, add the confirmation to other call
-    // entry points"); a stranger only where they can take one, and never a
-    // room, a PM or a Telegram secret chat (views/call-ask.ts).
-    it('offers Start call to a roster contact who cannot take one, and asks "Call anyway?" first', async () => {
+    // A peer none of whose online resources can take a call -- a text-only
+    // client, nothing online, an older backend that sends no `callable` -- is
+    // not offered one that would ring out unanswered.
+    it('withholds the call from a contact who cannot take one', async () => {
         const { store } = await seeded();
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false }))).toContain('Start call');
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).toContain('Start call');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false }))).not.toContain('Start call');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).not.toContain('Start call');
         expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toContain('Start call');
-        expect(labels(store, chat({ jid: 'p@x', source: 'free', callable: false }))).not.toContain('Start call');
-        expect(labels(store, chat({ jid: 'r@x?join', source: 'bookmarks', groupchat: true }))).not.toContain('Start call');
-        expect(labels(store, chat({ jid: 'r@x/Kalev', source: 'free', pm: true, callable: true }))).not.toContain('Start call');
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster', kind: 'mtproto', callable: true }))).not.toContain('Start call');
-        const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
-        const start = () =>
-            menuItems('chat-row', { acc: ACC, chat: chat({ jid: 'p@x', name: 'Pavel', source: 'roster', callable: false }) }, store)
-                .find((i) => i.label === 'Start call')!
-                .run();
-        // Cancel: nothing.
-        start();
-        await flush();
-        let d = store.ui.state.dialog;
-        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
-        expect(d?.type === 'confirm' && d.text).toContain('Pavel looks offline');
-        if (d?.type === 'confirm') d.resolve(false);
-        await flush();
-        expect(call).not.toHaveBeenCalled();
-        // Call: rung, the store told the user was asked.
-        start();
-        await flush();
-        d = store.ui.state.dialog;
-        if (d?.type === 'confirm') d.resolve(true);
-        await flush();
-        expect(call).toHaveBeenCalledWith('p@x', false, true);
     });
 
     it('offers a room the bookmark verbs, with Join ticked when it autojoins', async () => {
@@ -303,9 +275,7 @@ describe('the row menu', () => {
         const items = menuItems('chat-row', { acc: ACC, chat: chat({ jid: 'p@x', source: 'roster', callable: true }) }, store);
         items.find((i) => i.label === 'Start call')!.run();
         items.find((i) => i.label === 'Open chat')!.run();
-        // One who can take a call is rung at once, nothing asked.
-        expect(store.ui.state.dialog).toBeNull();
-        expect(call).toHaveBeenCalledWith('p@x', false, false);
+        expect(call).toHaveBeenCalledWith('p@x');
         expect(open).toHaveBeenCalledWith('p@x');
     });
 });
