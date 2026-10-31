@@ -1176,6 +1176,31 @@ export class AimChatView extends LitElement {
      */
     #observedEl: HTMLElement | null = null;
 
+    /** The scroller's size when the observer last looked, for `#keepBottomEdge`. */
+    #box = { w: 0, h: 0 };
+
+    /*
+     * The on-screen keyboard coming up shrinks the page (Android's
+     * adjustResize), and with it the scroller from below. Held to the bottom
+     * the feed follows by itself; scrolled up, the scroller kept its
+     * scrollTop and what was at the bottom of the view went under the keys
+     * (the user, 2026-10-31: "if it is not, then showing keyboard up keeps
+     * the current focused message hidden so we need to scroll to see it
+     * again"). So where a keyboard pops (`keyboardPops`), a change of the
+     * scroller's height alone moves the feed by as much, the viewport's
+     * bottom edge being the anchor, as Telegram and Conversations keep it:
+     * down by the height lost as the keys come, up by the height won as
+     * they go, the browser clamping at either end. A change of width is a
+     * turn of the phone or a window resized, and a desktop window keeps its
+     * scrollTop as before.
+     */
+    #keepBottomEdge(el: HTMLElement) {
+        const { w, h } = this.#box;
+        const lost = h - el.clientHeight;
+        if (!h || !lost || el.clientWidth !== w || !keyboardPops()) return;
+        el.scrollTop += lost;
+    }
+
     /** The reply or edit the composer last took the caret for. */
     #composing = '';
 
@@ -1328,7 +1353,10 @@ export class AimChatView extends LitElement {
         if (typeof ResizeObserver === 'function') {
             this.#resize = new ResizeObserver(() => {
                 const el = this.scroller;
-                if (this.#pinned && el) el.scrollTop = el.scrollHeight;
+                if (!el) return;
+                if (this.#pinned) el.scrollTop = el.scrollHeight;
+                else this.#keepBottomEdge(el);
+                this.#box = { w: el.clientWidth, h: el.clientHeight };
             });
         }
         this.#observedEl = null;
@@ -1761,6 +1789,7 @@ export class AimChatView extends LitElement {
             this.#resize.disconnect();
             this.#observedEl = el;
             this.#lastTop = el.scrollTop;
+            this.#box = { w: el.clientWidth, h: el.clientHeight };
             this.#resize.observe(el);
             const rows = el.querySelector('.rows');
             if (rows) this.#resize.observe(rows);
