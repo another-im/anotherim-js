@@ -1366,11 +1366,12 @@ export class Store {
 
     /**
      * Ring the open chat's contact. Video only where the page owns the media.
-     * A peer the list says cannot take a call is not rung without `anyway`
-     * (told in the chat instead of ringing out for a minute to no answer).
-     * `anyway`: the user was asked "Call anyway?" and said Call (the confirm
-     * every call button shows, views/call-ask.ts), so the peer is rung
-     * whatever the list says -- the propose goes to the bare JID.
+     * A peer the list says cannot take a call is not rung: the buttons that
+     * lead here are already gone, and the one path that is not a button
+     * (a logged call's "Call again") is told in the chat instead of ringing
+     * out for a minute to no answer. `anyway`: the user was asked and said
+     * Call (the header's confirm, chat-view.ts #placeCall), so the peer is
+     * rung whatever the list says -- the propose goes to the bare JID.
      */
     startCall(jid: string, video = false, anyway = false): void {
         const acc = this.#state.activeAccount;
@@ -1404,8 +1405,7 @@ export class Store {
 
     /**
      * One of the card's buttons: accept, reject, hangup, mute, camera,
-     * dismiss, again ("Call again" on a card that is over; again-anyway
-     * once the user said Call to "Call anyway?"), expand (the call
+     * dismiss, again ("Call again" on a card that is over), expand (the call
      * view, `CallWindow.qml`).
      */
     callAction(sid: string, action: string): void {
@@ -1418,16 +1418,13 @@ export class Store {
         const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
             case 'again':
-            case 'again-anyway':
                 if (offlineHeld(this.settings)) {
                     this.#calls.notice(call.acc, call.peer, OFFLINE_CALL);
                     return;
                 }
                 // The same gate as `startCall`: the peer may have gone since
                 // the call that is over, and that is often why it is over.
-                // `again-anyway`: the user was asked "Call anyway?" and said
-                // Call (call-view.ts, call-ask.ts), as `startCall`'s `anyway`.
-                if (action === 'again' && !this.peerCallable(call.acc, call.peer)) {
+                if (!this.peerCallable(call.acc, call.peer)) {
                     this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
                     return;
                 }

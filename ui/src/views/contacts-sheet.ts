@@ -21,7 +21,6 @@ import { shortJid } from './format.js';
 import { BookmarkEditor, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
 import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav.js';
 import { rename, remove } from './contact-edits.js';
-import { callOffered, placeCall } from './call-ask.js';
 import './sheet.js';
 import './avatar.js';
 import './add-contact-sheet.js';
@@ -837,7 +836,7 @@ export class AimContactsSheet extends LitElement {
         });
     }
 
-    /** A contact's verbs: the chat, a call (asked about where they cannot take one), their page, their groups, Rename…, the subscription's verbs where they apply, Remove…. */
+    /** A contact's verbs: the chat, a call where they can take one, their page, their groups, Rename…, the subscription's verbs where they apply, Remove…. */
     contactItems(r: RosterItem, chat: ChatEntry | undefined, at: { x: number; y: number }): MenuItem[] {
         const store = this.store;
         const acc = this.acc;
@@ -849,16 +848,7 @@ export class AimContactsSheet extends LitElement {
         if (presence[0]) presence[0].separator = true;
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
-            // A roster contact: the call is offered, asked about where the list says they cannot take one (call-ask.ts).
-            callOffered(row) && {
-                label: t('Start call'),
-                icon: 'call',
-                run: () =>
-                    void placeCall(store, row, (anyway) => {
-                        this.#close();
-                        store.startCall(r.jid, false, anyway);
-                    }),
-            },
+            row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#close(), store.startCall(r.jid)) },
             { label: t('Details…'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
             { label: t('Groups…'), icon: 'group', more: true, separator: true, run: () => this.groupsMenu(r, at) },
             { label: t('Rename…'), icon: 'edit', run: () => void rename(store, acc, row, r.name || '') },

@@ -10,7 +10,6 @@ import { sameChat, type MediaEngine } from '../protocol/model.js';
 import type { CallRow, MediaStatus } from '../protocol/generated/api.js';
 import { t, tn } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
-import { callOffered, placeCall } from './call-ask.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
@@ -965,10 +964,8 @@ export class AimCallView extends LitElement {
     @property({ attribute: false }) windowTools: CallWindowMode | null = null;
 
     @state() private call: Call | null = null;
-    /** The peer's `callable` as the list has it now: "Call again" asks "Call anyway?" without it. */
+    /** The peer's `callable` as the list has it now; "Call again" hangs on it. */
     @state() private callable = false;
-    /** Whether "Call again" is offered: a roster contact always, a stranger only while callable (call-ask.ts). */
-    @state() private offered = false;
     /** More than one account: the call says which it is for, as the Qt dialog does. */
     @state() private several = false;
     /** The peer's name as the chat list has it; '' to fall back on the JID. */
@@ -1440,7 +1437,6 @@ export class AimCallView extends LitElement {
         this.engine = s.mediaEngine;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
         this.peerName = entry?.name || (c ? c.peer : '');
-        this.offered = callOffered(entry);
         this.peerAddress = c && entry?.name ? strangerAddress(this.store, c.acc, entry) : '';
         if (c && (c.state === 'ended' || c.state === 'failed')) this.panel = '';
     }
@@ -1450,8 +1446,7 @@ export class AimCallView extends LitElement {
      * Decline, as `IncomingCallDialog.qml`. One that is up or ringing out:
      * the camera on a video call, the microphone, the Android app's
      * speaker, the settings, Hang up. One that is over: Call again for a
-     * roster contact (asked about where they cannot take a call) or a
-     * stranger who can take one, and Close.
+     * peer who can take one, and Close.
      */
     #buttons(c: Call, terminal: boolean, ringingIn: boolean) {
         if (ringingIn) {
@@ -1459,7 +1454,7 @@ export class AimCallView extends LitElement {
             ${this.#button('reject', 'callEnd', t('Decline'), 'negative', true)}`;
         }
         if (terminal) {
-            return html`${this.offered ? this.#button('again', 'call', t('Call again'), 'positive', true) : nothing}
+            return html`${this.callable ? this.#button('again', 'call', t('Call again'), 'positive', true) : nothing}
             ${this.#button('dismiss', 'close', t('Close'), '', true)}`;
         }
         // Switches keep their label; aria-pressed and the solid disc say the state.
@@ -1512,21 +1507,6 @@ export class AimCallView extends LitElement {
         </button>`;
     }
 
-    /**
-     * Call again: at once to a peer the list says can take a call, after
-     * "Call anyway?" to anyone else (call-ask.ts), whose Call is the card's
-     * `again-anyway` -- in the call's own window too, which asks in its
-     * window and sends the action to the main one.
-     */
-    #again() {
-        const c = this.call;
-        if (!c) return Promise.resolve();
-        const sid = this.sid;
-        return placeCall(this.store, { jid: c.peer, name: this.peerName, callable: this.callable }, (anyway) =>
-            this.store.callAction(sid, anyway ? 'again-anyway' : 'again'),
-        );
-    }
-
     /** One round button; `pressed` makes it a switch (aria-pressed, the solid disc), its label fixed. */
     #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean) {
         return html`<button
@@ -1534,7 +1514,7 @@ export class AimCallView extends LitElement {
             data-action=${action}
             title=${label}
             aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
-            @click=${() => (action === 'again' ? void this.#again() : this.store.callAction(this.sid, action))}
+            @click=${() => this.store.callAction(this.sid, action)}
         >
             <span class="disc">${icon(glyph, 24)}</span><span class=${labelled ? 'label' : 'sr-only'}>${label}</span>
         </button>`;

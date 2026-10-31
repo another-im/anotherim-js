@@ -8,7 +8,6 @@ import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
 import { directories, directoryNote } from '../state/people.js';
 import { contribute } from './menus.js';
-import { callOffered, placeCall } from './call-ask.js';
 import { rename, remove } from './contact-edits.js';
 import { muteEntry } from './quiet-actions.js';
 import './chat-picker.js';
@@ -34,14 +33,10 @@ export { rename, remove };
 
 contribute('chat-row', 100, ({ chat }, store) => [
     { label: t('Open chat'), icon: 'openInNew', run: () => void store.openChat(chat.jid) },
-    // Not for a room, a PM or a secret chat; for a roster contact always,
-    // after "Call anyway?" where the list says they cannot take a call
-    // (call-ask.ts); a stranger only where they can.
-    callOffered(chat) && {
-        label: t('Start call'),
-        icon: 'call',
-        run: () => void placeCall(store, chat, (anyway) => store.startCall(chat.jid, false, anyway)),
-    },
+    // A room's calls are its occupants', not the room's; and a contact with
+    // nothing online that can take a call is not offered one that would ring
+    // out unanswered (`callable`, from the peer's caps).
+    !chat.groupchat && chat.callable === true && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid) },
 ]);
 
 /*

@@ -825,30 +825,6 @@ describe('the store', () => {
         expect(store.state.callNotices[`${ACC}\npavel@example.test`]).toBe(CANNOT_CALL);
     });
 
-    // Call again's "Call anyway?" said Call (call-view.ts, views/call-ask.ts;
-    // the user, 2026-10-31: "yes, add the confirmation to other call entry
-    // points"): again-anyway rings the peer the list says cannot take a call.
-    it('rings again a peer the list says cannot take a call on again-anyway', async () => {
-        const transport = new StubTransport();
-        const backend = new Backend(transport, { timeoutMs: 1000 });
-        const store = new Store(backend);
-        await backend.start();
-        await store.begin();
-        store.startCall('pavel@example.test');
-        await settle();
-        const sid = Object.keys(store.state.calls)[0]!;
-        transport.emit('calls', 'Ended', { acc: ACC, sid });
-        transport.emit('chatlist', 'Item', {
-            acc: ACC,
-            item: { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 3, callable: false },
-        });
-        await Promise.resolve();
-        store.callAction(sid, 'again-anyway');
-        await settle();
-        expect(transport.sent.filter((f) => f[1] === 'start')).toHaveLength(2);
-        expect(store.state.callNotices).toEqual({});
-    });
-
     // The header's confirm said Call (the user, 2026-10-31: "we should be
     // able to but with confirmation to make a call to offline user"): the
     // peer is rung whatever the list says, the propose to the bare JID.

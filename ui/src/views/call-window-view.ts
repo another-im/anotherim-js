@@ -16,7 +16,6 @@ import { holdLayer, trapTab } from './modal-layer.js';
 import './call-view.js';
 import './calls.js';
 import './avatar.js';
-import './overlays.js';
 
 /**
  * The call's own window on the desktop (`?view=call`, state/call-window.ts):
@@ -25,10 +24,6 @@ import './overlays.js';
  * the peer's picture (their avatar without one), Mute and Hang up over it
  * while the pointer is on it, dragged anywhere and let go into the nearest
  * corner, a click bringing the window back.
- *
- * The store's dialogs are drawn here too (`aim-overlays`): Call again on a
- * call that is over asks "Call anyway?" where the peer looks offline
- * (call-view.ts, call-ask.ts), in this window, before the main one rings.
  *
  * The window's own close (its title bar's, Alt+F4) asks "End the call?"
  * while the call is up, as `CallWindowPage.close` decides. The question is
@@ -341,8 +336,6 @@ export class AimCallWindow extends LitElement {
             trapTab(e, this.#layer.el);
             if (e.key === 'Tab') return;
         }
-        // The store's own question (Call again's "Call anyway?") has the keys: Esc is its Cancel.
-        if (this.store.ui.state.dialog) return;
         if (this.page.onKey(e)) e.preventDefault();
     };
 
@@ -368,8 +361,7 @@ export class AimCallWindow extends LitElement {
                 : this.mode.mini
                   ? this.#tile(c)
                   : html`<div class="screen" @window-tool=${(e: CustomEvent<{ tool: string }>) => this.#tool(e)}>${this.#screen(c)}</div>`}
-            ${this.confirming && !this.mode.mini ? this.#confirm() : nothing}
-            <aim-overlays .store=${this.store}></aim-overlays>`;
+            ${this.confirming && !this.mode.mini ? this.#confirm() : nothing}`;
     }
 
     /** The call dialog's content in its 'window' surface (views/calls.ts, state/dialogs.ts). */
