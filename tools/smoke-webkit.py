@@ -3926,6 +3926,84 @@ def offline_call_screens(theme):
 
 
 SCREENS += offline_call_screens('night') + offline_call_screens('day')
+
+
+# Every other way to start a call asks the same question (the user,
+# 2026-10-31: "yes, add the confirmation to other call entry points";
+# views/call-ask.ts): contact info's Call tile for Nadia, whose client takes
+# no calls, and the Contacts window's Start call for Reed, with nothing online; the calls sheet's ring
+# back and the call screen's Call again once the list says Pavel cannot take
+# one (the mock's emit). Each asks "Call anyway?", and Cancel starts nothing.
+PAVEL_OFF = ("anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', "
+             "item: { ...anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im'), callable: false } } })")
+
+
+def call_confirm_screens(theme):
+    dlg = f"{OVERLAYS}.querySelector('.dialog')"
+
+    def asked(who):
+        return (f'it asks first: Call anyway?, {who} looks offline, Call and Cancel, inside the window',
+                f"(() => {{ const d = {dlg}; if (!d) return false; const r = d.getBoundingClientRect(); return d.querySelector('h2').textContent.trim() === 'Call anyway?' && d.textContent.includes('{who} looks offline') && d.querySelector('button[type=submit]').textContent.trim() === 'Call' && !!d.querySelector('.cancel') && r.left >= 0 && r.right <= innerWidth + 0.5; }})()")
+
+    cancel = [f"{dlg}.querySelector('.cancel').click()", "",
+              ('Cancel starts no call', f"Object.keys(anotherim.store.state.calls).length === 0 && !{dlg}")]
+    out = []
+    for name, w in (('', 1100), ('phone ', 360)):
+        out += [
+            (f'{name}call confirm contact info {theme}', w, 720, [
+                "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
+                "",
+                ("her Call tile is there and not greyed", f"!!{CI}.querySelector('.tile.call') && !{CI}.querySelector('.tile.call').disabled"),
+                f"{CI}.querySelector('.tile.call').click()",
+                "",
+                asked('Nadia'),
+                *cancel,
+                ('the page stays', "anotherim.store.ui.state.sheets.some((x) => x.kind === 'contact-info')"),
+            ], '', None, theme),
+            (f'{name}call confirm contacts {theme}', w, 720, [
+                "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+                "",
+                f"{CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .row-more').click()",
+                "",
+                ("his menu has Start call", f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].some((l) => l.textContent.trim() === 'Start call')"),
+                f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.includes('Start call')).click()",
+                "",
+                asked('Reed'),
+                *cancel,
+                ('the Contacts window stays', "anotherim.store.ui.state.sheets.some((x) => x.kind === 'contacts')"),
+            ], '', None, theme),
+            (f'{name}call confirm calls sheet {theme}', w, 720, [
+                PAVEL_OFF,
+                "",
+                "anotherim.store.ui.open('calls', { acc: 'ann@another.im' })",
+                "",
+                ('Pavel is rung back from each row still', f"{CS}.querySelectorAll('li.call .back').length === 5"),
+                f"{CS}.querySelector('li.call .back').click()",
+                "",
+                asked('Pavel'),
+                *cancel,
+                ('the calls sheet stays', "anotherim.store.ui.state.sheets.some((x) => x.kind === 'calls')"),
+            ], '', None, theme),
+            (f'{name}call confirm call again {theme}', w, 720, [
+                "anotherim.store.startCall('pavel@another.im')",
+                "",
+                f"{CALLVIEW}.querySelector('[data-action=hangup]').click()",
+                "",
+                PAVEL_OFF,
+                "",
+                ('the call is over, Call again offered', f"!!{CALLVIEW}.querySelector('[data-action=again]')"),
+                f"{CALLVIEW}.querySelector('[data-action=again]').click()",
+                "",
+                asked('Pavel'),
+                f"{dlg}.querySelector('.cancel').click()",
+                "",
+                ('Cancel rings nothing: the call stays over', f"!{dlg} && Object.values(anotherim.store.state.calls).every((c) => c.state === 'ended')"),
+            ], '', None, theme),
+        ]
+    return out
+
+
+SCREENS += call_confirm_screens('night') + call_confirm_screens('day')
 SCREENS += [
     ('phone contact info self', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",

@@ -101,6 +101,7 @@ import { newestRead, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
+import { callOffered, placeCall } from './call-ask.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
@@ -2582,8 +2583,9 @@ export class AimChatView extends LitElement {
                     html`<aim-call-log-row
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
+                        .jid=${callOffered(chat) ? chat.jid : ''}
                         ?busy=${this.#busy()}
+                        @start-call=${this.#callFromLog}
                         ?gutter=${gutter}
                         ?room=${chat.groupchat}
                     ></aim-call-log-row>`,
@@ -4215,11 +4217,9 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat)) return nothing;
-        // Someone with no roster item (a stranger's chat) is offered a call
-        // only where the list says they can take one, as before: whether they
-        // are offline is not ours to know without their presence.
-        if (this.chat.callable !== true && this.chat.source !== 'roster') return nothing;
+        // Rooms, PMs, Telegram secret chats; a stranger only where the list
+        // says they can take a call (call-ask.ts, the rule for every entry point).
+        if (!callOffered(this.chat)) return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"
@@ -4247,24 +4247,24 @@ export class AimChatView extends LitElement {
      * A call from the header's menu: at once to a contact the list says can
      * take one; to anyone else after the app's own confirm, which says the
      * call may ring out unanswered. Cancel starts nothing; Call starts it as
-     * the header always did, `anyway` telling the store the user was asked.
+     * the header always did, `anyway` telling the store the user was asked
+     * (call-ask.ts, shared with every other way to start a call).
      */
+    /**
+     * A logged call's glyph (call-log-row.ts): the header's way, the
+     * question first where the list says the contact cannot take a call;
+     * the row's own `start-call` goes no further than this view.
+     */
+    #callFromLog = (e: CustomEvent<{ jid: string; video: boolean }>) => {
+        e.stopPropagation();
+        void this.#placeCall(e.detail.video);
+    };
+
     async #placeCall(video: boolean) {
         const chat = this.chat;
         if (!chat) return;
-        const anyway = chat.callable !== true;
-        if (anyway) {
-            if (!this.store) return;
-            const ok = await this.store.ui.confirm({
-                title: t('Call anyway?'),
-                text: t('{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.', {
-                    name: chat.name || shortJid(chat.jid),
-                }),
-                confirm: t('Call'),
-            });
-            if (!ok) return;
-        }
-        this.#startCall(chat.jid, video, anyway);
+        if (chat.callable !== true && !this.store) return;
+        await placeCall(this.store!, chat, (anyway) => this.#startCall(chat.jid, video, anyway));
     }
 
     #startCall(jid: string, video: boolean, anyway: boolean) {

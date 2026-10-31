@@ -148,8 +148,8 @@ describe('<aim-calls-sheet>', () => {
             'arrow arrow--bad',
             'arrow arrow--ok',
         ]);
-        // A call back: Mira (camera, the call was video) and Pavel; not Nadia (not callable) nor the room.
-        expect(rows.map((r) => r.querySelector('.back')?.getAttribute('aria-label') ?? '')).toEqual(['Video call', 'Audio call', '', 'Audio call', '']);
+        // A call back: Mira (camera, the call was video), Pavel, and Nadia, a contact who cannot take a call now (asked about first); not the room.
+        expect(rows.map((r) => r.querySelector('.back')?.getAttribute('aria-label') ?? '')).toEqual(['Video call', 'Audio call', 'Audio call', 'Audio call', '']);
         // The room is drawn as one.
         expect(rows[4]!.querySelector('aim-avatar')!.hasAttribute('room')).toBe(true);
         await backend.stop();
@@ -168,7 +168,40 @@ describe('<aim-calls-sheet>', () => {
         ({ root } = await callsSheet(store, overlays));
         const start = vi.spyOn(store, 'startCall').mockImplementation(() => {});
         root.querySelector<HTMLButtonElement>('li.call .back')!.click();
-        expect(start).toHaveBeenCalledWith('mira@example.org', true);
+        expect(store.ui.state.dialog).toBeNull();
+        expect(start).toHaveBeenCalledWith('mira@example.org', true, false);
+        expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('calls');
+        await backend.stop();
+    });
+
+    // The user, 2026-10-31: "yes, add the confirmation to other call entry
+    // points": a contact the list says cannot take a call is rung back after
+    // "Call anyway?" (views/call-ask.ts); a stranger only where they can.
+    it('rings back a contact who cannot take a call after "Call anyway?"; Cancel keeps the sheet; no glyph for such a stranger', async () => {
+        const { backend, store, overlays } = await opened();
+        backend.notify('mock', 'stranger', {});
+        await wait(20);
+        vi.spyOn(store.api.wire.calls, 'history').mockResolvedValue([row('nadia@example.org', 5, 'missed', 'in'), row('kadri.kask@another.im', 10, 'missed', 'in')] as never);
+        const { root } = await callsSheet(store, overlays);
+        const rows = [...root.querySelectorAll<HTMLElement>('li.call')];
+        expect(store.state.chats.find((c) => c.jid === 'kadri.kask@another.im')).toMatchObject({ source: 'free' });
+        expect(rows[1]!.querySelector('.back')).toBeNull();
+        const start = vi.spyOn(store, 'startCall').mockImplementation(() => {});
+        rows[0]!.querySelector<HTMLButtonElement>('.back')!.click();
+        await wait(10);
+        let d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
+        expect(d?.type === 'confirm' && d.text).toContain('Nadia looks offline');
+        if (d?.type === 'confirm') d.resolve(false);
+        await wait(10);
+        expect(start).not.toHaveBeenCalled();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toContain('calls');
+        rows[0]!.querySelector<HTMLButtonElement>('.back')!.click();
+        await wait(10);
+        d = store.ui.state.dialog;
+        if (d?.type === 'confirm') d.resolve(true);
+        await wait(10);
+        expect(start).toHaveBeenCalledWith('nadia@example.org', false, true);
         expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('calls');
         await backend.stop();
     });
