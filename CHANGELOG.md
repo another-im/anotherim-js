@@ -14,9 +14,9 @@ Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
   or picked an entry. The encryption shield's long press holds the same.
 - Changing your name no longer removes your avatar on servers that
   convert avatars (ejabberd mod_avatar); fixed in libtacky 1.1.18.
-- A call can be placed to a contact who looks offline, after a
-  confirmation; the online dot now sits beside the contact's name in the
-  chat header.
+- A call can be placed to a contact in your roster who looks offline,
+  after a confirmation ("Call anyway?"); the online dot sits beside the
+  contact's name in the chat header and on the contact page.
 - The read eye with its count sits at the left of your bubbles; a
   chat-list preview starts after a leading quote.
 
