@@ -1494,7 +1494,6 @@
     },
     "Stop sharing your status?": "Kas lõpetada oma oleku jagamine?",
     "Stop trusting this certificate?": "Kas lõpetada selle sertifikaadi usaldamine?",
-    "Strangers, contact requests, typing, last active, link previews, history": "Võõrad, kontaktisoovid, kirjutamine, viimati aktiivne, lingi eelvaated, ajalugu",
     "Stream management": "Voohaldus",
     "Street": "Tänav",
     "Subject": "Teema",
@@ -2374,5 +2373,8 @@
     "Log out": "Logi välja",
     "Log out…": "Logi välja…",
     "Log out of {acc}? This deletes its local cache on this device.": "Kas logida {acc} välja? See kustutab konto kohaliku vahemälu sellel seadmel.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus.",
+    "Read receipts": "Lugemiskinnitused",
+    "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Kontaktid näevad, et oled nende sõnumid lugenud, ja silm sinu sõnumitel näitab, et nemad on sinu omad lugenud. Väljas: ei kumbagi.",
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Võõrad, kontaktisoovid, kirjutamine, lugemiskinnitused, viimati aktiivne, lingi eelvaated, ajalugu"
 }

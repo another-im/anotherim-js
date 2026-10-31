@@ -1542,7 +1542,6 @@
     },
     "Stop sharing your status?": "Перестать делиться своим статусом?",
     "Stop trusting this certificate?": "Больше не доверять этому сертификату?",
-    "Strangers, contact requests, typing, last active, link previews, history": "Незнакомые, запросы на добавление, набор текста, последняя активность, предпросмотр ссылок, история",
     "Stream management": "Управление потоком",
     "Street": "Улица",
     "Subject": "Тема",
@@ -2534,5 +2533,8 @@
     "Log out": "Выйти",
     "Log out…": "Выйти…",
     "Log out of {acc}? This deletes its local cache on this device.": "Выйти из {acc}? Локальный кэш аккаунта на этом устройстве будет удалён.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и в списке участников комнаты, а также после имени в шапке чата и на его странице показывает, в сети ли он."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и в списке участников комнаты, а также после имени в шапке чата и на его странице показывает, в сети ли он.",
+    "Read receipts": "Отчёты о прочтении",
+    "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Контакты видят, что вы прочитали их сообщения, а глаз на ваших сообщениях показывает, что они прочитали ваши. Выключено — ни того, ни другого.",
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Незнакомые, запросы на добавление, набор текста, отчёты о прочтении, последняя активность, предпросмотр ссылок, история"
 }

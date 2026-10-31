@@ -1518,7 +1518,6 @@
     },
     "Stop sharing your status?": "¿Dejar de compartir tu estado?",
     "Stop trusting this certificate?": "¿Dejar de confiar en este certificado?",
-    "Strangers, contact requests, typing, last active, link previews, history": "Desconocidos, solicitudes de contacto, escritura, última actividad, vistas previas de enlaces, historial",
     "Stream management": "Gestión del flujo",
     "Street": "Calle",
     "Subject": "Asunto",
@@ -2453,5 +2452,8 @@
     "Log out": "Cerrar sesión",
     "Log out…": "Cerrar sesión…",
     "Log out of {acc}? This deletes its local cache on this device.": "¿Cerrar la sesión de {acc}? Esto borra su caché local en este dispositivo.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala, y tras su nombre en la cabecera del chat y en su página, indica si está en línea."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala, y tras su nombre en la cabecera del chat y en su página, indica si está en línea.",
+    "Read receipts": "Confirmaciones de lectura",
+    "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Los contactos ven cuando has leído sus mensajes, y el ojo en tus mensajes muestra cuando ellos leen los tuyos. Apagado: ninguna de las dos cosas.",
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Desconocidos, solicitudes de contacto, escritura, confirmaciones de lectura, última actividad, vistas previas de enlaces, historial"
 }

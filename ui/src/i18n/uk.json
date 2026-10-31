@@ -1542,7 +1542,6 @@
     },
     "Stop sharing your status?": "Припинити ділитися своїм статусом?",
     "Stop trusting this certificate?": "Більше не довіряти цьому сертифікату?",
-    "Strangers, contact requests, typing, last active, link previews, history": "Незнайомці, запити на додавання, набір тексту, остання активність, попередній перегляд посилань, історія",
     "Stream management": "Керування потоком",
     "Street": "Вулиця",
     "Subject": "Тема",
@@ -2534,5 +2533,8 @@
     "Log out": "Вийти",
     "Log out…": "Вийти…",
     "Log out of {acc}? This deletes its local cache on this device.": "Вийти з {acc}? Локальний кеш облікового запису на цьому пристрої буде видалено.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Крапка на фото контакту в списку чатів, у вікнах вибору та серед учасників кімнати, а також після імені в шапці чату й на його сторінці показує, чи він у мережі."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Крапка на фото контакту в списку чатів, у вікнах вибору та серед учасників кімнати, а також після імені в шапці чату й на його сторінці показує, чи він у мережі.",
+    "Read receipts": "Звіти про прочитання",
+    "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Контакти бачать, що ви прочитали їхні повідомлення, а око на ваших повідомленнях показує, що вони прочитали ваші. Вимкнено — ні того, ні іншого.",
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Незнайомці, запити на додавання, набір тексту, звіти про прочитання, остання активність, попередній перегляд посилань, історія"
 }

@@ -1093,6 +1093,7 @@ describe('the settings categories', () => {
             backup: 'storage',
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',
+            'send-chat-markers': 'privacy',
             'send-idle': 'privacy',
             'storage-action': 'advanced',
             'notify-throttle': 'notifications',
@@ -1131,7 +1132,7 @@ describe('the settings categories', () => {
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
-        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, link previews, history');
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, history');
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
         // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on Advanced, About's page since 2026-10-27.
         expect(sub('advanced')).toBe('Version, build, encryption, log');
