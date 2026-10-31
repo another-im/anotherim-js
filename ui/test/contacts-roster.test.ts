@@ -261,17 +261,18 @@ describe('the roster in the Contacts window', () => {
         expect(root.querySelector('.roster-error')).toBeNull();
     });
 
-    it("keeps a contact's verbs: Groups…, Rename…, the subscription's where they apply, and Remove…", async () => {
+    // Start call for every contact, asked about where they cannot take one (views/call-ask.ts, contacts-sheet.test.ts).
+    it("keeps a contact's verbs: Start call, Groups…, Rename…, the subscription's where they apply, and Remove…", async () => {
         const { store, contactMenu, pick, calls, menu } = await mounted();
         const labels = async (jid: string) => (await contactMenu(jid)).items.map((i) => i.label);
         // Both ways: stop either side.
-        expect(await labels('alice@tg.another.im')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('alice@tg.another.im')).toEqual(['Open chat', 'Start call', 'Details…', 'Groups…', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
         // We see them, they do not see us: approve them.
-        expect(await labels('bob@tg.another.im')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('bob@tg.another.im')).toEqual(['Open chat', 'Start call', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // Asked, unanswered: approve, or withdraw the request.
-        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Start call', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // They see us, we do not see them: ask.
-        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
+        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Start call', 'Details…', 'Groups…', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
         expect(menu().items.at(-1)!.danger).toBe(true);
         pick('Ask for presence');
         await contactMenu('bob@tg.another.im');
