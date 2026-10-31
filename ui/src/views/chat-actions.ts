@@ -233,10 +233,14 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
             },
         // The words in a block of their own for the selection handles: a
         // finger cannot pick them in the bubble, whose long press opens
-        // this menu (sheets/message-text.ts).
+        // this menu (sheets/message-text.ts). Offered only once the message
+        // is picked with Select, so the two never stand side by side (the
+        // user, 2026-10-31: "'Select text' should be available only when
+        // normal 'Select' is already applied -- otherwise confusion happens").
         live &&
             !m.sticker &&
-            !!messageBody(m) && {
+            !!messageBody(m) &&
+            selection(store).has(m.timestamp) && {
                 label: t('Select text'),
                 icon: 'contentCopy',
                 run: () => store.ui.open('message-text', { text: messageBody(m) }),
