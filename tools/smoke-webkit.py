@@ -3181,6 +3181,21 @@ SCREENS += reader_screens('night') + reader_screens('day')
 
 SCREENS += tick_screens('night') + tick_screens('day')
 
+# Settings, Privacy, Read receipts off: no eye on our messages at all, since
+# no marker of ours goes out either (the user, 2026-10-31); on again, it is back.
+SCREENS += [
+    ('read receipts off', 1100, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        TICK_ROWS,
+        ('an eye on the newest read row by default', f"{EYES}.filter(Boolean).length === 1"),
+        "anotherim.store.settings.set('send_chat_markers', '0')",
+        ('none once read receipts are off', f"{EYES}.filter(Boolean).length === 0"),
+        "anotherim.store.settings.set('send_chat_markers', '1')",
+        ('and back when they are on again', f"{EYES}.filter(Boolean).length === 1"),
+    ]),
+]
+
 # The keys-to-review card (key-review-bar.ts; the user, 2026-10-12: "look
 # at /tmp/review.png - you can do better"): over the top of Pavel's feed --
 # the mock gives him an undecided device and a compromised one -- a light

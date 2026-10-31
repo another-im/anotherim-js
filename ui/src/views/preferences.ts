@@ -62,6 +62,7 @@ import { registerDialog } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
+import { SEND_CHAT_MARKERS } from '../state/readers.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { SERVER_MUTE_LISTS } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
@@ -703,7 +704,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, last active, link previews, history'),
+                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history'),
                 icon: 'shield',
                 cards: () => [this.#privacy(p)],
             },
@@ -1406,6 +1407,22 @@ export class AimPreferences extends LitElement {
     }
 
     /**
+     * Read receipts (XEP-0333 markers), tacky's `send_chat_markers`, unset
+     * meaning on: off, no marker of ours tells a contact what we read, and
+     * the eye on our own messages goes too (the user, 2026-10-31: "a way to
+     * disable read indicator completely").
+     */
+    #readReceiptsRow() {
+        return toggleRow({
+            title: t('Read receipts'),
+            subtitle: t('Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.'),
+            checked: this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0',
+            cls: 'send-chat-markers',
+            onChange: (on) => this.store.settings.set(SEND_CHAT_MARKERS, on ? '1' : '0'),
+        });
+    }
+
+    /**
      * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
      * making it optional"), libtacky's `link_previews`: Never, Show received
      * (the default) or Send and show. Here among the privacy rows, since the
@@ -1477,6 +1494,7 @@ export class AimPreferences extends LitElement {
             this.#strangers(p),
             this.#contactsFirst(),
             this.#typingRow(),
+            this.#readReceiptsRow(),
             this.#idleRow(),
             this.#linkPreviewsRow(),
             this.#preserveHistory(),

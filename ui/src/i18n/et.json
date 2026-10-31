@@ -1495,7 +1495,6 @@
     },
     "Stop sharing your status?": "Kas lõpetada oma oleku jagamine?",
     "Stop trusting this certificate?": "Kas lõpetada selle sertifikaadi usaldamine?",
-    "Strangers, contact requests, typing, last active, link previews, history": "Võõrad, kontaktisoovid, kirjutamine, viimati aktiivne, lingi eelvaated, ajalugu",
     "Stream management": "Voohaldus",
     "Street": "Tänav",
     "Subject": "Teema",
@@ -2374,5 +2373,8 @@
     "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel.",
     "Log out": "Logi välja",
     "Log out…": "Logi välja…",
-    "Log out of {acc}? This deletes its local cache on this device.": "Kas logida {acc} välja? See kustutab konto kohaliku vahemälu sellel seadmel."
+    "Log out of {acc}? This deletes its local cache on this device.": "Kas logida {acc} välja? See kustutab konto kohaliku vahemälu sellel seadmel.",
+    "Read receipts": "Lugemiskinnitused",
+    "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Kontaktid näevad, et oled nende sõnumid lugenud, ja silm sinu sõnumitel näitab, et nemad on sinu omad lugenud. Väljas: ei kumbagi.",
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Võõrad, kontaktisoovid, kirjutamine, lugemiskinnitused, viimati aktiivne, lingi eelvaated, ajalugu"
 }

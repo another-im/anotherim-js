@@ -23,7 +23,7 @@ import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shield
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
-import { readers } from '../state/readers.js';
+import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
@@ -1486,7 +1486,7 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_CHAT_MARKERS) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
@@ -2554,7 +2554,10 @@ export class AimChatView extends LitElement {
         // last read message"): the newest read row of ours, kept per rows
         // array (message-row.ts `newestRead`). A window away from the chat's
         // end has none: the newest read row may lie past it.
-        const readTs = this.hist?.atTail === false ? 0 : newestRead(this.messages);
+        // Read receipts off (Settings, Privacy; tacky's send_chat_markers): no
+        // eye at all, as no marker of ours goes out (the user, 2026-10-31:
+        // "a way to disable read indicator completely").
+        const readTs = this.hist?.atTail === false || (store && !readers(store).counting) ? 0 : newestRead(this.messages);
         const read = readTs ? this.#readBy(chat, readTs) : NO_READERS;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;

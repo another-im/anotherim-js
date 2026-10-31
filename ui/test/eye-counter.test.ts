@@ -231,10 +231,11 @@ describe('the eye in the chat view', () => {
         const host = (eye.getRootNode() as ShadowRoot).host as AimMessageRow;
         await host.updateComplete;
         expect([...host.shadowRoot!.querySelectorAll('.readers-pop li')].map((li) => li.textContent)).toEqual(['Kalev', 'mira', 'reed']);
-        // Read markers off: the eye stays, with no count and no list.
+        // Read receipts off: no eye at all (the user, 2026-10-31: "a way to disable read indicator completely"); on again, it is back with its count.
         p.store.settings.set(SEND_CHAT_MARKERS, '0');
-        await waitUntil(() => !!p.eye() && !p.eye()!.querySelector('.read-count'));
-        expect(p.eye()!.tagName).toBe('SPAN');
+        await waitUntil(() => p.eye() === null);
+        p.store.settings.set(SEND_CHAT_MARKERS, '1');
+        await waitUntil(() => p.eye()?.querySelector('.read-count')?.textContent === '3');
         await p.done();
     });
 });
