@@ -38,12 +38,15 @@ afterEach(() => {
 
 describe('the account selector (the user, 2026-10-31: "a dropdown row in the header")', () => {
     it('draws nothing with one account', async () => {
-        const { root } = await drawn([ACC]);
+        const { el, root } = await drawn([ACC]);
         expect(root.querySelector('button')).toBeNull();
+        // Hidden, so the header keeps no empty box.
+        expect(el.hidden).toBe(true);
     });
 
     it('is one compact button with more: a 24px picture, the account named as the chat list header names it, a chevron', async () => {
-        const { root } = await drawn([ACC, BOB]);
+        const { el, root } = await drawn([ACC, BOB]);
+        expect(el.hidden).toBe(false);
         const b = root.querySelector<HTMLButtonElement>('button.account-select')!;
         expect(b).not.toBeNull();
         expect(b.getAttribute('aria-haspopup')).toBe('menu');

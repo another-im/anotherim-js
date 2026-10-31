@@ -32,6 +32,11 @@ export class AimAccountSelect extends LitElement {
                 min-width: 0;
             }
 
+            /* One account: nothing, not even an empty box in the header. */
+            :host([hidden]) {
+                display: none;
+            }
+
             .account-select {
                 display: flex;
                 align-items: center;
@@ -123,9 +128,12 @@ export class AimAccountSelect extends LitElement {
         this.store.ui.menu({ x: r.left, y: r.bottom + 4, items: this.items() });
     };
 
+    override willUpdate() {
+        this.hidden = this.list().length < 2;
+    }
+
     override render() {
-        const all = this.list();
-        if (all.length < 2) return nothing;
+        if (this.hidden) return nothing;
         const acc = this.value;
         const name = this.#name(acc);
         return html`<button
