@@ -56,6 +56,8 @@ describe('the eye and its count', () => {
         const el = await row(1);
         const eye = el.shadowRoot!.querySelector('.meta .read-eye')!;
         expect(eye.tagName).toBe('SPAN');
+        // First in the meta line: at the bubble's left, the rest at its right (2026-10-31).
+        expect(el.shadowRoot!.querySelector('.meta')!.firstElementChild).toBe(eye);
         expect(eye.querySelector('svg[data-icon="eye"]')).not.toBeNull();
         expect(eye.querySelector('.read-count')!.textContent).toBe('1');
         expect(eye.lastElementChild!.classList.contains('read-count')).toBe(true);

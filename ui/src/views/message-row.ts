@@ -491,7 +491,8 @@ export class AimMessageRow extends LitElement {
             /* "Read up to here" (the user, 2026-10-25: "should be only ONE
                eye - in the last read message"; 2026-10-27: "semi-transparent",
                50 % picked from the previews, then "move the eye (read marker)
-               symbol from aligned left to: just before the omemo shield"): in
+               symbol from aligned left to: just before the omemo shield";
+               2026-10-31: to the bubble's left again, see the rule): in
                our meta line's group, right before the shield, or where the
                shield would be in a chat without one, the line's order
                otherwise as it was. The shield's size, fill, edge and cut
@@ -500,10 +501,16 @@ export class AimMessageRow extends LitElement {
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
+            /* At the bubble's left (the user, 2026-10-31: "move the read
+               eye indicator (with counter) to the left side of the chat
+               bubble (inside it but aligned to left side)"): first in the
+               meta line and pushed to its start, the shield, the time and
+               the rest staying at the end as they were. */
             .meta .read-eye {
                 display: inline-flex;
                 align-items: center;
                 opacity: var(--read-eye-opacity, 0.5);
+                margin-inline-end: auto;
             }
 
             /* How many read it, right after the eye (2026-10-29: "just
