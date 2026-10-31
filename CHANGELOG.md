@@ -4,6 +4,22 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.18 — 2026-10-31
+
+Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
+
+- Android: a long press on a message keeps its menu and reaction bar
+  open while the finger rests and after it lifts; in 0.7.17 the
+  system's own long press or tap landed on the fresh menu and closed it
+  or picked an entry. The encryption shield's long press holds the same.
+- Changing your name no longer removes your avatar on servers that
+  convert avatars (ejabberd mod_avatar); fixed in libtacky 1.1.18.
+- A call can be placed to a contact who looks offline, after a
+  confirmation; the online dot now sits beside the contact's name in the
+  chat header.
+- The read eye with its count sits at the left of your bubbles; a
+  chat-list preview starts after a leading quote.
+
 ## 0.7.17 — 2026-10-30
 
 Built on libtacky 1.1.17; pairs with tackygram 0.3.13.

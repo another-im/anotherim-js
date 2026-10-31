@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.18" date="2026-10-31" type="stable">
+      <description>
+        <p>
+          another.im 0.7.18, built on libtacky 1.1.18: a long press on a
+          message keeps its menu open until you tap away; changing your name
+          no longer removes your avatar on servers that convert avatars; a
+          contact who looks offline can be called after a confirmation, and
+          the online dot sits beside the name in the chat header; the read
+          eye sits at the left of your bubbles.
+        </p>
+      </description>
+    </release>
     <release version="0.7.17" date="2026-10-30" type="stable">
       <description>
         <p>
