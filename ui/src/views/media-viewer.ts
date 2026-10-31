@@ -13,7 +13,8 @@ import { clock, duration, longDate, shortJid, sizeText } from './format.js';
 import { icon } from './icon.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { deepActiveElement } from './sheet.js';
+import { deepActiveElement, isField } from './sheet.js';
+import { keyName } from './shortcuts.js';
 import { ControlsFade } from './controls-fade.js';
 
 /*
@@ -97,11 +98,6 @@ export function viewerItemsOf(messages: readonly Message[], chat: string): Viewe
         });
     }
     return out;
-}
-
-/** Whether an element takes typed text. */
-function isField(el: Element | null): boolean {
-    return el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
 }
 
 /** Open the viewer on `items[index]`, in place of one already open. */
@@ -884,7 +880,8 @@ export class AimMediaViewer extends LitElement {
     #key(e: KeyboardEvent) {
         const item = this.items[this.at];
         // ⌘C / Ctrl+C copies the picture, unless text is selected (the file's name and line): that is copied as text.
-        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
+        // The letter is the key's place where the layout's is not Latin (shortcuts.ts keyName): a Cyrillic с is C.
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && keyName(e) === 'c') {
             if (!item || !this.#canCopy(item) || !(document.getSelection()?.isCollapsed ?? true)) return;
             e.preventDefault();
             e.stopPropagation();

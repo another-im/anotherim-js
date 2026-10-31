@@ -197,3 +197,27 @@ describe('a sound', () => {
         expect(length()).toBe('1:05');
     });
 });
+
+describe('Ctrl+C in the viewer (the user, 2026-11-01: "ctrl+c should copy image if viewer is opened")', () => {
+    it('copies the picture whatever the layout: a Cyrillic с is read from the key\'s place', async () => {
+        const store = fakeStore();
+        store.ui.open('media-viewer', {});
+        await mount(store, [item(0)]);
+        key(document.body, 'с', { code: 'KeyC', ctrlKey: true });
+        await Promise.resolve();
+        expect(store.copyImage).toHaveBeenCalledTimes(1);
+        expect(store.copyImage).toHaveBeenCalledWith('blob:1:https://x/0', 'image/png');
+    });
+
+    it('does nothing new on a video', async () => {
+        const store = fakeStore();
+        store.ui.open('media-viewer', {});
+        const el = await mount(store, [item(0, 'video')]);
+        const e = new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(e);
+        key(el, 'c', { code: 'KeyC', metaKey: true });
+        await Promise.resolve();
+        expect(store.copyImage).not.toHaveBeenCalled();
+        expect(e.defaultPrevented).toBe(false);
+    });
+});

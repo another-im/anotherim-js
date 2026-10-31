@@ -15,6 +15,8 @@ import { callText } from './call-log-row.js';
 import { contribute } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
 import { shortcut } from './shortcuts.js';
+import { listSearchOf } from './list-search.js';
+import { NARROW, deepActiveElement, isField } from './sheet.js';
 import { t } from '../i18n/index.js';
 import './chat-picker.js';
 import { omemoVersionLabel } from './omemo-version.js';
@@ -467,10 +469,49 @@ contribute('chat-header', 50, (_ctx, store) => [
     { label: t('Search this chat'), icon: 'search', run: () => chatSearch(store).open() },
 ]);
 
-/** Ctrl+F searches the open chat; with none open the key is left to the list. */
+/**
+ * Ctrl+F by where the caret is (the user, 2026-11-01: "ctrl+f should open
+ * the search bar in the chat only if it's already focused in input bar. if
+ * it is not -- should open search bar in chat list and focus to it"): from
+ * the chat's input bar (or its own search bar) the search in the chat; from
+ * anywhere else the chat list's search box, brought out with the caret in
+ * it. On a phone with a chat open the list is not on screen (app-shell.ts
+ * shows one pane below 720px), and the key searches the chat wherever the
+ * focus is rather than leave it; so it does with no list on the page.
+ */
 shortcut('Ctrl+F', (_e, store) => {
-    if (!store.state.openChat) return false;
-    chatSearch(store).open();
+    const list = listSearchOf(store);
+    if (store.state.openChat) {
+        const offScreen = typeof matchMedia === 'function' && matchMedia(NARROW).matches;
+        if (!list || offScreen || inChatField()) return void chatSearch(store).open();
+    }
+    if (!list) return false;
+    void list.findChats();
+});
+
+/** Whether the caret is in the open chat's input bar or its search bar. */
+function inChatField(): boolean {
+    const root = deepActiveElement()?.getRootNode();
+    const host = root instanceof ShadowRoot ? root.host.localName : '';
+    return host === 'aim-composer' || host === 'aim-chat-search-bar';
+}
+
+/**
+ * Ctrl+C with messages picked (the user, 2026-11-01: "ctrl+c should copy in
+ * case of selected message"): their text, as the selection header's Copy
+ * gives it. A field with the focus and words selected in the page keep the
+ * engine's own copy, and anything over the chat -- a sheet such as the
+ * media viewer, which copies its picture, a menu, a dialog -- is left the key.
+ */
+shortcut('Ctrl+C', (_e, store) => {
+    const sel = selection(store);
+    if (!sel.count) return false;
+    const ui = store.ui.state;
+    if (ui.sheets.length || ui.menu || ui.dialog || store.ui.shellModal) return false;
+    if (isField(deepActiveElement())) return false;
+    const words = typeof getSelection === 'function' ? getSelection() : null;
+    if (words && words.rangeCount > 0 && !words.isCollapsed) return false;
+    void sel.copy();
 });
 
 /** Esc leaves selection mode, when there is one to leave. */

@@ -4897,6 +4897,36 @@ for _theme in ('night', 'day'):
     SCREENS += viewer_screens(1100, _theme) + viewer_screens(380, _theme)
 
 
+# The window's keys by where the focus is (the user, 2026-11-01): Ctrl+F
+# searches the chat only from its input bar, and the chat list's box from
+# anywhere else; Ctrl+C copies the picked messages, and in the viewer the
+# picture. Keys sent as the engine would, from the focused element up.
+CTRL_F = "new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true })"
+CTRL_C = "new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true, composed: true, cancelable: true })"
+SCREENS.append(('keyboard search and copy', 1100, 720, [
+    OPEN_PAVEL,
+    "",
+    f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea').focus()",
+    f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea').dispatchEvent({CTRL_F})",
+    "",
+    ('Ctrl+F in the input bar opens the search in the chat', f"!!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.activeElement?.id !== 'chat-filter'"),
+    f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('input').blur()",
+    f"document.body.dispatchEvent({CTRL_F})",
+    "",
+    ('Ctrl+F anywhere else: the chat list\'s search box out, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
+    f"{LIST}.activeElement.blur(); getSelection().removeAllRanges(); window.__copied = []; anotherim.store.ui.copy = async (t) => void window.__copied.push(t)",
+    "anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
+    "",
+    f"document.body.dispatchEvent({CTRL_C})",
+    ('Ctrl+C copies the picked message as the header\'s Copy does, and leaves selection mode', "window.__copied.length === 1 && window.__copied[0].startsWith('pavel@another.im, [') && !anotherim.store.feature('selection').count"),
+    "window.__img = null; anotherim.store.copyImage = async (src, mime) => { window.__img = [src, mime]; }",
+    OPEN_VIEWER.replace('INDEX', '0'),
+    "",
+    f"document.body.dispatchEvent({CTRL_C})",
+    ('Ctrl+C in the viewer copies the picture shown', "!!window.__img && window.__img[0].startsWith('blob:') && window.__img[1] === 'image/jpeg'"),
+]))
+
+
 # The viewer's controls fade (views/controls-fade.ts; the user, 2026-10-29:
 # "controls should fade within 5 seconds or similar, because when we view
 # screenshots in the phone the info pane overlaps the screenshot and it is

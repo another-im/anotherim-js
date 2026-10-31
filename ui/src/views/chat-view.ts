@@ -2472,11 +2472,7 @@ export class AimChatView extends LitElement {
                       });
                   })
                 : nothing}
-            ${button(t('Copy'), 'contentCopy', () => {
-                const text = sel.text();
-                sel.clear();
-                void store.ui.copy(text);
-            })}`;
+            ${button(t('Copy'), 'contentCopy', () => void sel.copy())}`;
     }
 
     /** Back to a forward's original: its chat opened (when another) and the row landed on. */

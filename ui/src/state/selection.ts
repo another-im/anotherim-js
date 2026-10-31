@@ -142,6 +142,13 @@ export class Selection {
         return this.rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${label(m)}`).join('\n\n');
     }
 
+    /** Copy (the header's, and Ctrl+C on the picked rows): `text()` onto the clipboard, and selection mode left. */
+    copy(): Promise<void> {
+        const text = this.text();
+        this.clear();
+        return this.#store.ui.copy(text);
+    }
+
     #anchorAt(m: Message): void {
         this.#anchor = m.timestamp;
         this.#base = new Map(this.#rows);

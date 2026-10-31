@@ -477,6 +477,11 @@ export function deepActiveElement(): Element | null {
     return el;
 }
 
+/** Whether an element takes typed text. */
+export function isField(el: Element | null): boolean {
+    return el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
+}
+
 declare global {
     interface HTMLElementTagNameMap {
         'aim-sheet': AimSheet;

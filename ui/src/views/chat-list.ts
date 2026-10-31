@@ -42,6 +42,7 @@ import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { addressStyles, addressTag } from './address-tag.js';
+import { addListSearch } from './list-search.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -662,9 +663,12 @@ export class AimChatList extends LitElement {
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
+    #offListSearch: (() => void) | undefined;
+
     override connectedCallback() {
         super.connectedCallback();
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
+        this.#offListSearch ??= addListSearch(this);
     }
 
     override willUpdate(changed: Map<string, unknown>) {
@@ -711,6 +715,8 @@ export class AimChatList extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offListSearch?.();
+        this.#offListSearch = undefined;
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
         this.#offAccounts?.();
@@ -1237,6 +1243,20 @@ export class AimChatList extends LitElement {
         await this.updateComplete;
         this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
     };
+
+    /**
+     * Ctrl+F away from the input bar (chat-actions.ts; the user, 2026-11-01):
+     * the search row out, for this search only when the glass had put it
+     * away (it goes again as the focus leaves it empty, and the remembered
+     * choice stands), and the caret in it with what it holds picked.
+     */
+    async findChats(): Promise<void> {
+        if (!this.#searchShown) this.searching = true;
+        await this.updateComplete;
+        const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+        input?.focus();
+        input?.select();
+    }
 
     /** A row brought out only for a search (not the remembered one) goes when the focus leaves it empty; not while the sort button takes the press. */
     #searchBlur = (e: FocusEvent) => {
