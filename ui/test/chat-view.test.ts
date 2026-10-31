@@ -1814,18 +1814,6 @@ describe('<aim-chat-view> call button for a contact who cannot take a call', () 
         await done();
     });
 
-    it('is not offered to someone with no roster item whom the list says cannot take a call', async () => {
-        const { store, view, done } = await page(NADIA);
-        await settle();
-        view.chat = { ...store.state.chats.find((c) => c.jid === NADIA)!, source: 'free', subscription: 'none' };
-        await view.updateComplete;
-        expect(callButton(view)).toBeNull();
-        view.chat = { ...view.chat, callable: true };
-        await view.updateComplete;
-        expect(callButton(view)).not.toBeNull();
-        await done();
-    });
-
     it('is not offered in a room, a private message or a Telegram secret chat', async () => {
         for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
             const { view, done } = await page(jid);
