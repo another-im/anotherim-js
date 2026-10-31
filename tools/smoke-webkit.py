@@ -1908,6 +1908,7 @@ SCREENS = [
         ('the call opens as a sheet by itself', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
         ('Mute and Hang up along the bottom, labelled, the gear in the corner', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'mute,hangup' && [...{CALLVIEW}.querySelectorAll('.cbtn .label')].map((l) => l.textContent).join() === 'Mute,Hang up' && !!{CALLVIEW}.querySelector('.corner[data-action=settings]')"),
         ('ringing out, it says what kind of call', f"{CALLVIEW}.querySelector('.lead').textContent === 'Outgoing call'"),
+        ('and the European ringback loops (state/call-sounds.ts)', "anotherim.store.feature('call-sounds', () => null)?.playing === 'ringback'"),
         f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
         ('the gear opens the device rows', f"{CALLVIEW}.querySelectorAll('.panel--settings aim-audio-level-row').length >= 2"),
         ('each picker offers the system default first', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => !r.shadowRoot.querySelector('select') || r.shadowRoot.querySelector('option').textContent.trim() === 'System default')"),
@@ -4314,11 +4315,14 @@ SCREENS += [
 # A call ringing at us, minimized: Answer and Decline on the strip.
 SCREENS.append(('call strip ringing', 1100, 720, [
     RING,
+    ('the ringtone loops while it rings (state/call-sounds.ts)', "anotherim.store.feature('call-sounds', () => null)?.playing === 'ring'"),
+    ('both call tones are served as WAV', "['ring.wav', 'ringback.wav'].every((f) => { const x = new XMLHttpRequest(); x.open('GET', 'sounds/' + f, false); x.send(); return x.status === 200 && x.responseText.startsWith('RIFF'); })"),
     MINIMIZE,
     ('the strip offers Answer and Decline', f"[...{STRIP}.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'accept,reject' && {STRIP}.querySelector('.state').textContent === 'Incoming call'"),
     ('the state is a live region', f"{STRIP}.querySelector('.state').getAttribute('role') === 'status'"),
     f"{STRIP}.querySelector('[data-action=reject]').click()",
     ('declined from the strip: red, "Call ended"', f"{STRIP}.classList.contains('strip--over') && {STRIP}.querySelector('.state').textContent === 'Call ended'"),
+    ('and the ringtone stopped', "anotherim.store.feature('call-sounds', () => null)?.playing === ''"),
 ]))
 
 # The interface scale (state/scale.ts: `zoom` on <html>), each step at a
@@ -4459,6 +4463,7 @@ CALL_CONNECTED = [
     ANSWER,
     CONNECT,
     ('the call is connected, in its sheet', f"anotherim.store.state.calls[{SID}].state === 'active' && !!{CALLSHEET}"),
+    ('no call tone once it is connected', "anotherim.store.feature('call-sounds', () => null)?.playing === ''"),
 ]
 CALL_CHECKS = [
     ('the stage fills the card', f"(() => {{ const a = {STAGE}.getBoundingClientRect(); const c = {CALLCARD}.getBoundingClientRect(); return a.width > 0 && Math.abs(a.width - c.width) < 3 && a.height > 300; }})()"),

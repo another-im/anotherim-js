@@ -21,6 +21,7 @@ import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary,
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
 import { installNativeCalls } from './state/native-calls.js';
+import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
 import { watchInviteRefusals } from './state/muc-room.js';
 import { pushOf } from './views/notifications-sheet.js';
@@ -151,6 +152,9 @@ export async function main(): Promise<void> {
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);
+    // The call tones (state/call-sounds.ts): the main window's alone; the
+    // ringtone not on Android, whose shell rings an incoming call itself.
+    if (!beside) installCallSounds(store, { ring: !androidShell() });
     // XEP-0352 from the page's visibility (and the desktop window's focus);
     // Android's shell says it itself, and a window beside the main one
     // leaves it to that one.
