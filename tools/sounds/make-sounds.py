@@ -2,6 +2,7 @@
 """The app's sounds, made from nothing but sine waves (standard library only).
 
     python3 tools/sounds/make-sounds.py ui/public/sounds
+    python3 tools/sounds/make-sounds.py --candidates DIR    # the ringtones to pick from
 
 notification.wav  "Rising pair": G4 then D5, a fifth up, 120 ms apart, each
                   with a 12 ms attack and an exponential fade; played with a
@@ -23,6 +24,28 @@ click.wav         "Click": two dry ticks 90 ms apart, a 2 kHz knock of a few
                   milliseconds each, the second softer.
 drop.wav          "Drop": a water drop, one sine gliding up from 500 to
                   1,400 Hz in 70 ms as it fades.
+
+The call sounds, each a loop the page plays over and over (state/call-sounds.ts):
+
+ringback.wav      The European ringing tone (ETSI ETR 180, CEPT): a 425 Hz
+                  sine, 1 s on and 4 s off, one 5 s cycle; heard while our
+                  outgoing call rings, quieter than the ringtone.
+ring.wav          The incoming call's ringtone: one of the four candidates
+                  below, picked by RING (the user picks; "a" until then).
+
+The ringtone candidates (`make-sounds.py --candidates DIR` writes all four
+and ringback.wav, under these names), warm and gentle, each a phrase that
+loops cleanly and is about as loud as the others:
+
+a-marimba-pair    "Marimba pair": G4 and C5, a fourth apart, soft wooden
+                  notes (the fundamental and the 4th harmonic, a quick
+                  decay), played twice, then a breath; 3 s.
+b-warm-bells      "Warm bells": G4, B4, D5 rising slowly on a bell's
+                  partials, each ringing out long; 3.6 s.
+c-soft-pulse      "Soft pulse": A3 and E4 together in two round pulses,
+                  "ring-ring" as a muted old telephone, then a pause; 3 s.
+d-glass-chime     "Glass chime": E6, C6, A5, E5 falling on glassy sines,
+                  each with a few fading echoes as a room's tail; 3 s.
 
 Mono, 22,050 Hz, 16-bit PCM WAV (every webview the app runs in plays WAV).
 The output is the same bytes on every run: no randomness, no dither.
@@ -88,6 +111,114 @@ def glide(f0, f1, glide_s, dur, decay, attack=0.004):
     return out
 
 
+def rms_window(s, ms=400):
+    """The loudest RMS over any `ms` window: how loud a phrase sounds at its loudest."""
+    k = int(RATE * ms / 1000)
+    sq = [x * x for x in s]
+    acc = sum(sq[:k])
+    best = acc
+    for i in range(k, len(sq)):
+        acc += sq[i] - sq[i - k]
+        best = max(best, acc)
+    return math.sqrt(max(best, 0.0) / k)
+
+
+def write_loud(path, s, rms_db, peak_cap_db=-3.0):
+    """Write `s` with its loudest 400 ms at `rms_db` (dBFS), its peak never above `peak_cap_db`."""
+    peak = max(abs(x) for x in s)
+    g = min(10 ** (rms_db / 20) / rms_window(s), 10 ** (peak_cap_db / 20) / peak)
+    write(path, s, 20 * math.log10(peak * g))
+
+
+def pad(s, total):
+    n = int(RATE * total)
+    return (s + [0.0] * n)[:n]
+
+
+# The ringtones' level (their loudest 400 ms, dBFS) and the ringback's, a good deal quieter.
+RING_RMS_DB = -18.0
+RINGBACK_PEAK_DB = -20.0
+
+
+def ringback():
+    """425 Hz, 1 s on (10 ms ramps, no click), 4 s off: one cycle of the European ringing tone."""
+    on = int(RATE * 1.0)
+    ramp = int(RATE * 0.01)
+    out = [0.0] * int(RATE * 5.0)
+    for i in range(on):
+        env = min(1.0, i / ramp, (on - 1 - i) / ramp)
+        out[i] = env * math.sin(2 * math.pi * 425.0 * i / RATE)
+    return out
+
+
+# A marimba bar: the fundamental, the 4th harmonic it is tuned to, a faint
+# 10th; the higher modes die first.
+MARIMBA = [(1, 1.0, 1.0), (4, 0.25, 0.25), (9.9, 0.04, 0.1)]
+GLASS = [(1, 1.0, 1.0), (2, 0.06, 0.4), (3, 0.03, 0.3)]
+
+
+def marimba_pair():
+    total = 3.0
+    notes = [(392.00, 0.0, 1.0), (523.25, 0.16, 0.9), (392.00, 0.62, 0.85), (523.25, 0.78, 0.8)]
+    return fade_out(mix(*[[x * a for x in note(f, total - t, MARIMBA, 0.28, 0.006, start=t, total=total)] for f, t, a in notes]), 200)
+
+
+def warm_bells():
+    total = 3.6
+    notes = [(392.00, 0.0, 1.0), (493.88, 0.5, 0.85), (587.33, 1.0, 0.75)]
+    return fade_out(mix(*[[x * a for x in note(f, total - t, BELL, 0.9, 0.006, start=t, total=total)] for f, t, a in notes]), 300)
+
+
+def soft_pulse():
+    """Two round dyads, 0.4 s each with 0.2 s between: ring-ring, and a pause."""
+    total = 3.0
+    out = [0.0] * int(RATE * total)
+    dur, attack, release = 0.4, 0.05, 0.08
+    for start in (0.0, 0.6):
+        s0 = int(RATE * start)
+        for i in range(int(RATE * dur)):
+            t = i / RATE
+            # A raised-cosine attack and release: round, no click.
+            if t < attack:
+                env = 0.5 - 0.5 * math.cos(math.pi * t / attack)
+            elif t > dur - release:
+                env = 0.5 - 0.5 * math.cos(math.pi * (dur - t) / release)
+            else:
+                env = 1.0
+            # A slow 6 Hz sway, as a muffled bell's beat.
+            env *= 0.85 + 0.15 * math.cos(2 * math.pi * 6 * t)
+            v = sum(a * math.sin(2 * math.pi * f * m * t) for f, fa in ((220.00, 1.0), (329.63, 0.7)) for m, a in ((1, fa), (2, 0.12 * fa), (3, 0.03 * fa)))
+            out[s0 + i] += env * v
+    return fade_out(out, 100)
+
+
+def glass_chime():
+    total = 3.0
+    notes = [(1318.51, 0.0, 1.0), (1046.50, 0.22, 0.95), (880.00, 0.44, 0.9), (659.25, 0.66, 0.9)]
+    dry = mix(*[[x * a for x in note(f, total - t, GLASS, 0.45, 0.004, start=t, total=total)] for f, t, a in notes])
+    # A room's tail: a few delayed, softer copies (fixed delays, no randomness).
+    wet = [dry] + [[0.0] * int(RATE * d) + [x * g for x in dry] for d, g in ((0.071, 0.35), (0.133, 0.22), (0.197, 0.14), (0.263, 0.08))]
+    return fade_out(pad(mix(*wet), total), 300)
+
+
+RINGTONES = {
+    "a-marimba-pair": marimba_pair,
+    "b-warm-bells": warm_bells,
+    "c-soft-pulse": soft_pulse,
+    "d-glass-chime": glass_chime,
+}
+
+# The ringtone that ships as ring.wav: the one line to change once the user has picked.
+RING = "a-marimba-pair"
+
+
+def candidates(out):
+    os.makedirs(out, exist_ok=True)
+    for name, make in RINGTONES.items():
+        write_loud(os.path.join(out, name + ".wav"), make(), RING_RMS_DB)
+    write(os.path.join(out, "ringback.wav"), ringback(), RINGBACK_PEAK_DB)
+
+
 def main(out):
     low = note(392.00, 0.9, SOFT, 0.30, 0.012, total=1.1)
     high = note(587.33, 0.9, SOFT, 0.38, 0.012, start=0.12, total=1.1)
@@ -102,7 +233,12 @@ def main(out):
     tick2 = note(2000.0, 0.03, knock, 0.006, 0.0008, start=0.09, total=0.2)
     write(os.path.join(out, "click.wav"), fade_out(mix(tick1, [x * 0.6 for x in tick2]), 20), -8.0)
     write(os.path.join(out, "drop.wav"), fade_out(glide(500.0, 1400.0, 0.07, 0.35, 0.06), 20), -10.0)
+    write(os.path.join(out, "ringback.wav"), ringback(), RINGBACK_PEAK_DB)
+    write_loud(os.path.join(out, "ring.wav"), RINGTONES[RING](), RING_RMS_DB)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "ui/public/sounds")
+    if len(sys.argv) > 2 and sys.argv[1] == "--candidates":
+        candidates(sys.argv[2])
+    else:
+        main(sys.argv[1] if len(sys.argv) > 1 else "ui/public/sounds")
