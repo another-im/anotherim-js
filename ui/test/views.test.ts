@@ -927,24 +927,21 @@ describe('calls in the chat view', () => {
         expect(asked).toEqual([false]);
     });
 
-    // The entry's `callable` follows the peer's presence, and the button no
-    // longer comes and goes with it (the user, 2026-10-31: "we should be able
-    // to but with confirmation to make a call to offline user"): it is there
-    // for a contact who cannot take a call and for an entry without the field
-    // (an older backend) too; chat-view.test.ts has the confirm.
-    it('offers a call whether or not the contact can take one', async () => {
+    // The entry's `callable` follows the peer's presence: the button comes and
+    // goes with it, and an entry without the field (an older backend) offers none.
+    it('offers a call only while the contact can take one', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.videoCalls = true;
         el.chat = { ...contact, callable: false };
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
         el.chat = { ...contact, callable: true };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
         const { callable: _absent, ...older } = contact;
         el.chat = older;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
     });
 
     it('has no one to ring in a room', async () => {
@@ -962,15 +959,14 @@ describe('calls in the chat view', () => {
         el.chat = contact;
         el.videoCalls = true;
         await el.updateComplete;
-        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
-        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean; anyway: boolean }>).detail));
+        const asked: Array<{ jid: string; video: boolean }> = [];
+        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
         el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.click();
         opened[0]!.items[1]!.run();
         opened[0]!.items[0]!.run();
-        // A contact who can take a call: no question asked, `anyway` false.
         expect(asked).toEqual([
-            { jid: contact.jid, video: true, anyway: false },
-            { jid: contact.jid, video: false, anyway: false },
+            { jid: contact.jid, video: true },
+            { jid: contact.jid, video: false },
         ]);
     });
 
