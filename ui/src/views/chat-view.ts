@@ -4164,8 +4164,8 @@ export class AimChatView extends LitElement {
      * call with this contact is up, since the backend would refuse a second
      * one anyway.
      *
-     * Offered for a contact who is offline, or whose online resources
-     * advertise no call features (`callable` not true), too (the user,
+     * Offered for a roster contact who is offline, or whose online
+     * resources advertise no call features (`callable` not true), too (the user,
      * 2026-10-31: "sometimes it shows contact is offline and it is unable
      * to make a call -- however i guess we should be able to but with
      * confirmation"): the engine's XEP-0353 propose goes to the bare JID
@@ -4182,6 +4182,10 @@ export class AimChatView extends LitElement {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat)) return nothing;
+        // Someone with no roster item (a stranger's chat) is offered a call
+        // only where the list says they can take one, as before: whether they
+        // are offline is not ours to know without their presence.
+        if (this.chat.callable !== true && this.chat.source !== 'roster') return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"
