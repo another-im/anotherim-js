@@ -11,6 +11,8 @@ import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
 import { THEME_KEY, reloadTheme } from './state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_CUSTOM_KEY, ACCENT_KEY, reloadAccent } from './state/accent.js';
+import { tauriConsoleWindowShell, useWindowShell } from './state/window-frame.js';
+import { installWindowFrame } from './views/window-controls.js';
 import './views/call-window-view.js';
 
 /**
@@ -28,6 +30,13 @@ import './views/call-window-view.js';
  * whose `Calls` keeps them (`Store.mirrorCalls`). The backend's engine is
  * the native one, so no media is started in this page at all: it draws the
  * frames the shell serves it.
+ *
+ * On Linux the window has no window manager's frame (src-tauri/src/
+ * window_frame.rs `dress_call`, from the main window's "Use the system
+ * title bar"), and the call page's own bar is its title bar, in the app's
+ * theme rather than GTK's, as the XML console window's is: the window's
+ * title, its buttons and the resize edges (`state/window-frame.ts`,
+ * `views/window-controls.ts`). Elsewhere the system's title bar stays.
  */
 export async function startCallWindow(shell: CallWindowGuestShell = tauriCallGuest()): Promise<void> {
     const params = new URLSearchParams(location.search);
@@ -41,6 +50,10 @@ export async function startCallWindow(shell: CallWindowGuestShell = tauriCallGue
     useTints(store.colors);
     installEmptySpace(document, { shell: true, desktop: true, dev: import.meta.env.DEV });
     installNoZoom(window);
+    // The window's own shell, for its title bar where the page draws it;
+    // the resize edges and the drag listeners beside the body.
+    useWindowShell(() => tauriConsoleWindowShell());
+    installWindowFrame(document);
     const page = new CallWindowPage(store, shell);
     const el = document.createElement('aim-call-window');
     el.store = store;

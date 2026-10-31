@@ -29,6 +29,7 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { feedNative } from '../src/views/call-media.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
 import { dialogMeta, dialogMode } from '../src/state/dialogs.js';
+import { useWindowShell, windowFrame, type FrameStatus, type WindowShell } from '../src/state/window-frame.js';
 import '../src/views/calls.js';
 import '../src/views/call-dock.js';
 import '../src/views/call-window-view.js';
@@ -743,5 +744,139 @@ describe('<aim-call-window>', () => {
         m.ears.close!();
         await m.settle();
         expect(m.el.shadowRoot!.querySelector('.confirm')!.textContent).toContain('Closing this window ends the call.');
+    });
+});
+
+describe("the call window's own title bar (the user, 2026-10-31: \"call window does not respect system theme in gnome\")", () => {
+    /**
+     * The call window's shell, as the page's (state/window-frame.ts): on
+     * Linux made without the system's frame (`bare`), the shell saying the
+     * page draws the title bar except on the tile (window_frame.rs,
+     * call_windows.rs draws_title_bar); with `bare` off the system's.
+     */
+    function frameShell(bare: boolean) {
+        const calls: string[] = [];
+        const at = { mini: false, reads: 0 };
+        const shell: WindowShell = {
+            status: async (): Promise<FrameStatus> => {
+                at.reads++;
+                return { available: true, platform: 'linux', csd: bare && !at.mini, overlay: false, systemTitleBar: !bare };
+            },
+            desktop: async () => ({ buttonLayout: ':minimize,maximize,close', doubleClick: 'toggle-maximize' }),
+            setSystemTitleBar: async () => ({ available: true, platform: 'linux', csd: bare, systemTitleBar: !bare }),
+            minimize: async () => void calls.push('minimize'),
+            toggleMaximize: async () => void calls.push('toggle-maximize'),
+            close: async () => void calls.push('close'),
+            isMaximized: async () => false,
+            isFullscreen: async () => false,
+            startDragging: async () => void calls.push('drag'),
+            startTouchDragging: async () => undefined,
+            startResizeDragging: async () => undefined,
+            onResized: () => {},
+        };
+        return { calls, shell, at };
+    }
+
+    afterEach(() => {
+        useWindowShell(null);
+        document.documentElement.removeAttribute('data-csd');
+        document.documentElement.removeAttribute('style');
+    });
+
+    async function mounted(bare: boolean, mode: Partial<CallWindowMode> = {}) {
+        const f = frameShell(bare);
+        useWindowShell(() => f.shell);
+        await windowFrame()!.refresh();
+        const w = await callWindow(mode);
+        f.at.mini = !!mode.mini;
+        const el = document.createElement('aim-call-window') as AimCallWindow;
+        el.store = w.store;
+        el.page = w.page;
+        document.body.append(el);
+        const settle = async () => {
+            await flush();
+            await el.updateComplete;
+            const controls = [...(el.shadowRoot!.querySelectorAll('aim-window-controls') ?? [])];
+            await Promise.all(controls.map((c) => c.updateComplete));
+        };
+        await settle();
+        const bar = () => el.shadowRoot!.querySelector<HTMLElement>('header.titlebar');
+        return { ...w, ...f, el, settle, bar };
+    }
+
+    it('draws the title, the window buttons and a drag region on Linux, above the call and its own tools, in the page and so in its theme', async () => {
+        const m = await mounted(true);
+        // Already while it waits for its call: a window with no frame is still moved and closed.
+        expect(m.bar()).not.toBeNull();
+        m.ears.sync!(liveCall());
+        await m.settle();
+        const bar = m.bar()!;
+        expect(bar.hasAttribute('data-window-drag')).toBe(true);
+        expect(bar.querySelector('.heading')!.textContent).toBe('Call with Pavel');
+        // On top, before the call screen, whose pin, full screen and tile buttons stay where they are.
+        expect(bar.nextElementSibling?.classList.contains('screen')).toBe(true);
+        const view = m.el.shadowRoot!.querySelector('aim-call-view')!;
+        await view.updateComplete;
+        expect([...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('.wintools button')].map((b) => b.dataset.tool)).toEqual(['pin', 'fullscreen', 'mini']);
+        const end = [...bar.querySelectorAll('aim-window-controls')].find((c) => c.getAttribute('side') === 'end')!;
+        const buttons = [...end.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.window-button')];
+        expect(buttons.map((b) => b.dataset.button)).toEqual(['minimize', 'maximize', 'close']);
+        // Focusable buttons with their names: the close is reachable by the keyboard.
+        expect(buttons.every((b) => b.tabIndex >= 0 && !!b.getAttribute('aria-label'))).toBe(true);
+        for (const b of buttons) b.click();
+        await flush();
+        // The buttons act on this window's own shell; its close comes back as the system's close, which asks first.
+        expect(m.calls).toEqual(['minimize', 'toggle-maximize', 'close']);
+    });
+
+    it('draws none on the tile, and the bar is back with the window, the shell asked again each time', async () => {
+        const m = await mounted(true);
+        m.ears.sync!(liveCall());
+        await m.settle();
+        expect(m.bar()).not.toBeNull();
+        const reads = m.at.reads;
+        m.at.mini = true;
+        m.ears.mode!({ mini: true, pinned: false, fullscreen: false });
+        await m.settle();
+        expect(m.el.shadowRoot!.querySelector('.tile')).not.toBeNull();
+        expect(m.bar()).toBeNull();
+        expect(m.at.reads).toBeGreaterThan(reads);
+        expect(windowFrame()!.csd).toBe(false);
+        m.at.mini = false;
+        m.ears.mode!({ mini: false, pinned: false, fullscreen: false });
+        await m.settle();
+        expect(windowFrame()!.csd).toBe(true);
+        expect(m.bar()).not.toBeNull();
+    });
+
+    it('draws none in full screen, where the system would draw none either, and is back after it', async () => {
+        const m = await mounted(true);
+        m.ears.sync!(liveCall());
+        await m.settle();
+        m.ears.mode!({ mini: false, pinned: false, fullscreen: true });
+        await m.settle();
+        expect(m.el.shadowRoot!.querySelector('aim-call-view')).not.toBeNull();
+        expect(m.bar()).toBeNull();
+        m.ears.mode!({ mini: false, pinned: false, fullscreen: false });
+        await m.settle();
+        expect(m.bar()).not.toBeNull();
+    });
+
+    it('draws none where the window has the system title bar (macOS, Windows, the setting on) or no shell at all', async () => {
+        const m = await mounted(false);
+        m.ears.sync!(liveCall());
+        await m.settle();
+        expect(m.bar()).toBeNull();
+        useWindowShell(null);
+        const n = await callWindow();
+        const el = document.createElement('aim-call-window') as AimCallWindow;
+        el.store = n.store;
+        el.page = n.page;
+        document.body.append(el);
+        n.ears.sync!(liveCall());
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('aim-call-view')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('header.titlebar')).toBeNull();
     });
 });

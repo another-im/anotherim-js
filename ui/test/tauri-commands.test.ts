@@ -65,10 +65,36 @@ describe("the shell's commands", () => {
         expect(capability('default').windows).not.toContain('call-*');
         expect(capability('call').windows).toEqual(['call-*']);
         expect(allowed('call').sort()).toEqual(
-            ['tacky_send', 'tacky_ready', 'call_window_attach', 'call_window_done', 'call_window_mini', 'call_window_pin', 'call_window_fullscreen', 'call_window_snap'].sort(),
+            [
+                'tacky_send',
+                'tacky_ready',
+                'call_window_attach',
+                'call_window_done',
+                'call_window_mini',
+                'call_window_pin',
+                'call_window_fullscreen',
+                'call_window_snap',
+                // Its own title bar on Linux, as the XML console window's (window_frame.rs).
+                'window_frame',
+                'window_frame_desktop',
+            ].sort(),
         );
         const core = capability('call').permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => p.startsWith('core:'));
-        expect(core.sort()).toEqual(['core:event:default', 'core:window:allow-set-title', 'core:window:allow-start-dragging', 'core:window:default'].sort());
+        expect(core.sort()).toEqual(
+            [
+                'core:event:default',
+                'core:window:allow-set-title',
+                'core:window:allow-start-dragging',
+                'core:window:default',
+                // The title bar's buttons, edges and state, for its own window only.
+                'core:window:allow-minimize',
+                'core:window:allow-toggle-maximize',
+                'core:window:allow-close',
+                'core:window:allow-is-maximized',
+                'core:window:allow-is-fullscreen',
+                'core:window:allow-start-resize-dragging',
+            ].sort(),
+        );
         // The page windows open, raise and close the calls' windows; the call windows' own commands are theirs alone.
         expect(allowed()).toEqual(expect.arrayContaining(['call_window_open', 'call_window_raise', 'call_window_close']));
         expect(allowed().filter((c) => c.startsWith('call_window_')).sort()).toEqual(['call_window_close', 'call_window_open', 'call_window_raise']);

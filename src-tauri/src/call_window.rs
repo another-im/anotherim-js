@@ -340,7 +340,11 @@ mod desk {
             Some((x, y)) => builder.position(x, y),
             None => builder.center(),
         };
+        // On Linux without GTK's frame where the page draws the title bar
+        // (window_frame.rs), so it is in the app's theme.
+        let (builder, bare) = crate::window_frame::dress_call(&app, builder);
         CALLS.add(&label, key, acc.trim(), sid.trim(), k.pinned);
+        CALLS.with(&label, |e| e.bare = bare);
         match builder.build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
@@ -486,7 +490,9 @@ mod desk {
             }
         } else {
             CALLS.with(label, |e| e.mini = false);
-            let _ = window.set_decorations(true);
+            // The frame it was made with: none where the page draws the
+            // title bar (Linux), so GTK's does not come back.
+            let _ = window.set_decorations(e.decorated());
             let _ = window.set_resizable(true);
             let _ = window.set_min_size(Some(LogicalSize::new(call_windows::MIN_SIZE.0, call_windows::MIN_SIZE.1)));
             let _ = window.set_always_on_top(e.pinned);

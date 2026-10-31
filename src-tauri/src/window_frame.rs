@@ -289,6 +289,23 @@ pub(crate) fn dress_console<'a, R: tauri::Runtime, M: Manager<R>>(
     builder.decorations(!frame.csd())
 }
 
+/// A call's window (call_window.rs) dressed as the XML console's is on
+/// Linux: without the window manager's frame where the page draws the
+/// title bar, so the call page's own bar, in the app's theme, is its title
+/// bar rather than GTK's header bar in the system's (the user, 2026-10-31:
+/// "call window does not respect system theme in gnome"). macOS and Windows
+/// keep the system's title bar over it, and so does Linux with "Use the
+/// system title bar" on. Answers the builder and whether it was made bare
+/// (`call_windows::Entry::bare`).
+#[cfg(desktop)]
+pub(crate) fn dress_call<'a, R: tauri::Runtime, M: Manager<R>>(
+    app: &AppHandle<R>,
+    builder: tauri::WebviewWindowBuilder<'a, R, M>,
+) -> (tauri::WebviewWindowBuilder<'a, R, M>, bool) {
+    let bare = LINUX && app.try_state::<WindowFrame>().is_some_and(|f| f.csd());
+    if bare { (builder.decorations(false), true) } else { (builder, false) }
+}
+
 /// An XML console window, made (`dress_console`): under the overlay, the
 /// traffic lights laid out as the main window's are (`unified_title_bar`,
 /// on the main thread), centred in the console's bar of the header bars'
@@ -404,7 +421,11 @@ fn status(frame: &WindowFrame) -> Status {
 /// while the window has no frame (Linux), the overlay's (macOS) -- with no
 /// alpha channel and never tiled; and for a page window beside the main one
 /// (page_window.rs), made with the system's title bar, no frame of the
-/// page's, no overlay and no alpha channel.
+/// page's, no overlay and no alpha channel. A call's window is such a
+/// page window, except that on Linux it may have been made without the
+/// system's frame (`dress_call`): then the page draws its title bar, but
+/// not on the tile (`call_windows::Entry::draws_title_bar`). Its caption
+/// is the system's own (Windows), as before.
 #[tauri::command]
 pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>) -> Status {
     let mut s = status(&frame);
@@ -415,6 +436,13 @@ pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>)
         }
         s.transparent = false;
         s.tiled = false;
+    } else if crate::call_windows::is_call_label(window.label()) {
+        s.csd = crate::call_window::CALLS.get(window.label()).is_some_and(|e| e.draws_title_bar());
+        s.overlay = false;
+        s.traffic_lights_inset = None;
+        s.transparent = false;
+        s.tiled = false;
+        s.caption = false;
     } else if window.label() != MAIN_WINDOW {
         s.csd = false;
         s.overlay = false;
