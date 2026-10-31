@@ -119,9 +119,8 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        // At the bubble's left since 2026-10-31 (the user: "inside it but
-        // aligned to left side"): pushed to the meta line's start.
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); margin-inline-end: auto; }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
+        expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
         expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
         expect(flat).not.toContain('.row > .read-eye');
         expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');
