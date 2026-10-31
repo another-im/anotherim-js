@@ -1824,3 +1824,36 @@ describe('<aim-chat-view> call button for a contact who cannot take a call', () 
         }
     });
 });
+
+// The user, 2026-10-31: "the status circle (colored -- online offline etc)
+// should be moved upstairs, to the nick line (now its in presence line)".
+describe('<aim-chat-view> presence dot on the name line', () => {
+    it('draws the dot after the name and none in the presence line', async () => {
+        const { store, view, event, done } = await page();
+        event('presence', 'Changed', { acc: ACC, jid: PAVEL, show: 'available', status: 'On the bus' });
+        await settle();
+        await view.updateComplete;
+        const header = view.shadowRoot!.querySelector('header')!;
+        await vi.waitFor(() => expect(header.querySelector('.subject.presence')?.getAttribute('data-line')).toBe('status'));
+        const title = header.querySelector('.who .title')!;
+        const dot = title.querySelector(':scope > .dot');
+        expect(dot).not.toBeNull();
+        expect(dot!.previousElementSibling?.classList.contains('name')).toBe(true);
+        const line = header.querySelector('.subject.presence')!;
+        // The dot keeps the tone the line is coloured by.
+        const tone = [...line.classList].find((c) => c.startsWith('presence--'))!.slice('presence--'.length);
+        expect(dot!.classList.contains(`dot--${tone}`)).toBe(true);
+        expect(line.querySelector('.dot')).toBeNull();
+        expect(line.textContent!.trim()).toBe('On the bus');
+        expect(store.state.openChat).toBe(PAVEL);
+        await done();
+    });
+
+    it('draws no dot in a room', async () => {
+        const { view, done } = await page(ROOM);
+        await settle();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('header .dot')).toBeNull();
+        await done();
+    });
+});

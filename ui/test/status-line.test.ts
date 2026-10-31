@@ -131,11 +131,14 @@ async function header(jid: string, peer: Partial<PeerPresenceState>, store?: Sto
     view.requestUpdate();
     await view.updateComplete;
     const line = view.shadowRoot!.querySelector<HTMLElement>('header .presence')!;
+    // The dot is on the name line, after the name (the user, 2026-10-31); none is left in the presence line.
+    expect(line.querySelector('.dot')).toBeNull();
+    const dot = view.shadowRoot!.querySelector('header .who .title > .name + .dot');
     return {
         view,
         line,
         text: line.textContent!.replace(/\s+/g, ' ').trim(),
-        dot: [...(line.querySelector('.dot')?.classList ?? [])].find((c) => c.startsWith('dot--')) ?? null,
+        dot: [...(dot?.classList ?? [])].find((c) => c.startsWith('dot--')) ?? null,
         tone: [...line.classList].find((c) => c.startsWith('presence--')),
     };
 }
@@ -245,7 +248,10 @@ async function contactPage(row: ChatEntry, before?: (store: Store) => void) {
     };
     const line = () => {
         const l = el.shadowRoot!.querySelector<HTMLElement>('.head .status-line')!;
-        return { text: l.textContent!.trim(), dot: l.querySelector<HTMLElement>('.presence-dot')?.style.getPropertyValue('--tone') ?? null, tone: [...l.classList].find((c) => c.startsWith('tone-')) ?? '' };
+        // The dot sits on the name line now, after the name (the user, 2026-10-31); none is left in the line.
+        expect(l.querySelector('.presence-dot')).toBeNull();
+        const dot = el.shadowRoot!.querySelector<HTMLElement>('.head .name .presence-dot');
+        return { text: l.textContent!.trim(), dot: dot?.style.getPropertyValue('--tone') ?? null, tone: [...l.classList].find((c) => c.startsWith('tone-')) ?? '' };
     };
     return { transport, store, el, redraw, line };
 }

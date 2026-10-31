@@ -39,7 +39,7 @@ import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { serviceActor } from './rows/service-row.js';
-import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
+import { deviceSeen, gatewayDeviceSeen, personLine, type PersonLine } from '../state/idle.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
@@ -693,17 +693,15 @@ export class AimChatView extends LitElement {
             }
 
             /* A contact's presence line takes the dot's colour when online. */
-            /* The presence dot before a status (state/idle.ts personLine). */
-            .presence > .dot {
-                display: inline-block;
+            /* The presence dot, on the name line after the name, where the
+               line under it says a status (state/idle.ts personLine; the
+               user, 2026-10-31: "moved upstairs, to the nick line"). */
+            .title > .dot {
+                flex: none;
                 width: 8px;
                 height: 8px;
-                margin-right: 5px;
                 border-radius: 50%;
                 background: var(--text-dim);
-                vertical-align: middle;
-                position: relative;
-                top: -1px;
             }
 
             .presence--good {
@@ -2180,6 +2178,7 @@ export class AimChatView extends LitElement {
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
+                        ${self ? presenceDot(this.#ownLine()) : plain ? nothing : presenceDot(this.#peerLine(chat))}
                         ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>
                     <span class="under"
@@ -2293,20 +2292,25 @@ export class AimChatView extends LitElement {
     /**
      * Under our own name in the chat with ourselves: our status as a
      * contact's is drawn (state/idle.ts personLine, the status-line policy
-     * of 2026-10-27), the presence dot and our status, else our
+     * of 2026-10-27), our status (its dot on the name line), else our
      * availability alone (Online, Busy, Not available) -- never a last
      * seen, this device being in the chat. Offline while the account is
      * not connected. Live: ownPresence's changes redraw the view (the user,
      * 2026-10-29: "in chat with myself, my status is missing now").
      */
     #selfLine() {
+        const line = this.#ownLine();
+        return html`<span class="subject presence self-line presence--${line.tone || 'off'}" data-line=${line.kind} title=${this.chat?.jid ?? nothing}
+            >${line.text}</span
+        >`;
+    }
+
+    /** Our own line's reading, for its words and for the dot on the name line. */
+    #ownLine(): PersonLine {
         const store = this.store;
         const me = store ? ownPresence(store).of(this.acc) : null;
         const up = !!store && store.state.connState[this.acc] === 'connected';
-        const line = personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up);
-        return html`<span class="subject presence self-line presence--${line.tone || 'off'}" data-line=${line.kind} title=${this.chat?.jid ?? nothing}
-            >${line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing}${line.text}</span
-        >`;
+        return personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up);
     }
 
     /** What the presence line last said, so the minute's check redraws only when it moved. */
@@ -2314,6 +2318,18 @@ export class AimChatView extends LitElement {
     #minute: ReturnType<typeof setInterval> | undefined;
 
     #presenceLine(chat: ChatEntry) {
+        const line = this.#peerLine(chat);
+        return html`<span class="subject presence presence--${line.tone || 'off'}" data-line=${line.kind}>${line.text}</span>`;
+    }
+
+    /**
+     * The contact's line's reading (state/idle.ts personLine): its words for
+     * the presence line, its dot for the name line (the user, 2026-10-31:
+     * "the status circle ... should be moved upstairs, to the nick line").
+     * Read for the dot while someone types too, when the presence line
+     * gives way to the typing one.
+     */
+    #peerLine(chat: ChatEntry): PersonLine {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const show = p ? p.show : (chat.presence ?? 'offline');
         // The idle time over the show, for the colour and, without a
@@ -2330,9 +2346,7 @@ export class AimChatView extends LitElement {
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, p?.status ?? '', idle, Date.now(), engaged, gone);
         this.#seen = { chat, show, status: p?.status ?? '', text: line.text + line.tone };
-        return html`<span class="subject presence presence--${line.tone || 'off'}" data-line=${line.kind}
-            >${line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing}${line.text}</span
-        >`;
+        return line;
     }
 
     /**
@@ -4220,6 +4234,11 @@ export class AimChatView extends LitElement {
             new CustomEvent('start-call', { detail: { jid, video, anyway }, bubbles: true, composed: true }),
         );
     }
+}
+
+/** The presence dot for a person's line, where the line has one (personLine's `dot`). */
+function presenceDot(line: PersonLine) {
+    return line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing;
 }
 
 /**

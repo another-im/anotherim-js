@@ -705,6 +705,18 @@ export class AimContactInfo extends LitElement {
                 background: var(--tone);
             }
 
+            /* On the name line, after the name (the chat header's rule). */
+            .name > .presence-dot {
+                margin: 0 0 0 8px;
+                position: relative;
+                top: -2px;
+            }
+
+            .name .rename > .presence-dot {
+                flex: none;
+                margin: 0;
+            }
+
             /* The media rows are a card of their own, hidden with none. */
             aim-media-rows.card {
                 display: block;
@@ -1218,13 +1230,17 @@ export class AimContactInfo extends LitElement {
         who: { jid?: string; nick?: string; chips?: unknown; rename?: { current: string; fallback: string }; address?: string } = {},
     ) {
         const self = this.kind === 'self';
+        // The presence dot on the name line, after the name, as the chat
+        // header has it (the user, 2026-10-31: "the status circle ... should
+        // be moved upstairs, to the nick line"); the line under it is words.
+        const dot = line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}" aria-hidden="true"></span>` : nothing;
         return html`<div class="head">
             ${self
                 ? this.#ownPicture(name)
                 : html`<div class="picture">
                       <aim-avatar .acc=${this.acc} .jid=${who.jid ?? this.jid} .nick=${who.nick ?? ''} .name=${name}></aim-avatar>
                   </div>`}
-            ${who.rename ? this.#nameEditor(name, who.rename) : html`<h2 class="name">${name}</h2>`}
+            ${who.rename ? this.#nameEditor(name, who.rename, dot) : html`<h2 class="name">${name}${dot}</h2>`}
             ${who.address
                 ? html`<bdi class="line stranger-address" dir=${who.address.includes('@') ? 'ltr' : 'auto'} title=${t('The name is their own choice; the address is who they are')}
                       >${who.address}</bdi
@@ -1232,7 +1248,7 @@ export class AimContactInfo extends LitElement {
                 : nothing}
             ${line.text
                 ? html`<span class="line status-line ${line.tone ? `tone-${line.tone}` : ''}"
-                      >${line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}"></span>` : nothing}${line.text}</span
+                      >${line.text}</span
                   >`
                 : nothing}
             ${who.chips ?? nothing}
@@ -1350,7 +1366,7 @@ export class AimContactInfo extends LitElement {
      * our name for them and the page falls back to theirs (`fallback`, the
      * field's placeholder).
      */
-    #nameEditor(name: string, r: { current: string; fallback: string }) {
+    #nameEditor(name: string, r: { current: string; fallback: string }, dot: unknown = nothing) {
         if (this.renaming === null) {
             return html`<h2 class="name">
                 <button
@@ -1365,7 +1381,7 @@ export class AimContactInfo extends LitElement {
                         }
                     }}
                 >
-                    <span class="name-text">${name}</span><span class="pencil-mark" aria-hidden="true">${icon('edit', 16)}</span>
+                    <span class="name-text">${name}</span>${dot}<span class="pencil-mark" aria-hidden="true">${icon('edit', 16)}</span>
                 </button>
             </h2>`;
         }
