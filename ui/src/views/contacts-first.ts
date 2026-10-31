@@ -17,7 +17,7 @@ import './profile-setup-sheet.js';
  */
 
 registerComposerGate(({ store, acc, chat, messages }) => {
-    const gate = presenceGate(chat, messages, contactsFirst(store));
+    const gate = presenceGate(chat, messages, contactsFirst(store), acc);
     if (gate === 'open') return null;
     return html`<aim-presence-gate
         .text=${gateText(gate, plainName(store, acc, chat))}

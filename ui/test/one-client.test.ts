@@ -7,6 +7,7 @@ import { MOCK_PERSON, MockBroker } from '../src/protocol/mock/sso-broker.js';
 import { defaultAuth, edition, type AuthSource } from '../src/edition.js';
 import { Store } from '../src/state/store.js';
 import { contactsFirst } from '../src/state/presence-gate.js';
+import { openSelfChat, withSelfRow } from '../src/state/self-chat.js';
 import { ssoLogin, type SsoHost } from '../src/state/sso.js';
 import { brokerLabel, type AimSignInCard } from '../src/views/signin-card.js';
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -325,6 +326,48 @@ describe('the contacts-first gate, a preference in every build', () => {
         expect(box.getAttribute('aria-checked')).toBe('false');
         box.click();
         expect(store.settings.get('contacts_first')).toBe('1');
+        await backend.stop();
+    });
+    it('never stands in the chat with ourselves, which the server always delivers, and a message to it sends (the user, 2026-10-31)', async () => {
+        // "self contact 'is not a contact yet, ask first; messages to strangers not delivered here' and it's impossible to send":
+        // our own bare JID has no roster item, so it looked like a stranger's chat.
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        store.settings.set('contacts_first', '1');
+        await openSelfChat(store, ACC);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        const draw = () => {
+            const s = store.state;
+            view.acc = s.activeAccount;
+            // No row from the backend until the first message: the synthetic one stands in.
+            view.chat = withSelfRow(s.chats, s.activeAccount, s.openChat).find((c) => c.jid === s.openChat) ?? null;
+            view.messages = s.messages;
+        };
+        view.store = store;
+        draw();
+        store.subscribe(draw);
+        document.body.appendChild(view);
+        await view.updateComplete;
+        expect(store.state.openChat).toBe(ACC);
+        expect(view.shadowRoot!.querySelector('aim-presence-gate')).toBeNull();
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        expect(composer).not.toBeNull();
+        expect(composer.hasAttribute('disabled')).toBe(false);
+        composer.dispatchEvent(new CustomEvent('draft-input', { detail: { text: 'note to self' } }));
+        composer.dispatchEvent(new CustomEvent('compose', { detail: { body: 'note to self', mentions: [] } }));
+        await vi.waitFor(() => {
+            const sent = store.state.messages.filter((m) => m.is_outgoing && m.content?.body === 'note to self');
+            expect(sent).toHaveLength(1);
+            expect(sent[0]!.server_status).not.toBe('failed');
+        }, WAIT);
+        await view.updateComplete;
+        // Still no gate once the row is real.
+        expect(view.chat?.jid).toBe(ACC);
+        expect(view.shadowRoot!.querySelector('aim-presence-gate')).toBeNull();
+        expect(view.shadowRoot!.querySelector('aim-composer')).not.toBeNull();
+        view.remove();
         await backend.stop();
     });
 });
