@@ -288,7 +288,11 @@ describe('New chat finds the gateway\'s chats', () => {
         await vi.waitFor(() => expect(gatewayContacts(store).list(ACC)).toHaveLength(MOCK_TELEGRAM_CHATS), WAIT);
         await el.updateComplete;
         expect(listCalls(request)).toHaveLength(1);
-        expect(root.querySelector('.gateway-count')!.textContent!.trim()).toBe('Type a name to search your 1500 Telegram chats');
+        // XMPP's contacts, rooms and chats first; the gateway's an addition (the user, 2026-10-31: "why only telegram chats? we are jabber client").
+        expect(root.querySelector('.search-hint')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+            'Type a name to search your contacts, rooms and chats, or type an address. 1500 Telegram chats are searched too.',
+        );
+        expect(root.querySelector('.gateway-count')!.textContent!.trim()).toBe('1500 Telegram chats are searched too.');
         expect(root.querySelector('[data-section="gateway"]')).toBeNull();
     });
 

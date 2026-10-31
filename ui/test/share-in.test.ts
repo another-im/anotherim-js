@@ -147,7 +147,10 @@ describe('a share in the running app', () => {
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Share to…');
         // No tabs and no address row: a chat to pick, from any account.
         expect(root.querySelector('.segments')).toBeNull();
-        expect([...root.querySelectorAll('.picker-account')].map((a) => (a as HTMLElement).dataset.acc)).toEqual([ACC, BOB]);
+        const sel = root.querySelector('aim-account-select')!;
+        await sel.updateComplete;
+        expect(sel.list()).toEqual([ACC, BOB]);
+        expect(sel.shadowRoot!.querySelector<HTMLElement>('button.account-select')!.dataset.acc).toBe(ACC);
         expect(action().disabled).toBe(true);
         row(PAVEL).click();
         await flush();
