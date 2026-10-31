@@ -48,9 +48,9 @@
           another.im 0.7.19, built on libtacky 1.1.18: the pinned bar shows
           the pinned message's text when it is stored on this device; the
           chat with yourself is never gated as a stranger; on Android the
-          keyboard no longer hides the messages you scrolled up to;
-          "Call anyway?" is asked at every call entry point; "Remove
-          account" is now "Log out".
+          keyboard no longer hides the messages you scrolled up to; the
+          chat header's call button is shown disabled while you are offline
+          or reconnecting; "Remove account" is now "Log out".
         </p>
       </description>
     </release>
