@@ -310,6 +310,7 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
+        whole_frames(window);
         allow_own_capture(window);
         no_pinch_zoom(window);
         no_native_menu(window);
@@ -320,6 +321,41 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
+}
+
+/// WebKitGTK's damage propagation off on the window's view
+/// (webkit_damage.rs), first thing after the view exists and so before
+/// its page's layer tree reads the features: the header's blink between
+/// two chats on NVIDIA under Wayland. Said once, for the first window.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn whole_frames(window: &tauri::WebviewWindow) {
+    use crate::webkit_damage::{self, Applied};
+    if !webkit_damage::wanted(std::env::var(webkit_damage::KEEP_VAR).ok().as_deref()) {
+        return;
+    }
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let done = window.with_webview(|wv| {
+        use gtk::glib::translate::ToGlibPtr;
+        use webkit2gtk::WebViewExt;
+        let Some(settings) = wv.inner().settings() else {
+            eprintln!("anotherim: the webview has no settings, WebKit's damage propagation stays on");
+            return;
+        };
+        let raw: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
+        // SAFETY: the view's own WebKitSettings, alive for the call, on GTK's thread.
+        let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>()) };
+        if SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        match applied {
+            Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage propagation left as it is"),
+            Applied::Off(off) if off.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage propagation feature, nothing to turn off"),
+            Applied::Off(off) => eprintln!("anotherim: WebKitGTK damage propagation off ({}); {}=1 keeps it", off.join(", "), webkit_damage::KEEP_VAR),
+        }
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: WebKit's damage propagation stays on, the webview was not reached: {err}");
+    }
 }
 
 /// Whether this process runs in the Flatpak, whose sandbox has

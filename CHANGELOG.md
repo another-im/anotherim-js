@@ -4,6 +4,19 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
+
+- Linux: the chat header no longer blinks between the open chat and the
+  one before it (or keeps a stale corner elsewhere on the page) on NVIDIA
+  under Wayland. WebKitGTK 2.52 and later repaint only the rectangles a
+  page reports changed, and on that driver the repaint could land in one
+  of the screen's buffers and not the other; the desktop app now turns
+  that repainting off for its windows and has WebKit draw whole frames,
+  as WebKitGTK 2.50 did (ANOTHERIM_WEBKIT_DAMAGE=1 keeps WebKit's
+  default).
+
 ## 0.7.20 — 2026-10-31
 
 Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
