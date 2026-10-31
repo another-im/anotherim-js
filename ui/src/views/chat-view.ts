@@ -2310,7 +2310,8 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const me = store ? ownPresence(store).of(this.acc) : null;
         const up = !!store && store.state.connState[this.acc] === 'connected';
-        return personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up);
+        // The dot always: our own online indicator, grey while offline.
+        return { ...personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up), dot: true };
     }
 
     /** What the presence line last said, so the minute's check redraws only when it moved. */
@@ -2346,7 +2347,11 @@ export class AimChatView extends LitElement {
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, p?.status ?? '', idle, Date.now(), engaged, gone);
         this.#seen = { chat, show, status: p?.status ?? '', text: line.text + line.tone };
-        return line;
+        // On the name line the dot is the online indicator, for every roster
+        // contact and whatever the line says, offline grey (the coordinator,
+        // 2026-10-31: "the status circle (colored -- online offline etc)");
+        // a gateway's last-seen line keeps none, as before.
+        return { ...line, dot: line.dot || (chat.source === 'roster' && !gone) };
     }
 
     /**

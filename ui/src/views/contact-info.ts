@@ -1283,7 +1283,10 @@ export class AimContactInfo extends LitElement {
         // Their status after the presence dot, else their last seen, else
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, status, idle, now, false, gone);
-        return { text: line.text, tone: line.tone, ...(line.dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
+        // The dot on the name line is the online indicator, for every roster
+        // contact (the chat header's rule, 2026-10-31); none on a gateway's last seen.
+        const dot = line.dot || (entry?.source === 'roster' && !gone);
+        return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
     }
 
     #ownPicture(name: string) {

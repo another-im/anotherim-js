@@ -3819,13 +3819,13 @@ def status_line_screens(theme):
             OPEN_PAVEL,
             NO_STATUS,
             '',
-            ('2. no status: the last seen, no dot', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && !{PAVEL_DOT} && {PAVEL_LINE}.classList.contains('presence--recent')"),
+            ('2. no status: the last seen, the dot on the name line in its colour, none in the line', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && {PAVEL_DOT}?.classList.contains('dot--recent') && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--recent')"),
         ], '', None, theme))
         out.append((f'{name}status line header state{sfx}', w, 720, [
             OPEN_PAVEL,
             BUSY,
             '',
-            ('3. neither: the state alone, Busy, red, no dot', f"{PAVEL_LINE}.textContent.trim() === 'Busy' && !{PAVEL_DOT} && {PAVEL_LINE}.classList.contains('presence--bad')"),
+            ('3. neither: the state alone, Busy, red, the dot red on the name line', f"{PAVEL_LINE}.textContent.trim() === 'Busy' && {PAVEL_DOT}?.classList.contains('dot--bad') && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--bad')"),
         ], '', None, theme))
         out.append((f'{name}status line contact status{sfx}', w, 720, [
             OPEN_PAVEL,
@@ -3837,14 +3837,14 @@ def status_line_screens(theme):
             NO_STATUS,
             '',
             OPEN_PAVEL_INFO,
-            ('2. no status: the last seen, no dot', f"{CI_LINE}.textContent.trim() === 'Last seen recently' && !{CI}.querySelector('.head .presence-dot')"),
+            ('2. no status: the last seen, the dot after his name, none in the line', f"{CI_LINE}.textContent.trim() === 'Last seen recently' && !!{CI_DOT} && !{CI_LINE}.querySelector('.presence-dot')"),
         ], '', None, theme))
         out.append((f'{name}status line contact state{sfx}', w, 720, [
             OPEN_PAVEL,
             BUSY,
             '',
             OPEN_PAVEL_INFO,
-            ('3. neither: the state alone, Busy, no dot', f"{CI_LINE}.textContent.trim() === 'Busy' && !{CI}.querySelector('.head .presence-dot')"),
+            ('3. neither: the state alone, Busy, the dot after his name, none in the line', f"{CI_LINE}.textContent.trim() === 'Busy' && !!{CI_DOT} && !{CI_LINE}.querySelector('.presence-dot')"),
         ], '', None, theme))
         out.append((f'{name}status line long popover{sfx}', w, 720, [
             OPEN_PAVEL,
