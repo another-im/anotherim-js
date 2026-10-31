@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -181,5 +181,49 @@ describe('a finger held on a message past the menu opening', () => {
         expect(p.store.ui.state.menu).toBeNull();
         expect(p.opened()).toBe(0);
         await p.done();
+    });
+});
+
+describe("the shield's long press", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        document.body.replaceChildren();
+    });
+
+    // The same timer, the same menu at the finger: the same hold until the lift.
+    it('holds its finger too: the engine’s contextmenu swallowed and the touchend cancelled until the lift, nothing after', async () => {
+        vi.useFakeTimers();
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = { timestamp: 9, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, content: { type: 'text', body: 'hi' }, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] } as AimMessageRow['message'];
+        el.senderTrust = 'undecided';
+        const menu = document.createElement('div');
+        document.body.append(el, menu);
+        await el.updateComplete;
+        const asked: unknown[] = [];
+        el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
+        const shield = el.shadowRoot!.querySelector<HTMLElement>('.meta button.omemo')!;
+        const finger = (type: string) => shield.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 3, clientX: 30, clientY: 40 }));
+        let reached = 0;
+        menu.addEventListener('contextmenu', () => reached++);
+        const engine = () => {
+            const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+            menu.dispatchEvent(e);
+            return e.defaultPrevented;
+        };
+        finger('pointerdown');
+        vi.advanceTimersByTime(600);
+        expect(asked).toHaveLength(1);
+        expect(engine()).toBe(true);
+        expect(reached).toBe(0);
+        finger('pointerup');
+        const end = new Event('touchend', { bubbles: true, composed: true, cancelable: true });
+        shield.dispatchEvent(end);
+        expect(end.defaultPrevented).toBe(true);
+        // Up: a right click is a right click again, and the next touch's end is its own.
+        expect(engine()).toBe(false);
+        expect(reached).toBe(1);
+        const next = new Event('touchend', { bubbles: true, composed: true, cancelable: true });
+        shield.dispatchEvent(next);
+        expect(next.defaultPrevented).toBe(false);
     });
 });

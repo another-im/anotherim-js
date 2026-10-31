@@ -2812,6 +2812,7 @@ export class AimMessageRow extends LitElement {
             this.#shieldPress = undefined;
             this.#shieldSwallow = true;
             this.#shieldMenu(x, y);
+            holdUntilLift();
         }, LONG_PRESS_MS);
     };
 
