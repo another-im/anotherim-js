@@ -790,13 +790,13 @@ SCREENS = [
         # of selects)"); the menu's Select starts selection mode, where a
         # long press is still the menu of the message pressed.
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        ("a long press opens the bubble's menu, with Select and Select text, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && t.includes('Select text') && t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
+        ("a long press opens the bubble's menu, with Select but no Select text yet, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && !t.includes('Select text') && t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
         ('and its release leaves the menu open, still nothing picked', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && !anotherim.store.feature('selection').count"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Select').click()",
         ('Select picks the message and closes the menu', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-3).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        ('in selection mode a long press on another message opens its menu', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && anotherim.store.feature('selection').count === 1"),
+        ('in selection mode a long press on another message opens its menu, without Select text for that unpicked one', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.length >= 2 && !t.includes('Select text') && anotherim.store.feature('selection').count === 1; }})()"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
         "anotherim.store.ui.closeMenu(); anotherim.store.feature('selection').clear()",
         "document.getElementById('smoke-coarse').remove()",

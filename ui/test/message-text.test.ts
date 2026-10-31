@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'lit';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
+import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
 import { sheetRenderer } from '../src/views/sheets/registry.js';
@@ -39,9 +40,28 @@ async function store() {
     return new Store(backend);
 }
 
-const entry = (s: Store, m: Message) => menuItems('message', { acc: ACC, chat, message: m }, s).find((i) => i.label === 'Select text');
+const items = (s: Store, m: Message) => menuItems('message', { acc: ACC, chat, message: m }, s);
+/** The entry, for a message picked with Select first: it is offered only then (the user, 2026-10-31). */
+const entry = (s: Store, m: Message) => {
+    if (!selection(s).has(m.timestamp)) selection(s).toggle(m);
+    return items(s, m).find((i) => i.label === 'Select text');
+};
 
 describe('Select text on the message menu', () => {
+    it('is offered only once the message is picked with Select, so the two never stand side by side', async () => {
+        const s = await store();
+        const m = msg();
+        let labels = items(s, m).map((i) => i.label);
+        expect(labels).toContain('Select');
+        expect(labels).not.toContain('Select text');
+        selection(s).toggle(m);
+        labels = items(s, m).map((i) => i.label);
+        expect(labels).toContain('Select text');
+        expect(labels).not.toContain('Select');
+        selection(s).toggle(m);
+        expect(items(s, m).map((i) => i.label)).not.toContain('Select text');
+    });
+
     it('opens the sheet with the bubble text, a caption too', async () => {
         const s = await store();
         entry(s, msg())!.run();

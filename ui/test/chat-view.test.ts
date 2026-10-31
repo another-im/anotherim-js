@@ -623,7 +623,7 @@ describe('<aim-chat-view> with the store', () => {
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
         // "Reply in thread" only with "Use threads" on (threads.test.ts).
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select text', 'Select', 'Pin', 'View XML']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Pin', 'View XML']);
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([
