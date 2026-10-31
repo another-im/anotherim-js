@@ -150,7 +150,7 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('opens the chat from Open chat and calls from Call, closing the sheet; Call is greyed when nothing online takes one', async () => {
+    it('opens the chat from Open chat and calls from Call, closing the sheet', async () => {
         const { store, q, el } = await mounted(entry({ callable: true }));
         store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
@@ -159,12 +159,45 @@ describe('<aim-contact-info> about a contact', () => {
         expect(open).toHaveBeenCalledWith('reed@example.net', ACC);
         expect(store.ui.state.sheets).toHaveLength(0);
         const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
+        store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
         q('.tile.call')!.click();
-        expect(call).toHaveBeenCalledWith('reed@example.net');
+        // One the list says can take a call is rung at once, nothing asked.
+        expect(store.ui.state.dialog).toBeNull();
+        expect(call).toHaveBeenCalledWith('reed@example.net', false, false);
+        expect(store.ui.state.sheets).toHaveLength(0);
         el.remove();
-        const off = await mounted(entry({ callable: false }));
-        expect((off.q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
-        off.el.remove();
+    });
+
+    // The user, 2026-10-31: "yes, add the confirmation to other call entry
+    // points": the Call tile is no longer greyed for a contact nothing of
+    // whose takes a call; it asks "Call anyway?" as the chat header does
+    // (views/call-ask.ts). A stranger keeps the old rule.
+    it('asks "Call anyway?" from Call for a contact who cannot take one: Cancel keeps the page, Call rings them', async () => {
+        const { store, q, el } = await mounted(entry({ callable: false }));
+        store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
+        const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
+        const tile = q('.tile.call') as HTMLButtonElement;
+        expect(tile.disabled).toBe(false);
+        tile.click();
+        await flush();
+        let d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
+        expect(d?.type === 'confirm' && d.text).toContain('Reed looks offline');
+        if (d?.type === 'confirm') d.resolve(false);
+        await flush();
+        expect(call).not.toHaveBeenCalled();
+        expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['contact-info']);
+        tile.click();
+        await flush();
+        d = store.ui.state.dialog;
+        if (d?.type === 'confirm') d.resolve(true);
+        await flush();
+        expect(call).toHaveBeenCalledWith('reed@example.net', false, true);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        el.remove();
+        const stranger = await mounted(entry({ source: 'free', subscription: 'none', callable: false }));
+        expect((stranger.q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
+        stranger.el.remove();
     });
 
     it('opens Encryption information on them from the Encryption tile, its padlock open while unencrypted', async () => {

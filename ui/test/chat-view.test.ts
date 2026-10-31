@@ -1826,6 +1826,49 @@ describe('<aim-chat-view> call button for a contact who cannot take a call', () 
         await done();
     });
 
+    // A logged call's glyph (call-log-row.ts) goes the header's way (the
+    // user, 2026-10-31: "yes, add the confirmation to other call entry
+    // points"): offered for a roster contact who cannot take a call, asked
+    // about first; at once for one who can.
+    it("asks before a logged call's glyph rings a contact who cannot take a call", async () => {
+        const { store, view, event, done } = await page();
+        await settle();
+        const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
+        event('chatlist', 'Item', { acc: store.state.activeAccount, item: { ...pavel, callable: false } as never });
+        await settle();
+        await view.updateComplete;
+        expect(view.chat?.callable).toBe(false);
+        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
+        view.addEventListener('start-call', (e) => asked.push((e as CustomEvent).detail));
+        const row = view.shadowRoot!.querySelector('aim-call-log-row')!;
+        await row.updateComplete;
+        expect(row.jid).toBe(PAVEL);
+        const glyph = () => row.shadowRoot!.querySelector<HTMLButtonElement>('.back')!;
+        glyph().click();
+        await settle();
+        let d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', title: 'Call anyway?', confirm: 'Call' });
+        if (d?.type === 'confirm') d.resolve(false);
+        await settle();
+        expect(asked).toEqual([]);
+        glyph().click();
+        await settle();
+        d = store.ui.state.dialog;
+        if (d?.type === 'confirm') d.resolve(true);
+        await settle();
+        expect(asked).toEqual([{ jid: PAVEL, video: row.message!.content!.video === true, anyway: true }]);
+        // Callable again: rung at once.
+        event('chatlist', 'Item', { acc: store.state.activeAccount, item: { ...pavel, callable: true } as never });
+        await settle();
+        await view.updateComplete;
+        glyph().click();
+        await settle();
+        expect(store.ui.state.dialog).toBeNull();
+        expect(asked.at(-1)).toMatchObject({ jid: PAVEL, anyway: false });
+        expect(asked).toHaveLength(2);
+        await done();
+    });
+
     it('is not offered in a room, a private message or a Telegram secret chat', async () => {
         for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
             const { view, done } = await page(jid);
