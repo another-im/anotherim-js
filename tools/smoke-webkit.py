@@ -817,7 +817,15 @@ SCREENS = [
         ('the touch rules are found and applied as on a phone', COARSE_ON),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 420 }}))",
         ("a long press opens the bubble's menu with Select, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && !anotherim.store.feature('selection').count; }})()"),
+        # The finger stays down past the menu (the tester, 0.7.17: "they vanish abruptly"): the
+        # engine's own long press comes at the system's delay, its contextmenu hit-tested where the
+        # finger rests -- the menu now -- and the release's touchend, uncancelled, would make a
+        # tap there whose click picks the entry under the finger.
+        f"window.__under = () => {{ let r = document, e = null; for (;;) {{ const n = r.elementFromPoint(200, 420); if (!n || n === e) return e; e = n; if (!n.shadowRoot) return n; r = n.shadowRoot; }} }}; window.__under().dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 200, clientY: 420 }}))",
+        ("the engine's long press landing on the menu leaves it open", f"!!{OVERLAYS}.querySelector('.menu') && !!anotherim.store.ui.state.menu"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 420 }))",
+        f"(() => {{ const t = new Event('touchend', {{ bubbles: true, composed: true, cancelable: true }}); {ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(t); window.__lifted = t.defaultPrevented; if (!t.defaultPrevented) window.__under().click(); }})()",
+        ('the lift is no tap on the menu: its touchend cancelled, the menu still open, nothing picked', f"window.__lifted === true && !!anotherim.store.ui.state.menu && !anotherim.store.feature('selection').count"),
         ('the menu inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
         "anotherim.store.ui.closeMenu()",
         ('closing it leaves the caret out of the field', f"!{COMPOSER}.querySelector('textarea').matches(':focus')"),
