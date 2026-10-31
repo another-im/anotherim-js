@@ -13,6 +13,8 @@ import { adoptVideo, feedNative, mediaHome, parkVideo, releaseSinks } from './ca
 import { remoteVideo } from './call-view.js';
 import { sheetRenderer } from './sheets/registry.js';
 import { holdLayer, trapTab } from './modal-layer.js';
+import { windowFrame } from '../state/window-frame.js';
+import './window-controls.js';
 import './call-view.js';
 import './calls.js';
 import './avatar.js';
@@ -30,6 +32,13 @@ import './avatar.js';
  * a modal layer (modal-layer.ts): the call behind it is inert, Tab goes
  * round its two buttons, Esc is its Cancel, and the focus goes back where
  * it was once it is answered (delta audit Low 10).
+ *
+ * Where the window has no system title bar (Linux, call-window.ts) the
+ * element draws one on top of the call screen, and of its wait, as the XML
+ * console window does: the window's title, the window buttons, and its
+ * empty space to drag by and double-click, so the bar follows the app's
+ * theme rather than GTK's. None on the tile, which has no title bar, nor in full screen,
+ * where the system's would be gone too.
  *
  * The frames are drawn here: this window feeds the call's sinks
  * (call-media.ts) and holds their hidden home, as the dock does in the main
@@ -50,6 +59,32 @@ export class AimCallWindow extends LitElement {
 
             .media {
                 display: none;
+            }
+
+            /* The window's own title bar (call-window.ts), as the XML
+               console window's: the header bars' height. */
+            .titlebar {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                flex: 0 0 auto;
+                min-height: var(--header-height);
+                padding: 0 var(--gutter);
+                background: var(--surface);
+                color: var(--text-primary);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                user-select: none;
+                -webkit-user-select: none;
+            }
+
+            .titlebar .heading {
+                flex: 1 1 auto;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                text-align: center;
+                font-weight: 600;
             }
 
             .screen {
@@ -239,6 +274,9 @@ export class AimCallWindow extends LitElement {
     #clock: ReturnType<typeof setInterval> | undefined;
     #fed = '';
     #title = '';
+    #frameOff: (() => void) | undefined;
+    /** The tile or not, as last read: the shell's word on the title bar changes with it. */
+    #mini: boolean | undefined;
     #press: { id: number; x: number; y: number; dragging: boolean } | null = null;
     /** The question's layer, while it is up. */
     #layer: { el: HTMLElement; release: (focusBack?: boolean) => void } | null = null;
@@ -246,6 +284,7 @@ export class AimCallWindow extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.#unsubscribe = [this.store.subscribe(() => this.#read()), this.page.subscribe(() => this.#read())];
+        this.#frameOff = windowFrame()?.subscribe(() => this.requestUpdate());
         this.#read();
         this.#clock = setInterval(() => this.tick++, 1000);
         document.addEventListener('keydown', this.#key);
@@ -255,6 +294,8 @@ export class AimCallWindow extends LitElement {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
+        this.#frameOff?.();
+        this.#frameOff = undefined;
         clearInterval(this.#clock);
         document.removeEventListener('keydown', this.#key);
         this.#layer?.release(false);
@@ -289,6 +330,12 @@ export class AimCallWindow extends LitElement {
         const c = this.page.call;
         this.call = c;
         this.mode = this.page.mode;
+        if (this.#mini !== undefined && this.#mini !== this.mode.mini) {
+            // The tile has no title bar, the window back from it its own
+            // again (window_frame.rs, call_windows.rs draws_title_bar).
+            void windowFrame()?.refresh();
+        }
+        this.#mini = this.mode.mini;
         this.confirming = this.page.confirming;
         this.synced = this.page.synced;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
@@ -356,12 +403,23 @@ export class AimCallWindow extends LitElement {
     override render() {
         const c = this.call;
         return html`<div class="media" aria-hidden="true"></div>
-            ${!c
+            ${this.#titleBar()} ${!c
                 ? html`<div class="wait" role="status">${this.synced ? t('Call ended') : t('Connecting…')}</div>`
                 : this.mode.mini
                   ? this.#tile(c)
                   : html`<div class="screen" @window-tool=${(e: CustomEvent<{ tool: string }>) => this.#tool(e)}>${this.#screen(c)}</div>`}
             ${this.confirming && !this.mode.mini ? this.#confirm() : nothing}`;
+    }
+
+    /** The window's title bar, where the page draws it (see the class comment). */
+    #titleBar() {
+        const frame = windowFrame();
+        if (!frame?.titleBar || this.mode.mini || this.mode.fullscreen || frame.fullscreen) return nothing;
+        return html`<header class="titlebar" data-window-drag>
+            <aim-window-controls side="start"></aim-window-controls>
+            <span class="heading">${this.name ? callWindowTitle(this.name) : document.title}</span>
+            <aim-window-controls side="end"></aim-window-controls>
+        </header>`;
     }
 
     /** The call dialog's content in its 'window' surface (views/calls.ts, state/dialogs.ts). */

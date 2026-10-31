@@ -600,9 +600,10 @@ export function tauriWindowShell(): WindowShell {
 }
 
 /**
- * The XML console window's (console-window.ts): the same commands, for its
- * own window (`getCurrentWindow()`), with neither of Tauri's events, which
- * its capability does not grant (src-tauri/capabilities/xml-console.json):
+ * The XML console window's (console-window.ts), and a call's window's
+ * (call-window.ts): the same commands, for its own window
+ * (`getCurrentWindow()`), with neither of Tauri's events, which the
+ * console's capability does not grant (src-tauri/capabilities/xml-console.json):
  * a maximise or a restore is the page's own `resize`, and nothing but the
  * main window's tiling would change the shell's word. No move by a finger,
  * which the shell starts for the main window's touches alone.

@@ -251,6 +251,27 @@ pub struct Entry {
     /// The ordinary place and size, kept while it is the tile or full
     /// screen, to go back to.
     pub frame: Option<Rect>,
+    /// Made without the system's frame, the page drawing the title bar in
+    /// the app's theme (window_frame.rs `dress_call`: Linux, "Use the
+    /// system title bar" off), as the main and the XML console windows are.
+    pub bare: bool,
+}
+
+impl Entry {
+    /// The page draws the window's title bar now: the window was made
+    /// without the system's frame (`bare`) and is not the tile, which has
+    /// no title bar at all (window_frame.rs `window_frame`).
+    pub fn draws_title_bar(&self) -> bool {
+        self.bare && !self.mini
+    }
+
+    /// The system's frame, as the window was made: what it gets back when
+    /// it comes out of the tile (which has none). On Linux with the page's
+    /// title bar that is none, so GTK's light header bar does not come back
+    /// over the page's.
+    pub fn decorated(&self) -> bool {
+        !self.bare
+    }
 }
 
 /// The call windows there are, by label.
@@ -293,6 +314,7 @@ impl Registry {
                 pinned,
                 fullscreen: false,
                 frame: None,
+                bare: false,
             },
         );
     }
@@ -525,6 +547,25 @@ mod tests {
         assert!(e.mini && e.frame == Some(SCREEN));
         assert_eq!(r.with("call-5", |_| ()), None);
         assert_eq!(r.labels(), vec!["call-4".to_owned()]);
+    }
+
+    #[test]
+    fn a_window_made_bare_draws_its_title_bar_except_as_the_tile() {
+        let r = Registry::default();
+        r.add("call-6", "k", "a", "s", false);
+        // Made with the system's frame (Windows, macOS, the setting on).
+        let e = r.get("call-6").unwrap();
+        assert!(!e.bare && !e.draws_title_bar() && e.decorated());
+        // Made without it (Linux): the page's title bar, and no frame back
+        // from the tile, which draws none.
+        r.with("call-6", |e| e.bare = true);
+        let e = r.get("call-6").unwrap();
+        assert!(e.draws_title_bar() && !e.decorated());
+        r.with("call-6", |e| e.mini = true);
+        let e = r.get("call-6").unwrap();
+        assert!(!e.draws_title_bar() && !e.decorated());
+        r.with("call-6", |e| e.mini = false);
+        assert!(r.get("call-6").unwrap().draws_title_bar());
     }
 
     #[test]

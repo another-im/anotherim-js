@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+- On Linux the call window had the system's light title bar while the
+  app was in night mode (GNOME's dark style included); it draws its own
+  now, as the main and the XML console windows do, with the window's
+  title and buttons, in the app's theme.
+
 ## 0.7.19 — 2026-10-31
 
 Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
