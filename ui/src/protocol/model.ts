@@ -678,7 +678,13 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
     else if (m.sticker) text = stickerWord(m);
     else if (card) text = card;
     else {
-        text = messageBody(m);
+        // The one line is the message's own words: a quote at its start
+        // goes, a reply's (which messageBody cut already) or a plain
+        // message's (a client's "Quote" action, no XEP-0461: the user,
+        // 2026-10-31, "if our buddy replied to our message, it will be
+        // shown as '> my message...' and no buddy's reply will show up").
+        // The bubble keeps such a quote: it is what was written.
+        text = withoutQuote(messageBody(m));
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
     }
     text = text.replace(/\s+/g, ' ').trim();

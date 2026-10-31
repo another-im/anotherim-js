@@ -68,4 +68,13 @@ describe('a reply without its quote', () => {
         }
         expect(previewParts(msg({ reply_to_ts: 5 }), false).words).toBe('дада');
     });
+
+    it('in the chat list for any message opening with a quote, the bubble keeping it', async () => {
+        // A client's "Quote" action (no XEP-0461): the preview is still the
+        // words written, not what they quote (the user, 2026-10-31); a
+        // message that is nothing but a quote is previewed whole.
+        expect(previewParts(msg(), false).words).toBe('дада');
+        expect(messageBody(msg())).toBe(QUOTED);
+        expect(previewParts(msg({ content: { type: 'text', body: '> only a quote' } }), false).words).toBe('> only a quote');
+    });
 });
