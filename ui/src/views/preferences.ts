@@ -1135,7 +1135,7 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Show status dots'),
-                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online."),
+                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online."),
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
                 onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),

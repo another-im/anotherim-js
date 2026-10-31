@@ -28,7 +28,6 @@
     "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with.": "Резервная копия, сделанная этим приложением на другом устройстве (.aimbak), и парольная фраза, которой она защищена, или переносимый документ XMPP (.xml, XEP-0227) из этого или другого приложения и парольная фраза для защиты хранилища на этом устройстве.",
     "A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.": "В чате с тем, кто ещё не принял вас, вместо поля ввода показывается запрос на добавление в контакты. На серверах, которые не принимают сообщения от незнакомых, другого пути всё равно нет.",
     "A copy of each file you send, so a failed upload can be retried. The oldest go first.": "Копия каждого отправленного файла, чтобы неудавшуюся загрузку можно было повторить. Самые старые удаляются первыми.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и в списке участников комнаты показывает, в сети ли он.",
     "A file transfer of {acc} could not verify the certificate of {host}.": "При передаче файла в аккаунте {acc} не удалось проверить сертификат {host}.",
     "A forward cannot be scheduled": "Пересланное сообщение нельзя запланировать",
     "A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.": "Ссылка просит добавить {jid} в ваши контакты. Добавление отправит запрос с вашим адресом, а после принятия этот человек будет видеть, когда вы в сети. Продолжайте, только если знаете, кто это.",
@@ -2534,5 +2533,6 @@
     "If they differ, someone is between the gateway and {peer}.": "Если они различаются, между шлюзом и {peer} кто-то есть.",
     "Log out": "Выйти",
     "Log out…": "Выйти…",
-    "Log out of {acc}? This deletes its local cache on this device.": "Выйти из {acc}? Локальный кэш аккаунта на этом устройстве будет удалён."
+    "Log out of {acc}? This deletes its local cache on this device.": "Выйти из {acc}? Локальный кэш аккаунта на этом устройстве будет удалён.",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и в списке участников комнаты, а также после имени в шапке чата и на его странице показывает, в сети ли он."
 }
