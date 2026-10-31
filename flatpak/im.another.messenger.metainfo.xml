@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.20" date="2026-10-31" type="stable">
+      <description>
+        <p>
+          another.im 0.7.20, built on libtacky 1.1.18: calls ring, with a
+          ringing tone while your call rings out and a ringtone while one
+          comes in; the call window on Linux follows the app's theme; one
+          compact account selector in the pickers and the Contacts window;
+          a "Read receipts" switch in Privacy, and "Show status dots" also
+          covers the chat header; "Select text" once a message is picked.
+        </p>
+      </description>
+    </release>
     <release version="0.7.19" date="2026-10-31" type="stable">
       <description>
         <p>

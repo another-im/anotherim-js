@@ -4,12 +4,25 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.20 — 2026-10-31
 
-- On Linux the call window had the system's light title bar while the
-  app was in night mode (GNOME's dark style included); it draws its own
-  now, as the main and the XML console windows do, with the window's
-  title and buttons, in the app's theme.
+Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
+
+- Calls ring: the European ringing tone while your call rings out, a
+  ringtone while a call comes in (desktop and web; Android rings
+  through the system as before); both follow the notification Sound
+  switch.
+- The call window on Linux draws its own title bar in the app's theme
+  instead of GTK's.
+- One compact account selector in the forward / share / new-chat
+  picker and in the Contacts window; New chat can start from any
+  account, and its hint names contacts, rooms and chats first, gateway
+  chats as an addition.
+- Settings: "Read receipts" (Privacy) turns off both the markers you
+  send and the eye on your messages; "Show status dots" now also covers
+  the dot beside the name in the chat header and on the contact page.
+- "Select text" is offered once a message is picked with Select, so the
+  two no longer sit side by side.
 
 ## 0.7.19 — 2026-10-31
 
