@@ -25,7 +25,12 @@ sub=$checkout/libtacky
 own_git() { [ -e "$sub/.git" ] && git -C "$sub" "$@" 2>/dev/null; }
 head=${ANOTHER_IM_TACKY_HEAD:-$(own_git rev-parse HEAD)}
 pin=${ANOTHER_IM_TACKY_PIN:-$(git -C "$checkout" rev-parse HEAD:libtacky 2>/dev/null)}
-dirty=${ANOTHER_IM_TACKY_DIRTY:-$(s=$(own_git status --porcelain --untracked-files=no) && { [ -n "$s" ] && echo 1 || echo 0; })}
+# Spelled out rather than one ${...:-$(...)}: macOS's /bin/sh, bash 3.2,
+# cannot parse a $( ) holding a group's closing } inside that expansion.
+dirty=${ANOTHER_IM_TACKY_DIRTY:-}
+if [ -z "$dirty" ] && s=$(own_git status --porcelain --untracked-files=no); then
+    [ -n "$s" ] && dirty=1 || dirty=0
+fi
 
 fail() {
     echo "check-pins: $1" >&2
