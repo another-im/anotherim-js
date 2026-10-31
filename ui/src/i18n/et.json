@@ -2374,5 +2374,7 @@
         "one": "Võrdle seda emojit teise inimese {network}-rakendusega.",
         "other": "Võrdle neid {n} emojit teise inimese {network}-rakendusega."
     },
-    "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel."
+    "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel.",
+    "Call anyway?": "Helistada ikkagi?",
+    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name} paistab olevat võrgust väljas või ükski tema seade ei ütle, et võtab kõnesid vastu. Kõnele ei pruugita vastata."
 }

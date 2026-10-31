@@ -397,8 +397,8 @@ export class AimAppShell extends LitElement {
                         this.store.dismissCallNotice(e.detail.acc, e.detail.jid)}
                     @show-details=${(e: CustomEvent<{ x: number; y: number }>) =>
                         chat && openMenu(this.store, 'chat-header', { acc: s.activeAccount, chat }, e.detail)}
-                    @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>
-                        this.store.startCall(e.detail.jid, e.detail.video)}
+                    @start-call=${(e: CustomEvent<{ jid: string; video: boolean; anyway?: boolean }>) =>
+                        this.store.startCall(e.detail.jid, e.detail.video, e.detail.anyway === true)}
                     @load-attachment=${(e: CustomEvent<{ url: string; mime: string; size?: number }>) =>
                         this.store.loadAttachment(e.detail.url, e.detail.mime, e.detail.size)}
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}

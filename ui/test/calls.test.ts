@@ -825,6 +825,23 @@ describe('the store', () => {
         expect(store.state.callNotices[`${ACC}\npavel@example.test`]).toBe(CANNOT_CALL);
     });
 
+    // The header's confirm said Call (the user, 2026-10-31: "we should be
+    // able to but with confirmation to make a call to offline user"): the
+    // peer is rung whatever the list says, the propose to the bare JID.
+    it('rings a peer the list says cannot take a call once the user said Call anyway', async () => {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        store.startCall('nadia@example.test', false, true);
+        await settle();
+        expect(transport.sent.filter((f) => f[1] === 'start').map((f) => f[2])).toEqual([
+            expect.objectContaining({ to: 'nadia@example.test', video: 0 }),
+        ]);
+        expect(store.state.callNotices).toEqual({});
+    });
+
     it('routes the card actions and keeps the calls in its state', async () => {
         const transport = new StubTransport();
         const backend = new Backend(transport, { timeoutMs: 1000 });

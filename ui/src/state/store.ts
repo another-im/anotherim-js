@@ -1369,16 +1369,18 @@ export class Store {
      * A peer the list says cannot take a call is not rung: the buttons that
      * lead here are already gone, and the one path that is not a button
      * (a logged call's "Call again") is told in the chat instead of ringing
-     * out for a minute to no answer.
+     * out for a minute to no answer. `anyway`: the user was asked and said
+     * Call (the header's confirm, chat-view.ts #placeCall), so the peer is
+     * rung whatever the list says -- the propose goes to the bare JID.
      */
-    startCall(jid: string, video = false): void {
+    startCall(jid: string, video = false, anyway = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
         if (offlineHeld(this.settings)) {
             this.#calls.notice(acc, jid, OFFLINE_CALL);
             return;
         }
-        if (!this.peerCallable(acc, jid)) {
+        if (!anyway && !this.peerCallable(acc, jid)) {
             this.#calls.notice(acc, jid, CANNOT_CALL);
             return;
         }
