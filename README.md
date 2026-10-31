@@ -101,17 +101,17 @@ through its JSON wire API.
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: views (42,652), state (24,744), protocol and the mock backend (9,942), the rest (1,758) | 79,096 | 84,733 | 98.5% |
+| `ui/` | TypeScript | the client: views (42,718), state (24,744), protocol and the mock backend (9,942), the rest (1,758) | 79,162 | 85,136 | 98.5% |
 | | JS | two boot scripts that catch an old browser | 73 | -- | not measured |
 | `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 9,623 | 6,169 | 96.2% (all of `src-tauri/src` on Linux) |
 | `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 5,544 | 7,315 | 96.5% |
 | `worker/` | JS | the worker, its OPFS store and file system | 880 | 1,997 | 99.9% |
 | | C | the backend host compiled to wasm | 439 | -- | not measured |
 | | Tcl | a package index for stubs | 4 | -- | not measured |
-| **total** | TypeScript 79,096 · Rust 9,623 · Kotlin 5,544 · JS 953 · C 439 · Tcl 4 | | **95,659** | **100,214** | |
-| everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 10,271 | -- | -- |
+| **total** | TypeScript 79,162 · Rust 9,623 · Kotlin 5,544 · JS 953 · C 439 · Tcl 4 | | **95,725** | **100,617** | |
+| everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 10,299 | -- | -- |
 
-Measured on 2026-10-30 for v0.7.17 (libtacky adae8bde, v1.1.17).
+Measured on 2026-10-31 for v0.7.18 (libtacky 3d7e9f3a, v1.1.18).
 
 - *code*: non-blank, non-comment lines of the files git tracks, by the
   rules of libtacky's `tools/stats.py`. The generated wire API
@@ -120,25 +120,25 @@ Measured on 2026-10-30 for v0.7.17 (libtacky adae8bde, v1.1.17).
 - *tests*: `ui/test/`, `src-tauri/tests/`, Rust `#[cfg(test)]` modules,
   Kotlin `src/test/` and `src/testGms/`, `worker/test/`.
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
-  over every `ui/src` file but the generated API: 59,794 of 60,683 lines,
+  over every `ui/src` file but the generated API: 59,852 of 60,742 lines,
   90.8% of branches. `make coverage-shell-all` runs all of `src-tauri/src`
   on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 9,210 of
   9,573 source lines (96.2%).
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
   Robolectric: 3,452 of 3,578 lines (96.5%). `make coverage-worker` runs the
-  worker's node suites: 873 of 874 lines. Measured 2026-10-30.
+  worker's node suites: 873 of 874 lines. Measured 2026-10-31.
 
 ### Tests
 
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 397 | 4,463 | 2026-10-30: 4,455 passed, 8 skipped |
-| Types and catalogues | `make check` | -- | -- | 2026-10-30: passed, 2,135 strings in all five languages |
-| Shell, plain-std modules | `make test-shell` | 36 | 294 | 2026-10-30: all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 398 | 4,482 | 2026-10-31: 4,474 passed, 8 skipped |
+| Types and catalogues | `make check` | -- | -- | 2026-10-31: passed, 2,137 strings in all five languages |
+| Shell, plain-std modules | `make test-shell` | 36 | 294 | 2026-10-31: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
-| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 46 | 502 | 2026-10-30: all passed |
-| wasm worker under node | `make test-worker` | 5 | -- | 2026-10-30: all passed |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 7,754 checks | 2026-10-30: all passed |
+| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 46 | 502 | 2026-10-31: all passed |
+| wasm worker under node | `make test-worker` | 5 | -- | 2026-10-31: all passed |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 7,796 checks | 2026-10-31: all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## Docs
