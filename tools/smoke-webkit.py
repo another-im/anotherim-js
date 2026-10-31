@@ -508,6 +508,23 @@ SCREENS = [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
     ]),
+    # A pin older than the window the chat loaded (the user, 2026-10-31: "it
+    # is present in our local database ... even if I click to this message
+    # and it shows up, scroll bottom down and it is again 'further up'"):
+    # the room's backlog's first message, read from the store and kept.
+    ('pinned bar beyond the window', 1100, 720, [
+        OPEN_ROOM,
+        ('the newest page is drawn, the backlog\'s first message not in it', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
+        "void anotherim.store.api.messageGoto('ann@another.im', 'tacky@conference.another.im', 1, { limit: 1, source: 'local' }).then((r) => anotherim.store.api.chatPinMessage('ann@another.im', 'tacky@conference.another.im', r.messages[0].timestamp))",
+        ('the pinned bar shows its words, not "A message further up"', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
+        f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
+        ('a tap on it jumps there', f"{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
+        "anotherim.store.history.resetToBottom()",
+        ('back at the bottom the row has left the window', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
+        ('and the bar still shows its words', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
+        "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].timestamp)",
+        ('the cross\'s work undone, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
+    ]),
     ('menu', 1100, 720, [
         f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1050, clientY: 700}}))",
         ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),

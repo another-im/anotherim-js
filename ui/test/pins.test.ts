@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
+import type { JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { pins } from '../src/state/pins.js';
@@ -123,6 +124,10 @@ describe('the pinned bar', () => {
         bar.messages = [] as Message[];
         document.body.append(bar);
         await bar.updateComplete;
+        // Not loaded, and the store has no row there: placeholder words.
+        transport.answer('message', 'goto', { messages: [], anchor: '', bounded_before: false, bounded_after: false });
+        await flush();
+        await bar.updateComplete;
         expect(bar.shadowRoot!.querySelector('.text')?.textContent).toBe('A message further up');
         transport.event('message', 'Cleared', { acc: ACC, jid: BOB });
         transport.answer('chats', 'pinned_messages', [{ id: 'm1', at: 1, timestamp: 0 }]);
@@ -174,5 +179,100 @@ describe('the pinned bar', () => {
         expect(read).toHaveBeenCalledTimes(2);
         expect(read).toHaveBeenLastCalledWith(acc, a);
         await backend.stop();
+    });
+});
+
+/*
+ * "Pinned message: A message further up" for a message this device holds
+ * (the user, 2026-10-31: "First of all it is present in our local database.
+ * We can even cache it. Second, even if I click to this message and it shows
+ * up, scroll bottom down and it is again 'further up'"). The bar read the
+ * pinned row among the rows the chat had loaded only; now a pin outside that
+ * window is read from the store (`message goto` -source local -limit 1 at its
+ * stamp) and kept, and a row once seen stays after the window lets it go.
+ */
+describe('the pinned bar beyond the loaded window', () => {
+    const text = (bar: AimPinnedBar) => bar.shadowRoot!.querySelector('.text')?.textContent;
+    const row = (ts: number, body: string) =>
+        ({ timestamp: ts, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, content: { type: 'text', body } }) as unknown as Message;
+    async function mount(store: Store, messages: Message[] = []) {
+        const bar = document.createElement('aim-pinned-bar') as AimPinnedBar;
+        bar.store = store;
+        bar.acc = ACC;
+        bar.jid = BOB;
+        bar.messages = messages;
+        document.body.append(bar);
+        await bar.updateComplete;
+        return bar;
+    }
+    const gotos = (transport: Awaited<ReturnType<typeof setup>>['transport']) => transport.calls('message', 'goto');
+
+    it('shows the words of a pinned message stored here though the chat has not loaded it', async () => {
+        const { transport, store } = await setup();
+        const bar = await mount(store);
+        // Read from the store, one row at the pin's stamp, never the archive.
+        expect(gotos(transport).map(([a]) => a)).toEqual([{ acc: ACC, chat: BOB, date: 100, limit: 1, source: 'local' }]);
+        expect(text(bar)).not.toBe('A message further up');
+        transport.answer('message', 'goto', { messages: [row(100, 'Meet at nine')] as unknown as JsonValue, anchor: 100, bounded_before: false, bounded_after: false });
+        await flush();
+        await bar.updateComplete;
+        expect(text(bar)).toBe('Meet at nine');
+        // Kept: drawn again, it asks nothing more.
+        bar.requestUpdate();
+        await bar.updateComplete;
+        expect(gotos(transport)).toHaveLength(1);
+        bar.remove();
+    });
+
+    it('keeps the words after a jump loaded the row and the window let it go again', async () => {
+        const { transport, store } = await setup();
+        const bar = await mount(store, [row(100, 'Meet at nine'), row(101, 'ok')]);
+        expect(text(bar)).toBe('Meet at nine');
+        // Back at the bottom: the window holds newer rows only.
+        bar.messages = [row(900, 'later')];
+        await bar.updateComplete;
+        expect(text(bar)).toBe('Meet at nine');
+        expect(gotos(transport)).toHaveLength(0);
+        bar.remove();
+    });
+
+    it('says "A message further up" only when the store has no row at the stamp', async () => {
+        const { transport, store } = await setup();
+        const bar = await mount(store);
+        // The store's nearest row is another one: the pinned one is not here.
+        transport.answer('message', 'goto', { messages: [row(90, 'other')] as unknown as JsonValue, anchor: 90, bounded_before: true, bounded_after: true });
+        await flush();
+        await bar.updateComplete;
+        expect(text(bar)).toBe('A message further up');
+        bar.remove();
+    });
+
+    it('follows an edit and a retraction of the pinned message kept here', async () => {
+        const { transport, store } = await setup();
+        const bar = await mount(store);
+        transport.answer('message', 'goto', { messages: [row(100, 'Meet at nine')] as unknown as JsonValue, anchor: 100, bounded_before: false, bounded_after: false });
+        await flush();
+        await bar.updateComplete;
+        transport.event('message', 'Edited', { acc: ACC, jid: BOB, timestamp: 100, message: row(100, 'Meet at ten') as unknown as JsonValue });
+        await bar.updateComplete;
+        expect(text(bar)).toBe('Meet at ten');
+        transport.event('message', 'Retracted', { acc: ACC, jid: BOB, timestamp: 100 });
+        await bar.updateComplete;
+        expect(text(bar)).toBe('Message retracted');
+        expect(gotos(transport)).toHaveLength(1);
+        bar.remove();
+    });
+
+    it('reads the row again once the history is cleared, and goes with the pin', async () => {
+        const { transport, store } = await setup();
+        const bar = await mount(store);
+        transport.answer('message', 'goto', { messages: [row(100, 'Meet at nine')] as unknown as JsonValue, anchor: 100, bounded_before: false, bounded_after: false });
+        await flush();
+        transport.event('message', 'Cleared', { acc: ACC, jid: BOB });
+        transport.answer('chats', 'pinned_messages', [{ id: 'm1', at: 1, timestamp: 0 }]);
+        await flush();
+        await bar.updateComplete;
+        expect(bar.shadowRoot!.querySelector('.bar')).toBeNull();
+        bar.remove();
     });
 });
