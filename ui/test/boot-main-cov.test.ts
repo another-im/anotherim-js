@@ -93,6 +93,8 @@ describe('boot in the desktop shell', () => {
         expect(document.body.querySelector('aim-app-shell')).toBeTruthy();
         expect(app.store.feature('notifications', () => 'none')).not.toBe('none');
         expect(app.store.feature('push', () => 'none')).not.toBe('none');
+        // The main window plays the call tones (state/call-sounds.ts), the ringtone included.
+        expect(app.store.hasFeature('call-sounds')).toBe(true);
         expect(tracing('upload')).toBe(true);
         expect(tracing('attach')).toBe(false);
     });
@@ -191,6 +193,12 @@ describe('boot with the mock’s stand-ins for the shells', () => {
         expect(g.__openedWindows).toEqual([]);
         expect(app.store.feature('desktop-key', () => 'none')).not.toBe('none');
         expect(app.store.feature('notifications', () => 'none')).not.toBe('none');
+    });
+
+    it('plays no call tones in a window beside the main one, which owns them', async () => {
+        const app = await boot('backend=mock&quiet&window=2');
+        expect(document.body.querySelector('aim-app-shell')).toBeTruthy();
+        expect(app.store.hasFeature('call-sounds')).toBe(false);
     });
 
     it('opens with the Android Keystore stand-in and a desktop with no tray', async () => {
