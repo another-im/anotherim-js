@@ -25,8 +25,10 @@ import { bareJid, plausibleJid } from './jid.js';
 import { MucRoom } from '../state/muc-room.js';
 import { gatewayContacts, type GatewayContact, type GatewayHits } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
+import { accountsState } from '../state/accounts.js';
 import './sheet.js';
 import './avatar.js';
+import './account-select.js';
 
 /**
  * Which strip a row sits under. Forward and Share: an existing chat, or a
@@ -69,8 +71,8 @@ export function addressShaped(text: string): boolean {
 
 /**
  * The chat picker: one full-height sheet for "Forward to", "New chat" and
- * "Share to…" (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
- * the rows of the account picked under two strips: "Chats" -- the chat
+ * "Share to…" (`ChatPicker.qml`). A search field, the account selector in
+ * the header (account-select.ts, with more than one account), and the rows of the account picked under two strips: "Chats" -- the chat
  * with oneself first (our name, picture and address, as a contact's row),
  * then the conversations in the list's order, and the bookmarked
  * rooms -- and "Contacts", the address book: the roster rows the chat list
@@ -92,6 +94,15 @@ export function addressShaped(text: string): boolean {
  * conversations with someone in neither) -- and the address row. Managing
  * the roster and the bookmarks, adding someone and finding people are the
  * Contacts window's (contacts-sheet.ts).
+ *
+ * Every kind has had the one compact account selector in its header since
+ * 2026-10-31, New chat and Invite included (the user: "in forward ui,
+ * account selector is way too big", "'new chat' button does not have an
+ * account selector at all. I guess message forward and new chat should be
+ * unified"), replacing Forward's and Share's row of ringed avatars: New
+ * chat starts on the account in front and lists, searches and starts on
+ * the one picked; Invite lists the picked account's contacts and invites
+ * them from the room's account.
  *
  * Forward is multi-select. One chat ticked: the picker closes, that chat
  * opens and the forward waits over its composer for a comment, Send sending
@@ -150,7 +161,8 @@ export class AimChatPicker extends LitElement {
                 display: contents;
             }
 
-            .picker-gateway {
+            .picker-gateway,
+            .picker-hint {
                 margin: -4px 4px 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -178,69 +190,10 @@ export class AimChatPicker extends LitElement {
                 outline: none;
             }
 
-            .picker-accounts {
-                display: flex;
-                gap: 10px;
-                margin-top: 12px;
-                padding: 12px 8px 10px;
-                border-radius: var(--radius-control);
-                background: var(--surface);
-                overflow-x: auto;
-                scrollbar-width: thin;
-            }
-
-            .picker-account {
-                display: flex;
-                flex: 0 0 auto;
-                flex-direction: column;
-                align-items: center;
-                gap: 8px;
-                width: 76px;
-                padding: 4px 0;
-                border-radius: var(--radius-control);
-                color: var(--text-primary);
-            }
-
-            .picker-account:hover,
-            .picker-account:focus-visible {
-                background: var(--menu-hover);
-            }
-
-            /* The ring and the check, as the palette swatches are drawn. */
-            .picker-account .ring {
-                position: relative;
-                border-radius: 50%;
-            }
-
-            .picker-account[aria-pressed='true'] .ring {
-                outline: 2px solid var(--accent);
-                outline-offset: 2px;
-            }
-
-            .picker-account .mark {
-                display: none;
-                position: absolute;
-                right: -3px;
-                bottom: -3px;
-                width: 18px;
-                height: 18px;
-                border-radius: 50%;
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
-                place-items: center;
-                box-shadow: 0 0 0 2px var(--surface);
-            }
-
-            .picker-account[aria-pressed='true'] .mark {
-                display: grid;
-            }
-
-            .picker-account .label {
-                max-width: 100%;
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+            /* The account selector, in the sheet's header after the heading (account-select.ts). */
+            aim-account-select {
+                flex: 0 1 auto;
+                max-width: 55%;
             }
 
             .picker-list {
@@ -510,9 +463,9 @@ export class AimChatPicker extends LitElement {
 
     // -- the lists ------------------------------------------------------------
 
-    /** Every account for the row; the picker's own when the store has none listed yet. */
+    /** Every account for the selector; the picker's own when the store has none listed yet. */
     #accounts(): string[] {
-        const all = this.store.state.accounts;
+        const all = accountsState(this.store).listed(this.store.state.accounts);
         if (!all.length) return this.account ? [this.account] : [];
         return all.includes(this.account) ? all : [...all, this.account];
     }
@@ -675,7 +628,8 @@ export class AimChatPicker extends LitElement {
     #typedAddress(): string {
         if (this.mode !== 'invite') return '';
         const a = bareJid(this.query);
-        if (!plausibleJid(a) || a === this.account || this.#inside().has(a)) return '';
+        // Not the room's own account, whichever account's contacts are listed.
+        if (!plausibleJid(a) || a === this.acc || this.#inside().has(a)) return '';
         return this.rows().some((r) => r.jid === a) ? '' : a;
     }
 
@@ -732,17 +686,23 @@ export class AimChatPicker extends LitElement {
         return { rows, more: found.total - rows.length };
     }
 
-    /** New chat with the field empty: how many gateway chats there are to search, per network. */
-    #gatewayHint() {
+    /**
+     * New chat with the field empty: what the search covers -- the account's
+     * contacts, rooms and chats first, an address typed -- and, after it, how
+     * many gateway chats are searched too, per network (the user,
+     * 2026-10-31: "'Type a name to search your 36 Telegram chats' -- wtf,
+     * why only telegram chats? we are jabber client").
+     */
+    #searchHint() {
         void this.gwRev;
         const counts = gatewayContacts(this.store).counts(this.account);
-        if (!counts.length) return nothing;
-        return html`${counts.map(
-            ({ network, n }) =>
-                html`<p class="picker-gateway gateway-count">
-                    ${tn('Type a name to search your {n} {network} chat', 'Type a name to search your {n} {network} chats', n, { network })}
-                </p>`,
-        )}`;
+        return html`<p class="picker-hint search-hint">
+            ${t('Type a name to search your contacts, rooms and chats, or type an address.')}
+            ${counts.map(
+                ({ network, n }) =>
+                    html`<span class="gateway-count">${tn('{n} {network} chat is searched too.', '{n} {network} chats are searched too.', n, { network })}</span>`,
+            )}
+        </p>`;
     }
 
     /** The gateway strip: one heading per network, its rows, and how many more matched. */
@@ -838,6 +798,13 @@ export class AimChatPicker extends LitElement {
             style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
             @keydown=${this.#onKey}
         >
+            <aim-account-select
+                slot="header"
+                .store=${this.store}
+                .accounts=${this.#accounts()}
+                .value=${this.account}
+                @change=${(e: CustomEvent<string>) => this.#selectAccount(e.detail)}
+            ></aim-account-select>
             <form class="picker-search" @submit=${this.#submit}>
                 ${icon('search', 20)}
                 <input
@@ -855,8 +822,7 @@ export class AimChatPicker extends LitElement {
             ${newChat && this.gateway
                 ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
                 : nothing}
-            ${newChat && !this.query.trim() ? this.#gatewayHint() : nothing}
-            ${newChat || inviting ? nothing : this.#accountRow()}
+            ${newChat && !this.query.trim() ? this.#searchHint() : nothing}
             <ul class="picker-list">
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
                 ${address ? this.#addressRow() : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
@@ -908,28 +874,6 @@ export class AimChatPicker extends LitElement {
         if (this.mode === 'forward') return t('No other chats yet.');
         if (this.mode === 'invite') return t('No contacts to invite: everyone you know is here already.');
         return this.mode === 'new-chat' ? t('No contacts yet.') : t('No conversations yet.');
-    }
-
-    /** Forward and Share: every account, the one listed ringed (New chat is the account in front's alone). */
-    #accountRow() {
-        return html`<div class="picker-accounts" role="group" aria-label=${t('Account')}>
-                ${this.#accounts().map(
-                    (acc) => html`<button
-                        type="button"
-                        class="picker-account"
-                        data-acc=${acc}
-                        title=${acc}
-                        aria-pressed=${acc === this.account ? 'true' : 'false'}
-                        @click=${() => this.#selectAccount(acc)}
-                    >
-                        <span class="ring">
-                            <aim-avatar style="--size:52px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
-                            <span class="mark">${icon('check', 12)}</span>
-                        </span>
-                        <span class="label">${acc.split('@')[0] || acc}</span>
-                    </button>`,
-                )}
-            </div>`;
     }
 
     /** The search field's placeholder. */
@@ -1037,7 +981,7 @@ export class AimChatPicker extends LitElement {
 
     /** An address into the list, ticked; the search cleared so it shows. */
     #addAddress(a: string) {
-        if (a === this.account) return;
+        if (a === this.acc) return;
         if (!this.rows().some((r) => r.jid === a)) this.addresses = [...this.addresses, a];
         if (!this.picked.includes(a)) this.picked = [...this.picked, a];
         this.query = '';
@@ -1109,6 +1053,9 @@ export class AimChatPicker extends LitElement {
         if (this.mode === 'new-chat') {
             if (this.chosen?.kind === 'row') this.chosen = null;
             this.#useResolver(acc);
+            // Its rooms and its gateways' chats, as on open.
+            void bookmarks(this.store).refresh(acc);
+            gatewayContacts(this.store).refresh(acc);
         }
     }
 
@@ -1151,7 +1098,7 @@ export class AimChatPicker extends LitElement {
         if (this.mode === 'forward') {
             if (!this.picked.length || this.#asking) return;
             // Only the message's own account's rows can be ticked: its list,
-            // in order, whichever account the row of accounts shows now.
+            // in order, whichever account the selector shows now.
             const targets = this.rows(this.acc).filter((r) => this.picked.includes(r.jid));
             if (!this.encryptedFiles) {
                 this.#forwardTo(targets);
@@ -1315,7 +1262,8 @@ registerDialog(
 );
 
 registerDialog('new-chat', PICKER_DIALOG, (props, { store }) => {
-    // The account in front's, whatever it was opened about (the user, 2026-10-22).
+    // Starts on the account in front, whatever it was opened about (the user,
+    // 2026-10-22); the account selector in the header switches it (2026-10-31).
     const acc = store.state.activeAccount || String(props.acc ?? '');
     // `gateway`: opened for that gateway, which the address field names (nothing passes it today).
     return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .gateway=${String(props.gateway ?? '')}></aim-chat-picker>`;

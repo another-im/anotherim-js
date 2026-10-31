@@ -1832,11 +1832,12 @@
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Включено вами. Сообщения для {name} защищены сквозным шифрованием.",
     "Turns off at the next start.": "Выключится при следующем запуске.",
     "Turns on at the next start.": "Включится при следующем запуске.",
-    "Type a name to search your {n} {network} chat": {
-        "one": "Введите имя, чтобы искать среди {n} чата в {network}",
-        "few": "Введите имя, чтобы искать среди {n} чатов в {network}",
-        "many": "Введите имя, чтобы искать среди {n} чатов в {network}",
-        "other": "Введите имя, чтобы искать среди {n} чата в {network}"
+    "Type a name to search your contacts, rooms and chats, or type an address.": "Введите имя, чтобы найти контакт, комнату или чат, или введите адрес.",
+    "{n} {network} chat is searched too.": {
+        "one": "Поиск охватывает и {n} чат в {network}.",
+        "few": "Поиск охватывает и {n} чата в {network}.",
+        "many": "Поиск охватывает и {n} чатов в {network}.",
+        "other": "Поиск охватывает и {n} чата в {network}."
     },
     "Type a room address, or Discover what a service hosts.": "Введите адрес комнаты или нажмите «Найти», чтобы увидеть, что есть на сервисе.",
     "Type the server's name: the part of your address after @.": "Введите имя сервера: часть адреса после @.",

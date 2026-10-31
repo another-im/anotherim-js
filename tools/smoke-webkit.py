@@ -863,7 +863,7 @@ SCREENS = [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
         ('the chat with ourselves first, as a contact\'s row (our name over our address, no bookmark), then every other chat but a Telegram secret chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return jids[0] === 'ann@another.im' && r[0].querySelector('.sub').textContent === 'ann@another.im' && r[0].querySelector('.name').textContent !== 'Saved messages' && !r[0].querySelector('aim-avatar').mark && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
-        ('one account in the row, ringed', f"(() => {{ const a = {sheet('aim-chat-picker')}.querySelectorAll('.picker-account'); return a.length === 1 && a[0].getAttribute('aria-pressed') === 'true' && a[0].querySelector('aim-avatar').getBoundingClientRect().width === 52; }})()"),
+        ('one account: no account selector, no row of avatars', f"(() => {{ const s = {sheet('aim-chat-picker')}; const sel = s.querySelector('aim-account-select'); return !s.querySelector('.picker-accounts, .picker-account') && !!sel && !sel.shadowRoot.querySelector('button'); }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
         ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
         f"{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')[1].click()",
@@ -1461,8 +1461,8 @@ SCREENS = [
     ]),
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
-        # The account in front alone and no tabs (2026-10-22): Contacts and Rooms, one search.
-        ('no row of accounts and no tabs: the contacts, then the rooms', f"(() => {{ const s = {sheet('aim-chat-picker')}; const t = [...s.querySelectorAll('.picker-list .section')].map((x) => x.textContent.trim()); return !s.querySelector('.picker-accounts, .segment') && t[0] === 'Contacts' && t[1] === 'Rooms' && [...s.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
+        # The account in front and no tabs (2026-10-22): Contacts and Rooms, one search; with one account no selector (2026-10-31).
+        ('no account selector with one account and no tabs: the contacts, then the rooms', f"(() => {{ const s = {sheet('aim-chat-picker')}; const t = [...s.querySelectorAll('.picker-list .section')].map((x) => x.textContent.trim()); return !s.querySelector('.picker-accounts, .segment') && !s.querySelector('aim-account-select').shadowRoot.querySelector('button') && t[0] === 'Contacts' && t[1] === 'Rooms' && [...s.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '100200300@telegram.another.im'; i.dispatchEvent(new Event('input')); }})()",
         ('a Telegram address typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('100200300@telegram.another.im'); }})()"),
         ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.another.im') && !!r.querySelector('[data-icon=telegram]'); }})()"),
@@ -3474,6 +3474,99 @@ TWO_ACCOUNTS = [
 ]
 # The focused menu entry's name: an account's line1 alone, not its status under it.
 FOCUSED_NAME = f"({DEEP_ACTIVE}.querySelector('.label .line1') || {DEEP_ACTIVE}.querySelector('.label') || {{}}).textContent?.trim()"
+# One compact account selector in the header of the forward / new chat /
+# share / invite picker and of the Contacts window (the user, 2026-10-31: "in
+# forward ui, account selector is way too big", "'new chat' button does not
+# have an account selector at all", the Contacts window "still missing
+# account"): a 24px picture, the name, a chevron, in the sheet's header;
+# the app's menu lists the accounts with their pictures, the one shown
+# ticked. Nothing with one account (the "forward sheet" and "new chat
+# address" screens).
+def ACCOUNT_SELECT(root):
+    return f"{root}.querySelector('aim-account-select')"
+
+
+def ACCOUNT_SELECT_BTN(root):
+    return f"{ACCOUNT_SELECT(root)}.shadowRoot.querySelector('button.account-select')"
+
+
+def account_select_in_header(root):
+    """The selector sits in the sheet's header after the heading, compact, its picture 24px, inside the card."""
+    return (f"(() => {{ const sel = {ACCOUNT_SELECT(root)}; const b = {ACCOUNT_SELECT_BTN(root)}; const sh = {root}.querySelector('aim-sheet').shadowRoot; "
+            f"const h = sh.querySelector('header').getBoundingClientRect(); const h2 = sh.querySelector('h2').getBoundingClientRect(); const c = sh.querySelector('.card').getBoundingClientRect(); const r = b.getBoundingClientRect(); "
+            f"return sel.getAttribute('slot') === 'header' && r.height >= 32 && r.height <= 40 && Math.round(b.querySelector('aim-avatar').getBoundingClientRect().width) === 24 && !!b.querySelector('.chev svg') "
+            f"&& r.top >= h.top && r.bottom <= h.bottom && r.left >= h2.right - 0.5 && r.right <= c.right + 0.5 && b.getAttribute('aria-haspopup') === 'menu' && !{root}.querySelector('.picker-accounts, .picker-account'); }})()")
+
+
+def account_select_named(root, name):
+    return f"{ACCOUNT_SELECT_BTN(root)}.querySelector('.name').textContent.trim() === '{name}'"
+
+
+# The menu the selector opens: ann and bob with their pictures, `ticked` the one with the check.
+def ACCOUNT_SELECT_MENU(ticked):
+    return (f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.length === 2 && b.map((x) => x.querySelector('.label').textContent.trim()).join() === 'ann,bob' "
+            f"&& b.every((x) => !!x.querySelector('.icon-slot aim-avatar')) && b.map((x) => !!x.querySelector('.checked')).join() === '{'true,false' if ticked == 'ann' else 'false,true'}'; }})()")
+
+
+PK = sheet('aim-chat-picker')
+FORWARD_OPEN = "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })"
+SCREENS += [
+    *[(f'forward account select {_w} {_t}', _w, 720, [
+        *TWO_ACCOUNTS,
+        "anotherim.store.openChat('pavel@another.im')",
+        FORWARD_OPEN,
+        "",
+        ('the selector in the header, compact, on the message\'s account', account_select_in_header(sheet('aim-chat-picker'))),
+        ('ann shown', account_select_named(PK, 'ann')),
+        f"{ACCOUNT_SELECT_BTN(sheet('aim-chat-picker'))}.click()",
+        "",
+        ('the app\'s menu: ann ticked, bob, each with a picture', ACCOUNT_SELECT_MENU('ann')),
+        ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+        f"[...{MENU}.querySelectorAll('button.item')][1].click()",
+        "",
+        ('bob shown, the menu gone', f"{account_select_named(PK, 'bob')} && !{MENU}"),
+        ("a forward reaches only the message's account: bob's rows are listed disabled", f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r.length > 0 && r.every((b) => b.disabled && b.querySelector('.sub').textContent === 'Another account'); }})()"),
+    ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
+    *[(f'new chat account select {_w} {_t}', _w, 720, [
+        *TWO_ACCOUNTS,
+        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
+        "",
+        ('the selector in the header, compact, on the account in front', account_select_in_header(sheet('aim-chat-picker'))),
+        ('ann shown', account_select_named(PK, 'ann')),
+        ('the hint: contacts, rooms and chats first', f"{sheet('aim-chat-picker')}.querySelector('.search-hint').textContent.replace(/\\s+/g, ' ').trim().startsWith('Type a name to search your contacts, rooms and chats, or type an address.')"),
+        ("ann's contacts", f"[...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net')"),
+        f"{ACCOUNT_SELECT_BTN(sheet('aim-chat-picker'))}.click()",
+        "",
+        ('the app\'s menu: ann ticked, bob', ACCOUNT_SELECT_MENU('ann')),
+        f"[...{MENU}.querySelectorAll('button.item')][1].click()",
+        "",
+        "",
+        # The mock's roster is every account's; the rows say whose they are.
+        ("bob shown, bob's rows listed, nothing disabled: a new chat starts on any account", f"(() => {{ const p = {OVERLAYS}.querySelector('aim-chat-picker'); const r = p.rows(); return {account_select_named(PK, 'bob')} && r.length > 0 && r.every((x) => x.acc === 'bob@work.example') && ![...{PK}.querySelectorAll('.picker-row')].some((b) => b.disabled); }})()"),
+    ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
+    ('share account select', 1100, 720, [
+        *TWO_ACCOUNTS,
+        "anotherim.store.ui.open('share-to', { id: 'smoke' })",
+        "",
+        ('the selector in the header, compact', account_select_in_header(sheet('aim-chat-picker'))),
+        ('ann shown', account_select_named(PK, 'ann')),
+    ], '', None, 'night'),
+    *[(f'contacts account select {_w} {_t}', _w, 720, [
+        *TWO_ACCOUNTS,
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        ('the selector in the header, compact', account_select_in_header(CB)),
+        ('ann shown, her roster listed', f"{account_select_named(CB, 'ann')} && {OVERLAYS}.querySelector('aim-contacts-sheet').acc === 'ann@another.im' && !!{CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"]')"),
+        f"{ACCOUNT_SELECT_BTN(CB)}.click()",
+        "",
+        ('the app\'s menu: ann ticked, bob', ACCOUNT_SELECT_MENU('ann')),
+        f"[...{MENU}.querySelectorAll('button.item')][1].click()",
+        "",
+        "",
+        # The mock's roster is every account's: bob's lists the same people.
+        ("bob shown and listed, the heading and the bar as they were", f"{account_select_named(CB, 'bob')} && {OVERLAYS}.querySelector('aim-contacts-sheet').acc === 'bob@work.example' && !!{CB}.querySelector('.entry.contact') && {CB}.querySelector('aim-sheet').getAttribute('heading') === 'Contacts' && [...{CB}.querySelectorAll('[slot=actions]')].length === 3"),
+    ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
+]
 SCREENS += [
     *[(f'account menu phone {_t}', 360, 720, [
         f"{LIST}.querySelector('.title .me').click()",

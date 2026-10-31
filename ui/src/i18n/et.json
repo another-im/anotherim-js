@@ -1780,9 +1780,10 @@
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Sinu poolt sisse lülitatud. Sõnumid kasutajale {name} on otspunktkrüpteeritud.",
     "Turns off at the next start.": "Lülitub välja järgmisel käivitamisel.",
     "Turns on at the next start.": "Lülitub sisse järgmisel käivitamisel.",
-    "Type a name to search your {n} {network} chat": {
-        "one": "Otsi nime järgi: {n} vestlus ({network})",
-        "other": "Otsi nime järgi: {n} vestlust ({network})"
+    "Type a name to search your contacts, rooms and chats, or type an address.": "Sisesta nimi, et otsida oma kontakte, ruume ja vestlusi, või sisesta aadress.",
+    "{n} {network} chat is searched too.": {
+        "one": "Otsitakse ka {n} vestlusest ({network}).",
+        "other": "Otsitakse ka {n} vestlusest ({network})."
     },
     "Type a room address, or Discover what a service hosts.": "Sisesta ruumi aadress või vali Avasta, et näha, mida teenus pakub.",
     "Type the server's name: the part of your address after @.": "Sisesta serveri nimi: sinu aadressi osa pärast @-märki.",

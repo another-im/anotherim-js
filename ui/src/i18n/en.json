@@ -1800,10 +1800,7 @@
   "Turned on by you. Messages to {name} are end-to-end encrypted.": "",
   "Turns off at the next start.": "",
   "Turns on at the next start.": "",
-  "Type a name to search your {n} {network} chat": {
-    "one": "Type a name to search your {n} {network} chat",
-    "other": "Type a name to search your {n} {network} chats"
-  },
+  "Type a name to search your contacts, rooms and chats, or type an address.": "",
   "Type a room address, or Discover what a service hosts.": "",
   "Type the server's name: the part of your address after @.": "",
   "Unavailable device": "",
@@ -2357,6 +2354,10 @@
   "{n} week": {
     "one": "{n} week",
     "other": "{n} weeks"
+  },
+  "{n} {network} chat is searched too.": {
+    "one": "{n} {network} chat is searched too.",
+    "other": "{n} {network} chats are searched too."
   },
   "{n}d": "",
   "{n}h": "",

@@ -23,6 +23,7 @@ import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav
 import { rename, remove } from './contact-edits.js';
 import './sheet.js';
 import './avatar.js';
+import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
 
@@ -423,6 +424,25 @@ export class AimContactsSheet extends LitElement {
         return false;
     }
 
+    /**
+     * Another account listed (the account selector in the header, the user,
+     * 2026-10-31: "the 'Contacts' window ... is looking just great (but still
+     * missing account)"): its roster, bookmarks and people directory, the
+     * selection and the changes in flight left behind with the old one.
+     */
+    switchAccount(acc: string): void {
+        if (!acc || acc === this.acc) return;
+        this.acc = acc;
+        this.#leave();
+        this.#pending.clear();
+        this.#fresh = [];
+        this.error = '';
+        this.roster = acc === this.store.state.activeAccount ? this.store.state.roster : [];
+        void bookmarks(this.store).refresh(acc);
+        directories(this.store).ensure(acc);
+        void this.#read();
+    }
+
     #page(spec: ContactsPageSpec): ContactsPage {
         return new BookmarkEditor(this.#nav, spec.jid);
     }
@@ -449,7 +469,14 @@ export class AimContactsSheet extends LitElement {
         this.#reading = true;
         do {
             this.#again = false;
-            this.roster = await this.store.api.rosterGet(this.acc).catch(() => this.roster);
+            const acc = this.acc;
+            const roster = await this.store.api.rosterGet(acc).catch(() => null);
+            // The account switched meanwhile: its roster is read instead.
+            if (acc !== this.acc) {
+                this.#again = true;
+                continue;
+            }
+            if (roster) this.roster = roster;
         } while (this.#again);
         this.#reading = false;
         for (const [jid, p] of this.#pending) {
@@ -577,6 +604,14 @@ export class AimContactsSheet extends LitElement {
             ?close-first=${!top}
             style="--pad: 12px; --sheet-body: var(--background)"
         >
+            ${top
+                ? nothing
+                : html`<aim-account-select
+                      slot="header"
+                      .store=${this.store}
+                      .value=${this.acc}
+                      @change=${(e: CustomEvent<string>) => this.switchAccount(e.detail)}
+                  ></aim-account-select>`}
             ${top
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.back()}>
                       ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
