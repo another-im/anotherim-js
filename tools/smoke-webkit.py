@@ -3620,6 +3620,11 @@ SCREENS += [
         ("the room's members wear their dots by default", f"{sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length > 0"),
         "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('none once turned off, our own connection dot kept', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length > 0 && {sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length === 0 && !!{LIST}.querySelector('.me .state')"),
+        # The chat header's name-line dot and the contact page's follow the same switch (the user, 2026-10-31).
+        "anotherim.store.ui.closeAll(); " + OPEN_PAVEL,
+        ("the chat header's name line has no dot while the dots are off", f"(() => {{ const t = {CHAT}.querySelector('.title'); return !!t && !t.querySelector(':scope > .dot'); }})()"),
+        "anotherim.store.settings.set('status_dots', '1')",
+        ("and gets its dot back when they are on again", f"!!{CHAT}.querySelector('.title > .dot')"),
     ]),
 ]
 

@@ -24,7 +24,6 @@
     "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with.": "Selle rakendusega teises seadmes tehtud varukoopia (.aimbak) ja paroolifraas, millega see suleti, või selle või mõne muu tarkvara kaasaskantav XMPP-dokument (.xml, XEP-0227) ja paroolifraas, millega selle seadme andmed lukustada.",
     "A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.": "Vestluses kellegagi, kes pole sind veel kinnitanud, on sõnumikasti asemel kontaktisoov. Serverites, mis võõraste sõnumeid vastu ei võta, on see niikuinii ainus võimalus.",
     "A copy of each file you send, so a failed upload can be retried. The oldest go first.": "Iga saadetud faili koopia, et ebaõnnestunud üleslaadimist saaks korrata. Kõige vanemad kustutatakse esimesena.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas näitab, kas ta on võrgus.",
     "A file transfer of {acc} could not verify the certificate of {host}.": "Konto {acc} failiedastus ei suutnud kontrollida hosti {host} sertifikaati.",
     "A forward cannot be scheduled": "Edastatud sõnumit ei saa ajastada",
     "A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.": "Link palub lisada {jid} sinu kontaktide hulka. Lisamine saadab talle sinu aadressiga kontaktisoovi ja kui ta selle vastu võtab, näeb ta, millal oled võrgus. Jätka ainult siis, kui tead, kes see on.",
@@ -2374,5 +2373,6 @@
     "If they differ, someone is between the gateway and {peer}.": "Kui need erinevad, on keegi lüüsi ja kasutaja {peer} vahel.",
     "Log out": "Logi välja",
     "Log out…": "Logi välja…",
-    "Log out of {acc}? This deletes its local cache on this device.": "Kas logida {acc} välja? See kustutab konto kohaliku vahemälu sellel seadmel."
+    "Log out of {acc}? This deletes its local cache on this device.": "Kas logida {acc} välja? See kustutab konto kohaliku vahemälu sellel seadmel.",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus."
 }

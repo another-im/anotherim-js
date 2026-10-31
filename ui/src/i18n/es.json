@@ -26,7 +26,6 @@
     "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with.": "Una copia de seguridad hecha por esta aplicación en otro dispositivo (.aimbak) y la frase de contraseña con la que se selló, o un documento XMPP portátil (.xml, XEP-0227) de esta u otra aplicación y una frase de contraseña para bloquear el almacenamiento de este dispositivo.",
     "A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.": "Un chat con alguien que no te ha aceptado muestra una solicitud de contacto en lugar del campo de mensaje. Los servidores que rechazan mensajes de desconocidos hacen que esta sea la única forma de todos modos.",
     "A copy of each file you send, so a failed upload can be retried. The oldest go first.": "Una copia de cada archivo que envías, para poder reintentar una subida fallida. Las más antiguas se borran primero.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala indica si está en línea.",
     "A file transfer of {acc} could not verify the certificate of {host}.": "Una transferencia de archivos de {acc} no pudo verificar el certificado de {host}.",
     "A forward cannot be scheduled": "Un reenvío no se puede programar",
     "A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.": "Un enlace pide a esta app que añada a {jid} a tus contactos. Al añadirlo se le envía una solicitud de contacto con tu dirección y podrá ver cuándo estás en línea, una vez que acepte. Continúa solo si sabes quién es.",
@@ -2453,5 +2452,6 @@
     "If they differ, someone is between the gateway and {peer}.": "Si no coinciden, alguien se ha interpuesto entre la pasarela y {peer}.",
     "Log out": "Cerrar sesión",
     "Log out…": "Cerrar sesión…",
-    "Log out of {acc}? This deletes its local cache on this device.": "¿Cerrar la sesión de {acc}? Esto borra su caché local en este dispositivo."
+    "Log out of {acc}? This deletes its local cache on this device.": "¿Cerrar la sesión de {acc}? Esto borra su caché local en este dispositivo.",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala, y tras su nombre en la cabecera del chat y en su página, indica si está en línea."
 }

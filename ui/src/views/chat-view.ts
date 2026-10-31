@@ -110,7 +110,7 @@ import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
-import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
 import './sticker-picker.js';
 import { strangerAddress } from '../state/stranger-name.js';
 import { addressStyles, addressTag } from './address-tag.js';
@@ -1486,7 +1486,7 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === STATUS_DOTS) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
@@ -1494,6 +1494,7 @@ export class AimChatView extends LitElement {
         void store.settings.read(SHOW_STICKERS).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
+        void store.settings.read(STATUS_DOTS).catch(() => '');
     }
 
     /**
@@ -2379,8 +2380,11 @@ export class AimChatView extends LitElement {
         // On the name line the dot is the online indicator, for every roster
         // contact and whatever the line says, offline grey (the coordinator,
         // 2026-10-31: "the status circle (colored -- online offline etc)");
-        // a gateway's last-seen line keeps none, as before.
-        return { ...line, dot: line.dot || (chat.source === 'roster' && !gone) };
+        // a gateway's last-seen line keeps none, as before. Settings' "Show
+        // status dots" turns it off here as in the chat list (the user,
+        // 2026-10-31: "make status indicator in chat header bar also possible
+        // to disable in settings as well as indicators in chat list").
+        return { ...line, dot: showStatusDots(this.store) && (line.dot || (chat.source === 'roster' && !gone)) };
     }
 
     /**

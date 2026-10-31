@@ -5,6 +5,7 @@ import { gateways } from '../src/state/gateways.js';
 import { gatewaySeen } from '../src/state/last-activity.js';
 import { deviceSeen, gatewayDeviceSeen, personLine, stateWord } from '../src/state/idle.js';
 import { statusText } from '../src/state/one-status.js';
+import { STATUS_DOTS } from '../src/state/preferences.js';
 import type { PeerPresenceState, PeerResource } from '../src/state/peer-presence.js';
 import type { Store } from '../src/state/store.js';
 import '../src/views/contacts.js';
@@ -180,6 +181,21 @@ describe('the chat header', () => {
         expect([off.text, off.dot, off.tone]).toEqual(['Not available', 'dot--off', 'presence--off']);
     });
 
+    it('Settings\' "Show status dots" off: no dot on the name line, the words unchanged; on again, the dot is back (the user, 2026-10-31)', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+        const { store } = await seededStore({ [ACC]: [] });
+        store.settings.set(STATUS_DOTS, '0');
+        const h = await header(REED, { show: 'available', idleSince: ago(60_000), resources: [resource({ resource: 'phone', idleSince: ago(60_000) })] }, store);
+        expect([h.text, h.dot, h.tone]).toEqual(['Online', null, 'presence--good']);
+        store.settings.set(STATUS_DOTS, '1');
+        await h.view.updateComplete;
+        await flush();
+        await h.view.updateComplete;
+        expect(h.view.shadowRoot!.querySelector('.title > .dot')).not.toBeNull();
+        h.view.remove();
+    });
+
     it("for a gateway contact: Telegram's last seen with no dot, their own status plain after the dot", async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
@@ -281,6 +297,13 @@ describe('the contact page', () => {
         q.transport.answer('presence', 'resources', {});
         await q.redraw();
         expect(q.line()).toEqual({ text: 'Not available', dot: 'var(--text-dim)', tone: '' });
+    });
+
+    it('Settings\' "Show status dots" off: no dot after the name (the user, 2026-10-31)', async () => {
+        const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'available' }), (s) => s.settings.set(STATUS_DOTS, '0'));
+        p.transport.answer('presence', 'resources', {});
+        await p.redraw();
+        expect(p.line()).toEqual({ text: 'Last seen recently', dot: null, tone: 'tone-recent' });
     });
 
     it("for a gateway contact: Telegram's last seen with no dot", async () => {

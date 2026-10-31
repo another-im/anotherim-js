@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
+import { STATUS_DOTS, showStatusDots } from '../state/preferences.js';
 import { botCommands } from '../state/bot-commands.js';
 import './sheets/share-contact.js';
 import { formatLocale, t, tc } from '../i18n/index.js';
@@ -807,6 +808,7 @@ export class AimContactInfo extends LitElement {
         const bump = () => this.rev++;
         this.#off = [
             this.store.subscribe((s) => (this.snapshot = s)),
+            this.store.settings.subscribe((key) => key === STATUS_DOTS && bump()),
             gateways(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             gatewayChats(this.store).subscribe(bump),
@@ -1284,8 +1286,9 @@ export class AimContactInfo extends LitElement {
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, status, idle, now, false, gone);
         // The dot on the name line is the online indicator, for every roster
-        // contact (the chat header's rule, 2026-10-31); none on a gateway's last seen.
-        const dot = line.dot || (entry?.source === 'roster' && !gone);
+        // contact (the chat header's rule, 2026-10-31); none on a gateway's last
+        // seen, and none with Settings' "Show status dots" off.
+        const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
         return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
     }
 
