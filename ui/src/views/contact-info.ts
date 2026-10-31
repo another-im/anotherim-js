@@ -705,9 +705,10 @@ export class AimContactInfo extends LitElement {
                 background: var(--tone);
             }
 
-            /* On the name line, after the name (the chat header's rule). */
+            /* On the name line, after the name (the chat header's rule),
+               taking no width of its own so the name stays centred. */
             .name > .presence-dot {
-                margin: 0 0 0 8px;
+                margin: 0 -16px 0 8px;
                 position: relative;
                 top: -2px;
             }
@@ -715,6 +716,13 @@ export class AimContactInfo extends LitElement {
             .name .rename > .presence-dot {
                 flex: none;
                 margin: 0;
+            }
+
+            /* The pencil's 30px on the left balances the pencil; with the dot
+               after the name, its 8px and the gap too, so the name stays
+               centred under the picture. */
+            .name .rename--dot {
+                padding-left: 44px;
             }
 
             /* The media rows are a card of their own, hidden with none. */
@@ -1371,7 +1379,7 @@ export class AimContactInfo extends LitElement {
             return html`<h2 class="name">
                 <button
                     type="button"
-                    class="rename"
+                    class="rename ${dot === nothing ? '' : 'rename--dot'}"
                     title=${t('Rename')}
                     @click=${() => this.#startRename(r.current)}
                     @keydown=${(e: KeyboardEvent) => {
