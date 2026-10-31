@@ -3898,34 +3898,6 @@ def status_line_screens(theme):
 
 
 SCREENS += status_line_screens('night') + status_line_screens('day')
-
-
-# A call to a contact who cannot take one is offered and asked about first
-# (the user, 2026-10-31: "we should be able to but with confirmation to make
-# a call to offline user"): Nadia's text-only client advertises no calls.
-def offline_call_screens(theme):
-    dlg = f"{OVERLAYS}.querySelector('.dialog')"
-    return [
-        (f'{name}call offline contact {theme}', w, 720, [
-            "anotherim.store.openChat('nadia@example.org')",
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "",
-            ('the call button is in her header', f"!!{CHAT}.querySelector('header .tool.call') && !{CHAT}.querySelector('header .tool.call').disabled"),
-            f"{CHAT}.querySelector('header .tool.call').click()",
-            "",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Audio call')).click()",
-            "",
-            ('Audio call asks first: Call anyway?, Call and Cancel', f"{dlg}.querySelector('h2').textContent.trim() === 'Call anyway?' && {dlg}.textContent.includes('Nadia looks offline') && {dlg}.querySelector('button[type=submit]').textContent.trim() === 'Call' && !!{dlg}.querySelector('.cancel')"),
-            ('the dialog inside the window', f"(() => {{ const r = {dlg}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }})()"),
-            f"{dlg}.querySelector('.cancel').click()",
-            "",
-            ('Cancel starts no call', "Object.keys(anotherim.store.state.calls).length === 0"),
-        ], '', None, theme)
-        for name, w in (('', 1100), ('phone ', 360))
-    ]
-
-
-SCREENS += offline_call_screens('night') + offline_call_screens('day')
 SCREENS += [
     ('phone contact info self', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",

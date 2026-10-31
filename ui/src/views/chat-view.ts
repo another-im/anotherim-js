@@ -4194,18 +4194,11 @@ export class AimChatView extends LitElement {
 
     /**
      * The call button, for a contact only: a room has no one to ring, nor
-     * has a private message with one of its occupants. Disabled while a
-     * call with this contact is up, since the backend would refuse a second
-     * one anyway.
-     *
-     * Offered for a contact who is offline, or whose online resources
-     * advertise no call features (`callable` not true), too (the user,
-     * 2026-10-31: "sometimes it shows contact is offline and it is unable
-     * to make a call -- however i guess we should be able to but with
-     * confirmation"): the engine's XEP-0353 propose goes to the bare JID
-     * with a store hint, so a phone asleep behind push may still ring. The
-     * call is asked about first (`#placeCall`), as it may ring out
-     * unanswered.
+     * has a private message with one of its occupants, and nor has a
+     * contact whose online resources advertise no call features
+     * (`callable`) -- a call to them would ring out for a minute and end
+     * unanswered, so none is offered. Disabled while a call with this
+     * contact is up, since the backend would refuse a second one anyway.
      *
      * One button and a menu, on the desktop as on a phone (the user,
      * 2026-10-12: "no videocall button (neither no popup menu how do we
@@ -4215,7 +4208,7 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat)) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"
@@ -4231,7 +4224,7 @@ export class AimChatView extends LitElement {
     #callMenu(button: Element) {
         if (!this.chat || !this.store) return;
         const r = button.getBoundingClientRect();
-        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => void this.#placeCall(video)) });
+        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */
@@ -4239,33 +4232,10 @@ export class AimChatView extends LitElement {
         return this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
     }
 
-    /**
-     * A call from the header's menu: at once to a contact the list says can
-     * take one; to anyone else after the app's own confirm, which says the
-     * call may ring out unanswered. Cancel starts nothing; Call starts it as
-     * the header always did, `anyway` telling the store the user was asked.
-     */
-    async #placeCall(video: boolean) {
-        const chat = this.chat;
-        if (!chat) return;
-        const anyway = chat.callable !== true;
-        if (anyway) {
-            if (!this.store) return;
-            const ok = await this.store.ui.confirm({
-                title: t('Call anyway?'),
-                text: t('{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.', {
-                    name: chat.name || shortJid(chat.jid),
-                }),
-                confirm: t('Call'),
-            });
-            if (!ok) return;
-        }
-        this.#startCall(chat.jid, video, anyway);
-    }
-
-    #startCall(jid: string, video: boolean, anyway: boolean) {
+    #startCall(video: boolean) {
+        if (!this.chat) return;
         this.dispatchEvent(
-            new CustomEvent('start-call', { detail: { jid, video, anyway }, bubbles: true, composed: true }),
+            new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
         );
     }
 }

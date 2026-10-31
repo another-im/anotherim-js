@@ -2451,8 +2451,6 @@
         "other": "Compara estos {n} emojis con la app de {network} de la otra persona."
     },
     "If they differ, someone is between the gateway and {peer}.": "Si no coinciden, alguien se ha interpuesto entre la pasarela y {peer}.",
-    "Call anyway?": "¿Llamar de todos modos?",
-    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name} parece estar desconectado o ninguno de sus dispositivos indica que acepta llamadas. Puede que nadie conteste.",
     "Log out": "Cerrar sesión",
     "Log out…": "Cerrar sesión…",
     "Log out of {acc}? This deletes its local cache on this device.": "¿Cerrar la sesión de {acc}? Esto borra su caché local en este dispositivo."
