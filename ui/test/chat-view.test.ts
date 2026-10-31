@@ -1768,3 +1768,98 @@ describe('<aim-chat-view> presence dot on the name line', () => {
         await done();
     });
 });
+
+// The user, 2026-10-31: "the call button is missing literally only when we're
+// offline and reconnecting... so if we're offline and reconnecting we may show
+// call button but inactive". While our account is not connected the presence
+// table is empty and every contact reads as not callable, so the header shows
+// the button greyed for a roster contact; connected, the old rule: shown only
+// where the list says the contact can take a call.
+describe('<aim-chat-view> call button while our account is offline', () => {
+    const NADIA = 'nadia@example.org';
+    const callButton = (view: AimChatView) => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools button.call');
+    const up = async (store: Store) => vi.waitFor(() => expect(store.state.connState[ACC]).toBe('connected'), WAIT);
+    const conn = async (view: AimChatView, event: (m: string, n: string, a: Record<string, JsonValue>) => void, state: string) => {
+        event('conn', 'State', { acc: ACC, state });
+        await settle();
+        await view.updateComplete;
+    };
+
+    it('connected: enabled for a contact who can take a call', async () => {
+        const { store, view, done } = await page();
+        await up(store);
+        await view.updateComplete;
+        const button = callButton(view);
+        expect(button).not.toBeNull();
+        expect(button!.disabled).toBe(false);
+        expect(button!.title).toBe('Call');
+        await done();
+    });
+
+    it('connected: no button for a contact the list says cannot take a call', async () => {
+        const { store, view, done } = await page(NADIA);
+        await up(store);
+        await view.updateComplete;
+        expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
+        expect(callButton(view)).toBeNull();
+        await done();
+    });
+
+    it('disconnected: shown and disabled for a roster contact, callable or not, titled Offline', async () => {
+        for (const jid of [PAVEL, NADIA]) {
+            const { store, view, event, done } = await page(jid);
+            await up(store);
+            await conn(view, event, 'disconnected');
+            const button = callButton(view);
+            expect(button).not.toBeNull();
+            expect(button!.disabled).toBe(true);
+            expect(button!.title).toBe('Offline');
+            button!.click();
+            expect(store.ui.state.menu).toBeNull();
+            await done();
+        }
+    });
+
+    it('reconnecting and connecting: disabled, the title says which', async () => {
+        const { store, view, event, done } = await page(NADIA);
+        await up(store);
+        await conn(view, event, 'waiting');
+        expect(callButton(view)?.disabled).toBe(true);
+        expect(callButton(view)?.title).toBe('Reconnecting…');
+        for (const state of ['connecting', 'authenticating', 'binding']) {
+            await conn(view, event, state);
+            expect(callButton(view)?.disabled).toBe(true);
+            expect(callButton(view)?.title).toBe('Connecting…');
+        }
+        await done();
+    });
+
+    it('follows the account back up: the old rule again', async () => {
+        const nadia = await page(NADIA);
+        await up(nadia.store);
+        await conn(nadia.view, nadia.event, 'disconnected');
+        expect(callButton(nadia.view)?.disabled).toBe(true);
+        await conn(nadia.view, nadia.event, 'connected');
+        expect(callButton(nadia.view)).toBeNull();
+        await nadia.done();
+
+        const pavel = await page();
+        await up(pavel.store);
+        await conn(pavel.view, pavel.event, 'disconnected');
+        expect(callButton(pavel.view)?.disabled).toBe(true);
+        await conn(pavel.view, pavel.event, 'connected');
+        expect(callButton(pavel.view)?.disabled).toBe(false);
+        expect(callButton(pavel.view)?.title).toBe('Call');
+        await pavel.done();
+    });
+
+    it('offline too: none in a room, a private message or a stranger\'s chat', async () => {
+        for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
+            const { store, view, event, done } = await page(jid);
+            await up(store);
+            await conn(view, event, 'disconnected');
+            expect(callButton(view)).toBeNull();
+            await done();
+        }
+    });
+});

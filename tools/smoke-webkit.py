@@ -3589,6 +3589,28 @@ SCREENS += [
     ], '&quiet&offline', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
 ]
 
+# The chat header's call button while we are offline or reconnecting (the
+# user, 2026-10-31: "if we're offline and reconnecting we may show call
+# button but inactive"): drawn greyed, its title saying why, and the old rule
+# once the account is up again. Desktop and phone, Night and Day.
+HEADER_CALL = f"{CHAT}.querySelector('header .tool.call')"
+CONN_EMIT = "anotherim.backend.notify('mock', 'emit', {{ module: 'conn', name: 'State', args: {{ acc: 'ann@another.im', state: '{state}' }} }})"
+SCREENS += [
+    (f'call button offline {_w} {_t}', _w, 720, [
+        OPEN_PAVEL,
+        ('connected: the call button for Pavel, enabled', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
+        "anotherim.store.settings.set('offline', '1')",
+        "",
+        ('offline: still there, greyed, titled Offline', f"anotherim.store.state.connState['ann@another.im'] === 'disconnected' && !!{HEADER_CALL} && {HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Offline'"),
+        ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
+        CONN_EMIT.format(state='waiting'),
+        ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Reconnecting…'"),
+        "anotherim.store.settings.set('offline', '0')",
+        "", "",
+        ('back up: enabled again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
+]
+
 # Show status dots, off (the user, 2026-10-12: "status circles in roster
 # should be optional and can be disabled in Appearance").
 SCREENS += [

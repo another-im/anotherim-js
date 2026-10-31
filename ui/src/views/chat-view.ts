@@ -4204,17 +4204,26 @@ export class AimChatView extends LitElement {
      * 2026-10-12: "no videocall button (neither no popup menu how do we
      * call, audio or video)"): Audio call and Video call, the second greyed
      * where the engine cannot do video (`callMenu`).
+     *
+     * While our own account is not connected the presence table is empty
+     * and every contact reads as not callable, so the button would vanish
+     * whenever we drop (the user, 2026-10-31: "if we're offline and
+     * reconnecting we may show call button but inactive"): for a roster
+     * contact it is drawn greyed then, its title saying why, whatever
+     * `callable` last said, since that cannot be known offline.
      */
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || !this.chat.callable) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat)) return nothing;
+        const offline = callOfflineTitle(this.store?.state.connState[this.acc]);
+        if (offline ? this.chat.source !== 'roster' : !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"
-            title=${t('Call')}
+            title=${offline || t('Call')}
             aria-haspopup="menu"
-            ?disabled=${busy}
+            ?disabled=${busy || !!offline}
             @click=${(e: MouseEvent) => this.#callMenu(e.currentTarget as Element)}
         >
             ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>
@@ -4237,6 +4246,26 @@ export class AimChatView extends LitElement {
         this.dispatchEvent(
             new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
         );
+    }
+}
+
+/**
+ * Why the header's call button is greyed while our account is not
+ * connected: "Reconnecting…" while it waits to try again, "Connecting…"
+ * while it is on its way up, "Offline" otherwise; "" when connected.
+ */
+function callOfflineTitle(state: string | undefined): string {
+    switch (state) {
+        case 'connected':
+            return '';
+        case 'waiting':
+            return t('Reconnecting…');
+        case 'connecting':
+        case 'authenticating':
+        case 'binding':
+            return t('Connecting…');
+        default:
+            return t('Offline');
     }
 }
 

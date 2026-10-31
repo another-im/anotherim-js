@@ -884,10 +884,16 @@ describe('calls in the chat view', () => {
         ...over,
     });
 
-    /** A store over a fake backend, and the menus its ui is asked to open. */
+    /**
+     * A store over a fake backend, its account connected (the header greys
+     * the button while it is not), and the menus its ui is asked to open.
+     */
     const menuStore = async () => {
-        const { backend } = await fakeBackend();
+        const { backend, transport } = await fakeBackend();
         const store = new Store(backend);
+        // begin() wires the store's events before its first await.
+        void store.begin();
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
         const opened: MenuSpec[] = [];
         store.ui.subscribe((u) => {
             if (u.menu && u.menu !== opened.at(-1)) opened.push(u.menu);
@@ -895,10 +901,17 @@ describe('calls in the chat view', () => {
         return { opened, store };
     };
 
-    it('offers a call to a contact as one button, whose menu has an audio and a video call', async () => {
+    /** A chat view on `menuStore`'s connected account. */
+    const callView = async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         const { opened, store } = await menuStore();
         el.store = store;
+        el.acc = 'ann@another.im';
+        return { el, opened, store };
+    };
+
+    it('offers a call to a contact as one button, whose menu has an audio and a video call', async () => {
+        const { el, opened } = await callView();
         el.chat = contact;
         el.videoCalls = true;
         await el.updateComplete;
@@ -930,7 +943,7 @@ describe('calls in the chat view', () => {
     // The entry's `callable` follows the peer's presence: the button comes and
     // goes with it, and an entry without the field (an older backend) offers none.
     it('offers a call only while the contact can take one', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
+        const { el } = await callView();
         el.videoCalls = true;
         el.chat = { ...contact, callable: false };
         await el.updateComplete;
@@ -953,9 +966,7 @@ describe('calls in the chat view', () => {
     });
 
     it('the menu\'s entries name the contact and whether video was asked', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
-        const { opened, store } = await menuStore();
-        el.store = store;
+        const { el, opened } = await callView();
         el.chat = contact;
         el.videoCalls = true;
         await el.updateComplete;
@@ -973,7 +984,7 @@ describe('calls in the chat view', () => {
     // The call itself is the sheet's and the dock's (call-dock.ts); the chat
     // only knows not to offer a second one.
     it('disables the call button while a call with the contact is up, and draws no card of its own', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
+        const { el } = await callView();
         el.chat = contact;
         el.videoCalls = true;
         el.call = call();
