@@ -121,7 +121,7 @@ describe('the Account card’s form', () => {
     });
 });
 
-describe('Remove account', () => {
+describe('Log out', () => {
     it('removes the account only after a confirm, and tells the page it is gone', async () => {
         const { transport, store, el, root } = await page({ app: false });
         const gone = vi.fn();
@@ -132,8 +132,8 @@ describe('Remove account', () => {
         row.click();
         await flush();
         let dialog = store.ui.state.dialog!;
-        expect(dialog.title).toBe('Remove account');
-        expect(dialog.type === 'confirm' && dialog.text).toBe(`Remove ${ACC}? This deletes its local cache.`);
+        expect(dialog.title).toBe('Log out');
+        expect(dialog.type === 'confirm' && dialog.text).toBe(`Log out of ${ACC}? This deletes its local cache on this device.`);
         if (dialog.type === 'confirm') dialog.resolve(false);
         await flush();
         expect(transport.calls('account', 'remove')).toEqual([]);

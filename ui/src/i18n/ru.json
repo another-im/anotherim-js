@@ -1213,8 +1213,6 @@
     "Release to send, slide up to lock, slide away to cancel": "Отпустите, чтобы отправить; проведите вверх, чтобы закрепить; проведите в сторону, чтобы отменить",
     "Remote candidate": "Удалённый кандидат",
     "Remove": "Удалить",
-    "Remove account": "Удалить аккаунт",
-    "Remove account…": "Удалить аккаунт…",
     "Remove bookmark": "Удалить закладку",
     "Remove bookmarks": "Удалить закладки",
     "Remove bookmarks…": "Удалить закладки…",
@@ -1240,7 +1238,6 @@
     "Remove this device?": "Удалить это устройство?",
     "Remove unused devices?": "Удалить неиспользуемые устройства?",
     "Remove unused devices…": "Удалить неиспользуемые устройства…",
-    "Remove {acc}? This deletes its local cache.": "Удалить {acc}? Локальный кэш аккаунта будет удалён.",
     "Remove {jid} from your contacts?": "Удалить {jid} из ваших контактов?",
     "Remove {name}": "Удалить {name}",
     "Remove {n} contact from your contacts?": {
@@ -2536,5 +2533,8 @@
     },
     "If they differ, someone is between the gateway and {peer}.": "Если они различаются, между шлюзом и {peer} кто-то есть.",
     "Call anyway?": "Всё равно позвонить?",
-    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name}, похоже, не в сети, или ни одно из устройств не сообщает, что принимает звонки. Звонок может остаться без ответа."
+    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name}, похоже, не в сети, или ни одно из устройств не сообщает, что принимает звонки. Звонок может остаться без ответа.",
+    "Log out": "Выйти",
+    "Log out…": "Выйти…",
+    "Log out of {acc}? This deletes its local cache on this device.": "Выйти из {acc}? Локальный кэш аккаунта на этом устройстве будет удалён."
 }

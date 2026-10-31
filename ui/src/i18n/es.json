@@ -1199,8 +1199,6 @@
     "Release to send, slide up to lock, slide away to cancel": "Suelta para enviar, desliza hacia arriba para bloquear, desliza hacia un lado para cancelar",
     "Remote candidate": "Candidato remoto",
     "Remove": "Quitar",
-    "Remove account": "Quitar cuenta",
-    "Remove account…": "Quitar cuenta…",
     "Remove bookmark": "Quitar marcador",
     "Remove bookmarks": "Quitar marcadores",
     "Remove bookmarks…": "Quitar marcadores…",
@@ -1225,7 +1223,6 @@
     "Remove this device?": "¿Quitar este dispositivo?",
     "Remove unused devices?": "¿Quitar los dispositivos sin usar?",
     "Remove unused devices…": "Quitar dispositivos sin usar…",
-    "Remove {acc}? This deletes its local cache.": "¿Quitar {acc}? Esto borra su caché local.",
     "Remove {jid} from your contacts?": "¿Quitar a {jid} de tus contactos?",
     "Remove {name}": "Quitar a {name}",
     "Remove {n} contact from your contacts?": {
@@ -2455,5 +2452,8 @@
     },
     "If they differ, someone is between the gateway and {peer}.": "Si no coinciden, alguien se ha interpuesto entre la pasarela y {peer}.",
     "Call anyway?": "¿Llamar de todos modos?",
-    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name} parece estar desconectado o ninguno de sus dispositivos indica que acepta llamadas. Puede que nadie conteste."
+    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name} parece estar desconectado o ninguno de sus dispositivos indica que acepta llamadas. Puede que nadie conteste.",
+    "Log out": "Cerrar sesión",
+    "Log out…": "Cerrar sesión…",
+    "Log out of {acc}? This deletes its local cache on this device.": "¿Cerrar la sesión de {acc}? Esto borra su caché local en este dispositivo."
 }

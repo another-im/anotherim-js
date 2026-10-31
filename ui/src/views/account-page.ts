@@ -56,7 +56,7 @@ export function accountCards(): AccountCard[] {
         { card: 'certificates', title: t('Certificates'), subtitle: t('Server certificates you chose to accept although they could not be verified.') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign this account in on another device without typing the password there.') },
         { card: 'danger', title: t('Disable account'), subtitle: t('Stays on this device with its messages, but does not connect.') },
-        { card: 'danger', title: t('Remove account…'), subtitle: t('Deletes its local cache on this device. The account itself stays on the server.') },
+        { card: 'danger', title: t('Log out…'), subtitle: t('Deletes its local cache on this device. The account itself stays on the server.') },
     ];
 }
 
