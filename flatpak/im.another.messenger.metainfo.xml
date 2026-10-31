@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.19" date="2026-10-31" type="stable">
+      <description>
+        <p>
+          another.im 0.7.19, built on libtacky 1.1.18: the pinned bar shows
+          the pinned message's text when it is stored on this device; the
+          chat with yourself is never gated as a stranger; on Android the
+          keyboard no longer hides the messages you scrolled up to;
+          "Call anyway?" is asked at every call entry point; "Remove
+          account" is now "Log out".
+        </p>
+      </description>
+    </release>
     <release version="0.7.18" date="2026-10-31" type="stable">
       <description>
         <p>

@@ -4,6 +4,25 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.19 — 2026-10-31
+
+Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
+
+- The pinned-message bar shows the pinned message's text even when it
+  is far above the loaded history, read from the local store and kept
+  after you scroll back down; "A message further up" only for a
+  message not stored here.
+- The chat with yourself is never gated as a stranger: with "ask to be
+  a contact first" on, you can still write to Saved messages.
+- Android: when the keyboard rises while you have scrolled up, the feed
+  keeps the messages you were reading in view instead of hiding them
+  under the keyboard, and scrolls back when it goes.
+- "Call anyway?" is asked at every call entry point (contact page,
+  contacts, calls sheet, Call again), not only in the chat header;
+  roster contacts are always offered a call.
+- "Remove account" is now "Log out" (the local cache goes, the account
+  stays on the server, as before).
+
 ## 0.7.18 — 2026-10-31
 
 Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
