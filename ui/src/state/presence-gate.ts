@@ -1,6 +1,8 @@
-import type { ChatEntry, Message } from '../protocol/model.js';
+import { chatAcc, type ChatEntry, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
+import { isSelfChat } from './self-chat.js';
+import { bareJid } from '../views/jid.js';
 
 /**
  * Presence first, messages after (anotherim-desktop docs/discovery.md): where the
@@ -49,10 +51,15 @@ export function strangerBounced(messages: readonly Message[]): boolean {
  * What stands where the composer would. Rooms and anyone who granted us
  * their presence (`to`, `both`) get the composer; so does everyone else when
  * the setting is off -- unless the server has just bounced a message, which
- * asks even then, since it has said so.
+ * asks even then, since it has said so. The chat with our own bare JID is
+ * never a stranger's, though no roster item grants it: the server delivers
+ * it to our own resources and archive (the user, 2026-10-31: "self contact
+ * 'is not a contact yet, ask first' ... and it's impossible to send"). `acc`
+ * is the account in front, for a row that carries none of its own.
  */
-export function presenceGate(chat: ChatEntry, messages: readonly Message[], askFirst: boolean): GateState {
+export function presenceGate(chat: ChatEntry, messages: readonly Message[], askFirst: boolean, acc = ''): GateState {
     if (chat.groupchat) return 'open';
+    if (isSelfChat({ ...chat, jid: bareJid(chat.jid) }, bareJid(chatAcc(chat, acc)))) return 'open';
     const grant = chat.subscription ?? '';
     if (grant === 'to' || grant === 'both') return 'open';
     const bounced = strangerBounced(messages);

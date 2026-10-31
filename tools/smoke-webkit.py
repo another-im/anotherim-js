@@ -2606,6 +2606,12 @@ def self_contact_screens(theme):
             ('the list row is ours: our name, no bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark; }})()"),
             *header_checks,
             no_saved,
+            # Never a stranger's, "ask first" or not: the server always delivers it (the user, 2026-10-31).
+            "anotherim.store.settings.set('contacts_first', '1')",
+            "",
+            ('with "ask first" on, the composer stays and no presence gate stands in its place', f"!!{CHAT}.querySelector('aim-composer') && !{CHAT}.querySelector('aim-presence-gate')"),
+            "anotherim.store.settings.set('contacts_first', '0')",
+            "",
         ], '', None, theme),
         (f'self contact contact page {theme}', 1100, 720, [
             "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
