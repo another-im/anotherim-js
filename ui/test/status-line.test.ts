@@ -112,7 +112,8 @@ async function header(jid: string, peer: Partial<PeerPresenceState>, store?: Sto
     const view = document.createElement('aim-chat-view') as AimChatView;
     if (store) view.store = store;
     view.acc = ACC;
-    view.chat = chatRow({ jid, name: 'Reed' });
+    // A roster contact: the name line's dot is their online indicator, whatever the line says (2026-10-31).
+    view.chat = chatRow({ jid, name: 'Reed', source: 'roster' });
     view.messages = [];
     document.body.appendChild(view);
     await view.updateComplete;
@@ -131,11 +132,14 @@ async function header(jid: string, peer: Partial<PeerPresenceState>, store?: Sto
     view.requestUpdate();
     await view.updateComplete;
     const line = view.shadowRoot!.querySelector<HTMLElement>('header .presence')!;
+    // The dot is on the name line, after the name (the user, 2026-10-31); none is left in the presence line.
+    expect(line.querySelector('.dot')).toBeNull();
+    const dot = view.shadowRoot!.querySelector('header .who .title > .name + .dot');
     return {
         view,
         line,
         text: line.textContent!.replace(/\s+/g, ' ').trim(),
-        dot: [...(line.querySelector('.dot')?.classList ?? [])].find((c) => c.startsWith('dot--')) ?? null,
+        dot: [...(dot?.classList ?? [])].find((c) => c.startsWith('dot--')) ?? null,
         tone: [...line.classList].find((c) => c.startsWith('presence--')),
     };
 }
@@ -152,28 +156,28 @@ describe('the chat header', () => {
         expect(h.line.dataset.line).toBe('status');
     });
 
-    it('2. no status: the last seen, with no dot', async () => {
+    it('2. no status: the last seen, the dot on the name line in its tone', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const h = await header(REED, { show: 'available', idleSince: ago(12 * 60_000), resources: [resource({ resource: 'phone', idleSince: ago(12 * 60_000) })] });
         expect(h.text).toBe('Last seen 12 minutes ago');
-        expect(h.dot).toBeNull();
+        expect(h.dot).toBe('dot--busy');
         expect(h.tone).toBe('presence--busy');
         const r = await header(REED, { show: 'available', resources: [resource({ resource: 'phone' })] });
-        expect([r.text, r.dot, r.tone]).toEqual(['Last seen recently', null, 'presence--recent']);
+        expect([r.text, r.dot, r.tone]).toEqual(['Last seen recently', 'dot--recent', 'presence--recent']);
     });
 
-    it('3. neither: Online, Busy or Not available, with no dot', async () => {
+    it('3. neither: Online, Busy or Not available, the dot on the name line in its tone, grey offline', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const on = await header(REED, { show: 'available', idleSince: ago(60_000), resources: [resource({ resource: 'phone', idleSince: ago(60_000) })] });
-        expect([on.text, on.dot, on.tone]).toEqual(['Online', null, 'presence--good']);
+        expect([on.text, on.dot, on.tone]).toEqual(['Online', 'dot--good', 'presence--good']);
         const busy = await header(REED, { show: 'dnd', resources: [resource({ resource: 'phone', show: 'dnd' })] });
-        expect([busy.text, busy.dot, busy.tone]).toEqual(['Busy', null, 'presence--bad']);
+        expect([busy.text, busy.dot, busy.tone]).toEqual(['Busy', 'dot--bad', 'presence--bad']);
         const away = await header(REED, { show: 'away', resources: [resource({ resource: 'phone', show: 'away' })] });
-        expect([away.text, away.dot, away.tone]).toEqual(['Not available', null, 'presence--busy']);
+        expect([away.text, away.dot, away.tone]).toEqual(['Not available', 'dot--busy', 'presence--busy']);
         const off = await header(REED, {});
-        expect([off.text, off.dot, off.tone]).toEqual(['Not available', null, 'presence--off']);
+        expect([off.text, off.dot, off.tone]).toEqual(['Not available', 'dot--off', 'presence--off']);
     });
 
     it("for a gateway contact: Telegram's last seen with no dot, their own status plain after the dot", async () => {
@@ -245,35 +249,38 @@ async function contactPage(row: ChatEntry, before?: (store: Store) => void) {
     };
     const line = () => {
         const l = el.shadowRoot!.querySelector<HTMLElement>('.head .status-line')!;
-        return { text: l.textContent!.trim(), dot: l.querySelector<HTMLElement>('.presence-dot')?.style.getPropertyValue('--tone') ?? null, tone: [...l.classList].find((c) => c.startsWith('tone-')) ?? '' };
+        // The dot sits on the name line now, after the name (the user, 2026-10-31); none is left in the line.
+        expect(l.querySelector('.presence-dot')).toBeNull();
+        const dot = el.shadowRoot!.querySelector<HTMLElement>('.head .name .presence-dot');
+        return { text: l.textContent!.trim(), dot: dot?.style.getPropertyValue('--tone') ?? null, tone: [...l.classList].find((c) => c.startsWith('tone-')) ?? '' };
     };
     return { transport, store, el, redraw, line };
 }
 
 describe('the contact page', () => {
     it('1. a status: the dot, then the status plain, no quotes (the user, 2026-10-29)', async () => {
-        const p = await contactPage(chatRow({ jid: REED, subscription: 'both', presence: 'available', status: BLOCKED }));
+        const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'available', status: BLOCKED }));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
         expect(p.line()).toEqual({ text: `${BLOCKED}`, dot: 'var(--presence-recent, var(--positive))', tone: 'tone-recent' });
     });
 
-    it('2. no status: the last seen, no dot', async () => {
-        const p = await contactPage(chatRow({ jid: REED, subscription: 'both', presence: 'available' }));
+    it('2. no status: the last seen, the dot after the name in its tone', async () => {
+        const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'available' }));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
-        expect(p.line()).toEqual({ text: 'Last seen recently', dot: null, tone: 'tone-recent' });
+        expect(p.line()).toEqual({ text: 'Last seen recently', dot: 'var(--presence-recent, var(--positive))', tone: 'tone-recent' });
     });
 
-    it('3. neither: the state alone, no dot', async () => {
-        const p = await contactPage(chatRow({ jid: REED, subscription: 'both', presence: 'dnd' }));
+    it('3. neither: the state alone, the dot after the name, grey offline', async () => {
+        const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'dnd' }));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
-        expect(p.line()).toEqual({ text: 'Busy', dot: null, tone: 'tone-bad' });
-        const q = await contactPage(chatRow({ jid: REED, subscription: 'both' }));
+        expect(p.line()).toEqual({ text: 'Busy', dot: 'var(--negative)', tone: 'tone-bad' });
+        const q = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both' }));
         q.transport.answer('presence', 'resources', {});
         await q.redraw();
-        expect(q.line()).toEqual({ text: 'Not available', dot: null, tone: '' });
+        expect(q.line()).toEqual({ text: 'Not available', dot: 'var(--text-dim)', tone: '' });
     });
 
     it("for a gateway contact: Telegram's last seen with no dot", async () => {

@@ -1735,3 +1735,137 @@ describe('the header\'s encryption button', () => {
         await done();
     });
 });
+
+// The user, 2026-10-31: "sometimes it shows contact is offline and it is
+// unable to make a call -- however i guess we should be able to but with
+// confirmation to make a call to offline user."
+describe('<aim-chat-view> call button for a contact who cannot take a call', () => {
+    const NADIA = 'nadia@example.org';
+    const callButton = (view: AimChatView) => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools button.call');
+    const pick = (store: Store, label: string) => store.ui.state.menu!.items.find((i) => i.label === label)!.run();
+
+    it('is offered for a contact the list says cannot take a call', async () => {
+        const { store, view, done } = await page(NADIA);
+        await settle();
+        await view.updateComplete;
+        expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
+        const button = callButton(view);
+        expect(button).not.toBeNull();
+        expect(button!.disabled).toBe(false);
+        await done();
+    });
+
+    it('asks first; Cancel starts nothing', async () => {
+        const { store, view, overlays, frames, done } = await page(NADIA);
+        await settle();
+        await view.updateComplete;
+        callButton(view)!.click();
+        pick(store, 'Audio call');
+        await settle();
+        const dialog = store.ui.state.dialog;
+        expect(dialog?.type).toBe('confirm');
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
+        expect(dlg.querySelector('h2')!.textContent).toBe('Call anyway?');
+        expect(dlg.textContent).toContain('Nadia looks offline');
+        expect(dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.textContent!.trim()).toBe('Call');
+        if (dialog?.type === 'confirm') dialog.resolve(false);
+        await settle();
+        expect(frames('calls', 'start')).toEqual([]);
+        expect(store.state.callNotices).toEqual({});
+        await done();
+    });
+
+    it('asks first; Call starts the call to the bare JID', async () => {
+        const { store, view, frames, done } = await page(NADIA);
+        await settle();
+        await view.updateComplete;
+        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
+        view.addEventListener('start-call', (e) => asked.push((e as CustomEvent).detail));
+        // The shell's own handler (app-shell.ts), which the page has not mounted.
+        view.addEventListener('start-call', (e) => {
+            const d = (e as CustomEvent<{ jid: string; video: boolean; anyway?: boolean }>).detail;
+            store.startCall(d.jid, d.video, d.anyway === true);
+        });
+        callButton(view)!.click();
+        pick(store, 'Audio call');
+        await settle();
+        const dialog = store.ui.state.dialog;
+        expect(dialog?.type).toBe('confirm');
+        if (dialog?.type === 'confirm') dialog.resolve(true);
+        await settle();
+        expect(asked).toEqual([{ jid: NADIA, video: false, anyway: true }]);
+        expect(frames('calls', 'start').map((a) => a.to)).toEqual([NADIA]);
+        expect(store.state.callNotices).toEqual({});
+        await done();
+    });
+
+    it('asks nothing for a contact who can take a call', async () => {
+        const { store, view, done } = await page();
+        await settle();
+        await view.updateComplete;
+        const asked: Array<{ jid: string; video: boolean; anyway: boolean }> = [];
+        view.addEventListener('start-call', (e) => asked.push((e as CustomEvent).detail));
+        callButton(view)!.click();
+        pick(store, 'Audio call');
+        await settle();
+        expect(store.ui.state.dialog).toBeNull();
+        expect(asked).toEqual([{ jid: PAVEL, video: false, anyway: false }]);
+        await done();
+    });
+
+    it('is not offered to someone with no roster item whom the list says cannot take a call', async () => {
+        const { store, view, done } = await page(NADIA);
+        await settle();
+        view.chat = { ...store.state.chats.find((c) => c.jid === NADIA)!, source: 'free', subscription: 'none' };
+        await view.updateComplete;
+        expect(callButton(view)).toBeNull();
+        view.chat = { ...view.chat, callable: true };
+        await view.updateComplete;
+        expect(callButton(view)).not.toBeNull();
+        await done();
+    });
+
+    it('is not offered in a room, a private message or a Telegram secret chat', async () => {
+        for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
+            const { view, done } = await page(jid);
+            await settle();
+            await view.updateComplete;
+            expect(callButton(view)).toBeNull();
+            await done();
+        }
+    });
+});
+
+// The user, 2026-10-31: "the status circle (colored -- online offline etc)
+// should be moved upstairs, to the nick line (now its in presence line)".
+describe('<aim-chat-view> presence dot on the name line', () => {
+    it('draws the dot after the name and none in the presence line', async () => {
+        const { store, view, event, done } = await page();
+        event('presence', 'Changed', { acc: ACC, jid: PAVEL, show: 'available', status: 'On the bus' });
+        await settle();
+        await view.updateComplete;
+        const header = view.shadowRoot!.querySelector('header')!;
+        await vi.waitFor(() => expect(header.querySelector('.subject.presence')?.getAttribute('data-line')).toBe('status'));
+        const title = header.querySelector('.who .title')!;
+        const dot = title.querySelector(':scope > .dot');
+        expect(dot).not.toBeNull();
+        expect(dot!.previousElementSibling?.classList.contains('name')).toBe(true);
+        const line = header.querySelector('.subject.presence')!;
+        // The dot keeps the tone the line is coloured by.
+        const tone = [...line.classList].find((c) => c.startsWith('presence--'))!.slice('presence--'.length);
+        expect(dot!.classList.contains(`dot--${tone}`)).toBe(true);
+        expect(line.querySelector('.dot')).toBeNull();
+        expect(line.textContent!.trim()).toBe('On the bus');
+        expect(store.state.openChat).toBe(PAVEL);
+        await done();
+    });
+
+    it('draws no dot in a room', async () => {
+        const { view, done } = await page(ROOM);
+        await settle();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('header .dot')).toBeNull();
+        await done();
+    });
+});

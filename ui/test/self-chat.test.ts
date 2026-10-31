@@ -211,9 +211,12 @@ describe('our status in the self chat\'s header (the user, 2026-10-29: "in chat 
         view.messages = [];
         await mount(view);
         const line = () => view.shadowRoot!.querySelector<HTMLElement>('header .subject.self-line')!;
+        // The dot sits on the name line, after our name (the user, 2026-10-31); the line under it is words only.
+        const nameDot = () => view.shadowRoot!.querySelector<HTMLElement>('header .who .title > .name + .dot');
         // Not connected: Not available, dim.
         expect(line().textContent?.trim()).toBe('Not available');
         expect(line().classList.contains('presence--off')).toBe(true);
+        expect(nameDot()?.classList.contains('dot--off')).toBe(true);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         transport.event('presence', 'Own', { acc: ACC, show: 'available', status: '' });
         await flush();
@@ -221,14 +224,17 @@ describe('our status in the self chat\'s header (the user, 2026-10-29: "in chat 
         await vi.waitFor(() => expect(line().textContent?.trim()).toBe('Online'));
         expect(line().dataset.line).toBe('state');
         expect(line().querySelector('.dot')).toBeNull();
+        // Our online indicator, without a status too (2026-10-31).
+        expect(nameDot()?.classList.contains('dot--good')).toBe(true);
         expect(line().title).toBe(ACC);
-        // A status: the dot in the show's tone, then the words plain.
+        // A status: the dot in the show's tone on the name line, the words plain under it.
         transport.event('presence', 'Own', { acc: ACC, show: 'dnd', status: '🎧 Recording' });
         await flush();
         await view.updateComplete;
         await vi.waitFor(() => expect(line().textContent?.trim()).toBe('🎧 Recording'));
         expect(line().dataset.line).toBe('status');
-        expect(line().querySelector('.dot.dot--bad')).not.toBeNull();
+        expect(nameDot()?.classList.contains('dot--bad')).toBe(true);
+        expect(line().querySelector('.dot')).toBeNull();
         expect(line().textContent).not.toMatch(/[“”"]/);
         // Busy without words; never a "Last seen" for ourselves.
         transport.event('presence', 'Own', { acc: ACC, show: 'dnd', status: '' });

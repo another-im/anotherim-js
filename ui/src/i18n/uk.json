@@ -2534,5 +2534,7 @@
         "many": "Порівняйте ці {n} емодзі із застосунком {network} співрозмовника.",
         "other": "Порівняйте ці {n} емодзі із застосунком {network} співрозмовника."
     },
-    "If they differ, someone is between the gateway and {peer}.": "Якщо вони відрізняються, між шлюзом і {peer} хтось є."
+    "If they differ, someone is between the gateway and {peer}.": "Якщо вони відрізняються, між шлюзом і {peer} хтось є.",
+    "Call anyway?": "Усе одно зателефонувати?",
+    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name}, схоже, не в мережі, або жоден із пристроїв не повідомляє, що приймає дзвінки. Дзвінок може залишитися без відповіді."
 }

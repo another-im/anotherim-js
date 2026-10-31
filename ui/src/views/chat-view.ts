@@ -39,7 +39,7 @@ import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { serviceActor } from './rows/service-row.js';
-import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
+import { deviceSeen, gatewayDeviceSeen, personLine, type PersonLine } from '../state/idle.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
@@ -693,17 +693,15 @@ export class AimChatView extends LitElement {
             }
 
             /* A contact's presence line takes the dot's colour when online. */
-            /* The presence dot before a status (state/idle.ts personLine). */
-            .presence > .dot {
-                display: inline-block;
+            /* The presence dot, on the name line after the name, where the
+               line under it says a status (state/idle.ts personLine; the
+               user, 2026-10-31: "moved upstairs, to the nick line"). */
+            .title > .dot {
+                flex: none;
                 width: 8px;
                 height: 8px;
-                margin-right: 5px;
                 border-radius: 50%;
                 background: var(--text-dim);
-                vertical-align: middle;
-                position: relative;
-                top: -1px;
             }
 
             .presence--good {
@@ -2180,6 +2178,7 @@ export class AimChatView extends LitElement {
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
+                        ${self ? presenceDot(this.#ownLine()) : plain ? nothing : presenceDot(this.#peerLine(chat))}
                         ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>
                     <span class="under"
@@ -2293,20 +2292,26 @@ export class AimChatView extends LitElement {
     /**
      * Under our own name in the chat with ourselves: our status as a
      * contact's is drawn (state/idle.ts personLine, the status-line policy
-     * of 2026-10-27), the presence dot and our status, else our
+     * of 2026-10-27), our status (its dot on the name line), else our
      * availability alone (Online, Busy, Not available) -- never a last
      * seen, this device being in the chat. Offline while the account is
      * not connected. Live: ownPresence's changes redraw the view (the user,
      * 2026-10-29: "in chat with myself, my status is missing now").
      */
     #selfLine() {
+        const line = this.#ownLine();
+        return html`<span class="subject presence self-line presence--${line.tone || 'off'}" data-line=${line.kind} title=${this.chat?.jid ?? nothing}
+            >${line.text}</span
+        >`;
+    }
+
+    /** Our own line's reading, for its words and for the dot on the name line. */
+    #ownLine(): PersonLine {
         const store = this.store;
         const me = store ? ownPresence(store).of(this.acc) : null;
         const up = !!store && store.state.connState[this.acc] === 'connected';
-        const line = personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up);
-        return html`<span class="subject presence self-line presence--${line.tone || 'off'}" data-line=${line.kind} title=${this.chat?.jid ?? nothing}
-            >${line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing}${line.text}</span
-        >`;
+        // The dot always: our own online indicator, grey while offline.
+        return { ...personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up), dot: true };
     }
 
     /** What the presence line last said, so the minute's check redraws only when it moved. */
@@ -2314,6 +2319,18 @@ export class AimChatView extends LitElement {
     #minute: ReturnType<typeof setInterval> | undefined;
 
     #presenceLine(chat: ChatEntry) {
+        const line = this.#peerLine(chat);
+        return html`<span class="subject presence presence--${line.tone || 'off'}" data-line=${line.kind}>${line.text}</span>`;
+    }
+
+    /**
+     * The contact's line's reading (state/idle.ts personLine): its words for
+     * the presence line, its dot for the name line (the user, 2026-10-31:
+     * "the status circle ... should be moved upstairs, to the nick line").
+     * Read for the dot while someone types too, when the presence line
+     * gives way to the typing one.
+     */
+    #peerLine(chat: ChatEntry): PersonLine {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const show = p ? p.show : (chat.presence ?? 'offline');
         // The idle time over the show, for the colour and, without a
@@ -2330,9 +2347,11 @@ export class AimChatView extends LitElement {
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, p?.status ?? '', idle, Date.now(), engaged, gone);
         this.#seen = { chat, show, status: p?.status ?? '', text: line.text + line.tone };
-        return html`<span class="subject presence presence--${line.tone || 'off'}" data-line=${line.kind}
-            >${line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing}${line.text}</span
-        >`;
+        // On the name line the dot is the online indicator, for every roster
+        // contact and whatever the line says, offline grey (the coordinator,
+        // 2026-10-31: "the status circle (colored -- online offline etc)");
+        // a gateway's last-seen line keeps none, as before.
+        return { ...line, dot: line.dot || (chat.source === 'roster' && !gone) };
     }
 
     /**
@@ -4146,11 +4165,18 @@ export class AimChatView extends LitElement {
 
     /**
      * The call button, for a contact only: a room has no one to ring, nor
-     * has a private message with one of its occupants, and nor has a
-     * contact whose online resources advertise no call features
-     * (`callable`) -- a call to them would ring out for a minute and end
-     * unanswered, so none is offered. Disabled while a call with this
-     * contact is up, since the backend would refuse a second one anyway.
+     * has a private message with one of its occupants. Disabled while a
+     * call with this contact is up, since the backend would refuse a second
+     * one anyway.
+     *
+     * Offered for a roster contact who is offline, or whose online
+     * resources advertise no call features (`callable` not true), too (the user,
+     * 2026-10-31: "sometimes it shows contact is offline and it is unable
+     * to make a call -- however i guess we should be able to but with
+     * confirmation"): the engine's XEP-0353 propose goes to the bare JID
+     * with a store hint, so a phone asleep behind push may still ring. The
+     * call is asked about first (`#placeCall`), as it may ring out
+     * unanswered.
      *
      * One button and a menu, on the desktop as on a phone (the user,
      * 2026-10-12: "no videocall button (neither no popup menu how do we
@@ -4160,7 +4186,11 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || !this.chat.callable) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat)) return nothing;
+        // Someone with no roster item (a stranger's chat) is offered a call
+        // only where the list says they can take one, as before: whether they
+        // are offline is not ours to know without their presence.
+        if (this.chat.callable !== true && this.chat.source !== 'roster') return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"
@@ -4176,7 +4206,7 @@ export class AimChatView extends LitElement {
     #callMenu(button: Element) {
         if (!this.chat || !this.store) return;
         const r = button.getBoundingClientRect();
-        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
+        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => void this.#placeCall(video)) });
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */
@@ -4184,12 +4214,40 @@ export class AimChatView extends LitElement {
         return this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
     }
 
-    #startCall(video: boolean) {
-        if (!this.chat) return;
+    /**
+     * A call from the header's menu: at once to a contact the list says can
+     * take one; to anyone else after the app's own confirm, which says the
+     * call may ring out unanswered. Cancel starts nothing; Call starts it as
+     * the header always did, `anyway` telling the store the user was asked.
+     */
+    async #placeCall(video: boolean) {
+        const chat = this.chat;
+        if (!chat) return;
+        const anyway = chat.callable !== true;
+        if (anyway) {
+            if (!this.store) return;
+            const ok = await this.store.ui.confirm({
+                title: t('Call anyway?'),
+                text: t('{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.', {
+                    name: chat.name || shortJid(chat.jid),
+                }),
+                confirm: t('Call'),
+            });
+            if (!ok) return;
+        }
+        this.#startCall(chat.jid, video, anyway);
+    }
+
+    #startCall(jid: string, video: boolean, anyway: boolean) {
         this.dispatchEvent(
-            new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
+            new CustomEvent('start-call', { detail: { jid, video, anyway }, bubbles: true, composed: true }),
         );
     }
+}
+
+/** The presence dot for a person's line, where the line has one (personLine's `dot`). */
+function presenceDot(line: PersonLine) {
+    return line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing;
 }
 
 /**

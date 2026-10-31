@@ -2679,7 +2679,7 @@ def saved_status_screens(theme):
             "",
             "",
             ('Saved messages opened the chat with ourselves', "anotherim.store.state.openChat === 'ann@another.im'"),
-            ('our status under our name, after the dot', f"{line}.textContent.trim() === '🌴 On vacation' && !!{line}.querySelector('.dot')"),
+            ('our status under our name, the dot after the name', f"{line}.textContent.trim() === '🌴 On vacation' && !{line}.querySelector('.dot') && !!{CHAT}.querySelector('header .who .title > .name + .dot')"),
             ('the line fits the header', f"{line}.getBoundingClientRect().right <= innerWidth + 0.5"),
             *set_status('🎧', 'Recording'),
             ('a new status shows at once', f"{line}.textContent.trim() === '🎧 Recording'"),
@@ -3785,6 +3785,12 @@ SCREENS += status_screens('night') + status_screens('day')
 # status, 2026-10-27), two lines at most. Desktop and phone, Night and Day.
 PAVEL_LINE = f"{CHAT}.querySelector('header .subject.presence')"
 CI_LINE = f"{CI}.querySelector('.head .status-line')"
+# The presence dot moved to the name line, after the name (the user,
+# 2026-10-31: "the status circle ... should be moved upstairs, to the nick
+# line"), in the header and on the contact page alike.
+PAVEL_NAME = f"{CHAT}.querySelector('header .who .title > .name')"
+PAVEL_DOT = f"{CHAT}.querySelector('header .who .title > .name + .dot')"
+CI_DOT = f"{CI}.querySelector('.head .name .presence-dot')"
 LONG_STATUS = ('You have blocked this contact and cannot receive messages from them. '
                'This is a status text of two hundred characters, which goes on and on to see '
                'that it wraps and stops at two lines.')[:200]
@@ -3812,41 +3818,41 @@ def status_line_screens(theme):
     for name, w in (('', 1100), ('phone ', 360)):
         out.append((f'{name}status line header status{sfx}', w, 720, [
             OPEN_PAVEL,
-            ('1. the status: the presence dot, then his words, plain, no quotes', f"{PAVEL_LINE}.textContent.trim() === 'On the bus' && !!{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.dataset.line === 'status'"),
-            ('the dot in the colour of the words', f"getComputedStyle({PAVEL_LINE}.querySelector('.dot')).backgroundColor === getComputedStyle({PAVEL_LINE}).color || {PAVEL_LINE}.classList.contains('presence--off')"),
+            ('1. the status: the presence dot on the name line, his words plain under it, no quotes', f"{PAVEL_LINE}.textContent.trim() === 'On the bus' && !!{PAVEL_DOT} && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.dataset.line === 'status'"),
+            ('the dot in the colour of the words', f"getComputedStyle({PAVEL_DOT}).backgroundColor === getComputedStyle({PAVEL_LINE}).color || {PAVEL_LINE}.classList.contains('presence--off')"),
             ('no quote marks around it anywhere in the header (the user, 2026-10-29)', f"!/[“”«»„\"]/.test({CHAT}.querySelector('header').textContent)"),
-            ('the dot on the line, before the words', f"(() => {{ const d = {PAVEL_LINE}.querySelector('.dot').getBoundingClientRect(); const l = {PAVEL_LINE}.getBoundingClientRect(); return d.width === 8 && d.top >= l.top && d.bottom <= l.bottom + 1 && d.left - l.left < 2; }})()"),
+            ('the dot right after the name, centred on its line, above the presence line', f"(() => {{ const d = {PAVEL_DOT}.getBoundingClientRect(); const n = {PAVEL_NAME}.getBoundingClientRect(); const l = {PAVEL_LINE}.getBoundingClientRect(); return d.width === 8 && d.left >= n.right && d.left - n.right < 10 && Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) < 3 && d.bottom <= l.top + 1; }})()"),
         ], '', None, theme))
         out.append((f'{name}status line header seen{sfx}', w, 720, [
             OPEN_PAVEL,
             NO_STATUS,
             '',
-            ('2. no status: the last seen, no dot', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--recent')"),
+            ('2. no status: the last seen, the dot on the name line in its colour, none in the line', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && {PAVEL_DOT}?.classList.contains('dot--recent') && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--recent')"),
         ], '', None, theme))
         out.append((f'{name}status line header state{sfx}', w, 720, [
             OPEN_PAVEL,
             BUSY,
             '',
-            ('3. neither: the state alone, Busy, red, no dot', f"{PAVEL_LINE}.textContent.trim() === 'Busy' && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--bad')"),
+            ('3. neither: the state alone, Busy, red, the dot red on the name line', f"{PAVEL_LINE}.textContent.trim() === 'Busy' && {PAVEL_DOT}?.classList.contains('dot--bad') && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--bad')"),
         ], '', None, theme))
         out.append((f'{name}status line contact status{sfx}', w, 720, [
             OPEN_PAVEL,
             OPEN_PAVEL_INFO,
-            ('1. the status: the presence dot, then his words, plain, no quotes', f"{CI_LINE}.textContent.trim() === 'On the bus' && !!{CI_LINE}.querySelector('.presence-dot')"),
+            ('1. the status: the presence dot after his name, his words plain under it, no quotes', f"{CI_LINE}.textContent.trim() === 'On the bus' && !!{CI_DOT} && !{CI_LINE}.querySelector('.presence-dot')"),
         ], '', None, theme))
         out.append((f'{name}status line contact seen{sfx}', w, 720, [
             OPEN_PAVEL,
             NO_STATUS,
             '',
             OPEN_PAVEL_INFO,
-            ('2. no status: the last seen, no dot', f"{CI_LINE}.textContent.trim() === 'Last seen recently' && !{CI_LINE}.querySelector('.presence-dot')"),
+            ('2. no status: the last seen, the dot after his name, none in the line', f"{CI_LINE}.textContent.trim() === 'Last seen recently' && !!{CI_DOT} && !{CI_LINE}.querySelector('.presence-dot')"),
         ], '', None, theme))
         out.append((f'{name}status line contact state{sfx}', w, 720, [
             OPEN_PAVEL,
             BUSY,
             '',
             OPEN_PAVEL_INFO,
-            ('3. neither: the state alone, Busy, no dot', f"{CI_LINE}.textContent.trim() === 'Busy' && !{CI_LINE}.querySelector('.presence-dot')"),
+            ('3. neither: the state alone, Busy, the dot after his name, none in the line', f"{CI_LINE}.textContent.trim() === 'Busy' && !!{CI_DOT} && !{CI_LINE}.querySelector('.presence-dot')"),
         ], '', None, theme))
         out.append((f'{name}status line long popover{sfx}', w, 720, [
             OPEN_PAVEL,
@@ -3869,6 +3875,34 @@ def status_line_screens(theme):
 
 
 SCREENS += status_line_screens('night') + status_line_screens('day')
+
+
+# A call to a contact who cannot take one is offered and asked about first
+# (the user, 2026-10-31: "we should be able to but with confirmation to make
+# a call to offline user"): Nadia's text-only client advertises no calls.
+def offline_call_screens(theme):
+    dlg = f"{OVERLAYS}.querySelector('.dialog')"
+    return [
+        (f'{name}call offline contact {theme}', w, 720, [
+            "anotherim.store.openChat('nadia@example.org')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            ('the call button is in her header', f"!!{CHAT}.querySelector('header .tool.call') && !{CHAT}.querySelector('header .tool.call').disabled"),
+            f"{CHAT}.querySelector('header .tool.call').click()",
+            "",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Audio call')).click()",
+            "",
+            ('Audio call asks first: Call anyway?, Call and Cancel', f"{dlg}.querySelector('h2').textContent.trim() === 'Call anyway?' && {dlg}.textContent.includes('Nadia looks offline') && {dlg}.querySelector('button[type=submit]').textContent.trim() === 'Call' && !!{dlg}.querySelector('.cancel')"),
+            ('the dialog inside the window', f"(() => {{ const r = {dlg}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }})()"),
+            f"{dlg}.querySelector('.cancel').click()",
+            "",
+            ('Cancel starts no call', "Object.keys(anotherim.store.state.calls).length === 0"),
+        ], '', None, theme)
+        for name, w in (('', 1100), ('phone ', 360))
+    ]
+
+
+SCREENS += offline_call_screens('night') + offline_call_screens('day')
 SCREENS += [
     ('phone contact info self', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",

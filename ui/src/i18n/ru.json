@@ -2534,5 +2534,7 @@
         "many": "Сверьте эти {n} эмодзи с приложением {network} собеседника.",
         "other": "Сверьте эти {n} эмодзи с приложением {network} собеседника."
     },
-    "If they differ, someone is between the gateway and {peer}.": "Если они различаются, между шлюзом и {peer} кто-то есть."
+    "If they differ, someone is between the gateway and {peer}.": "Если они различаются, между шлюзом и {peer} кто-то есть.",
+    "Call anyway?": "Всё равно позвонить?",
+    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name}, похоже, не в сети, или ни одно из устройств не сообщает, что принимает звонки. Звонок может остаться без ответа."
 }
