@@ -1213,8 +1213,6 @@
     "Release to send, slide up to lock, slide away to cancel": "Відпустіть, щоб надіслати; проведіть угору, щоб закріпити; проведіть убік, щоб скасувати",
     "Remote candidate": "Віддалений кандидат",
     "Remove": "Видалити",
-    "Remove account": "Видалити обліковий запис",
-    "Remove account…": "Видалити обліковий запис…",
     "Remove bookmark": "Видалити закладку",
     "Remove bookmarks": "Видалити закладки",
     "Remove bookmarks…": "Видалити закладки…",
@@ -1240,7 +1238,6 @@
     "Remove this device?": "Видалити цей пристрій?",
     "Remove unused devices?": "Видалити невикористовувані пристрої?",
     "Remove unused devices…": "Видалити невикористовувані пристрої…",
-    "Remove {acc}? This deletes its local cache.": "Видалити {acc}? Буде видалено його локальний кеш.",
     "Remove {jid} from your contacts?": "Видалити {jid} з ваших контактів?",
     "Remove {name}": "Видалити {name}",
     "Remove {n} contact from your contacts?": {
@@ -2536,5 +2533,8 @@
     },
     "If they differ, someone is between the gateway and {peer}.": "Якщо вони відрізняються, між шлюзом і {peer} хтось є.",
     "Call anyway?": "Усе одно зателефонувати?",
-    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name}, схоже, не в мережі, або жоден із пристроїв не повідомляє, що приймає дзвінки. Дзвінок може залишитися без відповіді."
+    "{name} looks offline, or none of their devices says it takes calls. The call may ring out unanswered.": "{name}, схоже, не в мережі, або жоден із пристроїв не повідомляє, що приймає дзвінки. Дзвінок може залишитися без відповіді.",
+    "Log out": "Вийти",
+    "Log out…": "Вийти…",
+    "Log out of {acc}? This deletes its local cache on this device.": "Вийти з {acc}? Локальний кеш облікового запису на цьому пристрої буде видалено."
 }

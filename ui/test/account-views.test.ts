@@ -587,7 +587,7 @@ describe('My profile and the account page', () => {
         root.querySelector<HTMLButtonElement>('.remove-account')!.click();
         await vi.waitFor(() => expect(store.ui.state.dialog).toBeTruthy(), WAIT);
         const d = store.ui.state.dialog!;
-        expect(d.type === 'confirm' && d.text).toContain('This deletes its local cache.');
+        expect(d.type === 'confirm' && d.text).toContain('This deletes its local cache on this device.');
         if (d.type === 'confirm') d.resolve(true);
         await vi.waitFor(() => expect(removed).toEqual([ACCOUNT]), WAIT);
         await backend.stop();

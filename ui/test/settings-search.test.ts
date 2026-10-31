@@ -153,7 +153,7 @@ describe('the settings search', () => {
                 ['blocked', 'Blocked contacts…', 'blocked'],
                 ['link a device', 'Link a device', 'link-device'],
                 ['disable account', 'Disable account', 'danger'],
-                ['remove account', 'Remove account…', 'danger'],
+                ['log out', 'Log out…', 'danger'],
             ] as const) {
                 await search(el, words);
                 expect(shown(root).pages).toContain('Account settings');

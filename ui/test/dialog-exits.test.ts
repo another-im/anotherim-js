@@ -111,10 +111,10 @@ describe('the confirm dialog', () => {
         await drawn(overlays);
         const ok = root.querySelector<HTMLButtonElement>('.dialog button[type=submit]')!;
         const cancel = root.querySelector<HTMLButtonElement>('.dialog .cancel')!;
-        expect(ok.textContent!.trim()).toBe('Remove');
+        expect(ok.textContent!.trim()).toBe('Log out');
         expect(ok.classList.contains('btn--danger')).toBe(true);
         expect(cancel.textContent!.trim()).toBe('Cancel');
-        // A stray Enter or Space lands on Cancel, not on Remove.
+        // A stray Enter or Space lands on Cancel, not on Log out.
         expect(root.activeElement).toBe(cancel);
         expect(root.querySelector('.dialog .head .x')).not.toBeNull();
 

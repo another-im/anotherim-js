@@ -610,11 +610,11 @@ export class AimAccountFields extends LitElement {
                 onClick: () => (enabled ? accounts.disable(this.acc) : accounts.enable(this.acc)),
             }),
             actionRow({
-                title: t('Remove account…'),
+                title: t('Log out…'),
                 subtitle: t('Deletes its local cache on this device. The account itself stays on the server.'),
                 cls: 'remove-account',
                 danger: true,
-                trailing: { button: t('Remove') },
+                trailing: { button: t('Log out') },
                 onClick: () => void this.#remove(),
             }),
         ]);
@@ -666,9 +666,9 @@ export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: stri
 /** Removing drops the account's local cache, so it is asked about first. */
 export function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
-        title: t('Remove account'),
-        text: t('Remove {acc}? This deletes its local cache.', { acc }),
-        confirm: t('Remove'),
+        title: t('Log out'),
+        text: t('Log out of {acc}? This deletes its local cache on this device.', { acc }),
+        confirm: t('Log out'),
         danger: true,
     });
 }
