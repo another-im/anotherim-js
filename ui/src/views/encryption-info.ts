@@ -11,7 +11,6 @@ import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
-import { omemoVersionLabel } from './omemo-version.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -20,10 +19,7 @@ import './trust-list.js';
 import './verify-keys.js';
 import './own-review.js';
 import { omemoDevices } from '../state/omemo.js';
-import type { OmemoMode } from '../protocol/generated/api.js';
-import { reason } from '../state/reason.js';
 import { ownDevicesToReview } from '../state/own-review.js';
-import { groupKeys } from './settings-rows.js';
 
 /** The state line's heading: what the next message will be. */
 export function encryptionTitle(s: OmemoChatState): string {
@@ -109,23 +105,22 @@ export function canEnable(s: OmemoChatState): boolean {
 }
 
 /**
- * The Encryption information window, opened from the contact's page, the
- * header's padlock and the chat's "not encrypted" line: everything OMEMO
- * about one conversation in one place, where Contact info used to carry the
- * device list. The state line says how the next message goes out and why
- * (`omemo chat_state`). Under it their devices -- key, trust, when each was
- * last heard from, trust picker, the key copied on a tap, the QR check;
- * the devices no list names any more behind "Show inactive devices".
- * Neither our own devices nor the switch are here any more (the user,
- * 2026-10-05): ours are this window opened on our own account, from the
- * Encryption tile of contact info about ourselves, and the switch is the padlock's menu, on a tap
- * (chat-view.ts, `#lockMenu`), where turning it off asks first; a
- * right-click or a long press on the padlock opens this window. The
- * OMEMO versions (`omemo set_mode`: auto, OMEMO 2 only, legacy only) are
- * chosen here, under the state line, since the padlock's menu stopped
- * offering them (the user, 2026-10-25: "in the lock icon we no more can
- * disable/enable single omemo version (but still can be done through
- * encryption menu with this contact)").
+ * The OMEMO keys window (it was Encryption information; the user's
+ * 2026-11-01 mock after Gajim's key list), opened from the contact's page,
+ * the header's padlock and the chat's "not encrypted" line: everything
+ * OMEMO about one conversation in one place. The state line says how the
+ * next message goes out and why (`omemo chat_state`), and nothing more:
+ * which OMEMO versions a chat writes in is no longer chosen per chat (the
+ * user, 2026-11-01: it becomes the account's, "assume both"; the chats a
+ * user had set are put back to auto once, state/omemo-chat.ts
+ * `resetModes`). Under it their keys, one row each (trust-list.ts): name,
+ * id and versions, last seen, the fingerprint in colour, the trust word
+ * opening the trust menu; the inactive keys under a fold; the QR check.
+ * Neither our own devices nor the switch are here (the user, 2026-10-05):
+ * ours are this window opened on our own account, from the Encryption
+ * tile of contact info about ourselves, and the switch is the padlock's
+ * menu, on a tap (chat-view.ts, `#lockMenu`), where turning it off asks
+ * first; a right-click or a long press on the padlock opens this window.
  *
  * Closing changes nothing: ✕, Esc and a click outside only close
  * (`<aim-sheet>`'s `close`, which the sheet stack takes).
@@ -149,7 +144,7 @@ export class AimEncryptionInfo extends LitElement {
 
             .status {
                 display: grid;
-                /* minmax: the versions' labels must not widen the sheet. */
+                /* minmax: a long reason must not widen the sheet. */
                 grid-template-columns: auto minmax(0, 1fr);
                 column-gap: 12px;
                 row-gap: 6px;
@@ -175,55 +170,6 @@ export class AimEncryptionInfo extends LitElement {
                 margin: 2px 0 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-            }
-
-            /* The versions: a row across the card, under the state line. */
-            .versions {
-                grid-column: 1 / -1;
-                display: grid;
-                grid-template-columns: minmax(0, 1fr);
-                min-width: 0;
-                gap: 6px;
-                margin-top: 6px;
-            }
-
-            .versions-title {
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            .seg {
-                display: flex;
-                padding: 3px;
-                border-radius: var(--radius-control);
-                background: var(--field);
-                border: var(--hairline-width) solid var(--hairline);
-            }
-
-            .seg button {
-                flex: 1 1 0;
-                min-width: 0;
-                padding: 6px 8px;
-                border-radius: var(--radius-control);
-                font-size: var(--font-size-small);
-                line-height: 1.25;
-                color: var(--text-dim);
-                /* A long label wraps inside its segment (Estonian, Russian
-                   at phone width) instead of widening the sheet. */
-                white-space: normal;
-                overflow-wrap: anywhere;
-                hyphens: auto;
-            }
-
-            .seg button:hover:not([aria-checked='true']) {
-                color: var(--text-primary);
-            }
-
-            .seg button[aria-checked='true'] {
-                background: var(--surface);
-                color: var(--text-primary);
-                font-weight: 600;
-                box-shadow: var(--shadow-raised);
             }
 
             .toggle .switch {
@@ -419,20 +365,18 @@ export class AimEncryptionInfo extends LitElement {
         const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
             <section class="card status ${st.known ? (st.enabled ? 'on' : 'off') : ''}" data-reason=${st.reason}>
                 <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
                 <div>
                     <h3 class="title">${encryptionTitle(st)}</h3>
                     <p class="why">${encryptionReason(st, name)}</p>
-                    ${st.enabled ? this.#version(st) : nothing}
                 </div>
-                ${st.enabled ? this.#modeRow(this.jid) : nothing}
             </section>
 
             <section class="card keys">
                 <div class="card-head">
-                    <h3>${t('Their devices')}</h3>
+                    <h3>${t("{name}'s keys", { name })}</h3>
                     <button
                         class="tool verify"
                         title=${t('Verify keys with a QR code')}
@@ -441,7 +385,7 @@ export class AimEncryptionInfo extends LitElement {
                         ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
                     </button>
                 </div>
-                <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
+                <p class="caption">${t("Scan each other's code, or compare a key over another channel, before you mark it verified. Tap a key to copy it.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
             ${this.#ownSection()}
@@ -454,7 +398,7 @@ export class AimEncryptionInfo extends LitElement {
      * on, so end-to-end encryption is not possible here.
      */
     #renderGateway(via: GatewayChat) {
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
             <section class="card status gateway off" data-reason="gateway" data-gateway=${via.jid}>
                 <span class="glyph">${icon('lockOpen', 22)}</span>
                 <div>
@@ -473,7 +417,7 @@ export class AimEncryptionInfo extends LitElement {
      * their trust and Remove, "Clear inactive devices" (trust-list.ts).
      */
     #renderOwn() {
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
             <section class="card keys own-keys">
                 <h3>${t('Your devices')}</h3>
                 <p class="caption">${t("This device's OMEMO key, the account's other devices, and how far each is trusted.")}</p>
@@ -487,62 +431,13 @@ export class AimEncryptionInfo extends LitElement {
         return item?.name || jid;
     }
 
-    /**
-     * Which OMEMO version a message goes out in now and, when that is both,
-     * who still speaks only 0.3. Said here alone: the header's padlock
-     * says only encrypted or not (the user, 2026-10-10).
-     */
-    #version(s: OmemoChatState) {
-        const version = omemoVersionLabel(s.profiles);
-        if (!version) return nothing;
-        const mixed = s.profiles.includes('v2') && s.profiles.includes('legacy');
-        return html`<p class="why version">${t('Version: {version}', { version })}</p>
-            ${mixed && s.legacyJids.length
-                ? html`<p class="why legacy">
-                      ${t('Still on OMEMO 0.3: {names}', { names: s.legacyJids.map((j) => this.#memberName(j)).join(', ') })}
-                  </p>`
-                : nothing}`;
-    }
-
-    /**
-     * Which OMEMO versions the chat writes in (`omemo mode`): Auto (each
-     * device under the newest it speaks), OMEMO 2 only, or legacy only.
-     * Nothing is picked while the mode is being read; a refusal puts the
-     * old one back (OmemoChats.setMode) and says why.
-     */
-    #modeRow(jid: string) {
-        const chats = omemoChats(this.store);
-        const mode = chats.mode(this.acc, jid);
-        const options: ReadonlyArray<{ value: OmemoMode; label: string }> = [
-            { value: 'auto', label: t('Auto') },
-            { value: 'modern', label: t('OMEMO 2 only') },
-            { value: 'legacy', label: t('Legacy only') },
-        ];
-        const pick = (want: OmemoMode) => {
-            if (want === mode) return;
-            chats
-                .setMode(this.acc, jid, want)
-                .catch((err: unknown) => this.store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000));
-        };
-        return html`<div class="versions">
-            <span class="versions-title">${t('OMEMO versions')}</span>
-            <div class="seg" role="radiogroup" data-group="omemo-mode" aria-label=${t('OMEMO versions')} @keydown=${groupKeys}>
-                ${options.map(
-                    (o) => html`<button type="button" role="radio" data-value=${o.value} aria-checked=${o.value === mode ? 'true' : 'false'} @click=${() => pick(o.value)}>
-                        ${o.label}
-                    </button>`,
-                )}
-            </div>
-        </div>`;
-    }
-
     #renderRoom() {
         // A gateway's room (a Telegram group): no members' keys, nothing to switch, only why.
         const via = omemoRooms(this.store).gatewayOf(this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
             <section
                 class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}
@@ -551,14 +446,12 @@ export class AimEncryptionInfo extends LitElement {
                 <div>
                     <h3 class="title">${roomEncryptionTitle(st)}</h3>
                     <p class="why">${roomEncryptionReason(st)}</p>
-                    ${st.enabled ? this.#version(omemoChats(this.store).getRoom(this.acc, this.jid)) : nothing}
                     ${st.enabled && partial
                         ? html`<p class="why partial">
                               ${t("Not all of this room's member lists could be read: only the members seen in it are encrypted to.")}
                           </p>`
                         : nothing}
                 </div>
-                ${st.enabled ? this.#modeRow(this.jid) : nothing}
             </section>
 
             ${st.unreachable.length
@@ -580,7 +473,7 @@ export class AimEncryptionInfo extends LitElement {
                 ? html`<section class="card keys members">
                       <h3>${t("Members' devices")}</h3>
                       ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}
-                      <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
+                      <p class="caption">${t("Scan each other's code, or compare a key over another channel, before you mark it verified. Tap a key to copy it.")}</p>
                       ${st.members.length
                           ? repeat(
                                 this.#steadyOrder(st.members),

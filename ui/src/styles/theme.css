@@ -164,6 +164,9 @@
     --wallpaper-ink: #ffffff;
     --bubble-danger: #5a1f22;
     --bubble-danger-text: #ffe1e1;
+    /* A fingerprint group's colour, its hue its own (fingerprint.ts groupHue): every hue at 3:1 on the surface. */
+    --fingerprint-s: 55%;
+    --fingerprint-l: 68%;
 }
 
 /* Day, the window: Signal Desktop's light palette -- white, a grey incoming bubble, ultramarine for our own with white words on it. The system's light. */
@@ -201,6 +204,9 @@
     --wallpaper-ink: #2c6bed;
     --bubble-danger: #fbe0de;
     --bubble-danger-text: #6e1410;
+    /* A fingerprint group's colour, its hue its own (fingerprint.ts groupHue): every hue at 3:1 on the surface. */
+    --fingerprint-s: 60%;
+    --fingerprint-l: 35%;
 }
 
 /* Day, the chat side: Theme.qml's ocean -- white incoming bubbles, a pale blue tint for our own with dark words -- on Day's own very light ground and wallpaper, not ocean's blue, and a lighter message field (the user, 2026-10-12). */

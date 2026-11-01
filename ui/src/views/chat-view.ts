@@ -3929,12 +3929,9 @@ export class AimChatView extends LitElement {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
             const r = omemoRooms(store).get(this.acc, chat.jid);
-            // Asked ahead, so the menu opens on the mode in force.
-            omemoChats(store).mode(this.acc, roomOf(chat.jid));
             return r.known ? r.enabled : null;
         }
         const s = omemoChats(store).get(this.acc, chat.jid);
-        omemoChats(store).mode(this.acc, chat.jid);
         return s.known ? s.enabled : null;
     }
 
@@ -3945,8 +3942,8 @@ export class AimChatView extends LitElement {
      * user, 2026-10-25: "i guess we are stable enough to set the OMEMO in
      * auto mode - i mean in the lock icon we no more can disable/enable
      * single omemo version (but still can be done through encryption menu
-     * with this contact)": the mode is the Encryption information window's
-     * now (encryption-info.ts). The switch keeps the menu up when it turns
+     * with this contact)"; since 2026-11-01 no chat has a mode of its own
+     * to choose (the OMEMO keys window, encryption-info.ts). The switch keeps the menu up when it turns
      * OMEMO on and draws it again as it now is (`next`, ahead of the
      * store's answer); turning OMEMO off asks first.
      */

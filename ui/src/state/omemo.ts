@@ -41,6 +41,22 @@ export type TrustChoice = 'trusted' | 'undecided' | 'untrusted';
 
 const CHOICES: readonly string[] = ['trusted', 'undecided', 'untrusted'];
 
+/**
+ * The three verdicts the OMEMO keys window's trust menu offers (the user,
+ * 2026-11-01, the Gajim-style key list): Verified -- trusted, the key
+ * checked by the user (`omemo trust trusted`); Accepted -- trusted without
+ * being checked (`omemo trust trusted -blind 1`); Not trusted. No
+ * "Undecided": the menu is where the user decides.
+ */
+export type TrustLevel = 'verified' | 'accepted' | 'untrusted';
+
+/** Where a row stands among the `TrustLevel`s; "" for undecided, compromised or a state not known. */
+export function trustLevel(d: Pick<OmemoDevice, 'trust' | 'verified'>): TrustLevel | '' {
+    if (d.trust === 'trusted') return d.verified ? 'verified' : 'accepted';
+    if (d.trust === 'untrusted') return 'untrusted';
+    return '';
+}
+
 /** The OMEMO versions a device speaks, as words: "OMEMO 2", "OMEMO 0.3". */
 export function profileNames(profiles: readonly string[]): string[] {
     const out: string[] = [];
@@ -241,12 +257,38 @@ export class OmemoDevices extends Observable {
         if (this.acc) this.#store.api.omemoSetDeviceLabel(this.acc, trimmed);
     }
 
-    /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. Not for a row that is not `settable`. */
-    setTrust(device: number, state: TrustChoice): void {
+    /**
+     * `omemo trust`, a notify; the new list arrives as `<TrustList>`. Not for
+     * a row that is not `settable`. `blind` (with `trusted` only): trusted
+     * without the key being checked.
+     */
+    setTrust(device: number, state: TrustChoice, blind = false): void {
         if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
         const row = this.#all.find((d) => d.device === device);
         if (row && !settable(row)) return;
-        this.#store.api.omemoTrust(this.acc, this.jid, device, state);
+        if (blind && state === 'trusted') this.#store.api.omemoTrust(this.acc, this.jid, device, state, true);
+        else this.#store.api.omemoTrust(this.acc, this.jid, device, state);
+    }
+
+    /** One device to a `TrustLevel`: Verified, Accepted (blind) or Not trusted. */
+    setLevel(device: number, level: TrustLevel): void {
+        this.setTrust(device, level === 'untrusted' ? 'untrusted' : 'trusted', level === 'accepted');
+    }
+
+    /**
+     * "Set all keys…": every active, changeable row not already at `level`
+     * set to it, one `trust` each as `setAllTrust` sends them. The inactive
+     * keys are left as they are: their rows offer no choice.
+     */
+    setAllLevel(level: TrustLevel): void {
+        for (const d of this.#rows) {
+            if (d.active && settable(d) && trustLevel(d) !== level) this.setLevel(d.device, level);
+        }
+    }
+
+    /** How many active rows "Set all keys…" would act on; it is offered from two. */
+    get activeSettableCount(): number {
+        return this.#rows.filter((d) => d.active && settable(d)).length;
     }
 
     /**
