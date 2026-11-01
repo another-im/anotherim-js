@@ -25,7 +25,7 @@ import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import { ephemeralLabel } from '../state/ephemeral.js';
@@ -1526,7 +1526,7 @@ export class AimMessageRow extends LitElement {
                 ${this.#quickActions(m)}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
-                ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
+                ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>` : nothing}
                 <div class="meta">
                     ${readHere ? this.#readEye(m) : nothing}
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
@@ -2722,11 +2722,13 @@ export class AimMessageRow extends LitElement {
      * as unencrypted message in encrypted conversation should be red"): an
      * incoming OMEMO row from a key the user refused, or any row, ours too,
      * that went in the clear while the chat's encryption is on (`exposed`).
+     * A key whose identity changed (`compromised`) is red too, but says the
+     * key changed, not that the user refused it (shield.ts `keyDanger`).
      * A withdrawn row says nothing either way.
      */
-    #danger(m: Message): 'refused' | 'plain' | '' {
+    #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
-        if (m.encryption === 'omemo') return !m.is_outgoing && this.#shieldTrust(m) === 'refused' ? 'refused' : '';
+        if (m.encryption === 'omemo') return m.is_outgoing ? '' : keyDanger(this.#senderDetail(m));
         return this.exposed ? 'plain' : '';
     }
 

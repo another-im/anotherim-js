@@ -66,12 +66,12 @@ function versionWords(profiles: readonly string[] | undefined): string {
     return 'OMEMO';
 }
 
-function trustWords(trust: ShieldTrust): string {
+function trustWords(trust: ShieldTrust, changed: boolean): string {
     switch (trust) {
         case 'verified':
             return t('keys verified');
         case 'refused':
-            return t('a key you refused');
+            return changed ? t('a key that changed') : t('a key you refused');
         case 'trusted':
             return t('keys you trusted');
         default:
@@ -79,9 +79,50 @@ function trustWords(trust: ShieldTrust): string {
     }
 }
 
-/** The shield spelled out: "OMEMO 2 and 0.3 · keys trusted without checking". */
-export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined): string {
-    return t('{version} · {trust}', { version: versionWords(profiles), trust: trustWords(trust) });
+/**
+ * The shield spelled out: "OMEMO 2 and 0.3 · keys trusted without checking".
+ * `changed`: what makes it refused is a key that changed (`compromised`,
+ * `changedOnly`), not one the user refused, and the words say so (#69).
+ */
+export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined, changed = false): string {
+    return t('{version} · {trust}', { version: versionWords(profiles), trust: trustWords(trust, changed) });
+}
+
+/**
+ * Whether the active devices of a list that make it refused (`chatTrust`)
+ * are all ones whose key changed (`compromised`, which libtacky alone
+ * sets) and none one the user refused (`untrusted`): then the header says
+ * a key changed, as the key list does, not that the user refused one.
+ */
+export function changedOnly(rows: readonly OmemoDevice[]): boolean {
+    const active = rows.filter((d) => d.active);
+    return active.some((d) => d.trust === 'compromised') && !active.some((d) => d.trust === 'untrusted');
+}
+
+/**
+ * Why an incoming OMEMO row is red, from how its key stands in the trust
+ * list (`senderTrust`'s words): `changed` for a device whose key changed
+ * (`compromised`: libtacky's, after another key than the pin was claimed
+ * for it, by its bundle or a message -- a contact who reset OMEMO or
+ * reinstalled; nobody refused it), `refused` for one the user refused
+ * (`untrusted`), "" for any other (the tester, issue #69: "Changed key is
+ * labeled 'Sent from a key you refused'").
+ */
+export function keyDanger(detail: string): 'refused' | 'changed' | '' {
+    if (detail === 'compromised') return 'changed';
+    return incomingTrust(detail) === 'refused' ? 'refused' : '';
+}
+
+/** A red row's line, by why it is red (`keyDanger`, or `plain` for one in the clear in an encrypted chat). */
+export function dangerWords(danger: 'refused' | 'changed' | 'plain'): string {
+    switch (danger) {
+        case 'refused':
+            return t('Sent from a key you refused');
+        case 'changed':
+            return t('Sent from a device whose key changed');
+        default:
+            return t('Not encrypted');
+    }
 }
 
 /**

@@ -19,7 +19,7 @@ import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayExplanation, gatewayLine, gatewayName } from '../state/gateway-chat.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
-import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
+import { changedOnly, chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
@@ -3921,7 +3921,7 @@ export class AimChatView extends LitElement {
         const profiles = chat.groupchat
             ? [omemoRooms(store).get(this.acc, roomOf(chat.jid)).profile].filter(Boolean)
             : omemoChats(store).get(this.acc, chat.jid).profiles;
-        return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles) };
+        return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles, changedOnly(keys?.rows ?? [])) };
     }
 
     /**

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
-import { deviceTrust, incomingTrust, outgoingTrust, senderDevice, sentTo, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
+import { changedOnly, dangerWords, deviceTrust, incomingTrust, keyDanger, outgoingTrust, senderDevice, sentTo, shieldLabel, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -69,6 +69,33 @@ describe('incomingTrust', () => {
         expect(incomingTrust('undecided')).toBe('unchecked');
         expect(incomingTrust('trusted')).toBe('trusted');
         expect(incomingTrust('')).toBe('unchecked');
+    });
+});
+
+// Issue #69 (bmt, 0.7.18): "Changed key is labeled 'Sent from a key you refused'": a contact who reset OMEMO or
+// reinstalled has a device libtacky marks compromised (its key changed), which nobody refused. The row stays red,
+// but its line says the key changed, as the key list's "Compromised - key changed" does; "refused" is for untrusted.
+describe('keyDanger', () => {
+    it('says a changed key changed and a refused key was refused; nothing for any other', () => {
+        expect(keyDanger('compromised')).toBe('changed');
+        expect(keyDanger('untrusted')).toBe('refused');
+        for (const d of ['verified', 'trusted', 'undecided', '']) expect(keyDanger(d)).toBe('');
+        expect(dangerWords(keyDanger('compromised') as 'changed')).toBe('Sent from a device whose key changed');
+        expect(dangerWords('refused')).toBe('Sent from a key you refused');
+        expect(dangerWords('plain')).toBe('Not encrypted');
+    });
+
+    it("words the header's refused shield as a changed key only when no active device was refused", () => {
+        const changed = device({ trust: 'compromised' });
+        const refused = device({ device: 2, trust: 'untrusted' });
+        expect(changedOnly([changed, device({ device: 3 })])).toBe(true);
+        expect(changedOnly([changed, refused])).toBe(false);
+        expect(changedOnly([refused])).toBe(false);
+        expect(changedOnly([changed, { ...refused, active: false }])).toBe(true);
+        expect(changedOnly([{ ...changed, active: false }])).toBe(false);
+        expect(changedOnly([])).toBe(false);
+        expect(shieldLabel('refused', ['v2'], true)).toBe('OMEMO 2 · a key that changed');
+        expect(shieldLabel('refused', ['v2'])).toBe('OMEMO 2 · a key you refused');
     });
 });
 

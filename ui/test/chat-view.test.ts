@@ -292,7 +292,9 @@ describe('<aim-message-row> for the chat page', () => {
         };
         expect(await red({ untrusted_sender: true }, 'untrusted')).toBe('Sent from a key you refused');
         expect(await red({}, 'untrusted')).toBe('Sent from a key you refused');
-        expect(await red({}, 'compromised')).toBe('Sent from a key you refused');
+        // Issue #69: a key that changed is no refusal; red, but saying the key changed.
+        expect(await red({}, 'compromised')).toBe('Sent from a device whose key changed');
+        expect(await red({ untrusted_sender: true }, 'compromised')).toBe('Sent from a device whose key changed');
         expect(await red({}, 'trusted')).toBe('');
         expect(await red({}, 'verified')).toBe('');
         expect(await red({}, 'undecided')).toBe('');
@@ -341,7 +343,7 @@ describe('<aim-message-row> for the chat page', () => {
         });
         expect(await look('verified')).toMatchObject({ red: false, shield: 'verified', label: 'Reed phone · Verified (OMEMO 2)', trustable: false });
         expect(await look('undecided')).toEqual(undecided);
-        expect(await look('compromised')).toMatchObject({ red: true, shield: 'refused', label: 'Reed phone · Compromised (OMEMO 2)' });
+        expect(await look('compromised')).toMatchObject({ red: true, line: 'Sent from a device whose key changed', shield: 'refused', label: 'Reed phone · Compromised (OMEMO 2)' });
         el.remove();
     });
 
@@ -1608,10 +1610,11 @@ describe('the header\'s encryption button', () => {
         let lock = await lockOf(view);
         expect(lock.querySelector('svg.shield')).toBeNull();
         expect(lock.querySelector('svg[data-icon=lock]')).not.toBeNull();
-        expect(lock.title).toBe(`OMEMO 2 · a key you refused${tap}`);
+        // Issue #69: his compromised device is a key that changed, not one the user refused.
+        expect(lock.title).toBe(`OMEMO 2 · a key that changed${tap}`);
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
         lock = await lockOf(view);
-        expect(lock.title).toBe(`OMEMO 2 and 0.3 · a key you refused${tap}`);
+        expect(lock.title).toBe(`OMEMO 2 and 0.3 · a key that changed${tap}`);
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
