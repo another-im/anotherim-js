@@ -60,6 +60,26 @@ pub fn sealed_event(frame: &str) -> Option<&str> {
     module_event(frame, "notify").filter(|(name, _)| *name == "Sealed").map(|(_, object)| object)
 }
 
+/// The name Kotlin hears a `notify <SealedRead>` by.
+pub const SEALED_READ: &str = "notify.SealedRead";
+
+/// The name Kotlin hears a `message <OwnRead>` by.
+pub const OWN_READ: &str = "message.OwnRead";
+
+/// A chat read or written on another device, for the shell to withdraw its
+/// notice while the page is paused (the user, 2026-11-01: "739 new
+/// notifications" from a chat answered on the desktop): libtacky's call
+/// tier says `notify <SealedRead>` (a sent carbon, a `<displayed/>`
+/// marker's, a XEP-0490 read position, with the messages locked), a full
+/// client `message <OwnRead>` (the read watermark moved, here or on another
+/// device). As (the name Kotlin hears, the argument object's JSON).
+pub fn read_event(frame: &str) -> Option<(&'static str, &str)> {
+    if let Some((name, object)) = module_event(frame, "notify") {
+        return (name == "SealedRead").then_some((SEALED_READ, object));
+    }
+    module_event(frame, "message").filter(|(name, _)| *name == "OwnRead").map(|(_, object)| (OWN_READ, object))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +117,25 @@ mod tests {
         assert_eq!(sealed_event(r#"["event","notifyx","Sealed",{}]"#), None);
         assert_eq!(sealed_event(r#"["result","t",{}]"#), None);
         assert_eq!(call_event(r#"["event","notify","Incoming",{}]"#), None);
+    }
+
+    #[test]
+    fn a_chat_read_elsewhere_is_its_name_and_its_object() {
+        assert_eq!(
+            read_event(r#"["event","notify","SealedRead",{"acc":"a@x","chat":"b@x","timestamp":1}]"#),
+            Some((SEALED_READ, r#"{"acc":"a@x","chat":"b@x","timestamp":1}"#))
+        );
+        assert_eq!(
+            read_event(r#"["event","message","OwnRead",{"acc":"a@x","jid":"b@x","timestamp":1}]"#),
+            Some((OWN_READ, r#"{"acc":"a@x","jid":"b@x","timestamp":1}"#))
+        );
+        assert_eq!(read_event(r#"["event","notify","Sealed",{"acc":"a@x"}]"#), None);
+        assert_eq!(read_event(r#"["event","message","New",{"acc":"a@x"}]"#), None);
+        assert_eq!(read_event(r#"["event","calls","OwnRead",{}]"#), None);
+        assert_eq!(read_event(r#"["event","chatlist","SealedRead",{}]"#), None);
+        assert_eq!(read_event(r#"["result","t",{}]"#), None);
+        // the sealed message's own reading is untouched
+        assert_eq!(sealed_event(r#"["event","notify","SealedRead",{}]"#), None);
     }
 
     #[test]

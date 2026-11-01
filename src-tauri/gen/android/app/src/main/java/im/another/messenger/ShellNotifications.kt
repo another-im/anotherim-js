@@ -328,6 +328,23 @@ object ShellNotifications {
   }
 
   /**
+   * The person read or wrote `acc`'s chat `chat` somewhere -- on another
+   * device, which the call tier hears as `notify <SealedRead>` and a full
+   * session as `message <OwnRead>`, or the server's read push (a summary of
+   * kind `read`, PushNotices.fromOpen) -- so its notice goes, as Conversations
+   * and Monal withdraw theirs (the user, 2026-11-01: "739 new
+   * notifications" on the phone for a chat answered on the desktop), and a
+   * summary kept for a push job (PushConnect.Pending) goes with it rather
+   * than showing later. Counting starts again from one (SealedNotices).
+   */
+  fun readElsewhere(context: Context, acc: String, chat: String) {
+    if (acc.isEmpty() || chat.isEmpty()) return
+    val key = PushNotices.keyOf(acc, chat)
+    withdraw(context, key)
+    PushConnect.forget(context, key)
+  }
+
+  /**
    * The chats' notices showing now (ChatNotices.shade): the active list's,
    * read back from their extras, and what this process just posted.
    */

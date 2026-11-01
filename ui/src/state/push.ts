@@ -126,6 +126,13 @@ export interface ShellPush {
     /** `fcm` where the Android shell pushes through FCM (no VAPID key, the token as the node); else UnifiedPush. */
     via?(): string;
     /**
+     * The shell withdraws a chat's notice on a read push (mod_apush's
+     * summary of `kind: "read"`, docs/push.md "Read elsewhere"), so its
+     * registrations ask for them (`apushRead`). Android only: a desktop or
+     * browser would show such a push as a message.
+     */
+    reads?: boolean;
+    /**
      * The subscription the shell keeps now, without registering anything:
      * what a session of the call tier compares with the node registered
      * (Push `#registerLocked`). Fields '' or absent where there is none.
@@ -354,6 +361,7 @@ export class Push {
             // Web Push, UnifiedPush or FCM registration; without it, messages only.
             const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
             if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
+            if (this.#env.shell?.reads) options.apushRead = '1';
             const muteLists = serverMuteLists(this.#store);
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
             if (forgotten()) {
@@ -421,6 +429,7 @@ export class Push {
         const publicKey = sub?.envelope_key || rec.publicKey;
         const options: Record<string, JsonValue> = { pushModule: rec.module, apushCalls: 'also' };
         if (publicKey) options.apushEncryptionPublicKey = publicKey;
+        if (shell?.reads) options.apushRead = '1';
         const muteLists = rec.muteLists ?? serverMuteLists(this.#store);
         try {
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: rec.service, node, options, muteLists });
@@ -688,6 +697,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             },
         },
         shell: {
+            reads: true,
             subscribe: (vapid) => {
                 // One registration per key at a time: every account that
                 // connects asks (Push.register on each `connected`), and the

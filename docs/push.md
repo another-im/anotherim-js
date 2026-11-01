@@ -14,7 +14,8 @@ Preferences: [docs/delivery.md](delivery.md).
 
 Whatever shows a notice, it is one per chat, replaced as messages arrive,
 withdrawn on `message <OwnRead>` (read here, in another tab, or on another
-device), and a click opens the chat -- `NotificationController.cpp` and
+device; on Android also `notify <SealedRead>` and a read push, "Read
+elsewhere" below), and a click opens the chat -- `NotificationController.cpp` and
 `FdoNotifier.cpp`'s behaviour. tacky decides *whether* a message alerts (the
 read watermark and a short delay; `taco_notify`), so the UI shows every
 `<Notify>`.
@@ -213,6 +214,38 @@ the pushes:
   expedited job may start there, has the network while it runs, and is
   run again if the process dies. On API 30 WorkManager runs it as a
   foreground service with a quiet "Checking for new messages" notice.
+- **Read elsewhere.** The user, 2026-11-01: "739 new notifications" on
+  the phone for alice's chat, answered all along on the desktop, where
+  Conversations and Monal withdraw a chat's notices once it is read or
+  answered anywhere. The page withdraws on `message <OwnRead>`, but in the
+  background its WebView is paused, and with the messages locked (the
+  screen off over a secure lock, which is most of a phone's day) the
+  backend runs the call tier, whose session stays up and tells every
+  message as `notify <Sealed>`: `SealedNotices.kt` counted them from the
+  first the process heard, and nothing ever said the chat was read. The
+  shell now hears it itself: `native_calls.rs` hands Kotlin
+  `message <OwnRead>` (a full session, the page paused) and libtacky's
+  `notify <SealedRead>` (since its fix/call-tier-sealed-read: the call
+  tier saw our own send's carbon, a `<displayed/>` marker's carbon, or a
+  XEP-0490 read position of ours, for that chat) as `message.OwnRead` and
+  `notify.SealedRead` (`call_events.rs` `read_event`), and
+  `ShellNotifications.readElsewhere` withdraws the chat's notice, whoever
+  put it up, drops a summary a push job kept for it (`PushConnect.forget`)
+  and starts the chat's count from one again. The page does the same for
+  `<SealedRead>` while it is in front. A phone whose session is gone (the
+  process killed, the socket cut by Doze) hears neither; for it the
+  server has to say so with a push, which mod_apush does not do yet: it
+  clears the chat's count and holds the other devices' pushes for the
+  grace period when the user reads or writes, and sends nothing. The app
+  is ready for one: a sealed summary of `kind: "read"` (or an explicit
+  `count: 0`) naming the chat (`push_crypto.rs` `summary_of`, `read`) goes
+  to Kotlin as `kind: read` (`push_android.rs`), and
+  `PushServiceImpl.deliver` withdraws the chat's notice with it, wakes
+  nothing and shows nothing. The Android page asks for these pushes with
+  `apushRead: "1"` on its registrations (`ShellPush.reads`, `state/push.ts`),
+  which a server that does not know the field keeps and ignores; a
+  desktop or a browser does not ask, since they would show it as a
+  message. What mod_apush needs for it is under "Left to do".
 - **Unlocked by this device.** An encrypted store may also be opened by
   keys this phone keeps: Preferences, Lock and encryption, "Unlock with
   this device" (Android only, on an encrypted store). Since the split
@@ -519,3 +552,23 @@ scheme no workers); in `make dev` only with `?sw`.
   matched to a chat at all.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.
+- **A read push from mod_apush** (anotherim-server), for a phone whose
+  session is gone ("Read elsewhere" above). Today (master 3a0b477)
+  `note_activity` only deletes the chat's count, cancels the chat's
+  window and starts the grace period; nothing reaches the other devices.
+  What it should send: when a stanza from one of the account's resources
+  reads or writes a chat (`read_or_written`: a chat or groupchat message
+  with content, a XEP-0333 `<displayed/>`, a XEP-0490 publish), and the
+  chat had a count (something was pushed for it since the last read), one
+  push to each of the account's apush registrations that carries
+  `apushRead` and whose `apushResource` is not the resource that read --
+  at least those the chat was pushed to. The summary, sealed as any:
+  `{"v":2,"kind":"read","account":<account>,"chat":<chat as in the
+  message summaries>}`, nothing else (no name, no count, no id);
+  `apushCollapse` the chat's tag, as a message push of that chat has; in
+  the clear `apushKind: "read"`, so that apushd sends it at FCM's normal
+  priority (a high-priority message that shows nothing is the kind FCM
+  deprioritises) and, for APNs, as nothing the app does not ask for.
+  Never held by the window or the grace period. apushd's FCM module then
+  needs `read` among its kinds (`PushRoute.fcmBody` passes any kind but
+  `wake` through to the summary, which decides).

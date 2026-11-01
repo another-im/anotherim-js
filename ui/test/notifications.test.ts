@@ -124,6 +124,14 @@ describe('Notifications: which notice, for which account', () => {
         expect(n.withdrawn).toEqual([keyFor(WORK, MIRA)]);
     });
 
+    it("withdraws the chat's notice when the call tier says it was read on another device (notify <SealedRead>)", async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'SealedRead', { acc: WORK, chat: MIRA, timestamp: 1 });
+        transport.event('notify', '<SealedRead>', { acc: ANN, chat: MIRA, timestamp: 2 });
+        transport.event('notify', 'SealedRead', { acc: ANN });
+        expect(n.withdrawn).toEqual([keyFor(WORK, MIRA), keyFor(ANN, MIRA)]);
+    });
+
     it('ignores a notify or a read that names no account or no chat', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Notify', { jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });

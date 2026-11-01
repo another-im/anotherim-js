@@ -16,6 +16,13 @@ Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
   that repainting off for its windows and has WebKit draw whole frames,
   as WebKitGTK 2.50 did (ANOTHERIM_WEBKIT_DAMAGE=1 keeps WebKit's
   default).
+- Android: a chat's notification goes away once you read or answer the
+  chat on another device, as in Conversations and Monal, instead of
+  counting up to hundreds of "new messages" while the phone sat locked
+  in a pocket. The phone hears it from the server while it is connected
+  (needs the libtacky fix on fix/call-tier-sealed-read); for a phone
+  that is not, the app is ready for a "read" push the server does not
+  send yet.
 
 ## 0.7.20 — 2026-10-31
 

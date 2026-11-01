@@ -73,7 +73,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Notifications
 
-- One notice per chat, cleared when read
+- One notice per chat, cleared when read here or on another device
 - Unread count in the title and the launcher
 - Push while closed: Web Push, UnifiedPush, FCM
 - Per-chat mute

@@ -48,6 +48,11 @@ pub struct Summary {
     /// one message is told of once.
     pub id: String,
     pub archive_id: String,
+    /// The chat was read or written on another device of the account
+    /// (`kind: "read"`, or an explicit `count: 0`): nothing to show, the
+    /// chat's notice to withdraw (docs/push.md, "Read elsewhere"). A
+    /// missing count is still one message.
+    pub read: bool,
 }
 
 /// A JID as notice keys compare it: the local part and the domain

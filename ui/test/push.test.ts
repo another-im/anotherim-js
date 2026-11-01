@@ -383,6 +383,28 @@ describe('Push', () => {
         };
     }
 
+    it('over FCM, a shell that withdraws on a read push declares apushRead; one that does not, nothing more', async () => {
+        for (const reads of [true, false]) {
+            const shell = { ...fcmShell(), ...(reads ? { reads } : {}) };
+            const { transport, push } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+            const done = push.register('ann@another.im');
+            await settle();
+            answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
+            await settle();
+            transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
+            await settle();
+            const [args] = transport.calls('push', 'set_target').at(-1)!;
+            expect(args.options).toEqual({
+                pushModule: 'androidFromDisco',
+                apushCalls: 'also',
+                apushEncryptionPublicKey: 'X25519PUB=',
+                ...(reads ? { apushRead: '1' } : {}),
+            });
+            transport.answer('push', 'set_target', '');
+            await done;
+        }
+    });
+
     it('over FCM, a server whose apushd lists no FCM module is no service: nothing registers, and the delivery check falls back', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const shell = fcmShell();
@@ -589,8 +611,9 @@ describe('Push under offline mode (state/offline.ts)', () => {
 
 describe('Push in the call tier (storage `call`: the messages locked)', () => {
     const ANN = 'ann@another.im';
-    async function locked(current: { token?: string; endpoint?: string; p256dh?: string; auth?: string; envelope_key?: string }, rec: Partial<PushRecord> = {}, via = 'fcm') {
+    async function locked(current: { token?: string; endpoint?: string; p256dh?: string; auth?: string; envelope_key?: string }, rec: Partial<PushRecord> = {}, via = 'fcm', reads = false) {
         const shell: ShellPush = {
+            ...(reads ? { reads } : {}),
             subscribe: vi.fn(async () => Promise.reject(new Error('no subscribe while locked'))),
             map: vi.fn(async () => {}),
             unsubscribe: vi.fn(async () => {}),
@@ -653,6 +676,20 @@ describe('Push in the call tier (storage `call`: the messages locked)', () => {
         const done = push.register(ANN);
         await settle();
         expect(transport.calls('push', 'set_target').at(-1)?.[0].node).toBe(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG'));
+        transport.answer('push', 'set_target', '');
+        await done;
+    });
+
+    it("a shell that withdraws on a read push asks for them in the locked tier's declaration too", async () => {
+        const { transport, push } = await locked({ token: 'fcm-token-2', envelope_key: 'X25519PUB=' }, {}, 'fcm', true);
+        const done = push.register(ANN);
+        await settle();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].options).toEqual({
+            pushModule: 'androidFromDisco',
+            apushCalls: 'also',
+            apushEncryptionPublicKey: 'X25519PUB=',
+            apushRead: '1',
+        });
         transport.answer('push', 'set_target', '');
         await done;
     });

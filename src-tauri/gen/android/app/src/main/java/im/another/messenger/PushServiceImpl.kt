@@ -80,18 +80,26 @@ class PushServiceImpl : PushService() {
         Log.i(TAG, "push: the app is in front, its live session tells of it")
         return
       }
+      val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
+      // Who and how many, never what was said (PushNotices, push_notice.rs).
+      val push = if (out.has("error")) null else PushNotices.fromOpen(out)
+      // The chat was read or written on another device (mod_apush's read
+      // push, docs/push.md "Read elsewhere"): its notice goes, as
+      // Conversations and Monal withdraw theirs, and nothing wakes for it.
+      if (push != null && push.read) {
+        Log.i(TAG, "push: read elsewhere, the notice withdrawn (${PushLog.chat(push.acc, push.jid)})")
+        ShellNotifications.readElsewhere(context, push.acc, push.jid)
+        return
+      }
       // The app's own backend is in this process, out of sight: the push
       // says its session is gone or held (a frozen process, Doze), so it is
       // woken to take what waits (PushWakeWorker), the messages locked or
       // not; the notice below goes up meanwhile, as before.
       if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
-      val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
-      if (out.has("error")) {
+      if (push == null) {
         Log.w(TAG, "push: not opened: " + out.optString("error"))
         return
       }
-      // Who and how many, never what was said (PushNotices, push_notice.rs).
-      val push = PushNotices.fromOpen(out)
       val acc = push.acc
       val jid = push.jid
       val who = PushLog.chat(acc, jid)
