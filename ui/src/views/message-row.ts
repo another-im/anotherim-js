@@ -657,6 +657,14 @@ export class AimMessageRow extends LitElement {
                 font-size: var(--font-size-tiny);
                 color: var(--negative);
             }
+            /* A room send that left out members no key reached (issue 12). */
+            .left-out-line {
+                margin-top: 4px;
+                font-size: var(--font-size-tiny);
+                color: var(--warning);
+                text-align: end;
+                overflow-wrap: anywhere;
+            }
             .failed-line.too-long {
                 flex-wrap: wrap;
             }
@@ -1565,6 +1573,7 @@ export class AimMessageRow extends LitElement {
                       </div>`
                     : this.#meta(m, own, readHere)}
                 ${own ? this.#failedLine(m) : nothing}
+                ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
                     : nothing}
@@ -2015,6 +2024,19 @@ export class AimMessageRow extends LitElement {
             <span class="why">${why}</span>
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
         </div>`;
+    }
+
+    /**
+     * A room message that went out encrypted to every member but those none
+     * of whose devices it could be encrypted to (libtacky's
+     * `omemo_left_out`, issue 12): who did not get it, under the bubble.
+     * Trusting one of their keys (the room's encryption sheet) lets the next
+     * message reach them.
+     */
+    #leftOutLine(m: Message) {
+        const who = m.omemo_left_out ?? [];
+        if (!who.length || m.retracted || m.server_status === 'failed') return nothing;
+        return html`<div class="left-out-line" role="note">${t('Not delivered to {members}', { members: who.join(', ') })}</div>`;
     }
 
     #fire(name: string, detail: unknown) {

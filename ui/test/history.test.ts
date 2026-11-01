@@ -415,6 +415,17 @@ describe('ChatHistory live events', () => {
         expect(messageBody(history.state.messages[3]!)).toBe(text);
     });
 
+    it('a room send that went to the others fails no row, and its <Status> names whom it left out (issue 12)', async () => {
+        const own = (ts: number) => row(ts, { is_outgoing: true, server_status: 'pending', encryption: 'omemo' });
+        const { transport, history } = await opened(true, [own(100), own(200)]);
+        transport.event('omemo', 'MembersUnreachable', { acc: ACC, jid: CHAT, members: [{ jid: 'reed@example.net', reason: 'no_usable_device' }], sent: true });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, server_status: 'pending', omemo_profiles: ['v2'], omemo_left_out: ['reed@example.net'] });
+        expect(history.state.messages[0]).toMatchObject({ server_status: 'pending', omemo_left_out: ['reed@example.net'] });
+        // A later failure of another kind is not dressed in those names.
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, server_status: 'failed', fail_reason: 'encrypt' });
+        expect(history.state.messages[1]!.error).toBeUndefined();
+    });
+
     it('hears <MembersUnreachable> only for its own room', async () => {
         const { transport, history } = await opened(true, [row(100, { is_outgoing: true, server_status: 'pending' })]);
         transport.event('omemo', 'MembersUnreachable', { acc: ACC, jid: 'other@muc.x', members: [{ jid: 'x@y', reason: 'no_devices' }] });

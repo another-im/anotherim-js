@@ -15,6 +15,12 @@ new words: the end-to-end tests find controls by their English labels.
   "Verify for <server>". Anyone else's never opens by itself: a quiet
   "Verification request from <address>" notice at the top opens it on a
   click (#66, asxpi).
+- An encrypted group message is no longer held back from everyone when
+  one member has no key it can be encrypted to: it goes to the others,
+  and a line under it says "Not delivered to" and who (libtacky issue
+  12). Trusting one of their keys lets the next message reach them. This
+  needs the libtacky that leaves such members out; until then a room
+  send still fails as before.
 - The chat list header's "…" ("More") button is now a gear named
   "Settings" that opens Settings directly, with no menu. Its other entries
   moved to the account menu: "Calls" right after "Saved messages", above

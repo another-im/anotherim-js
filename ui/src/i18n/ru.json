@@ -973,6 +973,7 @@
     "Not available with this app's call engine yet.": "Пока недоступно с движком звонков этого приложения.",
     "Not connected": "Нет подключения",
     "Not connected.": "Нет подключения.",
+    "Not delivered to {members}": "Не доставлено: {members}",
     "Not encrypted": "Не зашифровано",
     "Not end-to-end encrypted: this room cannot use OMEMO": "Без сквозного шифрования: эта комната не может использовать OMEMO",
     "Not end-to-end encrypted; tap to choose the encryption, hold for encryption information": "Без сквозного шифрования; нажмите, чтобы выбрать шифрование, удерживайте для сведений о шифровании",

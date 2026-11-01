@@ -107,6 +107,13 @@ export interface Message {
      * or empty when not known (an older row, a send still waiting for keys).
      */
     omemo_profiles?: string[];
+    /**
+     * A room message of ours under OMEMO: the bare JIDs of the members it
+     * was not encrypted to, none of their devices being usable, while every
+     * other member got it (libtacky 1.1.19, issue 12). Absent when it left
+     * out no one.
+     */
+    omemo_left_out?: string[];
     jid?: string;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: string;

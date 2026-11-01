@@ -630,10 +630,13 @@ export class ChatHistory {
         return this.#state.thread === null ? {} : { thread: this.#state.thread };
     }
 
-    /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send could reach. */
+    /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send that failed could reach. */
     #onUnreachable(args: Record<string, JsonValue>): void {
         const { acc, chat, groupchat } = this.#state;
         if (!acc || !groupchat || str(args.acc) !== acc || str(args.jid) !== chat) return;
+        // A send that went to the others (`sent`, libtacky 1.1.19) fails no
+        // row: its row names whom it left out (Message.omemo_left_out).
+        if (args.sent === true) return;
         const members = Array.isArray(args.members) ? args.members : [];
         const jids = members
             .map((m) => (m && typeof m === 'object' && !Array.isArray(m) ? str(m.jid) : ''))

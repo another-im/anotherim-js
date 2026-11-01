@@ -960,6 +960,7 @@
     "Not available with this app's call engine yet.": "Aún no disponible con el motor de llamadas de esta app.",
     "Not connected": "Sin conexión",
     "Not connected.": "Sin conexión.",
+    "Not delivered to {members}": "No entregado a {members}",
     "Not encrypted": "Sin cifrar",
     "Not end-to-end encrypted: this room cannot use OMEMO": "Sin cifrado de extremo a extremo: esta sala no puede usar OMEMO",
     "Not end-to-end encrypted; tap to choose the encryption, hold for encryption information": "Sin cifrado de extremo a extremo; toca para elegir el cifrado, mantén pulsado para ver la información de cifrado",

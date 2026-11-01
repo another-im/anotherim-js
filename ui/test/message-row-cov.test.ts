@@ -200,6 +200,16 @@ describe('files on their way', () => {
         expect(q(el, '.failed-line .why')!.textContent).toBe('Not sent: the Telegram gateway did not take it');
         expect(q(el, '.failed-line .retry-send')).not.toBeNull();
     });
+
+    it('a room message that left out members no key reached names them under the bubble, and no Retry (issue 12)', async () => {
+        const el = await draw(msg({ is_outgoing: true, encryption: 'omemo', omemo_left_out: ['reed@example.net', 'lena@example.org'], content: { type: 'text', body: 'hi' } }));
+        expect(q(el, '.left-out-line')!.textContent).toBe('Not delivered to reed@example.net, lena@example.org');
+        expect(q(el, '.failed-line')).toBeNull();
+        const none = await draw(msg({ is_outgoing: true, encryption: 'omemo', omemo_left_out: [], content: { type: 'text', body: 'hi' } }));
+        expect(q(none, '.left-out-line')).toBeNull();
+        const theirs = await draw(msg({ is_outgoing: false, omemo_left_out: ['reed@example.net'], content: { type: 'text', body: 'hi' } }));
+        expect(q(theirs, '.left-out-line')).toBeNull();
+    });
 });
 
 describe('touches taken back', () => {

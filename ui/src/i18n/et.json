@@ -947,6 +947,7 @@
     "Not available with this app's call engine yet.": "Selle rakenduse kõnemootoriga pole veel saadaval.",
     "Not connected": "Pole ühendatud",
     "Not connected.": "Pole ühendatud.",
+    "Not delivered to {members}": "Kohale ei jõudnud: {members}",
     "Not encrypted": "Krüpteerimata",
     "Not end-to-end encrypted: this room cannot use OMEMO": "Pole otspunktkrüpteeritud: see ruum ei saa OMEMO-t kasutada",
     "Not end-to-end encrypted; tap to choose the encryption, hold for encryption information": "Pole otspunktkrüpteeritud; puuduta krüpteeringu valimiseks, hoia all krüpteerimise teabe nägemiseks",

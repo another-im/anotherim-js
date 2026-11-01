@@ -968,6 +968,7 @@
   "Not available with this app's call engine yet.": "",
   "Not connected": "",
   "Not connected.": "",
+  "Not delivered to {members}": "",
   "Not encrypted": "",
   "Not end-to-end encrypted: this room cannot use OMEMO": "",
   "Not end-to-end encrypted; tap to choose the encryption, hold for encryption information": "",
