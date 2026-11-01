@@ -243,6 +243,12 @@ describe('the chat header', () => {
         // A tooltip's delay before it shows, none before it goes; no colour on the button's hover.
         expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*visibility 0s linear 500ms/);
         expect(text).not.toMatch(/\.who-button:hover\s*[,{]/);
+        // No flicker at the header's foot (the user, 2026-11-01): a hiding
+        // popover takes no pointer, a shown one does, and a bridge spans the
+        // gap between the button and it, so the two stay one hover.
+        expect(text).toMatch(/\.presence-pop\s*\{[^}]*pointer-events:\s*none/);
+        expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*pointer-events:\s*auto/);
+        expect(text).toMatch(/\.presence-pop::before\s*\{[^}]*bottom:\s*100%[^}]*height:\s*8px/);
     });
 
     it("words a device's line in deviceSeen's parts, and a gateway's device as offline with Telegram's last seen as its time", () => {

@@ -728,7 +728,23 @@ export class AimChatView extends LitElement {
                (the user, 2026-11-01: "make the popup not instant - add
                standard popup delay"), so a pointer crossing the header on
                its way elsewhere raises nothing; it goes at once. Hidden by
-               visibility, not display, for the delay to be a transition's. */
+               visibility, not display, for the delay to be a transition's.
+
+               It flickered (the user, 2026-11-01: "When we hover the mouse
+               over the chat header, as the animation is ongoing, it is
+               flickering before it goes stable"): the popover is the
+               button's child, so the pointer on it keeps the button
+               hovered, but it hung 2px below the button, over the header's
+               own bottom edge, and a pointer in that strip -- on its way
+               down to the popover, or resting at the status line's foot --
+               hovered neither. The popover then faded out, still hit-tested
+               while it did, so the pointer one pixel lower landed on it,
+               hovered the button again and waited the whole half second
+               before it faded back in: out and in, again with each pixel of
+               a hand's jitter. Now the hiding popover takes no pointer
+               (pointer-events: none until it is shown), so going away is
+               final, and a bridge over the gap (::before, as wide as the
+               popover) keeps the shown popover and the button one hover. */
             .who-button {
                 position: relative;
             }
@@ -738,6 +754,7 @@ export class AimChatView extends LitElement {
                 gap: 6px;
                 visibility: hidden;
                 opacity: 0;
+                pointer-events: none;
                 transition:
                     opacity 120ms ease,
                     visibility 0s linear 120ms;
@@ -769,10 +786,20 @@ export class AimChatView extends LitElement {
                 }
             }
 
+            .presence-pop::before {
+                content: '';
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 100%;
+                height: 8px;
+            }
+
             .who-button:hover .presence-pop,
             .who-button:focus-visible .presence-pop {
                 visibility: visible;
                 opacity: 1;
+                pointer-events: auto;
                 transition:
                     opacity 120ms ease 500ms,
                     visibility 0s linear 500ms;

@@ -4,6 +4,12 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+- The devices popover under a contact's name no longer flickers when the
+  pointer rests at the header's foot or moves down onto it: the button
+  and the popover are one hover, and the popover once going stays gone.
+
 ## 0.7.20 — 2026-11-01
 
 Built on libtacky 1.1.18; pairs with tackygram 0.3.14.

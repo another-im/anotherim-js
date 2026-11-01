@@ -304,6 +304,35 @@ gc.disable()
 Gtk.Settings.get_default().set_property('gtk-xft-dpi', 96 * 1024)
 Gdk.Screen.get_default().set_resolution(96.0)
 
+# The screen's WebView, for the steps that move a real pointer over it.
+_pointer_view = [None]
+
+
+def pointer_path(points, every=16):
+    """A step on this side of the page: GDK motion events into the WebView
+    at these points (window pixels), `every` ms apart, so WebKit's own hit
+    testing says what is hovered. Fire and forget: the step's fixed 600ms
+    and the checks after it wait for the rest."""
+    def move(x, y):
+        view = _pointer_view[0]
+        win = view.get_window() if view else None
+        if not win:
+            return False
+        ev = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
+        ev.motion.window = win
+        ev.motion.x = ev.motion.x_root = x
+        ev.motion.y = ev.motion.y_root = y
+        ev.motion.time = Gtk.get_current_event_time()
+        ev.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
+        view.event(ev)
+        return False
+
+    def step():
+        for k, (x, y) in enumerate(points):
+            GLib.timeout_add(k * every, move, x, y)
+    return step
+
+
 # -- what is checked -------------------------------------------------------------
 
 # Collects, from every shadow root, the facts the checks below are about.
@@ -3963,6 +3992,36 @@ def status_screens(theme):
 
 SCREENS += status_screens('night') + status_screens('day')
 
+# The devices popover under a real pointer (the user, 2026-11-01: "When we
+# hover the mouse over the chat header, as the animation is ongoing, it is
+# flickering before it goes stable"). GDK motion events into the WebView,
+# so WebKit's own hit testing decides :hover. The popover hung 2px under the
+# name button; a pointer in that strip hovered neither, the popover faded,
+# was still hit while it did, and the pointer one pixel lower raised it again
+# after the half-second delay. Now: the pointer going slowly from the status
+# line down onto the popover keeps the button hovered all the way, and one
+# that leaves through the popover's foot hides it for good. The points are
+# the 1100px layout's: the button spans y 4..48 from x 331, the popover
+# opens 2px under it.
+POINTER_REC = (f"(() => {{ const who = {CHAT}.querySelector('header .who-button'); window.__pop = {{ lost: 0, back: 0, y: 0, left: false }}; "
+               "let was = false; document.addEventListener('mousemove', (e) => { const p = window.__pop; p.y = e.clientY; const h = who.matches(':hover'); "
+               "if (was && !h) { if (p.y <= 100) p.lost++; else p.left = true; } if (!was && h && p.left) p.back++; was = h; }, true); })()")
+POP_SHOWN = f"(() => {{ const c = getComputedStyle({POP}); return c.visibility === 'visible' && c.opacity === '1'; }})()"
+POP_GONE = f"getComputedStyle({POP}).visibility === 'hidden'"
+SCREENS.append(('devices popover pointer', 1100, 720, [
+    OPEN_PAVEL,
+    ('the name button where the pointer goes', f"(() => {{ const r = {CHAT}.querySelector('header .who-button').getBoundingClientRect(); return r.left < 450 && r.right > 450 && r.top < 40 && r.bottom > 46 && r.bottom < 52; }})()"),
+    POINTER_REC,
+    pointer_path([(450, 40)]),
+    ('on the status line, the popover comes after its delay', f"{CHAT}.querySelector('header .who-button').matches(':hover') && {POP_SHOWN}"),
+    pointer_path([(450, y) for y in range(40, 71)], every=30),
+    '', '',
+    ('down onto the popover, a pixel at a time: the button hovered all the way, the popover shown', f"window.__pop.y >= 70 && window.__pop.lost === 0 && {POP_SHOWN}"),
+    pointer_path([(450, y) for y in range(70, 260, 6)], every=12),
+    '', '',
+    ('out through its foot: gone, and nothing raised it again', f"window.__pop.y >= 250 && window.__pop.left && window.__pop.back === 0 && {POP_GONE}"),
+], '', None, 'night'))
+
 # The line under a person's name (the user, 2026-10-27: "what we display
 # under the name: "<presence icon> presence text", the color is same as
 # now. in case of missing text - "Last seen recently" etc. If case of
@@ -6072,6 +6131,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     win = Gtk.Window()
     win.set_default_size(width, height)
     view = WebKit2.WebView()
+    _pointer_view[0] = view
     ucm = view.get_user_content_manager()
     ucm.add_script(WebKit2.UserScript(
         IDLE_JS, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
