@@ -110,3 +110,75 @@ describe('the autofetch policy', () => {
         expect(seen).toEqual(['idle']);
     });
 });
+
+/*
+ * Conversations' Wi-Fi rule (the user, 2026-11-01: "auto download on
+ * wifi"): on a metered connection nothing auto-downloads unless
+ * "Auto-download on mobile data" is on. Only the Android shell says metered.
+ */
+describe('the auto-download on mobile data', () => {
+    afterEach(() => {
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+    });
+
+    async function policy(metered: () => boolean) {
+        const { transport, store } = await setup();
+        const { Attachments } = await import('../src/state/attachments.js');
+        const seen = new Map<string, string[]>();
+        const a = new Attachments(store.api, (url, t) => seen.set(url, [...(seen.get(url) ?? []), t.state]));
+        a.useContactTest(() => true);
+        a.useOwnDomain(() => 'example.org');
+        a.useMetered(metered);
+        store.settings.subscribe((k, v) => a.applySetting(k, v));
+        const first = (url: string) => {
+            a.want(url, { auto: true, from: 'pavel@example.org' });
+            return seen.get(url)?.[0];
+        };
+        return { transport, a, first };
+    }
+
+    it('holds every automatic fetch while metered, until the switch is on', async () => {
+        let metered = true;
+        const { transport, first } = await policy(() => metered);
+        expect(first('https://upload.example.org/a.png')).toBe('idle');
+        // Off the metered network: the next one comes by itself again.
+        metered = false;
+        expect(first('https://upload.example.org/b.png')).not.toBe('idle');
+        // Metered again, with "Auto-download on mobile data" on.
+        metered = true;
+        transport.event('setting', 'Changed', { key: 'attachment_autofetch_metered', value: '1' });
+        expect(first('https://upload.example.org/c.png')).not.toBe('idle');
+        transport.event('setting', 'Changed', { key: 'attachment_autofetch_metered', value: '0' });
+        expect(first('https://upload.example.org/d.png')).toBe('idle');
+    });
+
+    it('never holds a tap', async () => {
+        const seen: string[] = [];
+        const { store } = await setup();
+        const { Attachments } = await import('../src/state/attachments.js');
+        const a = new Attachments(store.api, (_url, t) => seen.push(t.state));
+        a.useMetered(() => true);
+        a.want('https://upload.example.org/a.png', { from: 'pavel@example.org' });
+        expect(seen[0]).not.toBe('idle');
+    });
+
+    it('asks the Android shell, and nothing else is ever metered', async () => {
+        const { metered } = await import('../src/state/metered.js');
+        const { fakeAndroidShell } = await import('./android-shell-fake.js');
+        const g = globalThis as { AndroidShell?: unknown };
+        expect(metered()).toBe(false);
+        g.AndroidShell = fakeAndroidShell({ metered: () => true });
+        expect(metered()).toBe(true);
+        g.AndroidShell = fakeAndroidShell({ metered: () => false });
+        expect(metered()).toBe(false);
+        // A shell from before the method, or one that throws: not metered.
+        g.AndroidShell = fakeAndroidShell({});
+        expect(metered()).toBe(false);
+        g.AndroidShell = fakeAndroidShell({
+            metered: () => {
+                throw new Error('gone');
+            },
+        });
+        expect(metered()).toBe(false);
+    });
+});

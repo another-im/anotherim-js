@@ -1,3 +1,4 @@
+import { metered } from './metered.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import type { JsonValue } from '../protocol/frames.js';
@@ -304,6 +305,7 @@ export class Store {
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
         this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
+        this.#attachments.useMetered(metered);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         // A call window's page (state/call-window.ts) shows the calls its
         // owner tells it, never its own engine's.

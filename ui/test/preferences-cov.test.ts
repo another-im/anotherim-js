@@ -87,8 +87,8 @@ describe('a build without some modules', () => {
         const r = await rig({ hostUploads: true });
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
-        expect(sub('storage')).toBe('Auto-download, media on disk, sent files');
-        expect(sub('advanced')).toBe('Version, build, encryption, log');
+        expect(sub('storage')).toBe('Auto-download, cache, encryption, log');
+        expect(sub('advanced')).toBeUndefined();
         root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.show-stickers')).not.toBeNull();
@@ -98,7 +98,7 @@ describe('a build without some modules', () => {
 
         const plain = await rig();
         const p = await prefs(plain);
-        expect(p.root.querySelector('.category[data-section="storage"] .sub')!.textContent!.trim()).toBe('Auto-download, media on disk');
+        expect(p.root.querySelector('.category[data-section="storage"] .sub')!.textContent!.trim()).toBe('Auto-download, encryption, log');
         await plain.stop();
     });
 });
@@ -117,7 +117,7 @@ describe("the app's own certificates", () => {
             held = [];
             return null;
         });
-        const { root, settle } = await prefs(r, { section: 'advanced' });
+        const { root, settle } = await prefs(r, { section: 'accounts' });
         await until(() => !!root.querySelector('.app-certificates .cert'));
         const row = root.querySelector<HTMLButtonElement>('.app-certificates .cert')!;
         expect(row.textContent).toContain('xmpp.example.org');
@@ -146,7 +146,7 @@ describe("the app's own certificates", () => {
         r.answer('setting', 'untrust_certificate', () => {
             throw new Error('the pin store is read-only');
         });
-        const { root } = await prefs(r, { section: 'advanced' });
+        const { root } = await prefs(r, { section: 'accounts' });
         await until(() => !!root.querySelector('.app-certificates .cert'));
         r.answer('setting', 'certificates', () => {
             throw new Error('unreadable');
@@ -166,13 +166,13 @@ describe('an encrypted store', () => {
     // One status row, and its action only when Not encrypted (the review of 2026-10-27).
     it('offers no action, and a removal still pending keeps its Cancel', async () => {
         const r = await rig({ storageStatus: 'unlocked' });
-        const { root } = await prefs(r, { section: 'advanced' });
+        const { root } = await prefs(r, { section: 'storage' });
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
         await r.stop();
         const p = await rig({ storageStatus: 'pending-decrypt' });
-        const { root: pr } = await prefs(p, { section: 'advanced' });
+        const { root: pr } = await prefs(p, { section: 'storage' });
         expect(pr.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Turns off at the next start.');
         expect(pr.querySelector('.storage-action')!.textContent).toContain('Cancel pending removal');
         await p.stop();
@@ -180,14 +180,14 @@ describe('an encrypted store', () => {
 });
 
 
-describe('Data and storage, refused', () => {
-    it('a failed clear of the sent files says why', async () => {
+describe('Media and storage, refused', () => {
+    it('a failed Clear cache says why', async () => {
         const r = await rig({ hostUploads: true });
         r.transport.files.outboxTrim = async () => {
             throw new Error('the folder is busy');
         };
         const { root } = await prefs(r, { section: 'storage' });
-        root.querySelector<HTMLButtonElement>('.clear-sent-files')!.click();
+        root.querySelector<HTMLButtonElement>('.clear-cache')!.click();
         await until(() => !!r.store.ui.state.dialog);
         reply(r.store, true);
         await until(() => r.store.ui.state.toast !== '');
@@ -243,7 +243,7 @@ describe('the log, where the backend has a file and native loggers', () => {
         await preferences(r.store).refresh();
         const copied: Array<[string, string | undefined]> = [];
         r.store.ui.copy = async (text: string, what?: string) => void copied.push([text, what]);
-        const { root, settle } = await prefs(r, { section: 'advanced' });
+        const { root, settle } = await prefs(r, { section: 'storage' });
         await until(() => !!root.querySelector('.log-native') && !!root.querySelector('.path'));
         const native = root.querySelector<HTMLButtonElement>('.log-native')!;
         expect(native.getAttribute('aria-checked')).toBe('false');

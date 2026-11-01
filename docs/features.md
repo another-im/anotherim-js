@@ -78,6 +78,17 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Push while closed: Web Push, UnifiedPush, FCM
 - Per-chat mute
 
+## Settings
+
+- Categories with search; Accounts first, the app's own certificates at
+  the end of its page
+- Media and storage: Attachments (auto-download from contacts, largest
+  image, auto-download on mobile data on Android, send files directly,
+  cache limit and Clear cache for the sent-file copies) and Database
+  (database encryption, attachments encryption, the log file, backup)
+- The app's and libtacky's version at the foot of the list, each copied
+  with a tap
+
 ## App
 
 - Night and Day themes, accent colour, wallpaper

@@ -10,7 +10,7 @@ import {
     type MediaSecret,
 } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
-import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, AUTOFETCH_STICKERS, KEEP_DECRYPTED } from './preferences.js';
+import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, AUTOFETCH_METERED, AUTOFETCH_STICKERS, KEEP_DECRYPTED } from './preferences.js';
 import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
@@ -269,6 +269,10 @@ export class Attachments {
     #autofetch = AUTOFETCH_DEFAULT;
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
     #foreign = false;
+    /** "Auto-download on mobile data" (`attachment_autofetch_metered`), off by default. */
+    #onMetered = false;
+    /** Whether the connection is metered now (`state/metered.ts`); never, until the store says how to tell. */
+    #metered: () => boolean = () => false;
     #stickers = STICKERS_DEFAULT;
     /**
      * The stickers already here by their hash (`sha-256:BASE64`): a picture
@@ -326,12 +330,13 @@ export class Attachments {
      * policy the backend would have applied.
      */
     async loadPolicy(): Promise<void> {
-        const [stored, max, foreign, keep, stickers] = await Promise.all([
+        const [stored, max, foreign, keep, stickers, metered] = await Promise.all([
             this.#api.settingGet(AUTOFETCH).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_FOREIGN).catch(() => ''),
             this.#api.settingGet(KEEP_DECRYPTED).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_STICKERS).catch(() => ''),
+            this.#api.settingGet(AUTOFETCH_METERED).catch(() => ''),
         ]);
         /*
          * "Auto-download from contacts" is one switch since 0.7.5 (the user,
@@ -353,6 +358,7 @@ export class Attachments {
         this.applySetting(AUTOFETCH_STICKERS, stickers);
         this.applySetting(AUTOFETCH_MAX, max);
         this.applySetting(KEEP_DECRYPTED, keep);
+        this.applySetting(AUTOFETCH_METERED, metered);
         // Off: a plaintext cache left by an earlier spell (or version) goes.
         if (!this.#keepDecrypted) await this.#dropPlain();
     }
@@ -372,6 +378,8 @@ export class Attachments {
             this.#maxBytes = value !== '' && Number.isFinite(n) && n >= 0 ? n : AUTOFETCH_MAX_DEFAULT;
         } else if (key === AUTOFETCH_FOREIGN) {
             this.#foreign = value === '1';
+        } else if (key === AUTOFETCH_METERED) {
+            this.#onMetered = value === '1';
         } else if (key === AUTOFETCH_STICKERS) {
             this.#stickers = value === 'contacts' || value === 'never' ? value : STICKERS_DEFAULT;
         } else if (key === KEEP_DECRYPTED) {
@@ -399,6 +407,11 @@ export class Attachments {
      */
     useContactTest(fn: (jid: string) => boolean | Promise<boolean>): void {
         this.#isContact = fn;
+    }
+
+    /** How to tell a metered connection (the Android shell's `metered`); none elsewhere. */
+    useMetered(fn: () => boolean): void {
+        this.#metered = fn;
     }
 
     /** The account a `p2p:` file is read under (`file read` is per account). */
@@ -525,6 +538,7 @@ export class Attachments {
             from: opts.from ?? '',
             policy: opts.sticker ? `stickers ${this.#stickers}` : this.#autofetch,
             foreign: this.#foreign,
+            metered: !opts.sticker && !this.#onMetered && this.#metered(),
         });
         this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         // The policy is about requests, and bytes already in the cache (the
@@ -1110,10 +1124,15 @@ export class Attachments {
      * never auto-download, not even from our own server); and the file on
      * our own server (the account's domain or a subdomain: the upload
      * service, a gateway's media) unless the foreign-host setting, which
-     * follows the switch, allows any.
+     * follows the switch, allows any. On a metered connection (the
+     * Android app on mobile data) nothing at all, unless "Auto-download on
+     * mobile data" is on: Conversations' Wi-Fi rule (the user, 2026-11-01).
+     * A sticker is not an attachment, and keeps its own rule and its
+     * 512 KiB cap.
      */
     #autofetchAllowed(url: string, from: string): boolean | Promise<boolean> {
         if (this.#autofetch === 'never') return false;
+        if (!this.#onMetered && this.#metered()) return false;
         if (!this.#ownHost(url) && !this.#foreign) return false;
         if (this.#autofetch !== 'contacts') return true;
         return from !== '' && this.#isContact(from);

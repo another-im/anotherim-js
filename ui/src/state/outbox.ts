@@ -89,9 +89,16 @@ export class Outbox extends Observable {
         for (const off of this.#off.splice(0)) off();
     }
 
-    /** Bring the folder under the cap (the stored one, or `cap`); resolves when done. */
-    trim(cap = this.cap): Promise<void> {
+    /**
+     * Bring the folder under the cap (the stored one, or `cap`); resolves
+     * when done. A stored `0` is Unlimited (the cache limit's last choice,
+     * 2026-11-01): nothing is trimmed, the size is read again for the
+     * Clear cache row. A `cap` given is that bound, `0` none left.
+     */
+    trim(cap?: number): Promise<void> {
         if (!this.available) return Promise.resolve();
+        if (cap === undefined && this.cap === 0) return this.refreshUsage();
+        cap ??= this.cap;
         if (this.#running) {
             this.#again = true;
             return this.#running;

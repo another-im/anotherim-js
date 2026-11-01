@@ -40,8 +40,14 @@ export interface AndroidShell {
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. */
     takeDeepLink(): string;
-    /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for About. */
+    /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for the settings' version line. */
     buildKind(): string;
+    /**
+     * Whether the default network is metered now (mobile data, a metered
+     * Wi-Fi), for the auto-download's Wi-Fi rule (state/metered.ts). Absent
+     * on an older shell.
+     */
+    metered?(): boolean;
     /** The OAuth sign-in's redirect the browser came back with (`im.another.messenger:/oauth?…`), once, or ""; announced by `__anotherOAuthRedirect`. */
     takeOAuthRedirect(): string;
     // -- a share from another app (state/share-in.ts, ShareInbox.kt) --

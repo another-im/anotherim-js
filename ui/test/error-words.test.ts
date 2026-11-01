@@ -104,7 +104,7 @@ describe('Settings', () => {
         const r = await rig();
         r.answer('setting', 'certificates', () => [{ host: 'xmpp.example.org', sha256: 'AB:CD', ignore_until: 0, expired: false }]);
         refuse(r, 'setting', 'untrust_certificate', 'the pin store is read-only');
-        const root = await prefs(r, 'advanced');
+        const root = await prefs(r, 'accounts');
         await until(() => !!root.querySelector('.app-certificates .cert'));
         root.querySelector<HTMLButtonElement>('.app-certificates .cert')!.click();
         await until(() => !!r.store.ui.state.dialog);
@@ -114,13 +114,13 @@ describe('Settings', () => {
         await r.stop();
     });
 
-    it("sent files the shell cannot clear: the shell's own words", async () => {
+    it("a cache the shell cannot clear: the shell's own words", async () => {
         const r = await rig({ hostUploads: true });
         r.transport.files.outboxTrim = async () => {
             throw new Error('the folder is busy');
         };
         const root = await prefs(r, 'storage');
-        root.querySelector<HTMLButtonElement>('.clear-sent-files')!.click();
+        root.querySelector<HTMLButtonElement>('.clear-cache')!.click();
         await until(() => !!r.store.ui.state.dialog);
         reply(r.store, true);
         await until(() => r.store.ui.state.toast !== '');

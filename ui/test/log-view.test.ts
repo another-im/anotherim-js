@@ -44,8 +44,9 @@ async function opened({ tauri = true, writing = true } = {}) {
     const overlays = document.createElement('aim-overlays') as AimOverlays;
     overlays.store = store;
     document.body.replaceChildren(overlays);
-    // One page per category since 2026-10-05: straight to the one this looks at.
-    store.ui.open('preferences', { section: 'advanced' });
+    // One page per category since 2026-10-05: straight to the one this
+    // looks at, Media and storage's Database card since 2026-11-01.
+    store.ui.open('preferences', { section: 'storage' });
     await wait(30);
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
@@ -53,7 +54,7 @@ async function opened({ tauri = true, writing = true } = {}) {
     return { transport, backend, store, overlays, prefs: prefs.shadowRoot! };
 }
 
-/** Open the log from Diagnostics; the sheet, read. */
+/** Open the log from the Database card; the sheet, read. */
 async function viewLog(overlays: AimOverlays, prefs: ShadowRoot) {
     prefs.querySelector<HTMLButtonElement>('.view-log')!.click();
     await overlays.updateComplete;

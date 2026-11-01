@@ -22,13 +22,23 @@ export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
  */
 export const AUTOFETCH_STICKERS = 'attachment_autofetch_stickers';
 /**
+ * Conversations' Wi-Fi rule (the user, 2026-11-01: "auto download on
+ * wifi"): `1` lets the auto-downloads above happen on a metered (mobile)
+ * connection too; `0` (the default) holds every one of them there until a
+ * tap. Only the Android app is ever metered (`state/metered.ts`). The
+ * page's own setting, read by `attachments.ts`.
+ */
+export const AUTOFETCH_METERED = 'attachment_autofetch_metered';
+/**
  * MEDIA.md §5.4: `1` delivers a 1:1 message from anyone, `0` (the default)
  * only from a contact; Tacky enforces it and announces what it dropped as
  * `message <Blocked>`.
  */
 export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
 /**
- * MEDIA.md §0.2: `1` keeps an encrypted file decrypted on disk -- in Tacky's
+ * MEDIA.md §0.2, Settings' "Attachments encryption" read inverted (on is
+ * `0`, since 2026-11-01; the key stays for the stores that have it):
+ * `1` keeps an encrypted file decrypted on disk -- in Tacky's
  * store, and here in the browser's cache -- once it is downloaded; `0` (the
  * default) keeps it as ciphertext and decrypts it in memory on every use.
  * Read by `attachments.ts` too.
@@ -101,7 +111,8 @@ export const SHOW_STICKERS = 'show_stickers';
 export const MESSAGE_STYLING = 'message_styling';
 /**
  * The bound on the copies of sent files the shell keeps (`state/outbox.ts`):
- * bytes, `512 MiB` by default. Oldest copies go first once the folder is
+ * bytes, `512 MiB` by default, `0` for no bound (Settings' "Cache limit",
+ * Unlimited, since 2026-11-01). Oldest copies go first once the folder is
  * over it; a copy whose upload has not succeeded never does.
  */
 export const SENT_FILES_CAP = 'sent_files_cap_bytes';
@@ -205,6 +216,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_MAX]: '5242880',
     [AUTOFETCH_FOREIGN]: '0',
     [AUTOFETCH_STICKERS]: 'everyone',
+    [AUTOFETCH_METERED]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
     [PRESERVE_HISTORY]: '1',
