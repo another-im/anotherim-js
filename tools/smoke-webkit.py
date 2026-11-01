@@ -606,13 +606,15 @@ SCREENS = [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'smoke'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
         ('the caret is in the field, with words in it', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === 'smoke'"),
-        # A plain Enter only adds a line (enter_mode's default, New line, the
-        # user, 2026-10-26): the engine's own break, nothing sent, no hint.
+        # On a desktop a plain Enter sends (Enter by platform, the user,
+        # 2026-11-01: "in desktop enter sends message and shift+enter
+        # newline"); Ctrl+Enter sends too.
         "window.__smokeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }); window.__smokeArea.dispatchEvent(window.__smokeEnter)",
-        ('a plain Enter is left to the field and sends nothing', f"!window.__smokeEnter.defaultPrevented && !{COMPOSER}.querySelector('.enter-hint') && !{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
-        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
-        ('Ctrl+Enter sent it: the field is empty and our row is in the feed', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
+        ('a plain Enter sent it: the field is empty and our row is in the feed', f"window.__smokeEnter.defaultPrevented && window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
         ('and the caret is still in the same field', f"{DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
+        "(() => { const a = window.__smokeArea; a.value = 'by ctrl'; a.dispatchEvent(new Event('input')); })()",
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+        ('Ctrl+Enter sent it too', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by ctrl')"),
         "(() => { const a = window.__smokeArea; a.value = 'by the button'; a.dispatchEvent(new Event('input')); })()",
         # Released at once: a press held 500 ms is the Send menu's (send menu).
         ('a press on Send is cancelled, so the focus never moves to the button', f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const kept = b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', isPrimary: true }})); b.dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true }})); return !kept; }})()"),
@@ -942,24 +944,29 @@ SCREENS = [
         ('the pane has the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
 
-        ('its composer, as the chat\'s, takes Enter as a new line by default', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const c = p.shadowRoot.querySelector('aim-composer'); return c.newlineEnter && !c.doubleEnter && {CHAT}.querySelector('aim-composer').newlineEnter; }})()"),
+        ('its composer, as the chat\'s, sends on Enter on a desktop by default', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const c = p.shadowRoot.querySelector('aim-composer'); const m = {CHAT}.querySelector('aim-composer'); return !c.newlineEnter && !c.doubleEnter && !m.newlineEnter && !m.doubleEnter; }})()"),
     ]),
-    # Enter's default is New line (the user, 2026-10-26: "please make the
-    # default behaviour of enter - is to emit newline"); on a phone the Send
-    # button is there as soon as there are words to send.
+    # Enter goes by the platform; over it one switch, "Send with a double
+    # Enter", off by default (the user, 2026-11-01: "the 'double enter is
+    # send' is just option which can be turned on instead of 3-way
+    # selector"). On a phone the Send button is there as soon as there are
+    # words to send.
     ('enter key', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
-        f"{PREFS}.querySelector('.seg[data-group=\"enter-mode\"]').scrollIntoView()",
-        ('Enter key reads New line, the default', f"{PREFS}.querySelector('.seg[data-group=\"enter-mode\"] [aria-checked=\"true\"]')?.getAttribute('data-value') === '2'"),
+        f"{PREFS}.querySelector('.switch.double-enter').scrollIntoView()",
+        ('"Send with a double Enter" is a switch, off by default; no three-way selector', f"{PREFS}.querySelector('.switch.double-enter')?.getAttribute('aria-checked') === 'false' && !{PREFS}.querySelector('.seg[data-group=\"enter-mode\"]')"),
     ]),
     ('composer send phone', 380, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'on the phone'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
         ('the phone has a Send button once there are words', f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b?.getBoundingClientRect(); return !!b && !b.disabled && r.width > 0 && r.right <= innerWidth; }})()"),
+        # A narrow desktop window still sends on Enter: the platform is read
+        # from the agent, not the width (state/preferences.ts mobileEnter).
         "window.__smokeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }); window.__smokeArea.dispatchEvent(window.__smokeEnter)",
-        ('Enter there sends nothing', f"!window.__smokeEnter.defaultPrevented && !{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
+        ('Enter in a narrow desktop window sends it', f"window.__smokeEnter.defaultPrevented && window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
+        "(() => { const a = window.__smokeArea; a.value = 'by the button'; a.dispatchEvent(new Event('input')); })()",
         f"{COMPOSER}.querySelector('.send').click()",
-        ('Send sends it', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
+        ('Send sends it', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button')"),
     ]),
     # Typing in a field of several lines keeps the chat at its newest row
     # (the user, 2026-10-27: "if we scroll down chat to the bottom. then typing
@@ -2459,12 +2466,15 @@ MENU = f"{OVERLAYS}.querySelector('.menu')"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 def account_screens(theme):
     return [
-        # A click (the user, 2026-10-27: "final layout: Set status; My profile; Contacts; <separator>; Service discovery; Stickers"); no accounts, no More.
+        # A click (the user, 2026-11-01: "status, profile, saved, contacts,
+        # bookmarks, stickers, service discovery, xml console, (delimeter),
+        # change account -> (...), disconnect/reconnect ..., log out"); no
+        # accounts, Change account the only entry with a menu of its own.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status, My profile, Saved messages, Contacts, a line, Service discovery, Stickers; no Calls, no Account settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Contacts|-|Service discovery|Stickers…'; }})()"),
+            ('Set status through XML console, a line, Change account, Disconnect, Log out; no Calls, no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Contacts|Bookmarks|Stickers…|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
-            ('no account, no More, no Night mode', f"!{MENU}.querySelector('.icon-slot aim-avatar') && !{MENU}.querySelector('.more-mark svg') && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
+            ('no account, no Night mode; only Change account wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 1 && {MENU}.querySelector('.more-mark').closest('button.item').querySelector('.label').textContent.trim() === 'Change account' && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
             ('My profile wears one person, Saved messages a bookmark, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
@@ -2479,10 +2489,12 @@ def account_screens(theme):
             ('then Add an account, a line, XML console and Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 4).join('|') === 'Add an account…|-|XML console|Settings'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
-        # The "…" left of the search glass (the user, 2026-10-27: "Settings; delimeter; xml console; new window; offline mode"; then "The "Calls" button goes to "...""), no Add an account.
+        # The "…" left of the search glass (the user, 2026-11-01: 'the "..."
+        # menu only "calls", "settings", (delimeter) and "open new window"
+        # remains'; no windows to open in a browser tab), no Add an account.
         (f'app menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .app-menu').click()",
-            ('Settings, Calls, a line, XML console, Offline mode; no account, no Add an account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.slice(0, 5).join('|') === 'Settings|Calls|-|XML console|Offline mode' && !k.includes('Add an account…') && !{MENU}.querySelector('.icon-slot aim-avatar'); }})()"),
+            ('Calls and Settings alone; no account, no Add an account, no XML console, no Offline mode', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Calls|Settings' && !{MENU}.querySelector('.icon-slot aim-avatar'); }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             ('the "…" says it opens a menu', f"{LIST}.querySelector('.title .app-menu').getAttribute('aria-haspopup') === 'menu' && {LIST}.querySelector('.title .app-menu .sr-only').textContent.trim() === 'More'"),
         ], '', None, theme),
@@ -2751,13 +2763,14 @@ SCREENS += sessions_screens('night') + sessions_screens('day')
 # The XML console docked in the main window (state/xml-console-dock.ts; the
 # user, 2026-10-25: "it should attach a window like MUC member list. in
 # Android it should be fullscreen but detachable/hideable"): opened from the
-# app's own menu (the "…" in the list header), a column at the right edge beside the room's Members;
+# account menu (a click on the account row; it left the "…" on 2026-11-01),
+# a column at the right edge beside the room's Members;
 # on a phone the whole window, and put away it records on behind the chip.
 XMLC_DOCKED = f"{SHELL}.querySelector('aside.console aim-xml-console')"
 XMLC_OVER = f"{SHELL}.querySelector('aim-xml-console:not([docked])')"
 XMLC_CHIP = f"{SHELL}.querySelector('aim-xml-console-chip')"
 OPEN_XMLC = [
-    f"{LIST}.querySelector('.title .app-menu').click()",
+    f"{LIST}.querySelector('.title .me').click()",
     f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim().startsWith('XML console')).click()",
 ]
 def xml_console_screens(theme):
@@ -3387,9 +3400,7 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
 # the aux account menu, and Ctrl+N), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# the "…" has Settings, Calls, XML console, New window (2026-10-27:
-# "Settings; delimeter; xml console; new window; offline mode", Calls after
-# Settings), Ctrl+N, and an account's right-click opens "Open in this
+# the "…" has Calls, Settings, a line, Open new window (2026-11-01), Ctrl+N, and an account's right-click opens "Open in this
 # window" and "Open in new window" (Account settings left it on
 # 2026-10-27). Then a page booted as window 2 on the account, as the shell
 # opens one: the chats, that account in front, and no notices of its own. Two real windows over one backend are the desktop
@@ -3397,8 +3408,8 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 SCREENS += [
     ('account menu new window', 1100, 720, [
         f"{LIST}.querySelector('.title .app-menu').click()",
-        ('Settings, Calls, XML console, then New window', f"(() => {{ const l = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return l.indexOf('Calls') === l.indexOf('Settings') + 1 && l.indexOf('XML console') === l.indexOf('Calls') + 1 && l.indexOf('New window') === l.indexOf('XML console') + 1; }})()"),
-        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'New window').click()",
+        ('Calls, Settings, a line, then Open new window', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Calls|Settings|-|Open new window'; }})()"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
         ('Ctrl+N asks for another', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im', 'ann@another.im'])"),
@@ -3582,33 +3593,42 @@ SCREENS += [
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
     ], '', None, _t) for _t in ('night', 'day')],
     # #62 (bmt: "other accounts are visible and switchable on a normal
-    # click"): with a second account the click's menu lists it first, with
-    # its picture, dot and status, then a line and Set status and the rest;
-    # the arrow keys reach it and Enter brings it to the front.
+    # click"), laid out again on 2026-11-01: the click's menu has no
+    # accounts at its head; Change account › (the arrow key or a click)
+    # draws every account in its place, the one in front ticked, each with
+    # its picture, dot and status, then a line and Add an account…; picking
+    # the other brings it to the front.
     *[(f'account menu two accounts {_w} {_t}', _w, 720, [
         *TWO_ACCOUNTS,
         f"{LIST}.querySelector('.title .me').focus()",
         f"{LIST}.querySelector('.title .me').click()",
         "",
-        ('bob first, with his picture, dot and status, not ticked; a line; then Set status through Stickers', f"(() => {{ const b = {MENU}.querySelector('button.item'); const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !b.querySelector('.checked') && k.join('|') === 'bob|-|Set status…|My profile|Saved messages|Contacts|-|Service discovery|Stickers…'; }})()"),
+        ('no account at the head: Set status first, Change account after the line', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return !{MENU}.querySelector('.icon-slot aim-avatar') && k[0] === 'Set status…' && k.slice(-4).join('|') === '-|Change account|Disconnect|Log out…'; }})()"),
         ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         key_js(DEEP_ACTIVE, 'Home'),
-        ('Home: the other account', f"{FOCUSED_NAME} === 'bob'"),
-        key_js(DEEP_ACTIVE, 'ArrowDown'),
-        ('ArrowDown: Set status', f"{FOCUSED_NAME} === 'Set status…'"),
+        ('Home: Set status', f"{FOCUSED_NAME} === 'Set status…'"),
         key_js(DEEP_ACTIVE, 'ArrowUp'),
-        ('ArrowUp: back on the other account', f"{FOCUSED_NAME} === 'bob'"),
+        ('ArrowUp round the end: Log out', f"{FOCUSED_NAME} === 'Log out…'"),
+        key_js(DEEP_ACTIVE, 'ArrowUp'),
+        key_js(DEEP_ACTIVE, 'ArrowUp'),
+        ('two up: Change account', f"{FOCUSED_NAME} === 'Change account'"),
+        key_js(DEEP_ACTIVE, 'ArrowRight'),
+        "",
+        ('ArrowRight: ann ticked, bob with his picture, dot and status, a line, Add an account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const b = [...{MENU}.querySelectorAll('button.item')]; return k.join('|') === 'ann|bob|-|Add an account…' && !!b[0].querySelector('.checked') && !b[1].querySelector('.checked') && !!b[1].querySelector('.icon-slot aim-avatar') && !!b[1].querySelector('.icon-slot .dot') && b[1].querySelector('.line2').textContent.trim().length > 0; }})()"),
+        ('the accounts stay on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
-    # Enter on it (the keyboard) and a tap on it (the phone) bring it to the front.
+    # Enter on bob (the keyboard) and a tap on him (the phone) bring him to the front.
     ('account menu two accounts enter', 1100, 720, [
         *TWO_ACCOUNTS,
         f"{LIST}.querySelector('.title .me').focus()",
         f"{LIST}.querySelector('.title .me').click()",
         "",
-        key_js(DEEP_ACTIVE, 'Home'),
-        ('Home: the other account', f"{FOCUSED_NAME} === 'bob'"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Change account').focus()",
+        key_js(DEEP_ACTIVE, 'ArrowRight'),
+        "",
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => (b.querySelector('.label .line1') || {{}}).textContent?.trim() === 'bob').focus()",
+        ('bob has the focus, a button, which Enter presses', f"{FOCUSED_NAME} === 'bob' && {DEEP_ACTIVE}.matches('button.item')"),
         # Enter is the focused button's own press (a key event made up in the page does not press it).
-        ('the focused entry is a button, which Enter presses', f"{DEEP_ACTIVE}.matches('button.item')"),
         f"{DEEP_ACTIVE}.click()",
         "",
         ('Enter brings bob to the front and closes the menu', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{MENU}"),
@@ -3617,12 +3637,16 @@ SCREENS += [
         *TWO_ACCOUNTS,
         f"{LIST}.querySelector('.title .me').click()",
         "",
-        f"{MENU}.querySelector('button.item').click()",
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Change account').click()",
+        "",
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => (b.querySelector('.label .line1') || {{}}).textContent?.trim() === 'bob').click()",
         "",
         ('a tap on bob brings him to the front and closes the menu', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{MENU}"),
         f"{LIST}.querySelector('.title .me').click()",
         "",
-        ("now ann is the menu's first entry", f"{MENU}.querySelector('button.item .line1').textContent.trim() === 'ann'"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Change account').click()",
+        "",
+        ("now bob is the ticked one", f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.checked')); return !!b && b.querySelector('.label .line1').textContent.trim() === 'bob'; }})()"),
     ], '', None, 'day'),
     *[(f'app menu phone {_t}', 360, 720, [
         f"{LIST}.querySelector('.title .app-menu').click()",
@@ -3667,12 +3691,14 @@ SCREENS += [
 ]
 
 # Offline mode (state/offline.ts; the user, 2026-10-27: an offline mode
-# toggle "which halts all networking"): the "…" menu's switch after New
-# window, picked: every account down and still enabled, the account row
+# toggle "which halts all networking"): the aux account menu's switch (a
+# right-click or a long press on the account row; it left the "…" on
+# 2026-11-01), picked: every account down and still enabled, the account row
 # saying Offline, the corner bubble with Go online; a start with the setting
 # stored (`?offline`) is offline at once, and Go online dials again. At a
 # desktop's width and a phone's, Night and Day.
 NOTICE = f"{SHELL}.querySelector('aim-connection-notice')"
+AUX_MENU = f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))"
 OFFLINE_SAID = [
     ('the account row says Offline', f"{LIST}.querySelector('.title .me .presence').textContent.trim() === 'Offline'"),
     ('every account down and still enabled', "['ann@another.im'].every((a) => anotherim.store.state.connState[a] === 'disconnected')"),
@@ -3680,13 +3706,13 @@ OFFLINE_SAID = [
 ]
 SCREENS += [
     *[(f'offline mode {_w} {_t}', _w, 720, [
-        f"{LIST}.querySelector('.title .app-menu').click()",
-        ('Offline mode is a switch in the "…" menu, off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
+        AUX_MENU,
+        ('Offline mode is a switch in the aux account menu, off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
         f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode').click()",
         "",
         ('the setting is stored', "anotherim.store.settings.get('offline') === '1'"),
         *OFFLINE_SAID,
-        f"{LIST}.querySelector('.title .app-menu').click()",
+        AUX_MENU,
         ('ticked now', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode').getAttribute('aria-checked') === 'true'"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
     *[(f'offline mode at start {_w} {_t}', _w, 720, [
@@ -3884,7 +3910,8 @@ TYPE_VACATION = (f"(() => {{ const i = {STATUS_SHEET}.querySelector('#presence-s
                  "i.dispatchEvent(new Event('input')); })()")
 SET_STATUS = f"{STATUS_SHEET}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))"
 POP = f"{CHAT}.querySelector('header .presence-pop')"
-SHOW_POP = f"{POP}.style.display = 'grid'"
+# Shown at once, without the hover's half-second delay (2026-11-01).
+SHOW_POP = f"(() => {{ const p = {POP}; p.style.transition = 'none'; p.style.visibility = 'visible'; p.style.opacity = '1'; }})()"
 
 
 def status_screens(theme):
@@ -3918,8 +3945,10 @@ def status_screens(theme):
         OPEN_PAVEL,
         ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === 'On the bus'"),
         SHOW_POP,
-        ('a row a device, the name and under it its words', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const w = x.querySelector('.res-show').getBoundingClientRect(); return w.top >= n.bottom - 1 && Math.abs(w.left - n.left) < 2; }}); }})()"),
-        ("the phone's row: its state and its own status, its last interaction on the name's line", f"[...{POP}.querySelectorAll('.res')].some((x) => / · On the bus$/.test(x.querySelector('.res-show').textContent.trim()) && x.querySelector('.res-time').textContent.trim().startsWith('active '))"),
+        # One line a device (the user, 2026-11-01: "remove this traffic
+        # lights ... remove the status line itself"): glyph, name, when seen.
+        ('one line a device: no dot, no state or status line, the time on the name\'s line', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); return !x.querySelector('.res-show') && !x.querySelector('.dot') && n.width > 0 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4); }}); }})()"),
+        ("the phone's row says when it was last seen", f"[...{POP}.querySelectorAll('.res-time')].some((x) => x.textContent.trim().startsWith('was seen '))"),
         ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
     ], '', None, theme))
     for name, w in (('', 1100), ('phone ', 360)):
@@ -3958,13 +3987,11 @@ NO_STATUS = DEVICES.format(r='*', show='available', status='')
 BUSY = DEVICES.format(r='*', show='dnd', status='')
 LONG_PHONE = DEVICES.format(r='another.im.xac1wFQW-x', show='away', status=LONG_STATUS)
 OPEN_PAVEL_INFO = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })"
-# Each device row: the name on the first line, whole in height and not
-# pushed out (a name box at least 3em wide), the words under it in two
-# lines at most.
+# Each device row: one line (2026-11-01), the name whole in height and not
+# pushed out (a name box at least 3em wide), its time beside it.
 POP_ROWS_KEEP_NAMES = (f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ "
-                       "const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time').getBoundingClientRect(); "
-                       "const w = x.querySelector('.res-show'); const wb = w.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(w).lineHeight) || 16; "
-                       "return n.width >= 30 && n.height > 0 && (t.width === 0 || Math.abs(t.top - n.top) < 4) && wb.top >= n.bottom - 1 && wb.height <= 2 * lh + 2; }); })()")
+                       "const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); const lh = parseFloat(getComputedStyle(x).lineHeight) || 16; "
+                       "return n.width >= 30 && n.height > 0 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4) && x.getBoundingClientRect().height <= lh + 6; }); })()")
 ONLINE_ON_KEEP_NAMES = (f"(() => {{ const d = [...{CI}.querySelectorAll('ul.devices > li.device')]; return d.length === 3 && d.every((x) => {{ "
                         "const n = x.querySelector('.device-name').getBoundingClientRect(); const t = x.querySelector('.device-time'); "
                         "const w = x.querySelector('.device-show'); const wb = w.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(w).lineHeight) || 16; "
@@ -4018,8 +4045,8 @@ def status_line_screens(theme):
             LONG_PHONE,
             '',
             SHOW_POP,
-            ('every device keeps its name and time on the first line; the 200-character status under it, two lines at most', POP_ROWS_KEEP_NAMES),
-            ('the long status is there, plain', f"[...{POP}.querySelectorAll('.res-show')].some((x) => x.textContent.includes('You have blocked this contact'))"),
+            ('every device on one line, its name whole and its time beside it', POP_ROWS_KEEP_NAMES),
+            ('the 200-character status is not in the popover (the header\'s line says the contact\'s)', f"!{POP}.textContent.includes('You have blocked this contact')"),
             ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
         ], '', None, theme))
         out.append((f'{name}status line long online on{sfx}', w, 720, [
