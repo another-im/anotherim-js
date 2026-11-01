@@ -157,7 +157,7 @@ describe('offline mode in the menus and on screen', () => {
         await backend.stop();
     });
 
-    it('is in the aux account menu, and no longer in the list header’s "…" (2026-11-01)', async () => {
+    it('is in the aux account menu, not the account menu, and the header’s gear opens no menu (2026-11-01)', async () => {
         const { backend, store } = await boot();
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
@@ -166,7 +166,9 @@ describe('offline mode in the menus and on screen', () => {
         el.acc = ACCOUNT;
         document.body.replaceChildren(el, overlays);
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLElement>('.app-menu')!.click();
+        el.shadowRoot!.querySelector<HTMLElement>('.settings')!.click();
+        expect(store.ui.state.menu).toBeNull();
+        el.shadowRoot!.querySelector<HTMLElement>('.me')!.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Offline mode');
         store.ui.closeMenu();
         el.shadowRoot!.querySelector<HTMLElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));

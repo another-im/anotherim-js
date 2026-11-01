@@ -92,11 +92,12 @@ describe('the chat list header', () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // The account's own items (2026-11-01); the accounts are under Change account, Settings the "…" menu's.
+        // The account's own items (2026-11-01), Calls among them; the accounts are under Change account, Settings the gear's.
         expect(labels).toEqual([
             'Set status…',
             'My profile',
             'Saved messages',
+            'Calls',
             'Contacts',
             'Bookmarks',
             'Stickers…',
@@ -139,10 +140,10 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it('has the "…", the glass and the pencil, at the chat header tools\' size', async () => {
+    it('has the gear, the glass and the pencil, at the chat header tools\' size', async () => {
         const { el } = await mounted();
         const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
-        expect(tools.map((b) => (b.classList.contains('app-menu') ? 'app' : b.classList.contains('find') ? 'find' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['app', 'find', 'compose']);
+        expect(tools.map((b) => (b.classList.contains('settings') ? 'gear' : b.classList.contains('find') ? 'find' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['gear', 'find', 'compose']);
         for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
         el.remove();
     });

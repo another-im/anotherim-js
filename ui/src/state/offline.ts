@@ -30,8 +30,8 @@ import { haltHttp } from '../protocol/http.js';
  * "Offline mode" with "Go online" for as long as it lasts, from the start,
  * and the account row's line says "Offline".
  *
- * The switch lives in the app menus (the aux account menu and the list
- * header's "…", views/account-menu.ts `appMenuItems`), contributed by
+ * The switch lives in the aux account menu's app items
+ * (views/account-menu.ts `appMenuItems`), contributed by
  * views/offline-menu.ts.
  */
 

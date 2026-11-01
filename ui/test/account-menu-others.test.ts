@@ -6,7 +6,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { unreadTotal } from '../src/state/unread.js';
-import { accountMenuItems, accountSwitcherItems, changeAccountItems, headerMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems, accountSwitcherItems, changeAccountItems } from '../src/views/account-menu.js';
 import '../src/views/chat-list.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -19,12 +19,15 @@ import { WAIT } from './timing.js';
  * account two, delimeter, add account...), disconnect/reconnect ..., log
  * out"): the other accounts are no longer at its head (#62) but under
  * Change account ›, which lists every account and Add an account….
+ * Calls came in above Contacts the same day, out of the list header's "…",
+ * which became the Settings gear.
  */
 
 const OWN = [
     'Set status…',
     'My profile',
     'Saved messages',
+    'Calls',
     'Contacts',
     'Bookmarks',
     'Stickers…',
@@ -192,17 +195,6 @@ describe('Disconnect and Reconnect', () => {
         expect(remove).not.toHaveBeenCalled();
         logOut().run();
         await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('bob@example.org'), WAIT);
-        await backend.stop();
-    });
-});
-
-describe('the list header’s "…"', () => {
-    it('is Calls, Settings, then Open new window where windows open', async () => {
-        const { backend, store } = await withAccounts([]);
-        const labels = headerMenuItems(store, ACCOUNT).map((i) => i.label);
-        expect(labels.filter((l) => l !== 'Calls')).toEqual(['Settings']);
-        expect(labels).not.toContain('XML console');
-        expect(labels).not.toContain('Offline mode');
         await backend.stop();
     });
 });

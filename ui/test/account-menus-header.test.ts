@@ -17,8 +17,8 @@ import type { AimOverlays } from '../src/views/overlays.js';
  * on the account row is the account menu (since 2026-11-01 Set status
  * through XML console, then Change account ›, Disconnect and Log out…); a
  * right-click, the context-menu key or a long press is the aux one (the
- * accounts, then the app's own items); and the "…" left of the search glass
- * is Calls, Settings and Open new window.
+ * accounts, then the app's own items); and the gear left of the search
+ * glass (the "…" menu until 2026-11-01) opens Settings.
  */
 
 async function header() {
@@ -97,18 +97,20 @@ describe('the list header’s account menus', () => {
         await backend.stop();
     });
 
-    it('has the "…" left of the search glass: Calls, Settings and no more, no accounts and no Add an account', async () => {
-        const { backend, store, el, q, labels } = await header();
+    it('has the gear left of the search glass: named Settings, it opens Settings with no menu (2026-11-01)', async () => {
+        const { backend, store, el, q } = await header();
         const tools = [...el.shadowRoot!.querySelectorAll('.title > button')].map((b) => b.classList[b.classList.length - 1]);
-        expect(tools.indexOf('find')).toBe(tools.indexOf('app-menu') + 1);
-        expect(tools.indexOf('app-menu')).toBe(tools.indexOf('me') + 1);
-        expect(q('.app-menu').getAttribute('aria-haspopup')).toBe('menu');
-        expect(q('.app-menu .sr-only').textContent).toBe('More');
-        q('.app-menu').click();
-        expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
-        // The test's page is no desktop app: no Open new window.
-        expect(labels()).toEqual(['Calls', 'Settings']);
-        expect(labels()).not.toContain('Add an account…');
+        expect(tools.indexOf('find')).toBe(tools.indexOf('settings') + 1);
+        expect(tools.indexOf('settings')).toBe(tools.indexOf('me') + 1);
+        expect(el.shadowRoot!.querySelector('.app-menu')).toBeNull();
+        const gear = q('.settings');
+        expect(gear.getAttribute('title')).toBe('Settings');
+        expect(gear.querySelector('.sr-only')!.textContent).toBe('Settings');
+        expect(gear.hasAttribute('aria-haspopup')).toBe(false);
+        expect(gear.querySelector<SVGElement>('svg[data-icon]')!.dataset.icon).toBe('settings');
+        gear.click();
+        expect(store.ui.state.menu).toBeNull();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         await backend.stop();
     });
 });

@@ -17,7 +17,7 @@ import { isMuted } from '../state/mute.js';
 import { notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
-import { accountMenuItems, accountSwitcherItems, headerMenuItems } from './account-menu.js';
+import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
 import { OFFLINE, STATUS_DOTS, offlineHeld, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
@@ -750,9 +750,8 @@ export class AimChatList extends LitElement {
      * words -- as one button that opens the account menu (the account's
      * own items) on a click, and on a right-click or a long press the aux
      * one (the accounts to switch to, Add an account and the app's own
-     * items); then the "…" with Settings, XML console, New window and the
-     * app's additions, no Add an account (2026-10-27), the
-     * search glass and the pencil, whose menu
+     * items); then the gear, which opens Settings (2026-11-01; the "…"
+     * menu before it, 2026-10-27), the search glass and the pencil, whose menu
      * starts a chat or finds one (the user, 2026-10-10: "there should be two
      * icons, search and write"), the size of the chat header's tools.
      */
@@ -804,8 +803,8 @@ export class AimChatList extends LitElement {
                 </span>
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
-            <button class="tool app-menu" title=${t('More')} aria-haspopup="menu" @click=${this.#appMenu}>
-                ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>
+            <button class="tool settings" title=${t('Settings')} @click=${this.#settings}>
+                ${icon('settings', 18)}<span class="sr-only">${t('Settings')}</span>
             </button>
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
                 ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
@@ -869,13 +868,12 @@ export class AimChatList extends LitElement {
         this.#press = { timer, x, y };
     };
 
-    /** The list header's "…", left of the search glass: Calls, Settings, then Open new window. */
-    #appMenu = (e: MouseEvent) => {
-        const store = this.store;
-        if (!store) return;
-        const r = (e.currentTarget as Element).getBoundingClientRect();
-        store.ui.menu({ x: r.left, y: r.bottom + 4, items: headerMenuItems(store, this.acc) });
-    };
+    /**
+     * The list header's gear, left of the search glass: Settings, no menu
+     * (the user, 2026-11-01: 'the "..." change to gearbox icon which should
+     * open settings because except settings there is nothing').
+     */
+    #settings = () => this.store?.ui.open('preferences');
 
     #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
 

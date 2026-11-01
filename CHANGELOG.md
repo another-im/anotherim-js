@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The chat list header's "…" ("More") button is now a gear named
+  "Settings" that opens Settings directly, with no menu. Its other entries
+  moved to the account menu: "Calls" right after "Saved messages", above
+  "Contacts", showing that account's calls alone, and, in the desktop
+  app, "Open new window" right after "Change account" (Ctrl+N still
+  works).
 - Screen readers now hear a message's delivery state ("Sending", "Sent",
   "Delivered", "Read", "Not sent") from its tick, and messages, chat
   rows and dialogs carry stable hooks for end-to-end tests: a message's

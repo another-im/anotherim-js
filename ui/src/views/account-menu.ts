@@ -111,7 +111,7 @@ import './sheets/disco-browser.js';
  * left of the search glass, held those app items alone; since the same
  * day's later ruling it is Settings, a line, XML console, New window and the
  * app's additions, Add an account having moved into Settings
- * (`headerMenuItems`).
+ * (`headerMenuItems`, gone since 2026-11-01).
  * More went with it: Night mode left it (the theme is Settings' Appearance),
  * XML console and New window moved to the app items, and Service discovery,
  * the last one, onto the menu itself. New window has Ctrl+N (Cmd+N) too.
@@ -163,6 +163,18 @@ import './sheets/disco-browser.js';
  * user: 'the "..." menu only "calls", "settings", (delimeter) and "open new
  * window" remains'); the app's additions, Offline mode and Install app,
  * stay in the aux menu.
+ *
+ * Later on 2026-11-01 the "…" went (the user: 'lets move "Calls" from "..."
+ * menu to account menu - above Contacts; it shoudl represent calls only from
+ * one account; then, move "Open new window..." after Change account. the
+ * "..." change to gearbox icon which should open settings because except
+ * settings there is nothing'): Calls is the account menu's, right after
+ * Saved messages, and opens the call log of the account the menu is for
+ * alone (calls-sheet.ts asks `calls history` of that account's store); Open
+ * new window follows Change account ›, before Disconnect, where windows open
+ * (Ctrl+N stays, and the aux menu keeps its own); and the list header's
+ * button left of the search glass is a gear that opens Settings, no menu
+ * (chat-list.ts).
  */
 
 /** One account's line: its status while connected, else its connection in words; and the dot's tone. */
@@ -185,14 +197,15 @@ const UNREAD_SHOWN = 2;
 
 /**
  * The account menu (a click or a tap on the account row): what the account
- * in front does, from Set status to XML console; then Change account ›,
- * Disconnect (Reconnect) and Log out…. `at` is where Change account draws
- * its own menu, in this one's place.
+ * in front does, from Set status to XML console, Calls among it; then Change
+ * account ›, Open new window (the desktop app), Disconnect (Reconnect) and
+ * Log out…. `at` is where Change account draws its own menu, in this one's
+ * place.
  */
 export function accountMenuItems(store: Store, acc: string, addAccount: () => void = () => undefined, at: { x: number; y: number } = { x: 0, y: 0 }): MenuItem[] {
     const has = !!acc;
     const accounts = accountsState(store);
-    const { console } = appItems(store, acc);
+    const { console, window } = appItems(store, acc);
     // Held offline by Disconnect: the account is there, not enabled.
     const off = has && accounts.known(acc) && !accounts.enabled(acc);
     return [
@@ -204,6 +217,10 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         // myself"): the chat with ourselves, as My profile's Open chat opens
         // it, drawn there as any contact's (state/self-chat.ts).
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) },
+        // Calls, from the list header's "…" (the user, 2026-11-01: 'lets move
+        // "Calls" from "..." menu to account menu - above Contacts; it shoudl
+        // represent calls only from one account'): this account's log alone.
+        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) } satisfies MenuItem] : []),
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.open('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
@@ -216,6 +233,9 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
             separator: true,
             run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount, at) }),
         },
+        // Open new window right after Change account (the user, 2026-11-01:
+        // 'move "Open new window..." after Change account'), the desktop app's alone.
+        ...(window ? [window] : []),
         off
             ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
             : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has, run: () => accounts.disconnect(acc) },
@@ -326,19 +346,7 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
     ];
 }
 
-/**
- * The list header's "…" (the user, 2026-11-01: 'the "..." menu only
- * "calls", "settings", (delimeter) and "open new window" remains'): Calls,
- * Settings, a line, Open new window (the desktop app). XML console went to
- * the account menu, the app's additions stay in the aux menu.
- */
-export function headerMenuItems(store: Store, acc: string): MenuItem[] {
-    const { settings, window } = appItems(store, acc);
-    const calls: MenuItem[] = modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !acc, run: () => store.ui.open('calls', { acc }) }] : [];
-    return [...calls, settings, ...(window ? [{ ...window, separator: true }] : [])];
-}
-
-/** The app items both menus share: XML console, Settings, and New window where windows can be opened. */
+/** The app items the menus share: XML console, Settings, and Open new window where windows can be opened. */
 function appItems(store: Store, acc: string): { console: MenuItem; settings: MenuItem; window: MenuItem | null } {
     const dock = xmlConsoleDock(store);
     return {

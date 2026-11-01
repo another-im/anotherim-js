@@ -6,7 +6,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
-import { accountMenuItems, accountSwitcherItems, appMenuItems, headerMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems, accountSwitcherItems, appMenuItems } from '../src/views/account-menu.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
@@ -130,7 +130,7 @@ describe('the account menu’s windows', () => {
         return { backend, store };
     }
 
-    it('has Open new window after Settings in the app items and last in the "…" menu, after a line, never on the account menu, and Open in this window / Open in new window on each account', async () => {
+    it('has Open new window after Settings in the app items and right after Change account on the account menu, before Disconnect, and Open in this window / Open in new window on each account', async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
@@ -138,10 +138,16 @@ describe('the account menu’s windows', () => {
         const app = appMenuItems(store, ACCOUNT, () => {});
         const labels = app.map((i) => i.label);
         expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Settings') + 1);
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
-        // The "…" menu (the user, 2026-11-01): Calls, Settings, a line, Open new window.
-        const header = headerMenuItems(store, ACCOUNT);
-        expect(header.at(-1)).toMatchObject({ label: 'Open new window', separator: true });
+        // The account menu (the user, 2026-11-01: 'move "Open new window..." after Change account').
+        const menu = accountMenuItems(store, ACCOUNT);
+        expect(menu.map((i) => i.label).slice(-4)).toEqual(['Change account', 'Open new window', 'Disconnect', 'Log out…']);
+        expect(menu.find((i) => i.label === 'Change account')).toMatchObject({ separator: true });
+        expect(menu.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
+        expect(menu.find((i) => i.label === 'Open new window')!.separator).toBeFalsy();
+        menu.find((i) => i.label === 'Open new window')!.run();
+        expect(mock.opened).toEqual([ACCOUNT]);
+        mock.opened.length = 0;
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
         app.find((i) => i.label === 'Open new window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
         const row = accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!;
@@ -171,7 +177,8 @@ describe('the account menu’s windows', () => {
     it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
-        expect(appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label)).not.toContain('New window');
+        expect(appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label)).not.toContain('Open new window');
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
         expect(accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!.context).toBeUndefined();
         await backend.stop();
     });

@@ -1227,11 +1227,15 @@ SCREENS = [
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'just words'; i.dispatchEvent(new Event('input')); }})()",
         ('anything else unreachable says so as before', f"!{AC}.querySelector('.telegram-unlinked') && !!{AC}.querySelector('.unreachable')"),
     ]),
-    # Calls, from the account menu: the account's call log (calls-sheet.ts),
-    # the mock's five logged calls with Pavel, newest first, under a day heading.
+    # Calls, from the account menu (since 2026-11-01, right after Saved
+    # messages): the account's call log (calls-sheet.ts), the mock's five
+    # logged calls with Pavel, newest first, under a day heading.
     ('calls sheet', 1100, 720, [
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        "anotherim.store.ui.open('calls', { acc: 'ann@another.im' })",
+        f"{LIST}.querySelector('.title .me').click()",
+        f"[...{OVERLAYS}.querySelector('.menu').querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Calls').click()",
+        "",
+        ("the account menu's Calls opens the log of the account in front", "(() => { const s = anotherim.store.ui.state.sheets.at(-1); return !!s && s.kind === 'calls' && s.props.acc === 'ann@another.im'; })()"),
         ('five calls with Pavel under a day heading, newest first', f"(() => {{ const s = {CS}; const r = [...s.querySelectorAll('li.call')]; return r.length === 5 && r.every((x) => x.dataset.jid === 'pavel@another.im' && x.querySelector('.name').textContent.trim() === 'Pavel') && s.querySelector('li.day') !== null && r[0].querySelector('.title-text').textContent.trim() === 'Missed video call'; }})()"),
         ('the arrows red for the missed and declined, green for the rest', f"[...{CS}.querySelectorAll('li.call .arrow')].map((a) => a.classList.contains('arrow--bad') ? 'r' : 'g').join('') === 'rgggr'"),
         ('a call back on each, the camera for a video call', f"[...{CS}.querySelectorAll('li.call .back')].map((b) => b.getAttribute('aria-label')).join() === 'Video call,Audio call,Video call,Audio call,Audio call'"),
@@ -2444,9 +2448,9 @@ SCREENS += [
         ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
         # The list's account button likewise (the user, 2026-10-12: "it
         # should be clickable along full width. now clickable only in
-        # nickname"): from the window buttons to the "…" left of the search glass (2026-10-27).
-        ('the account button reaches the "…", the search glass right after it',
-         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), d = {LIST}.querySelector('.title .app-menu').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return d.left - m.right >= 0 && d.left - m.right <= 12 && f.left - d.right >= 0 && f.left - d.right <= 12; }})()"),
+        # nickname"): from the window buttons to the gear left of the search glass (the "…" 2026-10-27, the gear 2026-11-01).
+        ('the account button reaches the gear, the search glass right after it',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), d = {LIST}.querySelector('.title .settings').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return d.left - m.right >= 0 && d.left - m.right <= 12 && f.left - d.right >= 0 && f.left - d.right <= 12; }})()"),
         ('and leaves a strip above and below it to drag by',
          f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return m.top - h.top >= 3 && h.bottom - m.bottom >= 3; }})()"),
     ]),
@@ -2470,13 +2474,15 @@ def account_screens(theme):
         # bookmarks, stickers, service discovery, xml console, (delimeter),
         # change account -> (...), disconnect/reconnect ..., log out"); no
         # accounts, Change account the only entry with a menu of its own.
+        # Calls came in above Contacts the same day (no windows to open in a
+        # browser tab, so no Open new window after Change account here).
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status through XML console, a line, Change account, Disconnect, Log out; no Calls, no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Contacts|Bookmarks|Stickers…|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
+            ('Set status through XML console with Calls above Contacts, a line, Change account, Disconnect, Log out; no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers…|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
             ('no account, no Night mode; only Change account wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 1 && {MENU}.querySelector('.more-mark').closest('button.item').querySelector('.label').textContent.trim() === 'Change account' && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
-            ('My profile wears one person, Saved messages a bookmark, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Contacts') === 'group'; }})()"),
+            ('My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Calls') === 'call' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Service discovery').click()",
             "",
@@ -2489,14 +2495,14 @@ def account_screens(theme):
             ('then Add an account, a line, XML console and Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 4).join('|') === 'Add an account…|-|XML console|Settings'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
-        # The "…" left of the search glass (the user, 2026-11-01: 'the "..."
-        # menu only "calls", "settings", (delimeter) and "open new window"
-        # remains'; no windows to open in a browser tab), no Add an account.
-        (f'app menu {theme}', 1100, 720, [
-            f"{LIST}.querySelector('.title .app-menu').click()",
-            ('Calls and Settings alone; no account, no Add an account, no XML console, no Offline mode', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Calls|Settings' && !{MENU}.querySelector('.icon-slot aim-avatar'); }})()"),
-            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
-            ('the "…" says it opens a menu', f"{LIST}.querySelector('.title .app-menu').getAttribute('aria-haspopup') === 'menu' && {LIST}.querySelector('.title .app-menu .sr-only').textContent.trim() === 'More'"),
+        # The gear left of the search glass, the "…" until 2026-11-01 (the
+        # user: 'the "..." change to gearbox icon which should open settings
+        # because except settings there is nothing'): Settings, no menu.
+        (f'settings gear {theme}', 1100, 720, [
+            ('the gear is named Settings and opens no menu', f"(() => {{ const b = {LIST}.querySelector('.title .settings'); return !!b && b.getAttribute('title') === 'Settings' && b.querySelector('.sr-only').textContent.trim() === 'Settings' && !b.hasAttribute('aria-haspopup') && b.querySelector('[data-icon]').dataset.icon === 'settings' && !{LIST}.querySelector('.title .app-menu'); }})()"),
+            f"{LIST}.querySelector('.title .settings').click()",
+            "",
+            ('a click opens Settings, no menu', f"!{MENU} && anotherim.store.ui.state.sheets.at(-1)?.kind === 'preferences' && !!{OVERLAYS}.querySelector('aim-preferences')"),
         ], '', None, theme),
         # Stickers… left Settings' Appearance for here (2026-10-27).
         (f'account menu stickers {theme}', 1100, 720, [
@@ -3421,15 +3427,16 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
 # the aux account menu, and Ctrl+N), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# the "…" has Calls, Settings, a line, Open new window (2026-11-01), Ctrl+N, and an account's right-click opens "Open in this
+# the account menu has Open new window right after Change account
+# (2026-11-01; the "…" had it before), Ctrl+N, and an account's right-click opens "Open in this
 # window" and "Open in new window" (Account settings left it on
 # 2026-10-27). Then a page booted as window 2 on the account, as the shell
 # opens one: the chats, that account in front, and no notices of its own. Two real windows over one backend are the desktop
 # app's alone, so nothing here shows the second window beside the first.
 SCREENS += [
     ('account menu new window', 1100, 720, [
-        f"{LIST}.querySelector('.title .app-menu').click()",
-        ('Calls, Settings, a line, then Open new window', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Calls|Settings|-|Open new window'; }})()"),
+        f"{LIST}.querySelector('.title .me').click()",
+        ('a line, Change account, then Open new window, Disconnect and Log out', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.slice(-5).join('|') === '-|Change account|Open new window|Disconnect|Log out…'; }})()"),
         f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
@@ -3675,9 +3682,11 @@ SCREENS += [
         "",
         ("now bob is the ticked one", f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.checked')); return !!b && b.querySelector('.label .line1').textContent.trim() === 'bob'; }})()"),
     ], '', None, 'day'),
-    *[(f'app menu phone {_t}', 360, 720, [
-        f"{LIST}.querySelector('.title .app-menu').click()",
-        ('the "…" menu fits the phone, the header tools inside it', f"(() => {{ const r = {MENU}.getBoundingClientRect(); const h = [...{LIST}.querySelectorAll('.title .tool')].every((b) => b.getBoundingClientRect().right <= innerWidth); return h && r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
+    *[(f'settings gear phone {_t}', 360, 720, [
+        ('the gear and the header tools fit the phone', f"(() => {{ const g = {LIST}.querySelector('.title .settings').getBoundingClientRect(); return g.width > 0 && [...{LIST}.querySelectorAll('.title .tool')].every((b) => b.getBoundingClientRect().right <= innerWidth); }})()"),
+        f"{LIST}.querySelector('.title .settings').click()",
+        "",
+        ('a tap opens Settings, no menu', f"!{MENU} && anotherim.store.ui.state.sheets.at(-1)?.kind === 'preferences'"),
     ], '', None, _t) for _t in ('night', 'day')],
     ('connection info phone', 380, 720, [
         "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",

@@ -179,7 +179,7 @@ describe('Saved messages in the account menu (the user, 2026-10-29)', () => {
     it('comes right after My profile, a bookmark, and opens the chat with ourselves, the synthetic row standing in', async () => {
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
         const items = accountMenuItems(store, ACC);
-        expect(items.map((i) => i.label).slice(0, 4)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Contacts']);
+        expect(items.map((i) => i.label).slice(0, 5)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts']);
         const saved = items.find((i) => i.label === 'Saved messages')!;
         expect(saved).toMatchObject({ icon: 'bookmark', disabled: false });
         saved.run();

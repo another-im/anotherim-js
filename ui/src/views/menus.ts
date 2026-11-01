@@ -20,7 +20,7 @@ export interface MenuContexts {
     compose: Record<string, never>;
     /**
      * What the app adds at the end of its own items (account-menu.ts
-     * `appMenuItems`: the aux account menu's and the list header's "…"),
+     * `appMenuItems`: the aux account menu's),
      * after New window: Offline mode (order 100), Install app (900).
      */
     settings: Record<string, never>;

@@ -6,7 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT, HISTORY } from '../src/protocol/mock/fixtures.js';
 import type { CallLogDirection, CallLogState, Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { accountMenuItems, headerMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
 import { dayLabel } from '../src/views/format.js';
 import type { AimCallsSheet, CallRow } from '../src/views/calls-sheet.js';
 import '../src/views/features.js';
@@ -30,8 +30,8 @@ class TapTransport extends MockTransport {
 }
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
-async function opened() {
-    const transport = new TapTransport({ autoScript: false });
+async function opened(accounts?: string[]) {
+    const transport = new TapTransport({ autoScript: false, ...(accounts ? { accounts } : {}) });
     const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
@@ -44,9 +44,9 @@ async function opened() {
     return { backend, transport, store, overlays };
 }
 
-/** The Calls sheet, opened from the list header's "…" menu and drawn with whatever `calls history` answered. */
-async function callsSheet(store: Store, overlays: AimOverlays) {
-    headerMenuItems(store, ACCOUNT)
+/** The Calls sheet, opened from the account menu of `acc` and drawn with whatever `calls history` answered. */
+async function callsSheet(store: Store, overlays: AimOverlays, acc = ACCOUNT) {
+    accountMenuItems(store, acc)
         .find((i) => i.label === 'Calls')!
         .run();
     await overlays.updateComplete;
@@ -76,19 +76,48 @@ function row(chat: string, ago: number, state: CallLogState, direction: CallLogD
 
 const texts = (root: ShadowRoot, sel: string) => [...root.querySelectorAll(sel)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
 
-describe('Calls in the list header’s "…" menu', () => {
-    it('comes first, before Settings, with the telephone, is greyed out without an account, and is not on the account menu', async () => {
+describe('Calls in the account menu (the user, 2026-11-01)', () => {
+    it('comes right after Saved messages, above Contacts, with the telephone, opens the log of the account the menu is for, and is greyed out without one', async () => {
         const { backend, store } = await opened();
-        const items = headerMenuItems(store, ACCOUNT);
+        const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Calls')).toBe(0);
-        expect(labels.indexOf('Settings')).toBe(1);
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Calls');
+        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Saved messages') + 1);
+        expect(labels.indexOf('Contacts')).toBe(labels.indexOf('Calls') + 1);
         const calls = items.find((i) => i.label === 'Calls')!;
         expect(calls).toMatchObject({ icon: 'call', disabled: false });
         calls.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        expect(headerMenuItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
+        await backend.stop();
+    });
+});
+
+describe('<aim-calls-sheet> of one account', () => {
+    const WORK = 'work@example.org';
+
+    it("lists that account's calls alone: it asks `calls history` of that account and no other, and draws its chats", async () => {
+        const { backend, store, overlays } = await opened([ACCOUNT, WORK]);
+        const history = vi.spyOn(store.api.wire.calls, 'history').mockImplementation((async (args: { acc: string }) =>
+            args.acc === WORK ? [row('boss@example.org', 3, 'ended', 'in', { duration_ms: 60_000 })] : [row('pavel@another.im', 5, 'missed', 'in'), row('mira@example.org', 8, 'ended', 'out')]) as never);
+        const { el, root } = await callsSheet(store, overlays, WORK);
+        expect(el.acc).toBe(WORK);
+        expect(history).toHaveBeenCalled();
+        expect(history.mock.calls.every(([args]) => (args as { acc: string }).acc === WORK)).toBe(true);
+        expect([...root.querySelectorAll<HTMLElement>('li.call')].map((r) => r.dataset.jid)).toEqual(['boss@example.org']);
+        await backend.stop();
+    });
+
+    it("reads again when a call of its own account ends, not another account's", async () => {
+        const { backend, transport, store, overlays } = await opened([ACCOUNT, WORK]);
+        const history = vi.spyOn(store.api.wire.calls, 'history').mockResolvedValue([] as never);
+        await callsSheet(store, overlays, WORK);
+        const before = history.mock.calls.length;
+        transport.event('calls', 'Ended', { acc: ACCOUNT, sid: 's1' });
+        await wait(20);
+        expect(history.mock.calls.length).toBe(before);
+        transport.event('calls', 'Ended', { acc: WORK, sid: 's2' });
+        await vi.waitFor(() => expect(history.mock.calls.length).toBe(before + 1));
+        expect(history.mock.calls.every(([args]) => (args as { acc: string }).acc === WORK)).toBe(true);
         await backend.stop();
     });
 });

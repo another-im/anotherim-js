@@ -10,5 +10,5 @@ export function offlineMenuItem(store: Store): MenuItem {
     return { label: t('Offline mode'), icon: 'cloudOff', toggle: true, checked: mode.offline, run: () => mode.toggleOffline() };
 }
 
-// Right after New window, in the aux account menu and in the list header's "…" (account-menu.ts appMenuItems, headerMenuItems).
+// Right after Open new window, in the aux account menu (account-menu.ts appMenuItems).
 contribute('settings', 100, (_ctx, store) => [offlineMenuItem(store)]);

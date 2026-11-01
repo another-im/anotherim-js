@@ -81,7 +81,7 @@ SID = "Object.keys(anotherim.store.state.calls)[0]"
 WORLD = "anotherim.backend.notify('mock', 'steadyWorld', { chats: 40, jid: 'pavel@another.im', messages: 200 })"
 CLOSE_SHEETS = "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()"
 OPEN_XMLC = [
-    f"{SHELL}.querySelector('aim-chat-list').shadowRoot.querySelector('.title .app-menu').click()",
+    f"{SHELL}.querySelector('aim-chat-list').shadowRoot.querySelector('.title .me').click()",
     f"[...{OVERLAYS}.querySelector('.menu').querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim().startsWith('XML console')).click()",
 ]
 ESC = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))"
