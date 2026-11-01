@@ -2566,5 +2566,9 @@
     "Verify…": "Пройти перевірку…",
     "Waiting for verification…": "Чекає на перевірку…",
     "This room asks for a proof of work that could not be completed.": "Ця кімната просить доказ виконаної роботи, який не вдалося завершити.",
-    "Verification request from {jid}": "Запит на перевірку від {jid}"
+    "Verification request from {jid}": "Запит на перевірку від {jid}",
+    "Verify for {server}": "Перевірка для {server}",
+    "{server} asks you to prove you are a person before it passes on what you sent.": "{server} просить підтвердити, що ви людина, перш ніж передати надіслане вами.",
+    "{jid} asks for a proof of work that could not be completed.": "{jid} просить доказ виконаної роботи, який не вдалося завершити.",
+    "The verification for {server} expired.": "Термін перевірки для {server} минув."
 }

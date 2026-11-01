@@ -111,7 +111,7 @@ export class Captchas {
     /** A room's join waits for us to answer its challenge. */
     waiting(acc: string, room: string): boolean {
         const c = this.get(acc, bare(room));
-        return !!c && c.known && c.phase !== 'refused';
+        return !!c && askerKind(c) === 'room' && c.phase !== 'refused';
     }
 
     /**
@@ -156,7 +156,7 @@ export class Captchas {
      */
     retry(acc: string, key: string): void {
         const c = this.get(acc, key);
-        if (!c || !c.known) return;
+        if (!c || askerKind(c) !== 'room') return;
         if (c.phase !== 'refused') this.#store.api.wire.tell.captcha.cancel({ acc, id: c.id });
         this.#patch(c, { phase: 'refused', rejoining: true });
         chatActions(this.#store).joinRoom(acc, key);
@@ -214,7 +214,10 @@ export class Captchas {
                 const c = this.get(acc, key);
                 if (c?.id !== id) return;
                 this.#drop(acc, key);
-                if (c.known && c.phase !== 'refused') this.#store.ui.toast(t('The verification to join {room} expired.', { room: askerName(this.#store, acc, key) }));
+                if (c.phase === 'refused') return;
+                const kind = askerKind(c);
+                if (kind === 'room') this.#store.ui.toast(t('The verification to join {room} expired.', { room: askerName(this.#store, acc, key) }));
+                else if (kind === 'server') this.#store.ui.toast(t('The verification for {server} expired.', { server: key }));
             }, CAPTCHA_LIFETIME_MS),
         );
     }
@@ -235,6 +238,20 @@ export class Captchas {
     #changed(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/**
+ * Who asks, for the words: a room on our join, our own server (holding a
+ * stanza of ours, as mod_block_strangers does), or anyone else (`known` 0).
+ * libtacky's `known` covers the first two alike.
+ */
+export type AskerKind = 'room' | 'server' | 'other';
+
+export function askerKind(c: Pick<CaptchaChallenge, 'acc' | 'key' | 'known'>): AskerKind {
+    if (!c.known) return 'other';
+    const acc = c.acc.toLowerCase();
+    const domain = acc.slice(acc.indexOf('@') + 1);
+    return c.key === domain || c.key === bare(acc) ? 'server' : 'room';
 }
 
 /** The room's name as the chat list has it, else its address. */

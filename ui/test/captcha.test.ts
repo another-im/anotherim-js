@@ -340,6 +340,42 @@ describe('someone we are not joining asks a CAPTCHA', () => {
     });
 });
 
+describe('our own server asks a CAPTCHA (a stanza of ours held)', () => {
+    const server = (over: Record<string, JsonValue> = {}) => challenge({ from: 'another.im', about: 'another.im', ...over });
+
+    it('says so in its own words, not "Verify to join <server>", and holds no room', async () => {
+        const { transport, store, ctl } = await rig();
+        transport.event('captcha', 'Challenge', server());
+        // Known: it opens by itself, as a room's does.
+        expect(store.ui.isModal('captcha', { acc: ACC, key: 'another.im' })).toBe(true);
+        const { el, root } = await sheet(store, 'another.im');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Verify for another.im');
+        expect(root.querySelector('.caption')!.textContent).toContain('another.im asks you to prove you are a person before it passes on what you sent.');
+        expect(root.querySelector('.unknown')).toBeNull();
+        expect(ctl.waiting(ACC, 'another.im')).toBe(false);
+        el.remove();
+    });
+
+    it('a proof of work it could not complete: its own words, Cancel and no Try again (there is no room to join)', async () => {
+        const { transport, store } = await rig();
+        const fields = (challenge().form as { fields: Array<Record<string, JsonValue>> }).fields.filter((f) => f.var !== 'ocr');
+        transport.event('captcha', 'Challenge', server({ form: { type: 'form', fields }, media: {} }));
+        const { el, root, button } = await sheet(store, 'another.im');
+        expect(root.querySelector('.pow')!.textContent).toContain('another.im asks for a proof of work that could not be completed.');
+        expect(button('again')).toBeNull();
+        expect(button('dismiss')).not.toBeNull();
+        el.remove();
+    });
+
+    it('expired, says the verification for the server expired', async () => {
+        vi.useFakeTimers();
+        const { transport, store } = await rig();
+        transport.event('captcha', 'Challenge', server());
+        await vi.advanceTimersByTimeAsync(CAPTCHA_LIFETIME_MS);
+        expect(store.ui.state.toast).toBe('The verification for another.im expired.');
+    });
+});
+
 describe('a challenge from an asker we are not joining waits in a quiet notice', () => {
     const stranger = (over: Record<string, JsonValue> = {}) => challenge({ from: 'bot@spam.example', about: '', known: false, text: '', ...over });
 

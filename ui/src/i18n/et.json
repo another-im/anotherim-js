@@ -2402,5 +2402,9 @@
     "Verify…": "Kinnita…",
     "Waiting for verification…": "Ootab kontrolli…",
     "This room asks for a proof of work that could not be completed.": "See jututuba nõuab töötõendit, mida ei õnnestunud lõpule viia.",
-    "Verification request from {jid}": "Kontrollipäring: {jid}"
+    "Verification request from {jid}": "Kontrollipäring: {jid}",
+    "Verify for {server}": "Kontroll: {server}",
+    "{server} asks you to prove you are a person before it passes on what you sent.": "{server} palub tõendada, et oled inimene, enne kui see sinu saadetu edasi toimetab.",
+    "{jid} asks for a proof of work that could not be completed.": "{jid} nõuab töötõendit, mida ei õnnestunud lõpule viia.",
+    "The verification for {server} expired.": "Kontrolli aeg ({server}) sai läbi."
 }

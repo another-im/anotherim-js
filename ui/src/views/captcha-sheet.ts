@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { answerable, askable, askerName, captchas, type CaptchaChallenge } from '../state/captcha.js';
+import { answerable, askable, askerKind, askerName, captchas, type CaptchaChallenge } from '../state/captcha.js';
 import { displayFormCache, formComplete } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
 import { registerDialog } from './sheets/registry.js';
@@ -12,10 +12,12 @@ import './data-form.js';
 import './sheet.js';
 
 /**
- * A XEP-0158 CAPTCHA (state/captcha.ts): a room on our join, or someone
- * else, asks us to read a picture. The room's: "Verify to join <room>",
- * its form drawn as any data form (the picture inline, the answer box;
- * libtacky's proof of work, had it failed, left out), Submit and Cancel.
+ * A XEP-0158 CAPTCHA (state/captcha.ts): a room on our join, our own
+ * server holding a stanza of ours ("Verify for <server>", which no Try
+ * again re-joins), or someone else, asks us to read a picture. The room's:
+ * "Verify to join <room>", its form drawn as any data form (the picture
+ * inline, the answer box; libtacky's proof of work, had it failed, left
+ * out), Submit and Cancel.
  * Anyone else's says who asks and that it may be a trick, and Cancel has
  * the focus.
  *
@@ -118,14 +120,26 @@ export class AimCaptchaSheet extends LitElement {
         // Nothing left to answer: libtacky's proof of work did not come through.
         const stuck = !askable(c.form);
         const ended = refused || stuck;
-        return html`<aim-sheet data-sheet="captcha" heading=${c.known ? t('Verify to join {room}', { room: name }) : t('Verification request')}>
-            ${stuck
-                ? html`<p class="note pow" role="alert">${t('This room asks for a proof of work that could not be completed.')}</p>`
-                : c.known
-                ? html`<p class="note caption">${t('{room} asks you to prove you are a person before it lets you in.', { room: name })}</p>`
-                : html`<p class="caution unknown">
+        // A room on our join, our own server holding a stanza of ours, or anyone else.
+        const kind = askerKind(c);
+        const heading = kind === 'room' ? t('Verify to join {room}', { room: name }) : kind === 'server' ? t('Verify for {server}', { server: c.key }) : t('Verification request');
+        return html`<aim-sheet data-sheet="captcha" heading=${heading}>
+            ${kind === 'other'
+                ? html`<p class="caution unknown">
                       ${t('{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.', { jid: c.from })}
-                  </p>`}
+                  </p>`
+                : nothing}
+            ${stuck
+                ? html`<p class="note pow" role="alert">
+                      ${kind === 'room'
+                          ? t('This room asks for a proof of work that could not be completed.')
+                          : t('{jid} asks for a proof of work that could not be completed.', { jid: kind === 'server' ? c.key : c.from })}
+                  </p>`
+                : kind === 'room'
+                  ? html`<p class="note caption">${t('{room} asks you to prove you are a person before it lets you in.', { room: name })}</p>`
+                  : kind === 'server'
+                    ? html`<p class="note caption">${t('{server} asks you to prove you are a person before it passes on what you sent.', { server: c.key })}</p>`
+                    : nothing}
             ${c.text ? html`<p class="note caption text">${c.text}</p>` : nothing}
             ${c.error
                 ? html`<p class="refused" role="alert">
@@ -150,7 +164,7 @@ export class AimCaptchaSheet extends LitElement {
             <span slot="actions" class="spacer"></span>
             ${ended && this.retrying ? html`<p class="note caption joining">${t('Joining again…')}</p>` : nothing}
             ${ended
-                ? c.known
+                ? kind === 'room'
                     ? html`<button slot="actions" class="btn again" ?disabled=${this.retrying} @click=${this.#again}>${t('Try again')}</button>`
                     : nothing
                 : html`<button slot="actions" class="btn submit" ?disabled=${sending} @click=${() => this.#submit()}>

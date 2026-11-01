@@ -2483,5 +2483,9 @@
     "Verify…": "Verificar…",
     "Waiting for verification…": "Esperando la verificación…",
     "This room asks for a proof of work that could not be completed.": "Esta sala pide una prueba de trabajo que no se pudo completar.",
-    "Verification request from {jid}": "Solicitud de verificación de {jid}"
+    "Verification request from {jid}": "Solicitud de verificación de {jid}",
+    "Verify for {server}": "Verificación para {server}",
+    "{server} asks you to prove you are a person before it passes on what you sent.": "{server} te pide demostrar que eres una persona antes de entregar lo que enviaste.",
+    "{jid} asks for a proof of work that could not be completed.": "{jid} pide una prueba de trabajo que no se pudo completar.",
+    "The verification for {server} expired.": "La verificación para {server} caducó."
 }
