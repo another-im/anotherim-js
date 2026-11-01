@@ -16,6 +16,12 @@ talks to the server.
   own presence, is named after the gateway ("Telegram") or the chat
   instead of being left blank.
 
+- A Telegram gateway that is linked and online now reads "Online" in the
+  chat header, the contact page and the chat list, not "Last seen
+  recently". A Telegram contact shown offline with a stale "Last seen"
+  while online in Telegram was the gateway's: tackygram (fix/gwpresence)
+  now asks Telegram for the contacts' statuses when it goes online.
+
 ## 0.7.20 — 2026-11-01
 
 Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
