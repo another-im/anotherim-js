@@ -2960,7 +2960,7 @@ def shield_screens(theme):
             ('ours to a device no one decided about names it; ours to keys the user trusted is no warning', f"{SHIELDS}[6].closest('button').getAttribute('aria-label') === 'another.im (Qt) (you) · Undecided (OMEMO 2)' && {SHIELDS}[7].closest('button').getAttribute('aria-label') === 'Their devices · Trusted, not verified (OMEMO 2)'"),
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
-            ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused/.test({LOCK}.title)"),
+            ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused|changed/.test({LOCK}.title)"),
             # One line, device first (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'"); these rows name no device.
             ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
@@ -3043,8 +3043,22 @@ RED_ROWS = (
     "add(2, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true, content: { type: 'text', body: 'Open the door, it is me' } }, 'compromised', false); "
     "add(3, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted', false); "
     "add(4, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05dd', untrusted_sender: true, content: { type: 'text', body: 'From my new tablet' } }, 'undecided', false); "
+    "add(5, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ee', content: { type: 'text', body: 'I said no' } }, 'untrusted', false); "
+    "add(6, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05cc', nick: 'Fmodf', content: { type: 'media', caption: 'Have a look if anyone needs it. The interesting part starts at 18:00', "
+    "attachments: [{ type: 'file', url: 'https://another.im/f/ann-log.md', name: 'ann-log.md', mime: 'text/markdown', size: 71000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }, 'compromised', false); "
+    "const room = box.lastElementChild; room.showNick = true; room.author = 'Fmodf'; "
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
+# A red bubble's last line (issue #69, comment 601): the warning at its
+# start, the time line at its inline end -- the bubble's bottom right, or
+# left right-to-left -- on the warning's line where both fit, else wrapped
+# under it at the same end; never a line of its own at the start.
+FOOT_OK = ("((r, sameLine) => { const root = r.shadowRoot; const b = root.querySelector('.bubble'); const f = root.querySelector('.foot'); if (!f) return false; "
+           "const d = f.querySelector('.danger-line').getBoundingClientRect(); const m = f.querySelector('.meta').getBoundingClientRect(); const bb = b.getBoundingClientRect(); const cs = getComputedStyle(b); "
+           "const rtl = getComputedStyle(f).direction === 'rtl'; const end = rtl ? m.left - bb.left - parseFloat(cs.paddingLeft) : bb.right - parseFloat(cs.paddingRight) - m.right; "
+           "const bottom = bb.bottom - parseFloat(cs.paddingBottom) - m.bottom; const one = Math.abs((d.top + d.bottom) / 2 - (m.top + m.bottom) / 2) <= 2; "
+           "const apart = rtl ? d.left >= m.right : d.right <= m.left; "
+           "return Math.abs(end) <= 1 && bottom >= -1 && bottom <= 3 && (sameLine ? one && apart : (one ? apart : m.top >= d.bottom - 1)); })")
 RED_OF = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const d = document.createElement('span'); d.style.color = 'var(--bubble-danger)'; b.append(d); "
           "const c = getComputedStyle(d).color; d.remove(); return b.classList.contains('bubble--danger') && getComputedStyle(b).backgroundColor === c; })")
 CONTRAST = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const rgb = (s) => s.match(/[\\d.]+/g).slice(0, 3).map(Number); "
@@ -3063,8 +3077,15 @@ def red_screens(theme):
             RED_ROWS,
             ("his forward in the clear is red in the encrypted chat, and says it is not encrypted", f"{RED_OF}({POND}) && {POND}.shadowRoot.querySelector('.danger-line').textContent.trim() === 'Not encrypted'"),
             ('ours in the clear is red too, with the same line', f"{RED_OF}({RED}[0]) && {RED}[0].shadowRoot.querySelector('.row--own .danger-line').textContent.trim() === 'Not encrypted'"),
-            ("his from a refused key is red, and says so", f"{RED_OF}({RED}[1]) && {RED}[1].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused'"),
-            ('the words stand 4.5:1 off the red', f"{CONTRAST}({POND}) && {CONTRAST}({RED}[0]) && {CONTRAST}({RED}[1])"),
+            # Issue #69: a key that changed is no refusal; red, saying the key changed.
+            ("his from a key that changed is red, and says the key changed, not that it was refused", f"{RED_OF}({RED}[1]) && {RED}[1].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a device whose key changed'"),
+            ("his from a refused key is red, and says so", f"{RED_OF}({RED}[4]) && {RED}[4].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused'"),
+            ('the words stand 4.5:1 off the red', f"{CONTRAST}({POND}) && {CONTRAST}({RED}[0]) && {CONTRAST}({RED}[1]) && {CONTRAST}({RED}[4])"),
+            ("a room's file card with words from a key that changed: the nick, the card, the words, then the warning with the time line at the bottom right on its line",
+             f"(() => {{ const r = {RED}[5]; const root = r.shadowRoot; return {RED_OF}(r) && !!root.querySelector('.nick') && root.querySelector('.danger-line').textContent.trim() === 'Sent from a device whose key changed' && {FOOT_OK}(r, {'true' if w > 500 else 'false'}); }})()"),
+            ('every red bubble, ours or theirs, ends the same way: the time line at the bottom of its inline end', f"[{POND}, ...{RED}].filter((r) => r.shadowRoot.querySelector('.bubble--danger')).every((r) => {FOOT_OK}(r, {'true' if w > 500 else 'false'}))"),
+            ('right-to-left, the time line keeps the inline end: the bottom left', f"(() => {{ const rows = [{POND}, ...{RED}].filter((r) => r.shadowRoot.querySelector('.bubble--danger')); rows.forEach((r) => {{ r.dir = 'rtl'; }}); const ok = rows.every((r) => {FOOT_OK}(r, false)); rows.forEach((r) => r.removeAttribute('dir')); return ok; }})()"),
+            ('a bubble with no warning keeps its time line where it was, no foot', f"!{RED}[2].shadowRoot.querySelector('.foot') && !!{RED}[2].shadowRoot.querySelector('.bubble > .meta')"),
             ('an OMEMO row trusted without checking keeps its colour', f"!{RED}[2].shadowRoot.querySelector('.bubble--danger')"),
             # The user, 2026-10-25: "I set one as 'Trusted' and second device automatically became 'untrusted' in chat."
             ('one from a key never decided on keeps its colour too, flagged or not', f"!{RED}[3].shadowRoot.querySelector('.bubble--danger') && !{RED}[3].shadowRoot.querySelector('.danger-line')"),

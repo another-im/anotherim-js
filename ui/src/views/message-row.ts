@@ -499,6 +499,31 @@ export class AimMessageRow extends LitElement {
                 flex: none;
             }
 
+            /* A red bubble's last line: the warning at its start and the
+               time line at its end, the bottom corner on the inline end
+               (right, or left in a right-to-left page), not a line of its
+               own under the warning on the left (issue #69, comment 601,
+               bmt: "also formatting issue"). Too narrow for both, the
+               time line wraps and still keeps the end. */
+            .foot {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                column-gap: 10px;
+                row-gap: 2px;
+                margin-top: 4px;
+            }
+
+            .foot .danger-line {
+                margin-top: 0;
+                min-width: 0;
+            }
+
+            .foot .meta {
+                margin-top: 0;
+                margin-inline-start: auto;
+            }
+
             /* What a mark on the shield's fill is cut out in: the bubble. */
             .bubble {
                 --shield-cut: var(--bubble-in);
@@ -1526,17 +1551,12 @@ export class AimMessageRow extends LitElement {
                 ${this.#quickActions(m)}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
-                ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>` : nothing}
-                <div class="meta">
-                    ${readHere ? this.#readEye(m) : nothing}
-                    ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
-                    ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
-                    ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
-                    ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
-                    ${m.silent ? silentMark() : nothing}
-                    <span>${clock(m.newtimestamp || m.timestamp)}</span>
-                    ${own ? this.#status() : nothing}
-                </div>
+                ${danger
+                    ? html`<div class="foot">
+                          <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
+                          ${this.#meta(m, own, readHere)}
+                      </div>`
+                    : this.#meta(m, own, readHere)}
                 ${own ? this.#failedLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
@@ -2657,6 +2677,20 @@ export class AimMessageRow extends LitElement {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
         this.#fire('react', { ts: this.message.timestamp, emoji });
+    }
+
+    /** The time line: the eye, the shield, the marks, the time and our ticks. */
+    #meta(m: Message, own: boolean, readHere: boolean) {
+        return html`<div class="meta">
+            ${readHere ? this.#readEye(m) : nothing}
+            ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
+            ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
+            ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
+            ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
+            ${m.silent ? silentMark() : nothing}
+            <span>${clock(m.newtimestamp || m.timestamp)}</span>
+            ${own ? this.#status() : nothing}
+        </div>`;
     }
 
     /**

@@ -347,6 +347,26 @@ describe('<aim-message-row> for the chat page', () => {
         el.remove();
     });
 
+    // Issue #69, comment 601 ("also formatting issue"): a red bubble's warning and its time line share the last
+    // line, the warning first and the time line after it (at the inline end, smoke "red bubbles"); a bubble with
+    // no warning keeps its time line as the bubble's own child.
+    it("puts a red bubble's time line after its warning, on one foot line; none for a plain bubble", async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const foot = async (over: Partial<Message>, trust: string, exposed = false) => {
+            el.message = row({ encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ab', ...over });
+            el.senderTrust = trust;
+            el.exposed = exposed;
+            await el.updateComplete;
+            const f = el.shadowRoot!.querySelector('.bubble > .foot');
+            return f ? [...f.children].map((c) => c.className) : el.shadowRoot!.querySelector('.bubble > .meta') ? 'meta' : '?';
+        };
+        expect(await foot({}, 'compromised')).toEqual(['danger-line', 'meta']);
+        expect(await foot({}, 'untrusted')).toEqual(['danger-line', 'meta']);
+        expect(await foot({ encryption: '', is_outgoing: true, server_status: '' }, '', true)).toEqual(['danger-line', 'meta']);
+        expect(await foot({}, 'trusted')).toBe('meta');
+        el.remove();
+    });
+
     it('reddens a row in the clear, ours or theirs, in a chat whose encryption is on', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         const red = async (over: Partial<Message>, exposed: boolean) => {
