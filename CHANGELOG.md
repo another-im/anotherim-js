@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room that asks a CAPTCHA before it lets you in now shows it: "Verify
+  to join <room>" with the picture and an answer box, "Verify…" over the
+  composer to bring it back, and "Try again" after a wrong answer or a
+  proof of work that could not be completed. Your own server's asks
+  "Verify for <server>". Anyone else's never opens by itself: a quiet
+  "Verification request from <address>" notice at the top opens it on a
+  click (#66, asxpi).
 - The chat list header's "…" ("More") button is now a gear named
   "Settings" that opens Settings directly, with no menu. Its other entries
   moved to the account menu: "Calls" right after "Saved messages", above
