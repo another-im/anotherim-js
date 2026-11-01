@@ -13,6 +13,7 @@ import '../src/views/contacts-sheet.js';
 import '../src/views/chat-view.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
+import { deviceName } from '../src/views/device-rows.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
@@ -249,6 +250,23 @@ describe('the chat header', () => {
         expect(text).toMatch(/\.presence-pop\s*\{[^}]*pointer-events:\s*none/);
         expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*pointer-events:\s*auto/);
         expect(text).toMatch(/\.presence-pop::before\s*\{[^}]*bottom:\s*100%[^}]*height:\s*8px/);
+    });
+
+    it("names a presence with no resource, a gateway's own from its bare JID, by the gateway, else by the chat: never an empty line", async () => {
+        // The coordinator, 2026-11-01: tackygram's transport sends its
+        // presence from tg.<domain> with no resource, and the row had no name.
+        const { store } = await seededStore({ [ACC]: [] });
+        gateways(store).apply(ACC, [TG] as never);
+        const own = await header('tg.another.im', { show: 'available', resources: [resource({ resource: '', form: '' })] }, store);
+        const names = (v: AimChatView) => [...v.shadowRoot!.querySelectorAll<HTMLElement>('.presence-pop .res .res-name')].map((n) => n.textContent!.trim());
+        expect(names(own.view)).toEqual(['Telegram']);
+        own.view.remove();
+        // A service the gateways do not list: the chat's name.
+        const other = await header('irc.example.org', { show: 'available', resources: [resource({ resource: '', form: '' })] }, store);
+        expect(names(other.view)).toEqual(['Reed']);
+        other.view.remove();
+        expect(deviceName(store, ACC, 'irc.example.org', { client: '', resource: '' })).toBe('irc.example.org');
+        expect(deviceName(store, ACC, 'tg.another.im', { client: 'tackygram', resource: '' })).toBe('tackygram');
     });
 
     it("words a device's line in deviceSeen's parts, and a gateway's device as offline with Telegram's last seen as its time", () => {

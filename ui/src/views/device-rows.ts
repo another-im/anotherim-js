@@ -3,6 +3,7 @@ import type { Store } from '../state/store.js';
 import { gatewaySeen } from '../state/last-activity.js';
 import { deviceSeen, gatewayDeviceSeen } from '../state/idle.js';
 import { byLastInteraction, deviceTag, formIcon, type Show } from '../state/peer-presence.js';
+import { gateways, networkName } from '../state/gateways.js';
 import { icon } from './icon.js';
 
 /**
@@ -46,16 +47,30 @@ export function byDeviceUse(a: DeviceRow, b: DeviceRow): number {
 }
 
 /**
- * One device's line, its glyph, name and when seen, for a `.res` box of the
- * caller's (a span in the header's button, a list item on the contact page).
+ * What a device's line is called: its client's name from its caps, else its
+ * resource. A presence from a bare JID has neither -- a gateway's own, as
+ * tackygram's transport sends from tg.<domain> -- and is then the gateway's
+ * disco name or its network's ("Telegram"), else the name the caller gives
+ * (the chat's), else the JID: never an empty line.
  */
-export function deviceRow(store: Store | null | undefined, acc: string, jid: string, d: DeviceRow) {
+export function deviceName(store: Store | null | undefined, acc: string, jid: string, d: Pick<DeviceRow, 'client' | 'resource'>, fallback = ''): string {
+    if (d.client || d.resource) return d.client || d.resource;
+    const g = store && acc && jid ? gateways(store).find(acc, jid) : undefined;
+    return (g && (g.name || networkName(g.kind))) || fallback || jid;
+}
+
+/**
+ * One device's line, its glyph, name and when seen, for a `.res` box of the
+ * caller's (a span in the header's button, a list item on the contact page);
+ * `fallback` names a presence with no resource (deviceName).
+ */
+export function deviceRow(store: Store | null | undefined, acc: string, jid: string, d: DeviceRow, fallback = '') {
     const show = d.show || 'available';
     const gone = store ? gatewaySeen(store, acc, jid, show, d.status, d.idleSince ?? 0) : null;
     const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(show, d.status, d.idleSince);
     const tag = deviceTag(d.client, d.resource);
     return html`${icon(formIcon(d.form), 16)}
-        <span class="res-name">${d.client || d.resource}${tag ? html` <span class="res-tag">${tag}</span>` : nothing}</span>
+        <span class="res-name">${deviceName(store, acc, jid, d, fallback)}${tag ? html` <span class="res-tag">${tag}</span>` : nothing}</span>
         ${seen.seen ? html`<span class="res-time">${seen.seen}</span>` : nothing}`;
 }
 

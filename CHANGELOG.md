@@ -12,6 +12,9 @@ talks to the server.
 - Contact info: "Online on" is now "Devices", drawn as the chat header's
   devices popover draws them, one line a device with when it was seen,
   no coloured dots and no state or status line.
+- A device line with no name of its own, such as a Telegram gateway's
+  own presence, is named after the gateway ("Telegram") or the chat
+  instead of being left blank.
 
 ## 0.7.20 — 2026-11-01
 

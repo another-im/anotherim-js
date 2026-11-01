@@ -1487,7 +1487,7 @@ export class AimContactInfo extends LitElement {
         if (!this.devices.length) return nothing;
         return this.#fact(
             html`<ul class="devices">
-                ${this.devices.map((d) => html`<li class="res" title=${d.resource}>${deviceRow(this.store, this.acc, this.jid, d)}</li>`)}
+                ${this.devices.map((d) => html`<li class="res" title=${d.resource || nothing}>${deviceRow(this.store, this.acc, this.jid, d)}</li>`)}
             </ul>`,
             t('Devices'),
             'devices',

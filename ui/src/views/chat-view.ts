@@ -2394,7 +2394,7 @@ export class AimChatView extends LitElement {
         return html`<span class="presence-pop" role="tooltip">
             <span class="pop-jid">${chat.jid}</span>
             ${rows.length
-                ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r)}</span>`)
+                ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r, chat.name)}</span>`)
                 : html`<span class="res res--none">${showText('offline')}</span>`}
         </span>`;
     }
