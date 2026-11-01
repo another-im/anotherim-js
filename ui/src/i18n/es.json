@@ -2471,5 +2471,15 @@
         "one": "visto hace {n} minuto",
         "many": "visto hace {n} minutos",
         "other": "visto hace {n} minutos"
-    }
+    },
+    "Verify to join {room}": "Verifica para unirte a {room}",
+    "Verification request": "Solicitud de verificación",
+    "{room} asks you to prove you are a person before it lets you in.": "{room} te pide demostrar que eres una persona antes de dejarte entrar.",
+    "{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.": "{jid} te pide resolver un CAPTCHA. No te estás uniendo a nada allí, así que podría ser un truco para que lo resuelvas por otra persona. Cancela si no lo esperabas.",
+    "Wrong answer.": "Respuesta incorrecta.",
+    "Joining again…": "Uniéndote de nuevo…",
+    "The verification to join {room} expired.": "La verificación para unirte a {room} ha caducado.",
+    "This room asks you to verify before it lets you in.": "Esta sala te pide verificarte antes de dejarte entrar.",
+    "Verify…": "Verificar…",
+    "Waiting for verification…": "Esperando la verificación…"
 }

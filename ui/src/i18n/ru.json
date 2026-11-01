@@ -2554,5 +2554,15 @@
         "few": "последний раз в сети {n} минуты назад",
         "many": "последний раз в сети {n} минут назад",
         "other": "последний раз в сети {n} минуты назад"
-    }
+    },
+    "Verify to join {room}": "Подтвердите, чтобы войти в {room}",
+    "Verification request": "Запрос проверки",
+    "{room} asks you to prove you are a person before it lets you in.": "{room} просит подтвердить, что вы человек, прежде чем впустить вас.",
+    "{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.": "{jid} просит вас решить CAPTCHA. Вы никуда там не входите, так что это может быть уловка, чтобы вы решили её за кого-то другого. Отмените, если не ждали этого.",
+    "Wrong answer.": "Неверный ответ.",
+    "Joining again…": "Входим снова…",
+    "The verification to join {room} expired.": "Время на проверку для входа в {room} истекло.",
+    "This room asks you to verify before it lets you in.": "Эта комната просит пройти проверку, прежде чем впустить вас.",
+    "Verify…": "Пройти проверку…",
+    "Waiting for verification…": "Ждёт проверки…"
 }

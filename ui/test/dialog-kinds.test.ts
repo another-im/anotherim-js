@@ -43,6 +43,7 @@ const SIZES: Record<string, { width?: string; height?: string }> = {
     'mute-chat': { width: '420px' },
     'blocked-contacts': { width: '480px' },
     'gateway-register': { width: '420px' },
+    captcha: { width: '420px' },
     'log-view': { width: '960px' },
     'send-location': { width: '420px' },
     'share-contact': { width: '440px' },

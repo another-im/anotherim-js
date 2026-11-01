@@ -1,0 +1,217 @@
+import type { CaptchaChallengeEvent } from '../protocol/generated/api.js';
+import type { JsonValue } from '../protocol/frames.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
+import { formValues, type WireForm } from './forms.js';
+import { reason } from './reason.js';
+import type { Store } from './store.js';
+
+/**
+ * XEP-0158 CAPTCHA challenges that reach the page (`captcha <Challenge>`):
+ * a room asking us to prove we are a person before it lets us in (a picture
+ * to read; a proof of work libtacky solves by itself and never shows), or
+ * someone else asking, which deserves a word of caution.
+ *
+ * One challenge per asker and account: a room that asks again (after a
+ * wrong answer and a new join) replaces its last one, and the dialog drawn
+ * for it (views/captcha-sheet.ts, keyed by the asker) follows. The
+ * challenge goes when it is answered and accepted, cancelled, the room lets
+ * us in anyway, or its 15 minutes (libtacky's own keep) are up. Kept in
+ * memory only, as libtacky keeps them.
+ */
+
+/** How long libtacky keeps a challenge (api.ts `CaptchaWire`). */
+export const CAPTCHA_LIFETIME_MS = 15 * 60_000;
+
+/** XEP-0158's hashcash field: libtacky's to solve; never shown nor answered here. */
+export const POW_VAR = 'sha-256';
+
+/**
+ * - `open`: the form is up, to answer;
+ * - `sending`: the answer went (`captcha answer`), the asker has not said;
+ * - `refused`: the asker refused it (a wrong answer); the challenge is spent.
+ */
+export type CaptchaPhase = 'open' | 'sending' | 'refused';
+
+export interface CaptchaChallenge {
+    acc: string;
+    /** The asker's bare JID: the room, or whoever asks; the dialog's key. */
+    key: string;
+    id: string;
+    /** Who asks, as it came (the room, or our occupant JID in it). */
+    from: string;
+    /** The form's `from`: what our held stanza went to, '' when absent. */
+    about: string;
+    /** Our server, or a room we are in, joining or have bookmarked. */
+    known: boolean;
+    /** The message body the challenge came with. */
+    text: string;
+    /** The form as it came, hidden fields and all. */
+    form: WireForm;
+    /** The inline images by field var, `{type, data}` with data base64. */
+    media: Record<string, { type?: string; data?: string }>;
+    phase: CaptchaPhase;
+    /** The asker's words on a refused answer. */
+    error: string;
+}
+
+export class Captchas {
+    #store: Store;
+    #rows = new Map<string, CaptchaChallenge>();
+    #timers = new Map<string, ReturnType<typeof setTimeout>>();
+    #listeners = new Set<() => void>();
+
+    /**
+     * Open the dialog as a challenge comes. Off in a window beside the main
+     * one (boot.ts), which hears the same events: one dialog, in the main
+     * window.
+     */
+    prompts = true;
+
+    constructor(store: Store) {
+        this.#store = store;
+        store.backend.on('captcha', 'Challenge', (args) => this.#take(args as unknown as CaptchaChallengeEvent));
+        // In anyway (answered on another device, or the room changed its
+        // mind): nothing is left to answer.
+        store.backend.on('muc', 'Joined', (args) => this.#drop(String(args.acc ?? ''), bare(String(args.jid ?? ''))));
+    }
+
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    get(acc: string, key: string): CaptchaChallenge | undefined {
+        return this.#rows.get(slot(acc, key));
+    }
+
+    /** A room's join waits for us to answer its challenge. */
+    waiting(acc: string, room: string): boolean {
+        const c = this.get(acc, bare(room));
+        return !!c && c.known && c.phase !== 'refused';
+    }
+
+    /** Draw the dialog for a challenge (again, after Esc put it away). */
+    show(acc: string, key: string): void {
+        const props = { acc, key };
+        if (this.get(acc, key) && !this.#store.ui.isModal('captcha', props)) this.#store.ui.open('captcha', props);
+    }
+
+    /**
+     * Send the answers. The proof-of-work field, if libtacky left one, is
+     * not answered: a picture answered is enough (XEP-0158 3.3).
+     */
+    answer(acc: string, key: string, answers: Record<string, string[]>): void {
+        const c = this.get(acc, key);
+        if (!c || c.phase === 'sending') return;
+        const id = c.id;
+        this.#patch(c, { phase: 'sending', error: '' });
+        const values = formValues(answerable(c.form), answers);
+        this.#store.api.wire.captcha.answer<JsonValue>({ acc, id, values }).then(
+            () => {
+                if (this.get(acc, key)?.id === id) this.#drop(acc, key);
+            },
+            (err: unknown) => {
+                const now = this.get(acc, key);
+                if (now?.id === id) this.#patch(now, { phase: 'refused', error: reason(err) });
+            },
+        );
+    }
+
+    /** Forget the challenge unanswered (`captcha cancel`): the asker's own timeout ends it there. */
+    cancel(acc: string, key: string): void {
+        const c = this.get(acc, key);
+        if (!c) return;
+        if (c.phase !== 'refused') this.#store.api.wire.tell.captcha.cancel({ acc, id: c.id });
+        this.#drop(acc, key);
+    }
+
+    #take(e: CaptchaChallengeEvent): void {
+        const acc = String(e.acc ?? '');
+        const id = String(e.id ?? '');
+        const from = String(e.from ?? '');
+        const form = e.form as unknown as WireForm | undefined;
+        if (!acc || !id || !from || !form?.fields) return;
+        const key = bare(from);
+        const before = this.get(acc, key);
+        const c: CaptchaChallenge = {
+            acc,
+            key,
+            id,
+            from,
+            about: String(e.about ?? ''),
+            known: e.known === true || (e.known as unknown) === 1 || (e.known as unknown) === '1',
+            text: String(e.text ?? ''),
+            form,
+            media: (e.media ?? {}) as CaptchaChallenge['media'],
+            phase: 'open',
+            // Asked again after a wrong answer: the dialog still says so.
+            error: before?.phase === 'refused' ? before.error : '',
+        };
+        this.#rows.set(slot(acc, key), c);
+        this.#arm(acc, key, id);
+        this.#changed();
+        if (this.prompts) this.show(acc, key);
+    }
+
+    /** The challenge goes when libtacky forgets it; a room's join that waited says so. */
+    #arm(acc: string, key: string, id: string): void {
+        const k = slot(acc, key);
+        const old = this.#timers.get(k);
+        if (old) clearTimeout(old);
+        this.#timers.set(
+            k,
+            setTimeout(() => {
+                const c = this.get(acc, key);
+                if (c?.id !== id) return;
+                this.#drop(acc, key);
+                if (c.known && c.phase !== 'refused') this.#store.ui.toast(t('The verification to join {room} expired.', { room: askerName(this.#store, acc, key) }));
+            }, CAPTCHA_LIFETIME_MS),
+        );
+    }
+
+    #drop(acc: string, key: string): void {
+        const k = slot(acc, key);
+        const timer = this.#timers.get(k);
+        if (timer) clearTimeout(timer);
+        this.#timers.delete(k);
+        if (this.#rows.delete(k)) this.#changed();
+    }
+
+    #patch(c: CaptchaChallenge, part: Partial<CaptchaChallenge>): void {
+        this.#rows.set(slot(c.acc, c.key), { ...c, ...part });
+        this.#changed();
+    }
+
+    #changed(): void {
+        for (const fn of [...this.#listeners]) fn();
+    }
+}
+
+/** The room's name as the chat list has it, else its address. */
+export function askerName(store: Store, acc: string, key: string): string {
+    const row = store.state.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === key && chatAcc(c, store.state.activeAccount) === acc);
+    return row?.name || key;
+}
+
+/** The form without libtacky's proof of work: what is drawn and answered. */
+export function answerable(form: WireForm): WireForm {
+    return { ...form, fields: form.fields.filter((f) => !isPow(f.var)) };
+}
+
+export function isPow(name: string | undefined): boolean {
+    return (name ?? '').toLowerCase() === POW_VAR;
+}
+
+function bare(jid: string): string {
+    const cut = jid.search(/[/?]/);
+    return (cut < 0 ? jid : jid.slice(0, cut)).toLowerCase();
+}
+
+function slot(acc: string, key: string): string {
+    return `${acc}\n${key}`;
+}
+
+export function captchas(store: Store): Captchas {
+    return store.feature('captcha', (s) => new Captchas(s));
+}

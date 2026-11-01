@@ -5,6 +5,7 @@ import type { ChatEntry, RosterItem } from '../model.js';
 import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
+import { mockAskCaptcha, mockCaptchaRoom } from './captcha.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -191,7 +192,9 @@ mockHandler('bookmarks.item', (args, ctx) => {
         room.room_state = 'joining';
         room.room_reason = '';
         const joined = room;
-        ctx.later(() => {
+        // A room that asks a CAPTCHA first (mock/captcha.ts) lets us in on the answer.
+        if (mockCaptchaRoom(room.jid)) mockAskCaptcha(ctx, room);
+        else ctx.later(() => {
             joined.room_state = 'joined';
             publish(ctx, joined);
             ctx.emit('muc', 'Joined', { acc: ctx.acc, jid: joined.jid.replace(/\?join$/, '') });
