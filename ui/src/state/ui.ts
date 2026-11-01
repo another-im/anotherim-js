@@ -93,6 +93,12 @@ export interface MenuItem {
     /** The item opens another menu (the account menu's More): a chevron at the end. */
     more?: boolean;
     /**
+     * The item goes back to the menu this one was drawn in place of (Change
+     * account's Back): a chevron at the start, and the Left arrow key (Right
+     * in a right-to-left page) picks it from anywhere in the menu.
+     */
+    back?: boolean;
+    /**
      * A menu of its own, in this menu's place, on a right-click, a long
      * press or the context-menu key: an account's "Open in this window" and
      * "Open in new window" in the account menu.

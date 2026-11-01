@@ -154,8 +154,8 @@ import './sheets/disco-browser.js';
  * out"): Set status, My profile, Saved messages, Contacts, Bookmarks (the
  * Contacts window's rooms alone), Stickers…, Service discovery, XML console
  * (the account's own: the dock records and shows one account's stream);
- * a line; Change account ›, a second menu in this one's place with every
- * account and, after a line, Add an account…, in place of the other
+ * a line; Change account ›, a second menu in this one's place with Back,
+ * every account and, after a line, Add an account…, in place of the other
  * accounts at the head (#62); Disconnect, offline mode for this account
  * alone until Reconnect or Set status (accounts.ts `disconnect`), Reconnect
  * while it lasts; and Log out…, Settings' own, asked about first. The
@@ -214,7 +214,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
             icon: 'login',
             more: true,
             separator: true,
-            run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount) }),
+            run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount, at) }),
         },
         off
             ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
@@ -233,13 +233,17 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
 }
 
 /**
- * Change account ›: every account, drawn as the aux menu draws them
- * (`accountRow`), the one in front ticked, picking one bringing it to the
- * front; a line; Add an account….
+ * Change account ›: Back, to the account menu drawn again at `at` (the user,
+ * 2026-11-01: "account menu -> change account -> no way back"; the Left
+ * arrow picks it too, overlays.ts); every account, drawn as the aux menu
+ * draws them (`accountRow`), the one in front ticked, picking one bringing
+ * it to the front; a line; Add an account…. Without `at` (a caller with no
+ * menu to go back to) there is no Back.
  */
-export function changeAccountItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
+export function changeAccountItems(store: Store, acc: string, addAccount: () => void, at?: { x: number; y: number }): MenuItem[] {
     const all = accountsState(store).listed(store.state.accounts);
     return [
+        ...(at ? [{ label: t('Back'), back: true, run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) } satisfies MenuItem] : []),
         ...all.map((x) => accountRow(store, x, acc)),
         { label: t('Add an account…'), icon: 'add', separator: all.length > 0, run: addAccount },
     ];

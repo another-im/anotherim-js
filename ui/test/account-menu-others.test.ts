@@ -108,8 +108,16 @@ describe('Change account', () => {
             .run();
         const menu = store.ui.state.menu!;
         expect(menu).toMatchObject(at);
-        expect(menu.items.map((i) => i.label)).toEqual(['ann', 'bob', 'Add an account…']);
-        menu.items[1]!.run();
+        expect(menu.items.map((i) => i.label)).toEqual(['Back', 'ann', 'bob', 'Add an account…']);
+        // Back draws the account menu again in the same place (the user,
+        // 2026-11-01: "account menu -> change account -> no way back").
+        expect(menu.items[0]).toMatchObject({ back: true });
+        menu.items[0]!.run();
+        const again = store.ui.state.menu!;
+        expect(again).toMatchObject(at);
+        expect(again.items.map((i) => i.label).slice(-3)).toEqual(['Change account', 'Disconnect', 'Log out…']);
+        again.items.find((i) => i.label === 'Change account')!.run();
+        store.ui.state.menu!.items[2]!.run();
         expect(store.state.activeAccount).toBe('bob@example.org');
         await backend.stop();
     });
@@ -130,11 +138,14 @@ describe('Change account', () => {
         const menu = overlays.shadowRoot!.querySelector('.menu')!;
         const buttons = await vi.waitFor(() => {
             const b = [...menu.querySelectorAll<HTMLButtonElement>('button.item')];
-            expect(b.length).toBe(3);
+            // Back, ann, bob, Add an account….
+            expect(b.length).toBe(4);
             return b;
         }, WAIT);
-        expect(buttons[1]!.querySelector('aim-avatar')).toBeTruthy();
-        buttons[1]!.click();
+        expect(buttons[0]!.textContent).toContain('Back');
+        expect(buttons[0]!.querySelector('.icon-slot svg')).toBeTruthy();
+        expect(buttons[2]!.querySelector('aim-avatar')).toBeTruthy();
+        buttons[2]!.click();
         expect(store.state.activeAccount).toBe('bob@example.org');
         await backend.stop();
     });

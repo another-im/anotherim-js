@@ -670,7 +670,7 @@ export class AimOverlays extends LitElement {
                                       ><aim-avatar style="--size:28px" .acc=${i.avatar.acc} .jid=${i.avatar.jid} .name=${i.avatar.name}></aim-avatar
                                       >${i.dot !== undefined ? html`<span class="dot dot--${i.dot || 'idle'}"></span>` : nothing}</span
                                   >`
-                                : html`<span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>`}
+                                : html`<span class="icon-slot">${i.back ? icon('chevronLeft', 18) : i.icon ? icon(i.icon, 18) : nothing}</span>`}
                             ${i.subtitle
                                 ? html`<span class="label two"
                                       ><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span
@@ -689,7 +689,7 @@ export class AimOverlays extends LitElement {
      * The keys of a menu, as a desktop's: Up and Down walk the enabled
      * items round the ends, Home and End go to the first and the last,
      * Right (Left in a right-to-left page) opens an item that opens a menu
-     * of its own (More ›), a letter goes to the next item starting with
+     * of its own (More ›), Left goes back where the menu has a Back entry, a letter goes to the next item starting with
      * what was typed in the last half second, Tab closes the menu (the
      * focus back on what opened it, as Esc), UI audit 0.7.9 K3.
      */
@@ -720,6 +720,16 @@ export class AimOverlays extends LitElement {
             if (spec?.more) {
                 e.preventDefault();
                 item.click();
+            }
+            return;
+        }
+        // Left goes back to the menu this one replaced, wherever the focus is
+        // (the user, 2026-11-01: "account menu -> change account -> no way back").
+        if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
+            const back = items.find((b) => this.#itemSpec(b)?.back);
+            if (back) {
+                e.preventDefault();
+                back.click();
             }
             return;
         }

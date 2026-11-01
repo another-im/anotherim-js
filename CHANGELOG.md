@@ -15,6 +15,8 @@ talks to the server.
 - A device line with no name of its own, such as a Telegram gateway's
   own presence, is named after the gateway ("Telegram") or the chat
   instead of being left blank.
+- The account menu's Change account › has a way back: a Back entry at its
+  head, and the Left arrow key, draw the account menu again in its place.
 - A Telegram gateway that is linked and online now reads "Online" in the
   chat header, the contact page and the chat list, not "Last seen
   recently". A Telegram contact shown offline with a stale "Last seen"

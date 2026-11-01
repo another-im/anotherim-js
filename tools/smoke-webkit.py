@@ -3624,9 +3624,10 @@ SCREENS += [
     # #62 (bmt: "other accounts are visible and switchable on a normal
     # click"), laid out again on 2026-11-01: the click's menu has no
     # accounts at its head; Change account › (the arrow key or a click)
-    # draws every account in its place, the one in front ticked, each with
-    # its picture, dot and status, then a line and Add an account…; picking
-    # the other brings it to the front.
+    # draws Back and every account in its place, the one in front ticked,
+    # each with its picture, dot and status, then a line and Add an
+    # account…; picking the other brings it to the front, Back (or the
+    # Left arrow) the account menu again.
     *[(f'account menu two accounts {_w} {_t}', _w, 720, [
         *TWO_ACCOUNTS,
         f"{LIST}.querySelector('.title .me').focus()",
@@ -3643,8 +3644,13 @@ SCREENS += [
         ('two up: Change account', f"{FOCUSED_NAME} === 'Change account'"),
         key_js(DEEP_ACTIVE, 'ArrowRight'),
         "",
-        ('ArrowRight: ann ticked, bob with his picture, dot and status, a line, Add an account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const b = [...{MENU}.querySelectorAll('button.item')]; return k.join('|') === 'ann|bob|-|Add an account…' && !!b[0].querySelector('.checked') && !b[1].querySelector('.checked') && !!b[1].querySelector('.icon-slot aim-avatar') && !!b[1].querySelector('.icon-slot .dot') && b[1].querySelector('.line2').textContent.trim().length > 0; }})()"),
+        ('ArrowRight: Back, ann ticked, bob with his picture, dot and status, a line, Add an account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const b = [...{MENU}.querySelectorAll('button.item')]; return k.join('|') === 'Back|ann|bob|-|Add an account…' && !!b[0].querySelector('.icon-slot svg') && !!b[1].querySelector('.checked') && !b[2].querySelector('.checked') && !!b[2].querySelector('.icon-slot aim-avatar') && !!b[2].querySelector('.icon-slot .dot') && b[2].querySelector('.line2').textContent.trim().length > 0; }})()"),
         ('the accounts stay on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+        # Back: the Left arrow from anywhere in the menu, or the entry itself, draws the account menu again in the same place.
+        key_js(DEEP_ACTIVE, 'End'),
+        key_js(DEEP_ACTIVE, 'ArrowLeft'),
+        "",
+        ('ArrowLeft: the account menu again, Change account after the line', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k[0] === 'Set status…' && k.slice(-4).join('|') === '-|Change account|Disconnect|Log out…'; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
     # Enter on bob (the keyboard) and a tap on him (the phone) bring him to the front.
     ('account menu two accounts enter', 1100, 720, [
