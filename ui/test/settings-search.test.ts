@@ -77,11 +77,14 @@ describe('the settings search', () => {
         expect(root.querySelector('.categories')).not.toBeNull();
         await search(el, 'enter');
         expect(root.querySelector('.categories')).toBeNull();
-        expect(shown(root).rows).toContain('Enter key');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         expect(shown(root).pages).toEqual(['Chats']);
         // A choice's own label finds its row; case and extra spaces do not matter.
-        await search(el, '  NEW   line ');
-        expect(shown(root).rows).toContain('Enter key');
+        await search(el, '  NIGHT   ');
+        expect(shown(root).pages).toContain('Appearance');
+        // A subtitle's words find its row too.
+        await search(el, '  ENTER   again sends ');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         // Every word has to be somewhere about the row: its page's title counts.
         await search(el, 'calls camera');
         expect(shown(root).pages).toEqual(['Calls']);
@@ -91,10 +94,10 @@ describe('the settings search', () => {
 
     it('works the rows it found where they are, and says when nothing matches', async () => {
         const { backend, store, root, el } = await prefsOf(true);
-        await search(el, 'enter key');
-        root.querySelector<HTMLButtonElement>('[data-group="enter-mode"] [data-value="0"]')!.click();
+        await search(el, 'double enter');
+        root.querySelector<HTMLButtonElement>('.switch.double-enter')!.click();
         await wait(20);
-        expect(preferences(store).get(ENTER_MODE)).toBe('0');
+        expect(preferences(store).get(ENTER_MODE)).toBe('1');
         await search(el, 'zzzz no such setting');
         expect(shown(root).rows).toEqual([]);
         expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(false);
@@ -196,7 +199,7 @@ describe('the settings search', () => {
     it('ignores diacritics, so a plain letter finds an accented one', async () => {
         const { backend, root, el } = await prefsOf(true);
         await search(el, 'Énter');
-        expect(shown(root).rows).toContain('Enter key');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         await backend.stop();
     });
 
@@ -216,7 +219,7 @@ describe('the settings search', () => {
         expect(root.querySelector('.side input.search')).not.toBeNull();
         await search(el, 'enter');
         expect(root.querySelector('.pane .page-title')!.textContent).toBe('Search results');
-        expect(shown(root).rows).toContain('Enter key');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         expect(root.querySelector('.nav-item[aria-current]')).toBeNull();
         root.querySelector<HTMLButtonElement>('.nav-item[data-section="calls"]')!.click();
         await el.updateComplete;

@@ -820,9 +820,8 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the account row (account-menu.ts): the other
-     * accounts to switch to (#62), then Set status through Contacts, then
-     * Service discovery and Stickers….
+     * The account menu from the account row (account-menu.ts): Set status
+     * through XML console, then Change account ›, Disconnect and Log out….
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
@@ -831,7 +830,8 @@ export class AimChatList extends LitElement {
             this.#swallowClick = false;
             return;
         }
-        store.ui.menu({ ...this.#under(e.currentTarget as Element), items: accountMenuItems(store, this.acc) });
+        const at = this.#under(e.currentTarget as Element);
+        store.ui.menu({ ...at, items: accountMenuItems(store, this.acc, this.#addAccount, at) });
     };
 
     /**
@@ -869,7 +869,7 @@ export class AimChatList extends LitElement {
         this.#press = { timer, x, y };
     };
 
-    /** The list header's "…", left of the search glass: Settings, then XML console, New window and what the app adds; no Add an account. */
+    /** The list header's "…", left of the search glass: Calls, Settings, then Open new window. */
     #appMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;

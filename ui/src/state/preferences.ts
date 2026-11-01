@@ -180,14 +180,19 @@ export const NOTIFY_THROTTLE = 'notify_throttle';
 /** The throttle's windows on offer, in seconds; 0 is Off. */
 export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
 /**
- * What Enter does in the composer, as anotherim-tui's `enter_mode` does:
- * `2` (the default on every platform, the user, 2026-10-26: "please make
- * the default behaviour of enter - is to emit newline") only ever adds a
- * line, the Send button and Ctrl+Enter (Cmd+Enter) sending; `1` (the
- * default from 2026-10-21 until then) adds a line, and a second Enter
- * straight after takes that line back off and sends; `0` sends at once,
- * Shift+Enter adding the line. A choice once made is kept as stored. Read
- * by the chat view and the thread pane, which hand it to their composer.
+ * What Enter does in the composer. The platform decides the plain key (the
+ * user, 2026-11-01: "in desktop enter sends message and shift+enter
+ * newline, in mobile vice versa"): on a desktop Enter sends and Shift+Enter
+ * adds a line; on a phone or a tablet (`mobileEnter`) Enter adds a line and
+ * Shift+Enter, Ctrl+Enter (Cmd+Enter) or the Send button sends. One switch
+ * is left over it, "Send with a double Enter" (the user: "the 'double
+ * enter is send' is just option which can be turned on instead of 3-way
+ * selector"): `1` here, anotherim-tui's `enter_mode` 1, adds a line and a
+ * second Enter straight after takes that line back off and sends, on every
+ * platform. Anything else is off, so the three-way selector's stored `0`
+ * and `2` (2026-10-21 to 2026-11-01) both become the platform's own way.
+ * Read by the chat view and the thread pane, which hand it to their
+ * composer.
  */
 export const ENTER_MODE = 'enter_mode';
 export const LOG_TO_FILE = 'log_to_file';
@@ -221,7 +226,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',
     [NOTIFY_THROTTLE]: '0',
-    [ENTER_MODE]: '2',
+    [ENTER_MODE]: '0',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -326,20 +331,34 @@ export class Preferences extends Observable {
     }
 }
 
-/** What Enter does in the composer (ENTER_MODE): `0` sends, `1` twice sends, `2` adds a line; anything else is the default. */
-export function enterMode(store: Store | undefined | null): '0' | '1' | '2' {
-    const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
-    return v === '0' || v === '1' ? v : '2';
-}
-
-/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`). */
+/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`, "Send with a double Enter"). */
 export function doubleEnter(store: Store | undefined | null): boolean {
-    return enterMode(store) === '1';
+    const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
+    return v === '1';
 }
 
-/** Whether Enter in the composer always adds a line, Ctrl+Enter sending (ENTER_MODE `2`). */
+/**
+ * Whether Enter in the composer adds a line, Shift+Enter or Ctrl+Enter
+ * sending: the phone's and the tablet's way (`mobileEnter`), unless the
+ * double Enter is on.
+ */
 export function newlineEnter(store: Store | undefined | null): boolean {
-    return enterMode(store) === '2';
+    return !doubleEnter(store) && mobileEnter();
+}
+
+/**
+ * Whether the page runs on a phone or a tablet, where Enter adds a line:
+ * the Android app and the iOS one (their webviews say so in the user
+ * agent), and a mobile browser. An iPad asks for the desktop site and
+ * says Macintosh, so a Mac with a touch screen of several points is one
+ * too. Read from the agent, not from the width or the pointer: a narrow
+ * desktop window still sends on Enter.
+ */
+export function mobileEnter(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> | undefined = globalThis.navigator): boolean {
+    if (!nav) return false;
+    const ua = nav.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile/.test(ua)) return true;
+    return /Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1;
 }
 
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */

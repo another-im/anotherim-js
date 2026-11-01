@@ -6,19 +6,34 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { unreadTotal } from '../src/state/unread.js';
-import { accountMenuItems, accountSwitcherItems, otherAccountItems } from '../src/views/account-menu.js';
+import { accountMenuItems, accountSwitcherItems, changeAccountItems, headerMenuItems } from '../src/views/account-menu.js';
 import '../src/views/chat-list.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { WAIT } from './timing.js';
 
 /*
- * #62 (bmt: "other accounts are visible and switchable on a normal click"):
- * the account menu a click opens lists the accounts not in front first,
- * then what the one in front does. One account: as before.
+ * The account menu a click opens, as laid out on 2026-11-01 (the user:
+ * "status, profile, saved, contacts, bookmarks, stickers, service
+ * discovery, xml console, (delimeter), change account -> (account one,
+ * account two, delimeter, add account...), disconnect/reconnect ..., log
+ * out"): the other accounts are no longer at its head (#62) but under
+ * Change account ›, which lists every account and Add an account….
  */
 
-const OWN = ['Set status…', 'My profile', 'Saved messages', 'Contacts', 'Service discovery', 'Stickers…'];
+const OWN = [
+    'Set status…',
+    'My profile',
+    'Saved messages',
+    'Contacts',
+    'Bookmarks',
+    'Stickers…',
+    'Service discovery',
+    'XML console',
+    'Change account',
+    'Disconnect',
+    'Log out…',
+];
 
 async function withAccounts(extra: string[]) {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -34,59 +49,72 @@ async function withAccounts(extra: string[]) {
     return { backend, store };
 }
 
-describe('the account menu with other accounts (#62)', () => {
-    it('with one account has nothing new', async () => {
-        const { backend, store } = await withAccounts([]);
+describe('the account menu', () => {
+    it('is the account in front alone, the same with one account or three', async () => {
+        const { backend, store } = await withAccounts(['bob@example.org', 'cat@example.org']);
         const items = accountMenuItems(store, ACCOUNT);
         expect(items.map((i) => i.label)).toEqual(OWN);
         expect(items.some((i) => i.avatar)).toBe(false);
-        expect(items[0]!.separator).toBeFalsy();
-        expect(otherAccountItems(store, ACCOUNT)).toEqual([]);
+        // The line comes before Change account, which opens a menu of its own.
+        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['Change account']);
+        expect(items.find((i) => i.label === 'Change account')).toMatchObject({ more: true });
+        expect(items.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
         await backend.stop();
     });
 
-    it('with two lists the other one first, with picture, dot and status, a line, then the own items', async () => {
+    it('Bookmarks opens the Contacts window on its rooms alone, for the account', async () => {
+        const { backend, store } = await withAccounts([]);
+        accountMenuItems(store, ACCOUNT)
+            .find((i) => i.label === 'Bookmarks')!
+            .run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT, only: 'rooms' } });
+        await backend.stop();
+    });
+
+    it('XML console is the account’s own', async () => {
         const { backend, store } = await withAccounts(['bob@example.org']);
-        const items = accountMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual(['bob', ...OWN]);
-        expect(items[0]).toMatchObject({ avatar: { acc: 'bob@example.org', jid: 'bob@example.org' }, checked: false });
-        expect(items[0]!.subtitle).toBeTruthy();
-        expect(items[0]!.dot).toBeDefined();
-        // The line between the accounts and Set status.
-        expect(items[1]).toMatchObject({ label: 'Set status…', separator: true });
-        // The same entry as the aux menu draws for that account.
-        const aux = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.avatar?.acc === 'bob@example.org')!;
-        expect({ ...items[0], run: 0, context: 0 }).toEqual({ ...aux, run: 0, context: 0 });
+        const own = accountMenuItems(store, 'bob@example.org').find((i) => i.label === 'XML console')!;
+        own.run();
+        const { xmlConsoleDock } = await import('../src/state/xml-console-dock.js');
+        expect(xmlConsoleDock(store).acc).toBe('bob@example.org');
         await backend.stop();
     });
+});
 
-    it('with three lists both others in the list order, each with what waits in it', async () => {
+describe('Change account', () => {
+    it('lists every account, the one in front ticked, each other with what waits in it, then a line and Add an account…', async () => {
         const { backend, store } = await withAccounts(['bob@example.org', 'cat@example.org']);
         vi.spyOn(unreadTotal(store), 'of').mockImplementation((acc) => (acc === 'cat@example.org' ? 4 : 0));
-        const items = accountMenuItems(store, ACCOUNT);
-        expect(items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual(['bob@example.org', 'cat@example.org']);
-        expect(items.slice(2).map((i) => i.label)).toEqual(OWN);
-        expect(items[1]).toMatchObject({ badge: 4 });
-        expect(items[0]).toMatchObject({ badge: 0 });
-        // From another account in front: the first one is listed, not the front.
-        expect(accountMenuItems(store, 'bob@example.org').filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual([ACCOUNT, 'cat@example.org']);
+        const add = vi.fn();
+        const items = changeAccountItems(store, ACCOUNT, add);
+        expect(items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual([ACCOUNT, 'bob@example.org', 'cat@example.org']);
+        expect(items[0]).toMatchObject({ checked: true, badge: 0 });
+        expect(items[2]).toMatchObject({ checked: false, badge: 4 });
+        const last = items.at(-1)!;
+        expect(last).toMatchObject({ label: 'Add an account…', separator: true });
+        last.run();
+        expect(add).toHaveBeenCalledOnce();
+        // The same entry as the aux menu draws for an account.
+        const aux = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.avatar?.acc === 'bob@example.org')!;
+        expect({ ...items[1], run: 0, context: 0 }).toEqual({ ...aux, run: 0, context: 0 });
         await backend.stop();
     });
 
-    it('picking another account brings it to the front, as the aux menu does', async () => {
+    it('opens in the account menu’s place, and a pick brings the account to the front', async () => {
         const { backend, store } = await withAccounts(['bob@example.org']);
-        expect(store.state.activeAccount).toBe(ACCOUNT);
-        accountMenuItems(store, ACCOUNT)[0]!.run();
+        const at = { x: 12, y: 34 };
+        accountMenuItems(store, ACCOUNT, () => {}, at)
+            .find((i) => i.label === 'Change account')!
+            .run();
+        const menu = store.ui.state.menu!;
+        expect(menu).toMatchObject(at);
+        expect(menu.items.map((i) => i.label)).toEqual(['ann', 'bob', 'Add an account…']);
+        menu.items[1]!.run();
         expect(store.state.activeAccount).toBe('bob@example.org');
-        // Now the menu offers the first account back, and the own items are bob's.
-        const items = accountMenuItems(store, 'bob@example.org');
-        expect(items[0]!.avatar!.acc).toBe(ACCOUNT);
-        items[2]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: 'bob@example.org', jid: 'bob@example.org' } });
         await backend.stop();
     });
 
-    it('a click on the account row opens it with the other accounts first, and a pick on one switches', async () => {
+    it('a click on the account row opens the menu, and Change account the accounts in its place', async () => {
         const { backend, store } = await withAccounts(['bob@example.org']);
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
@@ -96,18 +124,74 @@ describe('the account menu with other accounts (#62)', () => {
         document.body.replaceChildren(list, overlays);
         await list.updateComplete;
         list.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['bob', ...OWN]);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(OWN);
+        store.ui.state.menu!.items.find((i) => i.label === 'Change account')!.run();
         await overlays.updateComplete;
         const menu = overlays.shadowRoot!.querySelector('.menu')!;
         const buttons = await vi.waitFor(() => {
             const b = [...menu.querySelectorAll<HTMLButtonElement>('button.item')];
-            expect(b.length).toBeGreaterThan(OWN.length);
+            expect(b.length).toBe(3);
             return b;
         }, WAIT);
-        const first = buttons[0]!;
-        expect(first.querySelector('aim-avatar')).toBeTruthy();
-        first.click();
+        expect(buttons[1]!.querySelector('aim-avatar')).toBeTruthy();
+        buttons[1]!.click();
         expect(store.state.activeAccount).toBe('bob@example.org');
+        await backend.stop();
+    });
+});
+
+describe('Disconnect and Reconnect', () => {
+    it('Disconnect disables the account, the menu then offers Reconnect, which enables it again', async () => {
+        const { backend, store } = await withAccounts([]);
+        const accounts = accountsState(store);
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
+        accountMenuItems(store, ACCOUNT)
+            .find((i) => i.label === 'Disconnect')!
+            .run();
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        const items = accountMenuItems(store, ACCOUNT);
+        expect(items.map((i) => i.label)).not.toContain('Disconnect');
+        items.find((i) => i.label === 'Reconnect')!.run();
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
+        await backend.stop();
+    });
+
+    it('setting a status connects a disconnected account first', async () => {
+        const { backend, store } = await withAccounts([]);
+        const accounts = accountsState(store);
+        accounts.disconnect(ACCOUNT);
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        const { ownPresence } = await import('../src/state/own-presence.js');
+        const reconnect = vi.spyOn(accounts, 'reconnect').mockResolvedValue(true);
+        await ownPresence(store)
+            .set(ACCOUNT, 'away', 'back soon')
+            .catch(() => undefined);
+        expect(reconnect).toHaveBeenCalledWith(ACCOUNT);
+        await backend.stop();
+    });
+
+    it('Log out… asks first, and removes the account only on a yes', async () => {
+        const { backend, store } = await withAccounts(['bob@example.org']);
+        const accounts = accountsState(store);
+        const remove = vi.spyOn(accounts, 'remove').mockImplementation(() => undefined);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        const logOut = () => accountMenuItems(store, 'bob@example.org').find((i) => i.label === 'Log out…')!;
+        logOut().run();
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1), WAIT);
+        expect(remove).not.toHaveBeenCalled();
+        logOut().run();
+        await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('bob@example.org'), WAIT);
+        await backend.stop();
+    });
+});
+
+describe('the list header’s "…"', () => {
+    it('is Calls, Settings, then Open new window where windows open', async () => {
+        const { backend, store } = await withAccounts([]);
+        const labels = headerMenuItems(store, ACCOUNT).map((i) => i.label);
+        expect(labels.filter((l) => l !== 'Calls')).toEqual(['Settings']);
+        expect(labels).not.toContain('XML console');
+        expect(labels).not.toContain('Offline mode');
         await backend.stop();
     });
 });

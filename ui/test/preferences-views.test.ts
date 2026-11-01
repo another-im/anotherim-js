@@ -220,28 +220,25 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
-    it('offers three Enter keys, New line by default, as the last row of its group', async () => {
+    it('offers Send with a double Enter as one switch, off by default, as the last row of its group', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
-        const seg = () => root.querySelector('.chats .seg[data-group="enter-mode"]')!;
-        const opts = [...seg().querySelectorAll('[data-value]')];
-        expect(opts.map((o) => [o.getAttribute('data-value'), o.textContent!.trim()])).toEqual([
-            ['0', 'Send message'],
-            ['2', 'New line'],
-            ['1', 'New line and send'],
-        ]);
-        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('2');
-        const row = seg().closest('.row')!;
+        expect(root.querySelector('[data-group="enter-mode"]')).toBeNull();
+        const sw = () => root.querySelector<HTMLButtonElement>('.chats .switch.double-enter')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        const row = sw().closest('.row')!;
         expect(row.nextElementSibling).toBeNull();
-        expect(row.textContent).toContain('Ctrl+Enter');
-        seg().querySelector<HTMLButtonElement>('[data-value="1"]')!.click();
+        expect(row.textContent).toContain('Send with a double Enter');
+        // A desktop's words: off, Enter sends and Shift+Enter adds a line.
+        expect(row.textContent).toContain('Off, Enter sends and Shift+Enter adds a line.');
+        sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
             expect(await store.api.settingGet('enter_mode')).toBe('1');
         }, WAIT);
     });
@@ -1080,7 +1077,7 @@ describe('the settings categories', () => {
             'network-badges': 'chats',
             'use-threads': 'chats',
             'details-pane': 'chats',
-            '[data-group="enter-mode"]': 'chats',
+            'double-enter': 'chats',
             'contacts-first': 'privacy',
             'server-mute-lists': 'notifications',
             'preserve-history': 'privacy',
@@ -1128,7 +1125,7 @@ describe('the settings categories', () => {
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
         expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, language');
-        expect(sub('chats')).toBe('Enter key, avatars, stickers, text formatting');
+        expect(sub('chats')).toBe('Double Enter, avatars, stickers, text formatting');
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');

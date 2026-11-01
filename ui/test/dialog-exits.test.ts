@@ -487,17 +487,21 @@ describe('the menus', () => {
             expect(r.querySelector('.icon-slot .dot')).not.toBeNull();
             expect(r.querySelector('.label .line2')!.textContent!.trim().length).toBeGreaterThan(0);
         }
-        // The account menu proper, a click: the other account with its
-        // picture and dot (#62), then every item a glyph.
+        // The account menu proper, a click: every item a glyph, no pictures
+        // (the accounts are under Change account since 2026-11-01).
         store.ui.closeMenu();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         await overlays.updateComplete;
         const main = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
         expect(main.length).toBeGreaterThan(1);
-        expect(main[0]!.querySelector('.icon-slot aim-avatar')).not.toBeNull();
-        expect(main[0]!.querySelector('.icon-slot .dot')).not.toBeNull();
-        for (const row of main.slice(1)) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
-        expect(main.filter((r) => r.querySelector('aim-avatar'))).toHaveLength(1);
+        for (const row of main) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
+        expect(main.filter((r) => r.querySelector('aim-avatar'))).toHaveLength(0);
+        // Change account: both accounts with their picture and dot, then Add an account….
+        store.ui.state.menu!.items.find((i) => i.label === 'Change account')!.run();
+        await overlays.updateComplete;
+        const change = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
+        expect(change.filter((r) => r.querySelector('.icon-slot aim-avatar .dot, .icon-slot .dot'))).toHaveLength(2);
+        expect(change.at(-1)!.querySelector('.icon-slot svg[data-icon]')).not.toBeNull();
         await backend.stop();
     });
 

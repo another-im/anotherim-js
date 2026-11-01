@@ -88,22 +88,42 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account menu from the row: Set status, My profile, Contacts, then Service discovery and Stickers", async () => {
+    it('opens the account menu from the row: Set status through XML console, then Change account, Disconnect and Log out', async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // The account's own items alone (2026-10-27): the accounts, Add an account and Settings are the aux menu's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Contacts', 'Service discovery', 'Stickers…']);
+        // The account's own items (2026-11-01); the accounts are under Change account, Settings the "…" menu's.
+        expect(labels).toEqual([
+            'Set status…',
+            'My profile',
+            'Saved messages',
+            'Contacts',
+            'Bookmarks',
+            'Stickers…',
+            'Service discovery',
+            'XML console',
+            'Change account',
+            'Disconnect',
+            'Log out…',
+        ]);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();
-        // Service discovery on the menu itself, a line above it; Connection info is My profile's More.
+        // Service discovery on the menu itself; Connection info is My profile's More.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        const disco = store.ui.state.menu!.items.at(-2)!;
-        expect(disco).toMatchObject({ label: 'Service discovery', separator: true });
+        const disco = store.ui.state.menu!.items.find((i) => i.label === 'Service discovery')!;
         expect(disco.more).toBeFalsy();
         disco.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['disco', { acc: 'ann@another.im', jid: 'another.im' }]]);
+        // Change account opens the accounts in the menu's place, Add an account… last.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        let asked = 0;
+        el.addEventListener('add-account', () => asked++);
+        store.ui.state.menu!.items.find((i) => i.label === 'Change account')!.run();
+        const change = store.ui.state.menu!.items;
+        expect(change.at(-1)!.label).toBe('Add an account…');
+        change.at(-1)!.run();
+        expect(asked).toBe(1);
         el.remove();
     });
 

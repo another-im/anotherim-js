@@ -10,6 +10,7 @@ import { canOpenWindows, openWindow } from '../state/windows.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { shortJid } from './format.js';
 import { openSelfChat } from '../state/self-chat.js';
+import { confirmRemove } from './account-fields.js';
 import { contribute, menuItems } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { modules } from '../edition.js';
@@ -145,6 +146,23 @@ import './sheets/disco-browser.js';
  * on a normal click"): each as the aux menu draws it, a line, then Set
  * status and the rest; with one account the menu is as it was. The aux
  * menu keeps the accounts, Add an account and the app's items.
+ *
+ * On 2026-11-01 the menu a click opens was laid out again (the user:
+ * "status, profile, saved, contacts, bookmarks, stickers, service
+ * discovery, xml console, (delimeter), change account -> (account one,
+ * account two, delimeter, add account...), disconnect/reconnect ..., log
+ * out"): Set status, My profile, Saved messages, Contacts, Bookmarks (the
+ * Contacts window's rooms alone), Stickers…, Service discovery, XML console
+ * (the account's own: the dock records and shows one account's stream);
+ * a line; Change account ›, a second menu in this one's place with every
+ * account and, after a line, Add an account…, in place of the other
+ * accounts at the head (#62); Disconnect, offline mode for this account
+ * alone until Reconnect or Set status (accounts.ts `disconnect`), Reconnect
+ * while it lasts; and Log out…, Settings' own, asked about first. The
+ * list header's "…" is Calls, Settings, a line and Open new window (the
+ * user: 'the "..." menu only "calls", "settings", (delimeter) and "open new
+ * window" remains'); the app's additions, Offline mode and Install app,
+ * stay in the aux menu.
  */
 
 /** One account's line: its status while connected, else its connection in words; and the dot's tone. */
@@ -166,24 +184,20 @@ const ACCOUNTS_SHOWN = 3;
 const UNREAD_SHOWN = 2;
 
 /**
- * The account menu (a click or a tap on the account row): the other
- * accounts to switch to (`otherAccountItems`, none with one account), then
- * what the account in front does, from Set status to Contacts, then
- * Service discovery and Stickers….
+ * The account menu (a click or a tap on the account row): what the account
+ * in front does, from Set status to XML console; then Change account ›,
+ * Disconnect (Reconnect) and Log out…. `at` is where Change account draws
+ * its own menu, in this one's place.
  */
-export function accountMenuItems(store: Store, acc: string): MenuItem[] {
+export function accountMenuItems(store: Store, acc: string, addAccount: () => void = () => undefined, at: { x: number; y: number } = { x: 0, y: 0 }): MenuItem[] {
     const has = !!acc;
-    // The other accounts first, a click away (#62, bmt: "other accounts are
-    // visible and switchable on a normal click"), then what the one in
-    // front does.
-    const others = otherAccountItems(store, acc);
-    const own: MenuItem[] = [
-        // The user, 2026-10-27: "final layout: Set status; My profile;
-        // [Saved messages;] Contacts; <separator>; Service discovery; Stickers. The "Calls"
-        // button goes to "..."" -- and no Account settings: an account's
-        // settings, Disable and Remove among them, are Settings, Accounts'
-        // alone (preferences.ts), as in 0.7.0.
-        { label: t('Set status…'), icon: 'edit', disabled: !has, ...(others.length ? { separator: true } : {}), run: () => store.ui.open('presence', { acc }) },
+    const accounts = accountsState(store);
+    const { console } = appItems(store, acc);
+    // Held offline by Disconnect: the account is there, not enabled.
+    const off = has && accounts.known(acc) && !accounts.enabled(acc);
+    return [
+        // Set status ends a Disconnect too (own-presence.ts `#shown`).
+        { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         // Saved messages is back as an entry only (the user, 2026-10-29: "the
         // button in account menu should stay. It should open chat with
@@ -191,24 +205,44 @@ export function accountMenuItems(store: Store, acc: string): MenuItem[] {
         // it, drawn there as any contact's (state/self-chat.ts).
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
-        { label: t('Service discovery'), icon: 'search', separator: true, disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
+        { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.open('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
+        { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
+        console,
+        {
+            label: t('Change account'),
+            icon: 'login',
+            more: true,
+            separator: true,
+            run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount) }),
+        },
+        off
+            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
+            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has, run: () => accounts.disconnect(acc) },
+        {
+            label: t('Log out…'),
+            icon: 'logout',
+            danger: true,
+            disabled: !has,
+            run: () =>
+                void confirmRemove(store, acc).then((ok) => {
+                    if (ok) accounts.remove(acc);
+                }),
+        },
     ];
-    return [...others, ...own];
 }
 
 /**
- * The account menu's head (#62): every listed account but the one in
- * front, one entry each, drawn as the aux menu draws them (`accountRow`),
- * picking one bringing it to the front. Nothing with one account. Kept
- * apart so that a mode with no account in front (0.8's single mode) can
- * leave it out.
+ * Change account ›: every account, drawn as the aux menu draws them
+ * (`accountRow`), the one in front ticked, picking one bringing it to the
+ * front; a line; Add an account….
  */
-export function otherAccountItems(store: Store, acc: string): MenuItem[] {
-    return accountsState(store)
-        .listed(store.state.accounts)
-        .filter((x) => x !== acc)
-        .map((x) => accountRow(store, x, acc));
+export function changeAccountItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
+    const all = accountsState(store).listed(store.state.accounts);
+    return [
+        ...all.map((x) => accountRow(store, x, acc)),
+        { label: t('Add an account…'), icon: 'add', separator: all.length > 0, run: addAccount },
+    ];
 }
 
 /**
@@ -289,18 +323,15 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
 }
 
 /**
- * The list header's "…" (the user, 2026-10-27: 'In the "..." menu - remove
- * "Add account" button. Should be done through Settings. so "..." looks
- * like: Settings; delimeter; xml console; new window; offline mode'):
- * Settings, a line, XML console, New window (the desktop app) and what the
- * app contributes. Add an account is Settings' own (preferences.ts), and
- * stays in the aux account menu, which the user did not name.
+ * The list header's "…" (the user, 2026-11-01: 'the "..." menu only
+ * "calls", "settings", (delimeter) and "open new window" remains'): Calls,
+ * Settings, a line, Open new window (the desktop app). XML console went to
+ * the account menu, the app's additions stay in the aux menu.
  */
 export function headerMenuItems(store: Store, acc: string): MenuItem[] {
-    const { console, settings, window } = appItems(store, acc);
-    // Calls moved here from the account menu (the user, 2026-10-27).
+    const { settings, window } = appItems(store, acc);
     const calls: MenuItem[] = modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !acc, run: () => store.ui.open('calls', { acc }) }] : [];
-    return [settings, ...calls, { ...console, separator: true }, ...(window ? [window] : []), ...menuItems('settings', {}, store)];
+    return [...calls, settings, ...(window ? [{ ...window, separator: true }] : [])];
 }
 
 /** The app items both menus share: XML console, Settings, and New window where windows can be opened. */
@@ -315,7 +346,7 @@ function appItems(store: Store, acc: string): { console: MenuItem; settings: Men
             run: () => dock.toggle(acc),
         },
         settings: { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
-        window: canOpenWindows() ? { label: t('New window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) } : null,
+        window: canOpenWindows() ? { label: t('Open new window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) } : null,
     };
 }
 

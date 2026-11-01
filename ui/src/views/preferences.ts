@@ -24,6 +24,7 @@ import {
     SHOW_STICKERS,
     USE_THREADS,
     ENTER_MODE,
+    mobileEnter,
     STATUS_DOTS,
     NETWORK_BADGES,
     preferences,
@@ -683,7 +684,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'chats',
                 title: t('Chats'),
-                subtitle: t('Enter key, avatars, stickers, text formatting'),
+                subtitle: t('Double Enter, avatars, stickers, text formatting'),
                 icon: 'chatBubble',
                 cards: () => [this.#chats(p)],
             },
@@ -1202,22 +1203,18 @@ export class AimPreferences extends LitElement {
                       cls: 'details-pane',
                       onChange: (on) => p.set(DETAILS_PANE, on ? 'sidebar' : 'modal'),
                   }),
-            // What Enter does in the composer (ENTER_MODE), anotherim-tui's
-            // `enter_mode`: '2', the default, never sends (Ctrl+Enter or the
-            // Send button does); '1' sends on a second Enter, '0' at once.
-            choiceRow({
-                title: t('Enter key'),
-                subtitle: t(
-                    'New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.',
-                ),
-                name: 'enter-mode',
-                options: [
-                    { value: '0', label: t('Send message') },
-                    { value: '2', label: t('New line') },
-                    { value: '1', label: t('New line and send') },
-                ],
-                value: p.get(ENTER_MODE),
-                onPick: (v) => p.set(ENTER_MODE, v),
+            // What Enter does in the composer: the platform's own way, and
+            // over it one switch, the double Enter (ENTER_MODE `1`; the user,
+            // 2026-11-01: "the 'double enter is send' is just option which
+            // can be turned on instead of 3-way selector").
+            toggleRow({
+                title: t('Send with a double Enter'),
+                subtitle: mobileEnter()
+                    ? t('Enter adds a line, and Enter again sends. Off, Enter adds a line and Shift+Enter or the Send button sends.')
+                    : t('Enter adds a line, and Enter again sends. Off, Enter sends and Shift+Enter adds a line.'),
+                checked: p.get(ENTER_MODE) === '1',
+                cls: 'double-enter',
+                onChange: (on) => p.set(ENTER_MODE, on ? '1' : '0'),
             }),
         ]);
     }

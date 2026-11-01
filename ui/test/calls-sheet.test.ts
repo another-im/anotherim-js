@@ -77,11 +77,12 @@ function row(chat: string, ago: number, state: CallLogState, direction: CallLogD
 const texts = (root: ShadowRoot, sel: string) => [...root.querySelectorAll(sel)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
 
 describe('Calls in the list header’s "…" menu', () => {
-    it('comes right after Settings with the telephone, is greyed out without an account, and is not on the account menu', async () => {
+    it('comes first, before Settings, with the telephone, is greyed out without an account, and is not on the account menu', async () => {
         const { backend, store } = await opened();
         const items = headerMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Settings') + 1);
+        expect(labels.indexOf('Calls')).toBe(0);
+        expect(labels.indexOf('Settings')).toBe(1);
         expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Calls');
         const calls = items.find((i) => i.label === 'Calls')!;
         expect(calls).toMatchObject({ icon: 'call', disabled: false });

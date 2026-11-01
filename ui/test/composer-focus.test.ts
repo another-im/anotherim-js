@@ -297,25 +297,24 @@ describe('the bar, in Telegram Desktop\'s arrangement', () => {
 });
 
 describe('the caret after a send, on the chat page', () => {
-    it('Ctrl+Enter and a tap on Send each leave the same field focused and empty, the message in the feed', async () => {
+    it('Enter and a tap on Send each leave the same field focused and empty, the message in the feed', async () => {
         const { store, view, composer, settle, done } = await page();
         const c = await composer();
         const a = area(c);
         a.focus();
         type(c, 'first');
         await settle();
-        // The page's default is New line (ENTER_MODE 2, the user, 2026-10-26):
-        // a plain Enter is the field's own line break and sends nothing,
-        // Ctrl+Enter sends.
-        expect(c.newlineEnter).toBe(true);
+        // A desktop's default (the user, 2026-11-01): Enter sends, Shift+Enter
+        // is the field's own line break and sends nothing.
+        expect(c.newlineEnter).toBe(false);
         expect(c.doubleEnter).toBe(false);
-        const plain = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, composed: true });
-        a.dispatchEvent(plain);
+        const shift = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true, composed: true });
+        a.dispatchEvent(shift);
         await settle();
-        expect(plain.defaultPrevented).toBe(false);
+        expect(shift.defaultPrevented).toBe(false);
         expect(a.value).toBe('first');
         expect(view.messages.some((m) => m.is_outgoing && (m.content as { body?: string }).body === 'first')).toBe(false);
-        a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true, composed: true }));
+        a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, composed: true }));
         await settle();
         const c2 = await composer();
         expect(c2).toBe(c);

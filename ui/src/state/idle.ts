@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import { t, tn } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
 import { presenceTone } from './chat-actions.js';
-import { seenAgo, sinceDate } from '../views/format.js';
+import { clock, dayMonth, seenAgo, sinceDate } from '../views/format.js';
 import { statusText } from './one-status.js';
 
 /**
@@ -170,24 +170,25 @@ export function deviceSeen(
     status: string,
     idleSinceUs: number | undefined,
     now = Date.now(),
-): { tone: string; text: string; state: string; status: string; time: string } {
+): { tone: string; text: string; state: string; status: string; time: string; seen: string } {
     const s = show || 'available';
     const state = showText(s);
     const own = statusText(status);
     const idle = idleFor(idleSinceUs, now);
     const time = idle !== null ? activeAgo(idle, now) : '';
+    const seen = idle !== null ? wasSeen(idle, now) : '';
     const text = [state, own, time].filter(Boolean).join(' · ');
-    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text, state, status: own, time };
+    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text, state, status: own, time, seen };
 }
 
 /**
  * A gateway's device (#58, last-activity.ts gatewaySeen) in `deviceSeen`'s
  * shape: online, or offline with Telegram's last seen as its time.
  */
-export function gatewayDeviceSeen(gone: { text: string; show: string }): { tone: string; text: string; state: string; status: string; time: string } {
-    if (gone.show === 'available') return { tone: 'good', text: gone.text, state: gone.text, status: '', time: '' };
+export function gatewayDeviceSeen(gone: { text: string; show: string }): { tone: string; text: string; state: string; status: string; time: string; seen: string } {
+    if (gone.show === 'available') return { tone: 'good', text: gone.text, state: gone.text, status: '', time: '', seen: '' };
     const state = showText('offline');
-    return { tone: 'off', text: `${state} · ${gone.text}`, state, status: '', time: gone.text };
+    return { tone: 'off', text: `${state} · ${gone.text}`, state, status: '', time: gone.text, seen: gone.text };
 }
 
 /** A device's last interaction, `ms` ago: "active 3 minutes ago", "active 2 hours ago", "active 3 Oct, 14:20" past a day. */
@@ -196,6 +197,22 @@ export function activeAgo(ms: number, now = Date.now()): string {
     if (minutes < 60) return tn('active {n} minute ago', 'active {n} minutes ago', minutes);
     if (ms < AWAY_MS) return tn('active {n} hour ago', 'active {n} hours ago', Math.floor(minutes / 60));
     return t('active {date}', { date: sinceDate(now - ms) });
+}
+
+/**
+ * A device's last interaction, `ms` ago, as the chat header's devices
+ * popover says it after the device's name (the user, 2026-11-01: "(was
+ * seen 1 minute ago) or (was seen 18 oct at 13:33)"): minutes, then hours,
+ * then past a day the date and the time; the year only when it is not
+ * this one.
+ */
+export function wasSeen(ms: number, now = Date.now()): string {
+    const minutes = Math.max(1, Math.floor(ms / 60_000));
+    if (minutes < 60) return tn('was seen {n} minute ago', 'was seen {n} minutes ago', minutes);
+    if (ms < AWAY_MS) return tn('was seen {n} hour ago', 'was seen {n} hours ago', Math.floor(minutes / 60));
+    const then = new Date(now - ms);
+    const date = dayMonth(then, then.getFullYear() !== new Date(now).getFullYear());
+    return t('was seen {date} at {time}', { date, time: clock(then.getTime() * 1000) });
 }
 
 /** Our own idle time, sent with our presence (`presence set_idle`). */

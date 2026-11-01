@@ -490,8 +490,6 @@
     "Endpoint found by": "Otspunkti leidis",
     "Engine": "Mootor",
     "Enter again to send": "Saatmiseks vajuta uuesti Enter",
-    "Enter key": "Enter-klahv",
-    "Enter key, avatars, stickers, text formatting": "Enter-klahv, profiilipildid, kleepsud, teksti vormindus",
     "Enter server address here…": "Sisesta siia serveri aadress…",
     "Error": "Viga",
     "Errors ignored until {date}": "Vigu eiratakse kuni {date}",
@@ -866,9 +864,6 @@
     "New device for {name}": "Uus seade: {name}",
     "New group": "Uus rühm",
     "New group…": "Uus rühm…",
-    "New line": "Uus rida",
-    "New line and send": "Uus rida ja saatmine",
-    "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Uus rida ja saatmine: Enter lisab rea ja teine Enter saadab. Uus rida: saadab Ctrl+Enter (Macis Cmd+Enter) või nupp Saada. Shift+Enter lisab alati rea.",
     "New message in your Telegram secret chat with {name}": "Uus sõnum sinu Telegrami salavestluses kasutajaga {name}",
     "New messages": "Uued sõnumid",
     "New messages in this chat disappear from every device, on both sides, this long after they are sent.": "Selle vestluse uued sõnumid kaovad mõlema poole kõigist seadmetest nii kaua pärast saatmist.",
@@ -878,7 +873,6 @@
     "New messages, also while another.im is closed.": "Uued sõnumid, ka siis, kui another.im on suletud.",
     "New messages, also while this page is closed.": "Uued sõnumid, ka siis, kui see leht on suletud.",
     "New name for {jid}:": "Uus nimi kontaktile {jid}:",
-    "New window": "Uus aken",
     "Next": "Edasi",
     "Next match": "Järgmine vaste",
     "Nickname": "Hüüdnimi",
@@ -1334,7 +1328,6 @@
     "Send contact request": "Saada kontaktisoov",
     "Send files directly": "Saada failid otse",
     "Send location": "Saada asukoht",
-    "Send message": "Saada sõnum",
     "Send now": "Saada kohe",
     "Send request": "Saada soov",
     "Send the video message": "Saada videosõnum",
@@ -2377,5 +2370,24 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus.",
     "Read receipts": "Lugemiskinnitused",
     "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Kontaktid näevad, et oled nende sõnumid lugenud, ja silm sinu sõnumitel näitab, et nemad on sinu omad lugenud. Väljas: ei kumbagi.",
-    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Võõrad, kontaktisoovid, kirjutamine, lugemiskinnitused, viimati aktiivne, lingi eelvaated, ajalugu"
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Võõrad, kontaktisoovid, kirjutamine, lugemiskinnitused, viimati aktiivne, lingi eelvaated, ajalugu",
+    "Bookmarks": "Järjehoidjad",
+    "Change account": "Vaheta kontot",
+    "Disconnect": "Katkesta ühendus",
+    "Double Enter, avatars, stickers, text formatting": "Topelt-Enter, profiilipildid, kleepsud, teksti vormindus",
+    "Enter adds a line, and Enter again sends. Off, Enter adds a line and Shift+Enter or the Send button sends.": "Enter lisab rea ja teine Enter saadab. Väljas olles lisab Enter rea ning Shift+Enter või saatmisnupp saadab.",
+    "Enter adds a line, and Enter again sends. Off, Enter sends and Shift+Enter adds a line.": "Enter lisab rea ja teine Enter saadab. Väljas olles Enter saadab ja Shift+Enter lisab rea.",
+    "Open new window": "Ava uus aken",
+    "Reconnect": "Ühenda uuesti",
+    "Search rooms": "Otsi ruume",
+    "Send with a double Enter": "Saada topelt-Enteriga",
+    "was seen {date} at {time}": "nähtud {date} kell {time}",
+    "was seen {n} hour ago": {
+        "one": "nähtud {n} tund tagasi",
+        "other": "nähtud {n} tundi tagasi"
+    },
+    "was seen {n} minute ago": {
+        "one": "nähtud {n} minut tagasi",
+        "other": "nähtud {n} minutit tagasi"
+    }
 }

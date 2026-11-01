@@ -361,7 +361,7 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it("draws each device's dot and last seen as the chat header's devices popover does", async () => {
+    it("draws each device's dot and last seen, and the chat header's popover the same devices on one line each, with no dot", async () => {
         // The user, 2026-10-21: the hover said "Last seen 9 minutes ago" in
         // amber, the card a green "Online" for every device.
         const now = Date.UTC(2026, 9, 21, 12, 0, 0);
@@ -411,18 +411,27 @@ describe('<aim-contact-info> about a contact', () => {
             document.body.appendChild(view);
             await view.updateComplete;
             const pop = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')].map((r) => ({
-                dot: [...r.querySelector('.dot')!.classList].find((c) => c.startsWith('dot--')) ?? '',
-                text: [r.querySelector('.res-show')!.textContent!.trim(), r.querySelector('.res-time')?.textContent!.trim() ?? ''].join(' | '),
+                dot: !!r.querySelector('.dot'),
+                show: !!r.querySelector('.res-show'),
+                time: r.querySelector('.res-time')?.textContent!.trim() ?? '',
             }));
             view.remove();
 
-            expect(pop.map((r) => [r.dot, r.text])).toEqual([
+            // The card keeps each device's dot and state.
+            expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
+            expect(card.map((r) => [r.dot, r.text])).toEqual([
                 ['dot--busy', 'Away | active 9 minutes ago'],
                 ['dot--busy', 'Online | active 1 hour ago'],
                 ['dot--bad', expect.stringMatching(/^Extended away \| active .*18/)],
             ]);
-            expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
-            expect(card.map((r) => [r.dot, r.text])).toEqual(pop.map((r) => [r.dot, r.text]));
+            // The popover (the user, 2026-11-01): no dot, no state line, when
+            // each was seen; past a day the date and the time.
+            expect(pop.map((r) => [r.dot, r.show])).toEqual([
+                [false, false],
+                [false, false],
+                [false, false],
+            ]);
+            expect(pop.map((r) => r.time)).toEqual(['was seen 9 minutes ago', 'was seen 1 hour ago', expect.stringMatching(/^was seen .*18.* at \d{1,2}:\d{2}/)]);
             el.remove();
         } finally {
             vi.useRealTimers();

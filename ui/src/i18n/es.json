@@ -492,8 +492,6 @@
     "Endpoint found by": "Punto de conexión encontrado por",
     "Engine": "Motor",
     "Enter again to send": "Enter otra vez para enviar",
-    "Enter key": "Tecla Enter",
-    "Enter key, avatars, stickers, text formatting": "Tecla Enter, avatares, stickers, formato de texto",
     "Enter server address here…": "Escribe aquí la dirección del servidor…",
     "Error": "Error",
     "Errors ignored until {date}": "Errores ignorados hasta el {date}",
@@ -879,9 +877,6 @@
     "New device for {name}": "Dispositivo nuevo de {name}",
     "New group": "Nuevo grupo",
     "New group…": "Nuevo grupo…",
-    "New line": "Nueva línea",
-    "New line and send": "Nueva línea y enviar",
-    "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Nueva línea y enviar: Enter añade una línea y otro Enter envía. Nueva línea: Ctrl+Enter (Cmd+Enter en un Mac) o el botón Enviar envían. Mayús+Enter siempre añade una línea.",
     "New message in your Telegram secret chat with {name}": "Mensaje nuevo en tu chat secreto de Telegram con {name}",
     "New messages": "Mensajes nuevos",
     "New messages in this chat disappear from every device, on both sides, this long after they are sent.": "Los mensajes nuevos de este chat desaparecen de todos los dispositivos, en ambos lados, este tiempo después de enviarse.",
@@ -891,7 +886,6 @@
     "New messages, also while another.im is closed.": "Mensajes nuevos, también con another.im cerrado.",
     "New messages, also while this page is closed.": "Mensajes nuevos, también con esta página cerrada.",
     "New name for {jid}:": "Nuevo nombre para {jid}:",
-    "New window": "Nueva ventana",
     "Next": "Siguiente",
     "Next match": "Siguiente coincidencia",
     "Nickname": "Apodo",
@@ -1351,7 +1345,6 @@
     "Send contact request": "Enviar solicitud de contacto",
     "Send files directly": "Enviar archivos directamente",
     "Send location": "Enviar ubicación",
-    "Send message": "Enviar mensaje",
     "Send now": "Enviar ahora",
     "Send request": "Enviar solicitud",
     "Send the video message": "Enviar el videomensaje",
@@ -2456,5 +2449,26 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala, y tras su nombre en la cabecera del chat y en su página, indica si está en línea.",
     "Read receipts": "Confirmaciones de lectura",
     "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Los contactos ven cuando has leído sus mensajes, y el ojo en tus mensajes muestra cuando ellos leen los tuyos. Apagado: ninguna de las dos cosas.",
-    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Desconocidos, solicitudes de contacto, escritura, confirmaciones de lectura, última actividad, vistas previas de enlaces, historial"
+    "Strangers, contact requests, typing, read receipts, last active, link previews, history": "Desconocidos, solicitudes de contacto, escritura, confirmaciones de lectura, última actividad, vistas previas de enlaces, historial",
+    "Bookmarks": "Marcadores",
+    "Change account": "Cambiar de cuenta",
+    "Disconnect": "Desconectar",
+    "Double Enter, avatars, stickers, text formatting": "Doble Enter, avatares, stickers, formato de texto",
+    "Enter adds a line, and Enter again sends. Off, Enter adds a line and Shift+Enter or the Send button sends.": "Enter añade una línea y otro Enter envía. Desactivado, Enter añade una línea y Mayús+Enter o el botón Enviar envían.",
+    "Enter adds a line, and Enter again sends. Off, Enter sends and Shift+Enter adds a line.": "Enter añade una línea y otro Enter envía. Desactivado, Enter envía y Mayús+Enter añade una línea.",
+    "Open new window": "Abrir nueva ventana",
+    "Reconnect": "Reconectar",
+    "Search rooms": "Buscar salas",
+    "Send with a double Enter": "Enviar con doble Enter",
+    "was seen {date} at {time}": "visto el {date} a las {time}",
+    "was seen {n} hour ago": {
+        "one": "visto hace {n} hora",
+        "many": "visto hace {n} horas",
+        "other": "visto hace {n} horas"
+    },
+    "was seen {n} minute ago": {
+        "one": "visto hace {n} minuto",
+        "many": "visto hace {n} minutos",
+        "other": "visto hace {n} minutos"
+    }
 }

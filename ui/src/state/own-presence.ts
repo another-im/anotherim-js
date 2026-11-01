@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { showText, type Show } from './peer-presence.js';
 import { joinStatus } from './one-status.js';
+import { accountsState } from './accounts.js';
 
 /**
  * Who we are on an account, for the chat list's header (ChatListHeader.qml's
@@ -125,8 +126,14 @@ export class OwnPresence {
         await this.#shown(acc, { show }, () => this.#store.api.presenceShow(acc, show));
     }
 
-    /** Show `next` at once, send it, and put the previous presence back when the send fails. */
+    /**
+     * Show `next` at once, send it, and put the previous presence back when
+     * the send fails. An account the menu disconnected is connected first
+     * (accounts.ts `reconnect`): setting a status ends its offline spell.
+     */
     async #shown(acc: string, next: Partial<Pick<OwnIdentity, 'show' | 'status'>>, send: () => Promise<unknown>): Promise<void> {
+        const accounts = accountsState(this.#store);
+        if (accounts.known(acc) && !accounts.enabled(acc)) await accounts.reconnect(acc);
         const before = this.of(acc);
         const shown = { ...before, ...next };
         this.#set(acc, shown);

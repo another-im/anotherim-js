@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry, RosterItem } from '../src/protocol/model.js';
 import { gateways } from '../src/state/gateways.js';
 import { gatewaySeen } from '../src/state/last-activity.js';
-import { deviceSeen, gatewayDeviceSeen, personLine, stateWord } from '../src/state/idle.js';
+import { deviceSeen, gatewayDeviceSeen, personLine, stateWord, wasSeen } from '../src/state/idle.js';
 import { statusText } from '../src/state/one-status.js';
 import { STATUS_DOTS } from '../src/state/preferences.js';
 import type { PeerPresenceState, PeerResource } from '../src/state/peer-presence.js';
@@ -211,7 +211,7 @@ describe('the chat header', () => {
         expect([online.text, online.dot, online.tone]).toEqual(['Online', null, 'presence--good']);
     });
 
-    it('the devices popover: the name and the time on the first line whatever the status, the status under it, two lines at most', async () => {
+    it('the devices popover: one line a device, the glyph, the name with the resource tinted, when it was seen; no dot, no status line, after a delay', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const h = await header(REED, {
@@ -219,21 +219,30 @@ describe('the chat header', () => {
             resources: [
                 resource({ resource: 'xJg87D4QmP', client: 'another.im (tui)', form: 'pc', show: 'away', status: LONG, idleSince: ago(15 * 3600_000) }),
                 resource({ resource: 'jhoWcivGQ-', client: 'another.im (Js)', form: 'pc', show: 'away', status: BLOCKED }),
+                resource({ resource: 'old', client: 'Gajim', form: 'pc', show: 'xa', status: '', idleSince: ago(3 * 24 * 3600_000) }),
             ],
         });
         const rows = [...h.view.shadowRoot!.querySelectorAll<HTMLElement>('.presence-pop .res')];
         const cells = rows.map((r) => [...r.children].map((c) => c.className.split(' ')[0] || c.tagName.toLowerCase()));
-        // Line one: dot, glyph, name, time; line two: the words.
-        expect(cells[0]).toEqual(['dot', expect.anything(), 'res-name', 'res-time', 'res-show']);
-        expect(rows.map((r) => r.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['another.im (tui) xJg87D4QmP', 'another.im (Js) jhoWcivGQ-']);
-        expect(rows[0]!.querySelector('.res-time')!.textContent!.trim()).toBe('active 15 hours ago');
-        expect(rows[0]!.querySelector('.res-show')!.textContent!.trim()).toBe(`Away · ${LONG}`);
-        expect(rows[1]!.querySelector('.res-show')!.textContent!.trim()).toBe(`Away · ${BLOCKED}`);
-        // The words are clamped to two lines; the name's column cannot go to nothing.
+        // One line: glyph, name, time; a device in use now has no time.
+        expect(cells[0]).toEqual([expect.anything(), 'res-name', 'res-time']);
+        expect(cells[1]).toEqual([expect.anything(), 'res-name']);
+        expect(rows.some((r) => r.querySelector('.dot, .res-show'))).toBe(false);
+        expect(rows.map((r) => r.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+            'another.im (tui) xJg87D4QmP',
+            'another.im (Js) jhoWcivGQ-',
+            'Gajim old',
+        ]);
+        expect(rows[0]!.querySelector('.res-tag')!.textContent).toBe('xJg87D4QmP');
+        expect(rows[0]!.querySelector('.res-time')!.textContent!.trim()).toBe('was seen 15 hours ago');
+        expect(rows[2]!.querySelector('.res-time')!.textContent!.trim()).toMatch(/^was seen \S.* at \d{1,2}:\d{2}/);
         const css = (h.view.constructor as typeof AimChatView).styles;
         const text = (Array.isArray(css) ? css.flat(9) : [css]).map((c) => String((c as { cssText?: string }).cssText ?? '')).join('\n');
-        expect(text).toMatch(/\.res-show\s*\{[^}]*-webkit-line-clamp:\s*2/);
-        expect(text).toMatch(/\.res\s*\{[^}]*grid-template-columns:\s*10px 16px minmax\(3em, 1fr\) auto/);
+        // The name's column cannot go to nothing.
+        expect(text).toMatch(/\.res\s*\{[^}]*grid-template-columns:\s*16px minmax\(3em, 1fr\) auto/);
+        // A tooltip's delay before it shows, none before it goes; no colour on the button's hover.
+        expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*visibility 0s linear 500ms/);
+        expect(text).not.toMatch(/\.who-button:hover\s*[,{]/);
     });
 
     it("words a device's line in deviceSeen's parts, and a gateway's device as offline with Telegram's last seen as its time", () => {
@@ -243,9 +252,27 @@ describe('the chat header', () => {
             state: 'Away',
             status: 'On the bus',
             time: 'active 3 minutes ago',
+            seen: 'was seen 3 minutes ago',
         });
-        expect(gatewayDeviceSeen({ text: 'Last seen 15 hours ago', show: 'offline' })).toEqual({ tone: 'off', text: 'Offline · Last seen 15 hours ago', state: 'Offline', status: '', time: 'Last seen 15 hours ago' });
-        expect(gatewayDeviceSeen({ text: 'Online', show: 'available' })).toMatchObject({ tone: 'good', state: 'Online', time: '' });
+        expect(gatewayDeviceSeen({ text: 'Last seen 15 hours ago', show: 'offline' })).toEqual({
+            tone: 'off',
+            text: 'Offline · Last seen 15 hours ago',
+            state: 'Offline',
+            status: '',
+            time: 'Last seen 15 hours ago',
+            seen: 'Last seen 15 hours ago',
+        });
+        expect(gatewayDeviceSeen({ text: 'Online', show: 'available' })).toMatchObject({ tone: 'good', state: 'Online', time: '', seen: '' });
+    });
+
+    it('says when a device was seen in minutes, hours, then the date and the time, the year only when it is another', () => {
+        const at = new Date(2026, 9, 18, 13, 33).getTime();
+        const now = new Date(2026, 10, 1, 9, 0).getTime();
+        expect(wasSeen(60_000, now)).toBe('was seen 1 minute ago');
+        expect(wasSeen(30_000, now)).toBe('was seen 1 minute ago');
+        expect(wasSeen(5 * 3600_000, now)).toBe('was seen 5 hours ago');
+        expect(wasSeen(now - at, now)).toMatch(/^was seen .*18.* at (13|01):33/);
+        expect(wasSeen(now - new Date(2025, 11, 30, 8, 5).getTime(), now)).toMatch(/^was seen .*30.*2025 at 0?8:05/);
     });
 });
 

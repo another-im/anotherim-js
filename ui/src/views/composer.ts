@@ -59,11 +59,13 @@ export interface ComposerBanner {
 /**
  * The message input. Enter sends, Shift+Enter breaks a line, and the box grows
  * with the text up to a cap -- the same bargain every chat client makes and the
- * one Converse's `message-form` makes too. With `newlineEnter` (`ENTER_MODE`
- * 2, the preference's default) Enter only ever breaks the line, and
- * Ctrl+Enter (Cmd+Enter) or the Send button sends. With `doubleEnter`
- * (`ENTER_MODE` 1) Enter breaks the line instead and arms the send, and a
- * second Enter straight after sends, as anotherim-tui's compose mode does.
+ * one Converse's `message-form` makes too, and a desktop's way. With
+ * `newlineEnter` (a phone or a tablet, state/preferences.ts `mobileEnter`)
+ * it is the other way round: Enter only ever breaks the line, and
+ * Shift+Enter, Ctrl+Enter (Cmd+Enter) or the Send button sends. With
+ * `doubleEnter` (`ENTER_MODE` 1, "Send with a double Enter") Enter breaks
+ * the line instead and arms the send, and a second Enter straight after
+ * sends, as anotherim-tui's compose mode does.
  *
  * It sends a `compose` event and clears; it never talks to the backend, so a
  * send that fails is reported on the message row where the failure is, not
@@ -795,8 +797,9 @@ export class AimComposer extends LitElement {
     @property({ type: Boolean }) doubleEnter = false;
 
     /**
-     * Enter only adds a line; Ctrl+Enter (Cmd+Enter on a Mac) and the Send
-     * button send (ENTER_MODE 2, which the host reads). Wins over `doubleEnter`.
+     * Enter only adds a line; Shift+Enter, Ctrl+Enter (Cmd+Enter on a Mac)
+     * and the Send button send (a phone's or a tablet's way, which the host
+     * reads). Wins over `doubleEnter`.
      */
     @property({ type: Boolean }) newlineEnter = false;
 
@@ -2014,13 +2017,13 @@ export class AimComposer extends LitElement {
     }
 
     /**
-     * Enter in new-line mode: Ctrl+Enter or Cmd+Enter sends, any other Enter
-     * is the field's own line break and never arms. True when the key was
-     * taken here.
+     * Enter in new-line mode, a desktop's the other way round: Shift+Enter,
+     * Ctrl+Enter or Cmd+Enter sends, any other Enter is the field's own line
+     * break and never arms. True when the key was taken here.
      */
     #newlineEnterKey(e: KeyboardEvent): boolean {
         if (e.key !== 'Enter') return false;
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        if ((e.ctrlKey || e.metaKey || e.shiftKey) && !e.altKey) {
             e.preventDefault();
             this.#send();
         }

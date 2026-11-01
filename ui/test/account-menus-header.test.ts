@@ -14,11 +14,11 @@ import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
  * The list header's two ways into the account menus (2026-10-27): a click
- * on the account row is the account menu (the other accounts since #62,
- * then Set status, My profile, Contacts, then Service discovery and
- * Stickers); a right-click, the context-menu key or a long press is
- * the aux one (the accounts, then the app's own items); and the "…" left of
- * the search glass is the app's items alone.
+ * on the account row is the account menu (since 2026-11-01 Set status
+ * through XML console, then Change account ›, Disconnect and Log out…); a
+ * right-click, the context-menu key or a long press is the aux one (the
+ * accounts, then the app's own items); and the "…" left of the search glass
+ * is Calls, Settings and Open new window.
  */
 
 async function header() {
@@ -45,13 +45,13 @@ const touch = (type: string) => new PointerEvent(type, { pointerType: 'touch', c
 afterEach(() => vi.useRealTimers());
 
 describe('the list header’s account menus', () => {
-    it('opens the account menu on a click: the other account, then Set status, Service discovery then Stickers last', async () => {
+    it('opens the account menu on a click: Set status first, Change account, Disconnect and Log out last', async () => {
         const { backend, store, q, labels } = await header();
         q('.me').click();
-        // The account not in front first (#62), then the front one's own items.
-        expect(store.ui.state.menu!.items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual(['work@example.org']);
-        expect(labels()[1]).toBe('Set status…');
-        expect(labels().slice(-2)).toEqual(['Service discovery', 'Stickers…']);
+        // No accounts at its head any more: they are under Change account.
+        expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
+        expect(labels()[0]).toBe('Set status…');
+        expect(labels().slice(-3)).toEqual(['Change account', 'Disconnect', 'Log out…']);
         expect(labels()).not.toContain('Account settings');
         expect(labels()).not.toContain('Add an account…');
         await backend.stop();
@@ -86,7 +86,7 @@ describe('the list header’s account menus', () => {
         vi.advanceTimersByTime(100);
         me.dispatchEvent(touch('pointerup'));
         me.click();
-        expect(labels()[1]).toBe('Set status…');
+        expect(labels()[0]).toBe('Set status…');
         expect(labels()).not.toContain('Add an account…');
         // A mouse held down is no long press.
         store.ui.closeMenu();
@@ -97,7 +97,7 @@ describe('the list header’s account menus', () => {
         await backend.stop();
     });
 
-    it('has the "…" left of the search glass: Settings, Calls, XML console and the app’s, no accounts and no Add an account', async () => {
+    it('has the "…" left of the search glass: Calls, Settings and no more, no accounts and no Add an account', async () => {
         const { backend, store, el, q, labels } = await header();
         const tools = [...el.shadowRoot!.querySelectorAll('.title > button')].map((b) => b.classList[b.classList.length - 1]);
         expect(tools.indexOf('find')).toBe(tools.indexOf('app-menu') + 1);
@@ -106,7 +106,8 @@ describe('the list header’s account menus', () => {
         expect(q('.app-menu .sr-only').textContent).toBe('More');
         q('.app-menu').click();
         expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
-        expect(labels().slice(0, 3)).toEqual(['Settings', 'Calls', 'XML console']);
+        // The test's page is no desktop app: no Open new window.
+        expect(labels()).toEqual(['Calls', 'Settings']);
         expect(labels()).not.toContain('Add an account…');
         await backend.stop();
     });

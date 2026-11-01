@@ -531,7 +531,9 @@ export class AimChatView extends LitElement {
                 cursor: pointer;
             }
 
-            .who-button:hover,
+            /* No colour on a hover (the user, 2026-11-01: "remove hover
+               effect color"): the pointer and the devices popover say it
+               is a button. The keyboard's focus keeps its mark. */
             .who-button:focus-visible {
                 background: var(--menu-hover);
             }
@@ -721,13 +723,24 @@ export class AimChatView extends LitElement {
             }
 
             /* The devices popover: under the name, on hover or focus of the
-               header button, a plain tooltip (nothing in it is pressed). */
+               header button, a plain tooltip (nothing in it is pressed).
+               It comes after a tooltip's usual half second, not at once
+               (the user, 2026-11-01: "make the popup not instant - add
+               standard popup delay"), so a pointer crossing the header on
+               its way elsewhere raises nothing; it goes at once. Hidden by
+               visibility, not display, for the delay to be a transition's. */
             .who-button {
                 position: relative;
             }
 
             .presence-pop {
-                display: none;
+                display: grid;
+                gap: 6px;
+                visibility: hidden;
+                opacity: 0;
+                transition:
+                    opacity 120ms ease,
+                    visibility 0s linear 120ms;
                 position: absolute;
                 top: calc(100% + 2px);
                 left: 48px;
@@ -758,8 +771,11 @@ export class AimChatView extends LitElement {
 
             .who-button:hover .presence-pop,
             .who-button:focus-visible .presence-pop {
-                display: grid;
-                gap: 6px;
+                visibility: visible;
+                opacity: 1;
+                transition:
+                    opacity 120ms ease 500ms,
+                    visibility 0s linear 500ms;
             }
 
             /* Block boxes: an inline span cannot ellipsise (the smoke's rule). */
@@ -771,16 +787,16 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
             }
 
-            /* Two lines a device (idle.ts deviceSeen): the dot, glyph and
-               name with its last interaction at the end, which a long
-               status can never push out; under the name its state and
-               status, at most two lines. */
+            /* One line a device (the user, 2026-11-01: "remove this traffic
+               lights ... remove the status line itself"): the glyph, the
+               client's name with the resource tinted after it, and when it
+               was last used (idle.ts wasSeen), which a long name can never
+               push out. */
             .res {
                 display: grid;
-                grid-template-columns: 10px 16px minmax(3em, 1fr) auto;
+                grid-template-columns: 16px minmax(3em, 1fr) auto;
                 align-items: center;
                 column-gap: 6px;
-                row-gap: 1px;
             }
 
             .res--none {
@@ -806,24 +822,6 @@ export class AimChatView extends LitElement {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-            }
-
-            .res-show {
-                grid-column: 3 / -1;
-                color: var(--text-dim);
-                overflow-wrap: anywhere;
-                display: -webkit-box;
-                -webkit-box-orient: vertical;
-                -webkit-line-clamp: 2;
-                line-clamp: 2;
-                overflow: hidden;
-            }
-
-            .res .dot {
-                width: 10px;
-                height: 10px;
-                border-radius: 50%;
-                background: var(--text-dim);
             }
 
             .count {
@@ -2388,12 +2386,15 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The contact's devices, on hover or focus of the header: the JID, then
-     * one row per resource -- a dot in the show's colour, the device glyph
-     * its caps name (pc, phone, tablet, web), the client's name or the
-     * resource -- with the resource's own part after a name, so that two
-     * devices of one client differ -- and its presence state, its own
-     * status text and its last interaction (state/idle.ts deviceSeen).
+     * The contact's devices, on hover or focus of the header, after a
+     * tooltip's delay: the JID, then one line per resource -- the device
+     * glyph its caps name (pc, phone, tablet, web), the client's name or the
+     * resource, with the resource's own part tinted after a name, so that
+     * two devices of one client differ, and when it was last used
+     * ("was seen 1 minute ago", state/idle.ts wasSeen). No dot and no state
+     * or status line (the user, 2026-11-01: "remove this traffic lights
+     * (separate status indicator for each resource/session); remove the
+     * status line itself"): the header's own line says the contact's.
      * Nothing here is a control.
      */
     #presencePop(chat: ChatEntry) {
@@ -2405,17 +2406,14 @@ export class AimChatView extends LitElement {
                 ? rows.map((r) => {
                       const gone = this.store ? gatewaySeen(this.store, this.acc, chat.jid, r.show ?? '', r.status, r.idleSince ?? 0) : null;
                       const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(r.show, r.status, r.idleSince);
-                      const words = [seen.state, seen.status].filter(Boolean).join(' · ');
                       return html`<span class="res">
-                          <span class="dot dot--${seen.tone}"></span>
                           ${icon(formIcon(r.form), 16)}
                           <span class="res-name"
                               >${r.client || r.resource}${deviceTag(r.client, r.resource)
                                   ? html` <span class="res-tag">${deviceTag(r.client, r.resource)}</span>`
                                   : nothing}</span
                           >
-                          <span class="res-time">${seen.time}</span>
-                          ${words ? html`<span class="res-show" title=${words}>${words}</span>` : nothing}
+                          ${seen.seen ? html`<span class="res-time">${seen.seen}</span>` : nothing}
                       </span>`;
                   })
                 : html`<span class="res res--none">${showText('offline')}</span>`}

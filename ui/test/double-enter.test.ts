@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULTS, ENTER_MODE, doubleEnter, enterMode, newlineEnter } from '../src/state/preferences.js';
+import { DEFAULTS, ENTER_MODE, doubleEnter, mobileEnter, newlineEnter } from '../src/state/preferences.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
 
 /*
- * "Send by double Enter", anotherim-tui's compose mode (its `enter_mode` 1):
- * Enter adds a line and arms the send, the next Enter takes the line back
- * off and sends; anything else in between disarms it. "New line" ('2', the
- * preference's default since 2026-10-26) never sends on Enter, Ctrl+Enter or
- * Cmd+Enter sending instead; "Send message" ('0') is the old single Enter.
+ * "Send with a double Enter", anotherim-tui's compose mode (its `enter_mode`
+ * 1): Enter adds a line and arms the send, the next Enter takes the line back
+ * off and sends; anything else in between disarms it. Off, the platform
+ * decides (the user, 2026-11-01): on a desktop Enter sends and Shift+Enter
+ * adds a line; on a phone or a tablet ("new line") Enter never sends,
+ * Shift+Enter, Ctrl+Enter or Cmd+Enter sending instead.
  */
 
 async function composer(init: Partial<AimComposer> = {}): Promise<AimComposer> {
@@ -57,20 +58,36 @@ afterEach(() => {
 });
 
 describe('the Enter key preference', () => {
-    it('is New line by default (the user, 2026-10-26), a stored choice kept as it is', () => {
-        expect(DEFAULTS[ENTER_MODE]).toBe('2');
-        expect(newlineEnter(null)).toBe(true);
+    const settings = (v: string | undefined) => ({ settings: { get: (_k: string, d: string) => v ?? d } }) as never;
+
+    it('is off by default, and only a stored 1 turns the double Enter on', () => {
+        expect(DEFAULTS[ENTER_MODE]).toBe('0');
         expect(doubleEnter(null)).toBe(false);
-        const settings = (v: string | undefined) => ({ settings: { get: (_k: string, d: string) => v ?? d } }) as never;
-        expect(newlineEnter(settings(undefined))).toBe(true);
         expect(doubleEnter(settings(undefined))).toBe(false);
         expect(doubleEnter(settings('1'))).toBe(true);
+        // The three-way selector's other words are the platform's way now.
         expect(doubleEnter(settings('0'))).toBe(false);
         expect(doubleEnter(settings('2'))).toBe(false);
-        expect(newlineEnter(settings('2'))).toBe(true);
+    });
+
+    it('on a desktop Enter sends: no new-line mode, whatever was stored', () => {
+        // happy-dom's agent is a desktop's.
+        expect(mobileEnter()).toBe(false);
+        expect(newlineEnter(null)).toBe(false);
+        expect(newlineEnter(settings('2'))).toBe(false);
         expect(newlineEnter(settings('1'))).toBe(false);
-        expect(newlineEnter(settings('0'))).toBe(false);
-        expect([enterMode(settings('0')), enterMode(settings('1')), enterMode(settings('2')), enterMode(settings('x'))]).toEqual(['0', '1', '2', '2']);
+    });
+
+    it('a phone or a tablet is told by its agent, not its width', () => {
+        const nav = (userAgent: string, maxTouchPoints = 0) => ({ userAgent, maxTouchPoints });
+        expect(mobileEnter(nav('Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36'))).toBe(true);
+        expect(mobileEnter(nav('Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'))).toBe(true);
+        // An iPad asking for the desktop site says Macintosh, with touch points.
+        expect(mobileEnter(nav('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15', 5))).toBe(true);
+        expect(mobileEnter(nav('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15', 0))).toBe(false);
+        expect(mobileEnter(nav('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)'))).toBe(false);
+        expect(mobileEnter(nav('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0 Safari/537.36'))).toBe(false);
+        expect(mobileEnter(undefined)).toBe(false);
     });
 });
 
@@ -224,7 +241,7 @@ describe('single Enter', () => {
 });
 
 describe('new line', () => {
-    it('Enter is only ever a line, never armed; Ctrl+Enter and Cmd+Enter send', async () => {
+    it('Enter is only ever a line, never armed; Shift+Enter, Ctrl+Enter and Cmd+Enter send', async () => {
         const c = await composer({ doubleEnter: false, newlineEnter: true });
         const sent = sends(c);
         const a = area(c);
@@ -237,12 +254,15 @@ describe('new line', () => {
         await c.updateComplete;
         expect(sent).toEqual([]);
         expect(hint(c)).toBeNull();
-        expect(key(a, 'Enter', { shiftKey: true }).defaultPrevented).toBe(false);
         expect(key(a, 'Enter', { ctrlKey: true }).defaultPrevented).toBe(true);
         expect(sent).toEqual(['one']);
         type(c, 'two');
         expect(key(a, 'Enter', { metaKey: true }).defaultPrevented).toBe(true);
         expect(sent).toEqual(['one', 'two']);
+        // A desktop's way round (the user, 2026-11-01: "in mobile vice versa").
+        type(c, 'three');
+        expect(key(a, 'Enter', { shiftKey: true }).defaultPrevented).toBe(true);
+        expect(sent).toEqual(['one', 'two', 'three']);
         await c.updateComplete;
         expect(a.value).toBe('');
     });
