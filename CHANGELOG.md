@@ -13,9 +13,6 @@ new words: the end-to-end tests find controls by their English labels.
   rows and dialogs carry stable hooks for end-to-end tests: a message's
   direction and status, a chat's pinned, muted and unread count, and a
   name for every dialog (#68).
-- The devices popover under a contact's name no longer flickers when the
-  pointer rests at the header's foot or moves down onto it: the button
-  and the popover are one hover, and the popover once going stays gone.
 - Contact info: "Online on" is now "Devices", drawn as the chat header's
   devices popover draws them, one line a device with when it was seen,
   no coloured dots and no state or status line.

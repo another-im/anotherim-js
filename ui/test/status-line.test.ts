@@ -244,12 +244,6 @@ describe('the chat header', () => {
         // A tooltip's delay before it shows, none before it goes; no colour on the button's hover.
         expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*visibility 0s linear 500ms/);
         expect(text).not.toMatch(/\.who-button:hover\s*[,{]/);
-        // No flicker at the header's foot (the user, 2026-11-01): a hiding
-        // popover takes no pointer, a shown one does, and a bridge spans the
-        // gap between the button and it, so the two stay one hover.
-        expect(text).toMatch(/\.presence-pop\s*\{[^}]*pointer-events:\s*none/);
-        expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*pointer-events:\s*auto/);
-        expect(text).toMatch(/\.presence-pop::before\s*\{[^}]*bottom:\s*100%[^}]*height:\s*8px/);
     });
 
     it("names a presence with no resource, a gateway's own from its bare JID, by the gateway, else by the chat: never an empty line", async () => {
