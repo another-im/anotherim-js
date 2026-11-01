@@ -119,31 +119,17 @@ describe('the state line', () => {
 });
 
 describe('<aim-encryption-info>', () => {
-    // The user, 2026-10-25: "in the lock icon we no more can disable/enable single omemo version (but
-    // still can be done through encryption menu with this contact)".
-    it('offers the OMEMO versions under the state line: Auto, OMEMO 2 only, legacy only', async () => {
+    // The user, 2026-11-01: the per-chat versions go, the profile becomes the account's.
+    it('is titled OMEMO keys, its state card only the heading and one sentence, and offers no versions', async () => {
         const { transport, el, q, done } = await opened();
-        const seg = () => [...q('[data-group=omemo-mode]')!.querySelectorAll<HTMLButtonElement>('button')];
-        // Nothing picked while the mode is read.
-        expect(seg().map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked')])).toEqual([
-            ['Auto', 'false'],
-            ['OMEMO 2 only', 'false'],
-            ['Legacy only', 'false'],
-        ]);
-        transport.answer('omemo', 'mode', 'auto');
-        await flush();
-        await el.updateComplete;
-        expect(seg().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
-        seg()[1]!.click();
-        await el.updateComplete;
-        expect(transport.calls('omemo', 'set_mode').map(([args]) => args)).toEqual([{ acc: ACC, jid: PEER, mode: 'modern' }]);
-        expect(seg().map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
-        done();
-    });
-
-    it('offers no versions while the chat is not encrypted', async () => {
-        const { q, done } = await opened(state({ enabled: false, reason: 'off_by_user', explicit: true }));
-        expect(q('[data-group=omemo-mode]')).toBeNull();
+        expect(el.shadowRoot!.querySelector('aim-sheet')!.getAttribute('heading')).toBe('OMEMO keys');
+        expect(q('.status .title')!.textContent).toBe('Encrypted with OMEMO');
+        expect(q('.status .why')!.textContent).toBe('Messages to reed are end-to-end encrypted.');
+        expect(el.shadowRoot!.querySelectorAll('.status .why')).toHaveLength(1);
+        expect(q('[data-group=omemo-mode], .versions, .seg')).toBeNull();
+        expect(transport.calls('omemo', 'mode')).toEqual([]);
+        // The list's heading names whose keys they are.
+        expect(q('.card.keys h3')!.textContent).toBe("reed's keys");
         done();
     });
 
@@ -152,13 +138,14 @@ describe('<aim-encryption-info>', () => {
         expect(transport.calls('omemo', 'prepare_chat')[0]![0]).toEqual({ acc: ACC, jid: PEER });
         expect(q('.title')!.textContent).toBe('Encrypted with OMEMO');
         const { theirs } = await lists();
-        const seen = (root: ShadowRoot) => [...root.querySelectorAll('.device .seen')].map((e) => e.textContent!.replace(/^ · /, ''));
+        const seen = (root: ShadowRoot) => [...root.querySelectorAll('.device .seen')].map((e) => e.textContent!.trim());
         expect(theirs.querySelectorAll('.device')).toHaveLength(2);
         expect(seen(theirs)).toEqual(['Last seen 3 hours ago', 'Not seen yet']);
-        expect([...theirs.querySelectorAll('.device .state')].map((e) => e.textContent!.trim())).toEqual([
-            'Undecided',
-            'Trusted, not verified',
-        ]);
+        expect([...theirs.querySelectorAll('.device .trust')].map((e) => e.textContent!.trim())).toEqual(['Undecided', 'Accepted']);
+        // Line 1: the label, "Unnamed device" when it has none, and the id.
+        expect([...theirs.querySelectorAll('.device .name')].map((e) => e.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Phone #11', 'Unnamed device #12']);
+        // The fingerprint in colour.
+        expect(theirs.querySelector('.device aim-fingerprint')!.hasAttribute('colored')).toBe(true);
         // Theirs cannot be removed from here.
         expect(theirs.querySelector('.remove')).toBeNull();
         // Ours are "My OMEMO keys" in the account menu, and the mode is the
@@ -172,11 +159,13 @@ describe('<aim-encryption-info>', () => {
     it('trusts and untrusts a device of theirs with omemo trust, and copies a key with spaces', async () => {
         const { transport, store, lists, done } = await opened();
         const { theirs } = await lists();
-        const picker = theirs.querySelector<Shadowed>('.device aim-trust-picker')!;
-        await picker.updateComplete;
-        picker.shadowRoot.querySelector<HTMLButtonElement>('button[data-value="trusted"]')!.click();
+        const pick = (label: string) => {
+            theirs.querySelector<HTMLButtonElement>('.device[data-device="11"] button.trust')!.click();
+            store.ui.state.menu!.items.find((i) => i.label === label)!.run();
+        };
+        pick('Verified');
         expect(transport.calls('omemo', 'trust').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, device: 11, state: 'trusted' });
-        picker.shadowRoot.querySelector<HTMLButtonElement>('button[data-value="untrusted"]')!.click();
+        pick('Not trusted');
         expect(transport.calls('omemo', 'trust').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, device: 11, state: 'untrusted' });
         const copied: string[] = [];
         store.ui.copy = async (text: string) => void copied.push(text);
@@ -214,7 +203,8 @@ describe('a device with a new key', () => {
         const { transport, overlays, lists, done } = await opened(state({}), CHANGED);
         const { theirs } = await lists();
         const row = theirs.querySelector<HTMLElement>('.device[data-device="11"]')!;
-        expect(row.querySelector('aim-trust-picker')).toBeNull();
+        expect(row.querySelector('button.trust')).toBeNull();
+        expect(row.querySelector('.trust.compromised')!.textContent!.trim()).toBe('Compromised - key changed');
         const shown = row.querySelector<Shadowed & { value: string }>('.new-key aim-fingerprint')!;
         expect(shown.value).toBe(NEW);
         expect(theirs.querySelector('.device[data-device="12"] .accept-key')).toBeNull();
@@ -255,7 +245,7 @@ describe('a device with a new key', () => {
     });
 });
 
-describe('Encryption information on our own account (where My OMEMO keys was)', () => {
+describe('OMEMO keys on our own account (where My OMEMO keys was)', () => {
     it('lists this device apart and our other devices, and removes one after a confirm', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);

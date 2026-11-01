@@ -114,10 +114,11 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same thirty-one tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same thirty-three tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(31);
+        expect(reference).toHaveLength(33);
+        expect(reference).toContain('--fingerprint-l');
         expect(reference).toContain('--text-on-negative');
         expect(reference).toContain('--accent-fill');
         expect(reference).toContain('--text-selection');

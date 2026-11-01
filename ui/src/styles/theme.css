@@ -127,6 +127,8 @@
     --chat-wallpaper-ink: var(--wallpaper-ink);
     --chat-bubble-danger: var(--bubble-danger);
     --chat-bubble-danger-text: var(--bubble-danger-text);
+    --chat-fingerprint-s: var(--fingerprint-s);
+    --chat-fingerprint-l: var(--fingerprint-l);
 }
 
 /* Night: Signal Desktop's dark palette (it was `twilight`, and `night` before that): near-black, a grey incoming bubble, ultramarine for our own. The default, and the system's dark. */
@@ -242,6 +244,8 @@
     --chat-wallpaper-ink: #2c6bed;
     --chat-bubble-danger: #fde2e0;
     --chat-bubble-danger-text: #6b1813;
+    --chat-fingerprint-s: 60%;
+    --chat-fingerprint-l: 35%;
 }
 
 /* Day's shields (views/shield.ts) outlined in a darker shade of each one's

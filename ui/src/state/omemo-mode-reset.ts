@@ -24,6 +24,7 @@ export function modeResetKey(acc: string): string {
  */
 export async function resetModes(store: Store, acc: string): Promise<number> {
     const key = modeResetKey(acc);
+    if (store.settings.get(key) === '1') return 0;
     let done: string;
     try {
         done = await store.settings.read(key);

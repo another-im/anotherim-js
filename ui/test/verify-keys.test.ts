@@ -79,7 +79,7 @@ describe('the trust shields', () => {
         expect(trustWord('trusted')).toBe('Verified');
         // A key trusted blindly: the plain shield, and says so.
         expect(shieldFor('trusted', false)).toBe('shield');
-        expect(trustWord('trusted', false)).toBe('Trusted, not verified');
+        expect(trustWord('trusted', false)).toBe('Accepted');
         expect(trustWord('compromised')).toContain('Compromised');
     });
 });
