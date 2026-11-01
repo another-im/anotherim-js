@@ -189,6 +189,44 @@ describe('a room asks a CAPTCHA on our join', () => {
         el.remove();
     });
 
+    it('a proof of work libtacky could not complete leaves nothing to answer: it says so, with Try again and Cancel', async () => {
+        const { transport, store, ctl } = await rig();
+        const fields = (challenge({}, true).form as { fields: Array<Record<string, JsonValue>> }).fields.filter((f) => f.var !== 'ocr');
+        transport.event('captcha', 'Challenge', challenge({ form: { type: 'form', fields }, media: {} }));
+        const { el, root, button, form, closed } = await sheet(store);
+        expect(root.querySelector('.pow')!.textContent).toContain('This room asks for a proof of work that could not be completed.');
+        expect(form()).toBeNull();
+        expect(button('submit')).toBeNull();
+        expect(button('dismiss')!.textContent!.trim()).toBe('Cancel');
+        // Try again: the spent challenge forgotten, the room joined again.
+        button('again')!.click();
+        await el.updateComplete;
+        expect(transport.calls('captcha', 'cancel').map(([a]) => a)).toEqual([{ acc: ACC, id: 'c1' }]);
+        expect(transport.calls('bookmarks', 'item').at(-1)![0]).toMatchObject({ acc: ACC, jid: ROOM, autojoin: 1 });
+        expect(root.querySelector('.joining')).not.toBeNull();
+        expect(button('again')!.disabled).toBe(true);
+        expect(ctl.waiting(ACC, ROOM)).toBe(false);
+        // The room asks anew, with a picture this time: the form is back.
+        transport.event('captcha', 'Challenge', challenge({ id: 'c2' }));
+        await el.updateComplete;
+        expect(root.querySelector('.pow')).toBeNull();
+        expect(form()).not.toBeNull();
+        expect(closed).not.toHaveBeenCalled();
+        el.remove();
+    });
+
+    it('Cancel on a proof of work that could not be completed sends captcha cancel', async () => {
+        const { transport, store, ctl } = await rig();
+        const fields = (challenge().form as { fields: Array<Record<string, JsonValue>> }).fields.filter((f) => f.var !== 'ocr');
+        transport.event('captcha', 'Challenge', challenge({ form: { type: 'form', fields }, media: {} }));
+        const { button, closed } = await sheet(store);
+        button('dismiss')!.click();
+        await flush();
+        expect(transport.calls('captcha', 'cancel').map(([a]) => a)).toEqual([{ acc: ACC, id: 'c1' }]);
+        expect(ctl.get(ACC, ROOM)).toBeUndefined();
+        expect(closed).toHaveBeenCalledTimes(1);
+    });
+
     it('goes after its 15 minutes, saying so; the dialog closes', async () => {
         vi.useFakeTimers();
         const { transport, store, ctl } = await rig();

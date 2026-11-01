@@ -2400,5 +2400,6 @@
     "The verification to join {room} expired.": "Ruumiga {room} liitumise kontroll aegus.",
     "This room asks you to verify before it lets you in.": "See ruum palub enne sisselaskmist kontrolli läbida.",
     "Verify…": "Kinnita…",
-    "Waiting for verification…": "Ootab kontrolli…"
+    "Waiting for verification…": "Ootab kontrolli…",
+    "This room asks for a proof of work that could not be completed.": "See jututuba nõuab töötõendit, mida ei õnnestunud lõpule viia."
 }

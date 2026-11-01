@@ -4,6 +4,7 @@ import { chatAcc, roomOf } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { formValues, type WireForm } from './forms.js';
 import { reason } from './reason.js';
+import { chatActions } from './chat-actions.js';
 import type { Store } from './store.js';
 
 /**
@@ -118,6 +119,21 @@ export class Captchas {
         );
     }
 
+    /**
+     * Join the room again for a new challenge, the one held spent: libtacky
+     * is told to forget it (`captcha cancel`), and the dialog stays, saying
+     * it is joining again, till the room asks anew or lets us in.
+     */
+    retry(acc: string, key: string): void {
+        const c = this.get(acc, key);
+        if (!c || !c.known) return;
+        if (c.phase !== 'refused') {
+            this.#store.api.wire.tell.captcha.cancel({ acc, id: c.id });
+            this.#patch(c, { phase: 'refused' });
+        }
+        chatActions(this.#store).joinRoom(acc, key);
+    }
+
     /** Forget the challenge unanswered (`captcha cancel`): the asker's own timeout ends it there. */
     cancel(acc: string, key: string): void {
         const c = this.get(acc, key);
@@ -197,6 +213,16 @@ export function askerName(store: Store, acc: string, key: string): string {
 /** The form without libtacky's proof of work: what is drawn and answered. */
 export function answerable(form: WireForm): WireForm {
     return { ...form, fields: form.fields.filter((f) => !isPow(f.var)) };
+}
+
+/**
+ * Whether anything is left for the user to answer once the proof of work is
+ * out: a form of hidden fields alone (with a fixed line or two at most) is a
+ * proof of work libtacky could not complete (past its deadline, or a label or
+ * answer it refused), and Submit would send the room nothing it takes.
+ */
+export function askable(form: WireForm): boolean {
+    return answerable(form).fields.some((f) => f.type !== 'hidden' && f.type !== 'fixed');
 }
 
 export function isPow(name: string | undefined): boolean {

@@ -2564,5 +2564,6 @@
     "The verification to join {room} expired.": "Час на перевірку для входу до {room} минув.",
     "This room asks you to verify before it lets you in.": "Ця кімната просить пройти перевірку, перш ніж впустити вас.",
     "Verify…": "Пройти перевірку…",
-    "Waiting for verification…": "Чекає на перевірку…"
+    "Waiting for verification…": "Чекає на перевірку…",
+    "This room asks for a proof of work that could not be completed.": "Ця кімната просить доказ виконаної роботи, який не вдалося завершити."
 }

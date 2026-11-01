@@ -2,9 +2,8 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { answerable, askerName, captchas, type CaptchaChallenge } from '../state/captcha.js';
+import { answerable, askable, askerName, captchas, type CaptchaChallenge } from '../state/captcha.js';
 import { displayFormCache, formComplete } from '../state/forms.js';
-import { chatActions } from '../state/chat-actions.js';
 import type { AimDataForm } from './data-form.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -21,7 +20,10 @@ import './sheet.js';
  * the focus.
  *
  * A refused answer says so; the room's challenge is spent then, and Try
- * again joins again for a new one, which this dialog then shows. Accepted,
+ * again joins again for a new one, which this dialog then shows. So does a
+ * form with nothing left to answer once the proof of work is out (libtacky
+ * could not complete it): it says so, with Try again and Cancel, rather
+ * than an empty form whose Submit the room refuses. Accepted,
  * cancelled, joined anyway or expired: the challenge goes and so does the
  * dialog. Esc and the scrim only put it away: the room's line over the
  * composer (views/room-gate.ts) brings it back while the join waits.
@@ -113,8 +115,13 @@ export class AimCaptchaSheet extends LitElement {
         const { form, media } = this.#display(this.#shown, c.media);
         const refused = c.phase === 'refused';
         const sending = c.phase === 'sending';
+        // Nothing left to answer: libtacky's proof of work did not come through.
+        const stuck = !askable(c.form);
+        const ended = refused || stuck;
         return html`<aim-sheet data-sheet="captcha" heading=${c.known ? t('Verify to join {room}', { room: name }) : t('Verification request')}>
-            ${c.known
+            ${stuck
+                ? html`<p class="note pow" role="alert">${t('This room asks for a proof of work that could not be completed.')}</p>`
+                : c.known
                 ? html`<p class="note caption">${t('{room} asks you to prove you are a person before it lets you in.', { room: name })}</p>`
                 : html`<p class="caution unknown">
                       ${t('{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.', { jid: c.from })}
@@ -125,7 +132,7 @@ export class AimCaptchaSheet extends LitElement {
                       ${t('Wrong answer.')}<small>${c.error}</small>
                   </p>`
                 : nothing}
-            ${form && !refused
+            ${form && !ended
                 ? html`<aim-data-form
                       bare
                       ?readonly=${sending}
@@ -135,14 +142,14 @@ export class AimCaptchaSheet extends LitElement {
                       @incomplete=${() => (this.incomplete = true)}
                   ></aim-data-form>`
                 : nothing}
-            ${this.incomplete && !refused ? html`<p class="error">${t('Fill in the required fields first.')}</p>` : nothing}
+            ${this.incomplete && !ended ? html`<p class="error">${t('Fill in the required fields first.')}</p>` : nothing}
 
             <button slot="actions" class="btn btn--quiet dismiss" ?autofocus=${!c.known} @click=${this.#cancel}>
                 ${refused ? t('Close') : t('Cancel')}
             </button>
             <span slot="actions" class="spacer"></span>
-            ${refused && this.retrying ? html`<p class="note caption joining">${t('Joining again…')}</p>` : nothing}
-            ${refused
+            ${ended && this.retrying ? html`<p class="note caption joining">${t('Joining again…')}</p>` : nothing}
+            ${ended
                 ? c.known
                     ? html`<button slot="actions" class="btn again" ?disabled=${this.retrying} @click=${this.#again}>${t('Try again')}</button>`
                     : nothing
@@ -170,12 +177,16 @@ export class AimCaptchaSheet extends LitElement {
         else this.#close();
     };
 
-    /** A refused answer spent the room's challenge: join again, which asks a new one. */
+    /**
+     * A refused answer spent the room's challenge, and a proof of work that
+     * did not come through leaves nothing to answer: join again, which asks
+     * a new one.
+     */
     #again = () => {
         const c = this.challenge;
         if (!c) return;
         this.retrying = true;
-        chatActions(this.store).joinRoom(c.acc, c.key);
+        captchas(this.store).retry(c.acc, c.key);
     };
 
     #close() {
