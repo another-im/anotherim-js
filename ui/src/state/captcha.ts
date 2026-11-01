@@ -17,8 +17,10 @@ import type { Store } from './store.js';
  * wrong answer and a new join) replaces its last one, and the dialog drawn
  * for it (views/captcha-sheet.ts, keyed by the asker) follows. The
  * challenge goes when it is answered and accepted, cancelled, the room lets
- * us in anyway, or its 15 minutes (libtacky's own keep) are up. Kept in
- * memory only, as libtacky keeps them.
+ * us in anyway, the join fails or ends (muc Error, Left), the stream goes
+ * (conn Disconnected: libtacky forgets them with it), or its 15 minutes
+ * (libtacky's own keep) are up. Kept in memory only, as libtacky keeps
+ * them.
  */
 
 /** How long libtacky keeps a challenge (api.ts `CaptchaWire`). */
@@ -54,6 +56,8 @@ export interface CaptchaChallenge {
     phase: CaptchaPhase;
     /** The asker's words on a refused answer. */
     error: string;
+    /** Spent, and the room joined again for a new one (`retry`). */
+    rejoining: boolean;
 }
 
 export class Captchas {
@@ -75,6 +79,23 @@ export class Captchas {
         // In anyway (answered on another device, or the room changed its
         // mind): nothing is left to answer.
         store.backend.on('muc', 'Joined', (args) => this.#drop(String(args.acc ?? ''), bare(String(args.jid ?? ''))));
+        // The join failed or ended: the challenge holds nothing up any more,
+        // and the room gate says why with its Try again, not "Verify…". A
+        // refused answer's dialog already says so and offers Try again, so
+        // the room's own refusal that follows it leaves that dialog up --
+        // until Try again has joined anew and that join fails too.
+        store.backend.on('muc', 'Error', (args) => {
+            const acc = String(args.acc ?? '');
+            const key = bare(String(args.jid ?? ''));
+            const c = this.get(acc, key);
+            if (c && (c.phase !== 'refused' || c.rejoining)) this.#drop(acc, key);
+        });
+        store.backend.on('muc', 'Left', (args) => this.#drop(String(args.acc ?? ''), bare(String(args.jid ?? ''))));
+        // libtacky forgets an account's challenges with its stream.
+        store.backend.on('conn', 'Disconnected', (args) => {
+            const acc = String(args.acc ?? '');
+            for (const c of [...this.#rows.values()]) if (c.acc === acc) this.#drop(acc, c.key);
+        });
     }
 
     subscribe(fn: () => void): () => void {
@@ -127,10 +148,8 @@ export class Captchas {
     retry(acc: string, key: string): void {
         const c = this.get(acc, key);
         if (!c || !c.known) return;
-        if (c.phase !== 'refused') {
-            this.#store.api.wire.tell.captcha.cancel({ acc, id: c.id });
-            this.#patch(c, { phase: 'refused' });
-        }
+        if (c.phase !== 'refused') this.#store.api.wire.tell.captcha.cancel({ acc, id: c.id });
+        this.#patch(c, { phase: 'refused', rejoining: true });
         chatActions(this.#store).joinRoom(acc, key);
     }
 
@@ -163,6 +182,7 @@ export class Captchas {
             phase: 'open',
             // Asked again after a wrong answer: the dialog still says so.
             error: before?.phase === 'refused' ? before.error : '',
+            rejoining: false,
         };
         this.#rows.set(slot(acc, key), c);
         this.#arm(acc, key, id);

@@ -247,6 +247,53 @@ describe('a room asks a CAPTCHA on our join', () => {
         expect(ctl.get(ACC, ROOM)).toBeUndefined();
     });
 
+    it('goes when the join fails, ends, or the stream goes; the gate then says why with Try again, not Verify…', async () => {
+        const { transport, store, ctl } = await rig();
+        transport.event('captcha', 'Challenge', challenge());
+        const { closed } = await sheet(store);
+        transport.event('muc', 'Error', { acc: ACC, jid: ROOM, error: 'remote-server-timeout' });
+        expect(ctl.get(ACC, ROOM)).toBeUndefined();
+        expect(closed).toHaveBeenCalledTimes(1);
+        const failed = room({ room_state: 'error', room_error: 'remote-server-timeout' } as Partial<ChatEntry>);
+        expect(roomGate(failed, true, ctl.waiting(ACC, ROOM))).toMatchObject({ failed: true });
+        expect(roomGate(failed, true, ctl.waiting(ACC, ROOM))!.verify).toBeUndefined();
+
+        transport.event('captcha', 'Challenge', challenge({ id: 'c2' }));
+        expect(ctl.waiting(ACC, ROOM)).toBe(true);
+        transport.event('muc', 'Left', { acc: ACC, jid: ROOM, nick: 'ann' });
+        expect(ctl.get(ACC, ROOM)).toBeUndefined();
+
+        transport.event('captcha', 'Challenge', challenge({ id: 'c3' }));
+        transport.event('captcha', 'Challenge', challenge({ id: 's1', from: 'bot@spam.example', known: false }));
+        transport.event('captcha', 'Challenge', challenge({ id: 'o1', acc: 'bob@another.im' }));
+        transport.event('conn', 'Disconnected', { acc: ACC });
+        expect(ctl.get(ACC, ROOM)).toBeUndefined();
+        expect(ctl.get(ACC, 'bot@spam.example')).toBeUndefined();
+        // Another account's stream is its own.
+        expect(ctl.get('bob@another.im', ROOM)).toBeDefined();
+        // Gone without a word to libtacky, which forgot them first.
+        expect(transport.calls('captcha', 'cancel')).toHaveLength(0);
+    });
+
+    it("a refused answer's dialog stays through the room's refusal, and goes when the join after Try again fails too", async () => {
+        const { transport, store, ctl } = await rig();
+        transport.event('captcha', 'Challenge', challenge());
+        const { el, type, button, root, closed } = await sheet(store);
+        await type('duck');
+        button('submit')!.click();
+        transport.fail('captcha', 'answer', 'The answer was not accepted');
+        await flush();
+        transport.event('muc', 'Error', { acc: ACC, jid: ROOM, error: 'not-acceptable' });
+        await el.updateComplete;
+        expect(root.querySelector('.refused')).not.toBeNull();
+        expect(closed).not.toHaveBeenCalled();
+        button('again')!.click();
+        transport.event('muc', 'Error', { acc: ACC, jid: ROOM, error: 'remote-server-timeout' });
+        expect(ctl.get(ACC, ROOM)).toBeUndefined();
+        expect(closed).toHaveBeenCalledTimes(1);
+        el.remove();
+    });
+
     it('the room says its join waits: the row menu line and the gate with Verify…', async () => {
         const { transport, store, ctl } = await rig();
         expect(roomStatusLine(room())).toBe('Joining…');

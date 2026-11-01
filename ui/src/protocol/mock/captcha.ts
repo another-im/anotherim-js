@@ -78,6 +78,8 @@ function setRoom(ctx: MockContext, bare: string, state: 'joined' | 'error', reas
     room.room_reason = reason;
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: room as unknown as JsonValue });
     if (state === 'joined') ctx.emit('muc', 'Joined', { acc: ctx.acc, jid: bare });
+    // As libtacky's muc tells a refused join presence.
+    else ctx.emit('muc', 'Error', { acc: ctx.acc, jid: bare, error: 'not-acceptable', stanza: '' });
     ctx.emit('bookmarks', 'RoomState', { acc: ctx.acc, jid: bare, state, reason });
 }
 
