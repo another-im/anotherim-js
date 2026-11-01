@@ -26,6 +26,9 @@ export function columnsFor(available: number, groupWidth: number, gap: number, c
 
 const GAP = 10;
 
+/** The columns' gap in colour (`colored`): a little tighter, so four groups fit beside a row's trust word. */
+const COLORED_GAP = 8;
+
 /**
  * A group's own hue, in degrees: its first byte over the colour wheel, so
  * a key reads the same colours on every device that shows it and two keys
@@ -117,6 +120,11 @@ export class AimFingerprint extends LitElement {
 
             /* Each group in its own colour (groupHue); a hover
                underlines rather than recolours, the colours being the key. */
+            :host([colored]) .groups {
+                grid-template-columns: repeat(var(--columns, 4), max-content);
+                column-gap: 8px;
+            }
+
             :host([colored]) .groups span {
                 color: hsl(var(--h, 0) var(--fingerprint-s, 55%) var(--fingerprint-l, 68%));
             }
@@ -166,7 +174,7 @@ export class AimFingerprint extends LitElement {
         const span = this.renderRoot.querySelector<HTMLElement>('.groups span');
         // A group's own width, as the QML measures "00000000" in its font.
         const group = span?.getBoundingClientRect().width || 0;
-        const cols = columnsFor(this.clientWidth, group, GAP, count);
+        const cols = columnsFor(this.clientWidth, group, this.colored ? COLORED_GAP : GAP, count);
         this.style.setProperty('--columns', String(cols));
     }
 

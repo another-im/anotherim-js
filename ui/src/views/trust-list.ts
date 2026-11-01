@@ -135,7 +135,7 @@ export class AimTrustList extends LitElement {
                     'shield seen controls'
                     'shield key controls'
                     'shield extra extra';
-                column-gap: 10px;
+                column-gap: 8px;
                 row-gap: 3px;
                 align-items: center;
                 padding: 9px 2px;
@@ -222,7 +222,7 @@ export class AimTrustList extends LitElement {
                 align-items: center;
                 gap: 6px;
                 height: 30px;
-                padding: 0 4px;
+                padding: 0 2px 0 4px;
                 border-radius: var(--radius-control);
                 font-weight: 600;
                 color: var(--text-primary);
@@ -250,6 +250,7 @@ export class AimTrustList extends LitElement {
                 color: var(--negative);
             }
 
+
             .trust.plain {
                 font-weight: 400;
                 color: var(--text-dim);
@@ -274,6 +275,22 @@ export class AimTrustList extends LitElement {
             .new-key-text {
                 font-size: var(--font-size-small);
                 color: var(--text-primary);
+            }
+
+            /* A changed key: its long red word under the key, where the
+               phone has every row's, and the key keeps its width. */
+            .device.trust--compromised {
+                grid-template-columns: 24px minmax(0, 1fr);
+                grid-template-areas:
+                    'shield name'
+                    'shield seen'
+                    'shield key'
+                    'shield controls'
+                    'shield extra';
+            }
+
+            .device.trust--compromised .controls {
+                justify-self: start;
             }
 
             @container keys (max-width: 360px) {
@@ -401,6 +418,29 @@ export class AimTrustList extends LitElement {
                 flex-wrap: wrap;
                 gap: 8px;
                 justify-content: flex-end;
+            }
+
+            /* Plain, not the accent's: the trust words are the row's colour. */
+            .foot .btn {
+                display: inline-flex;
+                align-items: center;
+                min-height: 32px;
+                padding: 0 12px;
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
+                color: var(--text-primary);
+                font-size: var(--font-size-small);
+                font-weight: 400;
+            }
+
+            .foot .btn:hover {
+                background: var(--menu-hover);
+            }
+
+            .foot .btn--quiet {
+                border-color: transparent;
+                background: transparent;
+                color: var(--text-dim);
             }
 
             .remove-unused {
