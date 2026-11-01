@@ -154,6 +154,35 @@ class PushServiceRoboTest {
     assertEquals(PushNotices.newMessages(3), chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
   }
 
+  @Test fun aReadPushWithdrawsTheChatsNoticeAndItsKeptSummaryAndWakesNothing() {
+    // The summary's notice up, with the app's backend out of sight.
+    NativeFake.appUp = true
+    open("""{"acc":"ann@x","jid":"alice@x","count":7}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    open("""{"acc":"ann@x","jid":"bob@x","count":1}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNotNull(chat("ann@x", "alice@x"))
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    // Read on the desktop: mod_apush's read push for alice.
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read"}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNull(chat("ann@x", "alice@x"))
+    assertNotNull(chat("ann@x", "bob@x"))
+    assertTrue(wakes().isEmpty())
+    // No app up: the summary a run would fall back on goes too, and no run starts.
+    NativeFake.appUp = false
+    open("""{"acc":"ann@x","jid":"alice@x","count":2}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertEquals(listOf("alice@x"), PushConnect.pending(app).map { it.jid })
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read"}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertTrue(queued().isEmpty())
+  }
+
   @Test fun aMutedChatsPushIsDroppedOrKeptQuietForAMention() {
     PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     open("""{"acc":"ann@x","jid":"bob@x"}""")

@@ -120,6 +120,15 @@ object PushConnect {
   @Synchronized
   fun pending(context: Context): List<Pending> = read(context)
 
+  /** The chat `key` was read: its kept summary is not shown later. */
+  @Synchronized
+  fun forget(context: Context, key: String) {
+    val k = ChatNotices.key(key)
+    val all = read(context)
+    val left = all.filter { ChatNotices.key(it.key) != k }
+    if (left.size != all.size) write(context, left)
+  }
+
   /** Take out the summaries kept before `before` (ms); later ones stay for the run that follows. */
   @Synchronized
   fun take(context: Context, before: Long): List<Pending> {

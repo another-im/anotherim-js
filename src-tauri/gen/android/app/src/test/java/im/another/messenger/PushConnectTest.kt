@@ -47,6 +47,19 @@ class PushConnectTest {
     assertEquals(setOf("push_connect"), ctx.prefs.keys)
   }
 
+  @Test fun aChatReadElsewhereLosesItsKeptSummaryAndNoOtherDoes() {
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 2), false, t0)
+    PushConnect.remember(ctx, push("ann@example.org", "team@rooms.example.org"), false, t0)
+    // the page's spelling of the account, a room's ?join: the same chat
+    PushConnect.forget(ctx, "Ann@Example.org\u001fBob@Example.org")
+    assertEquals(listOf("team@rooms.example.org"), PushConnect.pending(ctx).map { it.jid })
+    PushConnect.forget(ctx, "ann@example.org\u001fteam@rooms.example.org?join")
+    assertTrue(PushConnect.pending(ctx).isEmpty())
+    // nothing kept: nothing written
+    PushConnect.forget(ctx, "ann@example.org\u001fbob@example.org")
+    assertTrue(PushConnect.pending(ctx).isEmpty())
+  }
+
   @Test fun aSummarySentQuietlyKeepsItsFlagForTheRunsFallback() {
     PushConnect.remember(ctx, push("ann@example.org", "bob@example.org").copy(silent = true), false, t0)
     PushConnect.remember(ctx, push("ann@example.org", "carol@example.org"), false, t0)

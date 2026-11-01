@@ -43,6 +43,10 @@ describe('the Android push environment', () => {
         expect(androidEnv(fakeShell({}).shell).supported()).toBe(false);
     });
 
+    it("withdraws a chat's notice on a read push, so its registrations ask for them", () => {
+        expect(androidEnv(fakeShell({ available: true }).shell).shell?.reads).toBe(true);
+    });
+
     it('asks the shell for the notification permission and hears the answer', async () => {
         const { shell, calls, allow } = fakeShell();
         const env = androidEnv(shell);

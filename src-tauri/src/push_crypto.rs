@@ -166,6 +166,7 @@ pub fn summary_of(json: &str) -> Summary {
         silent: v.get("silent").and_then(|m| m.as_bool()) == Some(true),
         id: text("id"),
         archive_id: text("archive_id"),
+        read: text("kind") == "read" || v.get("count").and_then(|c| c.as_u64()) == Some(0),
     }
 }
 
@@ -252,6 +253,19 @@ mod tests {
         let room = r#"{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","mention":true,"silent":true}"#;
         let s = summary_of(room);
         assert!(s.mention && s.silent);
+    }
+
+    #[test]
+    fn a_read_push_is_kind_read_or_a_count_of_zero_and_a_missing_count_is_one_message() {
+        let read = summary_of(r#"{"v":2,"kind":"read","account":"ann@example.org","chat":"alice@example.org"}"#);
+        assert!(read.read);
+        assert_eq!(read.sender, "alice@example.org");
+        assert!(summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org","count":0}"#).read);
+        let one = summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org"}"#);
+        assert!(!one.read);
+        assert_eq!(one.count, 1);
+        assert!(!summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org","count":3}"#).read);
+        assert!(!summary_of(r#"{"v":2,"kind":"call","chat":"alice@example.org"}"#).read);
     }
 
     #[test]

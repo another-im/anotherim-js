@@ -473,6 +473,11 @@ export class Notifications {
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
+        // The call tier's word that the chat was read or written on another
+        // device while the messages are locked (`notify <SealedRead>`): what
+        // `onSealed` told of it goes, as `<OwnRead>` withdraws a notice.
+        for (const name of ['SealedRead', '<SealedRead>'])
+            store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid }));
     }
 
     /**

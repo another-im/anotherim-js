@@ -82,6 +82,36 @@ class SealedNoticesTest {
     assertEquals(PushNotices.newMessages(1), text(chat("ann@x", "bob@x")!!))
   }
 
+  @Test fun aChatReadOnAnotherDeviceLosesItsNoticeAndCountsFromOneAgain() {
+    // The user, 2026-11-01: "739 new notifications" from alice's chat,
+    // answered on the desktop while the phone's call tier counted every
+    // message since the process heard the first.
+    CallsShell.get(app)
+    MainActivity.inFront = false
+    repeat(5) { NativeCalls.onCallEvent(NativeCalls.SEALED, sealed("alice@x").toString()) }
+    NativeCalls.onCallEvent(NativeCalls.SEALED, sealed("bob@x").toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(PushNotices.newMessages(5), text(chat("ann@x", "alice@x")!!))
+    // The desktop answered (a sent carbon): libtacky's notify <SealedRead>.
+    NativeCalls.onCallEvent(NativeCalls.SEALED_READ, JSONObject().put("acc", "ann@x").put("chat", "Alice@X").put("timestamp", 2).toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(chat("ann@x", "alice@x"))
+    assertNotNull(chat("ann@x", "bob@x"))
+    // alice writes again: one new message, not six.
+    NativeCalls.onCallEvent(NativeCalls.SEALED, sealed("alice@x").toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(PushNotices.newMessages(1), text(chat("ann@x", "alice@x")!!))
+    // A full session's message <OwnRead> (the page paused) does the same, by `jid`.
+    NativeCalls.onCallEvent(NativeCalls.OWN_READ, JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("timestamp", 3).toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(chat("ann@x", "bob@x"))
+    // Junk, or a read naming no chat, withdraws nothing.
+    NativeCalls.onCallEvent(NativeCalls.SEALED_READ, "not json")
+    NativeCalls.onCallEvent(NativeCalls.SEALED_READ, JSONObject().put("acc", "ann@x").toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNotNull(chat("ann@x", "alice@x"))
+  }
+
   @Test fun aPushSummaryShowingKeepsItsNameAndItsCount() {
     // The push's summary of the same message came first: the notice keeps
     // its count (the larger), and the name it showed.

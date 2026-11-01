@@ -20,6 +20,11 @@ object PushNotices {
     val silent: Boolean = false,
     /** The message's id and archive id, as far as the summary names them ([told]). */
     val ids: List<String> = emptyList(),
+    /**
+     * The chat was read or written on another device (the summary's `kind:
+     * "read"`, push_android.rs): nothing to show, its notice to withdraw.
+     */
+    val read: Boolean = false,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
@@ -52,11 +57,13 @@ object PushNotices {
   /** A mention's body (push_notice.rs `mentioned`): "Mentioned you", "Mentioned you · 3 new messages". */
   fun mentioned(count: Int): String = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
 
-  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent"}`. */
+  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent"}`; `kind` `voip`, `read` or `alert`. */
   fun fromOpen(out: JSONObject): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
     val call = out.optString("kind") == "voip"
+    // Read elsewhere: only with a chat to withdraw; one naming none is a message push as before.
+    val read = !call && jid.isNotEmpty() && out.optString("kind") == "read"
     // Only a JSON `true` is a mention, as the summary's own flag.
     val mention = !call && out.opt("mention") == true
     // Sent quietly: only a JSON `true` again, and never a call, which rings.
@@ -69,7 +76,7 @@ object PushNotices {
       else -> out.optString("body").ifEmpty { "New message" }
     }
     val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
-    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention, silent, ids)
+    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention, silent, ids, read)
   }
 
   /**

@@ -19,6 +19,15 @@ class PushNoticesTest {
     assertEquals("1 new message", open("jid" to "bob@example.org", "title" to "bob", "count" to 1).body)
   }
 
+  @Test fun aReadPushIsReadOnlyWithAChatAndNeverForACall() {
+    // mod_apush's read push, as push_android.rs hands it over (kind `read`)
+    assertTrue(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "read").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "", "kind" to "read").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "voip").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "alert").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org").read)
+  }
+
   @Test fun aMentionIsReadOnlyWhenTrueAndSaysSo() {
     val room = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "team@conf.another.im", "kind" to "alert", "title" to "carol · Team", "count" to 1)
     val m = open(*room, "mention" to true)

@@ -76,6 +76,19 @@ object NativeCalls {
         }
         return@post
       }
+      // A chat read or written on another device (call_events.rs
+      // read_event): its notice goes, whatever the page is doing -- paused
+      // in the background it would not hear of it until it is back.
+      if (name == SEALED_READ || name == OWN_READ) {
+        try {
+          val args = JSONObject(json)
+          val chat = args.optString(if (name == SEALED_READ) "chat" else "jid")
+          ShellNotifications.readElsewhere(shell.app, args.optString("acc"), chat)
+        } catch (e: org.json.JSONException) {
+          Log.w(TAG, "$name not understood")
+        }
+        return@post
+      }
       val event = CallEvent.parse(name, json)
       if (event == null) {
         Log.w(TAG, "call event $name not understood")
@@ -89,4 +102,8 @@ object NativeCalls {
 
   /** The name a `notify <Sealed>` comes by (call_events.rs SEALED). */
   const val SEALED = "notify.Sealed"
+
+  /** The names a chat read elsewhere comes by (call_events.rs SEALED_READ, OWN_READ). */
+  const val SEALED_READ = "notify.SealedRead"
+  const val OWN_READ = "message.OwnRead"
 }

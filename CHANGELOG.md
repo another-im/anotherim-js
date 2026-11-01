@@ -15,12 +15,18 @@ talks to the server.
 - A device line with no name of its own, such as a Telegram gateway's
   own presence, is named after the gateway ("Telegram") or the chat
   instead of being left blank.
-
 - A Telegram gateway that is linked and online now reads "Online" in the
   chat header, the contact page and the chat list, not "Last seen
   recently". A Telegram contact shown offline with a stale "Last seen"
   while online in Telegram was the gateway's: tackygram (fix/gwpresence)
   now asks Telegram for the contacts' statuses when it goes online.
+- Android: a chat's notification goes away once you read or answer the
+  chat on another device, as in Conversations and Monal, instead of
+  counting up to hundreds of "new messages" while the phone sat locked
+  in a pocket. The phone hears it from the server while it is connected
+  (needs the libtacky fix on fix/call-tier-sealed-read); for a phone
+  that is not, the app is ready for a "read" push the server does not
+  send yet.
 
 ## 0.7.20 — 2026-11-01
 
