@@ -194,7 +194,7 @@ export class AimVerifyKeys extends LitElement {
     override render() {
         const own = this.#own;
         const mine = own?.ownFingerprint ? omemoQrUri(this.acc, own.ownDevice, own.ownFingerprint) : '';
-        return html`<aim-sheet heading=${t('Verify keys')}>
+        return html`<aim-sheet data-sheet="verify-keys" heading=${t('Verify keys')}>
             <section class="card mine">
                 <h3>${t('Show this to them')}</h3>
                 ${mine

@@ -114,7 +114,7 @@ export class AimRelinkSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Link this device again')}>
+        return html`<aim-sheet data-sheet="relink-device" heading=${t('Link this device again')}>
             <p class="caption">
                 ${t(
                     'The server no longer accepts the sign-in this device was linked with. On a device where {account} is signed in, open the account and choose Link a device, then scan the code it shows or paste its link here.',

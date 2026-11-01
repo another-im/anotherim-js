@@ -1533,9 +1533,16 @@ export class AimMessageRow extends LitElement {
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
         const readHere = own && this.readHere && (m.server_status ?? '') === '' && m.remote_status === 'read';
-        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
+        return html`<div
+            class="row ${own ? 'row--own' : ''}"
+            style="--pull:${this.#swipe?.pull ?? 0}"
+            data-testid="message"
+            data-direction=${own ? 'out' : 'in'}
+            data-status=${own ? deliveryStatus(m) : nothing}
+        >
             ${own ? nothing : gutter}
             <div
+                data-testid="message-bubble"
                 class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
@@ -2580,8 +2587,8 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
-        return html`<div class="row row--own">
-            <div class="bubble">
+        return html`<div class="row row--own" data-testid="message" data-direction="out" data-status="sending">
+            <div class="bubble" data-testid="message-bubble">
                 ${shot
                     ? this.#sendingShot(shot, u.name, u, () => this.#cancelUpload(u), u.error ? retry : undefined)
                     : picture
@@ -2911,15 +2918,16 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
         }
         if (server !== '') {
-            return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
+            const words = server === 'uploading' ? t('Uploading') : t('Sending');
+            return html`<span role="img" aria-label=${words} title=${words}>···</span>`;
         }
         // Read: the pair, as delivered; the chat's one eye says how far (`readHere`).
-        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
-        if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
-        return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
+        if (remote === 'read') return html`<span class="tick--read" role="img" aria-label=${t('Read')} title=${t('Read')}>${tick(2)}</span>`;
+        if (remote === 'delivered') return html`<span class="tick--delivered" role="img" aria-label=${t('Delivered')} title=${t('Delivered')}>${tick(2)}</span>`;
+        return html`<span class="tick--sent" role="img" aria-label=${t('Sent')} title=${t('Sent')}>${tick(1)}</span>`;
     }
 
     /**
@@ -3054,6 +3062,21 @@ export function newestRead(list: readonly Message[]): number {
 }
 
 const readMemo = new WeakMap<readonly Message[], number>();
+
+/**
+ * An outgoing message's delivery state, by `#status`'s rule, as the row's
+ * `data-status` (a stable hook for end-to-end tests, issue #68): `failed`,
+ * `sending` while the server has not confirmed it (an upload too), then
+ * the peer's `read` or `delivered`, else `sent`.
+ */
+export function deliveryStatus(m: Message): 'sending' | 'sent' | 'delivered' | 'read' | 'failed' {
+    const server = m.server_status ?? '';
+    if (server === 'failed') return 'failed';
+    if (server !== '') return 'sending';
+    if (m.remote_status === 'read') return 'read';
+    if (m.remote_status === 'delivered') return 'delivered';
+    return 'sent';
+}
 
 /**
  * The tick glyph: one check for sent, two overlapping ones for delivered

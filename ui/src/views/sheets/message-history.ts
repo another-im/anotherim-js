@@ -95,7 +95,7 @@ export class AimMessageHistory extends LitElement {
 
     override render() {
         const list = this.revisions;
-        return html`<aim-sheet heading=${t('Edit history')}>
+        return html`<aim-sheet data-sheet="message-history" heading=${t('Edit history')}>
             ${list === null
                 ? html`<p class="dim">${t('Reading…')}</p>`
                 : list.length

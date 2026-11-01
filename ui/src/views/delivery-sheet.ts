@@ -152,7 +152,7 @@ export class AimDeliverySheet extends LitElement {
         const d = this.#delivery;
         if (!d) return nothing;
         const a = d.assessment;
-        return html`<aim-sheet heading=${t('Will messages reach you?')}>
+        return html`<aim-sheet data-sheet="delivery" heading=${t('Will messages reach you?')}>
             <div class="settings">
                 ${card({ title: t('Right now'), cls: 'verdict-card' }, [
                     html`<div class="verdict" data-path=${a.path} data-warn=${a.warn ? 'true' : 'false'}>

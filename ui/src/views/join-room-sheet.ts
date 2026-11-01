@@ -138,7 +138,7 @@ export class AimJoinRoomSheet extends LitElement {
         const probed = this.probed?.jid === target ? this.probed : null;
         const ok = plausibleJid(target) && this.nick.trim() !== '';
         const f = this.found;
-        return html`<aim-sheet heading=${t('Join room')}>
+        return html`<aim-sheet data-sheet="join-room" heading=${t('Join room')}>
             <form id="join-room" @submit=${this.#join}>
                 <label class="field">
                     <span>${t('Room')}</span>

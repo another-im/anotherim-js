@@ -134,7 +134,7 @@ export class AimOwnReview extends LitElement {
 /** The one-time notice after a QR link verified this device, when other own devices are left out. */
 registerDialog('own-review', { surfaces: ['modal'] }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-sheet heading=${t('Your other devices')}>
+    return html`<aim-sheet data-sheet="own-review" heading=${t('Your other devices')}>
         <p class="caption">
             ${t('Your devices verified each other through the QR code. From now on only verified or trusted devices of yours receive encrypted messages.')}
         </p>

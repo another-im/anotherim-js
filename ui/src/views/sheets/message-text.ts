@@ -161,7 +161,7 @@ export class AimMessageText extends LitElement {
     #keep = (e: Event) => e.preventDefault();
 
     override render() {
-        return html`<aim-sheet heading=${t('Select text')}>
+        return html`<aim-sheet data-sheet="message-text" heading=${t('Select text')}>
             <p class="note">${t('Pick the words to copy, or copy it all.')}</p>
             <div class="text" data-text-select>${this.text}</div>
             <button

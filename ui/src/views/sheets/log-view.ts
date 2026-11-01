@@ -157,7 +157,7 @@ export class AimLogView extends LitElement {
 
     override render() {
         const text = this.tail?.text ?? '';
-        return html`<aim-sheet heading=${t('Log')}>
+        return html`<aim-sheet data-sheet="log-view" heading=${t('Log')}>
             <p class="note">${t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.')}</p>
             ${this.tail?.path
                 ? html`<p class="note">

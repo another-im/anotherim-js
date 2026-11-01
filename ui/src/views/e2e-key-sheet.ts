@@ -100,7 +100,7 @@ export class AimE2eKeySheet extends LitElement {
 
     override render() {
         const k = this.key;
-        return html`<aim-sheet heading=${t('Encryption key')}>
+        return html`<aim-sheet data-sheet="mtproto-key" heading=${t('Encryption key')}>
             ${k
                 ? html`<div class="key">
                       ${identicon(fromB64(k.identicon || k.key_hash))}

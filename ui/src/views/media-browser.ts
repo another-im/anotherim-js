@@ -349,7 +349,7 @@ export class AimMediaBrowser extends LitElement {
     override render() {
         const counts = mediaCounts(this.store).get(this.acc, this.jid);
         const heading = this.name ? t('Media — {name}', { name: this.name }) : t('Media, files and links');
-        return html`<aim-sheet heading=${heading}>
+        return html`<aim-sheet data-sheet="media-browser" heading=${heading}>
             <div class="tabs" role="tablist" @keydown=${groupKeys}>
                 ${MEDIA_TABS.map((tab) => {
                     const n = tabCount(counts, tab);

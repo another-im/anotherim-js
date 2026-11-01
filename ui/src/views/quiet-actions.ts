@@ -309,7 +309,7 @@ export class AimMuteSheet extends LitElement {
                 : what === 'none' && this.room
                   ? t('No notifications and no sound from this room, mentions included. Unread counts keep moving.')
                   : t('No notifications and no sound from this chat. Unread counts keep moving.');
-        return html`<aim-sheet heading=${t('Mute {name}', { name: this.name || this.jid })}>
+        return html`<aim-sheet data-sheet="mute-chat" heading=${t('Mute {name}', { name: this.name || this.jid })}>
             <div class="settings">
                 ${this.room ? this.#roomCard(what!) : nothing}
                 <section class="card" aria-label=${t('For how long')}>
@@ -444,7 +444,7 @@ export class AimBlockedSheet extends LitElement {
         const b = this.store ? blocking(this.store) : null;
         const list = b?.list(this.acc) ?? [];
         const note = !b || !b.supported(this.acc) ? t('This server does not offer blocking (XEP-0191).') : list.length ? '' : t('Nobody is blocked.');
-        return html`<aim-sheet heading=${t('Blocked contacts')}>
+        return html`<aim-sheet data-sheet="blocked-contacts" heading=${t('Blocked contacts')}>
             <div class="settings">
                 <section class="card" aria-label=${t('Blocked contacts')}>
                     <header>

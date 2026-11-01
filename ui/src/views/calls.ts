@@ -42,6 +42,7 @@ registerDialog('call', { surfaces: ['modal', 'window'], width: '820px', height: 
     // minimize button floats in the top corner; a window-sized card on the
     // desktop, the whole window on a phone.
     return html`<aim-sheet
+        data-sheet="call"
         heading=${peer ? t('Call — {peer}', { peer }) : t('Call')}
         minimize
         bare

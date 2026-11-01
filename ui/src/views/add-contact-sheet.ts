@@ -117,7 +117,7 @@ export class AimAddContactSheet extends LitElement {
     override render() {
         const a = this.adding;
         const reach = reachWords(domainOf(this.acc), this.#adder!.gateways).join(' · ');
-        return html`<aim-sheet heading=${t('Add contact')}>
+        return html`<aim-sheet data-sheet="add-contact" heading=${t('Add contact')}>
             <form class="add-form" @submit=${this.#submit}>
                 <input
                     id="add-text"

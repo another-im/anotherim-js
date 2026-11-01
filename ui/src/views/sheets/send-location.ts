@@ -138,7 +138,7 @@ export class AimSendLocation extends LitElement {
 
     override render() {
         const f = this.fix;
-        return html`<aim-sheet heading=${t('Send location')}>
+        return html`<aim-sheet data-sheet="send-location" heading=${t('Send location')}>
             <form id="send-location" @submit=${this.#send}>
                 ${f
                     ? html`<div class="fix">

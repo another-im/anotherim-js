@@ -122,7 +122,7 @@ export class AimCommandSheet extends LitElement {
         const over = FINAL.has(c.status);
         const readonly = !executing || readOnlyForm(c.form);
         const heading = (running && (c.commands.find((x) => x.node === c.node)?.name || (c.node === this.node ? this.commandName : ''))) || this.name || this.jid;
-        return html`<aim-sheet heading=${heading}>
+        return html`<aim-sheet data-sheet="adhoc" heading=${heading}>
             ${running
                 ? html`${form
                       ? html`<aim-data-form

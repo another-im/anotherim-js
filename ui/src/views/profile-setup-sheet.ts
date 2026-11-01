@@ -109,7 +109,7 @@ export class AimProfileSetup extends LitElement {
     override render() {
         const p = this.#profile;
         if (!p) return nothing;
-        return html`<aim-sheet heading=${t('This is you')}>
+        return html`<aim-sheet data-sheet="profile-setup" heading=${t('This is you')}>
             <input type="file" accept="image/*" @change=${this.#picked} />
             <button type="button" class="photo" title=${t('Choose a picture')} aria-label=${t('Choose a picture')} @click=${this.#choose}>
                 ${p.hasPhoto ? html`<img alt="" src=${p.photoSource} />` : html`<span>${t('No picture')}</span>`}

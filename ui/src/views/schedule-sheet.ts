@@ -141,7 +141,7 @@ export class AimScheduleSheet extends LitElement {
         ];
         const min = localInput(this.#now * 1000);
         const max = this.maxAt ? localInput(this.maxAt) : '';
-        return html`<aim-sheet heading=${this.mode === 'change' ? t('Change time') : t('Schedule message')}>
+        return html`<aim-sheet data-sheet="schedule-message" heading=${this.mode === 'change' ? t('Change time') : t('Schedule message')}>
             <div class="presets" role="group" aria-label=${t('When to send')}>
                 ${presets.map(
                     (x) => html`<button

@@ -609,6 +609,7 @@ export class AimContactsSheet extends LitElement {
         void this.rev;
         const top = this.pages.at(-1);
         return html`<aim-sheet
+            data-sheet="contacts"
             heading=${top ? top.heading() : this.only === 'rooms' ? t('Bookmarks') : t('Contacts')}
             data-page=${top ? top.kind : 'contacts'}
             ?close-first=${!top}

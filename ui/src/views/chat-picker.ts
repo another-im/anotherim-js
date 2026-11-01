@@ -69,6 +69,9 @@ export function addressShaped(text: string): boolean {
     return /^[@#!+]/.test(s) || s.includes('@') || /^[\d\s().-]{3,}$/.test(s);
 }
 
+/** The `data-sheet` hook of each mode's sheet: the dialog kind it is opened as (registerDialog below). */
+const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward', 'new-chat': 'new-chat', share: 'share-to', invite: 'muc-invite' };
+
 /**
  * The chat picker: one full-height sheet for "Forward to", "New chat" and
  * "Share to…" (`ChatPicker.qml`). A search field, the account selector in
@@ -793,6 +796,7 @@ export class AimChatPicker extends LitElement {
         const typed = this.#typedAddress();
         const gw = this.#gatewayHits();
         return html`<aim-sheet
+            data-sheet=${PICKER_SHEET[this.mode]}
             heading=${heading}
             close-first
             style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"

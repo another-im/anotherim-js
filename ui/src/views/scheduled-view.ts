@@ -150,7 +150,7 @@ export class AimScheduledView extends LitElement {
             return html`${head}${this.#item(m, now)}`;
         });
         const n = list.length;
-        return html`<aim-sheet heading=${n ? tn('{n} scheduled message', '{n} scheduled messages', n, { n }) : t('Scheduled messages')}>
+        return html`<aim-sheet data-sheet="scheduled-messages" heading=${n ? tn('{n} scheduled message', '{n} scheduled messages', n, { n }) : t('Scheduled messages')}>
             ${n ? rows : html`<p class="empty">${t('No scheduled messages in this chat.')}</p>`}
         </aim-sheet>`;
     }

@@ -419,7 +419,7 @@ export class AimEncryptionInfo extends LitElement {
         const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
-        return html`<aim-sheet heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
             <section class="card status ${st.known ? (st.enabled ? 'on' : 'off') : ''}" data-reason=${st.reason}>
                 <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
                 <div>
@@ -454,7 +454,7 @@ export class AimEncryptionInfo extends LitElement {
      * on, so end-to-end encryption is not possible here.
      */
     #renderGateway(via: GatewayChat) {
-        return html`<aim-sheet heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
             <section class="card status gateway off" data-reason="gateway" data-gateway=${via.jid}>
                 <span class="glyph">${icon('lockOpen', 22)}</span>
                 <div>
@@ -473,7 +473,7 @@ export class AimEncryptionInfo extends LitElement {
      * their trust and Remove, "Clear inactive devices" (trust-list.ts).
      */
     #renderOwn() {
-        return html`<aim-sheet heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
             <section class="card keys own-keys">
                 <h3>${t('Your devices')}</h3>
                 <p class="caption">${t("This device's OMEMO key, the account's other devices, and how far each is trusted.")}</p>
@@ -542,7 +542,7 @@ export class AimEncryptionInfo extends LitElement {
         if (via) return this.#renderGateway(via);
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
-        return html`<aim-sheet heading=${t('Encryption information')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption information')}>
             <section
                 class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}

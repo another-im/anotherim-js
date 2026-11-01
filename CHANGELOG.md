@@ -3,9 +3,16 @@
 What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
+A button or menu item whose words change is named here with its old and
+new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Screen readers now hear a message's delivery state ("Sending", "Sent",
+  "Delivered", "Read", "Not sent") from its tick, and messages, chat
+  rows and dialogs carry stable hooks for end-to-end tests: a message's
+  direction and status, a chat's pinned, muted and unread count, and a
+  name for every dialog (#68).
 - The devices popover under a contact's name no longer flickers when the
   pointer rests at the header's foot or moves down onto it: the button
   and the popover are one hover, and the popover once going stays gone.

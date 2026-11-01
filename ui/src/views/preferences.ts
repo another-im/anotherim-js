@@ -745,14 +745,14 @@ export class AimPreferences extends LitElement {
         if (this.wide) return this.#dialog(sections, sections.find((s) => s.id === want) ?? sections[0]!);
         const open = sections.find((s) => s.id === want);
         if (!open) {
-            return html`<aim-sheet heading=${t('Preferences')}>
+            return html`<aim-sheet data-sheet="preferences" heading=${t('Preferences')}>
                 <div class="settings">
                     ${this.#searchField()}
                     ${this.query.trim() ? this.#results(sections) : this.#categories(sections)}
                 </div>
             </aim-sheet>`;
         }
-        return html`<aim-sheet heading=${open.title}>
+        return html`<aim-sheet data-sheet="preferences" heading=${open.title}>
             <button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => (this.section = '')}>
                 ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
             </button>
@@ -939,7 +939,7 @@ export class AimPreferences extends LitElement {
      * the top again when another category is picked.
      */
     #dialog(sections: Section[], open: Section) {
-        return html`<aim-sheet bare class="dialog" heading=${open.title}>
+        return html`<aim-sheet data-sheet="preferences" bare class="dialog" heading=${open.title}>
             <div class="dlg">
                 <nav class="side" aria-label=${t('Categories')}>
                     <h2 class="side-title">${t('Preferences')}</h2>

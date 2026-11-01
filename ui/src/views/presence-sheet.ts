@@ -196,7 +196,7 @@ export class AimPresenceSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Your status')}>
+        return html`<aim-sheet data-sheet="presence" heading=${t('Your status')}>
             <form @submit=${this.#set}>
                 <div class="shows" role="radiogroup" aria-label=${t('Presence')} @keydown=${groupKeys}>
                     ${SHOWS.map(

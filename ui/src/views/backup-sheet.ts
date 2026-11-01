@@ -95,7 +95,7 @@ export class AimBackupSheet extends LitElement {
         const pick = (format: BackupFormat) => () => {
             if (!b.busy) this.format = format;
         };
-        return html`<aim-sheet heading=${t('Back up')}>
+        return html`<aim-sheet data-sheet="backup" heading=${t('Back up')}>
             <form id="backup" @submit=${this.#run}>
                 <fieldset class="field format">
                     <legend class="top">${t('What to write')}</legend>
@@ -184,7 +184,7 @@ export class AimBackupSheet extends LitElement {
         const b = this.#backup!;
         const r = b.result!;
         const where = b.savedTo ? t('Saved to {path}.', { path: b.savedTo }) : t('Saved to your downloads.');
-        return html`<aim-sheet heading=${t('Backed up')}>
+        return html`<aim-sheet data-sheet="backup" heading=${t('Backed up')}>
             <p class="result" role="status">
                 <strong>${b.savedAs || defaultBackupName(new Date(), this.format)}</strong>, ${sizeText(r.bytes)}. ${where}
                 ${r.accounts.length

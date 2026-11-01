@@ -637,7 +637,7 @@ export class AimMucDetails extends LitElement {
         const muc = this.#muc!;
         const r = this.room;
         if (this.people) return this.#peoplePage(muc, r);
-        return html`<aim-sheet heading=${t('Room details')} ?inline=${this.inline}>
+        return html`<aim-sheet data-sheet="room-details" heading=${t('Room details')} ?inline=${this.inline}>
             <button slot="header" class="head-button room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
                 ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
             </button>
@@ -654,7 +654,7 @@ export class AimMucDetails extends LitElement {
         // has no count: the user, 2026-10-25); the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
         const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
-        return html`<aim-sheet class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
+        return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
             <div class="filter">
                 ${icon('search', 15)}
                 <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>

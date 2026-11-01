@@ -384,7 +384,7 @@ export class AimServerInfo extends LitElement {
 
     override render() {
         const info = this.info;
-        return html`<aim-sheet heading=${t('Connection info')}>
+        return html`<aim-sheet data-sheet="server-info" heading=${t('Connection info')}>
             ${this.#body()}
             <button slot="actions" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>
             ${info

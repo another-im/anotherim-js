@@ -1054,7 +1054,15 @@ export class AimChatList extends LitElement {
         // A name its person chose and nobody vouched for has their address
         // beside it, dim, on the same line (state/stranger-name.ts).
         const address = self || pm ? '' : strangerAddress(this.store, acc, c);
-        return html`<li aria-current=${open ? 'true' : 'false'} data-jid=${c.jid} data-secret=${secret ? sstate || 'unknown' : nothing}>
+        // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
+        return html`<li
+            aria-current=${open ? 'true' : 'false'}
+            data-jid=${c.jid}
+            data-secret=${secret ? sstate || 'unknown' : nothing}
+            ?data-pinned=${!!c.pinned}
+            ?data-muted=${muted}
+            data-unread=${c.unread ?? 0}
+        >
             <button
                 class="row"
                 @click=${() => {

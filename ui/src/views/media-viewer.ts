@@ -1216,7 +1216,7 @@ export class AimMediaViewer extends LitElement {
         // and no tools up there (the sheet bare, its header empty), the file
         // and the counter at the bottom left, the tools at the bottom right,
         // in a band that fades in over the picture's lower edge.
-        return html`<aim-sheet stage bare own-close heading=${title}>
+        return html`<aim-sheet data-sheet="media-viewer" stage bare own-close heading=${title}>
             <div
                 class="frame ${item ? item.kind : ''} ${this.chrome ? '' : 'chrome-off'}"
                 @pointerdown=${this.#framePointer}

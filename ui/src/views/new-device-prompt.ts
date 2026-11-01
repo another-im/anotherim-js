@@ -110,7 +110,7 @@ export class AimNewDevicePrompt extends LitElement {
         const heading = d.own ? t('A new device signed in to your account') : t('New device for {name}', { name: this.#name(d) });
         const versions = profileNames(d.profiles);
         const more = p.waiting - 1;
-        return html`<aim-sheet heading=${heading} @close=${() => p.later()}>
+        return html`<aim-sheet data-sheet="new-device" heading=${heading} @close=${() => p.later()}>
             <p class="lead">
                 <span class="glyph">${icon('shieldQuestion', 20)}</span>
                 ${d.own

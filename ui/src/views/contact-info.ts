@@ -886,6 +886,7 @@ export class AimContactInfo extends LitElement {
         const body = kind === 'occupant' ? this.#occupantPage() : kind === 'self' ? this.#selfPage() : this.#personPage(kind);
         const bare = this.wide || this.inline;
         return html`<aim-sheet
+            data-sheet="contact-info"
             heading=${heading}
             class=${this.wide && !this.inline ? 'dialog' : ''}
             ?bare=${bare}

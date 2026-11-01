@@ -378,7 +378,7 @@ export class AimStickerPicker extends LitElement {
 
 registerDialog('stickers', { surfaces: ['modal'], height: '70%' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-sheet heading=${t('Stickers')} style="--pad: 0">
+    return html`<aim-sheet data-sheet="stickers" heading=${t('Stickers')} style="--pad: 0">
         <aim-sticker-picker .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} @dismiss=${close}></aim-sticker-picker>
     </aim-sheet>`;
 });

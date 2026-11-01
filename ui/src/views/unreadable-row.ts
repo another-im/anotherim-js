@@ -155,7 +155,7 @@ export class AimUnreadableInfo extends LitElement {
         // reasons about this device and its keys would only mislead.
         const unknown = Math.max(0, this.unknownSender);
         const device = unknown === 0 || this.count > unknown;
-        return html`<aim-sheet heading=${t('Messages this device cannot read')}>
+        return html`<aim-sheet data-sheet="unreadable-info" heading=${t('Messages this device cannot read')}>
             ${device
                 ? html`<p class="why">
                       ${t(

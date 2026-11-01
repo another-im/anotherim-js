@@ -115,7 +115,7 @@ export class AimMessageXml extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Message XML')}>
+        return html`<aim-sheet data-sheet="message-xml" heading=${t('Message XML')}>
             ${this.version ? html`<p class="version">${t('Encrypted with {version}', { version: this.version })}</p>` : nothing}
             <p class="note">${t("tacky's stored record, not the wire")}</p>
             ${this.xml === null

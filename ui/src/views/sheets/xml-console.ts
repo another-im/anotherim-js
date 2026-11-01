@@ -497,7 +497,7 @@ export class AimXmlConsole extends LitElement {
             </div>`;
         if (this.windowed) return body;
         // The capture stays when the console is put away: the button is Minimize, not Close.
-        return html`<aim-sheet heading=${t('XML console')} minimize ?inline=${this.docked} @close=${() => this.#hide()}>
+        return html`<aim-sheet data-sheet="xml-console" heading=${t('XML console')} minimize ?inline=${this.docked} @close=${() => this.#hide()}>
             ${this.#headerButtons(c)} ${body}
         </aim-sheet>`;
     }

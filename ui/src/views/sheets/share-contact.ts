@@ -77,7 +77,7 @@ export class AimShareContact extends LitElement {
     override render() {
         if (this.contact) return this.#chooseChat();
         const people = shareable(this.store.state.roster, this.query, this.jid);
-        return html`<aim-sheet heading=${t('Share a contact')}>
+        return html`<aim-sheet data-sheet="share-contact" heading=${t('Share a contact')}>
             <input
                 type="search"
                 placeholder=${t('Search')}
@@ -103,7 +103,7 @@ export class AimShareContact extends LitElement {
 
     #chooseChat() {
         const chats = shareTargets(this.store.state.chats, this.acc, this.query, this.contact);
-        return html`<aim-sheet heading=${t('Share contact to…')}>
+        return html`<aim-sheet data-sheet="share-contact" heading=${t('Share contact to…')}>
             <input
                 type="search"
                 placeholder=${t('Search')}

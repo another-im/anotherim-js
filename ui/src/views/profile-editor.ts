@@ -281,13 +281,13 @@ export class AimProfileEditor extends LitElement {
         const f = this.fields;
         const p = vcardProfiles(this.store);
         if (!f) {
-            return html`<aim-sheet heading=${t('Edit profile')}>
+            return html`<aim-sheet data-sheet="profile-edit" heading=${t('Edit profile')}>
                 <p class="row note loading" role="status">${t('Loading profile…')}</p>
             </aim-sheet>`;
         }
         const bday = f.bday;
         const dateLike = bday === '' || /^\d{4}-\d{2}-\d{2}$/.test(bday);
-        return html`<aim-sheet heading=${t('Edit profile')}>
+        return html`<aim-sheet data-sheet="profile-edit" heading=${t('Edit profile')}>
             <div class="settings">
                 ${card({ title: t('Name'), cls: 'pf-names' }, [
                     this.#text('fn', t('Full name'), { autocomplete: 'name' }),

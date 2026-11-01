@@ -532,7 +532,7 @@ export class AimDiscoBrowser extends LitElement {
 
     override render() {
         const page = this.commandsPage;
-        return html`<aim-sheet heading=${page ? t('Commands') : t('Service discovery')}>
+        return html`<aim-sheet data-sheet="disco" heading=${page ? t('Commands') : t('Service discovery')}>
             ${page || this.path.length > 1
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
                       ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>

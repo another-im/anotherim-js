@@ -126,7 +126,7 @@ export class AimAccountPage extends LitElement {
         // An account removed meanwhile (#48): nothing of it to draw.
         if (!acc || !accountsState(this.store).listed(this.store.state.accounts).includes(acc)) return nothing;
         const name = ownPresence(this.store).name(acc) || shortJid(acc);
-        return html`<aim-sheet heading=${name}>
+        return html`<aim-sheet data-sheet="account" heading=${name}>
             <p class="account-jid">${acc}</p>
             <aim-account-fields .store=${this.store} .acc=${acc} @account-removed=${() => this.close()}>
                 <aim-account-push .store=${this.store} .acc=${acc}></aim-account-push>

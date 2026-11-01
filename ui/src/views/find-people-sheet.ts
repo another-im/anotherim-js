@@ -98,7 +98,7 @@ export class AimFindPeopleSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Find people')}>${this.#body()}</aim-sheet>`;
+        return html`<aim-sheet data-sheet="find-people" heading=${t('Find people')}>${this.#body()}</aim-sheet>`;
     }
 
     #body() {

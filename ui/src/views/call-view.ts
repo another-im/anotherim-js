@@ -1289,6 +1289,7 @@ export class AimCallView extends LitElement {
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
         return html`<div
+            data-testid="call"
             class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'cover' ? 'fit-cover' : ''} ${side ? 'panel-side' : ''}"
             data-corner=${this.corner}
             style=${this.selfAspect ? `--self-aspect: ${this.selfAspect.toFixed(3)}` : ''}

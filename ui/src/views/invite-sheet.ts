@@ -87,7 +87,7 @@ export class AimInviteSheet extends LitElement {
 
     override render() {
         const s = this.invite;
-        return html`<aim-sheet heading=${t('Invite a contact')}>
+        return html`<aim-sheet data-sheet="invite" heading=${t('Invite a contact')}>
             <p class="caption">${t('Let them scan this, or send them the link. It works once.')}</p>
             <div class="qr">
                 ${s.uri ? html`<aim-qr-code .value=${s.uri}></aim-qr-code>` : s.busy && !this.pasted ? t('Making a code…') : nothing}
