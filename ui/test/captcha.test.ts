@@ -12,6 +12,8 @@ import type { AimDataForm } from '../src/views/data-form.js';
 import type { AimRoomGate } from '../src/views/room-gate.js';
 import '../src/views/captcha-sheet.js';
 import '../src/views/room-gate.js';
+import '../src/views/captcha-notice.js';
+import type { AimCaptchaNotice } from '../src/views/captcha-notice.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
 
@@ -334,6 +336,68 @@ describe('someone we are not joining asks a CAPTCHA', () => {
         expect(root.querySelector('.unknown')!.textContent).toContain('bot@spam.example asks you to solve a CAPTCHA.');
         expect(button('dismiss')!.hasAttribute('autofocus')).toBe(true);
         expect(captchas(store).waiting(ACC, 'bot@spam.example')).toBe(false);
+        el.remove();
+    });
+});
+
+describe('a challenge from an asker we are not joining waits in a quiet notice', () => {
+    const stranger = (over: Record<string, JsonValue> = {}) => challenge({ from: 'bot@spam.example', about: '', known: false, text: '', ...over });
+
+    async function notice(store: Store) {
+        const el = document.createElement('aim-captcha-notice') as AimCaptchaNotice;
+        el.store = store;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    it('opens no dialog, however often it asks; the notice does on a click', async () => {
+        const { transport, store } = await rig();
+        transport.event('captcha', 'Challenge', stranger());
+        expect(store.ui.state.sheets).toHaveLength(0);
+        const el = await notice(store);
+        const open = el.shadowRoot!.querySelector<HTMLButtonElement>('button.open')!;
+        expect(open.textContent).toContain('Verification request from bot@spam.example');
+        open.click();
+        expect(store.ui.isModal('captcha', { acc: ACC, key: 'bot@spam.example' })).toBe(true);
+        await el.updateComplete;
+        // Its dialog up: the notice steps aside.
+        expect(el.shadowRoot!.querySelector('button.open')).toBeNull();
+        // Put away, then asked again: no dialog of itself, the notice back.
+        store.ui.closeKind('captcha');
+        transport.event('captcha', 'Challenge', stranger({ id: 'c2' }));
+        transport.event('captcha', 'Challenge', stranger({ id: 'c3' }));
+        expect(store.ui.state.sheets).toHaveLength(0);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button.open')).not.toBeNull();
+        el.remove();
+    });
+
+    it('× cancels it unanswered; a second asker shows the count', async () => {
+        const { transport, store, ctl } = await rig();
+        transport.event('captcha', 'Challenge', stranger());
+        transport.event('captcha', 'Challenge', stranger({ id: 'c2', from: 'eve@spam.example' }));
+        const el = await notice(store);
+        expect(el.shadowRoot!.querySelector('button.open')!.textContent).toContain('eve@spam.example');
+        expect(el.shadowRoot!.querySelector('button.open small')!.textContent).toBe('(2)');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+        await el.updateComplete;
+        expect(transport.calls('captcha', 'cancel').map(([a]) => a)).toEqual([{ acc: ACC, id: 'c2' }]);
+        expect(ctl.get(ACC, 'eve@spam.example')).toBeUndefined();
+        expect(el.shadowRoot!.querySelector('button.open')!.textContent).toContain('bot@spam.example');
+        el.remove();
+    });
+
+    it("says nothing of a room's challenge, nor in a window beside the main one", async () => {
+        const { transport, store, ctl } = await rig();
+        transport.event('captcha', 'Challenge', challenge());
+        store.ui.closeKind('captcha');
+        const el = await notice(store);
+        expect(el.hidden).toBe(true);
+        ctl.prompts = false;
+        transport.event('captcha', 'Challenge', stranger());
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button.open')).toBeNull();
         el.remove();
     });
 });

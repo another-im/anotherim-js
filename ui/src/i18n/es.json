@@ -2482,5 +2482,6 @@
     "This room asks you to verify before it lets you in.": "Esta sala te pide verificarte antes de dejarte entrar.",
     "Verify…": "Verificar…",
     "Waiting for verification…": "Esperando la verificación…",
-    "This room asks for a proof of work that could not be completed.": "Esta sala pide una prueba de trabajo que no se pudo completar."
+    "This room asks for a proof of work that could not be completed.": "Esta sala pide una prueba de trabajo que no se pudo completar.",
+    "Verification request from {jid}": "Solicitud de verificación de {jid}"
 }

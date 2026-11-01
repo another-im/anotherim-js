@@ -11,7 +11,8 @@ import type { Store } from './store.js';
  * XEP-0158 CAPTCHA challenges that reach the page (`captcha <Challenge>`):
  * a room asking us to prove we are a person before it lets us in (a picture
  * to read; a proof of work libtacky solves by itself and never shows), or
- * someone else asking, which deserves a word of caution.
+ * someone else asking, which deserves a word of caution and never opens a
+ * dialog unasked: a quiet notice says so, and its click opens it.
  *
  * One challenge per asker and account: a room that asks again (after a
  * wrong answer and a new join) replaces its last one, and the dialog drawn
@@ -113,6 +114,14 @@ export class Captchas {
         return !!c && c.known && c.phase !== 'refused';
     }
 
+    /**
+     * The challenges from askers we are not joining (`known` 0) still to
+     * answer, oldest first: the quiet notice's, never opened unasked.
+     */
+    unasked(): CaptchaChallenge[] {
+        return [...this.#rows.values()].filter((c) => !c.known && c.phase !== 'refused');
+    }
+
     /** Draw the dialog for a challenge (again, after Esc put it away). */
     show(acc: string, key: string): void {
         const props = { acc, key };
@@ -187,7 +196,11 @@ export class Captchas {
         this.#rows.set(slot(acc, key), c);
         this.#arm(acc, key, id);
         this.#changed();
-        if (this.prompts) this.show(acc, key);
+        // Only a room on our join (or our server) opens the dialog by itself;
+        // anyone else's waits in the quiet notice (views/captcha-notice.ts)
+        // for a click, so a stranger cannot throw a modal at us, however
+        // often they ask.
+        if (this.prompts && c.known) this.show(acc, key);
     }
 
     /** The challenge goes when libtacky forgets it; a room's join that waited says so. */

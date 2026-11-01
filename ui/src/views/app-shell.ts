@@ -24,6 +24,7 @@ import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
 import './backend-notice.js';
+import './captcha-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
 import './connection-notice.js';
@@ -422,6 +423,7 @@ export class AimAppShell extends LitElement {
                 : nothing}
             <aim-overlays .store=${this.store} @add-account=${() => this.#openSheet()}></aim-overlays>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
+            <aim-captcha-notice .store=${this.store}></aim-captcha-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>

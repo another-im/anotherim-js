@@ -2565,5 +2565,6 @@
     "This room asks you to verify before it lets you in.": "Ця кімната просить пройти перевірку, перш ніж впустити вас.",
     "Verify…": "Пройти перевірку…",
     "Waiting for verification…": "Чекає на перевірку…",
-    "This room asks for a proof of work that could not be completed.": "Ця кімната просить доказ виконаної роботи, який не вдалося завершити."
+    "This room asks for a proof of work that could not be completed.": "Ця кімната просить доказ виконаної роботи, який не вдалося завершити.",
+    "Verification request from {jid}": "Запит на перевірку від {jid}"
 }

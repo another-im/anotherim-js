@@ -1852,6 +1852,7 @@
   "Valid": "",
   "Verbose": "",
   "Verification request": "",
+  "Verification request from {jid}": "",
   "Verified": "",
   "Verified with a trusted OMEMO key": "",
   "Verify": "",
