@@ -113,7 +113,7 @@ export class AimCaptchaSheet extends LitElement {
         const { form, media } = this.#display(this.#shown, c.media);
         const refused = c.phase === 'refused';
         const sending = c.phase === 'sending';
-        return html`<aim-sheet heading=${c.known ? t('Verify to join {room}', { room: name }) : t('Verification request')}>
+        return html`<aim-sheet data-sheet="captcha" heading=${c.known ? t('Verify to join {room}', { room: name }) : t('Verification request')}>
             ${c.known
                 ? html`<p class="note caption">${t('{room} asks you to prove you are a person before it lets you in.', { room: name })}</p>`
                 : html`<p class="caution unknown">
