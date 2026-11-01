@@ -59,8 +59,8 @@ async function opened() {
 }
 
 async function preferencesRoot(store: Store, overlays: AimOverlays) {
-    // One page per category since 2026-10-05: straight to the one this looks at.
-    store.ui.open('preferences', { section: 'about' });
+    // Install app sits at the foot of the categories, over the version lines (2026-11-01).
+    store.ui.open('preferences');
     await overlays.updateComplete;
     const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
     await el.updateComplete;
@@ -149,7 +149,7 @@ describe('the install prompt', () => {
     });
 });
 
-describe('"Install app" in the app menu and the About card', () => {
+describe('"Install app" in the app menu and at the foot of the settings list', () => {
     afterEach(() => resetInstallPrompt());
 
     it('is hidden by default, shown after beforeinstallprompt, prompts on click, hidden after appinstalled', async () => {
@@ -157,7 +157,7 @@ describe('"Install app" in the app menu and the About card', () => {
         captureInstallPrompt(h, {});
         const { store, overlays } = await opened();
         const el = await preferencesRoot(store, overlays);
-        const row = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.about .install-app');
+        const row = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.install .install-app');
         expect(install(store)).toBeUndefined();
         expect(row()).toBeNull();
 
@@ -167,6 +167,8 @@ describe('"Install app" in the app menu and the About card', () => {
         expect(install(store)).toBeDefined();
         expect(row()).not.toBeNull();
         expect(row()!.textContent).toContain('Install app');
+        // Just above the version lines.
+        expect(row()!.closest('.card')!.nextElementSibling!.classList.contains('version-lines')).toBe(true);
 
         row()!.click();
         await el.updateComplete;
