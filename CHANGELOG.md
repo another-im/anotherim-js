@@ -4,20 +4,7 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
-
-Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
-
-- Linux: the chat header no longer blinks between the open chat and the
-  one before it (or keeps a stale corner elsewhere on the page) on NVIDIA
-  under Wayland. WebKitGTK 2.52 and later repaint only the rectangles a
-  page reports changed, and on that driver the repaint could land in one
-  of the screen's buffers and not the other; the desktop app now turns
-  that repainting off for its windows and has WebKit draw whole frames,
-  as WebKitGTK 2.50 did (ANOTHERIM_WEBKIT_DAMAGE=1 keeps WebKit's
-  default).
-
-## 0.7.20 — 2026-10-31
+## 0.7.20 — 2026-11-01
 
 Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
 
@@ -27,6 +14,23 @@ Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
   switch.
 - The call window on Linux draws its own title bar in the app's theme
   instead of GTK's.
+- Linux: the chat header no longer blinks between the open chat and the
+  one before it on NVIDIA under Wayland; the app has WebKitGTK draw
+  whole frames again (ANOTHERIM_WEBKIT_DAMAGE=1 keeps WebKit's way).
+- Enter follows the platform: on a desktop Enter sends and Shift+Enter
+  adds a line, on a phone or tablet the other way round. "Send with a
+  double Enter" is now one switch, off by default.
+- Keys: Ctrl+F (Cmd+F) searches the open chat while you type in it,
+  otherwise the chat list's search opens; Ctrl+C copies picked
+  messages; in the media viewer Ctrl+C copies the picture on any
+  keyboard layout.
+- The account menu is laid out again: Set status, My profile, Saved
+  messages, Contacts, Bookmarks, Stickers, Service discovery, XML
+  console, then Change account ›, Disconnect (until Reconnect or Set
+  status) and Log out.
+- The chat header's devices popover opens after a short delay, one line
+  a device with when it was last seen; the name no longer changes
+  colour on hover.
 - One compact account selector in the forward / share / new-chat
   picker and in the Contacts window; New chat can start from any
   account, and its hint names contacts, rooms and chats first, gateway
@@ -34,6 +38,8 @@ Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
 - Settings: "Read receipts" (Privacy) turns off both the markers you
   send and the eye on your messages; "Show status dots" now also covers
   the dot beside the name in the chat header and on the contact page.
+- The read eye is back where 0.7.17 had it, just before the encryption
+  shield.
 - "Select text" is offered once a message is picked with Select, so the
   two no longer sit side by side.
 
