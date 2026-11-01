@@ -76,5 +76,28 @@ describe("a gateway contact's last seen as Telegram says it (#58)", () => {
         expect(gatewayShow(store, ACC, PEER, 'dnd')).toBeUndefined();
         expect(gatewayShow(store, ACC, 'bob@another.im', 'away')).toBeUndefined();
     });
+
+    it("says the gateway's own JID online as Online, not Last seen recently; its away is its own", async () => {
+        const { store } = await rig();
+        expect(gatewaySeen(store, ACC, 'tg.another.im', 'available', '', 0)).toEqual({ text: 'Online', show: 'available' });
+        expect(gatewayShow(store, ACC, 'tg.another.im', 'available')).toBe('available');
+        expect(gatewaySeen(store, ACC, 'tg.another.im', 'away', 'Connecting to Telegram…', 0)).toBeNull();
+        expect(gatewayShow(store, ACC, 'tg.another.im', 'away')).toBeUndefined();
+        expect(gatewaySeen(store, ACC, 'tg.another.im', 'xa', 'Not logged in to Telegram', 0)).toBeNull();
+        // A domain that is no gateway, and our own server, stay as they are.
+        expect(gatewaySeen(store, ACC, 'conference.another.im', 'available', '', 0)).toBeNull();
+        expect(gatewaySeen(store, ACC, 'another.im', 'available', '', 0)).toBeNull();
+        expect(gatewayShow(store, ACC, 'another.im', 'available')).toBeUndefined();
+    });
+
+    it("an online Telegram contact's device reads Online, an offline one Offline with its last seen (2026-11-01)", async () => {
+        const { store } = await rig();
+        const now = Date.UTC(2026, 10, 1, 12, 0);
+        // tackygram: online is no <show/> and no <idle/> from <id>@tg/tg.
+        expect(gatewaySeen(store, ACC, PEER, 'available', '', 0, now)).toEqual({ text: 'Online', show: 'available' });
+        // offline: away, "Last seen today at …" and XEP-0319 idle since was_online.
+        const since = (now - 51 * 60_000) * 1000;
+        expect(gatewaySeen(store, ACC, PEER, 'away', 'Last seen today at 11:09', since, now)).toEqual({ text: 'Last seen 51 minutes ago', show: 'offline' });
+    });
 });
 

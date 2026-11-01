@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { seenAgo, sinceDate } from '../views/format.js';
-import { gatewayFor } from './gateway-chat.js';
+import { gatewayChats, gatewayFor } from './gateway-chat.js';
 import { Observable } from './observable.js';
 import { showText } from './peer-presence.js';
 import type { Store } from './store.js';
@@ -121,7 +121,9 @@ export function gatewaySeen(
     if (show === 'available' || show === 'chat') {
         // Online by the gateway's word, which Telegram knows for sure: not
         // the halfway "Last seen recently" a contact with no idle time gets.
-        if (words || idleSinceUs > 0 || !acc || !jid || !gatewayFor(store, acc, jid)) return null;
+        // The gateway's own JID too (tackygram's presence says it is linked
+        // and ready; 2026-11-01: an online gateway read "Last seen recently").
+        if (words || idleSinceUs > 0 || !acc || !jid || !(gatewayFor(store, acc, jid) || isGateway(store, acc, jid))) return null;
         return { text: showText('available'), show: 'available' };
     }
     if (show !== 'away' && show !== 'xa' && show !== 'offline' && show !== '') return null;
@@ -153,6 +155,15 @@ export function gatewaySeen(
 export function gatewayShow(store: Store, acc: string, jid: string, show: string | undefined, idleSinceUs = 0): string | undefined {
     const away = show === 'away' || show === 'xa';
     const online = (show === 'available' || show === 'chat') && !(idleSinceUs > 0);
-    if (!(away || online) || !acc || !jid || !gatewayFor(store, acc, jid)) return undefined;
+    if (!(away || online) || !acc || !jid) return undefined;
+    // The gateway's own JID: online is online; its away ("Connecting to
+    // Telegram…") is its own, read as usual.
+    if (online && isGateway(store, acc, jid)) return 'available';
+    if (!gatewayFor(store, acc, jid)) return undefined;
     return away ? 'offline' : 'available';
+}
+
+/** Whether JID is a gateway itself (its bare domain), as far as is known now. */
+function isGateway(store: Store, acc: string, jid: string): boolean {
+    return !!gatewayChats(store).gatewayItself(acc, jid);
 }

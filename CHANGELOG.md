@@ -16,6 +16,11 @@ Built on libtacky 1.1.18; pairs with tackygram 0.3.14.
   that repainting off for its windows and has WebKit draw whole frames,
   as WebKitGTK 2.50 did (ANOTHERIM_WEBKIT_DAMAGE=1 keeps WebKit's
   default).
+- A Telegram gateway that is linked and online now reads "Online" in the
+  chat header, the contact page and the chat list, not "Last seen
+  recently". A Telegram contact shown offline with a stale "Last seen"
+  while online in Telegram was the gateway's: tackygram (fix/gwpresence)
+  now asks Telegram for the contacts' statuses when it goes online.
 
 ## 0.7.20 — 2026-10-31
 
