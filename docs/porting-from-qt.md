@@ -699,7 +699,7 @@ What the client does with them:
   - `omemo prepare_chat {acc, jid}` — **notify only**: its reply shape blocks a request
   - Event `omemo Enabled {acc, jid, value}`; re-read on connected.
 - **JS:** missing. It only draws a 🔒 on rows with `encryption=="omemo"`.
-- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's).
+- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's). Since 2026-11-01 the padlock is in the chat header and its gestures are the other way round: a tap opens the OMEMO keys window (`encryption-info`), a right click, a long press or the context-menu key a two-entry selector, OMEMO or No encryption (chat-view.ts `#lockSelector`); a chat that cannot be encrypted keeps the tap menu that says why.
 
 ---
 

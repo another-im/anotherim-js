@@ -1695,23 +1695,27 @@ SCREENS = [
     ], '', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ] + [
-    # The padlock's menu, a left click since 0.4.4 (a right click or a long
-    # press opens Encryption information itself): OMEMO and Encryption
-    # information, the versions gone to that window (the user, 2026-10-25:
-    # "in the lock icon we no more can disable/enable single omemo version
-    # (but still can be done through encryption menu with this contact)"),
-    # the window's item an information glyph ("Details icon is wrong - now
-    # its fingerprint, bad icon").
-    ('padlock menu', 1100, 720, [
+    # The padlock's two gestures, swapped (the user, 2026-11-01): a tap
+    # opens the OMEMO keys window; a right click, a long press or the
+    # context-menu key the selector, OMEMO or No encryption, two checked
+    # radio entries and nothing else.
+    ('padlock tap', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
         ('the button is a closed lock, not a shield', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && !{LOCK}.querySelector('svg.shield')"),
+        ('its title says the tap and the hold', f"{LOCK}.title.endsWith('; tap for the OMEMO keys, hold to choose the encryption')"),
         f"{LOCK}.click()",
-        ('OMEMO on, then Encryption information with the info glyph, and no versions', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 2 && items[0].getAttribute('aria-checked') === 'true' && items[0].getAttribute('role') === 'menuitemcheckbox' && items[1].textContent.includes('Encryption information') && !!items[1].querySelector('svg[data-icon=info]') && !{OVERLAYS}.querySelector('.menu .item.sub'); }})()"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
         "",
-        ('the window it opens is OMEMO keys and offers no versions (the user, 2026-11-01)', f"(() => {{ const r = {sheet('aim-encryption-info')}; return r.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys' && !r.querySelector('[data-group=omemo-mode]'); }})()"),
+        ('a tap opens OMEMO keys, no menu', f"(() => {{ const r = {sheet('aim-encryption-info')}; return !{OVERLAYS}.querySelector('.menu') && r.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys' && !r.querySelector('[data-group=omemo-mode]'); }})()"),
     ]),
+    *[(f'padlock selector{suffix}', 1100, 720, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
+        ('OMEMO and No encryption, OMEMO checked, nothing else', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 2 && items.map((i) => i.textContent.trim()).join('|') === 'OMEMO|No encryption' && items.every((i) => i.getAttribute('role') === 'menuitemradio') && items.map((i) => i.getAttribute('aria-checked')).join() === 'true,false' && !{OVERLAYS}.querySelector('.menu .menu-title, .menu .item.sub'); }})()"),
+        ('no window opened', f"!{OVERLAYS}.querySelector('aim-encryption-info')"),
+        ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
     # Calavera" and increase system messages font by 1 point"; then 2026-10-25:
     # "there should be placeholder - 'Write a message...' like in telegram in
@@ -1761,8 +1765,8 @@ SCREENS = [
     ]),
     ('room encryption info', 1100, 720, [
         OPEN_ROOM,
-        # A right click opens the window itself (a left click is the menu).
-        f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
+        # A tap opens the window (the user, 2026-11-01; a right click is the selector).
+        f"{LOCK}.click()",
         ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
         ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
@@ -1787,7 +1791,7 @@ SCREENS = [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         "void 0",
-        # A right click opens the window itself (a left click is the menu).
+        # A room that cannot use OMEMO keeps its gestures: a right click opens the window.
         f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
         ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent.includes('members-only')"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),

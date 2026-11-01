@@ -27,6 +27,12 @@ new words: the end-to-end tests find controls by their English labels.
 - The per-chat OMEMO versions choice (Auto, OMEMO 2 only, Legacy only)
   and the version lines are gone from that window; a chat that was set
   to one version is put back to automatic once.
+- The header's padlock swaps its two gestures: a tap (a left click) now
+  opens OMEMO keys, and a right click, a long press or the context-menu
+  key opens a small choice of "OMEMO" or "No encryption" (the old menu's
+  "OMEMO" switch and its "Encryption information…" entry are gone from
+  it). A chat that cannot be encrypted, such as one through a gateway,
+  keeps the padlock as it was.
 - Contact info: "Online on" is now "Devices", drawn as the chat header's
   devices popover draws them, one line a device with when it was seen,
   no coloured dots and no state or status line.
