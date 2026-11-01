@@ -36,10 +36,11 @@ import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
-import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
+import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { serviceActor } from './rows/service-row.js';
-import { deviceSeen, gatewayDeviceSeen, personLine, type PersonLine } from '../state/idle.js';
+import { personLine, type PersonLine } from '../state/idle.js';
+import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
@@ -198,6 +199,7 @@ export class AimChatView extends LitElement {
      */
     static override styles = [
         sharedStyles,
+        deviceRowStyles,
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
         typingStyles,
@@ -809,43 +811,6 @@ export class AimChatView extends LitElement {
             .pop-jid {
                 display: block;
                 font-weight: 600;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            /* One line a device (the user, 2026-11-01: "remove this traffic
-               lights ... remove the status line itself"): the glyph, the
-               client's name with the resource tinted after it, and when it
-               was last used (idle.ts wasSeen), which a long name can never
-               push out. */
-            .res {
-                display: grid;
-                grid-template-columns: 16px minmax(3em, 1fr) auto;
-                align-items: center;
-                column-gap: 6px;
-            }
-
-            .res--none {
-                display: block;
-                color: var(--text-dim);
-            }
-
-            .res-name {
-                display: block;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .res-tag {
-                color: var(--text-dim);
-                font-size: 0.85em;
-            }
-
-            .res-time {
-                max-width: 14em;
-                color: var(--text-dim);
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
@@ -2414,14 +2379,13 @@ export class AimChatView extends LitElement {
 
     /**
      * The contact's devices, on hover or focus of the header, after a
-     * tooltip's delay: the JID, then one line per resource -- the device
-     * glyph its caps name (pc, phone, tablet, web), the client's name or the
-     * resource, with the resource's own part tinted after a name, so that
-     * two devices of one client differ, and when it was last used
-     * ("was seen 1 minute ago", state/idle.ts wasSeen). No dot and no state
-     * or status line (the user, 2026-11-01: "remove this traffic lights
-     * (separate status indicator for each resource/session); remove the
-     * status line itself"): the header's own line says the contact's.
+     * tooltip's delay: the JID, then one line per resource as the contact
+     * page's "Devices" has them too (views/device-rows.ts): the glyph, the
+     * client's name with the resource tinted after it, when it was last
+     * used. No dot and no state or status line (the user, 2026-11-01:
+     * "remove this traffic lights (separate status indicator for each
+     * resource/session); remove the status line itself"): the header's own
+     * line says the contact's.
      * Nothing here is a control.
      */
     #presencePop(chat: ChatEntry) {
@@ -2430,19 +2394,7 @@ export class AimChatView extends LitElement {
         return html`<span class="presence-pop" role="tooltip">
             <span class="pop-jid">${chat.jid}</span>
             ${rows.length
-                ? rows.map((r) => {
-                      const gone = this.store ? gatewaySeen(this.store, this.acc, chat.jid, r.show ?? '', r.status, r.idleSince ?? 0) : null;
-                      const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(r.show, r.status, r.idleSince);
-                      return html`<span class="res">
-                          ${icon(formIcon(r.form), 16)}
-                          <span class="res-name"
-                              >${r.client || r.resource}${deviceTag(r.client, r.resource)
-                                  ? html` <span class="res-tag">${deviceTag(r.client, r.resource)}</span>`
-                                  : nothing}</span
-                          >
-                          ${seen.seen ? html`<span class="res-time">${seen.seen}</span>` : nothing}
-                      </span>`;
-                  })
+                ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r)}</span>`)
                 : html`<span class="res res--none">${showText('offline')}</span>`}
         </span>`;
     }

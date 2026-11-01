@@ -346,7 +346,7 @@ describe('the contact page', () => {
         expect(p.line()).toEqual({ text: 'Last seen within a week', dot: null, tone: '' });
     });
 
-    it('"Online on": the name and its time on the first line, the status under it, clamped', async () => {
+    it('"Devices": the name and when it was seen on one line, no status under it', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         const p = await contactPage(chatRow({ jid: REED, subscription: 'both' }));
@@ -354,14 +354,16 @@ describe('the contact page', () => {
             'xJg87D4QmP': { show: 'away', status: LONG, priority: 0, idle_since: ago(15 * 3600_000), client_form: 'pc', client: { name: 'another.im (tui)' } },
         } as never);
         await p.redraw();
-        const li = p.el.shadowRoot!.querySelector<HTMLElement>('ul.devices > li.device')!;
-        expect([...li.children].map((c) => c.className || c.tagName.toLowerCase())).toEqual([expect.anything(), 'device-name', 'device-time', 'device-show']);
-        expect(li.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('another.im (tui) xJg87D4QmP');
-        expect(li.querySelector('.device-time')!.textContent!.trim()).toBe('active 15 hours ago');
-        expect(li.querySelector('.device-show')!.textContent!.trim()).toBe(`Away · ${LONG}`);
+        const li = p.el.shadowRoot!.querySelector<HTMLElement>('ul.devices > li.res')!;
+        expect([...li.children].map((c) => c.className.split(' ')[0] || c.tagName.toLowerCase())).toEqual([expect.anything(), 'res-name', 'res-time']);
+        expect(li.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('another.im (tui) xJg87D4QmP');
+        expect(li.querySelector('.res-time')!.textContent!.trim()).toBe('was seen 15 hours ago');
+        expect(li.textContent).not.toContain(LONG.slice(0, 20));
         const css = (p.el.constructor as unknown as { styles: unknown }).styles;
         const text = (Array.isArray(css) ? css.flat(9) : [css]).map((c) => String((c as { cssText?: string }).cssText ?? '')).join('\n');
-        expect(text).toMatch(/\.device-show\s*\{[^}]*-webkit-line-clamp:\s*2/);
+        // The popover's own rules (views/device-rows.ts).
+        expect(text).toMatch(/\.res\s*\{[^}]*grid-template-columns:\s*16px minmax\(3em, 1fr\) auto/);
+        expect(text).not.toMatch(/\.device-show/);
     });
 });
 

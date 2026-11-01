@@ -1042,7 +1042,6 @@
     "One status for all your devices. Every XMPP app shows it.": "Один статус на всех ваших устройствах. Его видно в любом XMPP-приложении.",
     "Online": "В сети",
     "Online now": "Сейчас в сети",
-    "Online on": "В сети на",
     "Only an https: link can be added.": "Добавить можно только ссылку https:.",
     "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "До истечения времени уведомляют только сообщения с упоминанием вас. Счётчик непрочитанных продолжает расти.",
     "Only the key this computer keeps opens your messages: there is no passphrase and no recovery key. If the system keyring is reset or lost (a reset login password, Windows Hello set up again, a new Mac), your messages on this computer cannot be opened again. Keep a backup.": "Ваши сообщения открывает только ключ, который хранится на этом компьютере: парольной фразы и ключа восстановления нет. Если системная связка ключей будет сброшена или потеряна (сброс пароля входа, повторная настройка Windows Hello, новый Mac), сообщения на этом компьютере больше не открыть. Делайте резервные копии.",

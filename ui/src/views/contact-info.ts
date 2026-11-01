@@ -15,8 +15,9 @@ import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine } from '.
 import { strangerAddress } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
-import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
-import { deviceSeen, gatewayDeviceSeen, personLine } from '../state/idle.js';
+import { offersCommands, peerPresence } from '../state/peer-presence.js';
+import { personLine } from '../state/idle.js';
+import { byDeviceUse, deviceRow, deviceRowStyles, type DeviceRow } from './device-rows.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -52,37 +53,8 @@ import './own-sessions.js';
 import { mtproto } from '../state/mtproto.js';
 import { statusText } from '../state/one-status.js';
 
-/**
- * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
- * web; libtacky's `client_form`): a desktop, a phone, a globe; a
- * desktop for anything unknown.
- */
-export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
-    switch (form) {
-        case 'phone':
-        case 'tablet':
-        case 'handheld':
-            return 'smartphone';
-        case 'web':
-            return 'globe';
-        default:
-            return 'desktop';
-    }
-}
-
-/** One online resource of theirs, as the "Online on" list draws it. */
-export interface OnlineDevice {
-    resource: string;
-    /** The client identity's type (`client_form`): pc, phone, web, ... */
-    form: string;
-    /** The client's name from its caps (`client.name`), "" until resolved. */
-    client: string;
-    /** Its show: chat, available ("" reads the same), away, xa, dnd. */
-    show: string;
-    status: string;
-    /** XEP-0319: idle since, microseconds; 0 (or absent) for in use now. */
-    idleSince?: number;
-}
+/** One resource of theirs, as the "Devices" list draws it (views/device-rows.ts). */
+export type OnlineDevice = DeviceRow;
 
 /** The presence dot's colour for a tone (presenceTone's), as the chat list's dots have them. */
 const TONE_COLOUR: Record<string, string> = {
@@ -92,50 +64,6 @@ const TONE_COLOUR: Record<string, string> = {
     bad: 'var(--negative)',
     '': 'var(--text-dim)',
 };
-
-/** How available a show is, most first: free to chat, online, away, extended away, do not disturb. */
-function showRank(show: string): number {
-    switch (show) {
-        case 'chat':
-            return 0;
-        case '':
-        case 'available':
-            return 1;
-        case 'away':
-            return 2;
-        case 'xa':
-            return 3;
-        case 'dnd':
-            return 4;
-        default:
-            return 5;
-    }
-}
-
-/** What a device row is called: its client's name when the caps gave one, else the resource. */
-export function deviceName(d: OnlineDevice): string {
-    return d.client || d.resource;
-}
-
-/**
- * The "Online on" order: the device used last first (XEP-0319, as the chat
- * header picks the status it shows -- state/peer-presence.ts
- * byLastInteraction), one in use now before the idle ones, the idle ones
- * from the most recently used; then the most available, by name, by
- * resource; stable.
- */
-export function byAvailability(a: OnlineDevice, b: OnlineDevice): number {
-    const ai = a.idleSince ?? 0;
-    const bi = b.idleSince ?? 0;
-    const idle = Number(ai > 0) - Number(bi > 0);
-    if (idle) return idle;
-    if (ai !== bi) return bi - ai;
-    const r = showRank(a.show) - showRank(b.show);
-    if (r) return r;
-    const n = deviceName(a).localeCompare(deviceName(b));
-    if (n) return n;
-    return a.resource < b.resource ? -1 : a.resource > b.resource ? 1 : 0;
-}
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
 export function sharingNote(subscription = '', ask = ''): string {
@@ -214,6 +142,7 @@ export class AimContactInfo extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        deviceRowStyles,
         presenceTones,
         linkStyles,
         css`
@@ -622,71 +551,16 @@ export class AimContactInfo extends LitElement {
                 height: 204px;
             }
 
-            /* "Online on": a device per entry -- its glyph and name, and
-               under the name its state · status · last interaction. */
+            /* "Devices": a line per device, as the chat header's devices
+               popover draws them (views/device-rows.ts). */
             ul.devices {
                 list-style: none;
                 margin: 2px 0 0;
                 padding: 0;
                 display: grid;
-                gap: 4px;
+                gap: 6px;
             }
 
-            .device {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                column-gap: 8px;
-                min-width: 0;
-            }
-
-            .device > svg {
-                flex: none;
-                color: var(--text-dim);
-            }
-
-            .device-name {
-                flex: 1 1 0;
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .device-resource {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
-            /* Its last interaction, at the end of the name's line: a long
-               status under it can never push the name out. */
-            .device-time {
-                flex: 0 1 auto;
-                max-width: 50%;
-                min-width: 0;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            /* Its state and status, under the name: two lines at most. */
-            .device-show {
-                flex: 1 0 100%;
-                min-width: 0;
-                padding-left: 24px;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                overflow-wrap: anywhere;
-                display: -webkit-box;
-                -webkit-box-orient: vertical;
-                -webkit-line-clamp: 2;
-                line-clamp: 2;
-                overflow: hidden;
-            }
-
-            .device-show .dot,
             .presence-dot {
                 display: inline-block;
                 width: 8px;
@@ -695,11 +569,6 @@ export class AimContactInfo extends LitElement {
                 border-radius: 50%;
                 background: var(--positive);
                 vertical-align: middle;
-            }
-
-            /* Offline, or a show with no tone: dim, as in the header's popover. */
-            .device-show .dot {
-                background: var(--text-dim);
             }
 
             .presence-dot {
@@ -1004,9 +873,9 @@ export class AimContactInfo extends LitElement {
                         idleSince: Number(r.idle_since ?? 0) || 0,
                     };
                 })
-                .sort(byAvailability);
+                .sort(byDeviceUse);
         } catch {
-            // Nothing answered: no "Online on" line.
+            // Nothing answered: no "Devices" line.
         }
     }
 
@@ -1616,28 +1485,13 @@ export class AimContactInfo extends LitElement {
 
     #devicesFact() {
         if (!this.devices.length) return nothing;
-        return this.#fact(html`<ul class="devices">${this.devices.map((d) => this.#deviceLine(d))}</ul>`, t('Online on'), 'devices');
-    }
-
-    /**
-     * One entry of "Online on", as the chat header's devices popover has
-     * it (state/idle.ts deviceSeen): the device glyph, its name and its
-     * last interaction at the end of that line; under it its dot, its
-     * presence state and its own status in quotes, two lines at most.
-     */
-    #deviceLine(d: OnlineDevice) {
-        const name = deviceName(d);
-        const gone = gatewaySeen(this.store, this.acc, this.jid, d.show || 'available', d.status, d.idleSince ?? 0);
-        const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(d.show || 'available', d.status, d.idleSince);
-        const words = [seen.state, seen.status].filter(Boolean).join(' · ');
-        return html`<li class="device" title=${d.resource}>
-            ${icon(deviceGlyph(d.form), 16)}
-            <span class="device-name"
-                >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
-            >
-            ${seen.time ? html`<span class="device-time">${seen.time}</span>` : nothing}
-            <span class="device-show"><span class="dot dot--${seen.tone}"></span>${words}</span>
-        </li>`;
+        return this.#fact(
+            html`<ul class="devices">
+                ${this.devices.map((d) => html`<li class="res" title=${d.resource}>${deviceRow(this.store, this.acc, this.jid, d)}</li>`)}
+            </ul>`,
+            t('Devices'),
+            'devices',
+        );
     }
 
     /**

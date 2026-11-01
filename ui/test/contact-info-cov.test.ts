@@ -91,7 +91,7 @@ describe('their devices', () => {
             away: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} },
         });
         await redraw();
-        const names = [...el.shadowRoot!.querySelectorAll('li.device .device-name')].map((n) => n.textContent!.trim());
+        const names = [...el.shadowRoot!.querySelectorAll('ul.devices > li.res .res-name')].map((n) => n.textContent!.trim());
         expect(names).toEqual(['away', 'xa', 'dnd', 'odd']);
     });
 });

@@ -18,7 +18,7 @@ import { isThisClient, isThisDevice, type ThisDevice } from './this-device.js';
  *     mod_client_management answers it, and ejabberd with
  *     anotherim-server's mod_client_access.
  *   - Where the server answers neither, our own presence resources
- *     (`presence resources`), as a contact's "Online on" has them: only the
+ *     (`presence resources`), as a contact's "Devices" has them: only the
  *     devices online now.
  *
  * anotherim-server's mod_client_access adds to each client, in

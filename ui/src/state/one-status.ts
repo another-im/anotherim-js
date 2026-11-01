@@ -49,7 +49,7 @@ export const STATUS_EMOJI: readonly string[] = [
 
 /**
  * A person's status as it is shown wherever it is (the chat header, the
- * contact page, the Contacts window, the devices popover and "Online on",
+ * contact page, the Contacts window, the devices popover and "Devices",
  * a room member's line): their words, plain, with no quotes around them
  * (the user, 2026-10-29: the header's "This is my status" in quotes is a
  * bug); '' stays ''.

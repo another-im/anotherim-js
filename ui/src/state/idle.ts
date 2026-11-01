@@ -159,10 +159,11 @@ export function seenText(
  * interaction time"): the colour by its own show and idle time
  * (`seenShow`); its presence state, its own <status/>, plain
  * (`statusText`) if it has one, and its last interaction (XEP-0319) as
- * "active 3 minutes ago". The chat header's devices popover and the
- * contact card's "Online on" draw each device on two lines from this: the
- * name with `time` at the end of the first, so a long status can never
- * push the name out, and `state` · `status` under it, at most two lines.
+ * "active 3 minutes ago", and `seen`, the same moment as "was seen 3
+ * minutes ago". The chat header's devices popover and the contact page's
+ * "Devices" draw each device on one line from `seen` alone, no dot and no
+ * state or status (views/device-rows.ts, the user, 2026-11-01); own
+ * sessions read the rest.
  * `text` is the three in one, "Away · On the bus · active 3 minutes ago".
  */
 export function deviceSeen(

@@ -1016,7 +1016,6 @@
     "One status for all your devices. Every XMPP app shows it.": "Üks olek kõigil sinu seadmetel. Seda näitab iga XMPP-rakendus.",
     "Online": "Võrgus",
     "Online now": "Praegu võrgus",
-    "Online on": "Võrgus seadmetes",
     "Only an https: link can be added.": "Lisada saab ainult https:-lingi.",
     "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Kuni aeg täis saab, teavitavad ainult sõnumid, mis sind mainivad. Lugemata sõnumite arv muutub edasi.",
     "Only the key this computer keeps opens your messages: there is no passphrase and no recovery key. If the system keyring is reset or lost (a reset login password, Windows Hello set up again, a new Mac), your messages on this computer cannot be opened again. Keep a backup.": "Sinu sõnumeid avab ainult see võti, mida see arvuti hoiab: paroolifraasi ega taastevõtit pole. Kui süsteemi võtmehoidja lähtestatakse või kaob (lähtestatud sisselogimisparool, uuesti seadistatud Windows Hello, uus Mac), ei saa selle arvuti sõnumeid enam avada. Hoia alles varukoopia.",

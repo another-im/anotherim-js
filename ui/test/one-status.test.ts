@@ -43,7 +43,7 @@ const NOW = Date.UTC(2026, 9, 27, 12, 0, 0);
 const ago = (ms: number) => (NOW - ms) * 1000;
 
 /*
- * The devices popover and "Online on", one row per device (the user,
+ * The devices popover and "Devices", one row per device (the user,
  * 2026-10-27: "the presence (online/away/xa) - then presence status - then
  * last interaction - then just Online/Away").
  */

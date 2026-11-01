@@ -5,8 +5,8 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { byLastInteraction, peerPresence, type PeerPresenceState } from '../src/state/peer-presence.js';
-import { deviceGlyph, occupantOf, sharingNote, type AimContactInfo } from '../src/views/contact-info.js';
+import { byLastInteraction, formIcon, peerPresence, type PeerPresenceState } from '../src/state/peer-presence.js';
+import { occupantOf, sharingNote, type AimContactInfo } from '../src/views/contact-info.js';
 import { mediaRows } from '../src/views/media-browser.js';
 import '../src/views/contacts.js';
 import '../src/views/features.js';
@@ -320,7 +320,7 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('lists their online resources one per line, the device used last first', async () => {
+    it('lists their online resources under "Devices", one line each as the header\'s popover has them, the device used last first', async () => {
         const { transport, el, redraw } = await mounted(entry({ subscription: 'both' }));
         expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
         transport.answer('presence', 'resources', {
@@ -331,37 +331,40 @@ describe('<aim-contact-info> about a contact', () => {
             'zz': { show: 'away', status: '', priority: 0, idle_since: 1_700_000_000_000_000, client_form: '', client: {} },
         });
         await redraw();
-        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')];
+        // The user, 2026-11-01: "rename 'Online on' to 'Devices'".
+        expect(el.shadowRoot!.querySelector('.fact.devices .caption')!.textContent).toBe('Devices');
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.res')];
         const line = (r: HTMLElement) => ({
-            name: r.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim(),
-            show: r.querySelector('.device-show')!.textContent!.trim(),
-            time: r.querySelector('.device-time')?.textContent!.trim() ?? '',
+            cells: [...r.children].map((c) => (c.getAttribute('class') ?? '').split(' ')[0] || c.tagName.toLowerCase()),
+            name: r.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim(),
+            time: r.querySelector('.res-time')?.textContent!.trim() ?? '',
         });
         expect(rows.map(line)).toEqual([
-            // The words the header's popover gives each (state/idle.ts
-            // deviceSeen; the user, 2026-10-27): the presence state, then
-            // the device's own status in quotes, under the name; its last
-            // interaction at the end of the name's line.
-            { name: 'another.im (Js) web.vIRz', show: 'Free to chat', time: '' },
-            { name: 'laptop', show: 'Online · Writing tests', time: '' },
-            { name: 'another.im xac1wFQW-x', show: 'Away · On the bus', time: '' },
-            { name: 'Desktop.fbf0e0e2', show: 'Do not disturb', time: '' },
-            { name: 'zz', show: 'Away', time: expect.stringMatching(/^active /) },
+            // One line a device, as the header's popover draws it
+            // (views/device-rows.ts; the user, 2026-11-01: "no traffic
+            // lights, same styling"): the glyph, the name with the
+            // resource tinted after it, and when it was seen if idle; no
+            // dot, no state, no status.
+            { cells: ['icon', 'res-name'], name: 'another.im (Js) web.vIRz', time: '' },
+            { cells: ['icon', 'res-name'], name: 'laptop', time: '' },
+            { cells: ['icon', 'res-name'], name: 'another.im xac1wFQW-x', time: '' },
+            { cells: ['icon', 'res-name'], name: 'Desktop.fbf0e0e2', time: '' },
+            { cells: ['icon', 'res-name', 'res-time'], name: 'zz', time: expect.stringMatching(/^was seen /) },
         ]);
-        expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
-        expect(deviceGlyph('phone')).toBe('smartphone');
-        expect(deviceGlyph('web')).toBe('globe');
-        expect(deviceGlyph('')).toBe('desktop');
+        expect(el.shadowRoot!.querySelector('.fact.devices')!.textContent).not.toMatch(/Writing tests|On the bus|Do not disturb|Free to chat/);
+        expect(el.shadowRoot!.querySelector('.fact.devices .dot')).toBeNull();
+        expect(rows.map((r) => r.querySelector('svg')!.getAttribute('data-icon'))).toEqual(['globe', 'desktop', 'smartphone', 'desktop', 'desktop']);
+        expect(formIcon('phone')).toBe('smartphone');
         // A resource going away redraws the list.
         transport.sent = [];
         transport.event('presence', 'Changed', { acc: ACC, jid: 'reed@example.net', show: 'away', status: '' });
         transport.answer('presence', 'resources', { zz: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} } });
         await redraw();
-        expect(el.shadowRoot!.querySelectorAll('li.device')).toHaveLength(1);
+        expect(el.shadowRoot!.querySelectorAll('ul.devices > li.res')).toHaveLength(1);
         el.remove();
     });
 
-    it("draws each device's dot and last seen, and the chat header's popover the same devices on one line each, with no dot", async () => {
+    it("draws the devices as the chat header's popover does, row for row: one line each, when seen, no dot", async () => {
         // The user, 2026-10-21: the hover said "Last seen 9 minutes ago" in
         // amber, the card a green "Online" for every device.
         const now = Date.UTC(2026, 9, 21, 12, 0, 0);
@@ -377,11 +380,8 @@ describe('<aim-contact-info> about a contact', () => {
             const { transport, el, redraw } = await mounted(entry({ subscription: 'both' }));
             transport.answer('presence', 'resources', raw as never);
             await redraw();
-            const card = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')].map((r) => ({
-                name: r.title,
-                dot: [...r.querySelector('.device-show .dot')?.classList ?? []].find((c) => c.startsWith('dot--')) ?? '',
-                text: [r.querySelector('.device-show')!.textContent!.trim(), r.querySelector('.device-time')?.textContent!.trim() ?? ''].join(' | '),
-            }));
+            const cardRows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.res')];
+            const card = cardRows.map((r) => r.title);
 
             // The header's popover, on the same three resources.
             const view = document.createElement('aim-chat-view') as AimChatView;
@@ -410,20 +410,17 @@ describe('<aim-contact-info> about a contact', () => {
             };
             document.body.appendChild(view);
             await view.updateComplete;
-            const pop = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')].map((r) => ({
+            const popRows = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')];
+            const pop = popRows.map((r) => ({
                 dot: !!r.querySelector('.dot'),
                 show: !!r.querySelector('.res-show'),
                 time: r.querySelector('.res-time')?.textContent!.trim() ?? '',
             }));
+            const popHtml = popRows.map((r) => r.innerHTML.replace(/<!--[^>]*-->/g, ''));
             view.remove();
 
-            // The card keeps each device's dot and state.
-            expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
-            expect(card.map((r) => [r.dot, r.text])).toEqual([
-                ['dot--busy', 'Away | active 9 minutes ago'],
-                ['dot--busy', 'Online | active 1 hour ago'],
-                ['dot--bad', expect.stringMatching(/^Extended away \| active .*18/)],
-            ]);
+            // The card in the same order as the header (byLastInteraction).
+            expect(card).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
             // The popover (the user, 2026-11-01): no dot, no state line, when
             // each was seen; past a day the date and the time.
             expect(pop.map((r) => [r.dot, r.show])).toEqual([
@@ -432,6 +429,9 @@ describe('<aim-contact-info> about a contact', () => {
                 [false, false],
             ]);
             expect(pop.map((r) => r.time)).toEqual(['was seen 9 minutes ago', 'was seen 1 hour ago', expect.stringMatching(/^was seen .*18.* at \d{1,2}:\d{2}/)]);
+            // And the contact page's "Devices" the very same rows ("in the
+            // same style as while hovering: no traffic lights").
+            expect(cardRows.map((r) => r.innerHTML.replace(/<!--[^>]*-->/g, ''))).toEqual(popHtml);
             el.remove();
         } finally {
             vi.useRealTimers();

@@ -503,18 +503,18 @@ CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 # A Telegram user ringing us through the gateway (mock/mtproto.ts's Mari Kask).
 RING_GATEWAY = "anotherim.backend.notify('mock', 'incomingCall', { from: '100200300@telegram.another.im', video: 0 })"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
-# Contact info's "Online on": three devices of the mock's Pavel, each an
-# entry of its own (the name, and under it the state, the device's own
-# status and its last interaction: three lines at most, the words
-# wrapping at a phone's width, under the one before), the away phone last with the popover's amber dot and its own
-# status after the state, every device's words whole.
-ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySelectorAll('ul.devices > li.device')]; "
-                   "const r = d.map((x) => x.getBoundingClientRect()); "
-                   "return d.length === 3 && r.every((b, i) => b.height < 70 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
-                   "&& d.at(-1).querySelector('.device-show').textContent.includes(' · On the bus') "
-                   "&& d.at(-1).querySelector('.device-time').textContent.trim().startsWith('active ') "
-                   "&& d.at(-1).querySelector('.device-show .dot').classList.contains('dot--busy') "
-                   "&& d.every((x) => { const s = x.querySelector('.device-show'); return s.scrollWidth <= s.clientWidth + 1; }); })()")
+# Contact info's "Devices" (the user, 2026-11-01: "in 'Online on' we
+# should display devices in the same style as while hovering: no traffic
+# lights, same styling etc. Moreover rename 'Online on' to 'Devices'"):
+# three devices of the mock's Pavel, one line each as the header's devices
+# popover draws them (views/device-rows.ts), one under the other, no dot and
+# no state or status line, the away phone last with when it was seen.
+DEVICES_LINES = (f"(() => {{ const ci = {sheet('aim-contact-info')}; const d = [...ci.querySelectorAll('.fact.devices ul.devices > li.res')]; "
+                 "const r = d.map((x) => x.getBoundingClientRect()); "
+                 "return ci.querySelector('.fact.devices .caption').textContent.trim() === 'Devices' && d.length === 3 "
+                 "&& d.every((x, i) => { const lh = parseFloat(getComputedStyle(x).lineHeight) || 16; const n = x.querySelector('.res-name').getBoundingClientRect(); "
+                 "return r[i].height <= lh + 6 && n.width >= 30 && (i === 0 || r[i].top >= r[i - 1].bottom - 1) && !x.querySelector('.dot, .device-show, .res-show'); }) "
+                 "&& d.at(-1).querySelector('.res-time').textContent.trim().startsWith('was seen '); })()")
 # Telegram secret chats: the mock's ready chat with Mari Kask and the one she offers (mock/mtproto.ts).
 SECRET_JS = '100200300@telegram.another.im/e2e-1001'
 OFFER_JS = '100200300@telegram.another.im/e2e-2002'
@@ -1541,7 +1541,7 @@ SCREENS = [
         ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
         ('its pencil hidden until hover, faint where nothing hovers', f"getComputedStyle({CI}.querySelector('.head .pencil-mark')).opacity === (matchMedia('(hover: none)').matches ? '0.6' : '0')"),
-        ('Online on: one entry per device, the away one last with its own status', ONLINE_ON_LINES),
+        ('Devices: one line per device as the popover has them, the away one last with when it was seen', DEVICES_LINES),
         ('both ways shared: both switches on', f"{CI}.querySelector('.see-theirs').getAttribute('aria-checked') === 'true' && {CI}.querySelector('.share').getAttribute('aria-checked') === 'true'"),
         ('a media row per kind there is, with its glyph', f"(() => {{ const r = {CI}.querySelector('aim-media-rows'); const rows = [...r.shadowRoot.querySelectorAll('.media-row')]; return rows.length > 0 && rows.every((x) => !!x.querySelector('.glyph svg')); }})()"),
         ('Remove contact, then Block in red, last', f"(() => {{ const l = {CI}.querySelector('.card.last'); return !!l.querySelector('.remove-contact') && l.querySelector('.block-contact').classList.contains('danger'); }})()"),
@@ -1560,7 +1560,7 @@ SCREENS = [
     ('phone contact info', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),
-        ('Online on: one entry per device at phone width', ONLINE_ON_LINES),
+        ('Devices: one line per device at phone width', DEVICES_LINES),
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('the four tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 4; }})()"),
         ('every tile word whole in its tile', TILE_WORDS_WHOLE),
@@ -3942,6 +3942,12 @@ POP = f"{CHAT}.querySelector('header .presence-pop')"
 # Shown at once, without the hover's half-second delay (2026-11-01).
 SHOW_POP = f"(() => {{ const p = {POP}; p.style.transition = 'none'; p.style.visibility = 'visible'; p.style.opacity = '1'; }})()"
 
+# Each row of the popover and of the contact page's Devices, drawn alike.
+SAME_ROWS = (f"(() => {{ const a = [...{POP}.querySelectorAll('.res')]; const b = [...{CI}.querySelectorAll('.fact.devices li.res')]; "
+             "const look = (x) => { const c = getComputedStyle(x); const t = x.querySelector('.res-time'); const g = x.querySelector('svg'); "
+             "return [x.querySelector('.res-name').textContent.replace(/\\s+/g, ' ').trim(), c.display, c.fontSize, c.columnGap, g.getBoundingClientRect().width, t ? t.textContent.trim() : ''].join('|'); }; "
+             "return a.length === 3 && b.length === 3 && a.every((x, i) => look(x) === look(b[i])); })()")
+
 
 def status_screens(theme):
     sfx = '' if theme == 'night' else ' day'
@@ -3979,13 +3985,16 @@ def status_screens(theme):
         ('one line a device: no dot, no state or status line, the time on the name\'s line', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); return !x.querySelector('.res-show') && !x.querySelector('.dot') && n.width > 0 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4); }}); }})()"),
         ("the phone's row says when it was last seen", f"[...{POP}.querySelectorAll('.res-time')].some((x) => x.textContent.trim().startsWith('was seen '))"),
         ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        # The contact page's "Devices" in the popover's look (2026-11-01).
+        ("the contact page's Devices drawn as the popover's rows: the same names and times in the same order, size, columns' gap and glyph (the colours are each side's palette's, Day's chat side being Ocean's)", SAME_ROWS),
     ], '', None, theme))
     for name, w in (('', 1100), ('phone ', 360)):
-        out.append((f'{name}status online on{sfx}', w, 720, [
+        out.append((f'{name}status devices{sfx}', w, 720, [
             "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
             ("his one status under his name", f"{CI}.querySelector('.head .status-line').textContent.trim() === 'On the bus'"),
             f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
-            ('Online on: one entry per device, the away one last with its own status', ONLINE_ON_LINES),
+            ('Devices: one line per device as the popover has them, the away one last with when it was seen', DEVICES_LINES),
         ], '', None, theme))
     return out
 
@@ -4051,10 +4060,9 @@ OPEN_PAVEL_INFO = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.i
 POP_ROWS_KEEP_NAMES = (f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ "
                        "const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); const lh = parseFloat(getComputedStyle(x).lineHeight) || 16; "
                        "return n.width >= 30 && n.height > 0 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4) && x.getBoundingClientRect().height <= lh + 6; }); })()")
-ONLINE_ON_KEEP_NAMES = (f"(() => {{ const d = [...{CI}.querySelectorAll('ul.devices > li.device')]; return d.length === 3 && d.every((x) => {{ "
-                        "const n = x.querySelector('.device-name').getBoundingClientRect(); const t = x.querySelector('.device-time'); "
-                        "const w = x.querySelector('.device-show'); const wb = w.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(w).lineHeight) || 16; "
-                        "return n.width >= 30 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4) && wb.top >= n.bottom - 1 && wb.height <= 2 * lh + 2; }); })()")
+DEVICES_KEEP_NAMES = (f"(() => {{ const r = [...{CI}.querySelectorAll('ul.devices > li.res')]; return r.length === 3 && r.every((x) => {{ "
+                      "const n = x.querySelector('.res-name').getBoundingClientRect(); const t = x.querySelector('.res-time'); const lh = parseFloat(getComputedStyle(x).lineHeight) || 16; "
+                      "return n.width >= 30 && n.height > 0 && (!t || Math.abs(t.getBoundingClientRect().top - n.top) < 4) && x.getBoundingClientRect().height <= lh + 6; }); })()")
 
 
 def status_line_screens(theme):
@@ -4108,13 +4116,14 @@ def status_line_screens(theme):
             ('the 200-character status is not in the popover (the header\'s line says the contact\'s)', f"!{POP}.textContent.includes('You have blocked this contact')"),
             ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
         ], '', None, theme))
-        out.append((f'{name}status line long online on{sfx}', w, 720, [
+        out.append((f'{name}status line long devices{sfx}', w, 720, [
             OPEN_PAVEL,
             LONG_PHONE,
             '',
             OPEN_PAVEL_INFO,
             f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
-            ('every device keeps its name and time on the first line; the 200-character status under it, two lines at most', ONLINE_ON_KEEP_NAMES),
+            ('every device on one line, its name whole and its time beside it', DEVICES_KEEP_NAMES),
+            ('the 200-character status is not in the list (the line under the name says the contact\'s)', f"!{CI}.querySelector('.fact.devices').textContent.includes('You have blocked this contact')"),
         ], '', None, theme))
     return out
 

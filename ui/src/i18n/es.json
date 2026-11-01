@@ -1029,7 +1029,6 @@
     "One status for all your devices. Every XMPP app shows it.": "Un solo estado en todos tus dispositivos. Cualquier aplicación XMPP lo muestra.",
     "Online": "En línea",
     "Online now": "En línea ahora",
-    "Online on": "En línea en",
     "Only an https: link can be added.": "Solo se puede añadir un enlace https:.",
     "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Solo avisan los mensajes que te mencionan, hasta que se acabe el tiempo. Los contadores de no leídos siguen avanzando.",
     "Only the key this computer keeps opens your messages: there is no passphrase and no recovery key. If the system keyring is reset or lost (a reset login password, Windows Hello set up again, a new Mac), your messages on this computer cannot be opened again. Keep a backup.": "Solo la clave que guarda este ordenador abre tus mensajes: no hay frase de contraseña ni clave de recuperación. Si el llavero del sistema se restablece o se pierde (una contraseña de inicio de sesión restablecida, Windows Hello configurado de nuevo, un Mac nuevo), los mensajes de este ordenador no se podrán volver a abrir. Haz una copia de seguridad.",
