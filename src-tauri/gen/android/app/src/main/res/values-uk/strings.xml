@@ -51,4 +51,9 @@
         <item quantity="many">з %d чатів</item>
         <item quantity="other">з %d чату</item>
     </plurals>
+    <string name="webview_old_title">Потрібно оновити Android System WebView</string>
+    <string name="webview_old_text">another.im малює своє вікно за допомогою Android System WebView. Версія на цьому телефоні, %1$s, для цього застара: потрібна версія %2$d або новіша.</string>
+    <string name="webview_old_update">Оновити Android System WebView</string>
+    <string name="webview_old_hint">Без Google Play оновіть його з магазину застосунків, який був на телефоні, або встановіть свіжий WebView (наприклад, з F-Droid) і виберіть його в «Для розробників» → «Реалізація WebView».</string>
+    <string name="webview_old_close">Закрити</string>
 </resources>

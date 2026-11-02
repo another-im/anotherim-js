@@ -48,4 +48,9 @@
         <item quantity="many">de %d chats</item>
         <item quantity="other">de %d chats</item>
     </plurals>
+    <string name="webview_old_title">Hay que actualizar Android System WebView</string>
+    <string name="webview_old_text">another.im dibuja su ventana con Android System WebView. La versión de este teléfono, %1$s, es demasiado antigua: hace falta la versión %2$d o posterior.</string>
+    <string name="webview_old_update">Actualizar Android System WebView</string>
+    <string name="webview_old_hint">Sin Google Play, actualízalo desde la tienda de aplicaciones que traía el teléfono, o instala un WebView actual (por ejemplo, desde F-Droid) y elígelo en Opciones para desarrolladores → Implementación de WebView.</string>
+    <string name="webview_old_close">Cerrar</string>
 </resources>

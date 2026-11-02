@@ -124,6 +124,13 @@
             </intent-filter>
         </activity>
 
+        <!-- An Android System WebView too old for the page (WebViewFloor):
+             what to update, in native views. -->
+        <activity
+            android:name=".WebViewUpdateActivity"
+            android:exported="false"
+            android:theme="@style/Theme.anotherim_tauri" />
+
         <!-- The incoming call over a locked or dark screen: the ringing
              notification's full-screen intent (CallNotifier, IncomingCallActivity). -->
         <activity

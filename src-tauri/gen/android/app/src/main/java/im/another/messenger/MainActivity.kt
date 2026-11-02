@@ -144,6 +144,18 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // A WebView too old for the page (WebViewFloor; the shell audit of
+    // 2026-11-02, android-13): a screen that says so and where to update
+    // it, instead of a blank window. The Tauri side still comes up with
+    // super.onCreate, which an Activity must call, and goes with finish().
+    val engine = WebViewFloor.current()
+    if (engine != null && WebViewFloor.tooOld(engine.second)) {
+      Log.w(TAG, "Android System WebView ${engine.second} (${engine.first}) is under ${WebViewFloor.MIN_MAJOR}: the update screen instead")
+      super.onCreate(savedInstanceState)
+      startActivity(WebViewUpdateActivity.intent(this, engine.first, engine.second))
+      finish()
+      return
+    }
     enableEdgeToEdge()
     // The webrtc media backend, before the backend starts (super.onCreate
     // brings the Rust side up); once per process, a push's headless run
