@@ -93,6 +93,9 @@ ESC = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape',
 EVERY = "window.__drive = setInterval(() => {{ {js} }}, {ms}); window.__driveN = 0;"
 PRESENCE = ("const n = ++window.__driveN; for (const jid of ['pavel@another.im', 'mira@another.im', 'reed@another.im', 'peer01@another.im', 'peer02@another.im']) "
             "anotherim.backend.notify('mock', 'presence', { jid, show: n % 2 ? 'away' : '', status: n % 2 ? 'Back soon' : '' });")
+# The same presence again and again, the open chat's peer among them (mira: the mock gives her no devices, whose idle stamps would move): what a reconnect's or a gateway's repeats cost.
+PRESENCE_SAME = ("for (const jid of ['pavel@another.im', 'mira@another.im', 'reed@another.im', 'peer01@another.im', 'peer02@another.im']) "
+                 "anotherim.backend.notify('mock', 'presence', { jid, show: 'away', status: 'Back soon' });")
 SCENARIOS = {
     # name: open (chat or ''), setup (statements, ~0.4 s apart), drive (at the start of the span), span, hidden
     'list40': {'open': '', 'setup': [WORLD]},
@@ -101,6 +104,7 @@ SCENARIOS = {
     'typing': {'setup': [WORLD], 'drive': "anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })"},
     'typing-list': {'open': 'mira@another.im', 'setup': [WORLD], 'drive': "anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })"},
     'presence': {'setup': [WORLD], 'drive': EVERY.format(js=PRESENCE, ms=1000)},
+    'presence-same': {'open': 'mira@another.im', 'setup': [WORLD, PRESENCE_SAME], 'drive': EVERY.format(js=PRESENCE_SAME, ms=250)},
     'voice': {'setup': [WORLD, f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).scrollIntoView({{ block: 'center' }})"],
               'drive': f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).shadowRoot.querySelector('.play').click()"},
     'gif': {'open': '', 'setup': [WORLD, _smoke_gif(), '']},

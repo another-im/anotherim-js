@@ -39,6 +39,10 @@ const GAP = Number(opt('gap', 1450));
 const CHATS = Number(opt('chats', 200));
 const REPS = Number(opt('reps', 1));
 const SETUP = opt('setup', '');
+// `--why aim-chat-view`: what asked that element for its updates, by call site (the frames under requestUpdate).
+const WHY = opt('why', '');
+// `--eval <js>`: evaluate this in the page once set up (awaited, by value), print it, and play no burst.
+const EVAL = opt('eval', '');
 const OPEN = opt('open', 'pavel@another.im');
 const TOP = Number(opt('top', 25));
 const root = resolve(args[0] ?? 'build/ui-mock');
@@ -190,6 +194,30 @@ try {
         await send('Page.navigate', { url: pageUrl }, s);
         await evaluate(s, `(async () => { for (let i = 0; i < 600; i++) { if (window.anotherim?.store?.state.chats.length > 0) return true; await new Promise((r) => setTimeout(r, 50)); } throw new Error('no chats'); })()`);
         await evaluate(s, `(() => { anotherim.store.openChat('${OPEN}'); ${SETUP}; return '' })()`);
+        if (EVAL) {
+            // A measurement of its own in the page as set up (a micro-benchmark), printed, and no burst.
+            await sleep(2500);
+            console.log(`profile-catchup eval rep ${rep + 1}: ${JSON.stringify(await evaluate(s, EVAL))}`);
+            await send('Target.closeTarget', { targetId });
+            continue;
+        }
+        if (WHY) {
+            await evaluate(s, `(() => {
+                const W = window.__why = {};
+                const p = customElements.get('${WHY}').prototype;
+                const orig = p.requestUpdate;
+                p.requestUpdate = function (...a) {
+                    const was = this.isUpdatePending;
+                    const r = orig.apply(this, a);
+                    if (window.__perf.on && !was && this.isUpdatePending) {
+                        const st = (a[0] ? String(a[0]) + ': ' : '') + (new Error().stack || '').split('\\n').slice(2, 6).map((l) => l.trim().replace(/^at /, '')).join(' < ');
+                        W[st] = (W[st] || 0) + 1;
+                    }
+                    return r;
+                };
+                return '';
+            })()`);
+        }
         await sleep(2500);
 
         // The timeline and the sampler, then the burst.
@@ -198,7 +226,7 @@ try {
         listeners.add(onData);
         await send('Profiler.enable', {}, s);
         await send('Profiler.setSamplingInterval', { interval: 200 }, s);
-        await send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,v8', transferMode: 'ReportEvents' });
+        await send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.stack,v8', transferMode: 'ReportEvents' });
         await send('Profiler.start', {}, s);
         const t0 = Date.now();
         const burst = { per: 250, pages: PAGES, gap: GAP, chats: CHATS, open: OPEN, console: 0, mode: MODE === 'live' ? 'live' : 'archive', spread: SPREAD };
@@ -211,7 +239,7 @@ try {
         await send('Tracing.end');
         await done;
         listeners.delete(onData);
-        const perf = await evaluate(s, `JSON.stringify({ renders: window.__perf.renders, chats: anotherim.store.state.chats.length, frames: window.__burst.frames })`);
+        const perf = await evaluate(s, `JSON.stringify({ renders: window.__perf.renders, chats: anotherim.store.state.chats.length, frames: window.__burst.frames, why: window.__why || null })`);
         await send('Target.closeTarget', { targetId });
 
         // The renderer's main thread: the one with the page's RunTasks and FunctionCalls.
@@ -224,12 +252,21 @@ try {
         const phases = {};
         const add = (k, d, n = 0) => { const p = (phases[k] ??= { ms: 0, count: 0, n: 0 }); p.ms += d; p.count++; p.n += n; };
         let busy = 0;
+        // Style and layout a script forced (read geometry while it was stale), by the script's frame.
+        const forced = new Map();
         for (const e of trace) {
             if (`${e.pid}:${e.tid}` !== mainKey || e.ph !== 'X' || !e.dur) continue;
             const d = e.dur / 1000;
             if (e.name === 'RunTask') busy += d;
             else if (e.name === 'UpdateLayoutTree') add('style', d, e.args?.elementCount ?? 0);
             else if (e.name === 'Layout') add('layout', d, e.args?.beginData?.dirtyObjects ?? 0);
+            const stack = e.args?.beginData?.stackTrace ?? e.args?.data?.stackTrace;
+            if ((e.name === 'UpdateLayoutTree' || e.name === 'Layout') && stack?.length) {
+                const f = stack[0];
+                const k = `${e.name === 'Layout' ? 'layout' : 'style'} ${await where({ url: f.url, lineNumber: f.lineNumber, columnNumber: f.columnNumber, functionName: f.functionName })}`;
+                const v = forced.get(k) ?? [0, 0];
+                forced.set(k, [v[0] + 1, v[1] + d]);
+            }
             else if (e.name === 'PrePaint' || e.name === 'Paint' || e.name === 'Layerize' || e.name === 'UpdateLayer') add('paint', d);
             else if (e.name === 'FunctionCall' || e.name === 'TimerFire' || e.name === 'EvaluateScript' || e.name === 'v8.callFunction') add('script', d);
             else if (/GC|Scavenge|MarkCompact/.test(e.name)) add('gc', d);
@@ -243,17 +280,35 @@ try {
             const k = await where(n.callFrame);
             self.set(k, (self.get(k) ?? 0) + (dts[i + 1] ?? 0) / 1000);
         }
-        runs.push({ busy, wall, phases, self, perf: JSON.parse(perf) });
+        runs.push({ busy, wall, phases, self, forced, perf: JSON.parse(perf) });
         console.log(`profile-catchup ${MODE} rep ${rep + 1}: main thread ${busy.toFixed(0)} ms busy over ${wall} ms; ` +
             Object.entries(phases).map(([k, p]) => `${k} ${p.ms.toFixed(0)} ms x${p.count}${p.n ? ` (${p.n} ${k === 'style' ? 'elements' : 'objects'})` : ''}`).join(', '));
     }
 
+    if (!runs.length) process.exit(0);
     const last = runs.at(-1);
     console.log(`profile-catchup ${MODE} x${runs.length}: main thread busy median ${median(runs.map((r) => r.busy)).toFixed(0)} ms ` +
         `(${Math.min(...runs.map((r) => r.busy)).toFixed(0)}..${Math.max(...runs.map((r) => r.busy)).toFixed(0)}); ` +
         ['script', 'style', 'layout', 'paint', 'gc'].map((k) => `${k} ${median(runs.map((r) => r.phases[k]?.ms ?? 0)).toFixed(0)}`).join(', ') + ' ms medians');
     console.log(`    ${last.perf.frames} frames into ${last.perf.chats} chats; renders: ` +
         Object.entries(last.perf.renders).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} x${n}`).join(', '));
+    if (last.forced.size) {
+        console.log('    style and layout forced by script (last run):');
+        for (const [k, [n, ms]] of [...last.forced].sort((a, b) => b[1][1] - a[1][1]).slice(0, 10)) console.log(`      ${ms.toFixed(0).padStart(6)} ms x${n}  ${k}`);
+    }
+    if (last.perf.why) {
+        console.log(`    what asked ${WHY} for an update (a fresh ask that made one pending):`);
+        const sites = new Map();
+        for (const [st, n] of Object.entries(last.perf.why)) {
+            const frames = await Promise.all(st.split(' < ').map(async (f) => {
+                const m = f.match(/^(.*?)\s*\(?(https?:[^\s)]+):(\d+):(\d+)\)?$/);
+                return m ? where({ url: m[2], lineNumber: Number(m[3]) - 1, columnNumber: Number(m[4]) - 1, functionName: m[1].slice(0, 40) }) : f;
+            }));
+            const k = frames.join(' < ');
+            sites.set(k, (sites.get(k) ?? 0) + n);
+        }
+        for (const [k, n] of [...sites].sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(`      x${n}  ${k}`);
+    }
     const selfAll = new Map();
     for (const r of runs) for (const [k, v] of r.self) selfAll.set(k, (selfAll.get(k) ?? 0) + v / runs.length);
     console.log('    self time (mean of the runs):');
