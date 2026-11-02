@@ -575,6 +575,9 @@ export class AimEncryptionInfo extends LitElement {
                       <h3>${t('Your devices')}</h3>
                       <p class="caption">${t('Your devices are verified for Matrix through the device link, as for OMEMO.')}</p>
                       ${mine.devices.map((d) => this.#matrixOwnDevice(d, v))}
+                      <button type="button" class="btn btn--quiet reset-xsign" @click=${() => void mx.resetCrossSigning(this.acc)}>
+                          ${t('Reset Matrix cross-signing…')}
+                      </button>
                   </section>`
                 : nothing}
         </aim-sheet>`;

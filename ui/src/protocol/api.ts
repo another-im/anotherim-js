@@ -1321,6 +1321,11 @@ export class TackyApi {
         return this.wire.matrix.own_keys<MatrixOwnKeys>({ acc });
     }
 
+    /** New Matrix cross-signing keys for the account (`matrix reset_cross_signing`): uploaded and synced sealed to our verified devices. */
+    async matrixResetCrossSigning(acc: string): Promise<void> {
+        await this.wire.matrix.reset_cross_signing({ acc });
+    }
+
     /** Ask our own devices again for the keys of every message of the chat still waiting for one. */
     async matrixRequestKeys(acc: string, jid: string): Promise<void> {
         await this.wire.matrix.request_keys({ acc, jid });

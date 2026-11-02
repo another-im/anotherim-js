@@ -70,7 +70,14 @@ new words: the end-to-end tests find controls by their English labels.
   the gateway; the call button shows where the gateway carries calls; an
   encrypted Matrix chat offers no Location in the paperclip's menu and is
   not offered as a place to forward to, and no Matrix chat offers a
-  secret chat.
+  secret chat. A message from a device its owner has not verified, of
+  someone you verified, says "Not verified by its owner" (a red shield);
+  "Blocked" is only ever a device you blocked. Schedule message… is
+  greyed out in an encrypted Matrix chat ("Encrypted Matrix chats cannot
+  be scheduled"). Under Your devices in Matrix keys, "Reset Matrix
+  cross-signing…" (after a confirmation) makes new cross-signing keys, for
+  a device that cannot read the account's: everyone who verified you on
+  Matrix then sees you unverified until they verify you again.
 
 ## 0.7.21 — 2026-11-02
 

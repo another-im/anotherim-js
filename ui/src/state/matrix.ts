@@ -216,16 +216,37 @@ export function mxidOf(jid: string): string {
     return `@${node.slice(0, pct)}:${node.slice(pct + 1)}`;
 }
 
-/** A device's trust in words: Verified, Not verified, Blocked. */
+/**
+ * A device's trust in words: Verified, Not verified, Blocked; and for a
+ * row's sender, `untrusted`: libtacky's `untrusted_sender` on a device that
+ * is not blocked -- an unverified device of a user whose master key is
+ * verified, the case Element draws red (AUDIT-B B16).
+ */
 export function matrixTrustWord(trust: string): string {
     switch (trust) {
         case 'verified':
             return t('Verified');
         case 'blocked':
             return t('Blocked');
+        case 'untrusted':
+            return t('Not verified by its owner');
         default:
             return t('Not verified');
     }
+}
+
+/**
+ * An incoming Matrix row's trust word, as libtacky's state has it
+ * (AUDIT-B B16): `blocked` only for a device the user blocked; `untrusted`
+ * whenever libtacky flags the row `untrusted_sender` otherwise (a verified
+ * user's device not signed by their master key, or the device not read
+ * here yet: never drawn "Blocked" for a device nobody blocked); else the
+ * device's own word, '' while it is unknown.
+ */
+export function matrixRowTrust(device: { trust: string } | null | undefined, untrustedSender: boolean): string {
+    if (device?.trust === 'blocked') return 'blocked';
+    if (untrustedSender) return 'untrusted';
+    return device?.trust ?? '';
 }
 
 /** Why a verification was cancelled, by its m.key.verification.cancel code. */
@@ -514,6 +535,38 @@ export class MatrixChats {
             this.#own.delete(acc);
         }
         return null;
+    }
+
+    /**
+     * New cross-signing keys for the account, after the user confirmed
+     * (`matrix reset_cross_signing`; AUDIT-B B27): the way out for a device
+     * that finds a master key on the gateway whose seeds it cannot read
+     * (the device that made them is gone, or not verified here), which
+     * never cross-signs otherwise. Every Matrix contact who verified the
+     * user sees the user unverified until they verify again. Resolves
+     * false when the user said no.
+     */
+    async resetCrossSigning(acc: string): Promise<boolean> {
+        const ok = await this.#store.ui.confirm({
+            title: t('Reset Matrix cross-signing?'),
+            text: t(
+                'New cross-signing keys replace the ones on the server. Your devices are cross-signed again, and everyone who verified you on Matrix sees you unverified until they verify you again.',
+            ),
+            confirm: t('Reset'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return false;
+        try {
+            await this.#store.api.matrixResetCrossSigning(acc);
+        } catch (err) {
+            this.#store.ui.toast(t('Could not reset the cross-signing keys: {reason}', { reason: reason(err) }), 5000);
+            return false;
+        }
+        this.#own.delete(acc);
+        this.ownKeys(acc);
+        this.#changed();
+        return true;
     }
 
     // -- emoji verification --

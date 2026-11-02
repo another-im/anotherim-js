@@ -376,6 +376,7 @@ export function matrixShieldTrust(trust: string): ShieldTrust {
         case 'verified':
             return 'verified';
         case 'blocked':
+        case 'untrusted':
             return 'refused';
         default:
             return 'unchecked';

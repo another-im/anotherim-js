@@ -18,7 +18,7 @@ import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/f
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
-import { matrixChats, mxidOf } from '../state/matrix.js';
+import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { changedOnly, chatTrust, matrixShieldFill, matrixShieldLabel, matrixShieldTrust, outgoingTrust, senderDevice, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
@@ -3432,9 +3432,16 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         const s = schedule(store);
         const support = s.support(acc, jid);
-        // A forward waiting over the field goes now or not at all.
+        // A forward waiting over the field goes now or not at all; an
+        // encrypted Matrix chat's message is made at the send, so no
+        // scheduler can hold it (libtacky refuses it too, AUDIT-B B15).
         const forwarding = !!drafts(store).get(acc, jid).forward;
-        const why = forwarding ? t('A forward cannot be scheduled') : unsupportedText(support);
+        const matrix = !!matrixChats(store).entry(acc, jid)?.encrypted;
+        const why = forwarding
+            ? t('A forward cannot be scheduled')
+            : matrix
+              ? unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })
+              : unsupportedText(support);
         store.ui.menu({
             x: d.x,
             y: d.y,
@@ -3443,7 +3450,7 @@ export class AimChatView extends LitElement {
                 {
                     label: t('Schedule message…'),
                     icon: 'schedule',
-                    disabled: forwarding || !support?.supported,
+                    disabled: forwarding || matrix || !support?.supported,
                     subtitle: why || undefined,
                     run: () =>
                         store.ui.open('schedule-message', {
@@ -4110,18 +4117,18 @@ export class AimChatView extends LitElement {
     /**
      * A Matrix row's trust for its shield (shield.ts `matrixShieldTrust`):
      * an incoming row's device found by its Ed25519 key (`sender_fp`)
-     * among the chat's members (`verified`, `unverified`, `blocked`; ""
-     * while unknown, and `blocked` when libtacky flags it untrusted); our
-     * own row the chat's, `verified` when every device it went to is.
+     * among the chat's members, read with libtacky's `untrusted_sender`
+     * (state/matrix.ts `matrixRowTrust`: `blocked` only for a device the
+     * user blocked, `untrusted` for a flagged one otherwise, else the
+     * device's word, "" while unknown); our own row the chat's, `verified`
+     * when every device it went to is.
      */
     #matrixSenderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (!store) return '';
         const chats = matrixChats(store);
         if (m.is_outgoing) return chats.entry(this.acc, chat.jid)?.trust === 'verified' ? 'verified' : 'unverified';
-        const d = chats.deviceByKey(this.acc, chat.jid, m.sender_fp ?? '');
-        if (d) return d.trust;
-        return m.untrusted_sender === true ? 'blocked' : '';
+        return matrixRowTrust(chats.deviceByKey(this.acc, chat.jid, m.sender_fp ?? ''), m.untrusted_sender === true);
     }
 
     /** The chat's Matrix facts (`ChatEntry.matrix`), null for a chat that is no Matrix chat, and for a room's private message. */

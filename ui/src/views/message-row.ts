@@ -2812,7 +2812,7 @@ export class AimMessageRow extends LitElement {
         const label = matrixShieldTitle(m.is_outgoing ? t('Their devices') : this.senderDevice, matrixTrustWord(word));
         return html`<button
             type="button"
-            class="omemo matrix ${word === 'blocked' ? 'untrusted-sender' : ''}"
+            class="omemo matrix ${word === 'blocked' || word === 'untrusted' ? 'untrusted-sender' : ''}"
             aria-label=${label}
             data-matrix-trust=${word || 'unverified'}
             @click=${(e: MouseEvent) => {

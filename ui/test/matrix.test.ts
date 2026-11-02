@@ -14,7 +14,8 @@ import { canStartSecretChat } from '../src/views/secret-chats.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/attach-menu.js';
 import { Store } from '../src/state/store.js';
-import { chatTrustOf, matrixChats, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
+import { chatTrustOf, matrixChats, matrixRowTrust, matrixTrustWord, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
+import { unsupportedText } from '../src/state/schedule.js';
 import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
 import { matrixShieldFill, matrixShieldTrust } from '../src/views/shield.js';
 import { registerSheet } from '../src/views/sheets/registry.js';
@@ -475,6 +476,53 @@ describe('Encryption information for a Matrix chat', () => {
         expect(root.querySelector('.status.matrix .title')!.textContent).toBe('No end-to-end encryption');
         root.querySelector<HTMLButtonElement>('.status.matrix .encrypt')!.click();
         await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
+    });
+});
+
+describe('the audit of 2026-11-02 (AUDIT-B)', () => {
+    it("draws a row's sender as libtacky's state has it: Blocked only for a device the user blocked (B16)", () => {
+        // A verified user's device not signed by their master key: libtacky flags it.
+        expect(matrixRowTrust({ trust: 'unverified' }, true)).toBe('untrusted');
+        expect(matrixTrustWord('untrusted')).toBe('Not verified by its owner');
+        expect(matrixShieldTrust('untrusted')).toBe('refused');
+        // A flagged row whose device is not read here yet: never "Blocked".
+        expect(matrixRowTrust(null, true)).toBe('untrusted');
+        expect(matrixRowTrust(undefined, false)).toBe('');
+        expect(matrixRowTrust({ trust: 'blocked' }, true)).toBe('blocked');
+        expect(matrixRowTrust({ trust: 'blocked' }, false)).toBe('blocked');
+        expect(matrixRowTrust({ trust: 'verified' }, false)).toBe('verified');
+        expect(matrixRowTrust({ trust: 'unverified' }, false)).toBe('unverified');
+    });
+
+    it('says why an encrypted Matrix chat cannot be scheduled (B15)', () => {
+        expect(unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })).toBe('Encrypted Matrix chats cannot be scheduled');
+    });
+
+    it('offers Reset Matrix cross-signing under Your devices, only after the user confirms (B27)', async () => {
+        const w = await world();
+        const { store, transport } = w;
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        el.store = store;
+        el.acc = store.state.activeAccount;
+        el.jid = MATRIX_BOB;
+        document.body.append(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        await until(() => !!root.querySelector('.matrix-own .reset-xsign'));
+        const answers = [false, true];
+        const asked: string[] = [];
+        (store.ui as unknown as { confirm: (o: { title: string }) => Promise<boolean> }).confirm = async (o) => {
+            asked.push(o.title);
+            return answers.shift() ?? false;
+        };
+        const button = root.querySelector<HTMLButtonElement>('.matrix-own .reset-xsign')!;
+        expect(button.textContent!.trim()).toBe('Reset Matrix cross-signing…');
+        button.click();
+        await settle();
+        expect(transport.calls('matrix', 'reset_cross_signing')).toEqual([]);
+        expect(await matrixChats(store).resetCrossSigning(store.state.activeAccount)).toBe(true);
+        expect(asked).toEqual(['Reset Matrix cross-signing?', 'Reset Matrix cross-signing?']);
+        expect(transport.calls('matrix', 'reset_cross_signing')).toEqual([{ acc: store.state.activeAccount }]);
     });
 });
 
