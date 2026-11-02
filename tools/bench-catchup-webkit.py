@@ -16,6 +16,10 @@ results' frames at a real walk's pace, into a list of ~40 chats. Measured:
     python3 tools/bench-catchup-webkit.py [build/ui-mock]
     BENCH_MODES="archive,archive+console,live" BENCH_PAGES=10 ...
 
+A mode with `spread` in its name (live+spread, archive+spread) hands
+each stanza's frames to the page in a task of its own, as the desktop
+shell does (src-tauri/src/frame_batch.rs), rather than a page's at once.
+
 Steady-state scenarios (the user, 2026-10-30: "sometimes the js/tauri
 version takes too much cpu" -- in ordinary use, not a catch-up) are modes
 too, named in SCENARIOS below: idle on a list of 40 chats, on an open chat
@@ -385,7 +389,8 @@ def run(mode: str, probe: bool) -> dict:
         out['t0'] = time.monotonic()
         # `bracket`: the walk's CatchupStarted ... CatchupDone with no pages in it.
         args = {'per': 0 if mode == 'bracket' else 250, 'pages': PAGES, 'gap': GAP, 'chats': CHATS, 'open': OPEN,
-                'console': 1 if 'console' in mode else 0, 'mode': 'live' if 'live' in mode else 'archive'}
+                'console': 1 if 'console' in mode else 0, 'mode': 'live' if 'live' in mode else 'archive',
+                'spread': 1 if 'spread' in mode else 0}
         # `idle`: the same span with nothing played, for what the page costs anyway.
         span = scenario.get('span', SPAN) if scenario is not None else PAGES * GAP
         if scenario is not None:

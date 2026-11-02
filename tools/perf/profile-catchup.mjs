@@ -32,6 +32,8 @@ const opt = (name, dflt) => {
     return v;
 };
 const MODE = opt('mode', 'archive');
+// `--spread 1`: each stanza's frames in a task of their own, as the desktop shell hands them over.
+const SPREAD = Number(opt('spread', 0));
 const PAGES = Number(opt('pages', 10));
 const GAP = Number(opt('gap', 1450));
 const CHATS = Number(opt('chats', 200));
@@ -199,7 +201,7 @@ try {
         await send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,v8', transferMode: 'ReportEvents' });
         await send('Profiler.start', {}, s);
         const t0 = Date.now();
-        const burst = { per: 250, pages: PAGES, gap: GAP, chats: CHATS, open: OPEN, console: 0, mode: MODE === 'live' ? 'live' : 'archive' };
+        const burst = { per: 250, pages: PAGES, gap: GAP, chats: CHATS, open: OPEN, console: 0, mode: MODE === 'live' ? 'live' : 'archive', spread: SPREAD };
         await evaluate(s, `window.__perf.on = true; anotherim.backend.notify('mock', 'catchupBurst', ${JSON.stringify(burst)}); ''`);
         await evaluate(s, `(async () => { while (!(window.__burst && window.__burst.done)) await new Promise((r) => setTimeout(r, 50)); return '' })()`);
         await sleep(3000);

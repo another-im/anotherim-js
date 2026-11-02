@@ -20,7 +20,9 @@ import { mockHandler, type MockContext } from './handlers.js';
  * of the offline store or a resumed stream's backlog does. `console: 1`
  * adds the stream itself as `account <XmlConsole>`, 250 elements of the
  * archive's sizes (3.5 KB on average, our own OMEMO copies 8 KB) a page,
- * as with the XML console open. `window.__burst` says how far it got.
+ * as with the XML console open. `spread: 1` hands each stanza's frames
+ * over in a task of its own, as the desktop shell does, rather than a
+ * page's in one. `window.__burst` says how far it got.
  */
 
 const NOISE = 'MwohCiAgIHN6b3htUkpkb3h2TXVsYm9rZW04b0dxYjN5QXZxdzRJd2QrWENyZ1dIUTB5dmp0cEJYNlk1dGdCMzdaQTBBRnVqa25oOVgrY0k0dTlKZXZQWk9qZVdlZ3B2aDBETWZ6NWNBdk4v';
@@ -151,6 +153,36 @@ mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
         progress.cost[k] = (progress.cost[k] ?? 0) + performance.now() - t0;
     };
 
+    // `spread: 1`: each stanza's frames in a task of their own, spread over
+    // most of the gap, as the desktop shell hands a walk's frames to the
+    // page (src-tauri/src/frame_batch.rs gathers 4 ms), where without it a
+    // whole page is one task and every batch in the page catches all of it.
+    const spread = Number(args.spread ?? 0) === 1;
+    let group: Array<() => void> | null = null;
+    const groups: Array<Array<() => void>> = [];
+    const send = (module: string, name: string, a: Record<string, JsonValue>) => {
+        if (!spread) return emit(module, name, a);
+        // As it is now: the rows it names move on before it goes.
+        const copy = structuredClone(a);
+        (group ??= []).push(() => emit(module, name, copy));
+    };
+    const cut = () => {
+        if (group) groups.push(group);
+        group = null;
+    };
+    const deliver = (then: () => void) => {
+        cut();
+        const gs = groups.splice(0);
+        if (!gs.length) return then();
+        const step = (gap * 0.8) / gs.length;
+        gs.forEach((g, i) =>
+            setTimeout(() => {
+                for (const f of g) f();
+                if (i === gs.length - 1) then();
+            }, i * step),
+        );
+    };
+
     // The list the walk lands in: the fixture's chats and as many more as asked.
     const jids = padChats(ctx, nChats, (item) => emit('chatlist', 'Item', { acc, jid: String(item.jid), item }));
     const counts = new Map<string, number>();
@@ -174,19 +206,20 @@ mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
             counts.set(jid, (counts.get(jid) ?? 0) + 1);
             if (consoleOn) {
                 const xml = archived(acc, seq, outgoing ? `${acc}/another.im (Js).loUd2vjlA4` : `${jid}/phone`, outgoing ? 10 : 2);
-                emit('account', 'XmlConsole', { acc, dir: 'in', xml, bytes: xml.length, ts: Date.now() });
+                send('account', 'XmlConsole', { acc, dir: 'in', xml, bytes: xml.length, ts: Date.now() });
             }
             if (live) {
-                emit('message', 'New', { acc, jid, message: m as unknown as JsonValue });
-                emit('message', 'Tail', { acc, jid, timestamp: m.timestamp, thread: '' });
+                send('message', 'New', { acc, jid, message: m as unknown as JsonValue });
+                send('message', 'Tail', { acc, jid, timestamp: m.timestamp, thread: '' });
                 const c = ctx.chats.find((x) => x.jid === jid);
                 if (c) {
                     c.last_message = m;
                     c.last_activity = m.timestamp;
                     if (!outgoing && jid !== open) c.unread = (c.unread ?? 0) + 1;
-                    emit('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
+                    send('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
                 }
             }
+            cut();
         }
         if (!live) {
             // What a page tells: corrections, reactions and receipts for rows
@@ -194,29 +227,38 @@ mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
             // touched its tail and its row.
             for (let i = 0; i < per / 10; i++) {
                 const [jid, m] = rows[i * 10]!;
-                emit('message', 'Edited', { acc, jid, message: { ...m, edited: true, edited_ts: m.timestamp + 1 } as unknown as JsonValue });
-                emit('message', 'Status', { acc, jid, timestamp: m.timestamp, remote_status: 'received' });
+                send('message', 'Edited', { acc, jid, message: { ...m, edited: true, edited_ts: m.timestamp + 1 } as unknown as JsonValue });
+                send('message', 'Status', { acc, jid, timestamp: m.timestamp, remote_status: 'received' });
+                cut();
             }
             for (let i = 0; i < per / 20; i++) {
                 const [jid, m] = rows[i * 20 + 5]!;
-                emit('message', 'Reactions', { acc, jid, timestamp: m.timestamp, reactions: { '👍': ['peer'] } });
+                send('message', 'Reactions', { acc, jid, timestamp: m.timestamp, reactions: { '👍': ['peer'] } });
+                cut();
             }
             for (const jid of touched) {
                 const newest = rows.filter(([j]) => j === jid).at(-1)![1];
-                emit('message', 'Tail', { acc, jid, timestamp: newest.timestamp, thread: '' });
+                send('message', 'Tail', { acc, jid, timestamp: newest.timestamp, thread: '' });
                 const c = ctx.chats.find((x) => x.jid === jid);
                 if (c) {
                     c.last_message = newest;
                     c.last_activity = newest.timestamp;
-                    emit('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
+                    send('chatlist', 'Item', { acc, jid, item: c as unknown as JsonValue });
                 }
+                cut();
             }
         }
-        progress.page++;
-        if (progress.page < pages) {
-            setTimeout(page, gap);
-            return;
-        }
+        deliver(() => {
+            progress.page++;
+            if (progress.page < pages) {
+                setTimeout(page, spread ? gap * 0.2 : gap);
+                return;
+            }
+            finish();
+        });
+    };
+
+    const finish = () => {
         if (!live) {
             for (const [jid, n] of counts) {
                 const c = ctx.chats.find((x) => x.jid === jid);
