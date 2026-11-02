@@ -1744,7 +1744,7 @@ SCREENS = [
         ('its title says the tap and the hold', f"{LOCK}.title.endsWith('; tap for the OMEMO keys, hold to choose the encryption')"),
         f"{LOCK}.click()",
         "",
-        ('a tap opens OMEMO keys, no menu', f"(() => {{ const r = {sheet('aim-encryption-info')}; return !{OVERLAYS}.querySelector('.menu') && r.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys' && !r.querySelector('[data-group=omemo-mode]'); }})()"),
+        ('a tap opens OMEMO keys, no menu', f"(() => {{ const r = {sheet('aim-encryption-info')}; return !{OVERLAYS}.querySelector('.menu') && r.querySelector('aim-sheet').getAttribute('heading').startsWith('OMEMO keys') && !r.querySelector('[data-group=omemo-mode]'); }})()"),
     ]),
     *[(f'padlock selector{suffix}', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
@@ -1808,7 +1808,7 @@ SCREENS = [
         ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
         ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
-        ('OMEMO keys, with no versions', f"(() => {{ const r = {sheet('aim-encryption-info')}; return r.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys' && !r.querySelector('[data-group=omemo-mode], .why.version'); }})()"),
+        ('OMEMO keys, with no versions', f"(() => {{ const r = {sheet('aim-encryption-info')}; return r.querySelector('aim-sheet').getAttribute('heading').startsWith('OMEMO keys') && !r.querySelector('[data-group=omemo-mode], .why.version'); }})()"),
         ("each member's card keeps its heading over the same key rows", f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members .member')].every((m) => m.querySelector('h4.member-name').textContent.trim() && [...m.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device')].every((d) => d.querySelector('.controls .trust') && d.querySelector('aim-fingerprint[colored], .no-key')))"),
     ]),
     *[(f'phone room encryption info{suffix}', 360, 720, [

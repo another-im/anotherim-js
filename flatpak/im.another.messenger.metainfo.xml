@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~beta1" date="2026-11-02" type="development">
+      <description>
+        <p>
+          A beta of another.im 0.8, built on libtacky 1.2.0-beta2: anything
+          may happen. Tags as tabs over the chat list; one Start secret
+          chat button for OTR, Telegram-style secret chats with forward
+          secrecy and Telegram's own; dialogs that can open beside the
+          chat; Media and storage settings, with database encryption that
+          can be turned off; the OMEMO keys window; polls that say when
+          they end; faster start, catch-up and long lists; Flatpak drag and
+          drop fixed again.
+        </p>
+      </description>
+    </release>
     <release version="0.7.21" date="2026-11-02" type="stable">
       <description>
         <p>

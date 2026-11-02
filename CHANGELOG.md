@@ -6,7 +6,36 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.8.0-beta1 — 2026-11-02
+
+Built on libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta1. A beta:
+anything may happen.
+
+- Tags: the chat list's tags as tabs over the list, as Telegram's
+  folders (New tag…, Edit tag…, Delete tag…).
+- One "Start secret chat" button: OTR with SMP for XMPP contacts, a
+  Telegram-style secret chat with perfect forward secrecy (MTProto,
+  experimental) between two another.im apps, a Telegram contact's own
+  secret chat. A right click or long press lists every kind; the ones
+  the contact cannot take are greyed, with the reason.
+- Dialogs can open beside the chat: Settings › Chats › "Where dialogs
+  open" (Auto, Popups, Beside the chat).
+- Settings: "Media and storage" replaces "Data and storage"; database
+  encryption can be turned off (after a question), and attachment
+  encryption goes off with it.
+- "OMEMO keys" replaces Encryption information: a list of keys, each
+  with its own trust.
+- Polls speak urn:fluux:poll:0; an open poll says when it ends.
+- The app-wide offline mode is gone: Disconnect an account instead.
+- Faster start, catch-up and long chat lists; smaller downloads.
+- Linux Flatpak: drag and drop works again after the first drop.
+- Linking Telegram no longer ends in "Cancelled." (#71).
+- An album from the desktop in a chat with disappearing messages no
+  longer arrives as its caption alone.
+- The fixes of the 2026-11-02 review.
+- Tauri 2.12, Rust 1.99, libtacky 1.2.0-beta2.
+
+### In detail
 
 - Settings › Chats: "Where dialogs open" — Auto, Popups or Beside the
   chat — replaces the switch "Conversation details beside the chat"
