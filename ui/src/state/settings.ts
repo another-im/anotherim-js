@@ -18,7 +18,16 @@ type Listener = (key: string, value: string) => void;
 export class Settings {
     #api: TackyApi;
     #values = new Map<string, string>();
-    #pending = new Map<string, Promise<string>>();
+    /** The read out per key, with the write generation it started at. */
+    #pending = new Map<string, { gen: number; p: Promise<string> }>();
+    /**
+     * A counter that every read's start and every write (our `set`, a
+     * `<Changed>`) takes the next number of, and the number of each key's
+     * last write: a read whose answer comes back after a write to its key
+     * answers what was there before that write, which must not undo it.
+     */
+    #gen = 0;
+    #written = new Map<string, number>();
     #listeners = new Set<Listener>();
 
     constructor(backend: Backend, api: TackyApi) {
@@ -27,6 +36,7 @@ export class Settings {
             const key = typeof args.key === 'string' ? args.key : '';
             if (!key) return;
             const value = args.value === undefined || args.value === null ? '' : String(args.value);
+            this.#wrote(key);
             this.#store(key, value);
         });
     }
@@ -47,30 +57,45 @@ export class Settings {
         return this.#values.has(key);
     }
 
-    /** Ask the backend (once per key at a time) and cache the answer. */
+    /**
+     * Ask the backend (once per key at a time) and cache the answer. A key
+     * written since the read went out keeps what was written, and the read
+     * answers that; a read asked after a write never joins one sent before
+     * it, so its answer is the store's after the write (libtacky commits a
+     * `setting set` before it answers anything sent later).
+     */
     read(key: string): Promise<string> {
         const inflight = this.#pending.get(key);
-        if (inflight) return inflight;
+        if (inflight && inflight.gen > (this.#written.get(key) ?? 0)) return inflight.p;
+        const gen = ++this.#gen;
         const p = this.#api
             .settingGet(key)
             .then((v) => {
                 const value = v ?? '';
+                if ((this.#written.get(key) ?? 0) > gen) return this.#values.get(key) ?? value;
                 this.#store(key, value);
                 return value;
             })
-            .finally(() => this.#pending.delete(key));
-        this.#pending.set(key, p);
+            .finally(() => {
+                if (this.#pending.get(key)?.p === p) this.#pending.delete(key);
+            });
+        this.#pending.set(key, { gen, p });
         return p;
     }
 
     set(key: string, value: string): void {
         this.#api.settingSet(key, value);
+        this.#wrote(key);
         this.#store(key, value);
     }
 
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    #wrote(key: string): void {
+        this.#written.set(key, ++this.#gen);
     }
 
     #store(key: string, value: string): void {

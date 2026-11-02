@@ -316,6 +316,13 @@ export class Attachments {
     #keptBytes = 0;
     /** Urls the store had no thumbnail for, asked once per chat visit. */
     #notKept = new Set<string>();
+    /**
+     * `loadPolicy`'s reads and `applySetting`'s writes each take the next
+     * number; the last write of each key keeps its number, so a read that
+     * went out before it does not put back what it replaced.
+     */
+    #gen = 0;
+    #followed = new Map<string, number>();
 
     constructor(api: TackyApi, onChange: (url: string, t: Transfer) => void) {
         this.#api = api;
@@ -330,6 +337,7 @@ export class Attachments {
      * policy the backend would have applied.
      */
     async loadPolicy(): Promise<void> {
+        const gen = ++this.#gen;
         const [stored, max, foreign, keep, stickers, metered] = await Promise.all([
             this.#api.settingGet(AUTOFETCH).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
@@ -347,18 +355,24 @@ export class Attachments {
          * servers" row is gone), libtacky's gate included.
          */
         let mode = stored;
-        if (mode === 'everyone') {
+        // A key followed since the reads went out (Preferences' write, a
+        // `<Changed>`) keeps what it was told: these answers are older.
+        const fresh = (key: string) => (this.#followed.get(key) ?? 0) < gen;
+        if (!fresh(AUTOFETCH)) mode = this.#autofetch;
+        else if (mode === 'everyone') {
             mode = 'contacts';
             this.#api.settingSet(AUTOFETCH, mode);
         }
         const follows = mode === 'never' ? '0' : '1';
-        if (foreign !== follows) this.#api.settingSet(AUTOFETCH_FOREIGN, follows);
-        this.applySetting(AUTOFETCH, mode);
-        this.applySetting(AUTOFETCH_FOREIGN, follows);
-        this.applySetting(AUTOFETCH_STICKERS, stickers);
-        this.applySetting(AUTOFETCH_MAX, max);
-        this.applySetting(KEEP_DECRYPTED, keep);
-        this.applySetting(AUTOFETCH_METERED, metered);
+        if (fresh(AUTOFETCH_FOREIGN)) {
+            if (foreign !== follows) this.#api.settingSet(AUTOFETCH_FOREIGN, follows);
+            this.#apply(AUTOFETCH_FOREIGN, follows);
+        }
+        if (fresh(AUTOFETCH)) this.#apply(AUTOFETCH, mode);
+        if (fresh(AUTOFETCH_STICKERS)) this.#apply(AUTOFETCH_STICKERS, stickers);
+        if (fresh(AUTOFETCH_MAX)) this.#apply(AUTOFETCH_MAX, max);
+        if (fresh(KEEP_DECRYPTED)) this.#apply(KEEP_DECRYPTED, keep);
+        if (fresh(AUTOFETCH_METERED)) this.#apply(AUTOFETCH_METERED, metered);
         // Off: a plaintext cache left by an earlier spell (or version) goes.
         if (!this.#keepDecrypted) await this.#dropPlain();
     }
@@ -370,6 +384,11 @@ export class Attachments {
      * written, which leaves the default in force (`AppSettings::applyValue`).
      */
     applySetting(key: string, value: string): void {
+        this.#followed.set(key, ++this.#gen);
+        this.#apply(key, value);
+    }
+
+    #apply(key: string, value: string): void {
         if (key === AUTOFETCH) {
             this.#autofetch = value || AUTOFETCH_DEFAULT;
         } else if (key === AUTOFETCH_MAX) {

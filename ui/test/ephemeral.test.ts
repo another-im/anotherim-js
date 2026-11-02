@@ -131,6 +131,27 @@ describe('the chat timer', () => {
         expect(s.ui.state.toast).toMatch(/^Could not set the timer/);
     });
 
+    it('a timer set while the read is out is not undone by its older answer', async () => {
+        const { transport, store: s } = await store();
+        const ctl = ephemeral(s);
+        ctl.ensure(ACC, MIRA);
+        void ctl.set(ACC, MIRA, 86_400);
+        transport.answer('ephemeral', 'get_timer', 0);
+        await flush();
+        expect(ctl.timer(ACC, MIRA)).toBe(86_400);
+        expect(ctl.supported(ACC)).toBe(true);
+    });
+
+    it('a <TimerChanged> while the read is out is not undone by its older answer', async () => {
+        const { transport, store: s } = await store();
+        const ctl = ephemeral(s);
+        ctl.ensure(ACC, MIRA);
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: MIRA, seconds: 300, by: MIRA });
+        transport.answer('ephemeral', 'get_timer', 3600);
+        await flush();
+        expect(ctl.timer(ACC, MIRA)).toBe(300);
+    });
+
     it('follows <TimerChanged> from the peer or another device of ours', async () => {
         const { transport, store: s } = await store();
         ephemeral(s);

@@ -7,6 +7,8 @@ import type { Transfer } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Attachments, CACHE, localHost, UndecryptableAttachment } from '../src/state/attachments.js';
 import { FakeXhr, installXhr, restoreXhr } from './state-cov-helpers-a.js';
+import { fakeBackend } from './fake-transport.js';
+import { AUTOFETCH, AUTOFETCH_FOREIGN, KEEP_DECRYPTED } from '../src/state/preferences.js';
 
 /*
  * Attachments where the browser's cache storage is not what the page
@@ -195,5 +197,26 @@ describe('hosts', () => {
     it('takes a URL whose host cannot be read for a local one, which no sticker comes from by itself', () => {
         expect(localHost('https://bad host/x.png')).toBe(true);
         expect(localHost('https://media.example.org/x.png')).toBe(false);
+    });
+});
+
+describe('the policy read at the start', () => {
+    it('does not undo what was followed while its reads were out', async () => {
+        const { transport, backend } = await fakeBackend();
+        const a = new Attachments(new TackyApi(backend), () => undefined);
+        const loaded = a.loadPolicy();
+        // Storage holds attachments plain and the reader picks Never, both
+        // before the six answers come back with what was there before.
+        a.applySetting(KEEP_DECRYPTED, '1');
+        a.applySetting(AUTOFETCH, 'never');
+        const gets = transport.calls('setting', 'get');
+        expect(gets).toHaveLength(6);
+        for (const [args, token] of gets) {
+            transport.deliver(['result', token!, args.key === AUTOFETCH ? 'everyone' : '']);
+        }
+        await loaded;
+        expect(a.keepDecrypted).toBe(true);
+        // No migration of the older `everyone`; the foreign-host gate follows Never.
+        expect(transport.calls('setting', 'set').map(([args]) => args)).toEqual([{ key: AUTOFETCH_FOREIGN, value: '0' }]);
     });
 });

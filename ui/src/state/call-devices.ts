@@ -99,6 +99,14 @@ export class CallDevices {
     #unmuted: Record<'capture' | 'playback', number> = { capture: 1, playback: 1 };
     #browser: BrowserDevices;
     #stopWatching: (() => void) | undefined;
+    /**
+     * Every native refresh and every pick (ours, or the backend's event)
+     * takes the next number, and each device and volume keeps the number of
+     * its last pick: an answer to a read that went out before it says what
+     * was there before, and does not put it back until the event does.
+     */
+    #gen = 0;
+    #pickedAt = new Map<string, number>();
 
     constructor(
         backend: Backend,
@@ -113,10 +121,10 @@ export class CallDevices {
             camera: endpoint(),
         };
         // No `acc` to filter on: these are process-global, as the C++ says.
-        backend.on('audio', 'PreferredDevice', (a) => this.#nativeOnly(() => this.#applyDevice(kindOf(a), str(a.id))));
-        backend.on('audio', 'Volume', (a) => this.#nativeOnly(() => this.#applyVolume(kindOf(a), num(a.volume, 1))));
+        backend.on('audio', 'PreferredDevice', (a) => this.#nativeOnly(() => this.#pickDevice(kindOf(a), str(a.id))));
+        backend.on('audio', 'Volume', (a) => this.#nativeOnly(() => this.#pickVolume(kindOf(a), num(a.volume, 1))));
         for (const name of ['PreferredCamera', '<PreferredCamera>']) {
-            backend.on('video', name, (a) => this.#nativeOnly(() => this.#applyDevice('camera', str(a.id))));
+            backend.on('video', name, (a) => this.#nativeOnly(() => this.#pickDevice('camera', str(a.id))));
         }
     }
 
@@ -146,7 +154,7 @@ export class CallDevices {
             if (kind === 'camera') this.api.videoSetPreferredCamera(id);
             else this.api.audioSetPreferredDevice(kind, id);
             // The event confirms it; do not wait to redraw.
-            this.#applyDevice(kind, id);
+            this.#pickDevice(kind, id);
             return;
         }
         this.#store(KEYS[kind], id);
@@ -156,9 +164,13 @@ export class CallDevices {
 
     setVolume(kind: 'capture' | 'playback', volume: number): void {
         const v = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1));
-        if (this.#state.engine === 'native') this.api.audioSetVolume(kind, v);
-        else if (kind === 'playback') this.#store(KEYS.playbackVolume, String(v));
-        else return;
+        if (this.#state.engine === 'native') {
+            this.api.audioSetVolume(kind, v);
+            this.#pickVolume(kind, v);
+            return;
+        }
+        if (kind !== 'playback') return;
+        this.#store(KEYS.playbackVolume, String(v));
         this.#applyVolume(kind, v);
     }
 
@@ -190,17 +202,19 @@ export class CallDevices {
         // one that fails leaves what is shown alone (`handleError`).
         const ask = <T>(p: Promise<T>, then: (v: T) => void) =>
             p.then(then, (err: unknown) => console.warn('anotherim: a device read did not answer:', message(err)));
+        const gen = ++this.#gen;
+        const unpicked = (what: string) => (this.#pickedAt.get(what) ?? 0) < gen;
         await Promise.all([
             ask(this.api.audioEnumerateDevices(), (d) => {
                 this.#patchEndpoint('capture', { devices: options(d?.capture) });
                 this.#patchEndpoint('playback', { devices: options(d?.playback) });
             }),
-            ask(this.api.audioGetPreferredDevice('capture'), (id) => this.#applyDevice('capture', str(id))),
-            ask(this.api.audioGetPreferredDevice('playback'), (id) => this.#applyDevice('playback', str(id))),
-            ask(this.api.audioGetVolume('capture'), (v) => this.#applyVolume('capture', num(v, 1))),
-            ask(this.api.audioGetVolume('playback'), (v) => this.#applyVolume('playback', num(v, 1))),
+            ask(this.api.audioGetPreferredDevice('capture'), (id) => unpicked('device:capture') && this.#applyDevice('capture', str(id))),
+            ask(this.api.audioGetPreferredDevice('playback'), (id) => unpicked('device:playback') && this.#applyDevice('playback', str(id))),
+            ask(this.api.audioGetVolume('capture'), (v) => unpicked('volume:capture') && this.#applyVolume('capture', num(v, 1))),
+            ask(this.api.audioGetVolume('playback'), (v) => unpicked('volume:playback') && this.#applyVolume('playback', num(v, 1))),
             ask(this.api.videoEnumerateCameras(), (cams) => this.#patchEndpoint('camera', { devices: options(cams) })),
-            ask(this.api.videoGetPreferredCamera(), (id) => this.#applyDevice('camera', str(id))),
+            ask(this.api.videoGetPreferredCamera(), (id) => unpicked('device:camera') && this.#applyDevice('camera', str(id))),
         ]);
     }
 
@@ -264,6 +278,16 @@ export class CallDevices {
 
     #nativeOnly(fn: () => void): void {
         if (this.#state.engine === 'native') fn();
+    }
+
+    #pickDevice(kind: DeviceKind | '', id: string): void {
+        if (kind) this.#pickedAt.set(`device:${kind}`, ++this.#gen);
+        this.#applyDevice(kind, id);
+    }
+
+    #pickVolume(kind: DeviceKind | '', volume: number): void {
+        if (kind) this.#pickedAt.set(`volume:${kind}`, ++this.#gen);
+        this.#applyVolume(kind, volume);
     }
 
     #applyDevice(kind: DeviceKind | '', id: string): void {

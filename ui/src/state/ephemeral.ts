@@ -72,6 +72,14 @@ export class Ephemeral extends Observable {
     #missing = new Set<string>();
     /** Rooms (by key) we moderate, as `muc my_role`/`my_affiliation` last said. */
     #moderates = new Set<string>();
+    /**
+     * Every `get_timer` sent and every timer written (our `set`, a
+     * `<TimerChanged>`) takes the next number, and each chat keeps the
+     * number of its last write: an answer to a read that went out before it
+     * says what was there before, and does not put it back.
+     */
+    #gen = 0;
+    #timerAt = new Map<string, number>();
 
     constructor(store: Store) {
         super();
@@ -82,6 +90,7 @@ export class Ephemeral extends Observable {
             if (!acc || !jid) return;
             this.#working.add(acc);
             this.#timers.set(key(acc, jid), Math.max(0, Number(a.seconds) || 0));
+            this.#timerAt.set(key(acc, jid), ++this.#gen);
             this.changed();
         };
         for (const name of ['TimerChanged', '<TimerChanged>']) store.backend.on('ephemeral', name, onChanged);
@@ -150,10 +159,12 @@ export class Ephemeral extends Observable {
         if (!acc || !jid || this.#asked.has(k) || this.#missing.has(acc)) return;
         this.#asked.add(k);
         if (jid.endsWith('?join')) void this.askRole(acc, jid);
+        const gen = ++this.#gen;
         void this.#store.backend
             .request<number>('ephemeral', 'get_timer', { acc, jid })
             .then((v) => {
                 this.#working.add(acc);
+                if ((this.#timerAt.get(k) ?? 0) > gen) return;
                 this.#timers.set(k, Math.max(0, Number(v) || 0));
                 this.changed();
             })
@@ -169,6 +180,7 @@ export class Ephemeral extends Observable {
         const k = key(acc, jid);
         const was = this.#timers.get(k);
         this.#timers.set(k, seconds);
+        this.#timerAt.set(k, ++this.#gen);
         this.changed();
         try {
             await this.#store.backend.request('ephemeral', 'set_timer', { acc, jid, seconds });

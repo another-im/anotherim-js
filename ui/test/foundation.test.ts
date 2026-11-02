@@ -93,6 +93,56 @@ describe('Settings', () => {
         expect(transport.calls('setting', 'set')[0]).toEqual([{ key: 'log_level', value: 'info' }, undefined]);
         expect(settings.get('log_level')).toBe('info');
     });
+
+    it('a set wins over a read that went out before it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const seen: string[] = [];
+        settings.subscribe((k, v) => seen.push(`${k}=${v}`));
+        const before = settings.read('store_plain');
+        settings.set('store_plain', '1');
+        // The read went out first, so it answers what was there before.
+        transport.answer('setting', 'get', '');
+        expect(await before).toBe('1');
+        expect(settings.get('store_plain')).toBe('1');
+        expect(seen).toEqual(['store_plain=1']);
+    });
+
+    it('a read asked after a set does not join the one sent before it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const before = settings.read('store_plain');
+        settings.set('store_plain', '1');
+        const after = settings.read('store_plain');
+        const gets = transport.calls('setting', 'get');
+        expect(gets).toHaveLength(2);
+        transport.deliver(['result', gets[0][1]!, '']);
+        transport.deliver(['result', gets[1][1]!, '1']);
+        expect([await before, await after]).toEqual(['1', '1']);
+        // Once both are in, a read joins nothing and asks again.
+        void settings.read('store_plain');
+        expect(transport.calls('setting', 'get')).toHaveLength(3);
+    });
+
+    it('a <Changed> wins over a read that went out before it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const before = settings.read('chat_avatars');
+        transport.event('setting', 'Changed', { key: 'chat_avatars', value: '0' });
+        transport.answer('setting', 'get', '1');
+        expect(await before).toBe('0');
+        expect(settings.get('chat_avatars')).toBe('0');
+    });
+
+    it('a read that went out after the last write is applied', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        settings.set('chat_avatars', '0');
+        const after = settings.read('chat_avatars');
+        transport.answer('setting', 'get', '1');
+        expect(await after).toBe('1');
+        expect(settings.get('chat_avatars')).toBe('1');
+    });
 });
 
 describe('menus', () => {

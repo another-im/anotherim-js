@@ -665,10 +665,10 @@ export class StorageControl extends Observable {
         try {
             const settings = this.#store.settings;
             settings.set(STORE_PLAIN, '1');
-            // Read back; a read already in flight (the open's
-            // `reconcilePlain`) answers what was there before the write,
-            // and the one after it what the store now holds.
-            if ((await settings.read(STORE_PLAIN).catch(() => '')) !== '1') await settings.read(STORE_PLAIN).catch(() => '');
+            // Read back: answered once libtacky has committed the write. A
+            // read already in flight (the open's `reconcilePlain`) is not
+            // joined, since it answers what was there before.
+            await settings.read(STORE_PLAIN).catch(() => '');
             const d = this.#device;
             const viaShell = typeof d?.deviceUnlockDecrypt === 'function';
             await this.#act(() => (viaShell ? this.#answered(() => d!.deviceUnlockDecrypt!()) : this.#store.api.storageDecrypt()));
