@@ -124,20 +124,14 @@ class PushServiceImpl : PushService() {
         Log.i(TAG, "push: a muted chat, dropped ($who)")
         return
       }
-      // No activity and no backend in this process: connect and fetch, and
-      // post the real notices (PushConnectWorker). The summary is kept and
-      // shown only if the run cannot do that (PushConnect.Run.fallback). A
-      // call's push without a caller is a summary, as before.
-      if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
-        PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis())
-        PushConnectWorker.enqueue(context)
-        Log.i(TAG, "push: no app up, a headless run connects for it ($who)")
-        return
-      }
       // A repeat inside the window (PushNotices.alerts) updates the notice
       // without a second sound: one message pushed three times alerts once.
       // A message the live session (or an earlier push) told of already is
       // not posted again (PushNotices.told, ShellNotifications.showSealed).
+      // Posted now whatever comes next (the shell audit of 2026-11-02,
+      // android-1): a connect-on-push run may wait minutes or hours for the
+      // system once the expedited quota is spent, and a messenger rings
+      // when the message comes.
       val repeat = !PushNotices.told(push.key, push.ids) && !PushNotices.alerts(push.key, System.currentTimeMillis())
       val shown = ShellNotifications.showSealed(
         context, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
@@ -147,6 +141,17 @@ class PushServiceImpl : PushService() {
         ids = push.ids,
       )
       if (shown) Log.i(TAG, "push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
+      // No activity and no backend in this process: connect and fetch, and
+      // post the real notices (PushConnectWorker), which replace the
+      // summary quietly (PushNotices.toldByPush, PushConnect.quietOver).
+      // The summary is kept for the run, marked shown: it is what the run
+      // waits for, and never shown a second time. A call's push without a
+      // caller is a summary, as before.
+      if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+        PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis(), shown = true)
+        PushConnectWorker.enqueue(context)
+        Log.i(TAG, "push: no app up, a headless run connects for it ($who)")
+      }
     }
 
     /** The connector's distributors, listed once (PushRegistration says why). */

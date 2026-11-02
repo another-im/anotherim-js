@@ -328,6 +328,18 @@ object ShellNotifications {
   }
 
   /**
+   * Withdraw the chat's notice if it is still a push's summary: one the
+   * messages read have not replaced (PushConnectWorker, a run that found
+   * nothing to alert for in the chat). A readable notice stays.
+   */
+  @Synchronized
+  fun withdrawSealed(context: Context, rawKey: String) {
+    val key = ChatNotices.key(rawKey)
+    val n = shade(context, System.currentTimeMillis())[key] ?: return
+    if (!n.readable) withdraw(context, key)
+  }
+
+  /**
    * The person read or wrote `acc`'s chat `chat` somewhere -- on another
    * device, which the call tier hears as `notify <SealedRead>` and a full
    * session as `message <OwnRead>`, or the server's read push (a summary of

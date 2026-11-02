@@ -94,15 +94,24 @@ class PushServiceRoboTest {
 
   // -- a push ----------------------------------------------------------------------
 
-  @Test fun aPushWithNoActivityUpStartsAHeadlessRunAndKeepsItsSummary() {
-    open("""{"acc":"ann@x","jid":"bob@x","count":2}""")
+  @Test fun aPushWithNoActivityUpShowsItsSummaryAtOnceAndStartsAHeadlessRun() {
+    // The shell audit of 2026-11-02, android-1: the summary rings now, not
+    // when the run gets to it (minutes to hours once the expedited quota is
+    // spent); the run is queued after it and keeps it as shown.
+    open("""{"acc":"ann@x","jid":"bob@x","count":2,"ids":["m1"]}""")
     service().onMessage(PushMessage(byteArrayOf(1), true), "default")
+    val n = chat("ann@x", "bob@x")!!
+    assertEquals(PushNotices.newMessages(2), n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals(PushNotices.CHANNEL, n.channelId)
+    assertFalse(androidx.core.app.NotificationCompat.getGroupAlertBehavior(n) == androidx.core.app.NotificationCompat.GROUP_ALERT_SUMMARY)
     val pending = PushConnect.pending(app).single()
     assertEquals("bob@x", pending.jid)
     assertEquals(2, pending.count)
     assertFalse(pending.quiet)
+    assertTrue(pending.shown)
+    assertEquals(listOf("m1"), pending.ids)
     assertTrue(queued().isNotEmpty())
-    assertTrue(Robo.notices().isEmpty())
+    assertTrue(PushNotices.toldByPush("ann@x\u001fbob@x", listOf("m1")))
   }
 
   @Test fun aPushTheConnectorCouldNotDecryptOrOpenIsDropped() {

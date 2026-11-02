@@ -20,8 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * here headless (HeadlessBackend), on the same store as the app's, connects
  * every enabled account as a normal start does, catches up, and its
  * `notify <Notify>` events become real notices with sender and text, as
- * the page would post them. Then, after a quiet spell, it stops. Whatever
- * the run could not settle falls back to the push's own summary.
+ * the page would post them, replacing the push's summary PushServiceImpl
+ * posted at once, quietly. Then, after a quiet spell, it stops. Whatever
+ * the run could not settle keeps the push's own summary.
  *
  * An expedited WorkManager job, because that is what Android offers for a
  * minute of work started from the background: a foreground service may not
@@ -111,8 +112,14 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     private val parked = HashMap<String, MutableList<JSONObject>>()
     private val ringing = AtomicBoolean(false)
     private val callsChanged: () -> Unit = { ringing.set(calls.coordinator.hasCalls()) }
+    /** The chats whose idless summary has quieted one notice of this run already (PushConnect.quietOver). */
+    private val covered = HashSet<String>()
 
     fun go() {
+      // The summaries went up when their pushes came, maybe in a process
+      // gone since: their messages are told of by a push, so the readable
+      // notice for one replaces the summary without a second sound.
+      for (p in PushConnect.pending(ctx)) if (p.shown) PushNotices.noteTold(p.key, p.ids, byPush = true)
       calls.onMain {
         calls.coordinator.addListener(callsChanged)
         callsChanged()
@@ -158,7 +165,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       HeadlessBackend.stop()
       // Its calls go with it: a ringing one would ring on with nothing to end it.
       calls.onMain { calls.coordinator.backendGone() }
-      fallback(ctx, run.fallback(PushConnect.take(ctx, decidedAt), decidedAt))
+      val taken = PushConnect.take(ctx, decidedAt)
+      for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
+      fallback(ctx, run.fallback(taken, decidedAt))
     }
 
     private fun send(frame: String) {
@@ -310,8 +319,13 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       // A catch-up can alert several times for one chat: the first rings,
       // the rest within the window only update it (PushNotices.alerts).
       val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
+      // A summary that named no message rang for this chat already: the
+      // first notice read for it replaces it quietly.
+      val chat = PushConnect.chatKey(n.key)
+      val announced = chat !in covered && PushConnect.quietOver(PushConnect.pending(ctx), n.key)
+      if (announced) covered.add(chat)
       ShellNotifications.showMessage(
-        ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat, quietChannel = n.silent,
+        ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || announced, quietChannel = n.silent,
         ids = PushNotices.idsOf(args),
       )
       run.shown.add(PushConnect.chatKey(n.key))
@@ -344,9 +358,13 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
     }
 
-    /** The push's own summaries, as PushServiceImpl showed them before connect-on-push. */
+    /**
+     * The push's own summaries, as PushServiceImpl showed them before
+     * connect-on-push: those it did not show at once already (a summary
+     * an older build kept for the run).
+     */
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {
-      for (p in pending) {
+      for (p in PushConnect.unshown(pending)) {
         val repeat = !PushNotices.alerts(p.key, System.currentTimeMillis())
         ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat, quietChannel = p.silent)
       }

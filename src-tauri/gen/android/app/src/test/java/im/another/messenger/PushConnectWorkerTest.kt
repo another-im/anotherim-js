@@ -149,6 +149,83 @@ class PushConnectWorkerTest {
     assertTrue(PushConnect.pending(app).isEmpty())
   }
 
+  /** A push for `jid` as PushServiceImpl handles it now: its summary shown at once, kept as shown. */
+  private fun deliverFor(jid: String, count: Int = 1, ids: List<String> = emptyList()) {
+    NativeFake.opened = JSONObject().put("acc", "ann@x").put("jid", jid).put("count", count).put("ids", JSONArray(ids)).toString()
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+  }
+
+  private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
+
+  @Test fun theSummaryRingsFirstAndTheRunsNoticeReplacesItQuietly() {
+    // The shell audit of 2026-11-02, android-1: the push's summary goes up
+    // when the push comes; the run, later, reads the message and replaces
+    // it without a second sound -- by its ids, even in a process that died
+    // since (the in-memory record gone), or, with none named, by the chat.
+    WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    deliverFor("bob@x", ids = listOf("m1"))
+    deliverFor("room@muc.x")
+    deliverFor("cid@x", count = 2)
+    val sealed = chat("ann@x", "bob@x")!!
+    assertEquals(PushNotices.newMessages(1), sealed.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertFalse(quiet(sealed))
+    assertNotNull(chat("ann@x", "room@muc.x"))
+    assertTrue(PushConnect.pending(app).all { it.shown })
+    // A new process for the run, past the repeat window.
+    PushNotices.forgetTold()
+    @Suppress("UNCHECKED_CAST")
+    (Robo.getStatic(PushNotices::class.java, "alertedAt") as HashMap<String, Long>).clear()
+    val b = Backend()
+    b.events.addAll(
+      listOf(
+        connected(), catchup(false),
+        // unread 2 over a summary of 1: more than the push rang for, so
+        // ChatNotices' own echo rule does not quiet it; the ids and the
+        // chat's idless summary do.
+        event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("body", "hi").put("unread", 2).put("id", "m1")),
+        event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "room@muc.x?join").put("body", "yo").put("nick", "mira").put("unread", 2)),
+        catchup(true),
+      ),
+    )
+    b.install()
+    run()
+    val bob = chat("ann@x", "bob@x")!!
+    assertEquals(listOf("hi"), lines(bob))
+    assertTrue(quiet(bob))
+    val room = chat("ann@x", "room@muc.x")!!
+    assertEquals(listOf("yo"), lines(room))
+    assertTrue(quiet(room))
+    // cid@x's account settled with nothing to tell for it: its summary goes,
+    // as it never showed before android-1.
+    assertNull(chat("ann@x", "cid@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun aShownSummaryIsNotShownAgainWhenTheRunFailsAndAnotherMessageRings() {
+    WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    deliverFor("bob@x", count = 3, ids = listOf("m1"))
+    val first = chat("ann@x", "bob@x")!!
+    // The account fails: the summary stays as it was, not posted again.
+    val b = Backend()
+    b.events.add(event("conn", "AuthError", JSONObject().put("acc", "ann@x")))
+    b.install()
+    run()
+    val after = chat("ann@x", "bob@x")!!
+    assertEquals(first.`when`, after.`when`)
+    assertEquals(PushNotices.newMessages(3), after.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertTrue(PushConnect.pending(app).isEmpty())
+    // A message of the same chat the push did not name rings.
+    Robo.nm.cancelAll()
+    deliverFor("bob@x", ids = listOf("m1"))
+    @Suppress("UNCHECKED_CAST")
+    (Robo.getStatic(PushNotices::class.java, "alertedAt") as HashMap<String, Long>).clear()
+    val c = Backend()
+    c.events.addAll(listOf(connected(), event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("body", "new").put("unread", 4).put("id", "m2")), catchup(true)))
+    c.install()
+    run()
+    assertFalse(quiet(chat("ann@x", "bob@x")!!))
+  }
+
   @Test fun aNoticeBeforeItsChatListWaitsForTheNamesAndOwnReadsWithdraw() {
     pushFor("bob@x")
     val b = Backend()
