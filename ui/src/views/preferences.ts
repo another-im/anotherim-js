@@ -17,7 +17,7 @@ import {
     preservesHistory,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
-    DETAILS_PANE,
+    DIALOG_MODE,
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
@@ -31,6 +31,7 @@ import {
     preferences,
     type Preferences,
 } from '../state/preferences.js';
+import { dialogModeSetting } from '../state/dialogs.js';
 import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
@@ -1267,20 +1268,30 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // Where the contact's or room's page opens (state/details.ts):
-            // on, beside the chat; off, over it. A phone-width window has no
-            // room beside the chat and takes the sheet whatever this says,
-            // so the Android app has no such row. A room's members beside
-            // the chat are the panel's own close and People button's to say
-            // (ROOM_MEMBERS), no row here since 2026-10-27.
+            // Where the dialogs that can sit beside the chat open
+            // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
+            // platform, resolution and settings we have"): 0.8's one switch,
+            // in the place of 0.7's details row, which it replaces
+            // (`details_pane`, migrated). A phone's window and the Android
+            // app have one pane and take the popups whatever it says, so
+            // the Android app has no such row. A room's members follow it
+            // too, but keep no row of their own (ROOM_MEMBERS, the pane's
+            // close and the People button, since 2026-10-27).
             androidShell()
                 ? nothing
-                : toggleRow({
-                      title: t('Conversation details beside the chat'),
-                      subtitle: t('Off opens them over the chat. A narrow window always shows them over the chat.'),
-                      checked: p.get(DETAILS_PANE) === 'sidebar',
-                      cls: 'details-pane',
-                      onChange: (on) => p.set(DETAILS_PANE, on ? 'sidebar' : 'modal'),
+                : choiceRow({
+                      title: t('Where dialogs open'),
+                      subtitle: t(
+                          "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.",
+                      ),
+                      name: 'dialog-mode',
+                      options: [
+                          { label: t('Auto'), value: 'auto' },
+                          { label: t('Popups'), value: 'modal' },
+                          { label: t('Beside the chat'), value: 'attached' },
+                      ],
+                      value: dialogModeSetting(p.get(DIALOG_MODE)),
+                      onPick: (v) => p.set(DIALOG_MODE, v),
                   }),
             // What Enter does in the composer: the platform's own way, and
             // over it one switch, the double Enter (ENTER_MODE `1`; the user,

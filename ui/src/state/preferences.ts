@@ -118,11 +118,22 @@ export const MESSAGE_STYLING = 'message_styling';
 export const SENT_FILES_CAP = 'sent_files_cap_bytes';
 export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
 /**
- * Where the page about the open conversation (a contact's, a room's) is
- * drawn: `modal` (the default), a sheet over the panes as it always was;
- * `sidebar`, a column beside the chat, as Telegram for macOS does. At phone
- * width there is no room beside the chat and it is the sheet either way
- * (`state/details.ts`).
+ * Where the dialogs that can sit beside the chat go (state/dialogs.ts; the
+ * user, 2026-10-27: "all of these dialogs - can be in two modes -- default
+ * (modal popups) or attached ... and the mode depends on platform,
+ * resolution and settings we have"): `auto` (the default) puts the
+ * companions -- the conversation's details, a room's members, the console,
+ * contacts, calls, media, service discovery and the like -- beside the chat
+ * on a window 1100 px wide or more with room for them; `modal` ("Popups")
+ * keeps every dialog over the window; `attached` ("Beside the chat") puts
+ * every companion beside the chat wherever it fits. A phone's window and
+ * the Android app have one pane and take the popups whatever it says.
+ */
+export const DIALOG_MODE = 'dialog_mode';
+/**
+ * 0.7's switch for the details column alone, `modal` or `sidebar`; folded
+ * into DIALOG_MODE in 0.8 (`migrateDetailsPane`) and no longer read
+ * otherwise.
  */
 export const DETAILS_PANE = 'details_pane';
 /**
@@ -226,7 +237,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [SHOW_STICKERS]: '1',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
-    [DETAILS_PANE]: 'modal',
+    [DIALOG_MODE]: 'auto',
     [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
@@ -300,6 +311,7 @@ export class Preferences extends Observable {
     async refresh(): Promise<void> {
         const { api, settings } = this.#store;
         await settings.load(KEYS);
+        await migrateDetailsPane(this.#store);
         this.#loaded = true;
         this.#applyLogToFile();
         this.#applyLogLevel();
@@ -341,6 +353,28 @@ export class Preferences extends Observable {
     #applyLogNative(): void {
         this.#store.api.logSetNativeLevel(this.get(LOG_NATIVE) !== '0' ? 'debug' : 'none');
     }
+}
+
+/**
+ * 0.7's `details_pane` folded into `dialog_mode`, once: the old key read
+ * and removed (written empty, which reads as never written). `sidebar` put
+ * the open chat's page beside it; under Auto, the default, it still is on a
+ * wide window, so `dialog_mode` is left at Auto. `modal` was the default and
+ * mostly never chosen, so it too leaves Auto rather than turn every column
+ * into a popup. A `dialog_mode` already chosen is never touched. Resolves
+ * what the old key said ('' when there was none).
+ */
+export async function migrateDetailsPane(store: Store): Promise<string> {
+    const { settings } = store;
+    let old: string;
+    try {
+        old = await settings.read(DETAILS_PANE);
+    } catch {
+        return '';
+    }
+    if (!old) return '';
+    settings.set(DETAILS_PANE, '');
+    return old;
 }
 
 /** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`, "Send with a double Enter"). */

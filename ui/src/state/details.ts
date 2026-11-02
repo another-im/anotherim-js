@@ -1,17 +1,20 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { sameChat } from '../protocol/model.js';
-import { DETAILS_PANE, ROOM_MEMBERS } from './preferences.js';
-import { DETAILS_COLUMN_WIDTH, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
+import { DIALOG_MODE, ROOM_MEMBERS } from './preferences.js';
+import { DETAILS_COLUMN_WIDTH, columnAllowed, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
 import type { AttachedSpec, UiEnv } from './ui.js';
 
 /*
  * The page about the open conversation -- the contact's for a 1:1 chat, the
- * room's for a group chat -- and where it is drawn. As a sheet over the
- * panes by default, the way `ContactDetailsPage.qml` is pushed in the Qt
- * client; or, with Preferences' `details_pane` at `sidebar`, as a column
- * beside the chat that stays up while the chat is read and written in, as
- * Telegram for macOS keeps its info panel.
+ * room's for a group chat -- and where it is drawn. As a column beside the
+ * chat that stays up while the chat is read and written in, as Telegram for
+ * macOS keeps its info panel, where Preferences' `dialog_mode` and the
+ * window let the dialogs sit beside the chat (state/dialogs.ts: Auto on a
+ * window 1100 px wide or more, Beside the chat wherever it fits); else as
+ * a sheet over the panes, the way `ContactDetailsPage.qml` is pushed in the
+ * Qt client. (0.7 had a switch of its own for this column, `details_pane`,
+ * folded into `dialog_mode` in 0.8.)
  *
  * The column has no conversation of its own: it always shows the open chat
  * on the active account, so opening another chat with it up shows that
@@ -24,13 +27,15 @@ import type { AttachedSpec, UiEnv } from './ui.js';
  *
  * A room's people are the column's other page (the user, 2026-10-13: "people
  * button that opens sidebar with MUC participants"): the header's People
- * button puts them beside the chat whatever the preference, since they are
- * a list to keep an eye on rather than a page to read once, and as a sheet
- * only at phone width. The column shows one page at a time.
+ * button puts them beside the chat where the dialogs may be (they had their
+ * own rule in 0.7, beside the chat whatever `details_pane` said; 0.8's one
+ * `dialog_mode` covers them too), else a sheet. The column shows one page
+ * at a time, and is the right column other companions (contacts, service
+ * discovery...) take too: one of them up there is not the details column.
  *
  * And a room opens with them up (the user, 2026-10-20: "we have too much
- * empty space nowadays"): on a window wider than a phone, a room opened
- * while the column is down brings the people up, unless the person put them
+ * empty space nowadays"): where the dialogs may sit beside the chat, a room
+ * opened while the right column is empty brings the people up, unless the person put them
  * away last time -- the pane's close and the People button write
  * `room_members` (Preferences) `0` when they take it down and `1` when they
  * bring it up. The column's details page, if up, is left as it is; a 1:1
@@ -78,6 +83,9 @@ registerDialogMeta('contact-info', CONTACT_INFO_META);
 registerDialogMeta('muc-details', MUC_DETAILS_META);
 registerDialogMeta('muc-people', MUC_PEOPLE_META);
 
+/** The kinds that are the details column's pages; anything else in the right column is another companion. */
+export const DETAILS_KINDS: ReadonlySet<string> = new Set(['contact-info', 'muc-details', 'muc-people']);
+
 /** The kind the column's page is drawn as: the people, or the open chat's own page by its kind. */
 function kindOf(panel: DetailsPanel, groupchat: boolean): string {
     if (panel === 'people') return 'muc-people';
@@ -115,10 +123,11 @@ export class Details extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        // Switched back to the sheet while the column is up: it goes, rather
-        // than staying as the one column the preference no longer allows.
+        // Switched to Popups while the column is up: it goes, rather than
+        // waiting out of sight for a setting that no longer allows it. Not
+        // the people's `room_members`: the person did not put them away.
         store.settings.subscribe((key, value) => {
-            if (key === DETAILS_PANE && value !== 'sidebar' && this.shown && this.panel === 'info') this.close();
+            if (key === DIALOG_MODE && value === 'modal' && this.shown) store.ui.detach('details');
         });
         store.subscribe(() => this.#opened());
         // The column's watchers are told when the slot moves or the room
@@ -137,8 +146,10 @@ export class Details extends Observable {
         return a ? `${a.id} ${this.visible}` : '';
     }
 
+    /** The right column while it is this one's: the people or the open chat's page, not another companion. */
     #spec(): AttachedSpec | undefined {
-        return this.#store.ui.attached('details');
+        const a = this.#store.ui.attached('details');
+        return a && DETAILS_KINDS.has(a.kind) ? a : undefined;
     }
 
     /** Whether the side column is up. It shows `store.state.openChat` on `store.state.activeAccount`. */
@@ -217,21 +228,22 @@ export class Details extends Observable {
     }
 
     /**
-     * Where the page goes (state/dialogs.ts `dialogMode`). Whoever comes
-     * here -- the header, the chat header's menu, the encryption bar --
-     * asks for the open conversation's own page, so the policy is told
-     * that `jid` is the open one: today's rule, which never looked. (The
-     * Contacts window's Details… comes here for a contact that may not be
-     * the open chat, and the column it brings up shows the open chat, as it
-     * always has; the policy's "anyone else's page is a sheet" is for 0.8.)
+     * Where the page goes (state/dialogs.ts `dialogMode`), told the chat
+     * really open: the header, the chat header's menu and the encryption
+     * bar ask for the open conversation's own page, which may be beside
+     * it; the Contacts window's Details… for anyone else gets the sheet
+     * (0.7 brought up the column, which showed the open chat instead --
+     * wrong once Contacts can itself be that column, 0.8).
      */
     #mode(kind: string, acc: string, jid: string): DialogMode {
-        return dialogMode(kind, dialogMeta(kind), { acc, jid }, readEnv(this.#store), { openChat: jid, activeAccount: acc });
+        const { openChat, activeAccount } = this.#store.state;
+        return dialogMode(kind, dialogMeta(kind), { acc, jid }, readEnv(this.#store), { openChat, activeAccount });
     }
 
     /**
-     * A chat opened: a room, on a window wider than a phone, with the column
-     * down and the people not put away last time, gets them up. Up but
+     * A chat opened: a room, where the dialogs may sit beside the chat, with
+     * the right column empty and the people not put away last time, gets
+     * them up. Up but
      * without room (`setRoom`) they wait out of sight as any column does.
      * Once per opening, so a pane put away stays away while the room is open.
      */
@@ -243,7 +255,7 @@ export class Details extends Observable {
         // A room's row may land after it is opened (a join): asked again then.
         if (jid && !chat) return;
         this.#seen = key;
-        if (!chat?.groupchat || this.shown || this.#phone()) return;
+        if (!chat?.groupchat || this.#store.ui.attached('details') || !columnAllowed(readEnv(this.#store))) return;
         if (this.#store.settings.get(ROOM_MEMBERS, '1') === '0') return;
         this.#show('people', acc, jid, true);
     }
@@ -257,12 +269,6 @@ export class Details extends Observable {
         if (this.shown && this.panel === panel) return;
         this.#panel = panel;
         this.#store.ui.attach(kindOf(panel, groupchat), { acc, jid });
-    }
-
-    /** The shell's own 720px: one pane at a time, no column anywhere. */
-    #phone(): boolean {
-        const mm = typeof window === 'undefined' ? undefined : window.matchMedia;
-        return typeof mm === 'function' && mm.call(window, '(max-width: 720px)').matches;
     }
 }
 

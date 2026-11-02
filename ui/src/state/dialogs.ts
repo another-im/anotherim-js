@@ -1,5 +1,5 @@
 import { androidShell } from './android-shell.js';
-import { DETAILS_PANE } from './preferences.js';
+import { DIALOG_MODE } from './preferences.js';
 
 /*
  * Every dialog of the app, and where it is drawn (the user, 2026-10-27:
@@ -17,9 +17,11 @@ import { DETAILS_PANE } from './preferences.js';
  * it is now is `dialogMode`, asked by `Ui.show`.
  *
  * "No switch should be in 0.7.x -- only the design of this internally"
- * (the same day): the policy here reproduces the placement the app had
- * before there was a policy, cell for cell (ui/test/dialogs-policy.test.ts
- * holds the table), so that 0.8's switch is a change to this one function.
+ * (the same day): 0.7 reproduced the placement the app had before there
+ * was a policy; 0.8 (design §3b, in 0.8.0-beta1 by the user's ruling of
+ * 2026-11-02) is the switch, Preferences' `dialog_mode` -- Auto, Popups,
+ * Beside the chat -- read by this one function (ui/test/dialogs-policy.test.ts
+ * holds the table).
  * Pure: no lit and no DOM beyond `matchMedia`/`innerWidth`, read guarded so
  * the node tests run it.
  */
@@ -74,11 +76,21 @@ export interface DialogEnv {
      */
     taken?: number;
     settings: {
-        /** Preferences' `details_pane`. */
-        detailsPane: 'modal' | 'sidebar';
-        /** 0.8's switch; always 'auto' in 0.7. */
-        dialogMode: 'auto' | 'modal' | 'attached';
+        /**
+         * Preferences' `dialog_mode` (0.8): 'auto' puts the companion kinds
+         * beside the chat on a wide window, 'modal' ("Popups") never,
+         * 'attached' ("Beside the chat") wherever there is room.
+         */
+        dialogMode: DialogModeSetting;
     };
+}
+
+/** Preferences' `dialog_mode`: Auto, Popups, Beside the chat. */
+export type DialogModeSetting = 'auto' | 'modal' | 'attached';
+
+/** The stored value read as a setting, Auto for anything else. */
+export function dialogModeSetting(v: string | undefined | null): DialogModeSetting {
+    return v === 'modal' || v === 'attached' ? v : 'auto';
 }
 
 /** What the policy is told of the app beside the environment: the open conversation. */
@@ -92,44 +104,60 @@ export const DETAILS_COLUMN_WIDTH = 340;
 /** The console's narrowest (xml-console-dock.ts CONSOLE_MIN_WIDTH) for a kind that does not say. */
 export const CONSOLE_COLUMN_MIN = 320;
 
+/** Auto's threshold: a window narrower than this keeps every dialog a popup. */
+export const AUTO_ATTACH_MIN_WIDTH = 1100;
+
 /**
- * The 0.7 policy: today's placement exactly. Only the three things that sat
- * beside the chat before this file existed can be attached, under the rules
- * they had:
+ * Whether a kind with an attached surface may be a column now, room aside:
+ * never in the Android app or at phone width (one pane); never with Popups;
+ * with Beside the chat, always; with Auto, on a window at least
+ * AUTO_ATTACH_MIN_WIDTH wide. An env without a width or settings (a test's,
+ * a caller asking only the platform) is read as wide and Auto.
+ */
+export function columnAllowed(env: Partial<Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>>): boolean {
+    if (env.platform === 'android' || env.phone) return false;
+    const setting = env.settings?.dialogMode ?? 'auto';
+    if (setting === 'modal') return false;
+    if (setting === 'attached') return true;
+    return (env.width ?? Infinity) >= AUTO_ATTACH_MIN_WIDTH;
+}
+
+/** Whether the room the shell measured holds a kind's column, beside what the console takes. */
+export function columnFits(meta: DialogMeta, env: Pick<DialogEnv, 'room' | 'taken'>): boolean {
+    if (meta.slot === 'console') return env.room >= (meta.columnMin ?? CONSOLE_COLUMN_MIN);
+    return env.room - (env.taken ?? 0) >= (meta.columnWidth ?? DETAILS_COLUMN_WIDTH);
+}
+
+/**
+ * The 0.8 policy (design §3b; the user, 2026-11-02: unified dialogs in
+ * 0.8.0-beta1). A kind is "transactional" (a picker, add/join/invite,
+ * verify keys, profile edit, preferences, a prompt) by having no attached
+ * surface: modal always. A kind with one is a "companion" (the details,
+ * the members, the console, contacts, the call log, media, service
+ * discovery, scheduled messages, threads, OMEMO keys) and goes beside the
+ * chat when `columnAllowed` says the setting and the window let it and
+ * the room holds its column; else it is a popup.
  *
- * - The console (xml-console-dock.ts `consoleFullScreen` and app-shell's
- *   `#consoleDocks`): docked unless in the Android app or at phone width,
- *   and while the room holds its narrowest.
- * - A conversation's own page (contact info, a room's details) and a room's
- *   people (state/details.ts): only the open conversation's, never another
- *   person's or a room member's (`room`/`nick`), which were always the
- *   sheet; not at phone width -- the width alone, not the Android app, a
- *   today-ism kept on purpose -- and only with room for the column beside
- *   whatever the console takes. The people go beside the chat whatever
- *   `details_pane` says (the user, 2026-10-13: "people button that opens
- *   sidebar with MUC participants"); the pages only with it at `sidebar`.
+ * The details column's kinds (`follow: 'open-chat'`) keep their one rule
+ * of 0.7: only the open conversation's own page sits beside it, never
+ * another person's or a room member's (`room`/`nick`), which is a dialog.
  *
- * Every other kind is modal everywhere. The policy never picks 'window':
- * that is the console's Pop out button's alone.
+ * The policy never picks 'window': that is the console's Pop out button's
+ * alone.
  */
 export function dialogMode(
-    kind: string,
+    _kind: string,
     meta: DialogMeta,
     props: Record<string, unknown>,
     env: DialogEnv,
     ctx: DialogSubjectContext,
 ): DialogMode {
     if (!meta.surfaces.includes('attached')) return 'modal';
-    if (meta.slot === 'console') {
-        return env.platform !== 'android' && !env.phone && env.room >= (meta.columnMin ?? CONSOLE_COLUMN_MIN) ? 'attached' : 'modal';
-    }
-    if (meta.slot === 'details') {
+    if (meta.follow === 'open-chat') {
         const own = props.acc === ctx.activeAccount && props.jid === ctx.openChat && !props.room && !props.nick;
-        if (!own || env.phone || env.room - (env.taken ?? 0) < (meta.columnWidth ?? DETAILS_COLUMN_WIDTH)) return 'modal';
-        if (kind === 'muc-people') return 'attached';
-        return env.settings.detailsPane === 'sidebar' ? 'attached' : 'modal';
+        if (!own) return 'modal';
     }
-    return 'modal';
+    return columnAllowed(env) && columnFits(meta, env) ? 'attached' : 'modal';
 }
 
 const metas = new Map<string, DialogMeta>();
@@ -137,7 +165,14 @@ const MODAL_ONLY: DialogMeta = Object.freeze({ surfaces: Object.freeze(['modal']
 
 /** Say what a kind can be drawn as. A second call for the same kind replaces the first. */
 export function registerDialogMeta(kind: string, meta: DialogMeta): void {
-    metas.set(kind, meta.surfaces.includes('modal') ? meta : { ...meta, surfaces: ['modal', ...meta.surfaces] });
+    let m: DialogMeta = meta.surfaces.includes('modal') ? meta : { ...meta, surfaces: ['modal', ...meta.surfaces] };
+    // A companion that names no column takes the right one, the details
+    // column's (the user's layout choice of a column left of the list is
+    // for later), its width, and over the window when there is no room.
+    if (m.surfaces.includes('attached') && !m.slot) {
+        m = { ...m, slot: 'details', columnWidth: m.columnWidth ?? DETAILS_COLUMN_WIDTH, noRoom: m.noRoom ?? 'modal' };
+    }
+    metas.set(kind, m);
 }
 
 /** A kind's meta; a modal-only one for a kind that registered none (every `registerSheet` kind). */
@@ -168,26 +203,33 @@ export interface AttachedColumn {
     columnWidth?: number;
 }
 
+/** What `slotVisible` asks of the environment beside the room: the platform, the window, the setting. */
+export type SlotEnv = Partial<Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>>;
+
 /**
- * Which attached columns are on screen: attached, and room for them. The
- * console needs its narrowest (and, with `env`, neither the Android app nor
- * phone width, where it is drawn over the window); the details column needs
- * its width out of what the console, docked, leaves -- app-shell's
- * `#measureRoom`, in one place for the host and the tests. Up but without
- * room, the details column is kept out of sight and the console goes over
- * the window (`noRoom`); that is the host's to draw.
+ * Which attached columns are on screen: attached, allowed (`columnAllowed`:
+ * with `env`, not the Android app, phone width or Popups, and Auto only on
+ * a wide window) and room for them. The console needs its narrowest; the
+ * right column needs its width out of what the console, docked, leaves --
+ * app-shell's `#measureRoom`, in one place for the host and the tests.
+ * Otherwise a column in the right slot is kept out of sight (`noRoom:
+ * 'hide'`, the details' kinds) or drawn over the window (`'modal'`, every
+ * other companion), and the console goes over the window; that is the
+ * host's to draw. So a resize, or the setting changed, moves a dialog
+ * between the column and the popup, and back (design §2f).
  */
 export function slotVisible(
     attached: readonly AttachedColumn[],
     room: number,
     metaOf: (kind: string) => DialogMeta = dialogMeta,
-    env?: Pick<DialogEnv, 'platform' | 'phone'>,
+    env?: SlotEnv,
 ): Record<AttachedSlot, boolean> {
+    const allowed = columnAllowed(env ?? {});
     const c = attached.find((a) => a.slot === 'console');
-    const docked = !!c && !(env && (env.platform === 'android' || env.phone)) && room >= (metaOf(c.kind).columnMin ?? CONSOLE_COLUMN_MIN);
+    const docked = !!c && allowed && room >= (metaOf(c.kind).columnMin ?? CONSOLE_COLUMN_MIN);
     const d = attached.find((a) => a.slot === 'details');
     const taken = docked && c ? consoleTaken(c, room, metaOf) : 0;
-    const details = !!d && room - taken - (metaOf(d.kind).columnWidth ?? DETAILS_COLUMN_WIDTH) >= 0;
+    const details = !!d && allowed && room - taken - (metaOf(d.kind).columnWidth ?? DETAILS_COLUMN_WIDTH) >= 0;
     return { details, console: docked };
 }
 
@@ -196,7 +238,7 @@ export function slotsTaken(
     attached: readonly AttachedColumn[],
     room: number,
     metaOf: (kind: string) => DialogMeta = dialogMeta,
-    env?: Pick<DialogEnv, 'platform' | 'phone'>,
+    env?: SlotEnv,
 ): number {
     const c = attached.find((a) => a.slot === 'console');
     return c && slotVisible(attached, room, metaOf, env).console ? consoleTaken(c, room, metaOf) : 0;
@@ -228,18 +270,19 @@ function phoneNow(): boolean {
     return typeof mm === 'function' && mm.call(window, PHONE_QUERY).matches;
 }
 
-/** The environment as the page is now: the platform, the window, the room the shell measured, the settings. */
+/** The environment as the page is now: the platform, the window, the room the shell measured, `dialog_mode`. */
 export function readEnv(store?: EnvSource | null): DialogEnv {
     const platform = currentPlatform();
     const phone = phoneNow();
     const room = store?.ui?.room ?? Infinity;
-    const pane = store?.settings.get(DETAILS_PANE, 'modal');
+    const width = typeof innerWidth === 'number' ? innerWidth : Infinity;
+    const settings = { dialogMode: dialogModeSetting(store?.settings.get(DIALOG_MODE, 'auto')) };
     return {
         platform,
-        width: typeof innerWidth === 'number' ? innerWidth : Infinity,
+        width,
         phone,
         room,
-        taken: store?.ui ? slotsTaken(store.ui.state.attached, room, dialogMeta, { platform, phone }) : 0,
-        settings: { detailsPane: pane === 'sidebar' ? 'sidebar' : 'modal', dialogMode: 'auto' },
+        taken: store?.ui ? slotsTaken(store.ui.state.attached, room, dialogMeta, { platform, phone, width, settings }) : 0,
+        settings,
     };
 }

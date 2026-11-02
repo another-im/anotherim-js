@@ -4,10 +4,12 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { AttachedSpec } from '../state/ui.js';
 import { columnTaken, dialogMeta, type DialogMode } from '../state/dialogs.js';
-import { MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../state/details.js';
+import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../state/details.js';
 import { CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
+import { DIALOG_MODE } from '../state/preferences.js';
 import { dialogRenderer } from './sheets/registry.js';
+import { slotSize } from './overlays.js';
 import { t } from '../i18n/index.js';
 import './column-divider.js';
 
@@ -15,8 +17,9 @@ import './column-divider.js';
  * The dialogs drawn beside the chat (the user, 2026-10-27: "all of these
  * dialogs - can be in two modes -- default (modal popups) or attached (like
  * the muc members or so on)"): the columns of `Ui.state.attached`
- * (state/ui.ts), in slot order -- the details column (the open chat's
- * page, or a room's people), then the XML console at the window's edge
+ * (state/ui.ts), in slot order -- the right column (the open chat's page,
+ * a room's people, or another companion: contacts, service discovery and
+ * the like, 0.8), then the XML console at the window's edge
  * with its edge to drag -- each drawn by its kind's renderer with
  * `mode: 'attached'` (views/sheets/registry.ts), the details column's
  * page for the open chat on the account in front (`follow: 'open-chat'`).
@@ -24,11 +27,12 @@ import './column-divider.js';
  * It measures the room a column has (the panes less the list, its divider
  * and the narrowest chat, MIN_CHAT_BESIDE_COLUMN) and tells the dialogs
  * (`Ui.setRoom`), which say what is on screen (`Ui.visible`,
- * state/dialogs.ts `slotVisible`): the console takes its share first, the
- * details column steps aside before it and waits out of sight; the console
- * with no room for its narrowest -- and always on a phone and in the
- * Android app -- is drawn over the whole window instead, the same element
- * over the same capture.
+ * state/dialogs.ts `slotVisible`, which also asks Preferences'
+ * `dialog_mode`): the console takes its share first; the details column
+ * steps aside before it and waits out of sight; the console, and any other
+ * companion in the right column, with no room (or Popups chosen, or a
+ * phone, or the Android app) is drawn over the whole window instead, the
+ * same kind as a sheet, and back beside the chat when there is room again.
  *
  * A controller of the shell's rather than an element of its own: the
  * columns are the panes' own children (`.panes > aside`), laid out in the
@@ -40,7 +44,8 @@ import './column-divider.js';
  * Esc and the Android back gesture put them away as a lower layer
  * (state/shell.ts `onDismissLayer`), after the shell's add-account sheet
  * and before anything below: the console first (put away, recording on),
- * then the details column, as the shell did.
+ * then the right column (a companion's own page back first, `Ui.back`),
+ * as the shell did.
  */
 
 /**
@@ -61,6 +66,12 @@ export const attachedColumnsStyles: CSSResult = css`
         min-width: 0;
         border-left: var(--hairline-width) solid var(--hairline);
         background: var(--surface);
+    }
+
+    /* A companion over the window for want of a column: the sheet inside
+       is the card, the box is only where the kind's size is said. */
+    .attached-over {
+        display: contents;
     }
 
     /* A room's members: a narrower list, flush against the chat (the
@@ -132,6 +143,10 @@ export class AttachedColumns implements ReactiveController {
             // The console's capture made, or stopped.
             xmlConsoleDock(store).subscribe(() => this.#host.requestUpdate()),
             onDismissLayer(() => this.#dismiss()),
+            // Popups, Auto or Beside the chat picked: the columns move now.
+            store.settings.subscribe((key) => {
+                if (key === DIALOG_MODE) ui.envChanged();
+            }),
         ];
     }
 
@@ -166,6 +181,8 @@ export class AttachedColumns implements ReactiveController {
             dock.hide();
             return true;
         }
+        const a = store.ui.attached('details');
+        if (a && !DETAILS_KINDS.has(a.kind)) return store.ui.back(a.id);
         const d = details(store);
         if (!d.visible || !this.#detailsDrawn()) return false;
         d.close();
@@ -193,7 +210,9 @@ export class AttachedColumns implements ReactiveController {
     #details(chat: ChatEntry | null) {
         const store = this.#store();
         const a = store.ui.attached('details');
-        if (!a || !store.ui.visible('details') || !chat) return nothing;
+        if (!a || !store.ui.visible('details')) return nothing;
+        if (!DETAILS_KINDS.has(a.kind)) return this.#companion(a);
+        if (!chat) return nothing;
         const acc = store.state.activeAccount;
         // A room's people: no page for a chat that is not a room.
         const people = a.kind === 'muc-people';
@@ -204,6 +223,25 @@ export class AttachedColumns implements ReactiveController {
         if (!page) return nothing;
         return html`<aside class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
             ${keyed(`${acc} ${chat.jid} ${people ? 'people' : 'info'}`, page)}
+        </aside>`;
+    }
+
+    /**
+     * Another companion in the right column, drawn from its own props at
+     * its meta's width (`columnWidth`); its close puts the column away.
+     */
+    #companion(a: AttachedSpec) {
+        const store = this.#store();
+        const page = this.#render(a.kind, a, 'attached');
+        if (!page) return nothing;
+        const width = dialogMeta(a.kind).columnWidth;
+        return html`<aside
+            class="details companion"
+            data-kind=${a.kind}
+            style=${width ? `--details-width: ${width}px` : ''}
+            @close=${() => store.ui.detach(a.id)}
+        >
+            ${page}
         </aside>`;
     }
 
@@ -227,13 +265,26 @@ export class AttachedColumns implements ReactiveController {
             <aside class="console" style="--console-width: ${width}px">${this.#render(a.kind, a, 'attached') ?? nothing}</aside>`;
     }
 
-    /** The XML console over the whole window, where it does not dock (`noRoom: 'modal'`). */
+    /**
+     * What is up but has no column now and is drawn over the window
+     * instead (`noRoom: 'modal'`): a companion of the right column as its
+     * sheet, sized as its kind's card, Esc a step back (`Ui.back`); and
+     * the XML console, where it does not dock.
+     */
     over() {
         const store = this.#store();
         const ui = store.ui;
+        const d = ui.attached('details');
+        const sheet =
+            d && !DETAILS_KINDS.has(d.kind) && dialogMeta(d.kind).noRoom === 'modal' && !ui.visible('details')
+                ? this.#render(d.kind, d, 'modal')
+                : undefined;
+        const onClose = (e: Event) => (d ? ((e as CustomEvent<{ back?: boolean } | null>).detail?.back ? ui.back(d.id) : ui.detach(d.id)) : undefined);
         const a = ui.attached('console');
-        if (!a || !xmlConsoleDock(store).console || ui.visible('console')) return nothing;
-        return this.#render(a.kind, a, 'modal') ?? nothing;
+        const console = a && xmlConsoleDock(store).console && !ui.visible('console') ? this.#render(a.kind, a, 'modal') : undefined;
+        return html`${sheet && d
+            ? html`<div class="attached-over" data-kind=${d.kind} style=${slotSize(d.kind) ?? ''} @close=${onClose}>${sheet}</div>`
+            : nothing}${console ?? nothing}`;
     }
 
     #render(kind: string, a: AttachedSpec, mode: DialogMode, subject?: { acc: string; jid: string }): TemplateResult | undefined {

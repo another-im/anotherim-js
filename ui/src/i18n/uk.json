@@ -301,7 +301,6 @@
     "Continue": "Продовжити",
     "Continue on {server}": "Продовжити на {server}",
     "Conversation details": "Подробиці розмови",
-    "Conversation details beside the chat": "Подробиці розмови поруч із чатом",
     "Copied": "Скопійовано",
     "Copy": "Копіювати",
     "Copy URL": "Копіювати URL",
@@ -996,7 +995,6 @@
     "OMEMO fingerprint": "Відбиток OMEMO",
     "Occupant id": "Ідентифікатор учасника",
     "Off": "Вимкнено",
-    "Off opens them over the chat. A narrow window always shows them over the chat.": "Якщо вимкнути, вони відкриваються поверх чату. У вузькому вікні вони завжди поверх чату.",
     "Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.": "Вимкнено: повідомлення надходять, лише поки вікно відкрите, якщо не встановлено дистриб’ютор UnifiedPush, наприклад ntfy.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Вимкнено: повідомлення від людей, яких немає у ваших контактах, не доставляються. Вони все одно можуть надіслати вам запит на додавання.",
     "Offer expired": "Пропозиція застаріла",
@@ -2715,5 +2713,9 @@
     "checked by you": "перевірено вами",
     "trusted, not checked": "довірено, не перевірено",
     "{name}'s keys": "Ключі: {name}",
-    "{what}; tap for the OMEMO keys, hold to choose the encryption": "{what}; торкніться, щоб відкрити ключі OMEMO, утримуйте, щоб вибрати шифрування"
+    "{what}; tap for the OMEMO keys, hold to choose the encryption": "{what}; торкніться, щоб відкрити ключі OMEMO, утримуйте, щоб вибрати шифрування",
+    "Where dialogs open": "Де відкриваються вікна",
+    "Popups": "Спливні вікна",
+    "Beside the chat": "Поруч із чатом",
+    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Відомості про контакт, учасники кімнати, контакти, дзвінки тощо. «Авто» показує їх поруч із чатом у широкому вікні. У вузькому вікні вони завжди поверх чату."
 }

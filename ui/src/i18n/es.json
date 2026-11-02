@@ -299,7 +299,6 @@
     "Continue": "Continuar",
     "Continue on {server}": "Continuar en {server}",
     "Conversation details": "Detalles de la conversación",
-    "Conversation details beside the chat": "Detalles de la conversación junto al chat",
     "Copied": "Copiado",
     "Copy": "Copiar",
     "Copy URL": "Copiar URL",
@@ -983,7 +982,6 @@
     "OMEMO fingerprint": "Huella digital OMEMO",
     "Occupant id": "ID de ocupante",
     "Off": "Desactivado",
-    "Off opens them over the chat. A narrow window always shows them over the chat.": "Desactivado, se abren sobre el chat. Una ventana estrecha siempre los muestra sobre el chat.",
     "Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.": "Desactivado: los mensajes solo llegan mientras la ventana está abierta, salvo que tengas instalado un distribuidor de UnifiedPush como ntfy.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Desactivado: los mensajes de personas que no son tus contactos no se entregan. Aun así pueden enviarte una solicitud de contacto.",
     "Offer expired": "La oferta caducó",
@@ -2631,5 +2629,9 @@
     "checked by you": "comprobada por ti",
     "trusted, not checked": "de confianza, sin comprobar",
     "{name}'s keys": "Claves de {name}",
-    "{what}; tap for the OMEMO keys, hold to choose the encryption": "{what}; toca para ver las claves OMEMO, mantén pulsado para elegir el cifrado"
+    "{what}; tap for the OMEMO keys, hold to choose the encryption": "{what}; toca para ver las claves OMEMO, mantén pulsado para elegir el cifrado",
+    "Where dialogs open": "Dónde se abren los diálogos",
+    "Popups": "Ventanas emergentes",
+    "Beside the chat": "Junto al chat",
+    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "La información del contacto, los miembros de una sala, Contactos, Llamadas y similares. Automático los pone junto al chat en una ventana ancha. Una ventana estrecha siempre los muestra sobre el chat."
 }

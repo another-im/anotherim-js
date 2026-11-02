@@ -252,6 +252,13 @@ export class Ui {
     back(id?: number): boolean {
         const sheets = this.#state.sheets;
         const target = id ?? sheets[sheets.length - 1]?.id;
+        // A column beside the chat (or that column drawn over the window
+        // without room) steps back the same way: its own page, else away.
+        if (id !== undefined && this.#state.attached.some((a) => a.id === id)) {
+            if (this.#backSteps.get(id)?.()) return true;
+            this.detach(id);
+            return true;
+        }
         if (target === undefined || !sheets.some((s) => s.id === target)) return false;
         if (this.#backSteps.get(target)?.()) return true;
         this.close(target);
@@ -261,11 +268,14 @@ export class Ui {
     /**
      * Open a dialog where it belongs now: beside the chat when its kind can
      * be and the policy says so (state/dialogs.ts `dialogMode`), else as a
-     * sheet, as `open`. Says which it did. In 0.7 only the openers of what
-     * was beside the chat before (the details column, the console) come
-     * here; every other opener calls `open`, which stays a sheet always.
+     * sheet, as `open`. Says which it did. Every opener of a kind that can
+     * be beside the chat comes here (0.8); one that calls `open` gets a
+     * sheet always. Shown again while it is up -- beside the chat or as
+     * the sheet -- it is not opened twice.
      */
     show(kind: string, props: Record<string, unknown> = {}): DialogMode {
+        const up = this.#state.attached.find((a) => a.kind === kind && shallowEqual(a.props, props));
+        if (up) return 'attached';
         const mode = this.#policy ? this.#policy(kind, props) : this.#defaultPolicy(kind, props);
         if (mode === 'attached' && dialogMeta(kind).slot) {
             this.attach(kind, props);
@@ -345,6 +355,15 @@ export class Ui {
     setRoom(px: number): void {
         if (px === this.#room) return;
         this.#room = px;
+        this.#patch({});
+    }
+
+    /**
+     * Something the policy reads besides the room changed (Preferences'
+     * `dialog_mode`): every column's visibility is asked again, so a column
+     * goes over the window or comes back beside the chat at once.
+     */
+    envChanged(): void {
         this.#patch({});
     }
 

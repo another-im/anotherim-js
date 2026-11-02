@@ -297,7 +297,6 @@
     "Continue": "Jätka",
     "Continue on {server}": "Jätka serveris {server}",
     "Conversation details": "Vestluse üksikasjad",
-    "Conversation details beside the chat": "Vestluse üksikasjad vestluse kõrval",
     "Copied": "Kopeeritud",
     "Copy": "Kopeeri",
     "Copy URL": "Kopeeri URL",
@@ -970,7 +969,6 @@
     "OMEMO fingerprint": "OMEMO sõrmejälg",
     "Occupant id": "Osaleja ID",
     "Off": "Väljas",
-    "Off opens them over the chat. A narrow window always shows them over the chat.": "Väljas olekus avanevad need vestluse peal. Kitsas aknas on need alati vestluse peal.",
     "Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.": "Väljas: sõnumid saabuvad ainult siis, kui aken on avatud, välja arvatud juhul, kui on paigaldatud UnifiedPushi jaotaja, nt ntfy.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Väljas: sõnumeid inimestelt, kes pole sinu kontaktid, ei toimetata kohale. Kontaktisoovi saavad nad sulle siiski saata.",
     "Offer expired": "Pakkumine aegus",
@@ -2549,5 +2547,9 @@
     "checked by you": "sinu kontrollitud",
     "trusted, not checked": "usaldatud, kontrollimata",
     "{name}'s keys": "{name} võtmed",
-    "{what}; tap for the OMEMO keys, hold to choose the encryption": "{what}; puuduta OMEMO võtmete jaoks, hoia krüpteerimise valimiseks"
+    "{what}; tap for the OMEMO keys, hold to choose the encryption": "{what}; puuduta OMEMO võtmete jaoks, hoia krüpteerimise valimiseks",
+    "Where dialogs open": "Kus dialoogid avanevad",
+    "Popups": "Hüpikaknad",
+    "Beside the chat": "Vestluse kõrval",
+    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Kontakti teave, ruumi liikmed, kontaktid, kõned ja muu selline. Automaatne paneb need laias aknas vestluse kõrvale. Kitsas aknas on need alati vestluse peal."
 }
