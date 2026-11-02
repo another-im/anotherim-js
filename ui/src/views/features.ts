@@ -29,5 +29,6 @@ import './contacts-first.js';
 import './sso-signin.js';
 import './rooms.js';
 import './captcha-sheet.js';
+import './tag-editor-sheet.js';
 
 import 'virtual:optional-modules';

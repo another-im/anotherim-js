@@ -2342,10 +2342,14 @@ export type Tag = {
     name: string;
 };
 
-/** The display filters a tag is made of, each optional and all of them required to hold (AND). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+/** The display filters a tag is made of, each optional. `exclude`, `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown; any other is shown when the selectors `groups`, `jid` and `kind` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
     /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
     accounts?: Jid[];
+    /** Chats always shown, whatever the selectors say (Telegram's included chats): bare JIDs, lowercased, a room without its `?join`. A tag with chats and no selector shows these alone. Since 1.1.5; an older version keeps the key and ignores it. */
+    chats?: Jid[];
+    /** Chats never shown, a chosen one or one the selectors pick (Telegram's excluded chats): bare JIDs, lowercased, a room without its `?join`. Since 1.1.5; an older version keeps the key and ignores it. */
+    exclude?: Jid[];
     /** Only chats whose roster item is in at least one of these roster groups. */
     groups?: string[];
     /** A glob the chat's bare JID must match, case-insensitively: `*@example.com`, `*@conference.*`, `alice@*`. Only `*` (any run) and `?` (any one character) are wildcards; every other character, `[`, `]` and `\` among them, stands for itself. */
@@ -6888,6 +6892,11 @@ export type TagsMatchArgs = {
     acc?: Jid;
     /** The tag's id. */
     id: string;
+};
+
+export type TagsOrderArgs = {
+    /** Custom tag ids in their new order. */
+    ids: string[];
 };
 
 export type TagsRemoveArgs = {
@@ -12443,7 +12452,7 @@ export class TagsWire {
         return this.#backend.request<T>('tags', 'active', args);
     }
 
-    /** Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made. */
+    /** Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made or as `order` put them. */
     list<T = Tag[]>(args: TagsListArgs = {}): Promise<T> {
         return this.#backend.request<T>('tags', 'list', args);
     }
@@ -12451,6 +12460,11 @@ export class TagsWire {
     /** The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag. */
     match<T = TagMatch[]>(args: TagsMatchArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'match', args);
+    }
+
+    /** Put the custom tags in a new order: the ids given first, in that order, every custom tag left out after them as it was; the built-ins stay first. Synced as any change and told as `<Changed>` when the order moved. Refused for a built-in or an id that is no custom tag. */
+    order<T = Tag[]>(args: TagsOrderArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'order', args);
     }
 
     /** Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. */
@@ -15141,6 +15155,10 @@ export class TagsTell {
         this.#backend.notify('tags', 'match', args);
     }
 
+    order(args: TagsOrderArgs): void {
+        this.#backend.notify('tags', 'order', args);
+    }
+
     remove(args: TagsRemoveArgs): void {
         this.#backend.notify('tags', 'remove', args);
     }
@@ -16038,6 +16056,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'tags.active': 'request',
     'tags.list': 'request',
     'tags.match': 'request',
+    'tags.order': 'request',
     'tags.remove': 'request',
     'tags.select': 'request',
     'tags.set': 'request',

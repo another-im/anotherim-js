@@ -1,0 +1,227 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { chatActions } from '../src/state/chat-actions.js';
+import { TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import '../src/views/chat-list.js';
+import '../src/views/features.js';
+import '../src/views/overlays.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+import type { AimTagBar } from '../src/views/tag-bar.js';
+import type { AimTagEditorSheet } from '../src/views/tag-editor-sheet.js';
+
+/*
+ * The chat list's tags as the reader meets them (the user, 2026-10-26:
+ * Telegram's folder tabs): the tags button beside the search glass, the
+ * tab bar under the header, the tab menu, and the editor sheet. Over the
+ * mock backend, whose two sample tags are "Duck pond" (a roster group) and
+ * "Work" (two chosen chats).
+ */
+
+async function opened() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await vi.waitFor(() => expect(tags(store).custom.length).toBe(2));
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    const list = document.createElement('aim-chat-list') as AimChatList;
+    list.store = store;
+    list.acc = store.state.activeAccount;
+    list.chats = store.state.chats;
+    store.subscribe((s) => (list.chats = s.chats));
+    document.body.replaceChildren(list, overlays);
+    await list.updateComplete;
+    return { backend, store, list, overlays };
+}
+
+function root(el: HTMLElement): ShadowRoot {
+    return el.shadowRoot!;
+}
+
+async function bar(list: AimChatList): Promise<AimTagBar | null> {
+    await list.updateComplete;
+    const b = root(list).querySelector('aim-tag-bar') as AimTagBar | null;
+    if (b) await b.updateComplete;
+    return b;
+}
+
+function rowJids(list: AimChatList): string[] {
+    return [...root(list).querySelectorAll('.scroll > ul:not(.contacts) > li')].map((li) => li.getAttribute('data-jid') ?? '');
+}
+
+async function editor(overlays: AimOverlays): Promise<AimTagEditorSheet> {
+    await overlays.updateComplete;
+    await vi.waitFor(() => expect(root(overlays).querySelector('aim-tag-editor-sheet')).not.toBeNull());
+    const el = root(overlays).querySelector('aim-tag-editor-sheet') as AimTagEditorSheet;
+    await el.updateComplete;
+    return el;
+}
+
+describe('the tag bar', () => {
+    it('is away until the tags button puts it out, and the button remembers it as a setting', async () => {
+        const { store, list } = await opened();
+        expect(await bar(list)).toBeNull();
+        const button = root(list).querySelector<HTMLButtonElement>('.tags-toggle')!;
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        button.click();
+        expect(store.settings.get(TAGS_BAR)).toBe('1');
+        const b = (await bar(list))!;
+        expect(b).not.toBeNull();
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        expect([...root(b).querySelectorAll('.tab')].map((x) => x.textContent!.trim().replace(/\s+\d+$/, ''))).toEqual([
+            'All chats',
+            'Duck pond',
+            'Work',
+        ]);
+        expect(root(b).querySelector('.tab[data-tag="all"]')!.getAttribute('aria-selected')).toBe('true');
+        button.click();
+        expect(store.settings.get(TAGS_BAR)).toBe('0');
+        expect(await bar(list)).toBeNull();
+    });
+
+    it('narrows the list to the tag in front, and a search looks past it', async () => {
+        const { store, list } = await opened();
+        tags(store).setBarShown(true);
+        const b = (await bar(list))!;
+        const all = rowJids(list);
+        expect(all.length).toBeGreaterThan(2);
+        root(b).querySelector<HTMLButtonElement>('.tab[data-tag="t0c0ffee0"]')!.click();
+        await vi.waitFor(() => expect(tags(store).active).toBe('t0c0ffee0'));
+        await list.updateComplete;
+        expect(rowJids(list).sort()).toEqual(['nadia@example.org', 'tacky@conference.another.im'].filter((j) => all.includes(j)).sort());
+        // The bar away: no tag narrows anything, whatever is in front.
+        tags(store).setBarShown(false);
+        await list.updateComplete;
+        expect(rowJids(list)).toEqual(all);
+        tags(store).setBarShown(true);
+        chatActions(store).setFilter('a');
+        await list.updateComplete;
+        expect(chatActions(store).chats(store.state.chats).length).toBeGreaterThanOrEqual(rowJids(list).length);
+        chatActions(store).setFilter('');
+    });
+
+    it('counts each tab’s chats that wait unread, muted ones apart', () => {
+        const rows = [
+            { jid: 'a@x', acc: 'me@x', groupchat: false, kind: 'chat', unread: 2, groups: [] },
+            { jid: 'b@x', acc: 'me@x', groupchat: false, kind: 'chat', unread: 1, groups: [], muted: 1, muted_until: 'never' },
+            { jid: 'c@x', acc: 'me@x', groupchat: false, kind: 'chat', unread: 0, groups: [] },
+        ] as never[];
+        expect(tagUnread({}, rows, 'me@x')).toEqual({ count: 1, muted: 1 });
+        expect(tagUnread({ chats: ['b@x'] }, rows, 'me@x')).toEqual({ count: 0, muted: 1 });
+    });
+
+    it('walks the tabs with the arrows, Home and End', async () => {
+        const { store, list } = await opened();
+        tags(store).setBarShown(true);
+        const b = (await bar(list))!;
+        const tablist = root(b).querySelector('[role="tablist"]')!;
+        const key = (k: string) => tablist.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+        key('ArrowRight');
+        expect(tags(store).active).toBe('t0badcafe');
+        key('End');
+        expect(tags(store).active).toBe('t0c0ffee0');
+        key('ArrowRight');
+        expect(tags(store).active).toBe('t0c0ffee0');
+        key('Home');
+        expect(tags(store).active).toBe('all');
+    });
+
+    it('offers only New tag on All chats, and Edit, the moves and Delete on a tag of one’s own', async () => {
+        const { store, list } = await opened();
+        tags(store).setBarShown(true);
+        const b = (await bar(list))!;
+        const menuOf = (id: string) => {
+            root(b).querySelector(`.tab[data-tag="${id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+            return store.ui.state.menu!.items.map((i) => i.label);
+        };
+        expect(menuOf('all')).toEqual(['New tag…']);
+        expect(menuOf('t0badcafe')).toEqual(['Edit tag…', 'Move right', 'Delete tag…', 'New tag…']);
+        expect(menuOf('t0c0ffee0')).toEqual(['Edit tag…', 'Move left', 'Delete tag…', 'New tag…']);
+        store.ui.state.menu!.items.find((i) => i.label === 'Move left')!.run!();
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.id)).toEqual(['t0c0ffee0', 't0badcafe']));
+    });
+
+    it('deletes a tag once confirmed, and All chats comes to the front', async () => {
+        const { store, list } = await opened();
+        tags(store).setBarShown(true);
+        const b = (await bar(list))!;
+        tags(store).select('t0badcafe');
+        root(b).querySelector('.tab[data-tag="t0badcafe"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete tag…')!.run!();
+        await vi.waitFor(() => expect(store.ui.state.dialog).not.toBeNull());
+        const dialog = store.ui.state.dialog!;
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.id)).toEqual(['t0c0ffee0']));
+        expect(tags(store).active).toBe('all');
+    });
+});
+
+describe('the tag editor', () => {
+    it('makes a tag of chosen chats, leaves out the muted, and puts it in front', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', {});
+        const ed = await editor(overlays);
+        const r = root(ed);
+        const save = r.querySelector<HTMLButtonElement>('button.save')!;
+        expect(save.disabled).toBe(true);
+        const name = r.querySelector<HTMLInputElement>('#tag-name')!;
+        name.value = 'Pond';
+        name.dispatchEvent(new Event('input'));
+        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="chosen"]')!.click();
+        await ed.updateComplete;
+        expect(save.disabled).toBe(true);
+        r.querySelector<HTMLButtonElement>('.add-include')!.click();
+        await ed.updateComplete;
+        const pick = r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="mira@example.org"] input')!;
+        pick.checked = true;
+        pick.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        r.querySelector<HTMLButtonElement>('.skip-muted')!.click();
+        await ed.updateComplete;
+        expect(ed.filter()).toEqual({ chats: ['mira@example.org'], muted: false });
+        expect(save.disabled).toBe(false);
+        r.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toEqual(['Duck pond', 'Work', 'Pond']));
+        const made = tags(store).custom[2]!;
+        expect(made.filter).toEqual({ chats: ['mira@example.org'], muted: false });
+        await vi.waitFor(() => expect(tags(store).active).toBe(made.id));
+    });
+
+    it('maps the kinds, drops chosen chats that every chat already covers, and keeps a chat in one list only', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', { id: 't0c0ffee0' });
+        const ed = await editor(overlays);
+        expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'nadia@example.org'] });
+        const r = root(ed);
+        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="chat"]')!.click();
+        await ed.updateComplete;
+        expect(ed.filter()).toEqual({ kind: 'chat', chats: ['tacky@conference.another.im', 'nadia@example.org'] });
+        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="all"]')!.click();
+        await ed.updateComplete;
+        expect(ed.filter()).toEqual({});
+        r.querySelector<HTMLButtonElement>('.add-exclude')!.click();
+        await ed.updateComplete;
+        const out = r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="nadia@example.org"] input')!;
+        out.checked = true;
+        out.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="muc"]')!.click();
+        await ed.updateComplete;
+        expect(ed.filter()).toEqual({ kind: 'muc', chats: ['tacky@conference.another.im'], exclude: ['nadia@example.org'] });
+    });
+
+    it('opens the rarer filters for a tag that has them', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', { id: 't0badcafe' });
+        const ed = await editor(overlays);
+        const r = root(ed);
+        expect(r.querySelector('#tag-more-rows')).not.toBeNull();
+        expect(r.querySelector<HTMLInputElement>('.ticks.groups input[data-group="Duck pond"]')!.checked).toBe(true);
+        expect(ed.filter()).toEqual({ groups: ['Duck pond'] });
+    });
+});

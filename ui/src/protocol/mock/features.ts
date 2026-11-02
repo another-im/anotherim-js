@@ -27,5 +27,6 @@ import './ephemeral.js';
 import './sessions.js';
 import './group-calls.js';
 import './catchup.js';
+import './tags.js';
 
 import 'virtual:optional-mocks';

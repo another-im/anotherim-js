@@ -34,6 +34,8 @@ import './chat-picker.js';
 import { seenShow } from '../state/idle.js';
 import { gatewayShow } from '../state/last-activity.js';
 import { unreadTotal } from '../state/unread.js';
+import { tags } from '../state/tags.js';
+import './tag-bar.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
@@ -226,6 +228,11 @@ export class AimChatList extends LitElement {
                the window (one pane, app-shell.ts), else the chat's. */
             header .find {
                 margin-inline-start: auto;
+            }
+
+            /* The tags button lit while the tag bar is out. */
+            header .tags-toggle[aria-pressed='true'] {
+                color: var(--accent);
             }
 
             @media (min-width: 721px) {
@@ -661,6 +668,8 @@ export class AimChatList extends LitElement {
     #offTyping: (() => void) | undefined;
     #offRequests: (() => void) | undefined;
     #offSecret: (() => void) | undefined;
+    /** The tag bar's place and the tag in front narrow the rows. */
+    #offTags: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
@@ -702,6 +711,8 @@ export class AimChatList extends LitElement {
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offRequests?.();
             this.#offRequests = this.store ? subscriptionRequests(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offTags?.();
+            this.#offTags = this.store ? tags(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offSecret?.();
             if (this.store) {
                 const offSecret = mtproto(this.store).subscribe(() => this.requestUpdate());
@@ -734,6 +745,8 @@ export class AimChatList extends LitElement {
         this.#offRequests = undefined;
         this.#offSecret?.();
         this.#offSecret = undefined;
+        this.#offTags?.();
+        this.#offTags = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -810,6 +823,16 @@ export class AimChatList extends LitElement {
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
                 ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
             </button>
+            ${store
+                ? html`<button
+                      class="tool tags-toggle"
+                      title=${t('Tags')}
+                      aria-pressed=${tags(store).barShown ? 'true' : 'false'}
+                      @click=${this.#toggleTags}
+                  >
+                      ${icon('tags', 18)}<span class="sr-only">${t('Tags')}</span>
+                  </button>`
+                : nothing}
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
@@ -957,6 +980,9 @@ export class AimChatList extends LitElement {
                           </button>`
                         : nothing}
                 </div>
+                ${this.#tagsShown
+                    ? html`<aim-tag-bar .store=${this.store!} .acc=${this.acc} .rows=${chatActions(this.store!).untagged(this.chats, this.acc)}></aim-tag-bar>`
+                    : nothing}
             </header>
             <div class="scroll">
                 ${this.store ? html`<aim-delivery-banner .store=${this.store}></aim-delivery-banner>` : nothing}
@@ -1201,9 +1227,10 @@ export class AimChatList extends LitElement {
         return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
     }
 
-    /** Why the list is empty: the search, or no chat at all. */
+    /** Why the list is empty: the search, the tag in front, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
+        if (this.#tagsShown && tags(this.store!).active !== 'all' && this.chats.some(isListed)) return t('No chats under this tag.');
         return t('No conversations yet.');
     }
 
@@ -1237,6 +1264,18 @@ export class AimChatList extends LitElement {
     get #searchShown(): boolean {
         return !this.acc || this.barShown || this.searching || this.filter !== '';
     }
+
+    /** Whether the tag bar is drawn: its button has it out, and there is an account to list. */
+    get #tagsShown(): boolean {
+        return !!this.store && !!this.acc && tags(this.store).barShown;
+    }
+
+    /** The tags button: the tag bar out or away, as the glass does the search row; kept for the next start. */
+    #toggleTags = () => {
+        if (!this.store) return;
+        const ctl = tags(this.store);
+        ctl.setBarShown(!ctl.barShown);
+    };
 
     #openSearch = async () => {
         const show = !this.#searchShown;
