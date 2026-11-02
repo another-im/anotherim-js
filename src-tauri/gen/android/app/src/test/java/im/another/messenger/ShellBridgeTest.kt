@@ -64,7 +64,7 @@ class ShellBridgeTest {
 
   @Test fun theNoticesThePagePostsAndWithdraws() {
     assertTrue(bridge.notificationsAllowed())
-    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "")
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "", "", "")
     val n = Robo.notices().values.single()
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
     bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "")
@@ -72,6 +72,21 @@ class ShellBridgeTest {
     bridge.withdraw("ann@x\u001fbob@x")
     bridge.withdraw("ann@x\u001fcid@x")
     assertTrue(Robo.notices().isEmpty())
+  }
+
+  @Test fun aNoticesStampAndPictureAndTheRecentChatsReachTheirPlaces() {
+    // The stamp for Mark as read, the picture for the chat's person (android-2, android-3).
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "", "1761900000123456", ChatShortcutsTest.PNG)
+    val n = Robo.notices().values.single()
+    assertEquals(listOf(NoticeWords.English.reply(), NoticeWords.English.markRead()), n.actions.map { it.title.toString() })
+    assertEquals(1761900000123456L, ChatNotices.fromJson(n.extras.getString("im.another.messenger.notice"))!!.stamp)
+    assertNotNull(ChatShortcuts.picture("ann@x\u001fbob@x"))
+    // A stamp that is no number: no Mark as read.
+    bridge.notify("ann@x\u001fcid@x", "Cid", "yo", "ann@x", "cid@x", 1, "", false, false, "", "soon", "")
+    val cid = Robo.notices()[ChatNotices.key("ann@x\u001fcid@x").hashCode()]!!
+    assertEquals(listOf(NoticeWords.English.reply()), cid.actions.map { it.title.toString() })
+    bridge.chatShortcuts("""[{"acc":"ann@x","jid":"mira@x","name":"Mira","avatar":""}]""")
+    assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == ChatShortcuts.idOf("ann@x\u001fmira@x") })
   }
 
   @Test fun askingForNoticesIsTheSystemsDialogAnsweredToThePage() {
@@ -110,8 +125,8 @@ class ShellBridgeTest {
     bridge.pushMap("tag1", "")
     assertTrue(PushTargets.all(app).isEmpty())
     // A chat muted outright loses its notice; one muted with mentions on keeps it.
-    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "")
-    bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "")
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "", "", "")
+    bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "", "", "")
     bridge.pushMutes("ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     assertEquals(PushMutes.Decision.DROP, PushMutes.decide(app, "ann@x", "bob@x", false))
     assertEquals(setOf(ChatNotices.key("ann@x\u001froom@muc.x").hashCode()), Robo.notices().keys)

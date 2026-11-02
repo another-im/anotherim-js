@@ -118,6 +118,11 @@
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <!-- The chats as conversations and direct-share targets
+                 (ChatShortcuts; the share sheet's row, res/xml/shortcuts.xml). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- An Android System WebView too old for the page (WebViewFloor):
@@ -151,6 +156,17 @@
         <receiver
             android:name=".CallActionReceiver"
             android:exported="false" />
+
+        <!-- Reply and Mark as read on a chat's notice (NoticeActions). -->
+        <receiver
+            android:name=".NoticeActions$Receiver"
+            android:exported="false" />
+
+        <!-- Android Auto reads and answers the chats' notices (their
+             MessagingStyle, Reply and Mark as read; NoticeActions). -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
 
         <!-- The UnifiedPush connector's service: endpoints and pushes from the distributor (PushServiceImpl.kt). -->
         <service

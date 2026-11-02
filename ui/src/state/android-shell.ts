@@ -26,9 +26,11 @@ export interface AndroidShell {
      * the chat's `unread`, `quiet` without sound, `silent` sent quietly (the
      * "Quiet messages" channel, ShellNotifications.kt), `ids` the message's
      * id and archive id one a line ("" for none), which a push for the same
-     * message is matched against (PushNotices.told).
+     * message is matched against (PushNotices.told), `stamp` the message's
+     * timestamp in microseconds as a decimal string ("" not known: no Mark
+     * as read), `icon` the chat's picture as a `data:` URL ("" for none).
      */
-    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string): void;
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string, stamp: string, icon: string): void;
     /**
      * A message kept sealed while the messages are locked with the phone
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
@@ -36,6 +38,12 @@ export interface AndroidShell {
      */
     notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean, ids: string): void;
     withdraw(key: string): void;
+    /**
+     * The recent chats as the system's conversations and direct-share
+     * targets (ChatShortcuts.kt, state/shell-shortcuts.ts): `[{acc, jid,
+     * name, avatar}]` as JSON, newest first. Absent on an older shell.
+     */
+    chatShortcuts?(json: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. */

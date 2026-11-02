@@ -43,7 +43,12 @@ class ShareInbox(
   /** A file copied in: where, under which name and type, how many bytes. */
   class Item(val path: String, val name: String, val mime: String, val size: Long)
 
-  class Share(val id: String, val text: String, val subject: String, val files: List<Item>, val skipped: Int) {
+  /**
+   * A share copied in; `acc` and `jid` the chat it was sent to from the
+   * share sheet's direct-share row (ChatShortcuts), "" when the page is to
+   * ask.
+   */
+  class Share(val id: String, val text: String, val subject: String, val files: List<Item>, val skipped: Int, val acc: String = "", val jid: String = "") {
     fun toJson(): JSONObject {
       val files = JSONArray()
       for (f in this.files) {
@@ -55,6 +60,7 @@ class ShareInbox(
         .put("subject", subject)
         .put("files", files)
         .put("skipped", skipped)
+        .apply { if (jid.isNotEmpty()) put("acc", acc).put("jid", jid) }
     }
   }
 
@@ -72,10 +78,11 @@ class ShareInbox(
   /**
    * Copy a request's streams in as a new share; null when nothing is left
    * of it (no words, no file that could be read). What earlier processes
-   * left under cache/incoming goes first.
+   * left under cache/incoming goes first. `acc` and `jid`: the chat it was
+   * sent to (Share), "" for none.
    */
   @Synchronized
-  fun take(request: Request, sources: List<Source>): Share? {
+  fun take(request: Request, sources: List<Source>, acc: String = "", jid: String = ""): Share? {
     val dir = root
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
     dir.listFiles()?.forEach { if (it.name !in live) it.deleteRecursively() }
@@ -106,7 +113,7 @@ class ShareInbox(
       here.deleteRecursively()
       return null
     }
-    val share = Share(id, request.text, request.subject, files, skipped)
+    val share = Share(id, request.text, request.subject, files, skipped, acc, jid)
     live[id] = share
     return share
   }

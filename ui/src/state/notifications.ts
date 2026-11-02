@@ -228,6 +228,12 @@ export interface Alert {
      * (PushNotices.told).
      */
     ids?: string[];
+    /**
+     * The message's stamp (`notify <Notify>` `timestamp`, microseconds):
+     * the Android shell's Mark as read reads the chat up to it
+     * (NoticeActions.kt).
+     */
+    stamp?: number;
 }
 
 /** The message's ids an event of `notify` names, "" ones left out. */
@@ -360,6 +366,7 @@ export class Notifications {
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
                 ...(flag(args.silent) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                ...(Number(args.timestamp) > 0 ? { stamp: Number(args.timestamp) } : {}),
             });
         };
         const onRead = (args: Record<string, unknown>) => {
@@ -770,8 +777,12 @@ export class AndroidNotifier implements Notifier {
         }
         // Sent quietly: the shell's "Quiet messages" channel, not only this
         // post's silence. The ids one a line: a push for the same message is
-        // not shown again (PushNotices.told).
-        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'));
+        // not shown again (PushNotices.told). The stamp as a decimal string
+        // (Mark as read, NoticeActions.kt) and the chat's picture as a
+        // `data:` URL (the notice's person, ChatShortcuts.kt), "" for none.
+        const stamp = a.stamp && a.stamp > 0 ? String(Math.floor(a.stamp)) : '';
+        const icon = a.icon?.startsWith('data:image/') ? a.icon : '';
+        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'), stamp, icon);
     }
 
     withdraw(key: string): void {

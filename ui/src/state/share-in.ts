@@ -1,5 +1,6 @@
 import { t, tn } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { androidCallbacks, type AndroidShell } from './android-shell.js';
 import { drafts } from './drafts.js';
 import { typeOf } from './file-drop.js';
@@ -22,6 +23,11 @@ import type { Store } from './store.js';
  * sent: the user looks it over and sends. Cancelled, the share is dropped
  * and the shell removes its copies. With no account signed in, the
  * sign-in shows as it does anyway and the share is dropped with a word.
+ *
+ * Sent to a chat's own target in the share sheet's direct-share row (the
+ * chats' shortcuts, ChatShortcuts.kt), the share names that chat (`acc`,
+ * `jid`) and goes straight to it, as if picked, once the chat list has
+ * it; a chat no longer there gets the picker.
  */
 
 /** A file the shell copied in: where it keeps it, the sender's name and type, its size. */
@@ -40,6 +46,9 @@ export interface IncomingShare {
     files: SharedFile[];
     /** Streams the shell refused or could not copy (not another app's, unreadable, past its caps). */
     skipped: number;
+    /** The chat it was sent to from the direct-share row, absent when the page is to ask. */
+    acc?: string;
+    jid?: string;
 }
 
 /** The shell's half (MainActivity's `takeShare`, `shareRead`, `shareDiscard`). */
@@ -71,7 +80,31 @@ export function parseShare(json: string): IncomingShare | null {
         subject: typeof o.subject === 'string' ? o.subject : '',
         files,
         skipped: typeof o.skipped === 'number' ? o.skipped : 0,
+        ...(typeof o.jid === 'string' && o.jid && typeof o.acc === 'string' && o.acc ? { acc: o.acc, jid: o.jid } : {}),
     };
+}
+
+/**
+ * The chat a direct share names, as the chat list has it: the row, `null`
+ * when the list does not have it (the picker asks), or `undefined` while the
+ * account's list has not come yet (wait). The shell names it by its
+ * notice key, a room without its `?join` and lowercased.
+ */
+export function shareTarget(
+    s: Pick<IncomingShare, 'acc' | 'jid'>,
+    chats: readonly ChatEntry[],
+    activeAccount: string,
+    accounts: readonly string[],
+): ChatEntry | null | undefined {
+    if (!s.acc || !s.jid) return null;
+    const acc = s.acc.toLowerCase();
+    const jid = roomOf(s.jid).toLowerCase();
+    const account = accounts.find((a) => a.toLowerCase() === acc);
+    if (!account) return null;
+    const mine = chats.filter((c) => chatAcc(c, activeAccount).toLowerCase() === acc);
+    const row = mine.find((c) => roomOf(c.jid).toLowerCase() === jid);
+    if (row) return row;
+    return mine.length ? null : undefined;
 }
 
 /**
@@ -151,6 +184,16 @@ export class ShareIn {
             this.#pending = null;
             this.#store.ui.toast(t('Sign in first, then share again.'), 5000);
             return;
+        }
+        // Sent to a chat of its own: that chat, once the list has it.
+        if (s.jid) {
+            const row = shareTarget(s, st.chats, st.activeAccount, st.accounts);
+            if (row === undefined) return;
+            if (row) {
+                this.#offered = s.id;
+                void this.pick(s.id, chatAcc(row, st.activeAccount), row.jid);
+                return;
+            }
         }
         this.#offered = s.id;
         this.#store.ui.open('share-to', { id: s.id });

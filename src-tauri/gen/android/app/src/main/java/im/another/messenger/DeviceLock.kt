@@ -345,6 +345,8 @@ object DeviceLock {
           Intent.ACTION_SCREEN_ON -> unlocked(ctx)
           Intent.ACTION_USER_PRESENT -> {
             ShellNotifications.present()
+            // The chats' shortcuts, gone with the lock, back with the person (ChatShortcuts).
+            ChatShortcuts.reopen(ctx)
             unlocked(ctx)
           }
           else -> Unit

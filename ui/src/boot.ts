@@ -20,6 +20,7 @@ import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, 
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
+import { shellShortcutSync } from './state/shell-shortcuts.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
@@ -234,6 +235,9 @@ export async function main(): Promise<void> {
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));
+    // The recent chats as Android's conversations and direct-share targets
+    // (state/shell-shortcuts.ts, ChatShortcuts.kt).
+    if (!beside) shellShortcutSync(store, android);
     // The desktop shell's tray (state/tray.ts): its unread badge, its status
     // menu, "Show icon in the tray" and "Stay connected when closed". Not on
     // Android, whose shell has none.

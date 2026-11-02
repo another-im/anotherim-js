@@ -331,4 +331,48 @@ class ShellNotificationsTest {
     ShellNotifications.showLocked(app, room, "Room", "1 new message", "ann@x", "room@muc.x", 1, ids = listOf("r1"))
     assertFalse(ShellNotifications.showSealed(app, room, "room@muc.x", "1 new message", "ann@x", "room@muc.x", 1, ids = listOf("r1")))
   }
+
+  // -- the conversation (android-2, android-3) -----------------------------------------
+
+  @Test fun aReadableNoticeIsAConversationWithTheChatsShortcutAndPicture() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1, icon = ChatShortcutsTest.PNG)
+    val n = chat(bob)!!
+    val id = ChatShortcuts.idOf(bob)
+    assertEquals(id, n.shortcutId)
+    assertEquals(id, n.locusId!!.id)
+    assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == id })
+    val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!
+    assertNotNull(style.messages.single().person!!.icon)
+    // A room is marked a group conversation even before a sender is known.
+    ShellNotifications.showMessage(app, "$room?join", "Room", "hello", "ann@x", "room@muc.x?join", unread = 1)
+    assertTrue(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(room)!!)!!.isGroupConversation)
+  }
+
+  @Test fun aSealedNoticeNamesNoShortcutAndTheLockTakesThemAll() {
+    ShellNotifications.showSealed(app, "ann@x\u001fcid@x", "cid@x", "2 new messages", "ann@x", "cid@x", 2)
+    assertNull(chat("ann@x\u001fcid@x")!!.shortcutId)
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.sealAll(app)
+    assertNull(chat(bob)!!.shortcutId)
+    assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).isEmpty())
+    // A message read while sealed adds none either.
+    ShellNotifications.showMessage(app, "ann@x\u001fdan@x", "Dan", "psst", "ann@x", "dan@x", unread = 1)
+    assertNull(chat("ann@x\u001fdan@x")!!.shortcutId)
+  }
+
+  @Test fun aReplyIsAddedToTheChatsNoticeOnlyWhileItShowsMessages() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.replied(app, bob, "hello")
+    val msgs = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(bob)!!)!!.messages
+    assertEquals(listOf("hi", "hello"), msgs.map { it.text.toString() })
+    // null: as it was (an empty reply).
+    ShellNotifications.replied(app, bob, null)
+    assertEquals(2, NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(bob)!!)!!.messages.size)
+    // Not under a sealed notice, nor where none shows.
+    ShellNotifications.sealAll(app)
+    ShellNotifications.replied(app, bob, "late")
+    assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(bob)!!))
+    ShellNotifications.replied(app, "ann@x\u001fnobody@x", "x")
+    assertNull(chat("ann@x\u001fnobody@x"))
+  }
 }

@@ -31,6 +31,11 @@ interface NoticeWords {
   /** A call's push that names no caller: its title and words. */
   fun incomingCall(): String
   fun openToAnswer(): String
+  /** A message notice's actions (NoticeActions): "Reply", "Mark as read". */
+  fun reply(): String
+  fun markRead(): String
+  /** The line a reply from the notice leaves when it could not be sent: "Not sent: hi". */
+  fun notSent(text: String): String
 
   object English : NoticeWords {
     override fun newMessages(count: Int) = if (count <= 1) "1 new message" else "$count new messages"
@@ -42,6 +47,9 @@ interface NoticeWords {
     override fun you() = "You"
     override fun incomingCall() = "Incoming call"
     override fun openToAnswer() = "Open another.im to answer."
+    override fun reply() = "Reply"
+    override fun markRead() = "Mark as read"
+    override fun notSent(text: String) = "Not sent: $text"
   }
 
   /** The app's resources, read at each use: a change of language shows at the next notice. */
@@ -57,6 +65,9 @@ interface NoticeWords {
     override fun you() = res.getString(R.string.notice_you)
     override fun incomingCall() = res.getString(R.string.call_incoming)
     override fun openToAnswer() = res.getString(R.string.notice_open_to_answer)
+    override fun reply() = res.getString(R.string.notice_reply)
+    override fun markRead() = res.getString(R.string.notice_mark_read)
+    override fun notSent(text: String) = res.getString(R.string.notice_not_sent, text)
   }
 
   companion object {
