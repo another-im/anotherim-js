@@ -103,7 +103,7 @@ fn flash_for(app: &AppHandle, silent: bool) {
 /// per picture; None when it is not a picture or cannot be written (the
 /// notice then goes up without one). Writing a new one prunes the pictures
 /// no notice has used for a month (notify_icon.rs).
-fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
+pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
     let dir = app.path().app_cache_dir().ok()?.join("notify-icons");

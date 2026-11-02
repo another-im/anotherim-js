@@ -43,6 +43,11 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
+// An incoming call's own notice (Linux), over call_notice_logic's
+// decisions, which are plain `std` (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod call_notice;
+pub mod call_notice_logic;
 // The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;

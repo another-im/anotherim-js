@@ -273,6 +273,20 @@ pub(crate) fn on_geometry(window: &tauri::Window) {
     let _ = window;
 }
 
+/// The call `key`'s window brought up, out of the tile, with the desktop's
+/// activation token for the click that asked (its notice's Answer:
+/// call_notice.rs); false when the call has no window of its own.
+#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+pub(crate) fn bring_up_call(app: &AppHandle, key: &str, token: Option<String>) -> bool {
+    #[cfg(desktop)]
+    return desk::bring_up_call(app, key, token);
+    #[cfg(mobile)]
+    {
+        let _ = (app, key, token);
+        false
+    }
+}
+
 /// A call window is gone: what it kept is written down, and its call hung
 /// up when nobody let it go.
 pub(crate) fn gone(app: &AppHandle, label: &str) {
@@ -424,6 +438,15 @@ mod desk {
                 Err(err.to_string())
             }
         }
+    }
+
+    /// `super::bring_up_call`.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+    pub(super) fn bring_up_call(app: &AppHandle, key: &str, token: Option<String>) -> bool {
+        let Some(w) = CALLS.label_of(key).and_then(|label| app.get_webview_window(&label)) else { return false };
+        set_mini(&w, false);
+        crate::app::bring_up_with(&w, token);
+        true
     }
 
     /// The call's window brought up, out of the tile.

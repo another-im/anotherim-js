@@ -29,6 +29,8 @@
         "allow-sticker-webp",
         "allow-notify-show",
         "allow-notify-withdraw",
+        "allow-notify-call",
+        "allow-notify-call-withdraw",
         "allow-unifiedpush-status",
         "allow-unifiedpush-register",
         "allow-unifiedpush-map",

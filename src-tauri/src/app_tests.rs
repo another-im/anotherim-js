@@ -321,6 +321,10 @@ struct Shown {
     image: Option<String>,
     urgency: u8,
     quiet: bool,
+    actions: Vec<String>,
+    resident: bool,
+    category: Option<String>,
+    timeout: i32,
 }
 
 /// org.freedesktop.Notifications, as a desktop's notification server.
@@ -342,9 +346,9 @@ impl Notices {
         _icon: String,
         summary: String,
         body: String,
-        _actions: Vec<String>,
+        actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
-        _timeout: i32,
+        timeout: i32,
     ) -> zbus::fdo::Result<u32> {
         if self.refuse.load(Ordering::SeqCst) {
             return Err(zbus::fdo::Error::Failed("the server is going away".into()));
@@ -352,8 +356,10 @@ impl Notices {
         let image = hints.get("image-path").and_then(|v| String::try_from(v.clone()).ok());
         let urgency = hints.get("urgency").and_then(|v| u8::try_from(v.clone()).ok()).unwrap_or(9);
         let quiet = hints.get("suppress-sound").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        let resident = hints.get("resident").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        let category = hints.get("category").and_then(|v| String::try_from(v.clone()).ok());
         let id = if replaces_id != 0 { replaces_id } else { self.next.fetch_add(1, Ordering::SeqCst) + 1 };
-        self.shown.lock().unwrap().push(Shown { replaces: replaces_id, id, summary, body, image, urgency, quiet });
+        self.shown.lock().unwrap().push(Shown { replaces: replaces_id, id, summary, body, image, urgency, quiet, actions, resident, category, timeout });
         Ok(id)
     }
 
@@ -1707,6 +1713,97 @@ fn call_windows(cx: &Ctx) {
     assert!(main.is_visible().unwrap());
 }
 
+/// An incoming call's own notice (linux-11): critical, resident, never
+/// expiring, Answer and Decline; its buttons told to the main window as a
+/// call window's are, Answer and a click raising the call's window with
+/// the click's activation token, or the main window where it has none.
+fn call_notices(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let signal = |member: &str, body: &(u32, &str)| {
+        cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", member, body).unwrap();
+    };
+    let count = || cx.notices.shown.lock().unwrap().len();
+    let shown = |n: usize| {
+        until("the call's notice", || count() >= n);
+        cx.notices.shown.lock().unwrap()[n - 1].clone()
+    };
+    let before = count();
+    let args = |key: &str| json!({ "key": key, "title": "Bob", "body": "Incoming <video> call", "answer": "Ответить", "decline": "", "icon": null });
+    assert_eq!(ok(&main, "notify_call", args("c1")), json!(true));
+    let n = shown(before + 1);
+    assert_eq!((n.summary.as_str(), n.body.as_str()), ("Bob", "Incoming &lt;video&gt; call"));
+    assert_eq!((n.urgency, n.quiet, n.resident, n.timeout, n.category.as_deref()), (2, true, true, 0, Some("call.incoming")));
+    assert_eq!(n.actions, ["default", "", "answer", "Ответить", "decline", "Decline"]);
+    // The same call again: its notice replaced, not a second one.
+    ok(&main, "notify_call", args("c1"));
+    assert_eq!(shown(before + 2).replaces, n.id);
+    // Not from a window that does not own the calls; no key, or one too long.
+    let call = ok(&main, "call_window_open", json!({ "key": "c1", "acc": "ann@example.org", "sid": "s1", "title": "Call with Bob", "raise": false })).as_str().unwrap().to_owned();
+    until("the call window", || app.get_webview_window(&call).is_some());
+    let window = app.get_webview_window(&call).unwrap();
+    assert!(invoke(&window, "notify_call", args("c9")).is_err());
+    assert_eq!(err(&main, "notify_call", args("")), "no call");
+    assert_eq!(err(&main, "notify_call", args(&"x".repeat(crate::call_windows::MAX_ID + 1))), "no call");
+
+    let actions = hear(app, "call-window://action");
+    let clicks = hear(app, "notification://activated");
+    // Decline: the page told, nothing brought up.
+    window.hide().unwrap();
+    until("the call window hidden", || !window.is_visible().unwrap());
+    signal("ActionInvoked", &(n.id, "decline"));
+    assert_eq!(next(&actions), json!({ "key": "c1", "action": "reject" }));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!window.is_visible().unwrap(), "a decline raises nothing");
+    // Answer, with the server's token: the page told, the call's window up.
+    signal("ActivationToken", &(n.id, "call-token_TIME7"));
+    signal("ActionInvoked", &(n.id, "answer"));
+    assert_eq!(next(&actions), json!({ "key": "c1", "action": "accept" }));
+    until("the call window raised", || window.is_visible().unwrap());
+    // A click on the notice: the window up, the call left ringing.
+    window.hide().unwrap();
+    until("the call window hidden", || !window.is_visible().unwrap());
+    signal("ActionInvoked", &(n.id, "default"));
+    until("the call window raised by the click", || window.is_visible().unwrap());
+    // An action of no call's notice, and one no button of ours sends.
+    signal("ActionInvoked", &(4243, "answer"));
+    signal("ActionInvoked", &(n.id, "inline-reply"));
+    quiet(&actions);
+    quiet(&clicks);
+
+    // A call with no window of its own (drawn in the main window's sheet):
+    // Answer takes it and brings the main window up, the sheet opened.
+    ok(&main, "notify_call", args("c2"));
+    let two = shown(before + 3);
+    assert_ne!(two.id, n.id);
+    main.hide().unwrap();
+    until("the main window hidden", || !main.is_visible().unwrap());
+    signal("ActionInvoked", &(two.id, "answer"));
+    assert_eq!(next(&actions), json!({ "key": "c2", "action": "accept" }));
+    assert_eq!(next(&actions), json!({ "key": "c2", "action": "expand" }));
+    until("the main window raised", || main.is_visible().unwrap());
+
+    // Withdrawn as the call stops ringing; a second withdraw closes nothing.
+    let closed = cx.notices.closed.lock().unwrap().len();
+    ok(&main, "notify_call_withdraw", json!({ "key": "c1" }));
+    ok(&main, "notify_call_withdraw", json!({ "key": "c1" }));
+    assert_eq!(cx.notices.closed.lock().unwrap()[closed..], [n.id]);
+    assert!(invoke(&window, "notify_call_withdraw", json!({ "key": "c2" })).is_err());
+    // Dismissed by the person: forgotten, its buttons no longer the call's.
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(two.id, 2u32)).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    ok(&main, "notify_call_withdraw", json!({ "key": "c2" }));
+    assert_eq!(cx.notices.closed.lock().unwrap().len(), closed + 1);
+    signal("ActionInvoked", &(two.id, "answer"));
+    quiet(&actions);
+    // A server that refuses.
+    cx.notices.refuse.store(true, Ordering::SeqCst);
+    assert!(err(&main, "notify_call", args("c3")).starts_with("Notify failed"));
+    cx.notices.refuse.store(false, Ordering::SeqCst);
+    ok(&main, "call_window_close", json!({ "key": "c1" }));
+    until("the call window gone", || app.get_webview_window(&call).is_none());
+}
+
 /// A second launch, as the single-instance plugin hands it over the bus:
 /// an `xmpp:` link kept for the page, the window used last brought up.
 fn second_launch(cx: &Ctx) {
@@ -2289,6 +2386,7 @@ fn the_app_on_a_real_display() {
                 ("odd_ends", odd_ends),
                 ("page_windows", page_windows),
                 ("call_windows", call_windows),
+                ("call_notices", call_notices),
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("unanswered", unanswered),
