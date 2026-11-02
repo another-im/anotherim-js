@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 /// The start of every token the shell sends.
 pub const TOKEN_PREFIX: &str = "shell-";
@@ -48,6 +49,39 @@ pub const NOT_ANSWERED: &[(&str, &str)] = &[
 /// Whether `module method` is one the backend never answers.
 pub fn not_answered(module: &str, method: &str) -> bool {
     NOT_ANSWERED.iter().any(|&(m, n)| m == module && n == method)
+}
+
+/// How long the shell waits for the backend's answer to a request of its
+/// own. A call control (`calls accept`) is answered as soon as the backend
+/// has queued the stanza; the wait is for a backend that is busy booting.
+pub const SHELL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The wait for libtacky's storage migrations, which answer when the
+/// migration ends: `storage decrypt`, `encrypt` and `split` write every store
+/// file out again (a staged SQLCipher export, crash-safe meanwhile), which on
+/// a phone with a few hundred MB of history is well past half a minute.
+/// Under the 30 s every other request has, the Android shell gave up on a
+/// decrypt still running, kept both keys of a store that went plaintext
+/// anyway, and the page put the person's choice back (the audit of
+/// 2026-11-02, P1). An hour: no store takes that long, and a backend that
+/// never answers still ends.
+pub const MIGRATION_TIMEOUT: Duration = Duration::from_secs(3600);
+
+/// The storage methods bounded by [`MIGRATION_TIMEOUT`] rather than [`SHELL_TIMEOUT`].
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    ("storage", "decrypt"),
+    ("storage", "encrypt"),
+    ("storage", "split"),
+    ("storage", "set_device_key"),
+];
+
+/// The wait for the answer to `module method` sent by the shell.
+pub fn reply_wait(module: &str, method: &str) -> Duration {
+    if MIGRATIONS.iter().any(|&(m, n)| m == module && n == method) {
+        MIGRATION_TIMEOUT
+    } else {
+        SHELL_TIMEOUT
+    }
 }
 
 /// The token of a `["result"|"error", "shell-N", ...]` frame, or None for
@@ -132,6 +166,18 @@ mod tests {
         let (other, _) = p.begin();
         p.cancel(&other);
         assert!(p.waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
+    }
+
+    #[test]
+    fn a_storage_migration_is_waited_for_longer_than_any_other_request() {
+        for m in ["decrypt", "encrypt", "split", "set_device_key"] {
+            assert_eq!(reply_wait("storage", m), MIGRATION_TIMEOUT, "storage {m}");
+        }
+        assert!(MIGRATION_TIMEOUT >= Duration::from_secs(600));
+        assert_eq!(reply_wait("storage", "status"), SHELL_TIMEOUT);
+        assert_eq!(reply_wait("storage", "info"), SHELL_TIMEOUT);
+        assert_eq!(reply_wait("calls", "accept"), SHELL_TIMEOUT);
+        assert_eq!(reply_wait("console", "decrypt"), SHELL_TIMEOUT);
     }
 
     #[test]
