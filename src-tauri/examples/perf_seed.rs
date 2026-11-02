@@ -19,6 +19,10 @@ fn main() {
     let (tx, rx) = mpsc::channel::<String>();
     let mut args = anotherim_tacky::args::fixed_backend_args("pc");
     args.extend(["-media-backend", "host"].map(str::to_owned));
+    // PERF_TRANSIENT=1: no store on disk, to tell the interpreter's own start from the store's opening.
+    if std::env::var("PERF_TRANSIENT").is_ok_and(|v| v == "1") {
+        args[1] = "1".to_owned();
+    }
     let argv: Vec<&str> = args.iter().map(String::as_str).collect();
     let booted = Instant::now();
     let tacky = Tacky::new(&argv, move |frame| {
@@ -46,6 +50,24 @@ fn main() {
     // The backend's own start, which the app's first answer waits for.
     println!("tacky_create {} ms, first answer {} ms: {status}", made.as_millis(), booted.elapsed().as_millis());
     if chats == 0 {
+        // `perf_seed 0 0` on a seeded store: what the start's own reads cost
+        // the backend, each asked alone, five times.
+        let acc = "perf@127.0.0.1";
+        for frame in [
+            r#"["account","list",{},TOKEN]"#.to_owned(),
+            format!(r#"["chatlist","get",{{"acc":"{acc}"}},TOKEN]"#),
+            r#"["setting","get",{"key":"chat_avatars"},TOKEN]"#.to_owned(),
+            format!(r#"["message","history",{{"acc":"{acc}","chat":"friend5@127.0.0.1","limit":50}},TOKEN]"#),
+        ] {
+            let times: Vec<u128> = (0..5)
+                .map(|_| {
+                    let t = Instant::now();
+                    ask(frame.clone());
+                    t.elapsed().as_micros()
+                })
+                .collect();
+            println!("{}: {:?} us", &frame[..frame.find(",{").unwrap_or(frame.len())], times);
+        }
         return;
     }
     let acc = "perf@127.0.0.1";
