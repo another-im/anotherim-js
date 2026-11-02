@@ -1,5 +1,4 @@
 import type { Backend } from './backend.js';
-import { OFFLINE_ERROR, httpHalted } from './http.js';
 
 /**
  * The wasm worker's own HTTP, made by the page. The worker has no sockets
@@ -26,11 +25,6 @@ export function serveWorkerHttp(backend: Pick<Backend, 'on' | 'notify'>, doFetch
         };
         if (args.path) {
             backend.notify('file', 'transfer_done', { id, status: 0, error: 'the page moves no files for the backend' });
-            return;
-        }
-        // Offline mode: the backend asks for nothing then, and should it, nothing goes.
-        if (httpHalted()) {
-            backend.notify('file', 'transfer_done', { id, status: 0, error: OFFLINE_ERROR });
             return;
         }
         const abort = new AbortController();

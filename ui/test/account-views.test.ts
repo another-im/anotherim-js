@@ -82,9 +82,9 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
     return el;
 }
 
-// What the app contributes after New window (W-offline's Offline mode comes this way); the menus carry it.
-let offline = false;
-contribute('settings', 100, () => [{ label: 'Offline mode (test)', icon: 'globe', toggle: true, checked: offline, run: () => (offline = !offline) }]);
+// What the app contributes after New window (Install app comes this way); the menus carry it.
+let ticked = false;
+contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
 describe('the account menu', () => {
     it('is Set status through XML console with Calls above Contacts, a line, Change account, Disconnect and Log out: no Account settings, accounts, Settings, New window or More (2026-11-01)', async () => {
@@ -138,7 +138,7 @@ describe('the account menu', () => {
         // XML console: this account's.
         expect(items[8]).toMatchObject({ icon: 'code' });
         // No windows to open in a test page: no Open new window.
-        for (const gone of ['Account settings', 'Add an account…', 'Settings', 'More', 'New window', 'Open new window', 'Night mode', 'Find people', 'Connection info', 'Offline mode (test)'])
+        for (const gone of ['Account settings', 'Add an account…', 'Settings', 'More', 'New window', 'Open new window', 'Night mode', 'Find people', 'Connection info', 'App item (test)'])
             expect(items.map((i) => i.label)).not.toContain(gone);
         // Without an account in front its own items are greyed, Calls too; Change account stays, to pick one.
         const none = accountMenuItems(store, '');
@@ -148,12 +148,12 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('has the aux menu: every account with its status, then Add an account, a line, XML console, Settings and what the app adds (Offline mode)', async () => {
+    it('has the aux menu: every account with its status, then Add an account, a line, XML console, Settings and what the app adds', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         let added = 0;
         const items = accountSwitcherItems(store, ACCOUNT, () => added++, { x: 0, y: 0 });
-        expect(items.map((i) => i.label)).toEqual(['ann', 'Add an account…', 'XML console', 'Settings', 'Offline mode (test)']);
+        expect(items.map((i) => i.label)).toEqual(['ann', 'Add an account…', 'XML console', 'Settings', 'App item (test)']);
         expect(items.map((i) => !!i.separator)).toEqual([false, false, true, false, false]);
         // The account: its picture, its status line and the dot, ticked as the one in front.
         expect(items[0]).toMatchObject({ avatar: { acc: ACCOUNT, jid: ACCOUNT }, checked: true });
@@ -167,7 +167,7 @@ describe('the account menu', () => {
         expect(items[4]).toMatchObject({ toggle: true, checked: false });
         items[4]!.run();
         expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).at(-1)).toMatchObject({ checked: true });
-        offline = false;
+        ticked = false;
         await backend.stop();
     });
 
@@ -175,7 +175,7 @@ describe('the account menu', () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const app = appMenuItems(store, ACCOUNT, () => {});
-        expect(app.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Settings', 'Offline mode (test)']);
+        expect(app.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Settings', 'App item (test)']);
         expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).filter((i) => !i.avatar).map((i) => i.label)).toEqual(app.map((i) => i.label));
         // XML console wants an account; Add an account and Settings do not.
         expect(appMenuItems(store, '', () => {}).map((i) => !!i.disabled)).toEqual([false, true, false, false]);

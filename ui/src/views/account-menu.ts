@@ -2,7 +2,6 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
-import { offlineHeld } from '../state/preferences.js';
 import { ownPresence } from '../state/own-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { unreadTotal } from '../state/unread.js';
@@ -161,8 +160,10 @@ import './sheets/disco-browser.js';
  * while it lasts; and Log out…, Settings' own, asked about first. The
  * list header's "…" is Calls, Settings, a line and Open new window (the
  * user: 'the "..." menu only "calls", "settings", (delimeter) and "open new
- * window" remains'); the app's additions, Offline mode and Install app,
- * stay in the aux menu.
+ * window" remains'); the app's additions, Install app, stay in the aux
+ * menu. The app-wide Offline mode went on 2026-11-02 (the user: the
+ * account-wide offline mode goes away, disconnect per account stays), so
+ * Disconnect is the one offline mode there is.
  *
  * Later on 2026-11-01 the "…" went (the user: 'lets move "Calls" from "..."
  * menu to account menu - above Contacts; it shoudl represent calls only from
@@ -177,14 +178,18 @@ import './sheets/disco-browser.js';
  * (chat-list.ts).
  */
 
-/** One account's line: its status while connected, else its connection in words; and the dot's tone. */
-export function accountLine(store: Store, acc: string): { text: string; tone: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle' } {
+/**
+ * One account's line: its status while connected, else its connection in
+ * words; and the dot's tone. A disabled account is "Disconnected", the
+ * account menu's Disconnect being the app's one offline mode (2026-11-02);
+ * `off` words it otherwise, as Settings does beside its Enable account.
+ */
+export function accountLine(store: Store, acc: string, off = t('Disconnected')): { text: string; tone: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle' } {
     const a = accountsState(store);
     const state = a.connState(acc);
     const enabled = a.enabled(acc);
     const known = a.known(acc);
-    // Offline mode (state/offline.ts): every account says so plainly.
-    if (enabled && offlineHeld(store.settings)) return { text: t('Offline'), tone: stateTone('disconnected', enabled, known) };
+    if (known && !enabled) return { text: off, tone: stateTone(state, enabled, known) };
     if (state !== 'connected') return { text: stateText(state, enabled, known, a.routeKind(acc)), tone: stateTone(state, enabled, known) };
     const me = ownPresence(store).of(acc);
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
@@ -332,8 +337,8 @@ export function accountSwitcherItems(store: Store, acc: string, addAccount: () =
 /**
  * The app's own items, the aux account menu's after the accounts: Add an
  * account, then XML console, Settings, New window (the desktop app) and
- * whatever the app contributes (`contribute('settings', …)`: Offline mode,
- * then Install app while a browser offers it).
+ * whatever the app contributes (`contribute('settings', …)`: Install app
+ * while a browser offers it).
  */
 export function appMenuItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
     const { console, settings, window } = appItems(store, acc);

@@ -61,6 +61,14 @@ new words: the end-to-end tests find controls by their English labels.
   caret no longer repaints a full-screen window at the frame rate.
   ANOTHERIM_WEBKIT_DAMAGE=0 brings back 0.7.20's way, =1 WebKit's own.
 
+- Offline mode is per account: Disconnect in the account menu; the
+  app-wide switch is gone. "Offline mode" leaves the right-click account
+  menu, and so do the "Offline mode" bubble with "Go online" and the
+  "Offline" every account's row said while it was on; files, calls, push
+  and SSO sign-in are no longer held by it. A disconnected account stays
+  down until Reconnect or Set status in its menu, and its row and the
+  account switcher now say "Disconnected" where they said "disabled"
+  (Settings, beside Enable account, still says "disabled").
 - The build image's browser toolchain is emsdk's Emscripten 6.0.13 in place
   of Debian's 3.1.69, and one Rust, 1.99.1, builds both the native parts and
   the wasm worker (it was 1.90.0 and, for the worker alone, 1.85.1). Nothing

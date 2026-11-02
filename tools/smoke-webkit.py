@@ -4125,38 +4125,32 @@ SCREENS += [
     ]),
 ]
 
-# Offline mode (state/offline.ts; the user, 2026-10-27: an offline mode
-# toggle "which halts all networking"): the aux account menu's switch (a
-# right-click or a long press on the account row; it left the "…" on
-# 2026-11-01), picked: every account down and still enabled, the account row
-# saying Offline, the corner bubble with Go online; a start with the setting
-# stored (`?offline`) is offline at once, and Go online dials again. At a
-# desktop's width and a phone's, Night and Day.
+# Disconnect, per account (the user, 2026-11-02: the account-wide offline
+# mode goes away, disconnect per account stays): the account menu's
+# Disconnect takes the account down and keeps it so, its row saying so and
+# no corner bubble; the menu then offers Reconnect, which dials again; the
+# aux account menu (a right-click or a long press on the account row) has no
+# Offline mode any more. At a desktop's width and a phone's, Night and Day.
 NOTICE = f"{SHELL}.querySelector('aim-connection-notice')"
 AUX_MENU = f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))"
-OFFLINE_SAID = [
-    ('the account row says Offline', f"{LIST}.querySelector('.title .me .presence').textContent.trim() === 'Offline'"),
-    ('every account down and still enabled', "['ann@another.im'].every((a) => anotherim.store.state.connState[a] === 'disconnected')"),
-    ('the bubble: Offline mode, Go online, inside the window', f"(() => {{ const n = {NOTICE}; const r = n.getBoundingClientRect(); const t = n.shadowRoot.textContent; return !n.hidden && t.includes('Offline mode') && !!n.shadowRoot.querySelector('button.go-online') && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
-]
+MENU_ITEM = lambda label: f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
 SCREENS += [
-    *[(f'offline mode {_w} {_t}', _w, 720, [
-        AUX_MENU,
-        ('Offline mode is a switch in the aux account menu, off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
-        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode').click()",
+    *[(f'disconnect account {_w} {_t}', _w, 720, [
+        f"{LIST}.querySelector('.title .me').click()",
+        ('the account menu offers Disconnect', f"!!{MENU_ITEM('Disconnect')} && !{MENU_ITEM('Reconnect')}"),
+        f"{MENU_ITEM('Disconnect')}.click()",
         "",
-        ('the setting is stored', "anotherim.store.settings.get('offline') === '1'"),
-        *OFFLINE_SAID,
-        AUX_MENU,
-        ('ticked now', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Offline mode').getAttribute('aria-checked') === 'true'"),
-    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
-    *[(f'offline mode at start {_w} {_t}', _w, 720, [
-        "",
-        *OFFLINE_SAID,
-        f"{NOTICE}.shadowRoot.querySelector('button.go-online').click()",
+        ('the account is down', "anotherim.store.state.connState['ann@another.im'] === 'disconnected'"),
+        ('the account row says Disconnected', f"{LIST}.querySelector('.title .me .presence').textContent.trim() === 'Disconnected'"),
+        ('no corner bubble', f"{NOTICE}.hidden"),
+        f"{LIST}.querySelector('.title .me').click()",
+        ('the account menu offers Reconnect now', f"!!{MENU_ITEM('Reconnect')} && !{MENU_ITEM('Disconnect')}"),
+        f"{MENU_ITEM('Reconnect')}.click()",
         "", "",
-        ('Go online dials again and the bubble goes', f"anotherim.store.settings.get('offline') === '0' && anotherim.store.state.connState['ann@another.im'] === 'connected' && {NOTICE}.hidden"),
-    ], '&quiet&offline', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+        ('Reconnect dials again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && {LIST}.querySelector('.title .me .presence').textContent.trim() !== 'Disconnected' && {NOTICE}.hidden"),
+        AUX_MENU,
+        ('the aux account menu has no Offline mode', f"!!{MENU} && !!{MENU_ITEM('Settings')} && !{MENU_ITEM('Offline mode')}"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
 ]
 
 # The chat header's call button while we are offline or reconnecting (the
@@ -4169,13 +4163,13 @@ SCREENS += [
     (f'call button offline {_w} {_t}', _w, 720, [
         OPEN_PAVEL,
         ('connected: the call button for Pavel, enabled', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
-        "anotherim.store.settings.set('offline', '1')",
+        "anotherim.store.api.accountDisable('ann@another.im')",
         "",
         ('offline: still there, greyed, titled Offline', f"anotherim.store.state.connState['ann@another.im'] === 'disconnected' && !!{HEADER_CALL} && {HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Offline'"),
         ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         CONN_EMIT.format(state='waiting'),
         ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Reconnecting…'"),
-        "anotherim.store.settings.set('offline', '0')",
+        "anotherim.store.api.accountEnable('ann@another.im')",
         "", "",
         ('back up: enabled again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
