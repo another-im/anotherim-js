@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On a Mac, clicking the app's Dock icon brings its window back after it
+  was closed with "Stay connected when closed" on; before, the click did
+  nothing and only the menu-bar icon could bring it back. A call's window
+  comes back with it.
 - Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
   while the Link sheet is open the app no longer asks the gateway whether
   the account is linked each time the gateway's presence moves, a question

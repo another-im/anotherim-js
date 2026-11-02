@@ -893,10 +893,49 @@ pub(crate) fn context() -> tauri::Context {
     context
 }
 
-/// The way out: the backend stopped once the event loop has ended.
+/// The event loop's own events: the way out (the backend stopped once the
+/// loop has ended) and, on macOS, a click on the Dock icon.
 pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
-    if let tauri::RunEvent::Exit = event {
-        stop_backend(app);
+    match event {
+        tauri::RunEvent::Exit => stop_backend(app),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { has_visible_windows, .. } => reopen(app, has_visible_windows),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Opened { urls } => opened(app, &urls),
+        _ => {}
+    }
+}
+
+/// A link the system opened the app with on macOS (Info.plist declares
+/// `xmpp:`), handed over the way the single-instance plugin hands a second
+/// launch's: kept for the page, the page told, the window brought up. At a
+/// start for the link the page is not up yet and takes it once it is.
+#[cfg(target_os = "macos")]
+fn opened(app: &AppHandle, urls: &[tauri::Url]) {
+    let Some(uri) = crate::deep_link::xmpp_uri_in(urls.iter().map(tauri::Url::as_str)) else { return };
+    crate::deep_link::put(uri);
+    let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
+    if let Some(window) = page_window::latest(app) {
+        bring_up(&window);
+        tray::refresh_as(app, true);
+    }
+}
+
+/// A click on the Dock icon (or `open -a`) with every window hidden or
+/// minimised: the page window used last, else the main one, comes back, and
+/// a call window after it (page_windows.rs, `reopen_targets`).
+#[cfg(target_os = "macos")]
+fn reopen(app: &AppHandle, has_visible_windows: bool) {
+    let page = page_window::latest(app).map_or_else(|| MAIN_WINDOW.to_owned(), |w| w.label().to_owned());
+    let calls: Vec<String> = app.webview_windows().into_keys().filter(|l| call_windows::is_call_label(l)).collect();
+    let targets = page_windows::reopen_targets(has_visible_windows, &page, &calls);
+    for label in &targets {
+        if let Some(w) = app.get_webview_window(label) {
+            bring_up(&w);
+        }
+    }
+    if !targets.is_empty() {
+        tray::refresh_as(app, true);
     }
 }
 
