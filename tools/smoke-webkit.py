@@ -4164,7 +4164,8 @@ SCREENS += [
 # 2026-10-12: "We will use telegram modal as a reference: /tmp/tg.png (and
 # tg2.png as a modal) ... But please use our style"): Pavel, then ourselves;
 # at phone width the full-window sheet. The details column is Preferences'
-# `details_pane` at `sidebar`, opened from the chat header's name.
+# `dialog_mode` at Auto on a window 1100 px wide or more, opened from the
+# chat header's name.
 CI_PANE = f"{SHELL}.querySelector('aside.details aim-contact-info').shadowRoot"
 def contact_info_screens(theme):
     return [
@@ -4177,7 +4178,6 @@ def contact_info_screens(theme):
             ('our own page is drawn', f"!!{CI}.querySelector('.fact.own-name')"),
         ], '', None, theme),
         (f'contact info side panel {theme}', 1280, 800, [
-            "anotherim.store.settings.set('details_pane', 'sidebar')",
             OPEN_PAVEL,
             f"{CHAT}.querySelector('header .who-button').click()",
             ('the page is the column beside the chat, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return a.width > 200 && a.left >= c.right - 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
@@ -6191,7 +6191,7 @@ for _theme in ('night', 'day'):
 # -- unified dialogs (0.7.x): the attached kinds (W2)
 # The columns beside the chat as views/attached-columns.ts draws them from
 # Ui's slots (state/ui.ts `attached`): at 1100x720 the details column
-# (details_pane at sidebar) and the members column with its count, the
+# (dialog_mode at Auto, 1100 wide) and the members column with its count, the
 # console docked at the edge -- taking its share first, so the members step
 # aside at this width -- and Esc putting the console away before the
 # details column; at 360x720 the same openers give the full-window sheets
@@ -6201,7 +6201,6 @@ FULL_WINDOW = "((card) => { const r = card.getBoundingClientRect(); return r.lef
 NO_COLUMNS = f"!{SHELL}.querySelector('.panes > aside') && !{SHELL}.querySelector('.panes > aim-column-divider')"
 SCREENS += [
     ('attached details column', 1100, 720, [
-        "anotherim.store.settings.set('details_pane', 'sidebar')",
         OPEN_PAVEL,
         f"{CHAT}.querySelector('header .who-button').click()",
         '',
@@ -6236,7 +6235,7 @@ SCREENS += [
         f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
     ]),
     ('attached details phone', 360, 720, [
-        "anotherim.store.settings.set('details_pane', 'sidebar')",
+        "anotherim.store.settings.set('dialog_mode', 'attached')",
         OPEN_PAVEL,
         f"{CHAT}.querySelector('header .who-button').click()",
         '',
@@ -6260,6 +6259,107 @@ SCREENS += [
         '',
         ('Esc puts it away, recording on', f"!{XMLC_OVER} && !{XMLC_CHIP}.hidden"),
         f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+    ]),
+]
+
+# -- unified dialogs (0.8): Settings > Chats > "Where dialogs open" (W2)
+# The user, 2026-10-27: "the mode depends on platform, resolution and
+# settings we have"; design §3b, in 0.8.0-beta1 by the ruling of
+# 2026-11-02. Auto at 1280 puts the members, the contact page and the
+# console beside the chat; Auto at 900 and at 1080 keeps them popups
+# (under 1100 px), Beside the chat at 1080 brings them back where they
+# fit; Popups keeps them over the window on a wide one; a phone's window
+# has popups whatever the setting.
+MEMBERS_COL = f"{SHELL}.querySelector('.panes > aside.details.members')"
+PEOPLE_SHEET = f"{OVERLAYS}.querySelector('aim-muc-details[people]')"
+CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"
+# A card over the window rather than the whole window: a desktop popup.
+CARD_POPUP = "((card) => { const r = card.getBoundingClientRect(); return r.width > 200 && r.width < innerWidth - 40 && r.left > 0; })"
+DIALOG_MODE_ROW = f"{PREFS}.querySelector('.card.chats [data-group=\"dialog-mode\"]')"
+SCREENS += [
+    ('dialog mode setting', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        f"{DIALOG_MODE_ROW}.scrollIntoView()",
+        ('"Where dialogs open" in Chats: Auto, Popups, Beside the chat, Auto picked', f"(() => {{ const g = {DIALOG_MODE_ROW}; return !!g && [...g.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Auto|Popups|Beside the chat' && g.querySelector('[data-value=\"auto\"]').getAttribute('aria-checked') === 'true'; }})()"),
+        ('the old details switch is gone', f"!{PREFS}.querySelector('.switch.details-pane') && !{PREFS}.querySelector('.switch.room-members')"),
+        f"{DIALOG_MODE_ROW}.querySelector('[data-value=\"modal\"]').click()",
+        '',
+        ('Popups picked is stored', "anotherim.store.settings.get('dialog_mode') === 'modal'"),
+    ]),
+    ('dialog mode auto 1280', 1280, 720, [
+        OPEN_ROOM,
+        '',
+        ('Auto on a wide window: a room opens with its members beside the chat', f"!!{MEMBERS_COL} && !{PEOPLE_SHEET}"),
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('the contact page is the column, no sheet', f"!!{SHELL}.querySelector('.panes > aside.details aim-contact-info[inline]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        *OPEN_XMLC,
+        '',
+        ('the console docks at the edge', f"!!{XMLC_DOCKED} && !{XMLC_OVER}"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+    ]),
+    ('dialog mode auto 900', 900, 720, [
+        OPEN_ROOM,
+        '',
+        ('Auto under 1100 px: no column by itself', NO_COLUMNS),
+        f"{CHAT}.querySelector('header .tool.people').click()",
+        '',
+        ('the People button gives a popup card', f"!!{PEOPLE_SHEET} && ({CARD_POPUP})({CARD_OF}({PEOPLE_SHEET})) && {NO_COLUMNS}"),
+        ESC,
+        '',
+        *OPEN_XMLC,
+        '',
+        ('the console over the window', f"!!{XMLC_OVER} && !{XMLC_DOCKED}"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+    ]),
+    ('dialog mode auto 1080', 1080, 720, [
+        OPEN_ROOM,
+        '',
+        ('Auto at 1080: popups', NO_COLUMNS),
+    ]),
+    ('dialog mode beside 1080', 1080, 720, [
+        "anotherim.store.settings.set('dialog_mode', 'attached')",
+        OPEN_ROOM,
+        '',
+        ('Beside the chat at 1080: the members beside the chat where they fit', f"!!{MEMBERS_COL} && {SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('the contact page is the column', f"!!{SHELL}.querySelector('.panes > aside.details aim-contact-info[inline]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        "anotherim.store.settings.set('dialog_mode', 'modal')",
+        '',
+        ('switched to Popups, the column goes at once', NO_COLUMNS),
+    ]),
+    ('dialog mode popups', 1280, 720, [
+        "anotherim.store.settings.set('dialog_mode', 'modal')",
+        OPEN_ROOM,
+        '',
+        ('Popups: no column on a wide window', NO_COLUMNS),
+        f"{CHAT}.querySelector('header .tool.people').click()",
+        '',
+        ('the People button gives a popup card', f"!!{PEOPLE_SHEET} && ({CARD_POPUP})({CARD_OF}({PEOPLE_SHEET}))"),
+        ESC,
+        '',
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('the contact page is a popup', f"!!{OVERLAYS}.querySelector('aim-contact-info') && {NO_COLUMNS}"),
+        ESC,
+        '',
+        *OPEN_XMLC,
+        '',
+        ('the console over the window', f"!!{XMLC_OVER} && !{XMLC_DOCKED}"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+    ]),
+    ('dialog mode phone', 360, 720, [
+        "anotherim.store.settings.set('dialog_mode', 'attached')",
+        OPEN_ROOM,
+        '',
+        ('a phone: no column, Beside the chat or not', NO_COLUMNS),
+        f"{CHAT}.querySelector('header .tool.people').click()",
+        '',
+        ('the People button gives the full-window sheet', f"!!{PEOPLE_SHEET} && ({FULL_WINDOW})({CARD_OF}({PEOPLE_SHEET}))"),
     ]),
 ]
 

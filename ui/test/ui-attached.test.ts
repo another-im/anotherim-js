@@ -8,7 +8,7 @@ import { registerDialogMeta } from '../src/state/dialogs.js';
  * policy while `open` stays a sheet whatever the kind can be.
  */
 
-registerDialogMeta('ua-details', { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide' });
+registerDialogMeta('ua-details', { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide', follow: 'open-chat' });
 registerDialogMeta('ua-people', { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide' });
 registerDialogMeta('ua-console', { surfaces: ['modal', 'attached', 'window'], slot: 'console', columnMin: 320, noRoom: 'modal' });
 
@@ -137,17 +137,43 @@ describe('Ui attached columns', () => {
             phone: false,
             room: 500,
             taken: 0,
-            settings: { detailsPane: 'sidebar', dialogMode: 'auto' },
+            settings: { dialogMode: 'auto' },
             openChat: 'b',
             activeAccount: 'a',
         }));
         expect(ui.show('ua-details', { acc: 'a', jid: 'b' })).toBe('attached');
         expect(ui.show('ua-details', { acc: 'a', jid: 'someone-else' })).toBe('modal');
         expect(ui.show('contacts', {})).toBe('modal');
+        // Shown again while it is up: not opened twice.
+        expect(ui.show('ua-details', { acc: 'a', jid: 'b' })).toBe('attached');
+        expect(ui.state.attached.filter((a) => a.kind === 'ua-details')).toHaveLength(1);
+        ui.detach('details');
         ui.useEnv(null);
-        // Without the shell's word: the preference at its default, no chat open, so a page is a sheet.
+        // Without the shell's word: Auto, no chat open, so a page is a sheet.
         expect(ui.show('ua-details', { acc: 'a', jid: 'b' })).toBe('modal');
         expect(ui.show('ua-console', { acc: 'a' })).toBe('attached');
+    });
+
+    it('steps back an attached column by its id: its own page first, then away; a sheet back as before', () => {
+        const ui = new Ui();
+        const col = ui.attach('ua-details', {});
+        let deep = true;
+        ui.onBack(col.id, () => {
+            if (!deep) return false;
+            deep = false;
+            return true;
+        });
+        expect(ui.back(col.id)).toBe(true);
+        expect(ui.attached('details')).toBeDefined();
+        expect(ui.back(col.id)).toBe(true);
+        expect(ui.attached('details')).toBeUndefined();
+        // No id: the top sheet, never a column.
+        ui.attach('ua-details', {});
+        expect(ui.back()).toBe(false);
+        ui.open('contacts');
+        expect(ui.back()).toBe(true);
+        expect(ui.state.sheets).toEqual([]);
+        expect(ui.attached('details')).toBeDefined();
     });
 
     it('leaves the columns up on closeAll', () => {

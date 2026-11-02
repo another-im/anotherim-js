@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendNotices } from '../src/state/notices.js';
-import { Preferences } from '../src/state/preferences.js';
+import { DIALOG_MODE, Preferences, migrateDetailsPane } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
@@ -41,6 +41,27 @@ describe('Preferences', () => {
         transport.fail('log', 'get_native_level', 'no native loggers');
         await flush();
         expect(p.nativeLogs).toBe(false);
+    });
+
+    it("folds 0.7's details_pane into dialog_mode once: read, removed, Auto left as it is", async () => {
+        for (const old of ['sidebar', 'modal']) {
+            const { transport, store, p } = await refreshed({ details_pane: old });
+            expect(transport.calls('setting', 'set').map(([a]) => a)).toEqual([{ key: 'details_pane', value: '' }]);
+            expect(store.settings.get('details_pane')).toBe('');
+            expect(p.get(DIALOG_MODE)).toBe('auto');
+            // Done: a second run finds nothing to fold.
+            expect(await migrateDetailsPane(store)).toBe('');
+            expect(transport.calls('setting', 'set')).toHaveLength(1);
+        }
+    });
+
+    it('leaves a dialog_mode already chosen, and writes nothing with no details_pane stored', async () => {
+        const { transport, p } = await refreshed({ dialog_mode: 'modal' });
+        expect(transport.calls('setting', 'set')).toEqual([]);
+        expect(p.get(DIALOG_MODE)).toBe('modal');
+        const r2 = await refreshed({ dialog_mode: 'attached', details_pane: 'sidebar' });
+        expect(r2.p.get(DIALOG_MODE)).toBe('attached');
+        expect(r2.transport.calls('setting', 'set').map(([a]) => a)).toEqual([{ key: 'details_pane', value: '' }]);
     });
 
     it('writes as notifies and re-pushes a log switch when it changes', async () => {

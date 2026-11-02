@@ -7,10 +7,11 @@ the muc members or so on). and the mode depends on platform, resolution
 and settings we have." And the same day: "No switch should be in 0.7.x --
 only the design of this internally."
 
-So 0.7 has the machinery and no switch. Every dialog opens, sizes, stacks
-and closes as it did before; what changed is that one registry knows them
-all, one state says which are over the window and which beside the chat,
-and one function decides.
+So 0.7 got the machinery and no switch: one registry knows every dialog,
+one state says which are over the window and which beside the chat, and
+one function decides. 0.8 is the switch (the user, 2026-11-02: unified
+dialogs go into 0.8.0-beta1): Settings › Chats › "Where dialogs open",
+Auto, Popups or Beside the chat.
 
 ## What a dialog is
 
@@ -36,12 +37,15 @@ host's choice, never the content's.
   sheet's slot as `--sheet-width`/`--sheet-height`, which the card reads
   (an inline size on the kind's own `<aim-sheet>` still wins). A modal
   takes the focus, gives it back, and answers Esc and the Android back.
-- **Attached**: a column beside the chat, in a slot: `details` (a
-  conversation's page, a room's people) or `console` (the XML console, at
+- **Attached**: a column beside the chat, in a slot: `details`, the right
+  column (a conversation's page, a room's people, or another companion
+  such as Contacts or service discovery) or `console` (the XML console, at
   the window's edge). At most one column per slot, kept in
   `ui.state.attached`. A column takes no focus and is put away by Esc and
-  the back gesture after every sheet. Without room the details column
-  waits out of sight and the console is drawn over the window instead.
+  the back gesture after every sheet (its own page back first). Without
+  room, or once the setting or the window no longer allow columns, the
+  details column waits out of sight, and the console and every other
+  companion are drawn over the window instead; with room they come back.
 - **Window**: on the desktop only. The policy never picks it: the
   console's Pop out does, and a call takes it as it appears (the `call`
   kind's surfaces are `modal` and `window`; `state/call-window.ts` opens
@@ -57,26 +61,41 @@ weighs the kind's meta, whose page it is, the platform, the window, the
 room the shell measured beside the chat and the settings, then attaches or
 opens, and says which it did.
 
-In 0.7 the policy is the old placement, written down: the console docks
-off Android and the phone while the room holds 320 px; the open
-conversation's own page goes beside the chat with `details_pane` at
-`sidebar` and room for 340 px; a room's people go there whatever that
-preference says; anyone else's page is a sheet; every other kind is a
-sheet everywhere. Only the openers of those three call `ui.show`; every
-other opener calls `ui.open`. The table test
-`ui/test/dialogs-policy.test.ts` holds the old rules cell by cell, so a
-policy change shows which cells it moves.
+The policy (design §3b):
 
-A few old quirks are kept on purpose: the details column asks the window's
-width and not whether this is the Android app (the console asks both); the
-chat view's phone layout starts at 600 px while the sheet's starts at 720;
-contact info's and the preferences' wide dialog never shows in the
-Android app.
+- A kind with no attached surface is transactional (a picker, add, join,
+  invite, verify keys, profile edit, preferences, a prompt): modal always.
+- A kind with one is a companion. In the Android app and at 720 px and
+  narrower it is modal, whatever the setting. Otherwise: Popups, modal;
+  Beside the chat, attached wherever the room holds its column; Auto (the
+  default), attached on a window 1100 px wide or more with room, else
+  modal.
+- The details column's pages (contact info, a room's details, its people)
+  go beside the chat only for the open conversation's own; anyone else's
+  page, a room member's included, is a sheet.
 
-## What 0.8 adds
+The room is the panes less the list, its divider and the narrowest chat
+(380 px), less a docked console; a column needs its width (340 px unless
+the kind says). The table test `ui/test/dialogs-policy.test.ts` holds the
+rules cell by cell.
 
-A setting (Auto, Popups, Beside the chat) that the policy reads, and
-attached surfaces for more kinds (the Contacts window, the call log, the
-media browser, service discovery and others), each a change to its meta
-and a smoke scene. The sketch is §3b of the design note,
-`/data/another-im/unified-dialogs-design.md`.
+Openers of a companion call `ui.show`; `ui.open` stays a sheet, always.
+A companion that names no slot gets the right column, 340 px wide, drawn
+over the window without room.
+
+0.7's `details_pane` (a switch for the details column alone) is read once
+and removed; both of its values leave Auto, under which the details sit
+beside the chat on a wide window anyway. A room's members have no setting
+row of their own (the settings review of 2026-10-27): the pane's close and
+the People button remember them (`room_members`).
+
+The add-account sheet, the certificate question and the new-device
+question are drawn by the shell rather than the overlays; they are
+registered as modal-only kinds all the same.
+
+## Still to decide
+
+A third slot left of the chat list (for Contacts) instead of the right
+column is the user's layout choice, not built. A window surface for
+Contacts and the preferences is possible with the page-window machinery
+and out of scope until asked.

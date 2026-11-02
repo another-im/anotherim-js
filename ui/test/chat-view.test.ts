@@ -1485,6 +1485,8 @@ describe('<aim-chat-view> opening a chat', () => {
     });
 
     it('has a People button for a room only, between the padlock and search, pressed while its people are up', async () => {
+        // A window wide enough for Auto (state/dialogs.ts, 1100 px) to put them beside the chat.
+        vi.stubGlobal('innerWidth', 1280);
         const { store, view, done } = await page();
         const tools = () => [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header .tools .tool')];
         expect(view.shadowRoot!.querySelector('.tool.people')).toBeNull();
@@ -1495,7 +1497,7 @@ describe('<aim-chat-view> opening a chat', () => {
         const order = tools().map((b) => b.classList.contains('lock') ? 'lock' : b.classList.contains('people') ? 'people' : b.title);
         expect(order.indexOf('people')).toBe(order.indexOf('lock') + 1);
         expect(order.indexOf('people')).toBeLessThan(order.indexOf('Search this chat'));
-        // A room opens with its members up on a wide window (happy-dom answers no media query).
+        // A room opens with its members up on a wide window (happy-dom answers no media query; the width is stubbed).
         const d = details(store);
         expect(d.shown && d.panel).toBe('people');
         expect(people.getAttribute('aria-pressed')).toBe('true');
@@ -1517,6 +1519,7 @@ describe('<aim-chat-view> opening a chat', () => {
         expect(button.textContent!.trim()).toBe('People');
         expect(button.title).toBe('People');
         await done();
+        vi.unstubAllGlobals();
     });
 
     it('lets the contact button take the whole header, with the app’s own title bar too, and leaves a strip to drag by', () => {

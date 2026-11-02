@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { details } from '../src/state/details.js';
-import { DETAILS_PANE, ROOM_MEMBERS, preferences } from '../src/state/preferences.js';
+import { DIALOG_MODE, ROOM_MEMBERS, preferences } from '../src/state/preferences.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/contacts.js';
 import '../src/views/contact-info.js';
@@ -49,9 +49,10 @@ async function seeded() {
     return { transport, store };
 }
 
-/** `matchMedia` answering the shell's phone query as `narrow` says. */
-function width(narrow: boolean) {
+/** `matchMedia` answering the shell's phone query as `narrow` says, and a window 360 or 1280 wide (Auto's 1100 met). */
+function width(narrow: boolean, px = narrow ? 360 : 1280) {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: narrow && q.includes('720'), media: q }));
+    vi.stubGlobal('innerWidth', px);
 }
 
 const kinds = (store: Store) => store.ui.state.sheets.map((s) => [s.kind, s.props]);
@@ -62,25 +63,28 @@ describe('the conversation details: sheet or side panel', () => {
         document.body.replaceChildren();
     });
 
-    it('is a sheet by default, the contact page or the room page by the chat kind', async () => {
+    it('is a sheet with Popups, the contact page or the room page by the chat kind', async () => {
         const { store } = await seeded();
         width(false);
-        expect(preferences(store).get(DETAILS_PANE)).toBe('modal');
+        expect(preferences(store).get(DIALOG_MODE)).toBe('auto');
+        store.settings.set(DIALOG_MODE, 'modal');
         const d = details(store);
+        void store.openChat('reed@example.net');
         d.open(ACC, 'reed@example.net', false);
         expect(d.shown).toBe(false);
         expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
         store.ui.close();
+        void store.openChat('tea@rooms.example.net');
         d.open(ACC, 'tea@rooms.example.net', true);
         expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
     });
 
-    it('with the side panel chosen, shows the panel and opens no sheet; close and toggle put it away', async () => {
+    it('under Auto on a wide window, shows the panel and opens no sheet; close and toggle put it away', async () => {
         const { store } = await seeded();
         width(false);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         const d = details(store);
         const told = vi.fn();
+        void store.openChat('reed@example.net');
         d.subscribe(told);
         d.open(ACC, 'reed@example.net', false);
         expect(d.shown).toBe(true);
@@ -89,6 +93,8 @@ describe('the conversation details: sheet or side panel', () => {
         d.close();
         expect(d.shown).toBe(false);
         expect(told).toHaveBeenCalledTimes(2);
+        store.settings.set(ROOM_MEMBERS, '0');
+        void store.openChat('tea@rooms.example.net');
         d.toggle(ACC, 'tea@rooms.example.net', true);
         expect(d.shown).toBe(true);
         d.toggle(ACC, 'tea@rooms.example.net', true);
@@ -99,23 +105,71 @@ describe('the conversation details: sheet or side panel', () => {
     it('the chat header menu goes the same way', async () => {
         const { store } = await seeded();
         width(false);
-        store.settings.set(DETAILS_PANE, 'sidebar');
+        void store.openChat('reed@example.net');
         const chat = store.state.chats.find((c) => c.jid === 'reed@example.net')!;
         menuItems('chat-header', { acc: ACC, chat }, store).find((i) => i.label === 'Details…')!.run();
         expect(details(store).shown).toBe(true);
         expect(store.ui.state.sheets).toEqual([]);
     });
 
-    it('switching the preference back to the window closes the panel', async () => {
+    it('switching to Popups closes the panel, the people included, writing no room_members', async () => {
         const { store } = await seeded();
         width(false);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         const d = details(store);
+        void store.openChat('reed@example.net');
         d.open(ACC, 'reed@example.net', false);
         expect(d.shown).toBe(true);
-        store.settings.set(DETAILS_PANE, 'modal');
+        store.settings.set(DIALOG_MODE, 'modal');
         expect(d.shown).toBe(false);
         expect(store.ui.state.sheets).toEqual([]);
+        store.settings.set(DIALOG_MODE, 'auto');
+        void store.openChat('tea@rooms.example.net');
+        expect(d.panel).toBe('people');
+        store.settings.set(DIALOG_MODE, 'modal');
+        expect(d.shown).toBe(false);
+        expect(store.settings.get(ROOM_MEMBERS, '1')).toBe('1');
+    });
+
+    it('opens anyone but the open chat as a sheet: the Contacts window\'s Details… for someone else', async () => {
+        const { store } = await seeded();
+        width(false);
+        void store.openChat('tea@rooms.example.net');
+        store.ui.detach('details');
+        const d = details(store);
+        d.open(ACC, 'reed@example.net', false);
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
+    });
+
+    it('under Auto on a window narrower than 1100 px, and Beside the chat there', async () => {
+        const { store } = await seeded();
+        width(false, 1000);
+        const d = details(store);
+        void store.openChat('reed@example.net');
+        d.open(ACC, 'reed@example.net', false);
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
+        store.ui.closeAll();
+        store.settings.set(DIALOG_MODE, 'attached');
+        d.open(ACC, 'reed@example.net', false);
+        expect(d.shown).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('leaves another companion\'s column alone: no people up by themselves, and its own close only', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.ui.attach('contacts', { acc: ACC }, 'details');
+        const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        expect(d.shown).toBe(false);
+        expect(store.ui.attached('details')?.kind).toBe('contacts');
+        d.close();
+        expect(store.ui.attached('details')?.kind).toBe('contacts');
+        // The open chat's page asked for takes the column.
+        d.open(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(true);
+        expect(store.ui.attached('details')?.kind).toBe('muc-details');
     });
 
     it("puts a room member's private message in the same places: the panel when chosen, else the contact info sheet", async () => {
@@ -123,37 +177,41 @@ describe('the conversation details: sheet or side panel', () => {
         width(false);
         const pm = 'tea@rooms.example.net/mira';
         const d = details(store);
+        void store.openChat(pm);
+        store.settings.set(DIALOG_MODE, 'modal');
         d.open(ACC, pm, false);
         expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: pm }]]);
         store.ui.close();
-        store.settings.set(DETAILS_PANE, 'sidebar');
+        store.settings.set(DIALOG_MODE, 'auto');
         d.open(ACC, pm, false);
         expect(d.shown).toBe(true);
         expect(store.ui.state.sheets).toEqual([]);
     });
 
-    it("puts a room's people beside the chat whatever the preference, the second tap putting them away", async () => {
+    it("puts a room's people beside the chat under Auto, the second tap putting them away; a sheet with Popups", async () => {
         const { store } = await seeded();
         width(false);
-        expect(preferences(store).get(DETAILS_PANE)).toBe('modal');
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        store.ui.detach('details');
         d.togglePeople(ACC, 'tea@rooms.example.net');
         expect(d.shown).toBe(true);
         expect(d.panel).toBe('people');
         expect(store.ui.state.sheets).toEqual([]);
         d.togglePeople(ACC, 'tea@rooms.example.net');
         expect(d.shown).toBe(false);
-        // The details' own preference does not take the people away.
+        store.settings.set(DIALOG_MODE, 'modal');
         d.togglePeople(ACC, 'tea@rooms.example.net');
-        store.settings.set(DETAILS_PANE, 'modal');
-        expect(d.shown).toBe(true);
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
     });
 
     it('swaps the column between the details and the people, one page at a time', async () => {
         const { store } = await seeded();
         width(false);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        store.ui.detach('details');
         d.open(ACC, 'tea@rooms.example.net', true);
         expect(d.panel).toBe('info');
         d.togglePeople(ACC, 'tea@rooms.example.net');
@@ -173,6 +231,8 @@ describe('the conversation details: sheet or side panel', () => {
         const { store } = await seeded();
         width(false);
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        store.ui.detach('details');
         d.togglePeople(ACC, 'tea@rooms.example.net');
         expect(d.visible).toBe(true);
         d.setRoom(false);
@@ -187,6 +247,8 @@ describe('the conversation details: sheet or side panel', () => {
         const { store } = await seeded();
         width(false);
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        store.ui.detach('details');
         d.togglePeople(ACC, 'tea@rooms.example.net');
         d.setRoom(false);
         d.togglePeople(ACC, 'tea@rooms.example.net');
@@ -201,11 +263,12 @@ describe('the conversation details: sheet or side panel', () => {
         expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
     });
 
-    it('with no room, the chosen side panel gives way to the sheet as at phone width', async () => {
+    it('with no room, the side panel gives way to the sheet as at phone width', async () => {
         const { store } = await seeded();
         width(false);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        store.ui.detach('details');
         d.setRoom(false);
         d.open(ACC, 'tea@rooms.example.net', true);
         expect(d.shown).toBe(false);
@@ -216,6 +279,7 @@ describe('the conversation details: sheet or side panel', () => {
         const { store } = await seeded();
         width(true);
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
         d.togglePeople(ACC, 'tea@rooms.example.net');
         expect(d.shown).toBe(false);
         expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
@@ -224,8 +288,9 @@ describe('the conversation details: sheet or side panel', () => {
     it('at phone width falls back to the sheet whatever the preference', async () => {
         const { store } = await seeded();
         width(true);
-        store.settings.set(DETAILS_PANE, 'sidebar');
+        store.settings.set(DIALOG_MODE, 'attached');
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
         d.open(ACC, 'tea@rooms.example.net', true);
         expect(d.shown).toBe(false);
         expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
@@ -297,13 +362,23 @@ describe("a room's members up by default (room_members)", () => {
     it('leaves the details page up when a room opens with it, and closing it writes nothing', async () => {
         const { store } = await seeded();
         width(false);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         const d = details(store);
+        void store.openChat('reed@example.net');
         d.open(ACC, 'reed@example.net', false);
         void store.openChat(ROOM);
         expect(d.panel).toBe('info');
         d.close();
         expect(store.settings.get(ROOM_MEMBERS, '1')).toBe('1');
+    });
+
+    it('opens nothing by itself with Popups', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DIALOG_MODE, 'modal');
+        const d = details(store);
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(false);
+        expect(store.ui.state.sheets).toEqual([]);
     });
 
     it('opens nothing by itself at phone width, nor once put away', async () => {

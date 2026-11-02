@@ -7,7 +7,6 @@ import { Store } from '../src/state/store.js';
 import { XmlConsole, type ConsoleSource } from '../src/state/xml-console.js';
 import { CONSOLE_DEFAULT_WIDTH, CONSOLE_MIN_WIDTH, WIDTH_KEY, consoleFullScreen, xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { details } from '../src/state/details.js';
-import { DETAILS_PANE } from '../src/state/preferences.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
 import type { AccountXmlConsoleEvent } from '../src/protocol/generated/api.js';
@@ -36,6 +35,8 @@ afterEach(() => {
 /** `matchMedia` answering the shell's phone query as `narrow` says. */
 function width(narrow: boolean) {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: narrow && q.includes('720'), media: q, addEventListener() {}, removeEventListener() {} }));
+    // A window that meets Auto's 1100 px, or a phone's.
+    vi.stubGlobal('innerWidth', narrow ? 360 : 1280);
 }
 
 function source() {
@@ -197,7 +198,6 @@ describe('the console in the window', () => {
     it('docks at the right edge beside the details column, hides on Esc recording on, and the chip brings it back with its log', async () => {
         width(false);
         const { backend, store, shell } = await boot();
-        store.settings.set(DETAILS_PANE, 'sidebar');
         await store.openChat('pavel@another.im');
         details(store).open(ACCOUNT, 'pavel@another.im', false);
         const dock = xmlConsoleDock(store);

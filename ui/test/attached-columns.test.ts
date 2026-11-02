@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { details } from '../src/state/details.js';
-import { DETAILS_PANE, ROOM_MEMBERS } from '../src/state/preferences.js';
+import { ROOM_MEMBERS } from '../src/state/preferences.js';
 import { dismissTopLayer } from '../src/state/shell.js';
 import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { dialogMeta } from '../src/state/dialogs.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
 import { flush } from './fake-transport.js';
+import { html } from 'lit';
+import { registerDialog } from '../src/views/sheets/registry.js';
+import { DIALOG_MODE } from '../src/state/preferences.js';
+import '../src/views/sheet.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
 /*
@@ -26,6 +30,8 @@ const ROOM = 'tea@rooms.example.net';
 /** `matchMedia` answering the shell's phone query as `narrow` says. */
 function width(narrow: boolean) {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: narrow && q.includes('720'), media: q, addEventListener() {}, removeEventListener() {} }));
+    // A window that meets Auto's 1100 px, or a phone's.
+    vi.stubGlobal('innerWidth', narrow ? 360 : 1280);
 }
 
 async function mounted() {
@@ -50,7 +56,26 @@ const asides = (root: ShadowRoot) => [...root.querySelectorAll('.panes > aside')
 const docked = (root: ShadowRoot) => root.querySelector<AimXmlConsole>('.panes aside.console aim-xml-console');
 const over = (root: ShadowRoot) => root.querySelector<AimXmlConsole>('aim-xml-console:not([docked])');
 
+/*
+ * A companion of 0.8's (contacts, service discovery and the like, W3's
+ * kinds): attached in the right column, 380 wide, over the window without
+ * room. Its own page step back, as Contacts' pages have (`Ui.onBack`).
+ */
+const COMPANION = 'ac-companion';
+let pageDeep = false;
+registerDialog(COMPANION, { surfaces: ['modal', 'attached'], width: '560px', height: '80%', columnWidth: 380 }, (_props, ctx) => {
+    ctx.store.ui.onBack(ctx.id, () => {
+        if (!pageDeep) return false;
+        pageDeep = false;
+        return true;
+    });
+    return html`<aim-sheet data-sheet="ac-companion" heading="Companion" ?inline=${ctx.mode === 'attached'}><p>companion</p></aim-sheet>`;
+});
+const column = (root: ShadowRoot) => root.querySelector<HTMLElement>(`.panes > aside.details.companion[data-kind="${COMPANION}"]`);
+const overSheet = (root: ShadowRoot) => root.querySelector<HTMLElement>(`.attached-over[data-kind="${COMPANION}"] aim-sheet`);
+
 afterEach(() => {
+    pageDeep = false;
     document.body.replaceChildren();
     vi.unstubAllGlobals();
     localStorage.clear();
@@ -62,7 +87,6 @@ describe('the attached columns', () => {
         width(false);
         const { store, shell, root } = await mounted();
         void store.openChat(REED);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         details(store).open(ACC, REED, false);
         xmlConsoleDock(store).open(ACC);
         await settle(shell);
@@ -93,7 +117,6 @@ describe('the attached columns', () => {
         const { store, shell, root } = await mounted();
         store.settings.set(ROOM_MEMBERS, '0');
         void store.openChat(REED);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         details(store).open(ACC, REED, false);
         await settle(shell);
         const info = root.querySelector('aside.details aim-contact-info') as HTMLElement & { acc: string; jid: string };
@@ -201,7 +224,6 @@ describe('the attached columns', () => {
         width(false);
         const { store, shell, root } = await mounted();
         void store.openChat(REED);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         details(store).open(ACC, REED, false);
         const dock = xmlConsoleDock(store);
         dock.open(ACC);
@@ -277,5 +299,117 @@ describe('the attached columns', () => {
             if (offset) Object.defineProperty(proto, 'offsetWidth', offset);
             else delete (proto as { offsetWidth?: number }).offsetWidth;
         }
+    });
+
+    it('draws a companion in the right column at its own width under Auto on a wide window', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.settings.set(ROOM_MEMBERS, '0');
+        expect(store.ui.show(COMPANION, { acc: ACC })).toBe('attached');
+        await settle(shell);
+        const col = column(root)!;
+        expect(col).not.toBeNull();
+        expect(col.style.getPropertyValue('--details-width')).toBe('380px');
+        expect(col.querySelector('aim-sheet')!.hasAttribute('inline')).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+        expect(details(store).shown).toBe(false);
+        // Shown again: the same column, not a second one or a sheet.
+        expect(store.ui.show(COMPANION, { acc: ACC })).toBe('attached');
+        expect(store.ui.state.attached).toHaveLength(1);
+        // Its close (the sheet's X) puts the column away.
+        col.querySelector('aim-sheet')!.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        expect(store.ui.attached('details')).toBeUndefined();
+    });
+
+    it("steps a companion's own page back on Esc, then puts it away", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.ui.show(COMPANION, {});
+        await settle(shell);
+        pageDeep = true;
+        expect(dismissTopLayer(store)).toBe(true);
+        expect(pageDeep).toBe(false);
+        expect(column(root)).not.toBeNull();
+        expect(dismissTopLayer(store)).toBe(true);
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        expect(dismissTopLayer(store)).toBe(false);
+    });
+
+    it('moves a companion over the window without room, and back beside the chat with it', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.ui.show(COMPANION, {});
+        store.ui.setRoom(379);
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        const sheet = overSheet(root)!;
+        expect(sheet.hasAttribute('inline')).toBe(false);
+        expect(sheet.closest('.panes')).toBeNull();
+        // Sized as its kind's card, and still the column's, not a sheet of the Ui's.
+        expect(root.querySelector<HTMLElement>('.attached-over')!.style.getPropertyValue('--sheet-width')).toBe('560px');
+        expect(store.ui.state.sheets).toEqual([]);
+        // Esc over the window: its page first, then away.
+        pageDeep = true;
+        sheet.dispatchEvent(new CustomEvent('close', { detail: { back: true }, bubbles: true, composed: true }));
+        expect(pageDeep).toBe(false);
+        expect(store.ui.attached('details')).toBeDefined();
+        store.ui.setRoom(380);
+        await settle(shell);
+        expect(overSheet(root)).toBeNull();
+        expect(column(root)).not.toBeNull();
+    });
+
+    it('moves the columns with the setting: Popups over the window, Auto under 1100 px too, Beside the chat back', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.ui.show(COMPANION, {});
+        xmlConsoleDock(store).open(ACC);
+        await settle(shell);
+        expect(column(root)).not.toBeNull();
+        expect(docked(root)).not.toBeNull();
+        store.settings.set(DIALOG_MODE, 'modal');
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        expect(overSheet(root)).not.toBeNull();
+        expect(docked(root)).toBeNull();
+        expect(over(root)).not.toBeNull();
+        // Opened under Popups: a sheet of the Ui's, as every popup.
+        store.ui.detach('details');
+        expect(store.ui.show(COMPANION, { again: 1 })).toBe('modal');
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual([COMPANION]);
+        store.ui.closeAll();
+        store.ui.attach(COMPANION, {});
+        // Auto on a window under 1100 px: popups.
+        store.settings.set(DIALOG_MODE, 'auto');
+        vi.stubGlobal('innerWidth', 1000);
+        store.ui.envChanged();
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        expect(overSheet(root)).not.toBeNull();
+        // Beside the chat there: columns again.
+        store.settings.set(DIALOG_MODE, 'attached');
+        await settle(shell);
+        expect(column(root)).not.toBeNull();
+        expect(docked(root)).not.toBeNull();
+    });
+
+    it('draws a companion over the window at phone width whatever the setting', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(true);
+        const { store, shell, root } = await mounted();
+        store.settings.set(DIALOG_MODE, 'attached');
+        expect(store.ui.show(COMPANION, {})).toBe('modal');
+        store.ui.closeAll();
+        store.ui.attach(COMPANION, {});
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        expect(overSheet(root)).not.toBeNull();
     });
 });

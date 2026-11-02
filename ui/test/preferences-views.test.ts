@@ -196,31 +196,29 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers the conversation details beside the chat as a switch, off (over the chat) by default, and no room members row', async () => {
+    it('offers where dialogs open, Auto by default, in the details row\'s place, and no room members row', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
-        const sw = () => root.querySelector<HTMLButtonElement>('.chats .switch.details-pane')!;
-        expect(sw().getAttribute('aria-label')).toBe('Conversation details beside the chat');
-        expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('[data-group="details-pane"]')).toBeNull();
-        // The members' panel is its own button's to remember (the review of 2026-10-27).
+        const group = () => root.querySelector<HTMLElement>('.chats [data-group="dialog-mode"]')!;
+        const pick = (v: string) => group().querySelector<HTMLButtonElement>(`[data-value="${v}"]`)!;
+        expect(group().getAttribute('aria-label')).toBe('Where dialogs open');
+        expect([...group().querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Auto', 'Popups', 'Beside the chat']);
+        expect(pick('auto').getAttribute('aria-checked')).toBe('true');
+        // 0.7's switch is gone; the members' panel is its own button's to remember (the review of 2026-10-27).
+        expect(root.querySelector('.switch.details-pane')).toBeNull();
         expect(root.querySelector('.switch.room-members')).toBeNull();
-        sw().click();
-        await vi.waitFor(async () => {
-            await el.updateComplete;
-            expect(sw().getAttribute('aria-checked')).toBe('true');
-            expect(await store.api.settingGet('details_pane')).toBe('sidebar');
-        }, WAIT);
-        sw().click();
-        await vi.waitFor(async () => {
-            await el.updateComplete;
-            expect(sw().getAttribute('aria-checked')).toBe('false');
-            expect(await store.api.settingGet('details_pane')).toBe('modal');
-        }, WAIT);
+        for (const v of ['modal', 'attached', 'auto']) {
+            pick(v).click();
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(pick(v).getAttribute('aria-checked')).toBe('true');
+                expect(await store.api.settingGet('dialog_mode')).toBe(v);
+            }, WAIT);
+        }
     });
 
     it('offers Send with a double Enter as one switch, off by default, as the last row of its group', async () => {
@@ -1163,7 +1161,7 @@ describe('the settings categories', () => {
             'status-dots': 'chats',
             'network-badges': 'chats',
             'use-threads': 'chats',
-            'details-pane': 'chats',
+            '[data-group="dialog-mode"]': 'chats',
             'double-enter': 'chats',
             'contacts-first': 'privacy',
             'server-mute-lists': 'notifications',

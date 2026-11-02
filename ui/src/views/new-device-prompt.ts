@@ -10,6 +10,13 @@ import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
 import './sheet.js';
+import { registerDialogMeta } from '../state/dialogs.js';
+
+/*
+ * The new-device question is drawn by the shell, not the overlays; a dialog
+ * all the same, and a popup always (design §1c).
+ */
+registerDialogMeta('new-device', { surfaces: ['modal'] });
 
 // The queue listens from the start, so a <NewDevice> told before the sheet
 // is drawn is not lost.

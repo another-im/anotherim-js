@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { details } from '../src/state/details.js';
-import { DETAILS_PANE } from '../src/state/preferences.js';
 import { connectivity } from '../src/state/connectivity.js';
 import { dismissTopLayer } from '../src/state/shell.js';
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -45,6 +44,8 @@ describe('the details column in the window', () => {
     it('draws a room’s people beside the room, its page on the preference, and Esc puts it away', async () => {
         // No measure of the window here: the column is taken to fit.
         vi.stubGlobal('ResizeObserver', undefined);
+        // A window that meets Auto's 1100 px.
+        vi.stubGlobal('innerWidth', 1280);
         const { store, shell, root } = await mounted();
         void store.openChat(ROOM);
         await settle(shell);
@@ -65,7 +66,6 @@ describe('the details column in the window', () => {
         // The room again, its page in the column under the side-panel preference.
         void store.openChat(ROOM);
         await settle(shell);
-        store.settings.set(DETAILS_PANE, 'sidebar');
         details(store).open(ACC, ROOM, true);
         await settle(shell);
         const page = root.querySelector('aside.details aim-muc-details')!;

@@ -310,7 +310,7 @@ export class Preferences extends Observable {
     /** Read everything and push the log switches: what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { api, settings } = this.#store;
-        await settings.load(KEYS);
+        await settings.load([...KEYS, DETAILS_PANE]);
         await migrateDetailsPane(this.#store);
         this.#loaded = true;
         this.#applyLogToFile();
@@ -368,7 +368,7 @@ export async function migrateDetailsPane(store: Store): Promise<string> {
     const { settings } = store;
     let old: string;
     try {
-        old = await settings.read(DETAILS_PANE);
+        old = settings.has(DETAILS_PANE) ? settings.get(DETAILS_PANE) : await settings.read(DETAILS_PANE);
     } catch {
         return '';
     }

@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings › Chats: "Where dialogs open" — Auto, Popups or Beside the
+  chat — replaces the switch "Conversation details beside the chat"
+  (not in the Android app, where dialogs are always popups). Auto puts
+  contact info, a room's members, the XML console and the other
+  companion windows beside the chat on a window 1100 px wide or more;
+  Popups keeps them all over the chat; Beside the chat puts them there
+  wherever they fit. A narrow window always shows them over the chat,
+  and a window resized moves them between the two.
 - Settings: "Data and storage" is now "Media and storage", in two
   parts. Attachments: auto-download from contacts, the largest image,
   "Auto-download on mobile data" (Android, off by default: on mobile
