@@ -43,6 +43,13 @@ pub struct Notices {
 }
 
 impl Notices {
+    /// Whether any notice this process put up is still on screen, as far
+    /// as it knows: shown and not yet closed or withdrawn. A push start
+    /// stays while one is (app.rs `linger`, linux-3).
+    pub fn any_up(&self) -> bool {
+        self.ids.lock().map(|m| !m.is_empty()).unwrap_or(false)
+    }
+
     fn key_for(&self, id: u32) -> Option<String> {
         self.ids.lock().ok()?.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
     }
@@ -314,6 +321,10 @@ pub fn listen(app: AppHandle) {
         }
         if let Some(window) = app.get_webview_window("main") {
             crate::app::bring_up_with(&window, token);
+        } else {
+            // A push start's notice (linux-3): the whole app made, its
+            // page opening the notice's chat (`key`: acc\x1fjid).
+            crate::app::rise(&app, token, crate::push_notice::chat_of(&key));
         }
         let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
     });

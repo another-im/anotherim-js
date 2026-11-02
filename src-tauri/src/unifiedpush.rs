@@ -18,8 +18,10 @@
 //! which rings), by the list the page keeps the shell told of
 //! (`push_mutes`, ui/src/state/shell-mutes.ts). The distributor starts the
 //! app for it when it is not running (the D-Bus service file, `dbus/`), which
-//! is `--unifiedpush`: the window stays hidden and the process leaves again
-//! unless a notice is clicked.
+//! is `--unifiedpush`: no window and no backend, only this connector and
+//! the notices, the process staying while one of them is up and leaving
+//! once they are gone, unless one is clicked, which makes the whole app
+//! (linux-3: app.rs `linger` and `rise`, push_linger.rs).
 //!
 //! Keys live in `unifiedpush.json` in the app's config directory, 0600: the
 //! P-256 secret and auth for RFC 8291, the X25519 secret for the envelope,
@@ -244,6 +246,8 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if token != keys.token {
         return;
     }
+    // A push start waits on (app.rs `linger`, linux-3).
+    crate::app::push_heard();
     // Any of the app's page windows in front (page_window.rs): the live
     // session's notice is the page's.
     if app.webview_windows().iter().any(|(l, w)| crate::page_windows::is_page(l) && w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)) {

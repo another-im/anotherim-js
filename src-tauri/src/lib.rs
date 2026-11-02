@@ -82,6 +82,9 @@ mod push_notice;
 mod notify_icon;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
+// How long an instance started for a push stays up (linux-3), plain std
+// (`make test-shell`).
+pub mod push_linger;
 #[cfg(feature = "desktop")]
 mod background;
 // The XML console's own windows: the commands and window events, over

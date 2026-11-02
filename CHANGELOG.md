@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: when the app is closed and a push wakes it, the notice now stays
+  until it is read or dismissed, instead of vanishing after a minute and
+  a half on GNOME. The woken app no longer opens a hidden window or
+  connects the accounts for each push (so contacts no longer see it come
+  online and go again); a click on the notice opens the app at that chat.
 - Linux: an incoming call has its own notice, which stays on screen while
   the call rings and carries Answer and Decline buttons; it goes away as
   soon as the call stops ringing, also when it was answered on another

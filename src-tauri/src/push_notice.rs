@@ -82,6 +82,14 @@ pub fn norm_key(key: &str) -> String {
     }
 }
 
+/// The account and the chat a chat's notice key names, for the page to
+/// open (a push start's notice clicked, app.rs `rise`); none for a key
+/// naming no chat (an account's summary, `acc\u{1f}`).
+pub fn chat_of(key: &str) -> Option<(String, String)> {
+    let (acc, jid) = key.split_once('\u{1f}')?;
+    (!acc.is_empty() && !jid.is_empty()).then(|| (acc.to_owned(), jid.to_owned()))
+}
+
 /// The app's account that the summary's `account` (the server's,
 /// lower-cased) is: the one of `ours` (as the page typed them) equal to it
 /// but for case, else the summary's as it is. Android's (push_android.rs),
@@ -160,6 +168,14 @@ mod tests {
     #[test]
     fn a_key_without_an_account_is_the_chat_alone() {
         assert_eq!(super::norm_key("Bob@Example.org/Phone"), "bob@example.org/Phone");
+    }
+
+    #[test]
+    fn a_key_names_its_chat() {
+        assert_eq!(chat_of("ann@another.im\u{1f}pavel@another.im"), Some(("ann@another.im".to_owned(), "pavel@another.im".to_owned())));
+        assert_eq!(chat_of("ann@another.im\u{1f}"), None, "a summary opens no chat");
+        assert_eq!(chat_of("\u{1f}pavel@another.im"), None);
+        assert_eq!(chat_of("pavel@another.im"), None);
     }
 
     #[test]

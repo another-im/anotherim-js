@@ -1,6 +1,7 @@
 # Lets a UnifiedPush distributor start another.im for a push while it is not
 # running (src/unifiedpush.rs). The name is the app's identifier, the bus name
-# the connector owns; --unifiedpush keeps the window hidden.
+# the connector owns; --unifiedpush makes no window and no backend until a
+# notice is clicked.
 [D-BUS Service]
 Name=im.another.messenger
 Exec=/usr/bin/anotherim --unifiedpush

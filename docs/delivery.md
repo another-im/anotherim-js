@@ -212,8 +212,9 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   the app's config directory.
 - `--background`: the window hidden at start, and shown again once the
   tray's state is known unless closing would hide it too (the icon shown,
-  "Stay connected when closed" on); unlike `--unifiedpush`, which keeps its
-  window hidden and leaves after 90 s when no notice is clicked.
+  "Stay connected when closed" on); unlike `--unifiedpush`, which makes no
+  window and no backend until a notice is clicked, and leaves once its
+  notices are gone.
 
 ## What is tested, and what is not
 
