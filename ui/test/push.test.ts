@@ -588,22 +588,16 @@ describe('Notifications', () => {
     });
 });
 
-describe('Push under offline mode (state/offline.ts)', () => {
-    it('registers nothing while offline, a new token included, and registers at the connect after going online', async () => {
+describe('Push with no app-wide offline mode (2026-11-02: Disconnect per account is the one offline mode)', () => {
+    it('registers though an old installation setting `offline` is still 1', async () => {
         const { transport, store, push } = await setup();
         void store.begin();
         transport.answer('storage', 'status', 'plaintext');
         await settle();
         await push.enable([]);
         store.settings.set('offline', '1');
-        await push.register('ann@another.im');
-        // A new FCM token or a rotated browser subscription: every account again, but not offline.
-        await push.reregister();
-        await settle();
-        expect(transport.calls('search', 'services')).toEqual([]);
-        expect(transport.calls('push', 'set_target')).toEqual([]);
-        store.settings.set('offline', '0');
-        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        // Its first step asks the server for push services; the answer is not needed here.
+        void push.register('ann@another.im');
         await settle();
         expect(transport.calls('search', 'services')).toHaveLength(1);
     });
