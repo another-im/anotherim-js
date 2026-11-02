@@ -181,6 +181,17 @@ pub fn holds_title_bar(system_title_bar: bool, live: bool, page_draws_now: bool)
     system_title_bar && !live && page_draws_now
 }
 
+/// The name macOS keeps the main window's place and size under
+/// (`NSWindow.setFrameAutosaveName`, macos-14: Mac apps reopen where they
+/// were; this one opened at 1100x720 in the default place at every start).
+/// One per profile, so two instances side by side keep a place each.
+pub fn main_frame_name(profile: Option<&str>) -> String {
+    match profile {
+        Some(name) => format!("anotherim.main.profile.{name}"),
+        None => "anotherim.main".to_owned(),
+    }
+}
+
 /// Whether the shell paints the native title bar and border in the page's
 /// colours (`window_frame.rs`'s `window_caption`): on Windows, where every
 /// window keeps the system's frame and Windows 11 takes a caption, caption
@@ -439,6 +450,12 @@ mod tests {
         assert!(!holds_title_bar(false, false, true), "turned off: nothing to wait for");
         assert!(!holds_title_bar(true, true, true), "comes now");
         assert!(!holds_title_bar(true, false, false), "the system's is already there");
+    }
+
+    #[test]
+    fn the_main_window_keeps_its_place_per_profile() {
+        assert_eq!(main_frame_name(None), "anotherim.main");
+        assert_eq!(main_frame_name(Some("work")), "anotherim.main.profile.work");
     }
 
     #[test]

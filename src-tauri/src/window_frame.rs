@@ -258,11 +258,31 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
         window.show()?;
     }
     #[cfg(target_os = "macos")]
+    keep_frame(&window);
+    #[cfg(target_os = "macos")]
     if overlay {
         return Ok(unified_title_bar(&window));
     }
     let _ = window;
     Ok(None)
+}
+
+/// The main window back where it was at the last quit, and kept there from
+/// now on by AppKit itself (in the app's defaults, across displays), under
+/// `frame_logic::main_frame_name` (macos-14). The first start, with nothing
+/// kept, keeps the config's size and place.
+#[cfg(target_os = "macos")]
+fn keep_frame(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSString;
+
+    let Ok(ptr) = window.ns_window() else { return };
+    // SAFETY: Tauri's NSWindow for this window, alive while `window` is;
+    // `setup` runs on the main thread, as AppKit wants.
+    let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    let name = NSString::from_str(&frame_logic::main_frame_name(crate::profile::current().as_deref()));
+    ns.setFrameUsingName(&name);
+    ns.setFrameAutosaveName(&name);
 }
 
 /// An XML console window (console_window.rs) dressed as the main window is:

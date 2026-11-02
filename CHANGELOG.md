@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On a Mac the main window opens where you left it, at the size you left
+  it, rather than at the default place each start.
 - On a Mac, Night or Day chosen by hand now carries to the window's own
   parts too (the title bar buttons, the system title bar when it is on,
   the save panel and the menus), and the window shows the theme's colour
