@@ -932,6 +932,7 @@ export class Attachments {
         this.cancel(url);
         const t = this.#state.get(url);
         if (t?.src) URL.revokeObjectURL(t.src);
+        if (t?.poster) URL.revokeObjectURL(t.poster);
         this.#state.delete(url);
         this.#local.delete(url);
         const k = this.#kept.get(url);
@@ -963,6 +964,8 @@ export class Attachments {
         this.#aborts.clear();
         for (const [url, t] of this.#state) {
             if (t.src) URL.revokeObjectURL(t.src);
+            // A video's poster frame is a blob of its own (audit 2026-11-02 U1-3).
+            if (t.poster) URL.revokeObjectURL(t.poster);
             // A fetch that failed stays failed, so the row still says so
             // and offers to try again when the chat is opened again; it
             // holds no bytes. Everything else is re-derived on the way back.
@@ -1353,6 +1356,7 @@ export class Attachments {
     #set(url: string, t: Transfer): void {
         const old = this.#state.get(url);
         if (old?.src && old.src !== t.src) URL.revokeObjectURL(old.src);
+        if (old?.poster && old.poster !== t.poster) URL.revokeObjectURL(old.poster);
         this.#state.set(url, t);
         this.#onChange(url, t);
     }

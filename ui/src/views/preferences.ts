@@ -714,11 +714,13 @@ export class AimPreferences extends LitElement {
         return [
             {
                 id: 'accounts',
-                title: t('Accounts'),
+                // "Accounts & connection" since 0.8 (the user, 2026-10-27, and
+                // again 2026-11-02: "Rename"), as it holds the certificates too.
+                title: t('Accounts & connection'),
                 subtitle: t('Add an account, or open one to edit it'),
                 icon: 'login',
                 // The app's own certificates last (they were on Advanced until
-                // 2026-11-01; 0.8's "Accounts & connection" takes them too).
+                // 2026-11-01).
                 cards: () => [this.#accounts(), this.#certificatesCard()],
             },
             {

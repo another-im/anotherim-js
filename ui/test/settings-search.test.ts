@@ -72,6 +72,13 @@ afterEach(() => {
 });
 
 describe('the settings search', () => {
+    it('finds the accounts page by its 0.8 name, "Accounts & connection" (the user, 2026-11-02: "Rename")', async () => {
+        const { backend, root, el } = await prefsOf(true);
+        await search(el, 'connection');
+        expect(shown(root).pages).toContain('Accounts & connection');
+        await backend.stop();
+    });
+
     it('finds a row by its title, its subtitle or one of its choices, across every page, on a phone', async () => {
         const { backend, root, el } = await prefsOf(true);
         expect(root.querySelector('.categories')).not.toBeNull();

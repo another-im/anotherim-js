@@ -271,7 +271,7 @@ describe('the preferences sheet', () => {
         // The categories, in the list's order (most wanted first), each page
         // its cards; no Advanced since 2026-11-01.
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
-            'Accounts',
+            'Accounts & connection',
             'Appearance',
             'Chats',
             'Calls',
@@ -348,7 +348,7 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
         const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item.category')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
-            'Accounts',
+            'Accounts & connection',
             'Appearance',
             'Chats',
             'Calls',
@@ -360,7 +360,8 @@ describe('the preferences sheet', () => {
         // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account page.
         const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
         expect(current()).toEqual(['accounts']);
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts');
+        // Named "Accounts & connection" since 0.8 (the user, 2026-10-27, and again 2026-11-02: "Rename").
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts & connection');
         expect(root.querySelector('.settings.paned .card.accounts .account-row')).toBeTruthy();
         expect(root.querySelector('aim-account-fields')).toBeNull();
         nav.find((b) => b.dataset.section === 'chats')!.click();

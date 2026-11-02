@@ -96,9 +96,10 @@ describe('Certificates', () => {
         await done;
         expect(certs.pending).toMatchObject({ host: 'example.org', sha256: OLD, changed: true });
         // And one for another host, asked while the first was being answered, is not dropped for it.
-        const again = certs.ignore();
+        // (Trusted, as a changed pin has no week's exception: UI3-5.)
+        const again = certs.trust();
         transport.event('account', 'CertificateUntrusted', report({ host: 'upload.example.org', source: 'https' }));
-        transport.answer('account', 'ignore_certificate_errors', 1_900_000_000);
+        transport.answer('account', 'trust_certificate', { host: 'example.org', sha256: OLD });
         await again;
         expect(certs.pending).toMatchObject({ host: 'upload.example.org' });
     });
@@ -178,6 +179,20 @@ describe('the certificate prompt', () => {
         expect(root.querySelector('.alarm')?.getAttribute('role')).toBe('alert');
         expect(root.querySelector('.previous')?.textContent).toBe(OLD);
         expect(root.querySelector('.trust')?.classList.contains('btn--danger')).toBe(true);
+    });
+
+    it('offers no "Ignore for 7 days" when a pinned certificate changed, only Cancel and the red Trust (audit 2026-11-02 UI3-5)', async () => {
+        const { transport, store, certs } = await setup();
+        const el = await mount(store);
+        transport.event('account', 'CertificateUntrusted', report({ changed: true, previous_sha256: OLD }));
+        await sheetOf(el);
+        const root = el.shadowRoot!;
+        expect([...root.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Trust this certificate']);
+        expect(root.querySelector('.ignore')).toBeNull();
+        // Nor does the store take a week's exception for it by another way.
+        await certs.ignore();
+        expect(transport.calls('account', 'ignore_certificate_errors')).toHaveLength(0);
+        expect(certs.pending).toMatchObject({ changed: true });
     });
 
     it('says so when a week of ignored errors is over, and Cancel stores nothing', async () => {

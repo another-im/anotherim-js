@@ -9,6 +9,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { tagLabel, tags, tagUnread } from '../state/tags.js';
 import { LONG_PRESS_MS } from './composer.js';
+import { holdUntilLift } from './hold-until-lift.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
@@ -285,10 +286,15 @@ export class AimTagBar extends LitElement {
         this.#swallowClick = false;
         if (e.pointerType !== 'touch') return;
         const { clientX: x, clientY: y } = e;
+        const held = e.currentTarget as HTMLElement;
         const timer = setTimeout(() => {
             this.#press = undefined;
             this.#swallowClick = true;
             this.#menu(tag, x, y);
+            // The finger is still down on the menu now: what the engine makes
+            // of the same touch must not close it or pick from it (audit
+            // 2026-11-02 U4-3, as message-row and overlays do).
+            holdUntilLift(held);
         }, LONG_PRESS_MS);
         this.#press = { timer, x, y };
     }

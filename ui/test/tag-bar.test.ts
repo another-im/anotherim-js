@@ -146,6 +146,26 @@ describe('the tag bar', () => {
         await vi.waitFor(() => expect(tags(store).custom.map((x) => x.id)).toEqual(['t0c0ffee0', 't0badcafe']));
     });
 
+    it('keeps a tab menu a long press opened while the finger is still down', async () => {
+        const { store, list } = await opened();
+        tags(store).setBarShown(true);
+        const b = (await bar(list))!;
+        root(b).querySelector('.tab[data-tag="t0badcafe"]')!.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        await vi.waitFor(() => expect(store.ui.state.menu?.items.map((i) => i.label)).toContain('Edit tag…'));
+        // What the engine makes of the same touch at its own delay -- a
+        // contextmenu hit-tested on the menu now under the finger -- is
+        // swallowed before the menu's scrim can close the menu on it
+        // (audit 2026-11-02 U4-3), until the finger lifts.
+        const late = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(late);
+        expect(late.defaultPrevented).toBe(true);
+        expect(store.ui.state.menu).toBeTruthy();
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        const after = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(after);
+        expect(after.defaultPrevented).toBe(false);
+    });
+
     it('deletes a tag once confirmed, and All chats comes to the front', async () => {
         const { store, list } = await opened();
         tags(store).setBarShown(true);

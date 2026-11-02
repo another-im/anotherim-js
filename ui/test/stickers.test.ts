@@ -463,6 +463,24 @@ describe('growing and shrinking a held pack (#38)', () => {
         expect(root.querySelector('.adding')).toBeNull();
     });
 
+    it('keeps a sticker menu a long press opened while the finger is still down', async () => {
+        const { store, root } = await held();
+        root.querySelector<HTMLElement>('.grid .cell')!.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        await vi.waitFor(() => expect(menuLabels(store)).toEqual(['Remove sticker']), WAIT);
+        // What the engine makes of the same touch at its own delay -- a
+        // contextmenu hit-tested on the menu now under the finger -- is
+        // swallowed before the menu's scrim can close the menu on it
+        // (audit 2026-11-02 U4-3), until the finger lifts.
+        const late = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(late);
+        expect(late.defaultPrevented).toBe(true);
+        expect(store.ui.state.menu).toBeTruthy();
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        const after = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(after);
+        expect(after.defaultPrevented).toBe(false);
+    });
+
     it('removes a sticker from its menu, a right click or a long press, and follows the pack\'s new id', async () => {
         const { transport, store, el, root } = await held();
         const cells = () => [...root.querySelectorAll<HTMLElement>('.grid .cell')];
