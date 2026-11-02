@@ -88,6 +88,11 @@ mod id_migrate;
 pub mod aumid;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 mod aumid_windows;
+// HKEY_CURRENT_USER's few calls (the AUMID, the autostart, the xmpp: scheme).
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod win_registry;
+// The autostart's `Run` value on Windows: plain std (`make test-shell`).
+pub mod autostart_run;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The JNI string conversions the Android entries share.

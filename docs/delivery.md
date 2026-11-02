@@ -69,7 +69,7 @@ the verdict in one line, then this platform's cards.
 | Android, distributor, server has no push service / registration failed | says which account and why, Retry, and the background offer |
 | Android, distributor, notifications not allowed | **Turn on notifications**: the permission prompt, then the registration |
 | Android, push on, notifications refused | the permission card alone |
-| Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart, Linux; elsewhere a note that it is not available yet) |
+| Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart on Linux, the `Run` key on Windows; on macOS a note that it is not available yet) |
 | Desktop, distributor with a problem | as Android's second row, with the two switches |
 | Browser, no PushManager / not https | messages arrive only while the tab is open; the desktop or Android app can do better |
 | Browser, blocked | allow them in the site settings |
@@ -152,11 +152,18 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
   im.another.messenger.desktop`, `Exec=<this executable> --background`; read
   back from the file system, so an entry removed by hand reads as off.
-  Linux only -- Windows and macOS report `autostart_available: false` and
-  the sheet says to add it by hand -- and not in a Flatpak, whose home is
+  On Linux, and not in a Flatpak, whose home is
   the sandbox's (the portal's background permission is the way there, not
   done). An AppImage moved after the entry was written leaves a dead
-  entry; turning the switch off and on rewrites it.
+  entry; turning the switch off and on rewrites it. On Windows it is the
+  value `im.another.messenger` (`.profile-NAME` under a profile) under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `"<this exe>"
+  --background [--profile NAME]` (`autostart_run.rs`); it reads as on only
+  while it names this exe (a portable copy moved elsewhere reads as off)
+  and Task Manager's Startup tab has not turned it off
+  (`...\Explorer\StartupApproved\Run`, whose word the switch clears).
+  macOS reports `autostart_available: false` and the sheet says to add it
+  by hand.
 - `autostart` is kept in `background.json` beside `unifiedpush.json` in
   the app's config directory.
 - `--background`: the window hidden at start, and shown again once the
@@ -176,7 +183,9 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
 - `BackgroundTest.kt`: the status JSON, the resume rule, the exemption
   rule, the restart rule, the service type's value.
 - `background.rs` tests: the autostart entry (quoting a path with
-  spaces), the settings' JSON.
+  spaces), the settings' JSON; `autostart_run.rs`: the Windows value's
+  name and command line, and its reading back (another exe, the Startup
+  tab's word). The registry calls themselves have not run on Windows.
 - **Not tested on a device.** No phone was at hand: whether the WebView
   keeps running the page while the activity is backgrounded under the
   service (wry does not pause it; the live notices depend on that),
