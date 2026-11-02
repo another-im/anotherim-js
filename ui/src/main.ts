@@ -7,6 +7,7 @@ import { setLanguage } from './i18n/index.js';
 import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
 import { startMark } from './startup-trace.js';
+import { chosenBackend, startWorkerEarly, workerUrl } from './protocol/backend-choice.js';
 
 /**
  * Boot, the first half. Two things have to be settled before any view module
@@ -32,20 +33,27 @@ async function start(): Promise<void> {
     startAccent();
     // The interface scale kept in this browser (`state/scale.ts`).
     applyScale();
+    // In a browser, the backend's worker is started now, so its start (the
+    // wasm, the interpreter, the store) runs beside the language pack and
+    // the views rather than after them; boot.ts's transport takes it over
+    // (protocol/backend-choice.ts). Not for the XML console's own window,
+    // which has no backend.
+    const params = new URLSearchParams(location.search);
+    if (!params.get('view') && chosenBackend(params, '__TAURI_INTERNALS__' in globalThis) === 'worker') startWorkerEarly(workerUrl());
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
     startMark('language');
     // The XML console's own window (state/xml-console-window.ts): the
     // console alone, with no backend of its own.
-    if (new URLSearchParams(location.search).get('view') === 'xml-console') {
+    if (params.get('view') === 'xml-console') {
         const { startConsoleWindow } = await import('./console-window.js');
         startConsoleWindow();
         return;
     }
     // A call's own window on the desktop (state/call-window.ts): the call
     // alone, over the main window's backend.
-    if (new URLSearchParams(location.search).get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
+    if (params.get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
         const { startCallWindow } = await import('./call-window.js');
         await startCallWindow();
         return;

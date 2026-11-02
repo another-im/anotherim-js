@@ -3,6 +3,7 @@ import { routeHttpThroughBackend } from './protocol/http.js';
 import { serveWorkerHttp } from './protocol/worker-http.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
+import { chosenBackend, workerUrl } from './protocol/backend-choice.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
@@ -64,11 +65,9 @@ import { tauriCallHost, useCallWindows } from './state/call-window.js';
  * worker, and the mock's code is not in the bundle at all.
  */
 async function pickTransport(params: URLSearchParams): Promise<Transport> {
-    const mockable = import.meta.env.DEV || import.meta.env.VITE_MOCK === '1';
-    const asked = params.get('backend') ?? import.meta.env.VITE_BACKEND ?? '';
-    const wanted = asked || (TauriTransport.available() ? 'tauri' : mockable ? 'mock' : 'worker');
+    const wanted = chosenBackend(params, TauriTransport.available());
     if (wanted === 'tauri') return new TauriTransport();
-    if (mockable && wanted !== 'worker') {
+    if (wanted === 'mock') {
         // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)
         // starts the mock behind the storage gate, to work on it;
         // `?fresh` starts it with no account, for the welcome screen;
@@ -100,7 +99,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps
     // its own names and stays a sibling; see worker/web/tacky-worker.js.
-    return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
+    // main.ts has started it already (backend-choice.ts).
+    return new WorkerTransport(workerUrl());
 }
 
 /**
