@@ -48,6 +48,12 @@ mod notify;
 #[cfg(feature = "desktop")]
 mod call_notice;
 pub mod call_notice_logic;
+// The XDG portal's asking requests (Linux): the Flatpak's save dialog and
+// the Background portal, over portal_logic's plain-`std` half.
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod portal;
+#[cfg(unix)]
+pub mod portal_logic;
 // The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;

@@ -246,12 +246,15 @@ pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: Stat
     // capability promises the reader chooses (the audit of 2026-10-26, finding 11).
     let quiet = request.headers().contains_key("x-quiet") && crate::page_windows::is_page(window.label());
     let bytes = body(&request)?;
+    // The dialog's title in the page's language (Linux's portal dialog
+    // needs one; the plugin's has its own).
+    let title = request.headers().get("x-title").and_then(|v| v.to_str().ok()).and_then(|t| ipc_body::name(t).ok()).unwrap_or_default();
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = if quiet || cfg!(target_os = "android") {
         write_fresh(&dir, &name, &bytes)?
     } else {
-        let path = ask(&app, &window, &dir, &name).await?;
+        let path = ask(&app, &window, &title, &dir, &name).await?;
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         path
     };
@@ -260,13 +263,24 @@ pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: Stat
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// The platform's save dialog (tauri-plugin-dialog: the GTK file chooser
-/// or the desktop portal on Linux, NSSavePanel on macOS, IFileSaveDialog on
-/// Windows), in `dir` with `name` suggested, over the window that asked; the path
-/// chosen, or `CANCELLED`. The plugin shows it on the main thread and calls
-/// back; this command is async, so it waits on the answer off that thread.
+/// The platform's save dialog (tauri-plugin-dialog: GTK's file chooser on
+/// Linux, NSSavePanel on macOS, IFileSaveDialog on Windows), in `dir` with
+/// `name` suggested, over the window that asked; the path chosen, or
+/// `CANCELLED`. The plugin shows it on the main thread and calls back; this
+/// command is async, so it waits on the answer off that thread.
+///
+/// Inside the Flatpak the desktop's own dialog through the FileChooser
+/// portal instead (portal.rs, linux-6): the plugin's GTK chooser never goes
+/// through the portal and sees only the sandbox, where nothing but
+/// Downloads exists. `title` is the portal dialog's.
 #[cfg(not(target_os = "android"))]
-async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, dir: &Path, name: &str) -> Result<PathBuf, String> {
+async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, title: &str, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if crate::portal::in_flatpak() {
+        let title = if title.trim().is_empty() { "Save" } else { title };
+        return crate::portal::save_file(window, title, dir, &clean(name)).await?.ok_or_else(|| CANCELLED.into());
+    }
+    let _ = title;
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
     let dialog = app.dialog().file().set_file_name(clean(name)).set_directory(dir).set_parent(window);
@@ -280,7 +294,7 @@ async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, dir: &Path, name: &
 }
 
 #[cfg(target_os = "android")]
-async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, dir: &Path, name: &str) -> Result<PathBuf, String> {
+async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, _title: &str, dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(fresh(dir, name))
 }
 

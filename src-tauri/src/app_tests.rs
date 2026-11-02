@@ -458,6 +458,53 @@ impl Portal {
     }
 }
 
+/// The XDG FileChooser portal's SaveFile: what was asked (parent, title,
+/// options), answered on the request's path a moment later with `answer`
+/// (the response code and the uris), as the portal does once the person
+/// has picked.
+#[derive(Default, Clone)]
+struct Chooser {
+    asked: Arc<Mutex<Vec<(String, String, HashMap<String, OwnedValue>)>>>,
+    answer: Arc<Mutex<(u32, Vec<String>)>>,
+    conn: Arc<Mutex<Option<zbus::blocking::Connection>>>,
+}
+
+/// Answer the portal request at `path` with `code` and `results`, from
+/// `conn`, a moment later (after the method's reply).
+fn respond(conn: zbus::blocking::Connection, path: String, code: u32, results: HashMap<String, OwnedValue>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        conn.emit_signal(None::<&str>, path.as_str(), "org.freedesktop.portal.Request", "Response", &(code, results)).unwrap();
+    });
+}
+
+/// The request path a portal call with these options answers on.
+fn request_of(header: &zbus::message::Header<'_>, options: &HashMap<String, OwnedValue>) -> String {
+    let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+    let token = options.get("handle_token").and_then(|v| String::try_from(v.try_clone().unwrap()).ok()).unwrap_or_default();
+    crate::portal_logic::request_path(&sender, &token)
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.FileChooser")]
+impl Chooser {
+    fn save_file(&self, parent: String, title: String, options: HashMap<String, OwnedValue>, #[zbus(header)] header: zbus::message::Header<'_>) -> zbus::zvariant::OwnedObjectPath {
+        let path = request_of(&header, &options);
+        self.asked.lock().unwrap().push((parent, title, options));
+        let (code, uris) = self.answer.lock().unwrap().clone();
+        let mut results = HashMap::new();
+        if !uris.is_empty() {
+            results.insert("uris".to_owned(), owned(ZValue::from(uris)));
+        }
+        respond(self.conn.lock().unwrap().clone().unwrap(), path.clone(), code, results);
+        zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
+    }
+
+    #[zbus(property)]
+    fn version(&self) -> u32 {
+        4
+    }
+}
+
 /// org.freedesktop.ScreenSaver, as a desktop without the Inhibit portal has
 /// it: what was inhibited, with which reason, and the cookies let go.
 #[derive(Default, Clone)]
@@ -768,9 +815,10 @@ fn files(cx: &Ctx) {
     assert_eq!(std::path::Path::new(beside.as_str().unwrap()).file_name().unwrap(), "notes-2.txt");
     assert!(!target.exists(), "nothing written through the link");
 
-    // file_save through the save dialog is not run here: the dialog is
-    // parented to the window through its X11 or Wayland handle, which a
-    // broadway window has not (gdk_x11_window_get_xid on it aborts).
+    // file_save through the plugin's save dialog is not run here: the
+    // dialog is parented to the window through its X11 or Wayland handle,
+    // which a broadway window has not (gdk_x11_window_get_xid on it
+    // aborts). The Flatpak's portal dialog is (`portal_save`).
 
     // Files dropped on the window: the stages told to its page, the files
     // read back once.
@@ -1804,7 +1852,73 @@ fn call_notices(cx: &Ctx) {
     until("the call window gone", || app.get_webview_window(&call).is_none());
 }
 
-/// A second launch, as the single-instance plugin hands it over the bus:
+/// The portal's connection: the one an earlier scenario serves the
+/// portal's name on, else one served now (and kept).
+fn portal_conn(cx: &Ctx) -> zbus::blocking::Connection {
+    let owner: String = cx
+        .bus
+        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &("org.freedesktop.portal.Desktop",))
+        .ok()
+        .and_then(|m| m.body().deserialize::<String>().ok())
+        .unwrap_or_default();
+    let held = cx.held.lock().unwrap().iter().find(|c| c.unique_name().is_some_and(|n| n.as_str() == owner)).cloned();
+    held.unwrap_or_else(|| {
+        let c = serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Portal::default());
+        cx.keep(c.clone());
+        c
+    })
+}
+
+/// linux-6: inside the Flatpak, Save goes through the FileChooser portal
+/// (the desktop's dialog over the whole home), not GTK's in-sandbox chooser.
+fn portal_save(cx: &Ctx) {
+    let main = cx.main();
+    let portal = portal_conn(cx);
+    let chooser = Chooser::default();
+    *chooser.conn.lock().unwrap() = Some(portal.clone());
+    assert!(portal.object_server().at("/org/freedesktop/portal/desktop", chooser.clone()).unwrap());
+    crate::portal::FORCE_FLATPAK.store(true, Ordering::SeqCst);
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    let docs = home.join("Documents");
+    std::fs::create_dir_all(&docs).unwrap();
+    let save = |name: &str| {
+        invoke_raw(&main, "file_save", InvokeBody::Raw(b"anywhere".to_vec()), &[("x-name", hv(name.as_bytes())), ("x-title", hv("%D0%A1%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B8%D1%82%D1%8C".as_bytes()))])
+    };
+    // Picked in Documents, a folder the sandbox does not see: written there.
+    *chooser.answer.lock().unwrap() = (0, vec![format!("file://{}/picked%20one.txt", docs.display())]);
+    let saved = save("report.txt").unwrap().json();
+    let picked = docs.join("picked one.txt");
+    assert_eq!(saved, json!(picked));
+    assert_eq!(std::fs::read(&picked).unwrap(), b"anywhere");
+    let (parent, title, options) = chooser.asked.lock().unwrap()[0].clone();
+    // Broadway has neither an X11 window nor an xdg-foreign handle.
+    assert_eq!((parent.as_str(), title.as_str()), ("", "Сохранить"));
+    assert_eq!(options.get("current_name").and_then(|v| String::try_from(v.try_clone().unwrap()).ok()).as_deref(), Some("report.txt"));
+    let folder = options.get("current_folder").and_then(|v| Vec::<u8>::try_from(v.try_clone().unwrap()).ok()).unwrap();
+    assert!(folder.ends_with(b"\0") && folder.len() > 1, "{folder:?}");
+    assert_eq!(options.get("modal").and_then(|v| bool::try_from(v.try_clone().unwrap()).ok()), Some(true));
+    // What was saved there is this process's to open.
+    ok(&main, "file_open", json!({ "path": picked }));
+    until("the opener", || opened().contains(&picked.to_string_lossy().into_owned()));
+    // Cancelled; failed; granted with no file; without a title, "Save".
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert_eq!(save("a.txt").unwrap_err(), json!("cancelled"));
+    *chooser.answer.lock().unwrap() = (2, vec![]);
+    assert_eq!(save("a.txt").unwrap_err(), json!("the save dialog failed"));
+    *chooser.answer.lock().unwrap() = (0, vec!["https://example.org/a".to_owned()]);
+    assert_eq!(save("a.txt").unwrap_err(), json!("the save dialog gave no file"));
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert!(invoke_raw(&main, "file_save", InvokeBody::Raw(b"x".to_vec()), &[("x-name", hv(b"b.txt"))]).is_err());
+    assert_eq!(chooser.asked.lock().unwrap().last().unwrap().1, "Save");
+    // A quiet save stays out of the dialog, in the Flatpak too.
+    let n = chooser.asked.lock().unwrap().len();
+    invoke_raw(&main, "file_save", InvokeBody::Raw(b"q".to_vec()), &[("x-name", hv(b"quiet.txt")), ("x-quiet", hv(b"1"))]).unwrap();
+    assert_eq!(chooser.asked.lock().unwrap().len(), n);
+    crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
+    portal.object_server().remove::<Chooser, _>("/org/freedesktop/portal/desktop").unwrap();
+}
+
+/// A second launch, as the single-instance plugin hands it over the bus:/// A second launch, as the single-instance plugin hands it over the bus:
 /// an `xmpp:` link kept for the page, the window used last brought up.
 fn second_launch(cx: &Ctx) {
     let app = &cx.app;
@@ -2387,6 +2501,7 @@ fn the_app_on_a_real_display() {
                 ("page_windows", page_windows),
                 ("call_windows", call_windows),
                 ("call_notices", call_notices),
+                ("portal_save", portal_save),
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("unanswered", unanswered),
