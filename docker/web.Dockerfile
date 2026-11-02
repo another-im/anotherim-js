@@ -9,7 +9,7 @@
 # docker/tauri.Dockerfile folded into one, minus what only the workspace
 # builds (the Qt kit, Go, PostgreSQL): the backend's toolchain (Tcl 9, cmake,
 # ninja, LibreSSL's build dependencies, the a/v stack's), the wasm toolchain
-# (emscripten and a Rust with the wasm32-unknown-emscripten std), node for
+# (emsdk's emscripten and a Rust with the wasm32-unknown-emscripten std), node for
 # the UI, and WebKitGTK with the AppImage tooling for the shell.
 #
 # The AppImage's glibc floor is this distribution's: Tauri needs
@@ -44,9 +44,8 @@ RUN apt-get update \
         libx11-dev libxext-dev libxss-dev libxft-dev libfontconfig-dev libfreetype-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# The browser client: emscripten for Tcl, the extensions and the crates under
-# wasm (worker/), node and npm for the UI. Stable's emscripten is 3.1.69, the
-# generation Rust's emscripten target was built against.
+# The browser client: node and npm for the UI (emscripten, which compiles
+# Tcl, the extensions and the crates to wasm for worker/, is emsdk's, below).
 #
 # The shell: webkit2gtk-4.1 and libsoup-3.0 are what Tauri v2 links on Linux;
 # librsvg2-dev and libayatana-appindicator3-dev are what its build script
@@ -60,7 +59,7 @@ RUN apt-get update \
 # which ran on the host until every target moved in here.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        emscripten nodejs npm \
+        nodejs npm \
         libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
         libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev libgtk-3-dev \
         libglib2.0-bin libgdk-pixbuf2.0-bin librsvg2-common adwaita-icon-theme \
@@ -70,26 +69,25 @@ RUN apt-get update \
         chromium \
     && rm -rf /var/lib/apt/lists/*
 
-# Rust, from rustup, two toolchains in one RUSTUP_HOME.
+# Rust, from rustup, one toolchain for everything: the backend's crates
+# inside libtacky.a, the Tauri shell, the fake peer, the embed test, and,
+# with its wasm32-unknown-emscripten std, the worker's wasm archive, so one
+# standard library meets itself in every link. Tauri's dependency tree does
+# not keep to the backend's 1.85 floor (yoke-derive 0.8.3 calls an inherent
+# stabilised in 1.87), which is why it is rustup's and not the
+# distribution's 1.85.
 #
-# 1.90.0 is the one on PATH and builds everything native -- the backend's
-# crates inside libtacky.a, the Tauri shell, the fake peer, the embed test --
-# so one standard library meets itself in every link. Tauri's dependency
-# tree does not keep to the backend's 1.85 floor (yoke-derive 0.8.3 calls an
-# inherent stabilised in 1.87), which is why the native one is this and not
-# the distribution's 1.85.
-#
-# 1.85.1 carries wasm32-unknown-emscripten and builds only the worker's wasm
-# archive, named by ANOTHER_IM_WASM_CARGO / ANOTHER_IM_WASM_RUSTC (the names
-# worker/Makefile reads): the version the superproject's images prove against
-# this emscripten. Both named, because rustup's cargo proxy off PATH would
-# look up `rustc` on PATH and find the native one, which has no emscripten std.
+# Until 2026-11 the wasm archive had a second toolchain, 1.85.1, the newest
+# whose emscripten target still linked against Debian's emscripten 3.1.69
+# and its binaryen 120; emsdk's (below) is what lets the one toolchain build
+# it. ANOTHER_IM_WASM_CARGO / ANOTHER_IM_WASM_RUSTC (the names worker/Makefile
+# reads) still name it, by path: rustup's cargo proxy is what they replace,
+# and the build's toolchain check reads the rustc's sysroot.
 #
 # CARGO_HOME is set for these RUNs and not kept: docker/run.sh runs as the
 # invoking user, who cannot write a root-owned registry; run.sh points
 # CARGO_HOME under build/ instead. Only the binaries go on PATH.
-ARG RUST_VERSION=1.90.0
-ARG RUST_WASM_VERSION=1.85.1
+ARG RUST_VERSION=1.99.1
 ENV RUSTUP_HOME=/opt/rustup
 ENV PATH=/opt/cargo/bin:$PATH
 # rustup-init pinned by version and checksum, as common.Dockerfile pins it
@@ -102,12 +100,11 @@ RUN curl -fsSL -o /tmp/rustup-init.sh \
     && chmod +x /tmp/rustup-init.sh \
     && CARGO_HOME=/opt/cargo /tmp/rustup-init.sh -y --no-modify-path \
         --profile minimal --default-toolchain ${RUST_VERSION} \
-    && CARGO_HOME=/opt/cargo /opt/cargo/bin/rustup toolchain install ${RUST_WASM_VERSION} \
-        --profile minimal --target wasm32-unknown-emscripten \
+        --target wasm32-unknown-emscripten \
     && rm -f /tmp/rustup-init.sh \
     && chmod -R a+rX /opt/rustup /opt/cargo
-ENV ANOTHER_IM_WASM_CARGO=/opt/rustup/toolchains/${RUST_WASM_VERSION}-x86_64-unknown-linux-gnu/bin/cargo
-ENV ANOTHER_IM_WASM_RUSTC=/opt/rustup/toolchains/${RUST_WASM_VERSION}-x86_64-unknown-linux-gnu/bin/rustc
+ENV ANOTHER_IM_WASM_CARGO=/opt/rustup/toolchains/${RUST_VERSION}-x86_64-unknown-linux-gnu/bin/cargo
+ENV ANOTHER_IM_WASM_RUSTC=/opt/rustup/toolchains/${RUST_VERSION}-x86_64-unknown-linux-gnu/bin/rustc
 
 # The Tauri CLI, pinned, `--locked` so its own dependency tree is the one its
 # authors tested.
@@ -116,14 +113,34 @@ RUN CARGO_HOME=/opt/cargo cargo install --locked tauri-cli --version ${TAURI_CLI
     && rm -rf /opt/cargo/registry /opt/cargo/git \
     && chmod -R a+rX /opt/cargo
 
-# Debian's emscripten config freezes its cache (a read-only prebuilt sysroot
-# with no ports, so `-sUSE_ZLIB=1` dies fetching zlib into it). The same
-# config with the freeze off; worker/Makefile then keeps a writable copy of
-# the cache under worker/build/, seeded from the distribution's.
-RUN sed 's/^FROZEN_CACHE *=.*/FROZEN_CACHE = False/' /usr/share/emscripten/.emscripten \
-        > /opt/emscripten.config \
-    && grep -q 'FROZEN_CACHE = False' /opt/emscripten.config
-ENV EM_CONFIG=/opt/emscripten.config
+# Emscripten from emsdk, pinned by its release tag and the commit that tag
+# names: emsdk then installs that release's LLVM, binaryen and emscripten
+# (and the node it runs them on), whose hashes the tag's
+# emscripten-releases-tags.json fixes. Debian's emscripten 3.1.69 (binaryen
+# 120) was what held the worker's Rust at 1.85.1: a newer Rust's emscripten
+# target emits what that binaryen and that libc no longer accept. 6.0.13 is
+# the release libtacky's 1.2 line proved with Rust 1.99.1 (L10, 2026-11-02).
+#
+# The cache is complete for this tree's builds: emsdk's prebuilt sysroot and
+# the zlib port Tcl links with -sUSE_ZLIB=1, built here (its build tree
+# dropped), so no build fetches or compiles a library at run time. It is left
+# world-writable because emcc keeps memo files there (symbol lists, compiled
+# JS libraries) as the invoking user; those last only as long as the
+# container. With the cache usable as it is, worker/Makefile no longer keeps
+# a copy of it under worker/build/ (that was for Debian's read-only, frozen
+# one), and EM_CONFIG is emsdk's own.
+ARG EMSDK_VERSION=6.0.13
+ARG EMSDK_COMMIT=35659964bc2762fffec0d257997fb61475f765b7
+RUN git clone --depth 1 --branch ${EMSDK_VERSION} https://github.com/emscripten-core/emsdk /opt/emsdk \
+    && test "$(git -C /opt/emsdk rev-parse HEAD)" = "${EMSDK_COMMIT}" \
+    && cd /opt/emsdk && ./emsdk install ${EMSDK_VERSION} && ./emsdk activate ${EMSDK_VERSION} \
+    && rm -rf /opt/emsdk/.git /opt/emsdk/downloads/* \
+    && EM_CONFIG=/opt/emsdk/.emscripten /opt/emsdk/upstream/emscripten/embuilder build zlib \
+    && rm -rf /opt/emsdk/upstream/emscripten/cache/build \
+    && chmod -R a+rX /opt/emsdk && chmod -R a+rwX /opt/emsdk/upstream/emscripten/cache
+ENV EMSDK=/opt/emsdk
+ENV EM_CONFIG=/opt/emsdk/.emscripten
+ENV PATH=/opt/emsdk/upstream/emscripten:$PATH
 
 # The AppImage tools, pinned by release (or commit) and checksum. They are
 # AppImages themselves; extract-and-run spares them /dev/fuse. Tauri's own

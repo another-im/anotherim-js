@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The build image's browser toolchain is emsdk's Emscripten 6.0.13 in place
+  of Debian's 3.1.69, and one Rust, 1.99.1, builds both the native parts and
+  the wasm worker (it was 1.90.0 and, for the worker alone, 1.85.1). Nothing
+  changes for you; the worker needed three small fixes for the newer
+  Emscripten.
 - A room that asks a CAPTCHA before it lets you in now shows it: "Verify
   to join <room>" with the picture and an answer box, "Verify…" over the
   composer to bring it back, and "Try again" after a wrong answer or a

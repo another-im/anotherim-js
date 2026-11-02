@@ -447,7 +447,7 @@ addToLibrary({
             },
             lookup(parent, name) {
                 var node = parent.contents[name];
-                if (!node) throw FS.genericErrors[{{{ cDefs.ENOENT }}}];
+                if (!node) throw new FS.ErrnoError({{{ cDefs.ENOENT }}});
                 return node;
             },
             mknod(parent, name, mode, dev) {

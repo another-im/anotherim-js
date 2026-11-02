@@ -340,7 +340,7 @@ function memLegacy(Module, state) {
         },
         mount: async (at) => {
             state.mounts++;
-            Module.FS.mount(Module.FS.filesystems.MEMFS, {}, at);
+            Module.FS.mount(Module.MEMFS, {}, at);
             for (const [p, data] of Object.entries(state.tree)) {
                 if (data === null) Module.FS.mkdir(`${at}/${p.slice(0, -1)}`);
                 else Module.FS.writeFile(`${at}/${p}`, data);
@@ -563,7 +563,7 @@ console.log('\n  when opening goes wrong:');
             available: () => true,
             exists: async () => true,
             mount: async (at) => {
-                if (halfway) S.FS.mount(S.FS.filesystems.MEMFS, {}, at);
+                if (halfway) S.FS.mount(S.MEMFS, {}, at);
                 throw new Error('IndexedDB would not read');
             },
             drop: async () => {},
@@ -715,9 +715,9 @@ console.log('\n  the filesystem\'s edges:');
     // fallocate and msync.
     F.writeFile('/store/data/sized', 'abc');
     let st = F.open('/store/data/sized', 'r+');
-    F.allocate(st, 0, 10_000);
+    st.stream_ops.allocate(st, 0, 10_000);
     check('allocate makes a file that long', F.stat('/store/data/sized').size === 10_000 && F.readFile('/store/data/sized')[9_999] === 0);
-    F.allocate(st, 0, 10);
+    st.stream_ops.allocate(st, 0, 10);
     check('and never shorter', F.stat('/store/data/sized').size === 10_000);
     F.msync(st, new Uint8Array([7, 8, 9]), 4, 3, 0);
     F.close(st);
