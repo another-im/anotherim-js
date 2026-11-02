@@ -9,6 +9,7 @@ import { isPm } from '../src/state/muc-pm.js';
 import { refusal, secretChats } from '../src/state/otr.js';
 import { isVerified, lockLabel, lockTone, otrGroups, personOf, secretName } from '../src/state/secret-chat.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { noticeKey } from '../src/push/notice.js';
 import { Store } from '../src/state/store.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { menuItems } from '../src/views/menus.js';
@@ -527,6 +528,26 @@ describe('notifications', () => {
             [expect.stringContaining('reed'), 'hi', undefined],
         ]);
         expect(n.shown[0]![1].title).not.toContain(PEER);
+    });
+
+    it('tell a sealed OTR message (kind secret, libtacky 1.2) as the open tier does, under the secret chat (UI2-2)', async () => {
+        const { transport, store } = await world();
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        sessionStorage.removeItem('anotherim.noticeContext');
+        transport.event('notify', 'Sealed', { acc: ACC, chat: CHAT, kind: 'secret', nick: '', encrypted: true, silent: true, id: 'o-3', server_id: '', timestamp: 0 });
+        expect(n.shown).toHaveLength(1);
+        const [k, a] = n.shown[0]!;
+        expect(k).toBe(keyFor(ACC, CHAT));
+        expect(a).toMatchObject({ acc: ACC, jid: CHAT, title: 'Secret chat', body: 'Secret message', silent: true, ids: ['o-3'], sealed: true });
+        expect(a.icon).toBeUndefined();
+        // Muted, the secret chat or the contact (the page's context kept before the lock): nothing.
+        for (const jid of [CHAT, PEER]) {
+            sessionStorage.setItem('anotherim.noticeContext', JSON.stringify({ v: 1, chats: { [noticeKey(ACC, jid)]: { name: 'Romeo', room: false, quiet: 2 } } }));
+            transport.event('notify', 'Sealed', { acc: ACC, chat: CHAT, kind: 'secret', encrypted: true, silent: false, timestamp: 0 });
+        }
+        sessionStorage.removeItem('anotherim.noticeContext');
+        expect(n.shown).toHaveLength(1);
     });
 
     it("obey the contact's mute and the pending row's for a request (UI2-3)", async () => {

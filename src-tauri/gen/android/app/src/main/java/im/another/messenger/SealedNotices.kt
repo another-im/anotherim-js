@@ -29,7 +29,11 @@ import org.json.JSONObject
  * The decision is plain JVM (SealedNoticesTest).
  */
 object SealedNotices {
-  /** One `notify <Sealed>`: `kind` chat, pm or groupchat; for a pm `chat` is the room and `nick` the member. */
+  /**
+   * One `notify <Sealed>`: `kind` chat, pm, groupchat or (libtacky 1.2)
+   * secret; for a pm `chat` is the room and `nick` the member, for a secret
+   * chat's OTR message the sender's full JID, the secret chat's own.
+   */
   data class Sealed(val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean) {
     /** The page's key for the chat (state/notifications.ts keyFor(acc, chat)). */
     val key: String get() = PushNotices.keyOf(acc, chat)
@@ -51,6 +55,15 @@ object SealedNotices {
   /** Whether and how it shows, by the page's mute list for the account. */
   fun decide(s: Sealed, rules: Map<String, PushMutes.Rule>, now: Long): PushMutes.Decision {
     if (s.kind == "groupchat") return PushMutes.Decision.DROP
+    if (s.kind == "secret") {
+      // Quiet where the page muted the secret chat or the contact's
+      // ordinary chat, whichever says less.
+      val own = PushMutes.decide(rules, s.chat, false, now)
+      val contact = PushMutes.decide(rules, s.chat.substringBefore('/'), false, now)
+      return listOf(own, contact).firstOrNull { it == PushMutes.Decision.DROP }
+        ?: listOf(own, contact).firstOrNull { it == PushMutes.Decision.SILENT }
+        ?: PushMutes.Decision.SHOW
+    }
     return PushMutes.decide(rules, s.chat, false, now)
   }
 
@@ -58,9 +71,19 @@ object SealedNotices {
 
   /** The notice's title: the name a notice showing for the chat has (`known`), else the address's. */
   fun title(s: Sealed, known: String?): String {
+    // A secret chat's notice names no one, as the page's does (audit
+    // 2026-11-02 UI2-2): its device's address is no title for a lock screen.
+    if (s.kind == "secret") return SECRET_TITLE
     if (!known.isNullOrEmpty()) return known
     return if (s.kind == "pm" && s.nick.isNotEmpty()) "${s.nick} · ${local(s.chat)}" else local(s.chat)
   }
+
+  /** The page's words for a secret chat's notice (state/notifications.ts). */
+  const val SECRET_TITLE = "Secret chat"
+  const val SECRET_BODY = "Secret message"
+
+  /** The notice's text: how many, or for a secret chat only that there is one. */
+  fun body(s: Sealed, n: Int): String = if (s.kind == "secret") SECRET_BODY else PushNotices.newMessages(n)
 
   private val counts = HashMap<String, Int>()
 
@@ -87,7 +110,7 @@ object SealedNotices {
     val n = count(key)
     val repeat = !PushNotices.alerts(key, now)
     ShellNotifications.showLocked(
-      context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), PushNotices.newMessages(n), s.acc, s.chat, n,
+      context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.chat, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
       ids = PushNotices.idsOf(args),
     )

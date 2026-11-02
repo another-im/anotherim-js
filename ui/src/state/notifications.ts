@@ -437,6 +437,33 @@ export class Notifications {
             if (!acc || !chat || !this.#notifier.ready()) return;
             if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
             const kind = str(args.kind) || 'chat';
+            // An OTR message or query of a secret chat (libtacky 1.2, kind
+            // `secret`, `chat` the sender's full JID, the secret chat's own):
+            // told as the open tier tells one -- "Secret message" under
+            // "Secret chat", no sender, no picture -- under the secret
+            // chat's key, so a tap opens it and not the contact's ordinary
+            // chat; quiet where the page had muted either (audit 2026-11-02
+            // UI2-2).
+            if (kind === 'secret') {
+                const ctx = noticeContext();
+                const secretKey = keyFor(acc, chat);
+                const quiet = [ctx[secretKey], ctx[keyFor(acc, chat.split('/')[0] ?? chat)]].some((c) => !!c && c.quiet !== 0);
+                if (quiet) return;
+                const n = (this.#sealed.get(secretKey) ?? 0) + (Number(args.count ?? 1) || 1);
+                this.#sealed.set(secretKey, n);
+                this.#deliver(secretKey, {
+                    acc,
+                    jid: chat,
+                    title: t('Secret chat'),
+                    body: t('Secret message'),
+                    unread: n,
+                    mention: false,
+                    sealed: true,
+                    ...(flag(args.silent) ? { silent: true } : {}),
+                    ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                });
+                return;
+            }
             const nick = str(args.nick);
             const bare = kind === 'pm' ? roomOf(chat.split('/')[0] ?? chat) : chat;
             const known = noticeContext()[keyFor(acc, kind === 'pm' ? bare : chat)];
