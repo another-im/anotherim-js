@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: the tray icon is drawn black on a light panel (KDE Plasma's
+  default, light XFCE, Cinnamon and MATE themes) and white on a dark one,
+  following the desktop's light or dark setting as it changes; it was
+  white, and so invisible, on light panels. A left click on it still opens
+  its menu there, whose first item is Show or Hide.
 - Linux on Wayland: the call window no longer offers "Keep on top" and
   the floating tile no longer tries to jump to a corner, which Wayland does
   not let an app do; the window's size is still kept for the next call.

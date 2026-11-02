@@ -94,6 +94,9 @@ struct Built {
     base: Vec<u8>,
     paint: Paint,
     badge: Badge,
+    /// The glyph is drawn for a light panel (`light_panel`; Linux follows
+    /// the portal's colour scheme, `follow_panel`).
+    light: bool,
 }
 
 impl Tray {
@@ -378,6 +381,8 @@ pub fn setup(app: &AppHandle, hidden_start: bool) {
         }
         if ok {
             watch_host(app.clone());
+            #[cfg(all(unix, not(target_os = "macos")))]
+            follow_panel(app.clone());
         } else {
             // No icon at all: a hidden start is shown at once.
             settle(app);
@@ -502,8 +507,9 @@ fn toggle(app: &AppHandle) {
 /// tinted for the panel (`tray_logic::glyph_colour`). The app's colour icon
 /// on its blue tile looked pasted onto GNOME's top bar.
 #[cfg(desktop)]
-fn base_icon(app: &AppHandle) -> Option<(Vec<u8>, Paint)> {
-    let _ = app;
+fn base_icon(light: bool) -> Option<(Vec<u8>, Paint)> {
+    #[cfg(target_os = "macos")]
+    let _ = light;
     let size = tray_logic::ICON_SIZE;
     let img = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")).ok()?;
     #[cfg_attr(target_os = "macos", allow(unused_mut))]
@@ -512,15 +518,16 @@ fn base_icon(app: &AppHandle) -> Option<(Vec<u8>, Paint)> {
     return Some((px, Paint::Template));
     #[cfg(not(target_os = "macos"))]
     {
-        tray_logic::tint(&mut px, tray_logic::glyph_colour(light_panel()));
+        tray_logic::tint(&mut px, tray_logic::glyph_colour(light));
         Some((px, Paint::Colour))
     }
 }
 
-/// Whether the panel the icon sits on is light. Windows says so for its
-/// taskbar (`SystemUsesLightTheme`, apart from the apps' own setting); a
-/// Linux panel is taken as dark, as GNOME's always is.
-#[cfg(all(desktop, not(target_os = "macos")))]
+/// Whether the panel the icon sits on is light, as known at start. Windows
+/// says so for its taskbar (`SystemUsesLightTheme`, apart from the apps'
+/// own setting); a Linux panel is taken as dark until the portal has been
+/// asked off the main thread (`follow_panel`).
+#[cfg(desktop)]
 fn light_panel() -> bool {
     #[cfg(windows)]
     {
@@ -545,7 +552,8 @@ fn build(app: &AppHandle) -> Option<Built> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    let (base, paint) = base_icon(app)?;
+    let light = light_panel();
+    let (base, paint) = base_icon(light)?;
     let labels = Labels::default();
     let made = || -> tauri::Result<Built> {
         let toggle_item = MenuItem::with_id(app, tray_logic::ID_TOGGLE, tray_logic::menu_text(&labels.hide), true, None::<&str>)?;
@@ -565,8 +573,12 @@ fn build(app: &AppHandle) -> Option<Built> {
             .tooltip("another.im")
             .menu(&menu)
             // macOS opens the menu on a click, as its menu bar does; a left
-            // click toggles the window elsewhere (Windows; Linux hosts send
-            // no clicks and open the menu).
+            // click toggles the window elsewhere (Windows). On Linux
+            // libayatana-appindicator answers the host's Activate with
+            // nothing and reports no clicks, so KDE and the GNOME extension
+            // open the menu on a left click, its first item Show or Hide;
+            // a click of our own wants an own StatusNotifierItem (ksni over
+            // the zbus already linked; linux-12, a later cleanup).
             .show_menu_on_left_click(cfg!(target_os = "macos"))
             .on_menu_event(|app, event| match tray_logic::menu_action(event.id().as_ref()) {
                 Some(MenuAction::Toggle) => toggle(app),
@@ -592,7 +604,7 @@ fn build(app: &AppHandle) -> Option<Built> {
             None => builder,
         };
         let icon = builder.build(app)?;
-        Ok(Built { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), paint, badge: Badge::None })
+        Ok(Built { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), paint, badge: Badge::None, light })
     };
     // libappindicator-sys panics when neither libayatana-appindicator3 nor
     // libappindicator3 can be loaded: a build without the library (a
@@ -702,4 +714,69 @@ fn watch_host(app: AppHandle) {
     if let Err(err) = spawned {
         eprintln!("anotherim: the tray host is not watched: {err}");
     }
+}
+
+/// The glyph drawn for the panel it sits on (linux-12, 2026-11-02): white
+/// on a dark panel, black on a light one, as the desktop portal's colour
+/// scheme says (`tray_logic::linux_light_panel`), asked once and then
+/// followed through the portal's `SettingChanged`, on a thread of its own.
+/// The glyph had been white everywhere, invisible on KDE Plasma's default
+/// light panel and on light XFCE, Cinnamon and MATE themes.
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
+fn follow_panel(app: AppHandle) {
+    use zbus::blocking::{Connection, MessageIterator};
+    use zbus::zvariant::OwnedValue;
+
+    use crate::window_frame::{APPEARANCE, COLOR_SCHEME};
+
+    const SETTINGS: &str = "org.freedesktop.portal.Settings";
+    let spawned = std::thread::Builder::new().name("tray-panel".into()).spawn(move || {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let paint = |scheme: Option<u32>| set_light(&app, tray_logic::linux_light_panel(scheme, &desktop));
+        let Ok(conn) = Connection::session() else { return };
+        let rule = format!("type='signal',interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'");
+        let matched = conn
+            .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "AddMatch", &(rule.as_str(),))
+            .is_ok();
+        paint(crate::window_frame::color_scheme());
+        if !matched {
+            return;
+        }
+        for msg in MessageIterator::from(&conn) {
+            let Ok(msg) = msg else { continue };
+            let header = msg.header();
+            if header.interface().map(|i| i.as_str()) != Some(SETTINGS) || header.member().map(|m| m.as_str()) != Some("SettingChanged") {
+                continue;
+            }
+            if let Ok((namespace, key, value)) = msg.body().deserialize::<(String, String, OwnedValue)>() {
+                if namespace == APPEARANCE && key == COLOR_SCHEME {
+                    paint(crate::window_frame::portal_u32(&value));
+                }
+            }
+        }
+    });
+    if let Err(err) = spawned {
+        eprintln!("anotherim: the panel's colours are not followed: {err}");
+    }
+}
+
+/// The glyph redrawn for a light panel or a dark one, its badge kept;
+/// nothing when it already is.
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
+fn set_light(app: &AppHandle, light: bool) {
+    let size = tray_logic::ICON_SIZE;
+    let Some((base, _)) = base_icon(light) else { return };
+    // Drawn under the lock, set after it, as `tray_unread` does.
+    let (icon, px) = {
+        let tray = app.state::<Tray>();
+        let Ok(mut built) = tray.built.lock() else { return };
+        let Some(b) = built.as_mut() else { return };
+        if b.light == light {
+            return;
+        }
+        b.light = light;
+        b.base = base;
+        (b.icon.clone(), tray_logic::compose(&b.base, size, b.badge, b.paint))
+    };
+    let _ = icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
 }

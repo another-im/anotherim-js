@@ -618,6 +618,27 @@ pub fn window_frame_desktop() -> Desktop {
     }
 }
 
+/// The desktop portal's colour scheme (`org.freedesktop.appearance`
+/// `color-scheme`: 0 no preference, 1 dark, 2 light), for the tray's glyph
+/// (tray.rs); none off Linux or without a portal. Off the main thread: the
+/// portal may have to be started first.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn color_scheme() -> Option<u32> {
+    portal::read_u32(APPEARANCE, COLOR_SCHEME)
+}
+
+/// The namespace and key of the portal's colour scheme.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) const APPEARANCE: &str = "org.freedesktop.appearance";
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) const COLOR_SCHEME: &str = "color-scheme";
+
+/// A u32 in a portal's value (a `SettingChanged`'s), through variants.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn portal_u32(v: &zbus::zvariant::Value<'_>) -> Option<u32> {
+    portal::u32_of(v)
+}
+
 /// One key of macOS's global defaults (`defaults read -g <key>`), as printed;
 /// none when it is not set (`defaults` then fails) or not on macOS.
 fn global_default(key: &str) -> Option<String> {
@@ -650,6 +671,28 @@ mod portal {
         };
         let value = ask("ReadOne").or_else(|| ask("Read"))?;
         string_of(&value)
+    }
+
+    /// One unsigned key of another namespace (`org.freedesktop.appearance`
+    /// `color-scheme`), as `read` asks it.
+    pub fn read_u32(namespace: &str, key: &str) -> Option<u32> {
+        let conn = Connection::session().ok()?;
+        let ask = |method: &str| {
+            conn.call_method(Some(DEST), PATH, Some(IFACE), method, &(namespace, key))
+                .ok()
+                .and_then(|m| m.body().deserialize::<OwnedValue>().ok())
+        };
+        let value = ask("ReadOne").or_else(|| ask("Read"))?;
+        u32_of(&value)
+    }
+
+    /// A u32 in a value, through variants.
+    pub fn u32_of(v: &Value<'_>) -> Option<u32> {
+        match v {
+            Value::U32(n) => Some(*n),
+            Value::Value(inner) => u32_of(inner),
+            _ => None,
+        }
     }
 
     fn string_of(v: &Value<'_>) -> Option<String> {
