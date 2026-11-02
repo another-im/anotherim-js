@@ -285,8 +285,10 @@ class PushServiceImpl : PushService() {
       val changes = PushTargets.changes(PushTargets.all(app), status(app))
       if (changes.isEmpty()) return
       PushTargets.want(app, true)
-      if (HeadlessBackend.appUp()) {
-        Log.i(TAG, "push: a new token or endpoint, declared through the app's backend (${changes.size})")
+      // The app's backend, or the headless one "Stay connected" holds
+      // (ConnectedService, android-5): NativeCalls reaches either.
+      if (HeadlessBackend.appUp() || ConnectedService.holding) {
+        Log.i(TAG, "push: a new token or endpoint, declared through the running backend (${changes.size})")
         background(Runnable {
           if (PushTargets.apply(app, PushTargets.changes(PushTargets.all(app), status(app)), NativeCalls::requestOrError)) PushTargets.want(app, false)
         })
