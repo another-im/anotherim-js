@@ -220,11 +220,11 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         // Calls, from the list header's "…" (the user, 2026-11-01: 'lets move
         // "Calls" from "..." menu to account menu - above Contacts; it shoudl
         // represent calls only from one account'): this account's log alone.
-        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) } satisfies MenuItem] : []),
-        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
-        { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.open('contacts', { acc, only: 'rooms' }) },
+        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
+        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
+        { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
-        { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
+        { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
         console,
         {
             label: t('Change account'),

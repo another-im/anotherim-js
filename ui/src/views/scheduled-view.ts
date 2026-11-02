@@ -290,7 +290,7 @@ function what(m: Message): string {
 
 registerDialog(
     'scheduled-messages',
-    { surfaces: ['modal'], width: '520px' },
+    { surfaces: ['modal', 'attached'], width: '520px' },
     (props, { store, mode }) =>
         html`<aim-scheduled-view ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .jid=${String(props.jid ?? '')}></aim-scheduled-view>`,
 );

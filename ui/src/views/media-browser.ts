@@ -656,7 +656,7 @@ export class AimMediaRows extends LitElement {
     }
 }
 
-registerDialog('media-browser', { surfaces: ['modal'], width: '680px' }, (props, { store, mode }) => {
+registerDialog('media-browser', { surfaces: ['modal', 'attached'], width: '680px', columnWidth: 380 }, (props, { store, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-media-browser
         ?inline=${mode === 'attached'}

@@ -228,7 +228,9 @@ export class AttachedColumns implements ReactiveController {
 
     /**
      * Another companion in the right column, drawn from its own props at
-     * its meta's width (`columnWidth`); its close puts the column away.
+     * its meta's width (`columnWidth`); its close puts the column away, and
+     * Esc pressed in it (its sheet's `take-focus`, `back`) is a step back
+     * first, as the shell's Esc is (`Ui.back`).
      */
     #companion(a: AttachedSpec) {
         const store = this.#store();
@@ -239,7 +241,7 @@ export class AttachedColumns implements ReactiveController {
             class="details companion"
             data-kind=${a.kind}
             style=${width ? `--details-width: ${width}px` : ''}
-            @close=${() => store.ui.detach(a.id)}
+            @close=${(e: CustomEvent<{ back?: boolean } | null>) => (e.detail?.back ? store.ui.back(a.id) : store.ui.detach(a.id))}
         >
             ${page}
         </aside>`;

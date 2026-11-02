@@ -12,6 +12,7 @@ import '../src/views/scheduled-view.js';
 import '../src/views/threads.js';
 import '../src/views/encryption-info.js';
 import { dialogRenderer, type SheetContext } from '../src/views/sheets/registry.js';
+import { dialogMeta } from '../src/state/dialogs.js';
 import { seededStore } from './seeded-store.js';
 
 /*
@@ -56,6 +57,31 @@ async function drawn(kind: string, props: Record<string, unknown>, mode: SheetCo
 }
 
 describe.each(KINDS)('the %s dialog', (kind, props) => {
+    it('is a companion: it can sit beside the chat, in the right column', () => {
+        expect(dialogMeta(kind).surfaces).toEqual(['modal', 'attached']);
+        expect(dialogMeta(kind).follow).toBeUndefined();
+    });
+
+    it('goes beside the chat where the policy says so, and once only', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        store.ui.usePolicy(() => 'attached');
+        expect(store.ui.show(kind, props)).toBe('attached');
+        expect(store.ui.show(kind, props)).toBe('attached');
+        expect(store.ui.state.attached.filter((a) => a.kind === kind)).toHaveLength(1);
+        expect(store.ui.state.sheets).toEqual([]);
+        // A step back with no page of its own puts the column away.
+        expect(store.ui.back(store.ui.state.attached[0]!.id)).toBe(true);
+        expect(store.ui.state.attached).toEqual([]);
+    });
+
+    it('is the sheet over the window where the policy says so', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        store.ui.usePolicy(() => 'modal');
+        expect(store.ui.show(kind, props)).toBe('modal');
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual([kind]);
+        expect(store.ui.state.attached).toEqual([]);
+    });
+
     it('is a column beside the chat when attached', async () => {
         const { el, sheet } = await drawn(kind, props, 'attached');
         expect(el.hasAttribute('inline')).toBe(true);

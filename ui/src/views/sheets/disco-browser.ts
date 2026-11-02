@@ -769,7 +769,7 @@ export class AimDiscoBrowser extends LitElement {
 
 registerDialog(
     'disco',
-    { surfaces: ['modal'], width: '640px' },
+    { surfaces: ['modal', 'attached'], width: '640px', columnWidth: 380 },
     (props, { store, id, mode }) =>
         html`<aim-disco-browser
             ?inline=${mode === 'attached'}

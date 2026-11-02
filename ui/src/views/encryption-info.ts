@@ -520,7 +520,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 }
 
-registerDialog('encryption-info', { surfaces: ['modal'] }, (props, { store, mode }) => {
+registerDialog('encryption-info', { surfaces: ['modal', 'attached'], columnWidth: 380 }, (props, { store, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-encryption-info
         ?inline=${mode === 'attached'}
@@ -535,16 +535,26 @@ registerDialog('encryption-info', { surfaces: ['modal'] }, (props, { store, mode
 /**
  * Open the window on a 1:1 chat, or on a room when `room` says so; with
  * `review`, scrolled to the first device nobody has decided about (our own
- * row's shield menu, Review devices…).
+ * row's shield menu, Review devices…). From the chat (its header's padlock,
+ * the key review bar, a row it could not read), so where the dialogs'
+ * policy puts it: beside the chat on a wide window, else over it.
  */
 export function openEncryptionInfo(store: Store, acc: string, jid: string, room = false, review = false): void {
-    if (room) openRoomEncryptionInfo(store, acc, jid, review);
-    else store.ui.open('encryption-info', review ? { acc, jid, review: true } : { acc, jid });
+    if (room) store.ui.show('encryption-info', roomProps(acc, jid, review));
+    else store.ui.show('encryption-info', review ? { acc, jid, review: true } : { acc, jid });
 }
 
-/** Open the window on a room; `jid` may carry the chat list's `?join`. */
+/**
+ * Open the window on a room over the window, from the room's own details
+ * (whose column it would otherwise take); `jid` may carry the chat list's
+ * `?join`.
+ */
 export function openRoomEncryptionInfo(store: Store, acc: string, jid: string, review = false): void {
-    store.ui.open('encryption-info', review ? { acc, jid: roomOf(jid), room: true, review: true } : { acc, jid: roomOf(jid), room: true });
+    store.ui.open('encryption-info', roomProps(acc, jid, review));
+}
+
+function roomProps(acc: string, jid: string, review: boolean): Record<string, unknown> {
+    return review ? { acc, jid: roomOf(jid), room: true, review: true } : { acc, jid: roomOf(jid), room: true };
 }
 
 declare global {

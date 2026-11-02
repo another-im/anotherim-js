@@ -1202,7 +1202,7 @@ function navOf(sheet: AimContactsSheet): ContactsNav {
 // The roster manager, Manage bookmarks and the bookmark editor were sheet
 // kinds of their own (roster, bookmarks, bookmark), then pages of this sheet;
 // the roster and the bookmarks are its list now, and the editor its one page.
-registerDialog('contacts', { surfaces: ['modal'], width: '560px', height: '80%' }, (props, { store, id, mode }) => {
+registerDialog('contacts', { surfaces: ['modal', 'attached'], width: '560px', height: '80%', columnWidth: 380 }, (props, { store, id, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const only = props.only === 'rooms' ? 'rooms' : '';
     return html`<aim-contacts-sheet .store=${store} .acc=${acc} .only=${only} .sheetId=${id} ?inline=${mode === 'attached'}></aim-contacts-sheet>`;

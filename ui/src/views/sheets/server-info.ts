@@ -400,7 +400,7 @@ export class AimServerInfo extends LitElement {
 
 registerDialog(
     'server-info',
-    { surfaces: ['modal'], width: '720px' },
+    { surfaces: ['modal', 'attached'], width: '720px', columnWidth: 380 },
     (props, { store, mode }) =>
         html`<aim-server-info ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
 );

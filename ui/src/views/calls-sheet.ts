@@ -362,7 +362,7 @@ function key(m: CallRow): string {
     return `${callChat(m)}/${m.timestamp}`;
 }
 
-registerDialog('calls', { surfaces: ['modal'], width: '480px', height: '80%' }, (props, { store, mode }) => html`<aim-calls-sheet ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);
+registerDialog('calls', { surfaces: ['modal', 'attached'], width: '480px', height: '80%' }, (props, { store, mode }) => html`<aim-calls-sheet ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);
 
 declare global {
     interface HTMLElementTagNameMap {
