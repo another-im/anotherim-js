@@ -41,6 +41,9 @@ fn main() {
                 if f.starts_with(&head.0) || f.starts_with(&head.1) {
                     return f;
                 }
+                if std::env::var_os("PERF_FRAMES").is_some() {
+                    println!("  {} ms event {}", booted.elapsed().as_millis(), &f[..f.len().min(160)]);
+                }
             }
         }
         panic!("no reply to {frame}");

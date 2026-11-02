@@ -127,27 +127,31 @@ RENDERS_JS = r"""
 
 
 def page() -> None:
-    root = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else 'build/ui-mock').resolve()
-    if not (root / 'index.html').exists():
-        sys.exit(f'{root}/index.html is missing; run `make build-mock` first')
+    # Several builds are loaded in turn, one run of each per round, so a
+    # before and an after see the same load.
+    roots = [pathlib.Path(r).resolve() for r in (sys.argv[2:] or ['build/ui-mock'])]
+    for root in roots:
+        if not (root / 'index.html').exists():
+            sys.exit(f'{root}/index.html is missing; run `make build-mock` first')
     start_broadway()
-
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *a, **kw):
-            super().__init__(*a, directory=str(root), **kw)
-
-        def log_message(self, *a):
-            pass
-
-    Quiet.extensions_map['.js'] = 'text/javascript'
-    Quiet.extensions_map['.wasm'] = 'application/wasm'
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     # PERF_BACKEND=worker: the web build (dist/web, the wasm worker under
     # tacky/) on a fresh store, which stops at the welcome screen: PERF_UNTIL=open.
     backend = os.environ.get('PERF_BACKEND') or 'mock'
     until = os.environ.get('PERF_UNTIL') or 'list'
-    url = f'http://127.0.0.1:{server.server_address[1]}/?backend={backend}&quiet&trace=start' + (f'&{QUERY}' if QUERY else '')
+    urls = {}
+    for root in roots:
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a, root=root, **kw):
+                super().__init__(*a, directory=str(root), **kw)
+
+            def log_message(self, *a):
+                pass
+
+        Quiet.extensions_map['.js'] = 'text/javascript'
+        Quiet.extensions_map['.wasm'] = 'application/wasm'
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        urls[root] = f'http://127.0.0.1:{server.server_address[1]}/?backend={backend}&quiet&trace=start' + (f'&{QUERY}' if QUERY else '')
 
     import gc
     import gi
@@ -161,8 +165,9 @@ def page() -> None:
     read = ("JSON.stringify({ renders: window.__startRenders || {}, busy: window.__startBusy || [], requests: window.__aimStartRequests || '', origin: performance.timeOrigin, marks: Object.fromEntries(performance.getEntriesByType('mark')"
             ".filter((m) => m.name.startsWith('aim:')).map((m) => [m.name.slice(4), m.startTime])),"
             " res: performance.getEntriesByType('resource').map((r) => [r.name.replace(location.origin, ''), r.initiatorType, r.startTime, r.responseEnd, r.encodedBodySize || r.transferSize || 0]) })")
-    runs = []
-    for rep in range(REPS):
+    runs: dict = {r: [] for r in roots}
+    for rep, root in ((n, r) for n in range(REPS) for r in roots):
+        url = urls[root]
         loop = GLib.MainLoop()
         win = Gtk.Window()
         win.set_default_size(1400, 800)
@@ -233,8 +238,8 @@ def page() -> None:
             print(f'run {rep}: {out["error"]}')
             continue
         r = out['run']
-        runs.append(r)
-        print(f'run {rep}: ' + ' '.join(f'{k}={v:.0f}' for k, v in r.items()))
+        runs[root].append(r)
+        print(f'run {rep} {root.name}: ' + ' '.join(f'{k}={v:.0f}' for k, v in r.items()))
         if rep == 0:
             print('   ', out['requests'])
             if out['renders']:
@@ -245,7 +250,9 @@ def page() -> None:
         if rep == 0 and os.environ.get('PERF_RESOURCES'):
             for name, kind, s, e, size in sorted(out['res'], key=lambda x: x[2]):
                 print(f'    {s:7.0f} {e:7.0f} {size / 1024:7.1f} KB {kind:>8} {name}')
-    summary(runs)
+    for root in roots:
+        print(root.name)
+        summary(runs[root])
 
 
 def shell() -> None:
