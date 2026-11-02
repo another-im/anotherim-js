@@ -290,6 +290,19 @@ it. A message read meanwhile is withdrawn from the frame as well (`message
 <OwnRead>`, `notify <SealedRead>`), so a read on another device does not
 wait for the page to wake either.
 
+## The update check (macos-18)
+
+The Mac app has no updater, so a dmg user did not learn that a new version
+existed. Now, a minute after start and then once a day, the shell asks the
+forge for the app's releases (`src-tauri/src/update.rs`, through
+libtacky's `http request`; the shell has no HTTP client of its own). It
+takes the newest final release of the 0.x line, ignoring drafts and
+prereleases, and keeps the answer in `update-check.txt` beside the app's
+other settings. When that release is newer than the running one, Settings,
+About shows "another.im X is available" with a button that opens the
+release page. Nothing is downloaded or installed, and the request carries
+nothing of the person's. Linux and Windows do not check.
+
 ## Screenshot protection on macOS 15 and later (macos-10)
 
 Settings' screenshot protection sets `NSWindow.sharingType = .none` on every

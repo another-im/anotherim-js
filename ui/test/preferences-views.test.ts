@@ -1220,6 +1220,48 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
+    it("says on About when the Mac app's update check heard of a newer version, and opens its page (macos-18)", async () => {
+        const g = globalThis as { __TAURI_INTERNALS__?: unknown };
+        const url = 'https://dev.another.im/another-im/anotherim-js/releases/tag/v0.7.21';
+        const asked: Array<[string, unknown]> = [];
+        g.__TAURI_INTERNALS__ = {
+            invoke: async (cmd: string, args: unknown) => {
+                asked.push([cmd, args]);
+                if (cmd === 'update_status') return { current: '0.7.20', latest: 'v0.7.21', newer: true, url };
+                if (cmd === 'build_kind') return 'macos';
+                return undefined;
+            },
+            transformCallback: () => 0,
+        };
+        try {
+            const { backend, store, overlays } = await opened();
+            store.ui.open('preferences', { section: 'about' });
+            const el = await sheet<Prefs>(overlays, 'aim-preferences');
+            const row = await vi.waitFor(async () => {
+                await el.updateComplete;
+                const r = el.shadowRoot!.querySelector<HTMLElement>('.about .update-available');
+                expect(r).not.toBeNull();
+                return r!;
+            }, WAIT);
+            expect(row.textContent).toContain('another.im 0.7.21 is available');
+            row.click();
+            await vi.waitFor(() => expect(asked).toContainEqual(['link_open', { url }]), WAIT);
+            await backend.stop();
+        } finally {
+            delete g.__TAURI_INTERNALS__;
+        }
+    });
+
+    it('draws no update line where the shell knows of nothing newer (macos-18)', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'about' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.about .update-available')).toBeNull();
+        await backend.stop();
+    });
+
     it("names the Android app's build on About, free or with Google Play services", async () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');

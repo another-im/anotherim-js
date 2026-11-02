@@ -242,6 +242,12 @@ mod app_menu;
 // Open at Login on macOS (background.rs): plain std, `make test-shell`.
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod login_item;
+// The Mac app's once-a-day update check (macos-18), over update_check's
+// rules, which are plain std (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod update;
+#[cfg(feature = "desktop")]
+mod update_check;
 // Touch ID reuse after the Mac's own unlock (presence_keyring.rs): plain
 // std, `make test-shell`.
 #[cfg(all(feature = "desktop", target_os = "macos"))]
