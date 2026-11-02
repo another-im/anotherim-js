@@ -32,6 +32,7 @@ passes; flatpak/build.sh writes a fresh one). flatpak/check-pin.sh runs this.
 """
 import gzip
 import json
+import glob
 import os
 import re
 import subprocess
@@ -164,9 +165,11 @@ def main(argv):
     fp = os.path.join(root, "flatpak")
     want = {
         "another-im-sources.json": dump(backend_sources(root)),
+        # Every crate of the backend's own: libtacky 1.2 added tacky-olm
+        # (vodozemac) and tacky-keyring, which a fixed list left out, and
+        # the libtacky module failed offline on them.
         "another-im-cargo-sources.json": dump(cargo_sources(
-            *(os.path.join(root, "libtacky", crate, "Cargo.lock")
-              for crate in ("tacky-core", "tacky-crypto", "tacky-omemo")))),
+            *sorted(glob.glob(os.path.join(root, "libtacky", "tacky-*", "Cargo.lock"))))),
         "cargo-sources.json": dump(cargo_sources(os.path.join(root, "src-tauri", "Cargo.lock"))),
     }
     stale = []
