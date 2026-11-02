@@ -42,6 +42,7 @@ class PushConnectWorkerTest {
     Robo.reset()
     Robo.grantNotifications()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     online(true)
   }
 
@@ -263,6 +264,55 @@ class PushConnectWorkerTest {
     run()
     val n = chat("ann@x", "bob@x")!!
     assertEquals(PushNotices.newMessages(3), n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  // -- a new token or endpoint (android-10) -----------------------------------------------
+
+  @Test fun aRunDeclaresANewEndpointForTheRegistrationsMadeWithTheOldOne() {
+    val shadow = shadowOf(app.packageManager)
+    shadow.installPackage(android.content.pm.PackageInfo().apply {
+      packageName = "org.example.distributor"
+      applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "org.example.distributor" }
+    })
+    val c = android.content.ComponentName("org.example.distributor", "org.example.distributor.Distributor")
+    shadow.addReceiverIfNotPresent(c)
+    shadow.addIntentFilterForReceiver(c, android.content.IntentFilter("org.unifiedpush.android.distributor.REGISTER"))
+    shadow.addResolveInfoForIntent(
+      android.content.Intent("org.unifiedpush.android.distributor.REGISTER"),
+      android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "org.example.distributor"; name = c.className; exported = true } },
+    )
+    PushServiceImpl.forgetDistributors()
+    val old = PushTargets.encodeNode("https://up.example/old", "P", "A", "TAG")
+    PushTargets.remember(app, JSONObject().put("acc", "ann@x").put("service", "push.x").put("node", old).put("options", JSONObject().put("pushModule", "webpush")).put("tag", "TAG").put("via", "unifiedpush").toString())
+    PushServiceImpl.prefs(app).edit().putString("endpoint", "https://up.example/new").putString("p256dh", "P").putString("auth", "A").commit()
+    PushTargets.want(app, true)
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(true)))
+    b.install()
+    val install = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      val f = JSONArray(text)
+      if (f.getString(1) == "set_target") NativeFake.frames.add(result(f.getString(3), ""))
+      install(text)
+    }
+    // No push waiting: the run is for the new endpoint alone.
+    assertTrue(PushConnect.pending(app).isEmpty())
+    run()
+    val node = PushTargets.encodeNode("https://up.example/new", "P", "A", "TAG")
+    val set = NativeFake.sent.map { JSONArray(it) }.single { it.getString(1) == "set_target" }
+    assertEquals(node, set.getJSONObject(2).getString("node"))
+    assertEquals("push.x", set.getJSONObject(2).getString("serviceJid"))
+    val removed = NativeFake.sent.map { JSONArray(it) }.single { it.getString(1) == "remove_target" }
+    assertEquals(old, removed.getJSONObject(2).getString("node"))
+    assertFalse(PushTargets.wanted(app))
+    assertEquals(node, PushTargets.all(app).single().node)
+    // Declared already: the next run has nothing to do and starts nothing.
+    PushTargets.want(app, true)
+    val sent = NativeFake.sent.size
+    run()
+    assertEquals(sent, NativeFake.sent.size)
+    assertFalse(PushTargets.wanted(app))
+    PushTargets.clear(app)
   }
 
   // -- runs that break -------------------------------------------------------------------

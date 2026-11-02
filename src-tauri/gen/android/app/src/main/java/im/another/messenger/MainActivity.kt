@@ -684,7 +684,19 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun pushMap(tag: String, acc: String) = PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
+    fun pushMap(tag: String, acc: String) {
+      PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
+      if (acc.isEmpty()) PushTargets.forgetTag(this@MainActivity, tag)
+    }
+
+    /**
+     * An account's registration as the page declared it (state/push.ts,
+     * `{acc, service, node, options, muteLists, tag, via}`): kept, so a new
+     * token or endpoint is declared from here while no page is up
+     * (PushTargets, PushServiceImpl.moved).
+     */
+    @JavascriptInterface
+    fun pushRegistered(json: String) = PushTargets.remember(this@MainActivity, json)
 
     /**
      * The account's muted chats, `[{"jid","until","mentions"}]`, replacing

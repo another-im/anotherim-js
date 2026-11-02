@@ -31,13 +31,17 @@ class PushServiceImpl : PushService() {
       Log.w(TAG, "endpoint without a key set; the connector was not given the VAPID key")
       return
     }
+    val was = prefs(this).getString("endpoint", "") ?: ""
     prefs(this).edit()
       .putString("endpoint", endpoint.url)
       .putString("p256dh", keys.pubKey)
       .putString("auth", keys.auth)
-      .apply()
+      .commit()
     forgetDistributors()
     MainActivity.page?.pushEndpoint(status(this))
+    // The distributor moved the endpoint (a new server, the distributor
+    // reinstalled): the registrations made with the old one push into nothing.
+    if (was.isNotEmpty() && was != endpoint.url) moved(this)
   }
 
   override fun onMessage(message: PushMessage, instance: String) {
@@ -234,6 +238,7 @@ class PushServiceImpl : PushService() {
     }
 
     fun unregister(context: Context) {
+      PushTargets.clear(context)
       UnifiedPush.unregister(context)
       registeredHere = null
       forgetDistributors()
@@ -247,17 +252,48 @@ class PushServiceImpl : PushService() {
     /**
      * Firebase's token, asked for (Fcm.fetch) or new (FcmService.onNewToken):
      * kept, and the page told. A token that replaces another means the old
-     * registration pushes into nothing, so the page registers every account
-     * again (`__anotherPushChanged`); with no page up that waits for the
-     * next start, whose connects register anyway.
+     * registration pushes into nothing: declared again at once ([moved]).
      */
     fun fcmToken(context: Context, token: String) {
       val p = fcmPrefs(context)
       val was = p.getString("token", "") ?: ""
-      p.edit().putString("token", token).apply()
-      val page = MainActivity.page ?: return
-      page.pushEndpoint(status(context))
-      if (was.isNotEmpty() && was != token) page.pushChanged()
+      p.edit().putString("token", token).commit()
+      MainActivity.page?.pushEndpoint(status(context))
+      if (was.isNotEmpty() && was != token) moved(context)
+    }
+
+    /** Where [moved] sends the backend's requests from; the tests run them in place. */
+    @Volatile
+    var background: (Runnable) -> Unit = { r -> Thread(r, "anotherim-push-targets").start() }
+
+    /**
+     * The FCM token or the UnifiedPush endpoint changed (the shell audit of
+     * 2026-11-02, android-10): every registration made with the old one is
+     * declared again with the new node at once. The page does it when it
+     * is up (`__anotherPushChanged`, as it always did for FCM); else the
+     * app's backend, running without the page, is sent PushTargets' changes
+     * itself; else a connect-on-push run starts the backend for them
+     * (PushConnectWorker), and until one has run they stay wanted, for the
+     * next run or the page's next start.
+     */
+    fun moved(context: Context) {
+      val app = context.applicationContext ?: context
+      MainActivity.page?.let {
+        it.pushChanged()
+        return
+      }
+      val changes = PushTargets.changes(PushTargets.all(app), status(app))
+      if (changes.isEmpty()) return
+      PushTargets.want(app, true)
+      if (HeadlessBackend.appUp()) {
+        Log.i(TAG, "push: a new token or endpoint, declared through the app's backend (${changes.size})")
+        background(Runnable {
+          if (PushTargets.apply(app, PushTargets.changes(PushTargets.all(app), status(app)), NativeCalls::requestOrError)) PushTargets.want(app, false)
+        })
+        return
+      }
+      Log.i(TAG, "push: a new token or endpoint with no app up: a headless run declares it (${changes.size})")
+      PushConnectWorker.enqueue(app)
     }
 
     fun fcmFailed(error: String) {

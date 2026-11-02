@@ -71,10 +71,18 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
   }
 
   private fun connect(ctx: Context) {
-    if (PushConnect.pending(ctx).isEmpty()) return
+    // A new token or endpoint to declare (PushTargets, android-10), or
+    // nothing left of one: the page declared it meanwhile.
+    var targets = PushTargets.wanted(ctx)
+    if (targets && PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).isEmpty()) {
+      PushTargets.want(ctx, false)
+      targets = false
+    }
+    if (PushConnect.pending(ctx).isEmpty() && !targets) return
     // The activity came up since the push, or the app's backend runs
     // without it: today's path for what is waiting.
     if (!PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      if (targets) PushServiceImpl.moved(ctx)
       handOff(ctx)
       return
     }
@@ -219,6 +227,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         ACCOUNTS -> {
           val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
           run.expect(list)
+          declareTargets()
           list.forEachIndexed { i, acc ->
             val token = "$CHATS$i"
             chatTokens[token] = acc
@@ -227,10 +236,36 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
           // A notice parked for an account not among them has no list coming.
           for (acc in parked.keys.toList()) if (acc !in list) flush(acc)
         }
-        else -> chatTokens.remove(token)?.let { acc ->
-          chats[acc] = PushConnect.chats(data)
-          flush(acc)
+        else -> {
+          targetTokens.remove(token)?.let { c ->
+            // The new node stands: the old one withdrawn (never answered).
+            send(PushConnect.request("push", "remove_target", c.removeTarget))
+            PushTargets.declared(ctx, c)
+            return
+          }
+          chatTokens.remove(token)?.let { acc ->
+            chats[acc] = PushConnect.chats(data)
+            flush(acc)
+          }
         }
+      }
+    }
+
+    private val targetTokens = HashMap<String, PushTargets.Change>()
+
+    /**
+     * A new token or endpoint (PushTargets, android-10): declared for each
+     * registration made with the old one, as the page would, before the
+     * accounts connect -- libtacky keeps a target and sends it at every
+     * fresh session -- in the call tier too.
+     */
+    private fun declareTargets() {
+      if (!PushTargets.wanted(ctx)) return
+      PushTargets.want(ctx, false)
+      PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).forEachIndexed { i, c ->
+        val token = "$TARGET$i"
+        targetTokens[token] = c
+        send(PushConnect.request("push", "set_target", c.setTarget, token))
       }
     }
 
@@ -240,7 +275,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         // a split store is then caught after the unlock (RESTATUS).
         INFO -> status()
         STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
-        else -> chatTokens.remove(token)?.let { acc ->
+        else -> if (targetTokens.remove(token) != null) {
+          // Refused: wanted still, for the next run or the page.
+          Log.w(PushConnect.TAG, "push set_target for a new node refused: $message")
+          PushTargets.want(ctx, true)
+        } else chatTokens.remove(token)?.let { acc ->
           chats[acc] = emptyMap()
           flush(acc)
         }
@@ -343,6 +382,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
     private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
+    private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
 
     private fun now() = System.currentTimeMillis()
 

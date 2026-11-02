@@ -141,6 +141,25 @@ export interface ShellPush {
     /** Which account a tag is; an empty `acc` forgets the tag. */
     map(tag: string, acc: string): Promise<void>;
     unsubscribe(): Promise<void>;
+    /**
+     * An account's registration as it was declared (`set_target`'s service,
+     * node, options and mute-list flag, the tag, the way): the Android
+     * shell keeps it, so a new FCM token or UnifiedPush endpoint is
+     * declared from there while no page is up (PushTargets.kt).
+     */
+    registered?(r: RegisteredTarget): void;
+}
+
+/** What `ShellPush.registered` hands over. */
+export interface RegisteredTarget {
+    acc: string;
+    service: string;
+    node: string;
+    options: Record<string, JsonValue>;
+    muteLists: boolean;
+    tag: string;
+    /** `fcm` or `unifiedpush`. */
+    via: string;
 }
 
 type Listener = (s: PushState) => void;
@@ -370,6 +389,7 @@ export class Push {
                 return;
             }
             await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists });
+            this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: fcm ? 'fcm' : 'unifiedpush' });
             say('on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {
             // Removed meanwhile: whatever this run kept goes the way of the rest.
@@ -444,6 +464,7 @@ export class Push {
         }
         this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
         await this.#env.keystore.put({ ...rec, node, publicKey, stale: false });
+        shell?.registered?.({ acc, service: rec.service, node, options, muteLists, tag: rec.tag, via: fcm ? 'fcm' : 'unifiedpush' });
         this.#account(acc, 'on', '', rec.service);
     }
 
@@ -745,6 +766,8 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             },
             map: async (tag, acc) => shell.pushMap(tag, acc),
             unsubscribe: async () => shell.pushUnregister(),
+            // An older shell has no pushRegistered: a new token then waits for the page, as before.
+            registered: (r) => shell.pushRegistered?.(JSON.stringify(r)),
             via: () => status().via ?? '',
             current: async () => {
                 const s = status();

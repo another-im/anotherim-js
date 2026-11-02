@@ -429,8 +429,11 @@ Firebase starts from, without the google-services plugin.
   no token is fetched, nothing is registered, and the delivery check offers
   the "connected" service, as where nothing pushes (docs/delivery.md). A new token (`FcmService.onNewToken`) is kept and, while the
   page is up, makes it register every account again
-  (`__anotherPushChanged`), which withdraws the old node; with no page up
-  the next start's connects do it.
+  (`__anotherPushChanged`), which withdraws the old node. With no page up
+  the shell declares it itself from the registrations the page handed it
+  (`pushRegistered`, PushTargets.kt): through the app's backend when it
+  runs, else from a connect-on-push run started for it. A UnifiedPush
+  endpoint the distributor moves is handled the same way.
 - **A push** is apushd's high-priority data message, `apushEncrypted` and
   `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up).
   `PushRoute.fcmBody` puts it in the body a UnifiedPush push decrypts to

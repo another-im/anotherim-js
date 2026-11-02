@@ -66,6 +66,13 @@ export interface AndroidShell {
     pushMap(tag: string, acc: string): void;
     pushUnregister(): void;
     /**
+     * An account's registration as declared (`{acc, service, node, options,
+     * muteLists, tag, via}` JSON), kept so the shell declares a new FCM
+     * token or UnifiedPush endpoint while no page is up (PushTargets.kt).
+     * Since 0.7.21.
+     */
+    pushRegistered?(json: string): void;
+    /**
      * An account's muted chats, `[{jid, until, mentions}]` as JSON, replacing
      * the list before (state/shell-mutes.ts, PushMutes.kt): what a push for
      * one of them becomes.

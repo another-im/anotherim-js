@@ -47,6 +47,7 @@ class PushServiceRoboTest {
     PushServiceImpl.prefs(app).edit().clear().commit()
     PushServiceImpl.fcmPrefs(app).edit().clear().commit()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_mutes", Context.MODE_PRIVATE).edit().clear().commit()
     // The run is PushConnectWorkerTest's: here it is only queued, never run.
     WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor { }.build())
@@ -298,6 +299,59 @@ class PushServiceRoboTest {
     PushServiceImpl.fcmToken(app, "t3")
     assertEquals("t3", PushServiceImpl.fcmPrefs(app).getString("token", ""))
     PushServiceImpl.fcmFailed("again")
+  }
+
+  // -- a new token or endpoint with no page (android-10) ------------------------------------
+
+  private fun upRegistered(endpoint: String) {
+    installDistributor("org.example.distributor")
+    PushServiceImpl.forgetDistributors()
+    PushTargets.remember(
+      app,
+      JSONObject().put("acc", "ann@x").put("service", "push.x").put("node", PushTargets.encodeNode(endpoint, "P256", "AUTH", "TAG"))
+        .put("options", JSONObject().put("pushModule", "webpush")).put("muteLists", false).put("tag", "TAG").put("via", "unifiedpush").toString(),
+    )
+    PushServiceImpl.prefs(app).edit().putString("endpoint", endpoint).putString("p256dh", "P256").putString("auth", "AUTH").commit()
+  }
+
+  @Test fun aNewEndpointWithTheAppsBackendUpIsDeclaredThroughItAtOnce() {
+    upRegistered("https://push.example/old")
+    NativeFake.appUp = true
+    val before = PushServiceImpl.background
+    PushServiceImpl.background = { it.run() }
+    try {
+      service().onNewEndpoint(PushEndpoint("https://push.example/new", PublicKeySet("P256", "AUTH"), false), "default")
+    } finally {
+      PushServiceImpl.background = before
+    }
+    val node = PushTargets.encodeNode("https://push.example/new", "P256", "AUTH", "TAG")
+    val set = NativeFake.requests.single { it.startsWith("push set_target ") }
+    assertEquals(node, JSONObject(set.removePrefix("push set_target ")).getString("node"))
+    val removed = NativeFake.requests.single { it.startsWith("push remove_target ") }
+    assertEquals(PushTargets.encodeNode("https://push.example/old", "P256", "AUTH", "TAG"), JSONObject(removed.removePrefix("push remove_target ")).getString("node"))
+    assertFalse(PushTargets.wanted(app))
+    assertEquals(node, PushTargets.all(app).single().node)
+    assertTrue(queued().isEmpty())
+    PushTargets.clear(app)
+  }
+
+  @Test fun aNewEndpointWithNothingUpHasAHeadlessRunDeclareItAndWithThePageUpThePageDoes() {
+    upRegistered("https://push.example/old")
+    service().onNewEndpoint(PushEndpoint("https://push.example/new", PublicKeySet("P256", "AUTH"), false), "default")
+    assertTrue(PushTargets.wanted(app))
+    assertTrue(queued().isNotEmpty())
+    assertTrue(NativeFake.requests.isEmpty())
+    // With the page up: it registers its accounts again itself.
+    PushTargets.want(app, false)
+    val s = Shell()
+    service().onNewEndpoint(PushEndpoint("https://push.example/newer", PublicKeySet("P256", "AUTH"), false), "default")
+    assertEquals(1, s.page.calls("__anotherPushChanged").size)
+    assertFalse(PushTargets.wanted(app))
+    // The page's own first endpoint is no move.
+    PushServiceImpl.prefs(app).edit().clear().commit()
+    service().onNewEndpoint(PushEndpoint("https://push.example/first", PublicKeySet("P256", "AUTH"), false), "default")
+    assertEquals(1, s.page.calls("__anotherPushChanged").size)
+    PushTargets.clear(app)
   }
 
   @Test fun aPushForAMessageTheLiveSessionShowedIsNotShownTwice() {
