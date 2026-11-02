@@ -98,11 +98,13 @@ describe('Ui attached columns', () => {
         expect(calls).toBe(before);
     });
 
-    it('hides the docked console at phone width and in the Android app', () => {
+    it('docks the console in the Android app on a tablet, and hides it at phone width (the user, 2026-11-02)', () => {
         const ui = new Ui();
         ui.attach('ua-console', {});
         expect(ui.visible('console')).toBe(true);
         vi.stubGlobal('AndroidShell', { pushStatus: () => '' });
+        expect(ui.visible('console')).toBe(true);
+        vi.stubGlobal('window', { matchMedia: (q: string) => ({ matches: q === '(max-width: 720px)' }) });
         expect(ui.visible('console')).toBe(false);
     });
 

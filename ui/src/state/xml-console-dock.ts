@@ -20,8 +20,8 @@ import { registerDialogMeta, type DialogMeta } from './dialogs.js';
  *
  * Where it is drawn is the shell's (views/attached-columns.ts): a column docked at
  * the window's right edge, beside the chat and the details column, while the
- * window has room for it (CONSOLE_MIN_WIDTH), else the whole window over the app --
- * always on a phone and in the Android app. On the desktop it may still be
+ * window has room for it (CONSOLE_MIN_WIDTH) -- an Android tablet's too (the user,
+ * 2026-11-02) -- else the whole window over the app, always on a phone. On the desktop it may still be
  * popped out to a window of its own (`state/xml-console-window.ts`), which
  * takes the stream over: this capture stops first, since the backend has
  * one console switch per account and the window turns it on.
@@ -155,7 +155,7 @@ export function xmlConsoleDock(store: Store): XmlConsoleDock {
     return store.feature('xml-console-dock', (s) => new XmlConsoleDock(s));
 }
 
-/** Where the console goes when shown: over the whole window on a phone and in the Android app, docked elsewhere while it fits. */
+/** Whether Pop out has no place: a phone's window or the Android app, which has no windows (docking is state/dialogs.ts's). */
 export function consoleFullScreen(): boolean {
     if (androidShell() !== null) return true;
     const mm = typeof window === 'undefined' ? undefined : window.matchMedia;

@@ -31,7 +31,7 @@ import './column-divider.js';
  * `dialog_mode`): the console takes its share first; the details column
  * steps aside before it and waits out of sight; the console, and any other
  * companion in the right column, with no room (or Popups chosen, or a
- * phone, or the Android app) is drawn over the whole window instead, the
+ * phone) is drawn over the whole window instead, the
  * same kind as a sheet, and back beside the chat when there is room again.
  *
  * A controller of the shell's rather than an element of its own: the

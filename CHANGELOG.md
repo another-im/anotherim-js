@@ -16,7 +16,8 @@ new words: the end-to-end tests find controls by their English labels.
   window 1100 px wide or more; Popups keeps them all over the chat;
   Beside the chat puts them there wherever they fit. A phone always
   shows them over the chat, and a window resized moves them between
-  the two.
+  the two. On an Android tablet the XML console now docks beside the
+  chat too, as on a desktop.
 - Settings: "Data and storage" is now "Media and storage", in two
   parts. Attachments: auto-download from contacts, the largest image,
   "Auto-download on mobile data" (Android, off by default: on mobile

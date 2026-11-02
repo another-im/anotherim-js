@@ -32,7 +32,7 @@ import '../sheet.js';
  * (state/xml-console-dock.ts), which records whether this element is up or
  * not: taken down and drawn again, the log is all there. `docked` draws it
  * as a column beside the chat (views/attached-columns.ts), else over the whole
- * window (a phone, the Android app, a window too narrow for the column).
+ * window (a phone, a window too narrow for the column, Popups).
  * Its header's minimize button hides it, recording on; Stop ends the
  * capture; Pop out, on a desktop, moves it to a window of its own
  * (state/xml-console-window.ts).

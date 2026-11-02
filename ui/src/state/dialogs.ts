@@ -120,8 +120,9 @@ export const AUTO_ATTACH_MIN_WIDTH = 1100;
  *
  * - Never at phone width (one pane).
  * - The Android app has no setting row, so it is always Auto there, and it
- *   follows the same width rules as a desktop -- a tablet keeps 0.7's
- *   columns; only the console never docks in the Android app, as in 0.7.
+ *   follows the same width rules as a desktop: a tablet keeps 0.7's
+ *   columns, and its XML console docks beside the chat too (the user,
+ *   2026-11-02), where 0.7 always drew it over the window.
  * - Popups: never. Beside the chat: always.
  * - Auto: 0.7's columns (`meta.autoAnyWidth`: the details pages, a room's
  *   people, the console) at any width past a phone's, as in 0.7; the kinds
@@ -134,7 +135,6 @@ export const AUTO_ATTACH_MIN_WIDTH = 1100;
 export function columnAllowed(env: Partial<Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>>, meta?: DialogMeta): boolean {
     if (env.phone) return false;
     const android = env.platform === 'android';
-    if (android && meta?.slot === 'console') return false;
     const setting = android ? 'auto' : (env.settings?.dialogMode ?? 'auto');
     if (setting === 'modal') return false;
     if (setting === 'attached') return true;

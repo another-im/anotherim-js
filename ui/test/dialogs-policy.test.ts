@@ -22,8 +22,8 @@ import {
  * contacts) × platform × phone × width × dialog_mode × room × console ×
  * subject. `spec` below restates §3b with the user's rulings of
  * 2026-11-02, independently of dialogs.ts: phone width modal always; the
- * Android app always Auto, by the same widths, the console never docked
- * there (0.7); Popups modal; Beside the chat attached with room; Auto
+ * Android app always Auto, by the same widths, its tablets docking the
+ * console too; Popups modal; Beside the chat attached with room; Auto
  * attached with room, 0.7's columns (details, people, console) at any
  * width past a phone's and the 0.8 companions from 1100 px; the details
  * pages only for the open conversation's own; never a window.
@@ -74,7 +74,6 @@ function specTaken(e: Omit<DialogEnv, 'taken'>, consoleWidth: number | null): nu
 function specAllowed(e: Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>, kind = 'contacts (companion)'): boolean {
     if (e.phone) return false;
     const android = e.platform === 'android';
-    if (android && kind === 'xml-console') return false;
     const setting = android ? 'auto' : e.settings.dialogMode;
     if (setting === 'modal') return false;
     if (setting === 'attached') return true;
@@ -135,13 +134,16 @@ describe('dialogMode: the 0.8 policy is design §3b', () => {
         expect(dialogMode('xml-console', CONSOLE, own, env('browser', 900, 'auto', 320, null), ctx)).toBe('attached');
     });
 
-    it('the Android app: always Auto, by the same widths, a tablet keeping the columns, the console never docked', () => {
+    it('the Android app: always Auto, by the same widths, a tablet keeping the columns and docking the console', () => {
         for (const setting of SETTINGS) {
             expect(dialogMode('muc-people', PEOPLE, own, env('android', 900, setting, 400, null), ctx), setting).toBe('attached');
             expect(dialogMode('contact-info', DETAILS, own, env('android', 900, setting, 400, null), ctx), setting).toBe('attached');
             expect(dialogMode('contacts', COMPANION, own, env('android', 900, setting, 400, null), ctx), setting).toBe('modal');
             expect(dialogMode('contacts', COMPANION, own, env('android', 1280, setting, 400, null), ctx), setting).toBe('attached');
-            expect(dialogMode('xml-console', CONSOLE, own, env('android', 1280, setting, Infinity, null), ctx), setting).toBe('modal');
+            expect(dialogMode('xml-console', CONSOLE, own, env('android', 1280, setting, Infinity, null), ctx), setting).toBe('attached');
+            expect(dialogMode('xml-console', CONSOLE, own, env('android', 900, setting, 320, null), ctx), setting).toBe('attached');
+            expect(dialogMode('xml-console', CONSOLE, own, env('android', 900, setting, 319, null), ctx), setting).toBe('modal');
+            expect(dialogMode('xml-console', CONSOLE, own, env('android', 600, setting, Infinity, null), ctx), setting).toBe('modal');
             expect(dialogMode('muc-people', PEOPLE, own, env('android', 600, setting, Infinity, null), ctx), setting).toBe('modal');
         }
     });
@@ -201,7 +203,8 @@ describe('dialogMode: the 0.8 policy is design §3b', () => {
     it('columnAllowed: an env with no width or settings reads as wide and Auto', () => {
         expect(columnAllowed({})).toBe(true);
         expect(columnAllowed({ platform: 'android' })).toBe(true);
-        expect(columnAllowed({ platform: 'android' }, CONSOLE)).toBe(false);
+        expect(columnAllowed({ platform: 'android' }, CONSOLE)).toBe(true);
+        expect(columnAllowed({ platform: 'android', phone: true }, CONSOLE)).toBe(false);
         expect(columnAllowed({ platform: 'android', width: 900, settings: { dialogMode: 'modal' } }, PEOPLE)).toBe(true);
         expect(columnAllowed({ width: 900 }, PEOPLE)).toBe(true);
         expect(columnAllowed({ width: 900, settings: { dialogMode: 'modal' } }, PEOPLE)).toBe(false);
@@ -280,10 +283,12 @@ describe('slotVisible: the shell\'s room arithmetic', () => {
         expect(slotVisible([people, consoleCol()], 340, metaOf)).toEqual({ details: false, console: true });
     });
 
-    it('drops the console over the window in the Android app, every column at phone width', () => {
-        expect(slotVisible([people, consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toEqual({ details: true, console: false });
+    it('docks the console on an Android tablet as on a desktop, every column off at phone width', () => {
+        expect(slotVisible([people, consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toEqual({ details: true, console: true });
+        expect(slotVisible([people, consoleCol()], 2000, metaOf, { platform: 'android', phone: true })).toEqual({ details: false, console: false });
         expect(slotVisible([consoleCol()], 2000, metaOf, { platform: 'desktop', phone: true }).console).toBe(false);
-        expect(slotsTaken([consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toBe(0);
+        expect(slotsTaken([consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toBe(380);
+        expect(slotsTaken([consoleCol()], 2000, metaOf, { platform: 'android', phone: true })).toBe(0);
     });
 
     it('agrees with the policy for every room, console width, window and setting', () => {

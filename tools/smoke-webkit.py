@@ -6352,13 +6352,15 @@ SCREENS += [
 # 2026-11-02, with that day's answers: under Auto the details, the members
 # and the console keep 0.7's rule, beside the chat wherever they fit (the
 # 1100 px threshold is the 0.8 companions'); the Android app is always
-# Auto, a tablet keeping the columns and the console over the window as in
-# 0.7. Auto at 1280 and 1080 puts the members, the contact page and the
+# Auto, a tablet keeping the columns and docking the console as a desktop
+# does (the user's answer, 2026-11-02), a phone drawing it over the
+# window. Auto at 1280 and 1080 puts the members, the contact page and the
 # console beside the chat; at 900 there is no room for them; Beside the
 # chat at 1080 the same, and Popups takes them off at once; Popups on a
 # wide window keeps them over it; a phone's window has popups whatever the
 # setting; an Android tablet (the shell's object faked once the page is
-# up) has the members column with Popups stored.
+# up) has the members column with Popups stored and docks the console; an
+# Android phone has the console over the window.
 MEMBERS_COL = f"{SHELL}.querySelector('.panes > aside.details.members')"
 PEOPLE_SHEET = f"{OVERLAYS}.querySelector('aim-muc-details[people]')"
 CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"
@@ -6415,7 +6417,18 @@ SCREENS += [
         ('a room opens with its members beside the chat, Popups stored or not', f"!!{MEMBERS_COL} && !{PEOPLE_SHEET}"),
         *OPEN_XMLC,
         '',
-        ('the console over the window, never docked in the Android app', f"!!{XMLC_OVER} && !{XMLC_DOCKED}"),
+        ('the console docks at the edge as on a desktop (the user, 2026-11-02), taking its share first', f"(() => {{ const c = {SHELL}.querySelector('.panes > aside.console')?.getBoundingClientRect(); return !!{XMLC_DOCKED} && !{XMLC_OVER} && !!c && Math.abs(c.right - innerWidth) <= 1 && c.width >= 320 && {SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380; }})()"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+        'delete window.AndroidShell',
+    ]),
+    ('dialog mode android phone', 360, 720, [
+        "window.AndroidShell = new Proxy({ pushStatus: () => '' }, { get: (t, k) => (k in t ? t[k] : () => '') })",
+        OPEN_ROOM,
+        '',
+        ('an Android phone: no column', NO_COLUMNS),
+        *OPEN_XMLC,
+        '',
+        ('the console over the whole window', f"!!{XMLC_OVER} && !{XMLC_DOCKED} && ({FULL_WINDOW})({XMLC_OVER}.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"),
         f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
         'delete window.AndroidShell',
     ]),

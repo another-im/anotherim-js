@@ -75,8 +75,9 @@ The policy (design §3b):
   kind's meta says which: `autoAnyWidth`). The user's answers of
   2026-11-02.
 - The Android app has no setting row and is always Auto, with the same
-  widths: a tablet keeps the columns as in 0.7, a phone has popups, and
-  the console never docks there.
+  widths: a tablet keeps the columns as in 0.7 and docks the XML console
+  beside the chat as a desktop does (0.7 always drew it over the window
+  there); a phone has popups.
 - The details column's pages (contact info, a room's details, its people)
   go beside the chat only for the open conversation's own; anyone else's
   page, a room member's included, is a sheet.
