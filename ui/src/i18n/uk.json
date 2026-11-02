@@ -1831,6 +1831,7 @@
     "Turns off at the next start.": "Вимкнеться під час наступного запуску.",
     "Turns on at the next start.": "Увімкнеться під час наступного запуску.",
     "Type a name to search your contacts, rooms and chats, or type an address.": "Введіть ім’я, щоб знайти контакт, кімнату чи чат, або введіть адресу.",
+    "Update it with your system's package manager.": "Оновіть її через менеджер пакетів вашої системи.",
     "{n} {network} chat is searched too.": {
         "one": "Пошук охоплює і {n} чат у {network}.",
         "few": "Пошук охоплює і {n} чати у {network}.",

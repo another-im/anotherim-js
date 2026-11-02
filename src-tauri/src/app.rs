@@ -720,7 +720,7 @@ fn deep_link_take() -> Option<String> {
 /// install (the .deb, `make app`), Windows or macOS. The Android app's
 /// build is the shell's to say (`buildKind` on its bridge).
 #[tauri::command]
-fn build_kind() -> &'static str {
+pub(crate) fn build_kind() -> &'static str {
     if cfg!(windows) {
         "windows"
     } else if cfg!(target_os = "macos") {
@@ -1258,7 +1258,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // macOS's menu bar and Dock menu (app_menu.rs): English until
             // the page says its words through `tray_labels`.
             crate::app_menu::setup(app.handle());
-            // The Mac app's update check, once a day (update.rs, macos-18).
+            // The desktop's update check, once a day (update.rs, macos-18
+            // and windows-9).
             crate::update::start(app.handle());
 
             // Before the backend, which may emit while it is made.

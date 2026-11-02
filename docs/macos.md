@@ -301,7 +301,8 @@ prereleases, and keeps the answer in `update-check.txt` beside the app's
 other settings. When that release is newer than the running one, Settings,
 About shows "another.im X is available" with a button that opens the
 release page. Nothing is downloaded or installed, and the request carries
-nothing of the person's. Linux and Windows do not check.
+nothing of the person's. Windows and Linux check the same way (windows-9;
+docs/windows.md).
 
 ## Screenshot protection on macOS 15 and later (macos-10)
 

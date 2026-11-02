@@ -1779,6 +1779,7 @@
     "Turns off at the next start.": "Lülitub välja järgmisel käivitamisel.",
     "Turns on at the next start.": "Lülitub sisse järgmisel käivitamisel.",
     "Type a name to search your contacts, rooms and chats, or type an address.": "Sisesta nimi, et otsida oma kontakte, ruume ja vestlusi, või sisesta aadress.",
+    "Update it with your system's package manager.": "Uuenda see oma süsteemi paketihalduriga.",
     "{n} {network} chat is searched too.": {
         "one": "Otsitakse ka {n} vestlusest ({network}).",
         "other": "Otsitakse ka {n} vestlusest ({network})."

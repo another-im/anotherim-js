@@ -1805,6 +1805,7 @@
     "Turns off at the next start.": "Se desactiva en el próximo inicio.",
     "Turns on at the next start.": "Se activa en el próximo inicio.",
     "Type a name to search your contacts, rooms and chats, or type an address.": "Escribe un nombre para buscar en tus contactos, salas y chats, o escribe una dirección.",
+    "Update it with your system's package manager.": "Actualízala con el gestor de paquetes de tu sistema.",
     "{n} {network} chat is searched too.": {
         "one": "También se busca en tu {n} chat de {network}.",
         "many": "También se busca en tus {n} chats de {network}.",

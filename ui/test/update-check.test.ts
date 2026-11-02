@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { updateLine, updateStatus } from '../src/state/update-check.js';
 
 /*
- * The Mac app's update check as the page reads it (state/update-check.ts,
- * macos-18): the shell's last answer, and the line About draws for it.
+ * The desktop's update check as the page reads it (state/update-check.ts,
+ * macos-18, windows-9): the shell's last answer, and the line About draws
+ * for it.
  */
 
 describe('the update check', () => {
     it('draws a line only for a newer version with a page to open', () => {
         const url = 'https://dev.another.im/another-im/anotherim-js/releases/tag/v0.7.21';
-        expect(updateLine({ current: '0.7.20', latest: 'v0.7.21', newer: true, url })).toEqual({ version: '0.7.21', url });
+        expect(updateLine({ current: '0.7.20', latest: 'v0.7.21', newer: true, url, how: 'download' })).toEqual({ version: '0.7.21', url, how: 'download' });
+        expect(updateLine({ current: '0.7.20', latest: 'v0.7.21', newer: true, url, how: 'packages' })).toEqual({ version: '0.7.21', url, how: 'packages' });
+        // A shell from before windows-9 says no `how`: the release page.
+        expect(updateLine({ current: '0.7.20', latest: 'v0.7.21', newer: true, url })).toEqual({ version: '0.7.21', url, how: 'download' });
         expect(updateLine({ current: '0.7.21', latest: 'v0.7.21', newer: false, url })).toBeNull();
         expect(updateLine({ current: '0.7.20', latest: '', newer: true, url })).toBeNull();
         expect(updateLine({ current: '0.7.20', latest: 'v0.7.21', newer: true, url: 'javascript:alert(1)' })).toBeNull();
