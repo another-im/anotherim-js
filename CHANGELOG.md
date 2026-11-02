@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: an incoming call has its own notice, which stays on screen while
+  the call rings and carries Answer and Decline buttons; it goes away as
+  soon as the call stops ringing, also when it was answered on another
+  device. Answer, or a click on the notice, brings the call window to the
+  front, on Wayland too.
+- Linux Flatpak: "Save…" opens the desktop's own save dialog, so a file
+  can be saved to any folder, not only Downloads.
+- Linux Flatpak on a desktop without a tray (GNOME without the
+  AppIndicator extension): "Stay connected when closed" can now be turned
+  on; the system asks once, and the app then keeps running among the
+  system's background apps (GNOME's quick settings menu) when its window
+  is closed. "Start with the system" now works in the Flatpak too.
+
 - Linux: the tray icon is drawn black on a light panel (KDE Plasma's
   default, light XFCE, Cinnamon and MATE themes) and white on a dark one,
   following the desktop's light or dark setting as it changes; it was
