@@ -1,16 +1,5 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# The app's own R8 rules (app/build.gradle.kts takes every .pro file here,
+# proguard-tauri.pro and the generated wry rules too, and Android's defaults).
 
 # Line numbers in a stack trace from the field (a tester's logcat or
 # LogExport): kept, with the source file's name replaced by "SourceFile";

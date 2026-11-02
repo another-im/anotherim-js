@@ -180,6 +180,17 @@ class MainActivityTest {
     assertTrue(Back.enabled(true, 36))
   }
 
+  @Test fun theAppIsAPhoneLauncherEntryAndNoTvOneWithNoTemplateLayoutLeft() {
+    // The shell audit of 2026-11-02, android-16: the template's TV launcher
+    // category and its "Hello World" layout went.
+    val pm = app.packageManager
+    val tv = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER).setPackage(app.packageName)
+    assertTrue(pm.queryIntentActivities(tv, 0).isEmpty())
+    val phone = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+    assertEquals(MainActivity::class.java.name, pm.queryIntentActivities(phone, 0).single().activityInfo.name)
+    assertEquals(0, app.resources.getIdentifier("activity_main", "layout", app.packageName))
+  }
+
   @Test fun backWithNoPageYetLeavesTheAppRunning() {
     val c = Robolectric.buildActivity(MainActivity::class.java).setup()
     c.get().onBackPressedDispatcher.onBackPressed()
