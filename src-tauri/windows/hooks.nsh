@@ -14,13 +14,37 @@
 ; - after an uninstall (not an update's), those again when they still name
 ;   this exe, and every autostart value (Software\Microsoft\Windows\
 ;   CurrentVersion\Run, the default profile's and each --profile's) that
-;   starts this exe, with Task Manager's word on it.
+;   starts this exe, with Task Manager's word on it;
+; - on the finish page, "Start with Windows" below the template's own
+;   "Launch another.im now" (its Run box) and desktop shortcut box: the
+;   default profile's Run value, the one Settings' "Start with the system"
+;   writes (autostart_run.rs: named after the identifier, the exe quoted,
+;   --background), with Task Manager's word on it removed when ticked, and
+;   both removed when unticked. Ticked on a first install (no Default apps
+;   entry yet, which both this installer and the app write); on an update,
+;   ticked only when the value already starts this exe, so a setting turned
+;   off in the app stays off. A silent or passive install has no finish
+;   page and leaves the setting as it was. docker/tauri-windows.sh adds the
+;   page's two hooks to tauri's template (ANOTHERIM_FINISH_PAGE before its
+;   MUI_PAGE_FINISH, ANOTHERIM_FINISH_FUNCTIONS after it, where MUI's
+;   finish page variables exist).
 
 !define ANOTHERIM_PROGID "Software\Classes\im.another.messenger.xmpp"
 !define ANOTHERIM_CAPS "Software\im.another.messenger\Capabilities"
 !define ANOTHERIM_REGAPPS "Software\RegisteredApplications"
 !define ANOTHERIM_RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 !define ANOTHERIM_APPROVED "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+
+; Whether this user had the app before this install (the Default apps
+; entry), read before NSIS_HOOK_POSTINSTALL writes it; the finish page's
+; "Start with Windows" box and its state.
+Var AnotherimSeen
+Var AnotherimAutostart
+Var AnotherimAutostartState
+
+!macro NSIS_HOOK_PREINSTALL
+  ReadRegStr $AnotherimSeen HKCU "${ANOTHERIM_CAPS}" "ApplicationName"
+!macroend
 
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "${ANOTHERIM_PROGID}" "" "XMPP link"
@@ -61,4 +85,54 @@
       ${EndIf}
     ${Loop}
   ${EndIf}
+!macroend
+
+; The finish page's words and hooks, inserted by docker/tauri-windows.sh
+; just before the template's `!insertmacro MUI_PAGE_FINISH`. The template
+; is English only, and so are these.
+!macro ANOTHERIM_FINISH_PAGE
+  !define MUI_FINISHPAGE_RUN_TEXT "Launch ${PRODUCTNAME} now"
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW AnotherimFinishShow
+  !define MUI_PAGE_CUSTOMFUNCTION_LEAVE AnotherimFinishLeave
+!macroend
+
+; The page's functions, inserted just after `!insertmacro MUI_PAGE_FINISH`.
+!macro ANOTHERIM_FINISH_FUNCTIONS
+  Function AnotherimFinishShow
+    ; Below MUI's two boxes: its text ends at 67u (17u + the 10u title + the
+    ; 40u text), the Run box sits at 72u and the desktop shortcut's at 92u.
+    ${NSD_CreateCheckbox} 120u 112u 195u 10u "Start with Windows"
+    Pop $AnotherimAutostart
+    SetCtlColors $AnotherimAutostart "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+    ${If} ${IsHighContrastModeActive}
+      System::Call 'UXTHEME::SetWindowTheme(p$AnotherimAutostart,w" ",w" ")'
+    ${EndIf}
+    StrCpy $AnotherimAutostartState ${BST_CHECKED}
+    ${If} $AnotherimSeen != ""
+      ; An update: ticked only when the value already starts this exe.
+      ReadRegStr $R7 HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
+      StrLen $R6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+      StrCpy $R5 $R7 $R6
+      ${If} $R5 != "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+        StrCpy $AnotherimAutostartState ${BST_UNCHECKED}
+      ${EndIf}
+    ${EndIf}
+    SendMessage $AnotherimAutostart ${BM_SETCHECK} $AnotherimAutostartState 0
+  FunctionEnd
+
+  Function AnotherimFinishLeave
+    SendMessage $AnotherimAutostart ${BM_GETCHECK} 0 0 $AnotherimAutostartState
+    ${If} $AnotherimAutostartState = ${BST_CHECKED}
+      WriteRegStr HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --background"
+      DeleteRegValue HKCU "${ANOTHERIM_APPROVED}" "${BUNDLEID}"
+    ${Else}
+      ReadRegStr $R7 HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
+      StrLen $R6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+      StrCpy $R5 $R7 $R6
+      ${If} $R5 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+        DeleteRegValue HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
+        DeleteRegValue HKCU "${ANOTHERIM_APPROVED}" "${BUNDLEID}"
+      ${EndIf}
+    ${EndIf}
+  FunctionEnd
 !macroend
