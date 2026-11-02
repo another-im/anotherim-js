@@ -231,6 +231,8 @@ export class AimServerInfo extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     @state() private info: ServerInfo | null = null;
     @state() private failed = '';
@@ -384,7 +386,7 @@ export class AimServerInfo extends LitElement {
 
     override render() {
         const info = this.info;
-        return html`<aim-sheet data-sheet="server-info" heading=${t('Connection info')}>
+        return html`<aim-sheet data-sheet="server-info" ?inline=${this.inline} ?take-focus=${this.inline} heading=${t('Connection info')}>
             ${this.#body()}
             <button slot="actions" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>
             ${info
@@ -398,9 +400,9 @@ export class AimServerInfo extends LitElement {
 
 registerDialog(
     'server-info',
-    { surfaces: ['modal'], width: '720px' },
-    (props, { store }) =>
-        html`<aim-server-info .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
+    { surfaces: ['modal', 'attached'], width: '720px', columnWidth: 380 },
+    (props, { store, mode }) =>
+        html`<aim-server-info ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
 );
 
 declare global {

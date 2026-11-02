@@ -264,6 +264,8 @@ export class AimEncryptionInfo extends LitElement {
 
     /** Opened to review: scrolled to the first device nobody has decided about, once its list is in. */
     @property({ type: Boolean }) review = false;
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     /** Frames left to look for that device: the lists arrive after the window does. */
     #reviewTries = 0;
@@ -365,7 +367,7 @@ export class AimEncryptionInfo extends LitElement {
         const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section class="card status ${st.known ? (st.enabled ? 'on' : 'off') : ''}" data-reason=${st.reason}>
                 <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
                 <div>
@@ -398,7 +400,7 @@ export class AimEncryptionInfo extends LitElement {
      * on, so end-to-end encryption is not possible here.
      */
     #renderGateway(via: GatewayChat) {
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section class="card status gateway off" data-reason="gateway" data-gateway=${via.jid}>
                 <span class="glyph">${icon('lockOpen', 22)}</span>
                 <div>
@@ -417,7 +419,7 @@ export class AimEncryptionInfo extends LitElement {
      * their trust and Remove, "Clear inactive devices" (trust-list.ts).
      */
     #renderOwn() {
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section class="card keys own-keys">
                 <h3>${t('Your devices')}</h3>
                 <p class="caption">${t("This device's OMEMO key, the account's other devices, and how far each is trusted.")}</p>
@@ -437,7 +439,7 @@ export class AimEncryptionInfo extends LitElement {
         if (via) return this.#renderGateway(via);
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
-        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('OMEMO keys')} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section
                 class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}
@@ -518,9 +520,10 @@ export class AimEncryptionInfo extends LitElement {
     }
 }
 
-registerDialog('encryption-info', { surfaces: ['modal'] }, (props, { store }) => {
+registerDialog('encryption-info', { surfaces: ['modal', 'attached'], columnWidth: 380 }, (props, { store, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-encryption-info
+        ?inline=${mode === 'attached'}
         .store=${store}
         .acc=${acc}
         .jid=${String(props.jid ?? '')}
@@ -532,16 +535,26 @@ registerDialog('encryption-info', { surfaces: ['modal'] }, (props, { store }) =>
 /**
  * Open the window on a 1:1 chat, or on a room when `room` says so; with
  * `review`, scrolled to the first device nobody has decided about (our own
- * row's shield menu, Review devices…).
+ * row's shield menu, Review devices…). From the chat (its header's padlock,
+ * the key review bar, a row it could not read), so where the dialogs'
+ * policy puts it: beside the chat on a wide window, else over it.
  */
 export function openEncryptionInfo(store: Store, acc: string, jid: string, room = false, review = false): void {
-    if (room) openRoomEncryptionInfo(store, acc, jid, review);
-    else store.ui.open('encryption-info', review ? { acc, jid, review: true } : { acc, jid });
+    if (room) store.ui.show('encryption-info', roomProps(acc, jid, review));
+    else store.ui.show('encryption-info', review ? { acc, jid, review: true } : { acc, jid });
 }
 
-/** Open the window on a room; `jid` may carry the chat list's `?join`. */
+/**
+ * Open the window on a room over the window, from the room's own details
+ * (whose column it would otherwise take); `jid` may carry the chat list's
+ * `?join`.
+ */
 export function openRoomEncryptionInfo(store: Store, acc: string, jid: string, review = false): void {
-    store.ui.open('encryption-info', review ? { acc, jid: roomOf(jid), room: true, review: true } : { acc, jid: roomOf(jid), room: true });
+    store.ui.open('encryption-info', roomProps(acc, jid, review));
+}
+
+function roomProps(acc: string, jid: string, review: boolean): Record<string, unknown> {
+    return review ? { acc, jid: roomOf(jid), room: true, review: true } : { acc, jid: roomOf(jid), room: true };
 }
 
 declare global {

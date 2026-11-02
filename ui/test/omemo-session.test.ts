@@ -119,8 +119,9 @@ describe('the omemo_session notice', () => {
 
     it("opens the chat's Encryption information on a tap, a room's by its bare JID", async () => {
         const open = vi.fn();
+        // From the chat, so where the dialogs' policy puts it (Ui.show).
         const el = await mount(document.createElement('aim-omemo-session-row'));
-        el.store = { ui: { open } } as unknown as Store;
+        el.store = { ui: { show: open } } as unknown as Store;
         el.acc = ACC;
         el.chat = PAVEL;
         el.message = notice(10, PAVEL, 31);

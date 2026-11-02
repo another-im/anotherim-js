@@ -308,6 +308,19 @@ export class AimSheet extends LitElement {
     @property({ type: Boolean, reflect: true }) inline = false;
 
     /**
+     * Inline, a column the reader opened beside the chat (the Contacts
+     * window, the call log, Service discovery... attached, state/dialogs.ts):
+     * it takes the focus as it comes, as a sheet over the window does, gives
+     * it back where it was when it goes, and Esc pressed in it is its own --
+     * a step back or the column closed -- rather than the shell's next
+     * layer. The details column, which follows the open chat, does not.
+     */
+    @property({ type: Boolean, reflect: true, attribute: 'take-focus' }) takeFocus = false;
+
+    /** Inline with `take-focus`: what had the focus when the column came. */
+    #returnTo: HTMLElement | null = null;
+
+    /**
      * The dialog's mode as state/dialogs.ts names it: `attached` is
      * `inline`, `modal` is not. One state with two names, so a renderer
      * may say either (`ctx.mode`) and nothing that styles `[inline]` moves.
@@ -335,6 +348,10 @@ export class AimSheet extends LitElement {
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
         if (!this.inline) this.#release = holdLayer(this);
+        else if (this.takeFocus) {
+            const was = deepActiveElement();
+            this.#returnTo = was instanceof HTMLElement && was !== document.body ? was : null;
+        }
     }
 
     override disconnectedCallback() {
@@ -346,6 +363,14 @@ export class AimSheet extends LitElement {
         // and not when something else has it (a sheet opened over this one).
         this.#release?.();
         this.#release = null;
+        // A column put away: the focus it took goes back, unless it has moved on meanwhile.
+        const back = this.#returnTo;
+        this.#returnTo = null;
+        if (back)
+            queueMicrotask(() => {
+                const now = deepActiveElement();
+                if (back.isConnected && (!now || now === document.body)) back.focus();
+            });
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -355,8 +380,8 @@ export class AimSheet extends LitElement {
     }
 
     override firstUpdated() {
-        // A column beside the chat leaves the focus in the composer.
-        if (this.inline) return;
+        // A column beside the chat leaves the focus in the composer, unless the reader opened it.
+        if (this.inline && !this.takeFocus) return;
         // Focus the first field, else the card, so Esc and Tab land here.
         // On a phone not a field: focusing one pops the keyboard before
         // anything was asked for (the user, 2026-10-12: "in roster or
@@ -437,7 +462,13 @@ export class AimSheet extends LitElement {
     };
 
     #onKey = (e: KeyboardEvent) => {
-        if (this.inline) return;
+        if (this.inline) {
+            if (this.takeFocus && e.key === 'Escape') {
+                e.stopPropagation();
+                this.#close(true);
+            }
+            return;
+        }
         if (e.key === 'Escape' && !this.sticky) {
             e.stopPropagation();
             this.#close(true);

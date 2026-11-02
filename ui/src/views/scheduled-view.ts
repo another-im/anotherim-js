@@ -119,6 +119,8 @@ export class AimScheduledView extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ type: String }) jid = '';
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     @state() private rev = 0;
 
@@ -150,7 +152,7 @@ export class AimScheduledView extends LitElement {
             return html`${head}${this.#item(m, now)}`;
         });
         const n = list.length;
-        return html`<aim-sheet data-sheet="scheduled-messages" heading=${n ? tn('{n} scheduled message', '{n} scheduled messages', n, { n }) : t('Scheduled messages')}>
+        return html`<aim-sheet data-sheet="scheduled-messages" ?inline=${this.inline} ?take-focus=${this.inline} heading=${n ? tn('{n} scheduled message', '{n} scheduled messages', n, { n }) : t('Scheduled messages')}>
             ${n ? rows : html`<p class="empty">${t('No scheduled messages in this chat.')}</p>`}
         </aim-sheet>`;
     }
@@ -240,7 +242,8 @@ export class AimScheduledView extends LitElement {
                     icon: 'edit',
                     run: () => {
                         drafts(store).editScheduled(acc, jid, m);
-                        this.#close();
+                        // Over the window the list goes; beside the chat it stays while the composer edits.
+                        if (!this.inline) this.#close();
                     },
                 },
                 {
@@ -287,9 +290,9 @@ function what(m: Message): string {
 
 registerDialog(
     'scheduled-messages',
-    { surfaces: ['modal'], width: '520px' },
-    (props, { store }) =>
-        html`<aim-scheduled-view .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .jid=${String(props.jid ?? '')}></aim-scheduled-view>`,
+    { surfaces: ['modal', 'attached'], width: '520px' },
+    (props, { store, mode }) =>
+        html`<aim-scheduled-view ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .jid=${String(props.jid ?? '')}></aim-scheduled-view>`,
 );
 
 declare global {

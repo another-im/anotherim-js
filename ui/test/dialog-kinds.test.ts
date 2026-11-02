@@ -68,8 +68,24 @@ const DEFAULT_SIZE = [
     'preferences',
 ];
 
-/** W2's kinds: the details column's and the console's (state/details.ts, xml-console-dock.ts). */
-const MAY_ATTACH = ['contact-info', 'muc-details', 'muc-people', 'xml-console'];
+/**
+ * W2's kinds: the details column's and the console's (state/details.ts,
+ * xml-console-dock.ts); and 0.8's companions in the right column (design §3b).
+ */
+const MAY_ATTACH = [
+    'contact-info',
+    'muc-details',
+    'muc-people',
+    'xml-console',
+    'contacts',
+    'calls',
+    'media-browser',
+    'disco',
+    'server-info',
+    'scheduled-messages',
+    'threads',
+    'encryption-info',
+];
 
 describe('dialog kinds', () => {
     it('every registered kind has a meta, modal among its surfaces', () => {
@@ -103,7 +119,7 @@ describe('dialog kinds', () => {
 
     // The console's Pop out and, since 0.7.9's call window (state/call-window.ts),
     // the call are the only kinds with a window of their own.
-    it('none but the details column and the console kinds can be attached, and none is a window but the console and the call', () => {
+    it('none but the details column, the console and the companion kinds can be attached, and none is a window but the console and the call', () => {
         for (const kind of registeredSheets()) {
             const { surfaces } = dialogMeta(kind);
             if (!MAY_ATTACH.includes(kind)) expect(surfaces, kind).not.toContain('attached');

@@ -186,8 +186,9 @@ describe('the pill', () => {
 
     it('the explanation says why and what helps, and links the keys and the encryption information', async () => {
         const open = vi.fn();
+        const show = vi.fn();
         const closeKind = vi.fn();
-        const store = { ui: { open, closeKind }, state: { activeAccount: ACC } } as unknown as Store;
+        const store = { ui: { open, show, closeKind }, state: { activeAccount: ACC } } as unknown as Store;
         const render = sheetRenderer('unreadable-info')!;
         const host = document.createElement('div');
         document.body.appendChild(host);
@@ -202,7 +203,8 @@ describe('the pill', () => {
         expect(words).toContain('Verify this device from another device of yours');
         expect(words).toContain('Ask the contact to trust this device');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.encryption-info')!.click();
-        expect(open).toHaveBeenLastCalledWith('encryption-info', { acc: ACC, jid: 'room@muc.example', room: true });
+        // From the chat's row, so where the dialogs' policy puts it (Ui.show).
+        expect(show).toHaveBeenLastCalledWith('encryption-info', { acc: ACC, jid: 'room@muc.example', room: true });
         el.shadowRoot!.querySelector<HTMLButtonElement>('.own-keys')!.click();
         expect(open).toHaveBeenLastCalledWith('encryption-info', { acc: ACC, jid: ACC });
         expect(closeKind).toHaveBeenCalledWith('unreadable-info');

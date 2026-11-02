@@ -3382,7 +3382,7 @@ export class AimChatView extends LitElement {
             type="button"
             class="scheduled-chip ${failed ? 'failed' : ''}"
             title=${t('Scheduled messages')}
-            @click=${() => store.ui.open('scheduled-messages', { acc: this.acc, jid })}
+            @click=${() => store.ui.show('scheduled-messages', { acc: this.acc, jid })}
         >
             ${icon(failed ? 'triangleAlert' : 'schedule', 16)}<span>${tn('{n} scheduled', '{n} scheduled', list.length, { n: list.length })}</span>
         </button>`;
