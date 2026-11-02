@@ -521,7 +521,7 @@ export class AimPreferences extends LitElement {
     @state() private mediaStatus: MediaStatus | 'error' | null = null;
     /** Which build of the app this is (`buildKindOf`), '' until known and in a browser. */
     @state() private buildKind = '';
-    /** A newer version the Mac app's update check heard of (`state/update-check.ts`), null for none. */
+    /** A newer version the desktop's update check heard of (`state/update-check.ts`), null for none. */
     @state() private newerVersion: UpdateLine | null = null;
     /** The dialog (a desktop window) rather than the list (phone width, Android). */
     @state() private wide = dialogLayout();
@@ -2038,11 +2038,15 @@ export class AimPreferences extends LitElement {
                     onClick: () => void this.store.ui.copy(l.value),
                 }),
             ),
-            // The Mac app's update check heard of a newer version (macos-18).
+            // The desktop's update check heard of a newer version (macos-18,
+            // windows-9): a download, or the package manager's to bring.
             this.newerVersion
                 ? actionRow({
                       title: t('another.im {version} is available', { version: this.newerVersion.version }),
-                      subtitle: t('Download it from the release page.'),
+                      subtitle:
+                          this.newerVersion.how === 'packages'
+                              ? t("Update it with your system's package manager.")
+                              : t('Download it from the release page.'),
                       cls: 'update-available',
                       trailing: { button: t('Open') },
                       onClick: () => void platformOpener()(this.newerVersion!.url),

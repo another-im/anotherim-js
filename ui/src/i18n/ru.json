@@ -1831,6 +1831,7 @@
     "Turns off at the next start.": "Выключится при следующем запуске.",
     "Turns on at the next start.": "Включится при следующем запуске.",
     "Type a name to search your contacts, rooms and chats, or type an address.": "Введите имя, чтобы найти контакт, комнату или чат, или введите адрес.",
+    "Update it with your system's package manager.": "Обновите её через менеджер пакетов вашей системы.",
     "{n} {network} chat is searched too.": {
         "one": "Поиск охватывает и {n} чат в {network}.",
         "few": "Поиск охватывает и {n} чата в {network}.",

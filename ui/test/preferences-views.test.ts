@@ -1220,15 +1220,23 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
-    it("says on About when the Mac app's update check heard of a newer version, and opens its page (macos-18)", async () => {
+    // The update check runs on every desktop (macos-18, windows-9): the
+    // same line, worded after the way the build is updated.
+    it.each([
+        ['macos', 'download', 'Download it from the release page.'],
+        ['windows', 'download', 'Download it from the release page.'],
+        ['appimage', 'download', 'Download it from the release page.'],
+        ['flatpak', 'download', 'Download it from the release page.'],
+        ['linux', 'packages', "Update it with your system's package manager."],
+    ] as const)("says on About when the %s app's update check heard of a newer version, and opens its page", async (kind, how, says) => {
         const g = globalThis as { __TAURI_INTERNALS__?: unknown };
         const url = 'https://dev.another.im/another-im/anotherim-js/releases/tag/v0.7.21';
         const asked: Array<[string, unknown]> = [];
         g.__TAURI_INTERNALS__ = {
             invoke: async (cmd: string, args: unknown) => {
                 asked.push([cmd, args]);
-                if (cmd === 'update_status') return { current: '0.7.20', latest: 'v0.7.21', newer: true, url };
-                if (cmd === 'build_kind') return 'macos';
+                if (cmd === 'update_status') return { current: '0.7.20', latest: 'v0.7.21', newer: true, url, how };
+                if (cmd === 'build_kind') return kind;
                 return undefined;
             },
             transformCallback: () => 0,
@@ -1244,6 +1252,7 @@ describe('the settings categories', () => {
                 return r!;
             }, WAIT);
             expect(row.textContent).toContain('another.im 0.7.21 is available');
+            expect(row.textContent).toContain(says);
             row.click();
             await vi.waitFor(() => expect(asked).toContainEqual(['link_open', { url }]), WAIT);
             await backend.stop();

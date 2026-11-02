@@ -13,6 +13,15 @@ new words: the end-to-end tests find controls by their English labels.
   a half on GNOME. The woken app no longer opens a hidden window or
   connects the accounts for each push (so contacts no longer see it come
   online and go again); a click on the notice opens the app at that chat.
+- Windows and Linux: like the Mac app, the app looks once a day for a
+  newer version, and Settings, About then says "another.im X is
+  available" with a button to the release page; a Linux build from a
+  distribution or the AUR says to update it with the system's package
+  manager instead. Nothing is downloaded by itself.
+- Windows installer: its last page has a "Start with Windows" box, ticked
+  on a first install, which turns on Settings' "Start with the system";
+  the box that starts the app right away now reads "Launch another.im
+  now" (was "Run another.im").
 - Linux: an incoming call has its own notice, which stays on screen while
   the call rings and carries Answer and Decline buttons; it goes away as
   soon as the call stops ringing, also when it was answered on another

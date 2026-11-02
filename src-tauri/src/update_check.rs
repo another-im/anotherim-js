@@ -1,19 +1,16 @@
-//! The Mac app's update check (macos-18): the plain-std half of update.rs,
-//! tested alone under `make test-shell`.
+//! The desktop app's update check (macos-18, then windows-9 for Windows and
+//! Linux): the plain-std half of update.rs, tested alone under `make
+//! test-shell`.
 //!
-//! A dmg user never learnt that a new version existed. Once a day, a minute
-//! after start, the shell asks the forge's releases API (through libtacky's
-//! `http request`, the shell having no HTTP client of its own) for the
-//! releases of the app, takes the newest final one of the 0.x line, and
-//! tells the page when it is newer than the running version; Settings,
-//! About then says so with a link to the release page. A check only:
-//! nothing is downloaded or installed (no self-update), and nothing is sent
-//! but the request itself.
-
-// Checked on macOS alone (update.rs); elsewhere only `newer` and `page_for`
-// answer the page's `update_status`, so the rest is unused there and says
-// so once rather than per item.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+//! A dmg, setup.exe or AppImage user never learnt that a new version
+//! existed. Once a day, a minute after start, the shell asks the forge's
+//! releases API (through libtacky's `http request`, the shell having no HTTP
+//! client of its own) for the releases of the app, takes the newest final
+//! one of the 0.x line, and tells the page when it is newer than the running
+//! version; Settings, About then says so with a link to the release page,
+//! and with the way this build is updated (`how`). A check only: nothing is
+//! downloaded or installed (no self-update), and nothing is sent but the
+//! request itself.
 
 /// The app's releases on the forge, newest first.
 pub const RELEASES_API: &str = "https://dev.another.im/api/v1/repos/another-im/anotherim-js/releases?limit=20";
@@ -57,6 +54,19 @@ pub fn due(last: Option<i64>, now: i64) -> bool {
     match last {
         Some(t) => now < t || now - t >= EVERY_MS,
         None => true,
+    }
+}
+
+/// How a build of this kind (app.rs `build_kind`) gets a newer version:
+/// `"download"` from the release page (the dmg, setup.exe or portable zip,
+/// AppImage, Flatpak bundle), or `"packages"` through the system's own
+/// package manager (a distribution's or the AUR's build, which is not ours
+/// to replace by hand). The page words its About line after it; the link is
+/// the release page either way, for the notes.
+pub fn how(kind: &str) -> &'static str {
+    match kind {
+        "linux" => "packages",
+        _ => "download",
     }
 }
 
@@ -166,6 +176,16 @@ mod tests {
         assert_eq!(kept_from("garbage"), None);
         assert_eq!(kept_from(""), None);
         assert_eq!(kept_from("5"), Some(Kept { checked: 5, ..Kept::default() }));
+    }
+
+    #[test]
+    fn each_build_kind_is_told_how_to_update() {
+        for kind in ["windows", "macos", "appimage", "flatpak"] {
+            assert_eq!(how(kind), "download", "{kind}");
+        }
+        assert_eq!(how("linux"), "packages");
+        // A kind this file does not know yet is pointed at the release page.
+        assert_eq!(how("something-new"), "download");
     }
 
     #[test]

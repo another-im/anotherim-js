@@ -33,6 +33,16 @@
 #                    installer and start its exe for a few seconds, headless.
 #                    From EPEL, the one floating repo; none of them reaches
 #                    the installer
+#   installer.nsi    tauri-bundler's NSIS template, from the crate the CLI
+#                    locks (tauri-cli 2.9.1 locks tauri-bundler 2.7.1) by
+#                    crates.io's sha256: docker/tauri-windows.sh adds the
+#                    finish page's "Start with Windows" box to a copy
+#                    (src-tauri/windows/hooks.nsh) and hands that to tauri
+#   jsign, a JRE     Authenticode signing on this Linux host, Azure Trusted
+#                    Signing among its key stores (docker/windows-sign.sh);
+#                    used only when signing variables are set. jsign's jar
+#                    from its GitHub release by sha256, the JRE from the
+#                    vault snapshot
 ARG BASE=anotherim-js-build:windows-base
 FROM ${BASE}
 
@@ -104,5 +114,29 @@ RUN dnf -y --disablerepo='*' --enablerepo='vault-*' --enablerepo=epel install \
         wine xorg-x11-server-Xvfb xorg-x11-xauth p7zip p7zip-plugins \
     && dnf clean all
 ENV WINEDEBUG=-all
+
+# Last, so the layers above stay cached. TAURI_BUNDLER_VERSION moves with
+# TAURI_CLI_VERSION: the one tauri-cli's Cargo.lock names.
+ARG TAURI_BUNDLER_VERSION=2.7.1
+ARG TAURI_BUNDLER_SHA256=fe082ed554172e37582d8e1629f3bcb52084c4c2057bbbb6c1f0115a5faab151
+ARG JSIGN_VERSION=7.1
+ARG JSIGN_SHA256=cfb48b07fdd2ee199bfc9e71d8dccdde67a799c4793602e446c7a101be62b3c4
+RUN curl -fsSL -o /tmp/tauri-bundler.crate \
+        https://static.crates.io/crates/tauri-bundler/tauri-bundler-${TAURI_BUNDLER_VERSION}.crate \
+    && printf '%s  %s\n' "${TAURI_BUNDLER_SHA256}" /tmp/tauri-bundler.crate | sha256sum -c - \
+    && mkdir -p /opt/tauri-nsis \
+    && tar xzf /tmp/tauri-bundler.crate -C /tmp \
+    && cp /tmp/tauri-bundler-${TAURI_BUNDLER_VERSION}/src/bundle/windows/nsis/installer.nsi /opt/tauri-nsis/installer.nsi \
+    && echo "${TAURI_BUNDLER_VERSION}" > /opt/tauri-nsis/installer.nsi.version \
+    && rm -rf /tmp/tauri-bundler.crate /tmp/tauri-bundler-${TAURI_BUNDLER_VERSION} \
+    && dnf -y --disablerepo='*' --enablerepo='vault-*' install java-17-openjdk-headless \
+    && dnf clean all \
+    && mkdir -p /opt/jsign \
+    && curl -fsSL -o /opt/jsign/jsign.jar \
+        https://github.com/ebourg/jsign/releases/download/${JSIGN_VERSION}/jsign-${JSIGN_VERSION}.jar \
+    && printf '%s  %s\n' "${JSIGN_SHA256}" /opt/jsign/jsign.jar | sha256sum -c - \
+    && printf '#!/bin/sh\nexec java -jar /opt/jsign/jsign.jar "$@"\n' > /usr/local/bin/jsign \
+    && chmod a+rx /usr/local/bin/jsign && chmod -R a+rX /opt/jsign /opt/tauri-nsis \
+    && java -version
 
 WORKDIR /src

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # A smoke run of the Windows build under wine, headless, inside
 # docker/windows.Dockerfile (`make windows-smoke`; `make docker-windows`
-# runs it after the build). Three checks:
+# runs it after the build). First the signing script's own test
+# (docker/test-windows-sign.sh, stand-ins for both services), then:
 #
 #   1. the installer: dist/another-im-tauri-<version>-x86_64-setup.exe
 #      unpacked with 7-Zip (which reads NSIS), and the files
-#      tauri-windows.sh puts in are there;
+#      tauri-windows.sh puts in are there, and the script makensis built it
+#      from carries the finish page's "Start with Windows" box;
 #   2. the backend: src-tauri/tests/embed.rs cross-built for
 #      x86_64-pc-windows-gnu against TACKY_ROOT's libtacky-win.a and run
 #      under wine beside the installer's DLLs -- a real Tcl interpreter
@@ -38,6 +40,9 @@ app=$(cd "$(dirname "$0")/.." && pwd)
 root=${TACKY_ROOT:?the backend root: make windows-smoke sets it}
 export TACKY_ROOT=$root
 . "$app/docker/windows-env.sh"
+echo "==> 0. the signing script (docker/test-windows-sign.sh)"
+"$app/docker/test-windows-sign.sh"
+
 version=$(node -p "require('$app/src-tauri/tauri.conf.json').version")
 setup=$app/dist/another-im-tauri-$version-x86_64-setup.exe
 [ -f "$setup" ] || { echo "smoke-windows.sh: no $setup (make windows-setup)" >&2; exit 1; }
@@ -54,6 +59,12 @@ for f in anotherim.exe WebView2Loader.dll libstdc++-6.dll libgcc_s_seh-1.dll \
     [ -f "$S/app/$f" ] || { echo "smoke-windows.sh: the installer has no $f" >&2; exit 1; }
 done
 echo "==> the installer carries anotherim.exe, WebView2Loader.dll, the MinGW runtime and libtackymedia_webrtc.dll"
+nsi=$CARGO_TARGET_DIR/$triple/release/nsis/x64/installer.nsi
+for want in '!insertmacro ANOTHERIM_FINISH_PAGE' '!insertmacro ANOTHERIM_FINISH_FUNCTIONS'; do
+    grep -qxF "$want" "$nsi" || { echo "smoke-windows.sh: $nsi lacks $want (tauri-windows.sh's template)" >&2; exit 1; }
+done
+grep -qF '"Start with Windows"' "$app/src-tauri/windows/hooks.nsh" || { echo "smoke-windows.sh: hooks.nsh has no Start with Windows box" >&2; exit 1; }
+echo "==> the installer's script has the finish page's Start with Windows box"
 
 echo "==> the embed test, cross-built"
 (cd "$app/src-tauri" && cargo test --locked --target $triple --test embed --no-run)
