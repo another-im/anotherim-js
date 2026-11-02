@@ -1,6 +1,8 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { sameChat } from '../protocol/model.js';
+import { isMtproto, mtprotoPeer } from './mtproto.js';
+import { isSecret, personOf } from './secret-chat.js';
 import { DIALOG_MODE, ROOM_MEMBERS } from './preferences.js';
 import { DETAILS_COLUMN_WIDTH, columnAllowed, currentPlatform, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
 import type { AttachedSpec, UiEnv } from './ui.js';
@@ -240,8 +242,14 @@ export class Details extends Observable {
      * wrong once Contacts can itself be that column, 0.8).
      */
     #mode(kind: string, acc: string, jid: string): DialogMode {
-        const { openChat, activeAccount } = this.#store.state;
-        return dialogMode(kind, dialogMeta(kind), { acc, jid }, readEnv(this.#store), { openChat, activeAccount });
+        const { openChat, activeAccount, chats } = this.#store.state;
+        // A secret chat's header asks for its person (personOf, mtprotoPeer),
+        // whose page the column beside it draws: that is the open chat's own
+        // page too, so it may attach like any chat's (audit 2026-11-02 U1-4).
+        const row = openChat && acc === activeAccount ? chats.find((c) => sameChat(c, acc, openChat)) : undefined;
+        const person = row ? (isSecret(row) ? personOf(row) : isMtproto(row) ? mtprotoPeer(row) : '') : '';
+        const subject = person && person === jid ? openChat : jid;
+        return dialogMode(kind, dialogMeta(kind), { acc, jid: subject }, readEnv(this.#store), { openChat, activeAccount });
     }
 
     /**

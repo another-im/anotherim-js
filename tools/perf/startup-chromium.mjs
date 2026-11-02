@@ -9,7 +9,7 @@
  * none for its asset protocol), the CPU throttled STARTUP_CPU times (6 by
  * default, about a mid-range Android phone against this machine's cores).
  *
- * The same marks as tools/perf/startup-webkit.py, from navigation start:
+ * The same marks as tools/perf/startup-ab-webkit.py, from navigation start:
  * pack (with STARTUP_LANG: the language pack's chunk in to the language in
  * force, its parse and evaluation), defined (boot's module graph in), chats (the store holds chats), list
  * (the first chat-list row in a frame), busy and longest (the main thread);

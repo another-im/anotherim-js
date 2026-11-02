@@ -66,6 +66,29 @@ class SealedNoticesTest {
     assertEquals("mira · room", SealedNotices.title(SealedNotices.parse(sealed("room@muc.x", "pm", "mira"))!!, ""))
   }
 
+  @Test fun aSecretChatsMessageNamesNoOneAndOpensTheSecretChat() {
+    // libtacky 1.2: an OTR message kept sealed is kind secret under the sender's full JID (audit 2026-11-02 UI2-2).
+    val s = SealedNotices.parse(sealed("bob@x/phone", "secret"))!!
+    assertEquals("ann@x\u001fbob@x/phone", s.key)
+    assertEquals("Secret chat", SealedNotices.title(s, "Bob Smith"))
+    assertEquals("Secret message", SealedNotices.body(s, 3))
+    SealedNotices.show(app, sealed("bob@x/phone", "secret"))
+    shadowOf(Looper.getMainLooper()).idle()
+    val n = chat("ann@x", "bob@x/phone")
+    assertNotNull(n)
+    assertEquals("Secret chat", title(n!!))
+    assertEquals("Secret message", text(n))
+    assertNull(chat("ann@x", "bob@x"))
+    val now = 1_000L
+    val mutedContact = mapOf("bob@x" to PushMutes.Rule("", false))
+    val mutedSecret = mapOf("bob@x/phone" to PushMutes.Rule("", false))
+    val quietContact = mapOf("bob@x" to PushMutes.Rule("", true))
+    assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(s, mutedContact, now))
+    assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(s, mutedSecret, now))
+    assertEquals(PushMutes.Decision.SILENT, SealedNotices.decide(s, quietContact, now))
+    assertEquals(PushMutes.Decision.SHOW, SealedNotices.decide(s, emptyMap(), now))
+  }
+
   @Test fun eachOneCountsAndOnlyTheFirstInTheWindowRings() {
     SealedNotices.show(app, sealed("bob@x"))
     var n = chat("ann@x", "bob@x")!!

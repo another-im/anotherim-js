@@ -8,6 +8,8 @@ import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../sta
 import { CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
 import { DIALOG_MODE } from '../state/preferences.js';
+import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
+import { isSecret, personOf } from '../state/secret-chat.js';
 import { dialogRenderer } from './sheets/registry.js';
 import { slotSize } from './overlays.js';
 import { t } from '../i18n/index.js';
@@ -118,6 +120,8 @@ export class AttachedColumns implements ReactiveController {
     #roomWatch: ResizeObserver | undefined;
     /** The panes element the watch is on. */
     #roomWatched: HTMLElement | undefined;
+    /** The chat and the account in front when last looked, for `Ui.chatChanged`. */
+    #chat = '';
 
     constructor(host: Host, store: () => Store) {
         this.#host = host;
@@ -131,12 +135,21 @@ export class AttachedColumns implements ReactiveController {
         // The policy is told this window's open chat and preferences.
         ui.useEnv(() => storeEnv(store));
         this.#drawn = this.#key();
+        this.#chat = this.#chatKey();
         this.#offs = [
             ui.subscribe(() => {
                 const now = this.#key();
                 if (now === this.#drawn) return;
                 this.#drawn = now;
                 this.#host.requestUpdate();
+            }),
+            // Another chat or account in front: the chat-bound companions
+            // that are not its go (audit 2026-11-02 U4-4, UI3-2).
+            store.subscribe(() => {
+                const now = this.#chatKey();
+                if (now === this.#chat) return;
+                this.#chat = now;
+                ui.chatChanged(store.state.activeAccount, store.state.openChat);
             }),
             // The column's controller made now, so a room opened brings its people up.
             details(store).subscribe(() => this.#host.requestUpdate()),
@@ -161,6 +174,11 @@ export class AttachedColumns implements ReactiveController {
 
     hostUpdated(): void {
         this.#watchRoom();
+    }
+
+    #chatKey(): string {
+        const s = this.#store().state;
+        return `${s.activeAccount}\n${s.openChat}`;
     }
 
     #key(): string {
@@ -210,8 +228,10 @@ export class AttachedColumns implements ReactiveController {
     #details(chat: ChatEntry | null) {
         const store = this.#store();
         const a = store.ui.attached('details');
-        if (!a || !store.ui.visible('details')) return nothing;
-        if (!DETAILS_KINDS.has(a.kind)) return this.#companion(a);
+        if (!a) return nothing;
+        // A companion without its column is drawn over the window from the same place.
+        if (!DETAILS_KINDS.has(a.kind)) return this.#companion(a, store.ui.visible('details'));
+        if (!store.ui.visible('details')) return nothing;
         if (!chat) return nothing;
         const acc = store.state.activeAccount;
         // A room's people: no page for a chat that is not a room.
@@ -219,10 +239,13 @@ export class AttachedColumns implements ReactiveController {
         if (people && !chat.groupchat) return nothing;
         // The column follows the open chat: its own page by its kind, whichever was opened.
         const kind = people ? 'muc-people' : chat.groupchat ? 'muc-details' : 'contact-info';
-        const page = this.#render(kind, a, 'attached', { acc, jid: chat.jid });
+        // A secret chat's page is its person's: its full JID would read as a
+        // room member's private message (audit 2026-11-02 UI3-1).
+        const subject = isSecret(chat) ? personOf(chat) : isMtproto(chat) ? mtprotoPeer(chat) : chat.jid;
+        const page = this.#render(kind, a, 'attached', { acc, jid: subject });
         if (!page) return nothing;
         return html`<aside class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
-            ${keyed(`${acc} ${chat.jid} ${people ? 'people' : 'info'}`, page)}
+            ${keyed(`${acc} ${subject} ${people ? 'people' : 'info'}`, page)}
         </aside>`;
     }
 
@@ -231,19 +254,32 @@ export class AttachedColumns implements ReactiveController {
      * its meta's width (`columnWidth`); its close puts the column away, and
      * Esc pressed in it (its sheet's `take-focus`, `back`) is a step back
      * first, as the shell's Esc is (`Ui.back`).
+     *
+     * Without room for its column (`noRoom: 'modal'`) it is drawn over the
+     * window, sized as its kind's card, from this same place: the box gives
+     * way (`display: contents`) and the sheet, modal now, is fixed over
+     * everything. One template for both, keyed by the column's id, so a
+     * companion that moves between them (a resize past the room, the
+     * dialog_mode setting) keeps its element and with it its state --
+     * Contacts' page stack and the bookmark editor's fields, service
+     * discovery's path (audit 2026-11-02 UI3-4); and moving a node to
+     * another parent would disconnect it, which lets its pages go.
      */
-    #companion(a: AttachedSpec) {
+    #companion(a: AttachedSpec, beside: boolean) {
         const store = this.#store();
-        const page = this.#render(a.kind, a, 'attached');
+        const meta = dialogMeta(a.kind);
+        if (!beside && meta.noRoom !== 'modal') return nothing;
+        const page = this.#render(a.kind, a, beside ? 'attached' : 'modal');
         if (!page) return nothing;
-        const width = dialogMeta(a.kind).columnWidth;
+        const width = meta.columnWidth;
+        const style = beside ? (width ? `--details-width: ${width}px` : '') : (slotSize(a.kind) ?? '');
         return html`<aside
-            class="details companion"
+            class=${beside ? 'details companion' : 'attached-over'}
             data-kind=${a.kind}
-            style=${width ? `--details-width: ${width}px` : ''}
+            style=${style}
             @close=${(e: CustomEvent<{ back?: boolean } | null>) => (e.detail?.back ? store.ui.back(a.id) : store.ui.detach(a.id))}
         >
-            ${page}
+            ${keyed(a.id, page)}
         </aside>`;
     }
 
@@ -269,24 +305,16 @@ export class AttachedColumns implements ReactiveController {
 
     /**
      * What is up but has no column now and is drawn over the window
-     * instead (`noRoom: 'modal'`): a companion of the right column as its
-     * sheet, sized as its kind's card, Esc a step back (`Ui.back`); and
-     * the XML console, where it does not dock.
+     * instead: the XML console, where it does not dock. (A companion of the
+     * right column is drawn over the window from its column's place,
+     * `#companion`.)
      */
     over() {
         const store = this.#store();
         const ui = store.ui;
-        const d = ui.attached('details');
-        const sheet =
-            d && !DETAILS_KINDS.has(d.kind) && dialogMeta(d.kind).noRoom === 'modal' && !ui.visible('details')
-                ? this.#render(d.kind, d, 'modal')
-                : undefined;
-        const onClose = (e: Event) => (d ? ((e as CustomEvent<{ back?: boolean } | null>).detail?.back ? ui.back(d.id) : ui.detach(d.id)) : undefined);
         const a = ui.attached('console');
         const console = a && xmlConsoleDock(store).console && !ui.visible('console') ? this.#render(a.kind, a, 'modal') : undefined;
-        return html`${sheet && d
-            ? html`<div class="attached-over" data-kind=${d.kind} style=${slotSize(d.kind) ?? ''} @close=${onClose}>${sheet}</div>`
-            : nothing}${console ?? nothing}`;
+        return console ?? nothing;
     }
 
     #render(kind: string, a: AttachedSpec, mode: DialogMode, subject?: { acc: string; jid: string }): TemplateResult | undefined {

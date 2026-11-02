@@ -21,19 +21,19 @@ describe('StorageControl', () => {
     }
 
     it('sends each action as a request and asks for the status again after it', async () => {
-        const { transport, store, c } = await opened('plaintext');
+        const { transport, store, c } = await opened('unlocked');
         const before = transport.calls('storage', 'status').length;
-        const done = c.requestEncrypt();
-        expect(transport.calls('storage', 'request_encrypt')[0]![1]).toBeTypeOf('number');
+        const done = c.requestDecrypt();
+        expect(transport.calls('storage', 'request_decrypt')[0]![1]).toBeTypeOf('number');
         expect(c.busy).toBe(true);
-        transport.answer('storage', 'request_encrypt', null);
+        transport.answer('storage', 'request_decrypt', null);
         await flush();
         expect(transport.calls('storage', 'status')).toHaveLength(before + 1);
-        transport.answer('storage', 'status', 'pending-encrypt');
+        transport.answer('storage', 'status', 'pending-decrypt');
         await done;
         // Asked for from inside a running app, it is for the next start: the
         // gate stays up only at startup.
-        expect(store.state.storageStatus).toBe('pending-encrypt');
+        expect(store.state.storageStatus).toBe('pending-decrypt');
         expect(store.state.storageBlocked).toBe(false);
         expect(c.busy).toBe(false);
     });

@@ -157,6 +157,9 @@ pub mod nvidia_wayland;
 pub mod webkit_damage;
 #[cfg(feature = "desktop")]
 mod sso;
+// The start's timeline for measuring it (`ANOTHERIM_TRACE_START=1`): plain `std`.
+#[cfg(feature = "desktop")]
+pub mod start_trace;
 // The message store's device key in the platform's credential store: its
 // rules plain `std` (`make test-shell`), its commands over `keyring`.
 pub mod device_key;

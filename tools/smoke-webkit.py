@@ -2409,7 +2409,7 @@ SCREENS = [
         ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
         ('the two version lines under the list, the app\'s then libtacky\'s', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.settings > .version-lines .version-line')]; return l.length === 2 && l[0].classList.contains('app-version') && l[1].classList.contains('tacky-version') && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.categories').getBoundingClientRect().bottom; }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
-        ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
+        ('Accounts & connection opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts & connection' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
@@ -2462,8 +2462,8 @@ SCREENS = [
 ] + [
     # Settings › Media and storage's Database card (About until 2026-11-01,
     # Privacy and security until 2026-10-27) over the stand-in keyring: encrypted at start, the status
-    # line per platform, no way back to plaintext; with no keyring, said so,
-    # with the passphrase offered.
+    # line per platform; with no keyring, said so, the switch off and held:
+    # no passphrase is offered (the user, 2026-10-25, again 2026-11-02).
     (f'settings database encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
         # No keyring: the first start warned that the data stays plain (the
         # user, 2026-10-25), a dialog with OK; the other kinds show none.
@@ -2476,9 +2476,9 @@ SCREENS = [
         ('the status line says where the key is kept, in its Database encryption row on the Database card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Database' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         # One switch (the user, 2026-11-02: "optional setting that disable
         # encryption after a confirmation"): on where the store is encrypted,
-        # off with no keyring, where turning it on asks for a passphrase.
-        ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off, the passphrase behind it',
-         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && !{PREFS}.querySelector('.storage-action')"),
+        # off and held with no keyring, where nothing could keep the key.
+        ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off and held, no passphrase offered',
+         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && {PREFS}.querySelector('.switch.db-encryption').disabled === {json.dumps(kind == 'no keyring')} && !{PREFS}.querySelector('.storage-action') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent.replace(({PREFS}.querySelector('.key-loss') ?? {{ textContent: '' }}).textContent, ''))"),
         # Nothing offers a recovery key; the warning under the status says
         # plainly there is none and what loses the key (the audit of
         # 2026-10-26, finding 5: "Warn and explain").
@@ -2541,23 +2541,19 @@ SCREENS = [
 ] + [
     # The browser build: no key store, a plaintext store, so attachment
     # encryption is held off (the user, 2026-11-02), the stored files
-    # decrypted in the background; turning the database's on asks for a
-    # passphrase, and the attachments stay held until it is encrypted.
+    # decrypted in the background; the database's switch is off and held,
+    # its reason said, and no passphrase is offered (the user, 2026-11-02).
     ('settings database plaintext browser', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        ('the browser’s store is plaintext, its switch off', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && !{DB_SWITCH}.disabled"),
+        ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
         ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
         ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
-        f"{DB_SWITCH}.click()",
-        ('turning the database’s on asks for a passphrase first', f"/no way to recover/.test({HISTORY_DLG}?.textContent ?? '')"),
-        f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Continue').click()",
-        ('pending, the attachments still held', f"anotherim.store.state.storageStatus === 'pending-encrypt' && {ATT_SWITCH}.disabled && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
-    ]),
+    ], '&browser'),
     ('settings database plaintext browser phone', 380, 760, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
-    ], '', None, 'day'),
+    ], '&browser', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{DB_SWITCH}.click()",
@@ -4095,7 +4091,7 @@ SCREENS += [
         "anotherim.store.ui.open('preferences', { section: 'accounts' })",
         f"{ACCT_ROW('ann@another.im')}.click()",
         "",
-        ("the account's page, headed with the account, nothing sideways", f"(() => {{ const b = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{ACCT}.querySelector('aim-account-fields') && {ACCT}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts' && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ("the account's page, headed with the account, nothing sideways", f"(() => {{ const b = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{ACCT}.querySelector('aim-account-fields') && {ACCT}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts & connection' && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {ACCT}.querySelector('aim-account-fields').shadowRoot.querySelector('.card.account').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
         # Android's back (the shell's onBack) closes the page and nothing else.
         "anotherim.store.ui.back()",
@@ -6628,6 +6624,45 @@ SCREENS += [
         f"{COMPANION('contacts')}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('.entry.contact[data-jid=\"reed@example.net\"] button.open').click()",
         '',
         ('a contact opened from the column leaves the column standing', f"!!{COMPANION('contacts')} && anotherim.store.state.openChat === 'reed@example.net'"),
+    ]),
+    # A companion moving between its column and the popup keeps its element,
+    # so its state (audit 2026-11-02 UI3-4): the bookmark editor's page and
+    # its fields as typed, service discovery's path.
+    ('companion keeps its state over the window', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' })",
+        '',
+        f"{COMPANION('contacts')}.querySelector('aim-contacts-sheet').push({{ kind: 'bookmark', jid: '' }})",
+        '',
+        f"(() => {{ const i = {COMPANION('contacts')}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('input'); if (i) i.value = 'typed here'; }})()",
+        "anotherim.store.settings.set('dialog_mode', 'modal')",
+        '',
+        ('Popups: over the window, still on the bookmark editor, the field as typed', f"(() => {{ const e = {SHELL}.querySelector('.attached-over aim-contacts-sheet'); const i = e?.shadowRoot.querySelector('input'); return !!e && !e.hasAttribute('inline') && e.page === 'bookmark' && (!i || i.value === 'typed here') && !{COMPANION('contacts')}; }})()"),
+        ('drawn as its card over the window', f"(() => {{ const c = {SHELL}.querySelector('.attached-over aim-contacts-sheet').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'); const r = c.getBoundingClientRect(); return Math.abs(r.width - 560) <= 1 && r.left > 0 && r.right < innerWidth; }})()"),
+        "anotherim.store.settings.set('dialog_mode', 'auto')",
+        '',
+        ('back beside the chat, the same page', f"(() => {{ const e = {COMPANION('contacts')}?.querySelector('aim-contacts-sheet'); return !!e && e.hasAttribute('inline') && e.page === 'bookmark'; }})()"),
+        "anotherim.store.ui.detach('details')",
+        "anotherim.store.ui.show('disco', { acc: 'ann@another.im', jid: 'another.im' })",
+        '',
+        f"{COMPANION('disco')}.querySelector('aim-disco-browser').path = [{{ jid: 'another.im', node: '', name: '' }}, {{ jid: 'conference.another.im', node: '', name: '' }}]",
+        "anotherim.store.settings.set('dialog_mode', 'modal')",
+        '',
+        ('service discovery over the window keeps its path', f"{SHELL}.querySelector('.attached-over aim-disco-browser')?.path.length === 2"),
+        "anotherim.store.settings.set('dialog_mode', 'auto')",
+        '',
+        ('and beside the chat again', f"{COMPANION('disco')}?.querySelector('aim-disco-browser').path.length === 2"),
+        "anotherim.store.ui.detach('details')",
+    ]),
+    # A chat-bound companion goes with its chat (audit 2026-11-02 U4-4, UI3-2).
+    ('companion of one chat goes with it', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.ui.show('scheduled-messages', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        '',
+        ('beside the chat, its heading names the chat', f"(() => {{ const h = {COMPANION_SHEET('scheduled-messages', 'aim-scheduled-view')}.getAttribute('heading'); return h.startsWith('Scheduled messages — '); }})()"),
+        "anotherim.store.openChat('reed@example.net')",
+        '',
+        ('another chat opened: the column is gone', f"!{COMPANION('scheduled-messages')} && anotherim.store.ui.state.attached.length === 0"),
     ]),
     ('companion contacts phone', 360, 720, [
         "anotherim.store.settings.set('dialog_mode', 'attached')",

@@ -100,6 +100,17 @@ describe.each(KINDS)('the %s dialog', (kind, props) => {
     });
 });
 
+describe('a chat-bound companion beside the chat (audit 2026-11-02 U4-4, UI3-2)', () => {
+    it('is chat-bound, and names its chat in its heading there, not over the window', async () => {
+        for (const kind of ['media-browser', 'scheduled-messages', 'threads', 'encryption-info']) expect(dialogMeta(kind).chatBound).toBe(true);
+        for (const kind of ['contacts', 'calls', 'disco', 'server-info']) expect(dialogMeta(kind).chatBound).toBeUndefined();
+        expect((await drawn('scheduled-messages', { acc: ACC, jid: MIRA }, 'attached')).sheet.heading).toBe('Scheduled messages — mira');
+        expect((await drawn('scheduled-messages', { acc: ACC, jid: MIRA }, 'modal')).sheet.heading).not.toContain('mira');
+        expect((await drawn('encryption-info', { acc: ACC, jid: MIRA }, 'attached')).sheet.heading).toBe('OMEMO keys — mira');
+        expect((await drawn('encryption-info', { acc: ACC, jid: MIRA }, 'modal')).sheet.heading).toBe('OMEMO keys');
+    });
+});
+
 async function column(attrs: Record<string, string>) {
     const before = document.createElement('button');
     document.body.append(before);

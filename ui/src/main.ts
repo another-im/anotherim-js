@@ -6,6 +6,8 @@ import { applyScale } from './state/scale.js';
 import { setLanguage } from './i18n/index.js';
 import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
+import { startMark } from './startup-trace.js';
+import { chosenBackend, startWorkerEarly, workerUrl } from './protocol/backend-choice.js';
 
 /**
  * Boot, the first half. Two things have to be settled before any view module
@@ -20,6 +22,7 @@ import { captureInstallPrompt } from './state/install.js';
  * in English, not blank.
  */
 async function start(): Promise<void> {
+    startMark('script');
     // The browser's offer to install the page as an app (`state/install.ts`)
     // can come before the first paint, so it is listened for first of all.
     captureInstallPrompt();
@@ -30,14 +33,23 @@ async function start(): Promise<void> {
     startAccent();
     // The interface scale kept in this browser (`state/scale.ts`).
     applyScale();
+    // In a browser, the backend's worker is started now, so its start (the
+    // wasm, the interpreter, the store) runs beside the language pack and
+    // the views rather than after them; boot.ts's transport takes it over
+    // (protocol/backend-choice.ts). Not for the XML console's own window,
+    // which has no backend.
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view');
+    if (!view && chosenBackend(params, '__TAURI_INTERNALS__' in globalThis) === 'worker') startWorkerEarly(workerUrl());
     // The main window's boot chunks fetched and parsed while the language
-    // pack loads; not run until the import below. The console's and a
-    // call's windows load none of them.
-    const view = new URLSearchParams(location.search).get('view');
+    // pack loads, after the worker's start so its fetches go first; not run
+    // until the import below. The console's and a call's windows load none
+    // of them.
     if (view !== 'xml-console' && view !== 'call') preloadBoot(document, __BOOT_PRELOAD__, import.meta.url);
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
+    startMark('language');
     // The XML console's own window (state/xml-console-window.ts): the
     // console alone, with no backend of its own.
     if (view === 'xml-console') {
@@ -53,6 +65,7 @@ async function start(): Promise<void> {
         return;
     }
     const { main } = await import('./boot.js');
+    startMark('views');
     await main();
 }
 

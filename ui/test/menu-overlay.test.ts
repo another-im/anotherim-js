@@ -291,6 +291,35 @@ describe("an item's own menu (context)", () => {
     });
 });
 
+describe("an item's long press, its menu gone first (audit 2026-11-02 U4-8)", () => {
+    const kinds: MenuItem[] = [{ label: 'OTR secret chat', run: () => undefined }];
+    const press = (target: EventTarget) =>
+        target.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+
+    it('opens nothing once its menu was closed, replaced, or the overlays left the page', async () => {
+        const { store, overlays, open, buttons } = await mounted();
+        await open([{ label: 'Start secret chat', icon: 'lock', context: kinds, run: () => undefined }]);
+        press(buttons()[0]!);
+        await new Promise((r) => setTimeout(r, 100));
+        store.ui.closeMenu();
+        await new Promise((r) => setTimeout(r, 500));
+        expect(store.ui.state.menu).toBeNull();
+
+        await open([{ label: 'Start secret chat', icon: 'lock', context: kinds, run: () => undefined }]);
+        press(buttons()[0]!);
+        await new Promise((r) => setTimeout(r, 100));
+        store.ui.menu({ x: 1, y: 2, title: 'Other', items: [{ label: 'Something else', run: () => undefined }] });
+        await new Promise((r) => setTimeout(r, 500));
+        expect(store.ui.state.menu?.title).toBe('Other');
+
+        await open([{ label: 'Start secret chat', icon: 'lock', context: kinds, run: () => undefined }]);
+        press(buttons()[0]!);
+        overlays.remove();
+        await new Promise((r) => setTimeout(r, 600));
+        expect(store.ui.state.menu?.title).toBeUndefined();
+    });
+});
+
 describe('an inactive item', () => {
     it('is drawn greyed and aria-disabled, does nothing on a click, and still opens its own menu', async () => {
         const { store, open, buttons } = await mounted();
