@@ -105,6 +105,13 @@ export interface MenuItem {
      * under "Start secret chat" (secret-chats.ts).
      */
     context?: MenuItem[];
+    /**
+     * Drawn as `disabled` is, and a click does nothing, yet still a button:
+     * its `context` menu opens on a right click, a long press or the
+     * context-menu key ("Start secret chat" with a contact who can take no
+     * kind of it: the kinds' menu says why).
+     */
+    inactive?: boolean;
     run: () => void;
 }
 

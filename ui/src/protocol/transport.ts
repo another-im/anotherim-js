@@ -43,6 +43,14 @@ export interface Transport {
      * sockets): there the row exists only once the page's upload is up.
      */
     readonly hostUploads?: boolean;
+
+    /**
+     * The backend is libtacky's browser build (the wasm worker), which lacks
+     * what needs a socket of its own or was left out of it -- the `mtproto`
+     * module among them: the views say "Not available in the browser" for
+     * what it does not carry. Absent elsewhere.
+     */
+    readonly browser?: boolean;
 }
 
 /** What one `TransportFiles.outboxTrim` did and left, in bytes and files. */

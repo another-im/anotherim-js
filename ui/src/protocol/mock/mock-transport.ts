@@ -206,6 +206,9 @@ export class MockTransport implements Transport {
      */
     readonly hostUploads: boolean;
 
+    /** Stands for the browser build's worker (`Transport.browser`): `?browser`, or a test. */
+    readonly browser: boolean;
+
     /**
      * Why the pretend upload host refuses the next upload the backend makes
      * (`hostUploads`), or '' to take it. A test sets it.
@@ -231,6 +234,7 @@ export class MockTransport implements Transport {
             accounts?: string[];
             fastTokens?: boolean;
             hostUploads?: boolean;
+            browser?: boolean;
             /** A locked store's device slot (base64), for the desktop keyring's unlock. */
             deviceKey?: string;
             /** With `deviceKey`: the store was encrypted with it alone (`encrypt {key}`), no passphrase slot. */
@@ -242,6 +246,7 @@ export class MockTransport implements Transport {
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
         this.hostUploads = options.hostUploads ?? false;
+        this.browser = options.browser ?? false;
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
         this.#storageStatus = options.storageStatus ?? 'plaintext';

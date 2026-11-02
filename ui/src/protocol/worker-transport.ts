@@ -33,6 +33,9 @@ export class WorkerTransport implements Transport {
     /** How long a clean shutdown is waited for before the worker is killed. */
     static readonly STOP_TIMEOUT_MS = 2_000;
 
+    /** libtacky's browser build (`Transport.browser`). */
+    readonly browser = true;
+
     #url: URL;
     #worker: Worker | null = null;
     #reader = new FrameReader();
