@@ -960,6 +960,9 @@ fn notices(cx: &Ctx) {
     main.hide().unwrap();
     until("hidden", || !main.is_visible().unwrap());
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(999u32, "default")).unwrap();
+    // The server's activation token first (spec 1.2), kept for the click
+    // and handed to the window's present (activation.rs; X11's here).
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActivationToken", &(up.id, "notice-token_TIME42")).unwrap();
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(up.id, "default")).unwrap();
     assert_eq!(next(&clicks), json!({ "key": norm }));
     until("shown", || main.is_visible().unwrap());
@@ -1630,7 +1633,15 @@ fn second_launch(cx: &Ctx) {
     assert_eq!(ok(&main, "deep_link_take", json!({})), json!("xmpp:bob@example.org?message"));
     until("brought up", || main.is_visible().unwrap());
     launch(vec!["anotherim"]);
+    // A second launch that brought the desktop's startup token
+    // (activation.rs forward_second_launch): the window up with it.
+    main.hide().unwrap();
+    until("hidden again", || !main.is_visible().unwrap());
+    launch(vec!["anotherim", "--activation-token=dock-token_TIME7"]);
+    until("brought up with a token", || main.is_visible().unwrap());
     quiet(&links);
+    // What the display lets the call window do: everything off Wayland.
+    assert_eq!(ok(&main, "display_caps", json!({})), json!({ "can_place": true, "wayland": false }));
 }
 
 /// What only the page itself can do: fetch the native video stream's
