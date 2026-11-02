@@ -290,6 +290,31 @@ it. A message read meanwhile is withdrawn from the frame as well (`message
 <OwnRead>`, `notify <SealedRead>`), so a read on another device does not
 wait for the page to wake either.
 
+## Screenshot protection on macOS 15 and later (macos-10)
+
+Settings' screenshot protection sets `NSWindow.sharingType = .none` on every
+window of the app (`src-tauri/src/screen_protect.rs`, through Tauri's
+`set_content_protected`). That property belongs to the window server's
+older capture path: `CGWindowListCreateImage` and the capture built on it
+get the window empty. Since macOS 14 the Screenshot app and `screencapture`
+capture through ScreenCaptureKit, and on macOS 15 QuickTime's recording and
+most screen sharers do too. Developers report, and Apple's replies on its
+developer forums agree, that ScreenCaptureKit on macOS 15 no longer leaves
+out a window whose `sharingType` is `.none`: the window is captured like
+any other. No public API lets an app keep its own window out of another
+app's ScreenCaptureKit capture. `SCContentFilter` and
+`SCContentSharingPicker` exclusions are the capturing app's choice, not
+the captured app's. So there is nothing better to implement here, and the
+switch stays as it is.
+
+What still holds is unchecked here and needs a Mac on macOS 15 or later:
+turn the protection on, then try Cmd+Shift+3, Cmd+Shift+4 with Space on the
+window, Cmd+Shift+5's recording, a QuickTime screen recording and a
+screen share. Where these show the chats, the setting on a Mac promises
+more than the OS gives. The choice is the user's: word it as "hides the
+windows from some screen capture" on macOS 15 and later, or hide it there.
+Android's `FLAG_SECURE` is unaffected.
+
 ## The shell's log
 
 An app started from the Finder or the Dock has nowhere to write its stderr,
