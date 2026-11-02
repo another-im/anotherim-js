@@ -39,27 +39,21 @@ async function start(): Promise<void> {
     // (protocol/backend-choice.ts). Not for the XML console's own window,
     // which has no backend.
     const params = new URLSearchParams(location.search);
-    const view = params.get('view');
-    if (!view && chosenBackend(params, '__TAURI_INTERNALS__' in globalThis) === 'worker') startWorkerEarly(workerUrl());
-    // The main window's boot chunks fetched and parsed while the language
-    // pack loads, after the worker's start so its fetches go first; not run
-    // until the import below. The console's and a call's windows load none
-    // of them.
-    if (view !== 'xml-console' && view !== 'call') preloadBoot(document, __BOOT_PRELOAD__, import.meta.url);
+    if (!params.get('view') && chosenBackend(params, '__TAURI_INTERNALS__' in globalThis) === 'worker') startWorkerEarly(workerUrl());
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
     startMark('language');
     // The XML console's own window (state/xml-console-window.ts): the
     // console alone, with no backend of its own.
-    if (view === 'xml-console') {
+    if (params.get('view') === 'xml-console') {
         const { startConsoleWindow } = await import('./console-window.js');
         startConsoleWindow();
         return;
     }
     // A call's own window on the desktop (state/call-window.ts): the call
     // alone, over the main window's backend.
-    if (view === 'call' && '__TAURI_INTERNALS__' in globalThis) {
+    if (params.get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
         const { startCallWindow } = await import('./call-window.js');
         await startCallWindow();
         return;
@@ -67,25 +61,6 @@ async function start(): Promise<void> {
     const { main } = await import('./boot.js');
     startMark('views');
     await main();
-}
-
-/**
- * A `<link rel="modulepreload">` for each of boot's chunks, which the build
- * names in `names` (vite.config.ts bootPreload: comma-separated, relative to
- * this chunk, space-padded); nothing where it names none, as in the dev
- * server and the tests, whose marker holds no `.js`.
- */
-export function preloadBoot(doc: Document, names: string, base: string): void {
-    for (const name of names.split(',')) {
-        const file = name.trim();
-        if (!file.endsWith('.js')) continue;
-        const link = doc.createElement('link');
-        link.rel = 'modulepreload';
-        // As the entry script is fetched (index.html's crossorigin), so the import finds the same request.
-        link.crossOrigin = '';
-        link.href = new URL(file, base).href;
-        doc.head.append(link);
-    }
 }
 
 void start().catch((err: unknown) => {

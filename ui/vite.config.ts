@@ -193,53 +193,6 @@ function mockSsoBroker(): Plugin {
 }
 
 /**
- * The main window's boot chunks, named to `main.ts` so it can fetch them
- * while the language pack loads (`__BOOT_PRELOAD__`). main.ts imports boot.ts
- * only once the catalogue is in (a view may call `t()` at import time), so
- * for every language but English the 1.9 MB of boot's graph was asked for
- * only after the pack had come and been evaluated: one round trip and the
- * pack's download in front of the largest fetch of the start. With the
- * names, main.ts puts a `<link rel="modulepreload">` for each before it
- * waits, which fetches and parses them without running a line, and the
- * import later finds them in hand. In Chromium at 80 ms and 20 Mbit/s, in
- * Russian, boot's graph was in 1,390 ms after navigation and with the
- * preload 1,143 (tools/perf/startup-chromium.mjs, the performance pass of
- * 2026-11-02: "please all the attention on optimization and speed").
- *
- * The names are only known once rollup has made the chunks, so the define is
- * a fixed-length run of spaces after a marker, and renderChunk writes boot's
- * file and its static imports, comma-separated, over it in the entry chunk,
- * padded to the same length: nothing in the chunk moves, so its source map
- * still holds, and rollup puts the final hashes in the names afterwards as
- * it does in every import. Outside a build (vite's dev server, the tests)
- * the marker stays and main.ts preloads nothing.
- */
-const BOOT_PRELOAD = '__anotherim_boot_preload__'.padEnd(512, ' ');
-function bootPreload(): Plugin {
-    return {
-        name: 'anotherim-boot-preload',
-        apply: 'build',
-        renderChunk(code, chunk, _options, meta) {
-            if (!chunk.isEntry || !code.includes(BOOT_PRELOAD)) return null;
-            const boot = Object.values(meta.chunks).find((c) => c.facadeModuleId === resolve(__dirname, 'src/boot.ts'));
-            if (!boot) return null;
-            const files: string[] = [];
-            const walk = (name: string) => {
-                // The entry itself is in already.
-                if (files.includes(name) || name === chunk.fileName || !meta.chunks[name]) return;
-                files.push(name);
-                for (const dep of meta.chunks[name]!.imports) walk(dep);
-            };
-            walk(boot.fileName);
-            // Siblings of the entry chunk, all under assets/.
-            const list = files.map((f) => f.slice(f.lastIndexOf('/') + 1)).join(',');
-            if (list.length > BOOT_PRELOAD.length) throw new Error(`boot preload: ${list.length} characters of names do not fit in ${BOOT_PRELOAD.length}`);
-            return { code: code.split(BOOT_PRELOAD).join(list.padEnd(BOOT_PRELOAD.length, ' ')), map: null };
-        },
-    };
-}
-
-/**
  * The source maps beside the build, not in it: `<outDir>.maps/` (ui/dist.maps
  * for ui/dist), the same tree of names, emptied by each build as the output
  * is. Tauri embeds every file under its frontendDist in the binary
@@ -541,10 +494,9 @@ export default defineConfig({
         __APP_COMMIT__: JSON.stringify(BUILD.commit),
         __TACKY_VERSION__: JSON.stringify(BUILD.tacky),
         __BUILD_DATE__: JSON.stringify(BUILD.date),
-        __BOOT_PRELOAD__: JSON.stringify(BOOT_PRELOAD),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), mapsBeside(), bootPreload()],
+    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), mapsBeside()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },

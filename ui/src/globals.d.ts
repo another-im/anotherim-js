@@ -6,8 +6,6 @@ declare const __APP_COMMIT__: string;
 declare const __TACKY_VERSION__: string;
 /** When it was built, "YYYY-MM-DD HH:MMZ" (SOURCE_DATE_EPOCH's time where the build sets it). */
 declare const __BUILD_DATE__: string;
-/** boot.ts's chunk and its static imports, comma-separated and space-padded, written into the entry chunk by vite.config.ts's bootPreload; a marker outside a build. */
-declare const __BOOT_PRELOAD__: string;
 
 /*
  * The feature modules of this build (`MODULES=`, `VITE_MODULES`), one literal
