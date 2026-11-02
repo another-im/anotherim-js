@@ -181,13 +181,35 @@ pub fn holds_title_bar(system_title_bar: bool, live: bool, page_draws_now: bool)
     system_title_bar && !live && page_draws_now
 }
 
+/// The name macOS keeps the main window's place and size under
+/// (`NSWindow.setFrameAutosaveName`, macos-14: Mac apps reopen where they
+/// were; this one opened at 1100x720 in the default place at every start).
+/// One per profile, so two instances side by side keep a place each.
+pub fn main_frame_name(profile: Option<&str>) -> String {
+    match profile {
+        Some(name) => format!("anotherim.main.profile.{name}"),
+        None => "anotherim.main".to_owned(),
+    }
+}
+
 /// Whether the shell paints the native title bar and border in the page's
-/// colours (`window_frame.rs`'s `window_caption`): on Windows only, where
-/// every window keeps the system's frame and Windows 11 takes a caption,
-/// caption text and border colour per window (DWM). Elsewhere the page
-/// draws the title bar, or the system's (Linux, macOS) keeps its theme.
-pub fn paints_caption(windows: bool) -> bool {
-    windows
+/// colours (`window_frame.rs`'s `window_caption`): on Windows, where every
+/// window keeps the system's frame and Windows 11 takes a caption, caption
+/// text and border colour per window (DWM), and on macOS, where the app's
+/// appearance (light or dark: the traffic lights, the system title bar,
+/// the save panel, the menus) and the windows' background follow the
+/// page's theme (macos-13). On Linux the page draws the title bar, or the
+/// system's keeps its theme.
+pub fn paints_caption(windows: bool, macos: bool) -> bool {
+    windows || macos
+}
+
+/// The appearance macOS is told for the page's theme: none while the page
+/// follows the system (forcing one would hide the system's own changes
+/// from the page, whose `prefers-color-scheme` reads that appearance), else
+/// dark or light as the page is (Some(true): dark).
+pub fn mac_appearance(dark: bool, follows_system: bool) -> Option<bool> {
+    if follows_system { None } else { Some(dark) }
 }
 
 /// A colour the page names as `#rrggbb` (or `#rgb`) as Windows' COLORREF,
@@ -431,9 +453,24 @@ mod tests {
     }
 
     #[test]
-    fn caption_painted_on_windows_only() {
-        assert!(paints_caption(true));
-        assert!(!paints_caption(false));
+    fn the_main_window_keeps_its_place_per_profile() {
+        assert_eq!(main_frame_name(None), "anotherim.main");
+        assert_eq!(main_frame_name(Some("work")), "anotherim.main.profile.work");
+    }
+
+    #[test]
+    fn caption_painted_on_windows_and_macos() {
+        assert!(paints_caption(true, false));
+        assert!(paints_caption(false, true));
+        assert!(!paints_caption(false, false));
+    }
+
+    #[test]
+    fn the_mac_appearance_is_forced_only_off_the_system_theme() {
+        assert_eq!(mac_appearance(true, true), None);
+        assert_eq!(mac_appearance(false, true), None);
+        assert_eq!(mac_appearance(true, false), Some(true));
+        assert_eq!(mac_appearance(false, false), Some(false));
     }
 
     #[test]

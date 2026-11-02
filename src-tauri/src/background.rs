@@ -15,8 +15,10 @@
 //!   old value in `background.json` carries over once.
 //! - `autostart`: an XDG autostart entry (`~/.config/autostart/<id>.desktop`)
 //!   that starts the app hidden at login, `--background`, kept in
-//!   `background.json` beside `unifiedpush.json`. Linux only: on Windows and
-//!   macOS the setting reads as unavailable and the page says so.
+//!   `background.json` beside `unifiedpush.json`; on macOS 13 and later the
+//!   app registered as its own login item (SMAppService, login_item.rs),
+//!   started hidden the same way. On Windows, and macOS 11 and 12, the
+//!   setting reads as unavailable and the page says so.
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
@@ -33,9 +35,13 @@ use tauri::{AppHandle, Manager, State};
 
 pub const BACKGROUND_FLAG: &str = "--background";
 
-/// Whether this start was asked to keep its window hidden.
+/// Whether this start was asked to keep its window hidden: `--background`
+/// (Linux's autostart entry), or on macOS a start as the app's login item,
+/// which carries no arguments (login_item.rs). Asked first in the app's
+/// setup, while macOS still holds the launch's Apple Event, and kept.
 pub fn started_in_background() -> bool {
-    std::env::args().skip(1).any(|a| a == BACKGROUND_FLAG)
+    static HIDDEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HIDDEN.get_or_init(|| std::env::args().skip(1).any(|a| a == BACKGROUND_FLAG) || autostart::launched_at_login())
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -169,6 +175,11 @@ mod autostart {
         dir().is_some() && std::env::var_os("FLATPAK_ID").is_none()
     }
 
+    /// The autostart entry says `--background` itself.
+    pub fn launched_at_login() -> bool {
+        false
+    }
+
     /// Whether the entry is there: the setting read back from the file system, not from memory.
     pub fn enabled(id: &str) -> bool {
         file(id).map(|f| f.exists()).unwrap_or(false)
@@ -191,11 +202,92 @@ mod autostart {
     }
 }
 
-#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+/// macOS's login item (login_item.rs): `SMAppService.mainAppService`,
+/// found by name at run time (macOS 13 and later; on 11 and 12 there is
+/// none, and the setting reads as unavailable), its framework linked.
+#[cfg(target_os = "macos")]
+mod autostart {
+    use std::path::Path;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::msg_send;
+    use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSError};
+
+    use crate::login_item::{self, Status, Step};
+
+    #[link(name = "ServiceManagement", kind = "framework")]
+    unsafe extern "C" {}
+
+    fn class() -> Option<&'static AnyClass> {
+        AnyClass::get(c"SMAppService")
+    }
+
+    fn main_app() -> Option<Retained<AnyObject>> {
+        let class = class()?;
+        // SAFETY: a class method of SMAppService, no arguments, an object back.
+        unsafe { msg_send![class, mainAppService] }
+    }
+
+    fn status(service: &AnyObject) -> Status {
+        // SAFETY: SMAppService's `status`, an NSInteger.
+        Status::from_raw(unsafe { msg_send![service, status] })
+    }
+
+    pub fn available() -> bool {
+        main_app().is_some()
+    }
+
+    /// Whether the login item is on: SMAppService's word, so a change made
+    /// in System Settings is read back too.
+    pub fn enabled(_: &str) -> bool {
+        main_app().is_some_and(|s| status(&s) == Status::Enabled)
+    }
+
+    pub fn set(_: &str, _: &Path, on: bool) -> Result<(), String> {
+        let service = main_app().ok_or("Open at Login needs macOS 13 or later")?;
+        let answer: Result<(), Retained<NSError>> = match login_item::step(on, status(&service)) {
+            Step::Nothing => Ok(()),
+            // SAFETY: SMAppService's own methods, the error out-parameter
+            // taken by objc2 (`_`).
+            Step::Register => unsafe { msg_send![&*service, registerAndReturnError: _] },
+            Step::Unregister => unsafe { msg_send![&*service, unregisterAndReturnError: _] },
+            Step::OpenSettings => Ok(()),
+        };
+        answer.map_err(|e| format!("Open at Login: {}", e.localizedDescription()))?;
+        // Registered, but the person has to allow it in System Settings
+        // (General, Login Items): that pane is opened for them.
+        if on && status(&service) == Status::RequiresApproval {
+            if let Some(class) = class() {
+                // SAFETY: a class method of SMAppService, no arguments.
+                let _: () = unsafe { msg_send![class, openSystemSettingsLoginItems] };
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether this launch is the system starting the login item: the
+    /// launch's Apple Event, while it is still the current one.
+    pub fn launched_at_login() -> bool {
+        let Some(event) = NSAppleEventManager::sharedAppleEventManager().currentAppleEvent() else { return false };
+        // SAFETY: NSAppleEventDescriptor's `eventID` (an AEEventID, a
+        // FourCharCode) and `paramDescriptorForKeyword:` (an AEKeyword in,
+        // a descriptor or nil out); objc2-foundation gates both behind
+        // CoreServices' types, which are plain u32 codes.
+        let id: u32 = unsafe { msg_send![&*event, eventID] };
+        let prop: Option<Retained<NSAppleEventDescriptor>> = unsafe { msg_send![&*event, paramDescriptorForKeyword: login_item::PROP_DATA] };
+        login_item::launched_as_login_item(Some(id), prop.map(|p| p.enumCodeValue()))
+    }
+}
+
+#[cfg(not(any(all(unix, not(target_os = "macos"), not(target_os = "android")), target_os = "macos")))]
 mod autostart {
     use std::path::Path;
 
     pub fn available() -> bool {
+        false
+    }
+    pub fn launched_at_login() -> bool {
         false
     }
     pub fn enabled(_: &str) -> bool {

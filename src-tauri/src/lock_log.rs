@@ -9,7 +9,8 @@
 //! lock.log`), so the next report can say which it was. Never a key: the
 //! lines name entries, events and outcomes only. The file is cut to its
 //! newer half past [MAX_BYTES]. Under `ANOTHERIM_TRACE` each line goes to
-//! stderr too.
+//! stderr too. On a Mac the shell's stderr itself goes to a file as well
+//! ([shell_log]).
 //!
 //! Plain `std`, tested alone under `make test-shell`.
 
@@ -62,15 +63,45 @@ fn now() -> String {
 /// when it is past `max`.
 pub fn append(path: &Path, line: &str, max: u64) -> std::io::Result<()> {
     let _held = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = open_trimmed(path, max)?;
+    f.write_all(line.as_bytes())?;
+    f.write_all(b"\n")
+}
+
+/// `path` opened to append, cut to its newer half (whole lines) first when
+/// it is past `max`.
+pub fn open_trimmed(path: &Path, max: u64) -> std::io::Result<std::fs::File> {
     if std::fs::metadata(path).map(|m| m.len() > max).unwrap_or(false) {
         let old = std::fs::read(path)?;
         let half = old.len() / 2;
         let cut = old[half..].iter().position(|&b| b == b'\n').map_or(old.len(), |i| half + i + 1);
         std::fs::write(path, &old[cut..])?;
     }
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
-    f.write_all(line.as_bytes())?;
-    f.write_all(b"\n")
+    std::fs::OpenOptions::new().create(true).append(true).open(path)
+}
+
+/// The shell's diagnostics on a Mac (macos-16): an app started from the
+/// Finder or the Dock has its stderr going nowhere, so every
+/// `eprintln!("anotherim: ...")` -- no Secure Enclave key, frames that could
+/// not be delivered, a panic -- was lost to a bug report. There stderr goes
+/// to this file instead (app.rs `stderr_to_log`), cut to its newer half at
+/// each start past [SHELL_MAX_BYTES]: `~/Library/Logs/another.im/shell.log`,
+/// where Console.app lists it, or `shell-NAME.log` under a profile, so two
+/// instances do not write into one file.
+pub fn shell_log(home: &Path, profile: Option<&str>) -> PathBuf {
+    let name = match profile {
+        Some(p) => format!("shell-{p}.log"),
+        None => "shell.log".to_owned(),
+    };
+    home.join("Library").join("Logs").join("another.im").join(name)
+}
+
+/// The shell log's size past which a start cuts it to its newer half.
+pub const SHELL_MAX_BYTES: u64 = 1024 * 1024;
+
+/// A line for the shell log's start: the time, the process and the version.
+pub fn started_line(version: &str) -> String {
+    format!("{} [{}] started, version {version}", now(), std::process::id())
 }
 
 /// Note what happened, with the time and this process's id.
@@ -110,6 +141,35 @@ mod tests {
         assert!(text.len() < 450, "{}", text.len());
         // Whole lines only.
         assert!(text.lines().all(|l| l.starts_with("line ")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_shell_log_is_under_library_logs_per_profile() {
+        let home = Path::new("/Users/me");
+        assert_eq!(shell_log(home, None), Path::new("/Users/me/Library/Logs/another.im/shell.log"));
+        assert_eq!(shell_log(home, Some("work")), Path::new("/Users/me/Library/Logs/another.im/shell-work.log"));
+        assert!(started_line("0.7.21").ends_with("started, version 0.7.21"));
+    }
+
+    #[test]
+    fn an_open_cuts_a_long_log_to_whole_lines() {
+        let dir = std::env::temp_dir().join(format!("shell-log-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("shell.log");
+        let text: String = (0..100).map(|i| format!("line {i:03}\n")).collect();
+        std::fs::write(&path, &text).unwrap();
+        // Under the bound: left as it is, opened at its end.
+        let mut f = open_trimmed(&path, 10_000).unwrap();
+        f.write_all(b"more\n").unwrap();
+        drop(f);
+        assert!(std::fs::read_to_string(&path).unwrap().starts_with("line 000\n"));
+        // Past it: the newer half, whole lines.
+        drop(open_trimmed(&path, 400).unwrap());
+        let cut = std::fs::read_to_string(&path).unwrap();
+        assert!(cut.ends_with("line 099\nmore\n"));
+        assert!(!cut.contains("line 000"));
+        assert!(cut.lines().all(|l| l.starts_with("line ") || l == "more"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

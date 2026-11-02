@@ -205,6 +205,53 @@ pub async fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(
 #[cfg(mobile)]
 const MOBILE: &str = "the call is a screen here";
 
+/// The display kept awake while any call has a window, on macOS
+/// (`call_windows::awake_change`, macos-7): an NSProcessInfo activity with
+/// idle display sleep disabled, user-initiated (no idle system sleep, no
+/// App Nap) and latency-critical, as FaceTime and Zoom hold one. The shell
+/// does not know whether a call is audio or video, so a voice call keeps
+/// the display on too. Elsewhere nothing yet.
+#[cfg_attr(not(desktop), allow(dead_code))]
+fn keep_awake() {
+    #[cfg(target_os = "macos")]
+    awake::sync(CALLS.labels().len());
+}
+
+#[cfg(target_os = "macos")]
+mod awake {
+    use std::sync::Mutex;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+
+    /// The activity's token while it is held.
+    struct Token(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+    // SAFETY: the token is only handed back to `endActivity`, and
+    // NSProcessInfo's activity methods may be called from any thread.
+    unsafe impl Send for Token {}
+
+    static HELD: Mutex<Option<Token>> = Mutex::new(None);
+
+    pub(super) fn sync(calls: usize) {
+        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        match crate::call_windows::awake_change(held.is_some(), calls) {
+            Some(true) => {
+                let options = NSActivityOptions::IdleDisplaySleepDisabled | NSActivityOptions::UserInitiated | NSActivityOptions::LatencyCritical;
+                let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &NSString::from_str("A call"));
+                *held = Some(Token(token));
+            }
+            Some(false) => {
+                if let Some(Token(token)) = held.take() {
+                    // SAFETY: the token beginActivityWithOptions handed out.
+                    unsafe { NSProcessInfo::processInfo().endActivity(&token) };
+                }
+            }
+            None => {}
+        }
+    }
+}
+
 /// The system's close of a call window. Returns whether the close is held
 /// (the page decides, `call-window://close`).
 pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
@@ -358,6 +405,7 @@ mod desk {
         let (builder, bare) = crate::window_frame::dress_call(&app, builder);
         CALLS.add(&label, key, acc.trim(), sid.trim(), k.pinned);
         CALLS.with(&label, |e| e.bare = bare);
+        super::keep_awake();
         match builder.build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
@@ -370,6 +418,7 @@ mod desk {
             Err(err) => {
                 CALLS.release(&label);
                 CALLS.gone(&label);
+                super::keep_awake();
                 Err(err.to_string())
             }
         }
@@ -573,6 +622,7 @@ mod desk {
     /// up when nobody let it go (its page never came up, the app quitting).
     pub(super) fn gone(app: &AppHandle, label: &str) {
         let Some((e, hang)) = CALLS.gone(label) else { return };
+        super::keep_awake();
         if let Some(frame) = e.frame {
             keep(app, |k| k.frame = Some(frame));
         }

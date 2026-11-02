@@ -21,7 +21,9 @@
 //!
 //! Each request goes to the backend from a thread of its own, since the
 //! shell's request waits for libtacky's answer and these hooks run on the
-//! UI thread. Neither arm can be run here (the build host is Linux): the
+//! UI thread; the sleep's hook then waits for that answer, at most
+//! `device_lock::SLEEP_WAIT_MS`, since the system sleeps as soon as the hook
+//! returns (macos-4) and the answer comes on the backend's thread. Neither arm can be run here (the build host is Linux): the
 //! macOS one is compiled and its observers seen registering on a Mac, the
 //! Windows one compiled against x86_64-pc-windows-gnu.
 
@@ -53,7 +55,15 @@ pub(crate) fn heard(app: &AppHandle, event: Event) {
         device_lock::note_held(lock.held());
         steps
     };
-    run(app, steps);
+    let answers = run(app, steps);
+    // The sleep's close waited for, boundedly, before the hook returns and
+    // the system goes on to sleep (device_lock.rs, SLEEP_WAIT_MS). The
+    // answer comes on the backend's thread (`shell_takes`), never this one.
+    if let Some(budget) = device_lock::wait_for(event).filter(|_| !answers.is_empty()) {
+        let asked = answers.len();
+        let (answered, waited) = device_lock::wait_answers(answers, budget);
+        crate::lock_log::note(&format!("the sleep waited {waited} ms for libtacky: {answered} of {asked} answered"));
+    }
 }
 
 /// The wake's wait is over (device_lock.rs [WAKE_SETTLE_MS]).
@@ -68,8 +78,11 @@ fn settled(app: &AppHandle, sleeps: u64) {
     run(app, steps);
 }
 
+/// Carry out `steps`. Answers one receiver per libtacky ask, which hears
+/// (or is dropped) once that ask has its answer.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn run(app: &AppHandle, steps: Vec<Step>) {
+fn run(app: &AppHandle, steps: Vec<Step>) -> Vec<std::sync::mpsc::Receiver<()>> {
+    let mut answers = Vec::new();
     for step in steps {
         match step {
             Step::Page(event) => {
@@ -78,12 +91,17 @@ fn run(app: &AppHandle, steps: Vec<Step>) {
             }
             Step::Ask(module, method, args) => {
                 crate::lock_log::note(&format!("asking libtacky: {module} {method} {args}"));
-                std::thread::spawn(move || match crate::app::shell_request(module, method, args) {
-                    Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
-                    Err(err) => {
-                        crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
-                        eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
+                let (done, answer) = std::sync::mpsc::channel();
+                answers.push(answer);
+                std::thread::spawn(move || {
+                    match crate::app::shell_request(module, method, args) {
+                        Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
+                        Err(err) => {
+                            crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
+                            eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
+                        }
                     }
+                    let _ = done.send(());
                 });
             }
             Step::Settle(sleeps) => {
@@ -95,6 +113,7 @@ fn run(app: &AppHandle, steps: Vec<Step>) {
             }
         }
     }
+    answers
 }
 
 /// Whether the screen is locked now, as last heard (device_lock.rs): the

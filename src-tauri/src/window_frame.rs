@@ -259,11 +259,31 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
         window.show()?;
     }
     #[cfg(target_os = "macos")]
+    keep_frame(&window);
+    #[cfg(target_os = "macos")]
     if overlay {
         return Ok(unified_title_bar(&window));
     }
     let _ = window;
     Ok(None)
+}
+
+/// The main window back where it was at the last quit, and kept there from
+/// now on by AppKit itself (in the app's defaults, across displays), under
+/// `frame_logic::main_frame_name` (macos-14). The first start, with nothing
+/// kept, keeps the config's size and place.
+#[cfg(target_os = "macos")]
+fn keep_frame(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSString;
+
+    let Ok(ptr) = window.ns_window() else { return };
+    // SAFETY: Tauri's NSWindow for this window, alive while `window` is;
+    // `setup` runs on the main thread, as AppKit wants.
+    let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    let name = NSString::from_str(&frame_logic::main_frame_name(crate::profile::current().as_deref()));
+    ns.setFrameUsingName(&name);
+    ns.setFrameAutosaveName(&name);
 }
 
 /// An XML console window (console_window.rs) dressed as the main window is:
@@ -423,7 +443,8 @@ pub struct Status {
     /// on a window made without it: GNOME on Wayland).
     next_start: bool,
     /// The shell paints the system's title bar and border in the page's
-    /// colours when told them (`window_caption`; Windows).
+    /// colours when told them (`window_caption`; Windows, and macOS's
+    /// appearance and background).
     caption: bool,
 }
 
@@ -444,7 +465,7 @@ fn status(frame: &WindowFrame) -> Status {
         transparent: frame.transparent(),
         tiled: frame.tiled.load(Ordering::SeqCst),
         next_start: LINUX && !frame.live,
-        caption: frame_logic::paints_caption(WINDOWS),
+        caption: frame_logic::paints_caption(WINDOWS, MACOS),
     }
 }
 
@@ -525,16 +546,45 @@ pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_,
 /// buttons' glyphs, which follow Windows' dark title bar rather than the
 /// text colour); and the page's background, which the window and the
 /// webview show where the page has not painted yet. Windows 10 takes only
-/// the dark title bar, and ignores the colours. Elsewhere nothing.
+/// the dark title bar, and ignores the colours. On macOS the app's
+/// appearance follows `dark` unless the page follows the system (`system`),
+/// and the window's background is the page's. Elsewhere nothing.
 #[tauri::command]
-pub fn window_caption(window: tauri::WebviewWindow, caption: String, text: String, border: String, background: String, dark: bool) -> Result<(), String> {
+pub fn window_caption(window: tauri::WebviewWindow, caption: String, text: String, border: String, background: String, dark: bool, system: Option<bool>) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        let _ = system;
         win::paint(&window, &caption, &text, &border, &background, dark)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (window, caption, text, border, background, dark);
+        let _ = (caption, text, border);
+        mac::paint(&window, &background, dark, system.unwrap_or(false))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (window, caption, text, border, background, dark, system);
+        Ok(())
+    }
+}
+
+/// macOS's chrome in the page's theme (`window_caption`, macos-13): the
+/// app's appearance -- app-wide, as tao sets NSApp's -- light or dark as
+/// the page is, or the system's again while the page follows it
+/// (`frame_logic::mac_appearance`), and the window's and the webview's
+/// background the page's, so a resize or a slow first paint shows the
+/// theme's colour rather than white.
+#[cfg(target_os = "macos")]
+mod mac {
+    use crate::frame_logic;
+
+    pub fn paint(window: &tauri::WebviewWindow, background: &str, dark: bool, system: bool) -> Result<(), String> {
+        let theme = frame_logic::mac_appearance(dark, system).map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light });
+        window.set_theme(theme).map_err(|e| e.to_string())?;
+        if let Some(c) = frame_logic::colorref(background) {
+            let (r, g, b) = frame_logic::rgb_of(c);
+            window.set_background_color(Some(tauri::window::Color(r, g, b, 255))).map_err(|e| e.to_string())?;
+        }
         Ok(())
     }
 }

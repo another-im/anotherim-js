@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -29,6 +29,7 @@ function fakeShell(opts: { supported?: boolean; showIcon?: boolean; stayConnecte
         quits: 0,
         host: (_: boolean) => {},
         status: (_: string) => {},
+        menu: (_: string) => {},
     };
     const now = (): TrayState => ({ supported: st.supported, available: st.supported && st.showIcon, showIcon: st.showIcon, stayConnected: st.stayConnected });
     const shell: TrayShell = {
@@ -47,6 +48,7 @@ function fakeShell(opts: { supported?: boolean; showIcon?: boolean; stayConnecte
         quit: async () => void st.quits++,
         onHost: (fn) => (st.host = (on) => ((st.supported = on), fn(on))),
         onStatus: (fn) => (st.status = fn),
+        onMenu: (fn) => (st.menu = fn),
     };
     return { st, shell };
 }
@@ -111,6 +113,29 @@ describe('the tray, the page side', () => {
         const { st } = await booted();
         expect(st.labels).toEqual([trayLabels()]);
         expect(st.labels[0]).toMatchObject({ show: 'Show window', hide: 'Hide window', dnd: 'Do not disturb', quit: 'Quit' });
+    });
+
+    it("words macOS's menu bar in the page language, in a context of its own", async () => {
+        const { st } = await booted();
+        expect(st.labels[0].menu).toMatchObject({ settings: 'Settings…', edit: 'Edit', quit: 'Quit another.im', new_window: 'New Window' });
+        expect(Object.keys(st.labels[0].menu)).toHaveLength(21);
+    });
+
+    it("carries out Settings… and New Window from macOS's menu bar and Dock menu", async () => {
+        const { st, store } = await booted();
+        const open = vi.spyOn(store.ui, 'open');
+        st.menu('settings');
+        expect(open).toHaveBeenCalledWith('preferences');
+        const windows = mockPageWindows();
+        usePageWindows(windows, { number: 0, acc: '' });
+        store.selectAccount(A);
+        st.menu('new-window');
+        await flush();
+        expect(windows.opened).toEqual([A]);
+        st.menu('nothing');
+        await flush();
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(windows.opened).toHaveLength(1);
     });
 
     it('reports the unread total across every account, as it changes and only then', async () => {

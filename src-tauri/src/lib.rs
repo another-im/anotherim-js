@@ -195,6 +195,12 @@ mod screen_protect;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
+// macOS's menu bar and Dock menu in the page's words, over `tray_logic`.
+#[cfg(feature = "desktop")]
+mod app_menu;
+// Open at Login on macOS (background.rs): plain std, `make test-shell`.
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod login_item;
 // The tray's badge, what closing the window does (hide or quit) and its menu's words: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod tray_logic;

@@ -362,6 +362,73 @@ pub fn menu_action(id: &str) -> Option<MenuAction> {
     }
 }
 
+/// The words of macOS's menu bar and Dock menu (app_menu.rs, macos-15),
+/// by the key the page names them under (`ui/src/state/tray.ts`,
+/// `menuWords`), with the English each falls back to until the page has
+/// said them.
+pub const MENU_WORDS: [(&str, &str); 21] = [
+    ("about", "About another.im"),
+    ("settings", "Settings…"),
+    ("services", "Services"),
+    ("hide", "Hide another.im"),
+    ("hide_others", "Hide Others"),
+    ("show_all", "Show All"),
+    ("quit", "Quit another.im"),
+    ("edit", "Edit"),
+    ("undo", "Undo"),
+    ("redo", "Redo"),
+    ("cut", "Cut"),
+    ("copy", "Copy"),
+    ("paste", "Paste"),
+    ("select_all", "Select All"),
+    ("view", "View"),
+    ("full_screen", "Enter Full Screen"),
+    ("window", "Window"),
+    ("minimize", "Minimize"),
+    ("zoom", "Zoom"),
+    ("new_window", "New Window"),
+    ("close_window", "Close Window"),
+];
+
+/// The menu word `key` as the page gave it in `given`, else its English
+/// (`MENU_WORDS`), as a menu item's text. A key the table does not know is
+/// itself.
+pub fn menu_word(given: &std::collections::BTreeMap<String, String>, key: &str) -> String {
+    let fallback = MENU_WORDS.iter().find(|(k, _)| *k == key).map_or(key, |(_, w)| *w);
+    menu_text(&label_or(given.get(key).map(String::as_str), fallback))
+}
+
+/// The menu bar's and the Dock menu's own items, which the page carries out.
+pub const ID_APP_SETTINGS: &str = "app-settings";
+pub const ID_APP_NEW_WINDOW: &str = "app-new-window";
+
+/// What a picked item of the app's own menus asks of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppMenuPick {
+    /// Settings… (Cmd+,): the page's Settings.
+    Settings,
+    /// New Window: another page window on the account in front.
+    NewWindow,
+}
+
+impl AppMenuPick {
+    /// As the page reads it (`app-menu://pick`'s `what`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Settings => "settings",
+            Self::NewWindow => "new-window",
+        }
+    }
+}
+
+pub fn app_menu_pick(id: &str) -> Option<AppMenuPick> {
+    match id {
+        ID_APP_SETTINGS => Some(AppMenuPick::Settings),
+        ID_APP_NEW_WINDOW => Some(AppMenuPick::NewWindow),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -376,6 +443,34 @@ mod tests {
         assert!(!linux_light_panel(Some(PREFER_LIGHT), "GNOME"));
         assert!(!linux_light_panel(Some(PREFER_LIGHT), "ubuntu:GNOME"));
         assert!(linux_light_panel(Some(PREFER_LIGHT), ""));
+    }
+
+    #[test]
+    fn the_menu_bar_words_fall_back_to_english() {
+        use std::collections::BTreeMap;
+        let mut given = BTreeMap::new();
+        assert_eq!(menu_word(&given, "settings"), "Settings…");
+        assert_eq!(menu_word(&given, "quit"), "Quit another.im");
+        given.insert("settings".to_owned(), "Настройки…".to_owned());
+        given.insert("edit".to_owned(), "  ".to_owned());
+        given.insert("cut".to_owned(), "Cut\nme".to_owned());
+        given.insert("copy".to_owned(), "Copy & Paste".to_owned());
+        assert_eq!(menu_word(&given, "settings"), "Настройки…");
+        assert_eq!(menu_word(&given, "edit"), "Edit", "an empty word is no word");
+        assert_eq!(menu_word(&given, "cut"), "Cut", "nor one with a control character");
+        assert_eq!(menu_word(&given, "copy"), "Copy && Paste");
+        assert_eq!(menu_word(&given, "nothing"), "nothing");
+        let keys: std::collections::BTreeSet<_> = MENU_WORDS.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys.len(), MENU_WORDS.len(), "each key once");
+    }
+
+    #[test]
+    fn the_app_menu_picks_are_the_pages() {
+        assert_eq!(app_menu_pick(ID_APP_SETTINGS), Some(AppMenuPick::Settings));
+        assert_eq!(app_menu_pick(ID_APP_NEW_WINDOW), Some(AppMenuPick::NewWindow));
+        assert_eq!(app_menu_pick(ID_QUIT), None);
+        assert_eq!(AppMenuPick::Settings.as_str(), "settings");
+        assert_eq!(AppMenuPick::NewWindow.as_str(), "new-window");
     }
 
     #[test]

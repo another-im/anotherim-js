@@ -218,7 +218,19 @@ ended, and each keychain read or write that reached the keychain. It never
 holds a key. When the messages close at an unexpected moment, this file
 says why. A MacBook on battery often idle-sleeps a minute after its display
 goes off (`pmset -g custom`: `sleep 1`, `displaysleep 2`). That sleep is
-the system's, and it closes the messages as designed.
+the system's, and it closes the messages as designed. The
+lock's log also says how long the sleep waited for libtacky's close (at most
+two seconds) and how many requests were answered in time.
+
+## The shell's log
+
+An app started from the Finder or the Dock has nowhere to write its stderr,
+so the shell's own messages (no Secure Enclave key, frames it could not
+deliver, a panic) go to `~/Library/Logs/another.im/shell.log`
+(`shell-NAME.log` under `--profile NAME`), which Console.app lists under Log
+Reports. Each start adds a line with its version and process id. The file is
+cut to its newer half at a start once it is past 1 MiB. Started from
+Terminal, stderr stays on the terminal.
 
 ## The presence key: Developer ID versus an ad-hoc build
 

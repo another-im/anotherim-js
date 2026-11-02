@@ -877,6 +877,11 @@ pub(crate) fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On a Mac started from the Finder or the Dock, stderr goes nowhere:
+    // there the shell's diagnostics go to ~/Library/Logs/another.im
+    // (lock_log.rs, shell_log). Before anything says anything.
+    #[cfg(target_os = "macos")]
+    stderr_to_log();
     // `--profile NAME` (or ANOTHER_IM_PROFILE) that cannot name a directory:
     // said and refused before anything opens (profile.rs).
     #[cfg(not(target_os = "android"))]
@@ -919,6 +924,35 @@ pub fn run() {
         .run(on_run_event);
 }
 
+/// stderr into the shell log (lock_log.rs [`crate::lock_log::shell_log`]),
+/// unless it is a terminal (`make app`, a run from Terminal), where it is
+/// read as it comes. The file is cut at the start only; the shell says
+/// little once it runs, except under `ANOTHERIM_TRACE`, which is a
+/// terminal's.
+#[cfg(target_os = "macos")]
+fn stderr_to_log() {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    unsafe extern "C" {
+        fn isatty(fd: i32) -> i32;
+        fn dup2(from: i32, to: i32) -> i32;
+    }
+    // SAFETY: plain libc calls on fd 2.
+    if unsafe { isatty(2) } == 1 {
+        return;
+    }
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let path = crate::lock_log::shell_log(std::path::Path::new(&home), crate::profile::current().as_deref());
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let Ok(mut file) = crate::lock_log::open_trimmed(&path, crate::lock_log::SHELL_MAX_BYTES) else { return };
+    let _ = writeln!(file, "{}", crate::lock_log::started_line(env!("CARGO_PKG_VERSION")));
+    // SAFETY: both descriptors are open; fd 2 becomes a copy of the file's,
+    // which stays open after `file` is dropped.
+    unsafe { dup2(file.as_raw_fd(), 2) };
+}
+
 /// The app's config and assets. On macOS and Linux the main window is made
 /// in setup rather than from the config: with the overlay title bar or
 /// not, with an alpha channel (window_frame.rs).
@@ -928,10 +962,49 @@ pub(crate) fn context() -> tauri::Context {
     context
 }
 
-/// The way out: the backend stopped once the event loop has ended.
+/// The event loop's own events: the way out (the backend stopped once the
+/// loop has ended) and, on macOS, a click on the Dock icon.
 pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
-    if let tauri::RunEvent::Exit = event {
-        stop_backend(app);
+    match event {
+        tauri::RunEvent::Exit => stop_backend(app),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { has_visible_windows, .. } => reopen(app, has_visible_windows),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Opened { urls } => opened(app, &urls),
+        _ => {}
+    }
+}
+
+/// A link the system opened the app with on macOS (Info.plist declares
+/// `xmpp:`), handed over the way the single-instance plugin hands a second
+/// launch's: kept for the page, the page told, the window brought up. At a
+/// start for the link the page is not up yet and takes it once it is.
+#[cfg(target_os = "macos")]
+fn opened(app: &AppHandle, urls: &[tauri::Url]) {
+    let Some(uri) = crate::deep_link::xmpp_uri_in(urls.iter().map(tauri::Url::as_str)) else { return };
+    crate::deep_link::put(uri);
+    let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
+    if let Some(window) = page_window::latest(app) {
+        bring_up(&window);
+        tray::refresh_as(app, true);
+    }
+}
+
+/// A click on the Dock icon (or `open -a`) with every window hidden or
+/// minimised: the page window used last, else the main one, comes back, and
+/// a call window after it (page_windows.rs, `reopen_targets`).
+#[cfg(target_os = "macos")]
+fn reopen(app: &AppHandle, has_visible_windows: bool) {
+    let page = page_window::latest(app).map_or_else(|| MAIN_WINDOW.to_owned(), |w| w.label().to_owned());
+    let calls: Vec<String> = app.webview_windows().into_keys().filter(|l| call_windows::is_call_label(l)).collect();
+    let targets = page_windows::reopen_targets(has_visible_windows, &page, &calls);
+    for label in &targets {
+        if let Some(w) = app.get_webview_window(label) {
+            bring_up(&w);
+        }
+    }
+    if !targets.is_empty() {
+        tray::refresh_as(app, true);
     }
 }
 
@@ -1110,6 +1183,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // The tray icon and its host watch (tray.rs), after the hidden
             // starts above, so its Show / Hide item reads the window right.
             tray::setup(app.handle(), hidden_start);
+            // macOS's menu bar and Dock menu (app_menu.rs): English until
+            // the page says its words through `tray_labels`.
+            crate::app_menu::setup(app.handle());
 
             // Before the backend, which may emit while it is made.
             let frames_app = app.handle().clone();

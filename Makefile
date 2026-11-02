@@ -255,7 +255,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit release-check i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -407,11 +407,24 @@ MOCKDIST := build/ui-mock
 build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
-## check: tsc --noEmit over the UI, then the language catalogues (i18n-check).
-##   No network and no audit: a new advisory blocks a release (release-check),
+## check: tsc --noEmit over the UI, then the language catalogues (i18n-check),
+##   then the shell's macOS code type-checked (check-macos).
+##   No audit: a new advisory blocks a release (release-check),
 ##   not everyday coding (the user, 2026-10-27)
-check: i18n-check $(UI_MODULES)
+check: i18n-check $(UI_MODULES) check-macos
 	cd $(UI) && $(NPM) run check
+
+## check-macos: `cargo check --target aarch64-apple-darwin --features desktop`
+##   over the shell, nothing linked and no SDK (tools/check-macos.sh says how);
+##   the first run fetches the image's Rust's rust-std for the target, checked
+##   against a pinned checksum, into build/rust-std-darwin. On a Mac the real
+##   build compiles that code, so there it is skipped
+check-macos:
+ifeq ($(UNAME_S),Darwin)
+	@echo "check-macos: skipped on a Mac, where make app builds the same code"
+else
+	tools/check-macos.sh
+endif
 
 ## release-check: what a release needs beyond check: the nested libtacky is the
 ##   pinned commit (check-pins) and the RustSec audit passes (audit, online)
@@ -458,7 +471,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback opener activation_logic aumid device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage
+SHELL_TEST_MODULES := loopback opener activation_logic aumid device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell

@@ -27,6 +27,39 @@ new words: the end-to-end tests find controls by their English labels.
   desktop portal where there is one, and the browser or viewer no longer
   inherits the AppImage's own settings (its GTK modules, XWayland, its
   temporary folder), which could make it start oddly or behind the window.
+- On a Mac (macOS 13 or later), "Start with the system" in the delivery
+  settings now works: another.im opens at login, hidden, so messages
+  arrive after a restart without starting it by hand. If macOS asks you to
+  allow it, System Settings opens at Login Items.
+- The Mac app's menu bar speaks your language and has "Settings…" (⌘,)
+  in the app menu, "New Window" in the Window menu, and the app's windows
+  listed there; a right click on the Dock icon offers "New Window" and
+  "Settings…".
+- On a Mac the main window opens where you left it, at the size you left
+  it, rather than at the default place each start.
+- On a Mac, Night or Day chosen by hand now carries to the window's own
+  parts too (the title bar buttons, the system title bar when it is on,
+  the save panel and the menus), and the window shows the theme's colour
+  rather than white while it resizes. With System chosen, macOS's own
+  setting rules as before.
+- The Mac app keeps its own diagnostics in
+  `~/Library/Logs/another.im/shell.log` (Console.app shows it), so a bug
+  report can include what it said; started from the Dock they were lost
+  before.
+- On a Mac the screen no longer dims, sleeps and locks in the middle of a
+  call nobody types in: the display is kept awake while a call has its
+  window.
+- On a Mac and on Windows, going to sleep now waits up to two seconds
+  for the messages to be closed before the computer sleeps; before, the
+  computer could fall asleep first, with the messages' key still in memory
+  until the wake.
+- `xmpp:` links (a room invite, a contact's address) now open in the Mac
+  app: it registers itself for them, and a click in Safari or Mail opens
+  the chat or the room as on Linux and Windows.
+- On a Mac, clicking the app's Dock icon brings its window back after it
+  was closed with "Stay connected when closed" on; before, the click did
+  nothing and only the menu-bar icon could bring it back. A call's window
+  comes back with it.
 - Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
   while the Link sheet is open the app no longer asks the gateway whether
   the account is linked each time the gateway's presence moves, a question

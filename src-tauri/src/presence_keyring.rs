@@ -602,17 +602,19 @@ mod mac {
         /// control, the bare 32 bytes the plain entry -- whatever a
         /// throwaway key would say today, since `create` may have fallen
         /// back on the day it ran. Only with nothing kept is the enclave
-        /// asked with a throwaway key (`enclave_possible`): a signed build
-        /// says `secure-enclave`, an ad-hoc one the keychain's access
-        /// control, which is where `create` is expected to land; the page
-        /// probes again after `create` and reads the kept kind then.
+        /// asked with a throwaway key (`enclave_possible`) and, when it
+        /// refuses, the data-protection keychain with a throwaway item
+        /// (`acl_possible`): a signed build says `secure-enclave`, an ad-hoc
+        /// one `secret-service`, which is where `create` lands there (both
+        /// refuse it -34018); the page probes again after `create` and
+        /// reads the kept kind then.
         fn probe(&self) -> Probe {
             match self.held() {
                 Err(PresenceError::Unavailable(_)) => Probe::NONE,
                 Ok(Held::Sealed) => Probe { available: true, hardware: true, kind: Kind::SecureEnclave },
                 Ok(Held::Acl) => Probe { available: true, hardware: false, kind: Kind::KeychainAcl },
                 Ok(Held::Plain) => Probe { available: true, hardware: false, kind: Kind::SecretService },
-                Ok(Held::Nothing) if enclave_possible() => Probe { available: true, hardware: true, kind: Kind::SecureEnclave },
+                Ok(Held::Nothing) => presence_key::unkept_mac_probe(enclave_possible(), acl_possible),
                 _ => Probe { available: true, hardware: false, kind: Kind::KeychainAcl },
             }
         }
@@ -648,6 +650,26 @@ mod mac {
             let _ = Enclave(self.0).forget();
             kept(self.0)?.delete()
         }
+    }
+
+    /// Whether this build may add a data-protection keychain item, which
+    /// the keychain's access control fallback is: a throwaway one, with no
+    /// access control (no prompt), added and removed, asked once per run.
+    fn acl_possible() -> bool {
+        static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ANSWER.get_or_init(|| {
+            let account = format!("probe-{}", std::process::id());
+            let options = || {
+                let mut o = PasswordOptions::new_generic_password("im.another.desktop.probe", &account);
+                o.use_protected_keychain();
+                o
+            };
+            let added = set_generic_password_options(b"probe", options()).is_ok();
+            if added {
+                let _ = delete_generic_password_options(options());
+            }
+            added
+        })
     }
 
     /// Whether this build may make an enclave key: a throwaway one, not

@@ -108,10 +108,13 @@ tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] 
 # already link.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
+# The Dock menu (src/app_menu.rs): NSApplication's delegate, NSMenu.
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep", "NSApplication", "NSMenu", "NSMenuItem"] }
 # The screen's lock and unlock (src/device_lock_watch.rs): the distributed
-# notification centre, a block per name.
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }
+# notification centre, a block per name. The display kept awake during a
+# call (src/call_window.rs): NSProcessInfo's activities. A start as the
+# login item (src/background.rs): the launch's Apple Event.
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSProcessInfo", "NSAppleEventDescriptor", "NSAppleEventManager", "block2"] }
 # The presence key's plain fallback (src/presence_keyring.rs): Touch ID, else
 # the login password, through LocalAuthentication.
 objc2-local-authentication = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
