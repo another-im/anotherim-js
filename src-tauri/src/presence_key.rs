@@ -111,6 +111,24 @@ impl Probe {
     pub const NONE: Probe = Probe { available: false, hardware: false, kind: Kind::None };
 }
 
+/// What a Mac says before anything is kept (macos-17): where `create` is
+/// going to land. The enclave when this build may make a key there
+/// (`enclave`, a Developer ID build); else the keychain's access control
+/// when a data-protection item can be added at all (`acl`, asked only
+/// then), which an ad-hoc build cannot either (-34018, no application
+/// identifier); else the plain entry behind the system prompt. Before,
+/// an ad-hoc build said "keychain-acl" until `create` and "secret-service"
+/// after it.
+pub fn unkept_mac_probe(enclave: bool, acl: impl FnOnce() -> bool) -> Probe {
+    if enclave {
+        Probe { available: true, hardware: true, kind: Kind::SecureEnclave }
+    } else if acl() {
+        Probe { available: true, hardware: false, kind: Kind::KeychainAcl }
+    } else {
+        Probe { available: true, hardware: false, kind: Kind::SecretService }
+    }
+}
+
 /// Why a presence key was not handed out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PresenceError {
@@ -723,6 +741,20 @@ mod tests {
         fn delete(&self) -> Result<(), PresenceError> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_mac_with_nothing_kept_says_where_create_will_land() {
+        let asked = std::cell::Cell::new(false);
+        let p = unkept_mac_probe(true, || {
+            asked.set(true);
+            true
+        });
+        assert_eq!((p.kind, p.hardware), (Kind::SecureEnclave, true));
+        assert!(!asked.get(), "the keychain is not asked when the enclave answers");
+        assert_eq!(unkept_mac_probe(false, || true).kind, Kind::KeychainAcl);
+        let adhoc = unkept_mac_probe(false, || false);
+        assert_eq!((adhoc.kind, adhoc.hardware, adhoc.available), (Kind::SecretService, false, true));
     }
 
     #[test]
