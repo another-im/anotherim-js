@@ -101,7 +101,6 @@ cargo tauri build --features desktop --no-bundle
 # repeated here, because that file is what the app itself is built from; node is
 # already a dependency of this script (the UI, above) and parses JSON properly.
 conf=$app/src-tauri/tauri.conf.json
-name=$(node -p "require('$conf').productName")
 ident=$(node -p "require('$conf').identifier")
 version=$(node -p "require('$conf').version")
 
@@ -132,18 +131,14 @@ strip --strip-all "$appdir/usr/bin/$binary"
 ls -l "$appdir/usr/bin/$binary"
 install -Dm644 "$app/src-tauri/icons/256x256.png" \
     "$appdir/usr/share/icons/hicolor/256x256/apps/$ident.png"
+# The one desktop file the Flatpak, the AUR package and the .deb install too
+# (flatpak/im.another.messenger.desktop): the xmpp: handler (%u, MimeType)
+# and the ID the notices name (desktop-entry), less the Flatpak's own keys.
+desktop=$app/flatpak/im.another.messenger.desktop
+[ "$ident" = im.another.messenger ] && grep -q "^Exec=$binary %u\$" "$desktop" \
+    || { echo "appimage.sh: $desktop does not start $binary as $ident" >&2; exit 1; }
 mkdir -p "$appdir/usr/share/applications"
-cat > "$appdir/usr/share/applications/$ident.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=$name
-Comment=another.im, an XMPP client
-Exec=$binary
-Icon=$ident
-Terminal=false
-Categories=Network;InstantMessaging;
-StartupWMClass=$binary
-DESKTOP
+grep -v '^X-Flatpak\|^# The desktop file' "$desktop" > "$appdir/usr/share/applications/$ident.desktop"
 
 # DEPLOY_GTK_VERSION is not optional: the plugin bundles GTK 3 by default, which
 # happens to be right here (webkit2gtk-4.1 is a GTK 3 library), but saying so
@@ -317,6 +312,32 @@ rewrite() {
 }
 rewrite "$wk_bundle_src/" "/proc/self/cwd/$wk_rel/injected-bundle/"
 rewrite "$wk_helpers" "/proc/self/cwd/$wk_rel"
+# The session's environment before the bundle's hooks change it, for the
+# programs the app starts (src-tauri/src/opener.rs, linux-7): a browser or
+# a viewer must not get GDK_BACKEND=x11, the bundle's GTK_PATH, GIO and
+# GStreamer modules or the injected bundle. Sourced first, before
+# linuxdeploy's own hooks; the list is the opener's APPRUN_VARS (its test
+# reads this line), each one saved as ANOTHERIM_APPRUN_SAVED_<NAME> when
+# set and listed in ANOTHERIM_APPRUN_UNSET when not.
+cat > "$appdir/apprun-hooks/anotherim-env.sh" <<'HOOK'
+#! /usr/bin/env bash
+ANOTHERIM_APPRUN_UNSET=
+for v in GDK_BACKEND GTK_DATA_PREFIX GTK_THEME XDG_DATA_DIRS GSETTINGS_SCHEMA_DIR GI_TYPELIB_PATH GTK_EXE_PREFIX GTK_PATH GTK_IM_MODULE_FILE GDK_PIXBUF_MODULE_FILE GIO_EXTRA_MODULES GST_REGISTRY_REUSE_PLUGIN_SCANNER GST_PLUGIN_SYSTEM_PATH_1_0 GST_PLUGIN_PATH_1_0 GST_PLUGIN_SCANNER_1_0 GST_PTP_HELPER_1_0 WEBKIT_INJECTED_BUNDLE_PATH LD_LIBRARY_PATH LD_PRELOAD; do
+    if [ -n "${!v+x}" ]; then
+        export "ANOTHERIM_APPRUN_SAVED_$v=${!v}"
+    else
+        ANOTHERIM_APPRUN_UNSET="$ANOTHERIM_APPRUN_UNSET $v"
+    fi
+done
+export ANOTHERIM_APPRUN_UNSET
+HOOK
+chmod 755 "$appdir/apprun-hooks/anotherim-env.sh"
+grep -q 'apprun-hooks/"anotherim-env.sh"' "$appdir/AppRun" || \
+    sed -i '0,/^source "\$this_dir"\/apprun-hooks\//s||source "$this_dir"/apprun-hooks/"anotherim-env.sh"\n&|' "$appdir/AppRun"
+grep -q 'anotherim-env.sh' "$appdir/AppRun" || { echo "AppRun did not take the env hook" >&2; exit 1; }
+[ "$(grep -m1 'apprun-hooks/' "$appdir/AppRun")" = 'source "$this_dir"/apprun-hooks/"anotherim-env.sh"' ] || \
+    { echo "AppRun sources a hook before the env hook" >&2; exit 1; }
+
 cat > "$appdir/apprun-hooks/webkit.sh" <<HOOK
 #! /usr/bin/env bash
 # The bundled WebKitGTK: its library spawns the helper processes from
@@ -326,14 +347,15 @@ cat > "$appdir/apprun-hooks/webkit.sh" <<HOOK
 cd "\$APPDIR"
 export WEBKIT_INJECTED_BUNDLE_PATH="\$APPDIR/$wk_rel/injected-bundle"
 # linuxdeploy's gtk hook, sourced before this one, forces GDK_BACKEND=x11
-# ("Crash with Wayland backend on Wayland" -- the bundled libwayland/EGL
-# this script now leaves to the host), so on a Wayland session the app runs
-# through Xwayland, and WebKit's helpers say "Failed to open Wayland
-# display, fallback to X11" on the way. ANOTHERIM_GDK_BACKEND=wayland (or
-# any GDK_BACKEND value) tries the native backend instead.
-if [ -n "\${ANOTHERIM_GDK_BACKEND:-}" ]; then
-    export GDK_BACKEND="\$ANOTHERIM_GDK_BACKEND"
-fi
+# ("Crash with Wayland backend on Wayland" -- the bundled libwayland/EGL,
+# which this script now leaves to the host). Under XWayland the app was
+# blurry at fractional scales, had one scale for every monitor and no
+# xdg-activation (linux-9, 2026-11-02), so GDK gets its own fallback list
+# back: Wayland where the session is Wayland, else X11. The session's own
+# GDK_BACKEND, as the env hook saved it, wins over that, and
+# ANOTHERIM_GDK_BACKEND over both: ANOTHERIM_GDK_BACKEND=x11 is the way
+# back to XWayland should a machine need it.
+export GDK_BACKEND="\${ANOTHERIM_GDK_BACKEND:-\${ANOTHERIM_APPRUN_SAVED_GDK_BACKEND:-wayland,x11}}"
 HOOK
 chmod 755 "$appdir/apprun-hooks/webkit.sh"
 grep -q 'apprun-hooks/"webkit.sh"' "$appdir/AppRun" || \

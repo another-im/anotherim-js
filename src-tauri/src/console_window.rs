@@ -70,7 +70,7 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
             .inner_size(w, h)
             .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
             .resizable(true);
-        match crate::window_frame::dress_console(&app, builder).build() {
+        match crate::window_frame::own_webview_data(crate::window_frame::dress_console(&app, builder)).build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]

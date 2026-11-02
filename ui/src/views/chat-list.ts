@@ -41,11 +41,11 @@ import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { directLockLabel, isMtproto, isMtprotoDirect, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
-import { strangerAddress } from '../state/stranger-name.js';
+import { hinted, NO_HINT, strangerAddress, strangerHint } from '../state/stranger-name.js';
 import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
-import { addressStyles, addressTag } from './address-tag.js';
+import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { addListSearch } from './list-search.js';
 import { isSecret, secretName, secretPeer } from '../state/secret-chat.js';
 import { secretListLine } from './secret-words.js';
@@ -1162,8 +1162,9 @@ export class AimChatList extends LitElement {
         const direct = secret && (isMtprotoDirect(c) || !!sinfo?.direct);
         const secretLabel = direct ? t('Telegram-style secret chat') : t('Telegram secret chat');
         // A name its person chose and nobody vouched for has their address
-        // beside it, dim, on the same line (state/stranger-name.ts).
-        const address = self || pm || otr ? '' : strangerAddress(this.store, acc, c);
+        // beside it, dim, on the same line, or a gateway network's mark
+        // before it (state/stranger-name.ts).
+        const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
         return html`<li
             aria-current=${open ? 'true' : 'false'}
@@ -1207,8 +1208,8 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title">
-                            <span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${address ? 'name--stranger' : ''}">${name}</span>
-                            ${addressTag(address)}
+                            ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>
+                            ${addressTag(hint.address)}
                             ${otr ? secretLock(c.otr_trust ?? 'untrusted') : nothing}
                             ${secret
                                 ? html`<span class="secret-glyph secret--${sstate || 'unknown'}" title=${secretLabel}

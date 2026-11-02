@@ -29,6 +29,7 @@ NODE   ?= node
 # and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android bundle-android-gms \
+                 test-android-device \
                  docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
 ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms coverage-android
@@ -255,7 +256,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit release-check i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup bench-lists perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -407,11 +408,24 @@ MOCKDIST := build/ui-mock
 build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
-## check: tsc --noEmit over the UI, then the language catalogues (i18n-check).
-##   No network and no audit: a new advisory blocks a release (release-check),
+## check: tsc --noEmit over the UI, then the language catalogues (i18n-check),
+##   then the shell's macOS code type-checked (check-macos).
+##   No audit: a new advisory blocks a release (release-check),
 ##   not everyday coding (the user, 2026-10-27)
-check: i18n-check $(UI_MODULES)
+check: i18n-check $(UI_MODULES) check-macos
 	cd $(UI) && $(NPM) run check
+
+## check-macos: `cargo check --target aarch64-apple-darwin --features desktop`
+##   over the shell, nothing linked and no SDK (tools/check-macos.sh says how);
+##   the first run fetches the image's Rust's rust-std for the target, checked
+##   against a pinned checksum, into build/rust-std-darwin. On a Mac the real
+##   build compiles that code, so there it is skipped
+check-macos:
+ifeq ($(UNAME_S),Darwin)
+	@echo "check-macos: skipped on a Mac, where make app builds the same code"
+else
+	tools/check-macos.sh
+endif
 
 ## release-check: what a release needs beyond check: the nested libtacky is the
 ##   pinned commit (check-pins) and the RustSec audit passes (audit, online)
@@ -458,7 +472,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback aumid device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage
+SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item autostart_run url_scheme log_file startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic touch_reuse notice_mac update_check push_linger
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -518,7 +532,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the files dropped on a window and what a window may load, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, the Windows toasts' AppUserModelID and its registry key, the session's lock on macOS and Windows and what it asks of libtacky, a pasted picture's clipboard target, the window frame's defaults and macOS's title-bar double-click, the backend's frames gathered into runs for the page, and shared out among the page windows, the call window's places, tile corners and kept size), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the files dropped on a window and what a window may load, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, the Windows toasts' AppUserModelID and its registry key, their XML, tag, group and quiet-state rule, the Windows autostart's Run value, xmpp: scheme, log file and start-up message boxes, the taskbar flash for a message, the main window's kept place on Windows, the session's lock on macOS and Windows and what it asks of libtacky, a pasted picture's clipboard target, the window frame's defaults and macOS's title-bar double-click, the backend's frames gathered into runs for the page, and shared out among the page windows, the call window's places, tile corners and kept size, the Linux autostart entry's program and file, the call's idle inhibition, how long a push start stays up), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -937,6 +951,17 @@ bundle-android: check-pins
 ##   ANOTHER_IM_GOOGLE_SERVICES names mounted there
 bundle-android-gms: check-pins
 	@$(ANDROID_RUN) make apk-gms
+
+## test-android-device: the device lane (docker/android-emulator.sh,
+##   docs/android.md): the free debug apk on a headless
+##   Android 15 emulator in the emulator image (KVM; skipped where the host
+##   has no /dev/kvm) -- cold start and the page's bridge, Reply from the
+##   shade, a push through a fake distributor under deep Doze, "Stay
+##   connected" back after an update. Results in build/android-device. Build
+##   the apk first: `ANOTHER_IM_ANDROID_DEBUG=1 make bundle-android`. Not
+##   beside another Android build or emulator run on the machine.
+test-android-device:
+	@docker/run.sh emulator docker/android-emulator.sh
 
 # ---------------------------------------------------------------------------
 # Windows: the same app as an NSIS installer, x86_64, cross-built in the

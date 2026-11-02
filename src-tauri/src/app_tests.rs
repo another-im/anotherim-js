@@ -321,6 +321,10 @@ struct Shown {
     image: Option<String>,
     urgency: u8,
     quiet: bool,
+    actions: Vec<String>,
+    resident: bool,
+    category: Option<String>,
+    timeout: i32,
 }
 
 /// org.freedesktop.Notifications, as a desktop's notification server.
@@ -342,9 +346,9 @@ impl Notices {
         _icon: String,
         summary: String,
         body: String,
-        _actions: Vec<String>,
+        actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
-        _timeout: i32,
+        timeout: i32,
     ) -> zbus::fdo::Result<u32> {
         if self.refuse.load(Ordering::SeqCst) {
             return Err(zbus::fdo::Error::Failed("the server is going away".into()));
@@ -352,8 +356,10 @@ impl Notices {
         let image = hints.get("image-path").and_then(|v| String::try_from(v.clone()).ok());
         let urgency = hints.get("urgency").and_then(|v| u8::try_from(v.clone()).ok()).unwrap_or(9);
         let quiet = hints.get("suppress-sound").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        let resident = hints.get("resident").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        let category = hints.get("category").and_then(|v| String::try_from(v.clone()).ok());
         let id = if replaces_id != 0 { replaces_id } else { self.next.fetch_add(1, Ordering::SeqCst) + 1 };
-        self.shown.lock().unwrap().push(Shown { replaces: replaces_id, id, summary, body, image, urgency, quiet });
+        self.shown.lock().unwrap().push(Shown { replaces: replaces_id, id, summary, body, image, urgency, quiet, actions, resident, category, timeout });
         Ok(id)
     }
 
@@ -452,6 +458,133 @@ impl Portal {
     }
 }
 
+/// The XDG FileChooser portal's SaveFile: what was asked (parent, title,
+/// options), answered on the request's path a moment later with `answer`
+/// (the response code and the uris), as the portal does once the person
+/// has picked.
+#[derive(Default, Clone)]
+struct Chooser {
+    asked: Arc<Mutex<Vec<(String, String, HashMap<String, OwnedValue>)>>>,
+    answer: Arc<Mutex<(u32, Vec<String>)>>,
+    conn: Arc<Mutex<Option<zbus::blocking::Connection>>>,
+}
+
+/// Answer the portal request at `path` with `code` and `results`, from
+/// `conn`, a moment later (after the method's reply).
+fn respond(conn: zbus::blocking::Connection, path: String, code: u32, results: HashMap<String, OwnedValue>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        conn.emit_signal(None::<&str>, path.as_str(), "org.freedesktop.portal.Request", "Response", &(code, results)).unwrap();
+    });
+}
+
+/// The request path a portal call with these options answers on.
+fn request_of(header: &zbus::message::Header<'_>, options: &HashMap<String, OwnedValue>) -> String {
+    let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+    let token = options.get("handle_token").and_then(|v| String::try_from(v.try_clone().unwrap()).ok()).unwrap_or_default();
+    crate::portal_logic::request_path(&sender, &token)
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.FileChooser")]
+impl Chooser {
+    fn save_file(&self, parent: String, title: String, options: HashMap<String, OwnedValue>, #[zbus(header)] header: zbus::message::Header<'_>) -> zbus::zvariant::OwnedObjectPath {
+        let path = request_of(&header, &options);
+        self.asked.lock().unwrap().push((parent, title, options));
+        let (code, uris) = self.answer.lock().unwrap().clone();
+        let mut results = HashMap::new();
+        if !uris.is_empty() {
+            results.insert("uris".to_owned(), owned(ZValue::from(uris)));
+        }
+        respond(self.conn.lock().unwrap().clone().unwrap(), path.clone(), code, results);
+        zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        4
+    }
+}
+
+/// The XDG Background portal's RequestBackground: the options asked,
+/// answered with `answer` (the response code, and the `background` and
+/// `autostart` results).
+#[derive(Default, Clone)]
+struct Backgrounder {
+    asked: Arc<Mutex<Vec<HashMap<String, OwnedValue>>>>,
+    answer: Arc<Mutex<(u32, bool, bool)>>,
+    conn: Arc<Mutex<Option<zbus::blocking::Connection>>>,
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.Background")]
+impl Backgrounder {
+    fn request_background(&self, _parent: String, options: HashMap<String, OwnedValue>, #[zbus(header)] header: zbus::message::Header<'_>) -> zbus::zvariant::OwnedObjectPath {
+        let path = request_of(&header, &options);
+        self.asked.lock().unwrap().push(options);
+        let (code, background, autostart) = *self.answer.lock().unwrap();
+        let mut results = HashMap::new();
+        results.insert("background".to_owned(), owned(ZValue::from(background)));
+        results.insert("autostart".to_owned(), owned(ZValue::from(autostart)));
+        respond(self.conn.lock().unwrap().clone().unwrap(), path.clone(), code, results);
+        zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        2
+    }
+}
+
+/// org.freedesktop.ScreenSaver, as a desktop without the Inhibit portal has
+/// it: what was inhibited, with which reason, and the cookies let go.
+#[derive(Default, Clone)]
+struct Saver {
+    inhibited: Arc<Mutex<Vec<(String, String)>>>,
+    uninhibited: Arc<Mutex<Vec<u32>>>,
+}
+
+#[zbus::interface(name = "org.freedesktop.ScreenSaver")]
+impl Saver {
+    fn inhibit(&self, app: String, reason: String) -> u32 {
+        self.inhibited.lock().unwrap().push((app, reason));
+        77
+    }
+
+    #[zbus(name = "UnInhibit")]
+    fn un_inhibit(&self, cookie: u32) {
+        self.uninhibited.lock().unwrap().push(cookie);
+    }
+}
+
+/// The XDG Inhibit portal: the flags, reason and token asked, answering
+/// one request object, whose closes `Request` counts.
+#[derive(Default, Clone)]
+struct Inhibitor {
+    asked: Arc<Mutex<Vec<(u32, String, String)>>>,
+}
+
+const INHIBIT_REQUEST: &str = "/org/freedesktop/portal/desktop/request/test/anotherim_call";
+
+#[zbus::interface(name = "org.freedesktop.portal.Inhibit")]
+impl Inhibitor {
+    fn inhibit(&self, _window: String, flags: u32, options: HashMap<String, OwnedValue>) -> zbus::zvariant::OwnedObjectPath {
+        let o = strings(options);
+        self.asked.lock().unwrap().push((flags, o.get("reason").cloned().unwrap_or_default(), o.get("handle_token").cloned().unwrap_or_default()));
+        zbus::zvariant::OwnedObjectPath::try_from(INHIBIT_REQUEST).unwrap()
+    }
+}
+
+#[derive(Default, Clone)]
+struct Request {
+    closed: Arc<AtomicU32>,
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.Request")]
+impl Request {
+    fn close(&self) {
+        self.closed.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// The menu a tray item exports (com.canonical.dbusmenu), as a panel reads
 /// it: each item's id and label.
 fn menu_items(conn: &zbus::blocking::Connection, dest: &str, path: &str) -> Vec<(i32, String)> {
@@ -520,7 +653,17 @@ fn seed_config() -> crate::push_crypto::Keys {
     let x: Vec<u8> = (1..=32).collect();
     keys.x25519_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(x);
     keys.token = "anotherim-test".into();
+    // A push start's tag (linux-3): no page there to map it.
+    if crate::app::started_for_a_push() {
+        keys.tags.insert("T1".into(), "ann@another.im".into());
+    }
     std::fs::write(dir.join("unifiedpush.json"), serde_json::to_vec(&keys).unwrap()).unwrap();
+    // A profile's own (profile.rs), where the push start reads them.
+    if let Ok(name) = std::env::var("ANOTHER_IM_PROFILE") {
+        let own = dir.join("profiles").join(name);
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("unifiedpush.json"), serde_json::to_vec(&keys).unwrap()).unwrap();
+    }
     std::fs::write(dir.join("background.json"), br#"{"hide_on_close":true}"#).unwrap();
     // The Flatpak's drops (app.rs's in_flatpak, a file of the tests' own).
     std::fs::write(std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".flatpak-info"), b"[Application]
@@ -676,6 +819,19 @@ fn files(cx: &Ctx) {
     assert_eq!(trimmed, json!([1, 10, 5, 5]), "the copy not pending is removed, the pending one kept");
     assert!(std::path::Path::new(k1.as_str().unwrap()).exists() && !std::path::Path::new(k2.as_str().unwrap()).exists());
 
+    // file_adopt: a shared file moved from the shell's incoming copy into the outbox, nothing else.
+    let share = app.path().app_cache_dir().unwrap().join("incoming").join("s-1");
+    std::fs::create_dir_all(&share).unwrap();
+    std::fs::write(share.join("0"), b"shared video").unwrap();
+    let adopted = ok(&main, "file_adopt", json!({ "path": share.join("0"), "name": "clip 1.mp4" }));
+    let adopted = std::path::PathBuf::from(adopted.as_str().unwrap());
+    assert_eq!(adopted.parent(), Some(outbox.as_path()));
+    assert_eq!(std::fs::read(&adopted).unwrap(), b"shared video");
+    assert!(!share.join("0").exists());
+    assert_eq!(err(&main, "file_adopt", json!({ "path": share.join("0"), "name": "x" })), "not a shared file");
+    assert_eq!(err(&main, "file_adopt", json!({ "path": k1, "name": "x" })), "not a shared file");
+    std::fs::remove_file(&adopted).unwrap();
+
     // A download: a scratch path, the backend writes it, file_take collects and removes.
     let scratch = ok(&main, "file_scratch", json!({ "name": "dl.bin" }));
     let scratch = std::path::PathBuf::from(scratch.as_str().unwrap());
@@ -711,9 +867,10 @@ fn files(cx: &Ctx) {
     assert_eq!(std::path::Path::new(beside.as_str().unwrap()).file_name().unwrap(), "notes-2.txt");
     assert!(!target.exists(), "nothing written through the link");
 
-    // file_save through the save dialog is not run here: the dialog is
-    // parented to the window through its X11 or Wayland handle, which a
-    // broadway window has not (gdk_x11_window_get_xid on it aborts).
+    // file_save through the plugin's save dialog is not run here: the
+    // dialog is parented to the window through its X11 or Wayland handle,
+    // which a broadway window has not (gdk_x11_window_get_xid on it
+    // aborts). The Flatpak's portal dialog is (`portal_save`).
 
     // Files dropped on the window: the stages told to its page, the files
     // read back once.
@@ -909,6 +1066,13 @@ fn background(cx: &Ctx) {
     let text = std::fs::read_to_string(&entry).unwrap();
     let exe = std::env::current_exe().unwrap();
     assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
+    assert_eq!(s["autostart_stale"], json!(false));
+    // An entry left by an AppImage's mount, gone since: on, and stale.
+    std::fs::write(&entry, "[Desktop Entry]\nType=Application\nExec=/tmp/.mount_gone/usr/bin/anotherim --background\n").unwrap();
+    let s = ok(&main, "background_status", json!({}));
+    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(true)), "{s}");
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart_stale"], json!(false), "written afresh: {s}");
     let s = ok(&main, "background_set", json!({ "autostart": false }));
     assert_eq!(s["autostart"], json!(false));
     assert!(!entry.exists());
@@ -946,7 +1110,11 @@ fn notices(cx: &Ctx) {
     ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "two", "icon": format!("data:image/png;base64,{PNG}") }));
     let second = shown(2);
     assert_eq!((second.replaces, second.urgency, second.quiet, second.image.as_deref()), (first.id, 1, false, Some(image.as_str())));
-    ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "three", "icon": "data:text/plain,hi" }));
+    // The page's sound plays (Linux never holds it back, only Windows'
+    // quiet state does, windows-5), and a Reply box's words, Windows' alone,
+    // change nothing here.
+    let sound = ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "three", "icon": "data:text/plain,hi", "replyLabel": "Reply", "replyHint": "Write a message…" }));
+    assert_eq!(sound, json!(true));
     assert_eq!(shown(3).image, None);
     ok(&main, "notify_withdraw", json!({ "key": key }));
     assert_eq!(*cx.notices.closed.lock().unwrap(), vec![first.id]);
@@ -960,6 +1128,9 @@ fn notices(cx: &Ctx) {
     main.hide().unwrap();
     until("hidden", || !main.is_visible().unwrap());
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(999u32, "default")).unwrap();
+    // The server's activation token first (spec 1.2), kept for the click
+    // and handed to the window's present (activation.rs; X11's here).
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActivationToken", &(up.id, "notice-token_TIME42")).unwrap();
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(up.id, "default")).unwrap();
     assert_eq!(next(&clicks), json!({ "key": norm }));
     until("shown", || main.is_visible().unwrap());
@@ -1137,12 +1308,12 @@ fn badge(cx: &Ctx) {
 fn tray(cx: &Ctx) {
     let app = &cx.app;
     let main = cx.main();
-    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true, "background": "" }));
     let hosts = hear(app, "tray://host");
     let watcher = Watcher::default();
     let watching = serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher.clone());
     assert_eq!(next(&hosts), json!({ "supported": true }));
-    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": true, "available": true, "show_icon": true, "stay_connected": true }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": true, "available": true, "show_icon": true, "stay_connected": true, "background": "" }));
 
     // The item, its menu, as the panel finds them.
     until("the tray item", || !watcher.items.lock().unwrap().is_empty());
@@ -1199,7 +1370,7 @@ fn tray(cx: &Ctx) {
     main.hide().unwrap();
     until("hidden", || !main.is_visible().unwrap());
     let s = ok(&main, "tray_set", json!({ "showIcon": false }));
-    assert_eq!(s, json!({ "supported": true, "available": false, "show_icon": false, "stay_connected": true }));
+    assert_eq!(s, json!({ "supported": true, "available": false, "show_icon": false, "stay_connected": true, "background": "" }));
     until("shown again with no icon", || main.is_visible().unwrap());
     assert_eq!(ok(&main, "tray_set", json!({ "showIcon": true }))["available"], json!(true));
     assert_eq!(ok(&main, "tray_set", json!({ "stayConnected": false }))["stay_connected"], json!(false));
@@ -1560,7 +1731,14 @@ fn call_windows(cx: &Ctx) {
     let main = cx.main();
     let acc = "ann@example.org";
     let open = |key: &str, sid: &str| ok(&main, "call_window_open", json!({ "key": key, "acc": acc, "sid": sid, "title": "Call with Bob", "raise": false }));
+    // linux-4: the desktop kept awake from the first call window to the
+    // last; with no Inhibit portal (frame's portal has Settings alone),
+    // through org.freedesktop.ScreenSaver.
+    let saver = Saver::default();
+    cx.keep(serve("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", saver.clone()));
     let label = open("k1", "s1").as_str().unwrap().to_owned();
+    until("the screensaver inhibited", || saver.inhibited.lock().unwrap().len() == 1);
+    assert_eq!(saver.inhibited.lock().unwrap()[0], ("another.im".to_owned(), "A call is in progress".to_owned()));
     assert!(crate::call_windows::is_call_label(&label), "{label}");
     until("the call window", || app.get_webview_window(&label).is_some());
     let call = app.get_webview_window(&label).unwrap();
@@ -1596,23 +1774,290 @@ fn call_windows(cx: &Ctx) {
     // tray's rule (hidden to the tray here) run, nothing hung up.
     ok(&main, "call_window_close", json!({ "key": "k1" }));
     until("the call window gone", || app.get_webview_window(&label).is_none());
+    until("the screensaver let go", || *saver.uninhibited.lock().unwrap() == vec![77]);
     assert!(!main.is_visible().unwrap());
     assert_eq!(hangs().len(), before);
     main.show().unwrap();
     until("shown again", || main.is_visible().unwrap());
 
+    // The Inhibit portal there: it is asked, idle and suspend, and its
+    // request closed when the call window goes; the screensaver not again.
+    let (inhibitor, request) = (Inhibitor::default(), Request::default());
+    let portal_owner: String = cx
+        .bus
+        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &("org.freedesktop.portal.Desktop",))
+        .ok()
+        .and_then(|m| m.body().deserialize::<String>().ok())
+        .unwrap_or_default();
+    let held = cx.held.lock().unwrap().iter().find(|c| c.unique_name().is_some_and(|n| n.as_str() == portal_owner)).cloned();
+    let portal = match held {
+        Some(c) => c,
+        None => {
+            let c = serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Portal::default());
+            cx.keep(c.clone());
+            c
+        }
+    };
+    assert!(portal.object_server().at("/org/freedesktop/portal/desktop", inhibitor.clone()).unwrap());
+    assert!(portal.object_server().at(INHIBIT_REQUEST, request.clone()).unwrap());
     // Low 9: a decline the main window did not take, left to the shell.
     let label = open("k2", "s2").as_str().unwrap().to_owned();
     until("the second call window", || app.get_webview_window(&label).is_some());
+    until("the portal asked", || inhibitor.asked.lock().unwrap().len() == 1);
+    let (flags, reason, token) = inhibitor.asked.lock().unwrap()[0].clone();
+    assert_eq!((flags, reason.as_str()), (crate::inhibit_logic::PORTAL_FLAGS, "A call is in progress"));
+    assert!(token.starts_with("anotherim_call_"), "{token}");
     let call = app.get_webview_window(&label).unwrap();
     ok(&call, "call_window_attach", json!({}));
     ok(&call, "call_window_done", json!({ "hangUp": true, "action": "reject" }));
     until("the second call window gone", || app.get_webview_window(&label).is_none());
+    until("the portal's request closed", || request.closed.load(Ordering::SeqCst) == 1);
+    assert_eq!(saver.inhibited.lock().unwrap().len(), 1, "the portal, not the screensaver, the second time");
     until("the call declined by the shell", || sent().iter().any(|f| f.contains(r#""calls","reject""#) && f.contains(r#""sid":"s2""#)));
     assert!(main.is_visible().unwrap());
 }
 
-/// A second launch, as the single-instance plugin hands it over the bus:
+/// An incoming call's own notice (linux-11): critical, resident, never
+/// expiring, Answer and Decline; its buttons told to the main window as a
+/// call window's are, Answer and a click raising the call's window with
+/// the click's activation token, or the main window where it has none.
+fn call_notices(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let signal = |member: &str, body: &(u32, &str)| {
+        cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", member, body).unwrap();
+    };
+    let count = || cx.notices.shown.lock().unwrap().len();
+    let shown = |n: usize| {
+        until("the call's notice", || count() >= n);
+        cx.notices.shown.lock().unwrap()[n - 1].clone()
+    };
+    let before = count();
+    let args = |key: &str| json!({ "key": key, "title": "Bob", "body": "Incoming <video> call", "answer": "Ответить", "decline": "", "icon": null });
+    assert_eq!(ok(&main, "notify_call", args("c1")), json!(true));
+    let n = shown(before + 1);
+    assert_eq!((n.summary.as_str(), n.body.as_str()), ("Bob", "Incoming &lt;video&gt; call"));
+    assert_eq!((n.urgency, n.quiet, n.resident, n.timeout, n.category.as_deref()), (2, true, true, 0, Some("call.incoming")));
+    assert_eq!(n.actions, ["default", "", "answer", "Ответить", "decline", "Decline"]);
+    // The same call again: its notice replaced, not a second one.
+    ok(&main, "notify_call", args("c1"));
+    assert_eq!(shown(before + 2).replaces, n.id);
+    // Not from a window that does not own the calls; no key, or one too long.
+    let call = ok(&main, "call_window_open", json!({ "key": "c1", "acc": "ann@example.org", "sid": "s1", "title": "Call with Bob", "raise": false })).as_str().unwrap().to_owned();
+    until("the call window", || app.get_webview_window(&call).is_some());
+    let window = app.get_webview_window(&call).unwrap();
+    assert!(invoke(&window, "notify_call", args("c9")).is_err());
+    assert_eq!(err(&main, "notify_call", args("")), "no call");
+    assert_eq!(err(&main, "notify_call", args(&"x".repeat(crate::call_windows::MAX_ID + 1))), "no call");
+
+    let actions = hear(app, "call-window://action");
+    let clicks = hear(app, "notification://activated");
+    // Decline: the page told, nothing brought up.
+    window.hide().unwrap();
+    until("the call window hidden", || !window.is_visible().unwrap());
+    signal("ActionInvoked", &(n.id, "decline"));
+    assert_eq!(next(&actions), json!({ "key": "c1", "action": "reject" }));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!window.is_visible().unwrap(), "a decline raises nothing");
+    // Answer, with the server's token: the page told, the call's window up.
+    signal("ActivationToken", &(n.id, "call-token_TIME7"));
+    signal("ActionInvoked", &(n.id, "answer"));
+    assert_eq!(next(&actions), json!({ "key": "c1", "action": "accept" }));
+    until("the call window raised", || window.is_visible().unwrap());
+    // A click on the notice: the window up, the call left ringing.
+    window.hide().unwrap();
+    until("the call window hidden", || !window.is_visible().unwrap());
+    signal("ActionInvoked", &(n.id, "default"));
+    until("the call window raised by the click", || window.is_visible().unwrap());
+    // An action of no call's notice, and one no button of ours sends.
+    signal("ActionInvoked", &(4243, "answer"));
+    signal("ActionInvoked", &(n.id, "inline-reply"));
+    quiet(&actions);
+    quiet(&clicks);
+
+    // A call with no window of its own (drawn in the main window's sheet):
+    // Answer takes it and brings the main window up, the sheet opened.
+    ok(&main, "notify_call", args("c2"));
+    let two = shown(before + 3);
+    assert_ne!(two.id, n.id);
+    main.hide().unwrap();
+    until("the main window hidden", || !main.is_visible().unwrap());
+    signal("ActionInvoked", &(two.id, "answer"));
+    assert_eq!(next(&actions), json!({ "key": "c2", "action": "accept" }));
+    assert_eq!(next(&actions), json!({ "key": "c2", "action": "expand" }));
+    until("the main window raised", || main.is_visible().unwrap());
+
+    // Withdrawn as the call stops ringing; a second withdraw closes nothing.
+    let closed = cx.notices.closed.lock().unwrap().len();
+    ok(&main, "notify_call_withdraw", json!({ "key": "c1" }));
+    ok(&main, "notify_call_withdraw", json!({ "key": "c1" }));
+    assert_eq!(cx.notices.closed.lock().unwrap()[closed..], [n.id]);
+    assert!(invoke(&window, "notify_call_withdraw", json!({ "key": "c2" })).is_err());
+    // Dismissed by the person: forgotten, its buttons no longer the call's.
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(two.id, 2u32)).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    ok(&main, "notify_call_withdraw", json!({ "key": "c2" }));
+    assert_eq!(cx.notices.closed.lock().unwrap().len(), closed + 1);
+    signal("ActionInvoked", &(two.id, "answer"));
+    quiet(&actions);
+    // A server that refuses.
+    cx.notices.refuse.store(true, Ordering::SeqCst);
+    assert!(err(&main, "notify_call", args("c3")).starts_with("Notify failed"));
+    cx.notices.refuse.store(false, Ordering::SeqCst);
+    ok(&main, "call_window_close", json!({ "key": "c1" }));
+    until("the call window gone", || app.get_webview_window(&call).is_none());
+}
+
+/// The portal's connection: the one an earlier scenario serves the
+/// portal's name on, else one served now (and kept).
+fn portal_conn(cx: &Ctx) -> zbus::blocking::Connection {
+    let owner: String = cx
+        .bus
+        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &("org.freedesktop.portal.Desktop",))
+        .ok()
+        .and_then(|m| m.body().deserialize::<String>().ok())
+        .unwrap_or_default();
+    let held = cx.held.lock().unwrap().iter().find(|c| c.unique_name().is_some_and(|n| n.as_str() == owner)).cloned();
+    held.unwrap_or_else(|| {
+        let c = serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Portal::default());
+        cx.keep(c.clone());
+        c
+    })
+}
+
+/// linux-6: inside the Flatpak, Save goes through the FileChooser portal
+/// (the desktop's dialog over the whole home), not GTK's in-sandbox chooser.
+fn portal_save(cx: &Ctx) {
+    let main = cx.main();
+    let portal = portal_conn(cx);
+    let chooser = Chooser::default();
+    *chooser.conn.lock().unwrap() = Some(portal.clone());
+    assert!(portal.object_server().at("/org/freedesktop/portal/desktop", chooser.clone()).unwrap());
+    crate::portal::FORCE_FLATPAK.store(true, Ordering::SeqCst);
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    let docs = home.join("Documents");
+    std::fs::create_dir_all(&docs).unwrap();
+    let save = |name: &str| {
+        invoke_raw(&main, "file_save", InvokeBody::Raw(b"anywhere".to_vec()), &[("x-name", hv(name.as_bytes())), ("x-title", hv("%D0%A1%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B8%D1%82%D1%8C".as_bytes()))])
+    };
+    // Picked in Documents, a folder the sandbox does not see: written there.
+    *chooser.answer.lock().unwrap() = (0, vec![format!("file://{}/picked%20one.txt", docs.display())]);
+    let saved = save("report.txt").unwrap().json();
+    let picked = docs.join("picked one.txt");
+    assert_eq!(saved, json!(picked));
+    assert_eq!(std::fs::read(&picked).unwrap(), b"anywhere");
+    let (parent, title, options) = chooser.asked.lock().unwrap()[0].clone();
+    // Broadway has neither an X11 window nor an xdg-foreign handle.
+    assert_eq!((parent.as_str(), title.as_str()), ("", "Сохранить"));
+    assert_eq!(options.get("current_name").and_then(|v| String::try_from(v.try_clone().unwrap()).ok()).as_deref(), Some("report.txt"));
+    let folder = options.get("current_folder").and_then(|v| Vec::<u8>::try_from(v.try_clone().unwrap()).ok()).unwrap();
+    assert!(folder.ends_with(b"\0") && folder.len() > 1, "{folder:?}");
+    assert_eq!(options.get("modal").and_then(|v| bool::try_from(v.try_clone().unwrap()).ok()), Some(true));
+    // What was saved there is this process's to open.
+    ok(&main, "file_open", json!({ "path": picked }));
+    until("the opener", || opened().contains(&picked.to_string_lossy().into_owned()));
+    // Cancelled; failed; granted with no file; without a title, "Save".
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert_eq!(save("a.txt").unwrap_err(), json!("cancelled"));
+    *chooser.answer.lock().unwrap() = (2, vec![]);
+    assert_eq!(save("a.txt").unwrap_err(), json!("the save dialog failed"));
+    *chooser.answer.lock().unwrap() = (0, vec!["https://example.org/a".to_owned()]);
+    assert_eq!(save("a.txt").unwrap_err(), json!("the save dialog gave no file"));
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert!(invoke_raw(&main, "file_save", InvokeBody::Raw(b"x".to_vec()), &[("x-name", hv(b"b.txt"))]).is_err());
+    assert_eq!(chooser.asked.lock().unwrap().last().unwrap().1, "Save");
+    // A quiet save stays out of the dialog, in the Flatpak too.
+    let n = chooser.asked.lock().unwrap().len();
+    invoke_raw(&main, "file_save", InvokeBody::Raw(b"q".to_vec()), &[("x-name", hv(b"quiet.txt")), ("x-quiet", hv(b"1"))]).unwrap();
+    assert_eq!(chooser.asked.lock().unwrap().len(), n);
+    crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
+    portal.object_server().remove::<Chooser, _>("/org/freedesktop/portal/desktop").unwrap();
+}
+
+/// linux-8: in the Flatpak with no tray icon, "Stay connected" and
+/// autostart go through the Background portal; once it allows, closing the
+/// window hides it (the desktop lists the app among its background apps).
+fn background_portal(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let tray = || ok(&main, "tray_status", json!({}));
+    let status = || ok(&main, "background_status", json!({}));
+    let before = tray();
+    ok(&main, "tray_set", json!({ "showIcon": false, "stayConnected": false }));
+    ok(&main, "background_set", json!({ "autostart": false }));
+    let portal = portal_conn(cx);
+    let bgp = Backgrounder::default();
+    *bgp.conn.lock().unwrap() = Some(portal.clone());
+    assert!(portal.object_server().at("/org/freedesktop/portal/desktop", bgp.clone()).unwrap());
+    let opt = |o: &HashMap<String, OwnedValue>, k: &str| -> String {
+        let Some(v) = o.get(k) else { return String::new() };
+        if let Ok(b) = bool::try_from(v) {
+            return b.to_string();
+        }
+        if let Ok(list) = Vec::<String>::try_from(v.try_clone().unwrap()) {
+            return list.join(" ");
+        }
+        String::try_from(v.try_clone().unwrap()).unwrap_or_default()
+    };
+
+    // Outside the Flatpak: nothing asked, nothing offered without the icon.
+    crate::background_portal::start(app);
+    assert_eq!(tray()["background"], json!(""));
+    assert_eq!(status()["hide_on_close_available"], json!(false));
+
+    crate::portal::FORCE_FLATPAK.store(true, Ordering::SeqCst);
+    app.state::<crate::tray::Tray>().set_background_pending(true);
+    crate::background_portal::start(app);
+    until("the portal found", || tray()["background"] == json!("possible"));
+    assert!(bgp.asked.lock().unwrap().is_empty(), "nothing wanted, nothing asked");
+    let s = status();
+    assert_eq!((s["hide_on_close_available"].clone(), s["hide_on_close_where"].clone()), (json!(true), json!("background")), "{s}");
+    assert_eq!((s["autostart_available"].clone(), s["autostart"].clone()), (json!(true), json!(false)), "{s}");
+    // Not allowed yet: closing still quits, so the window is not left hidden by it.
+    // Turned on: asked, allowed, kept among the background apps.
+    *bgp.answer.lock().unwrap() = (0, true, false);
+    let t = ok(&main, "tray_set", json!({ "stayConnected": true }));
+    assert_eq!((t["background"].clone(), t["stay_connected"].clone()), (json!("granted"), json!(true)), "{t}");
+    let asked = bgp.asked.lock().unwrap()[0].clone();
+    assert_eq!(opt(&asked, "autostart"), "false");
+    assert_eq!(opt(&asked, "commandline"), "anotherim --background");
+    assert!(opt(&asked, "reason").contains("Stay connected"), "{}", opt(&asked, "reason"));
+    main.close().unwrap();
+    until("hidden, not quit", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown again", || main.is_visible().unwrap());
+    // Autostart: the portal writes the entry, and says so.
+    *bgp.answer.lock().unwrap() = (0, true, true);
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart"], json!(true), "{s}");
+    assert_eq!(opt(bgp.asked.lock().unwrap().last().unwrap(), "autostart"), "true");
+    *bgp.answer.lock().unwrap() = (0, true, false);
+    assert_eq!(ok(&main, "background_set", json!({ "autostart": false }))["autostart"], json!(false));
+    assert_eq!(opt(bgp.asked.lock().unwrap().last().unwrap(), "autostart"), "false");
+    // Refused: nothing offered, closing quits again, autostart unavailable.
+    app.state::<crate::tray::Tray>().set_background(crate::tray_logic::Background::Possible);
+    *bgp.answer.lock().unwrap() = (1, false, false);
+    let t = ok(&main, "tray_set", json!({ "stayConnected": true }));
+    assert_eq!(t["background"], json!(""), "{t}");
+    let s = status();
+    assert_eq!((s["hide_on_close_available"].clone(), s["autostart_available"].clone(), s["hide_on_close_where"].clone()), (json!(false), json!(false), json!("")), "{s}");
+    assert_eq!(err(&main, "background_set", json!({ "autostart": true })), "autostart is not available on this platform");
+    ok(&main, "background_set", json!({ "autostart": false }));
+    // At start with "Stay connected" on: asked at once.
+    app.state::<crate::tray::Tray>().set_background(crate::tray_logic::Background::None);
+    *bgp.answer.lock().unwrap() = (0, true, false);
+    let n = bgp.asked.lock().unwrap().len();
+    crate::background_portal::start(app);
+    until("asked at start", || bgp.asked.lock().unwrap().len() == n + 1);
+    until("allowed at start", || tray()["background"] == json!("granted"));
+
+    crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
+    app.state::<crate::tray::Tray>().set_background(crate::tray_logic::Background::None);
+    portal.object_server().remove::<Backgrounder, _>("/org/freedesktop/portal/desktop").unwrap();
+    ok(&main, "tray_set", json!({ "showIcon": before["show_icon"], "stayConnected": before["stay_connected"] }));
+}
+
+/// A second launch, as the single-instance plugin hands it over the bus:/// A second launch, as the single-instance plugin hands it over the bus:/// A second launch, as the single-instance plugin hands it over the bus:
 /// an `xmpp:` link kept for the page, the window used last brought up.
 fn second_launch(cx: &Ctx) {
     let app = &cx.app;
@@ -1630,7 +2075,15 @@ fn second_launch(cx: &Ctx) {
     assert_eq!(ok(&main, "deep_link_take", json!({})), json!("xmpp:bob@example.org?message"));
     until("brought up", || main.is_visible().unwrap());
     launch(vec!["anotherim"]);
+    // A second launch that brought the desktop's startup token
+    // (activation.rs forward_second_launch): the window up with it.
+    main.hide().unwrap();
+    until("hidden again", || !main.is_visible().unwrap());
+    launch(vec!["anotherim", "--activation-token=dock-token_TIME7"]);
+    until("brought up with a token", || main.is_visible().unwrap());
     quiet(&links);
+    // What the display lets the call window do: everything off Wayland.
+    assert_eq!(ok(&main, "display_caps", json!({})), json!({ "can_place": true, "wayland": false }));
 }
 
 /// What only the page itself can do: fetch the native video stream's
@@ -1683,13 +2136,78 @@ fn quit(cx: &Ctx) {
     let _ = invoke(&cx.main(), "app_quit", json!({}));
 }
 
+/// The processes this one started that run WebKit (its web and network
+/// processes), by their parent and their name.
+fn webkit_children() -> Vec<String> {
+    let me = std::process::id().to_string();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else { continue };
+        // pid (comm) state ppid ...: the name may hold spaces, the ppid
+        // follows its closing parenthesis.
+        let Some(close) = stat.rfind(')') else { continue };
+        let ppid = stat[close + 1..].split_whitespace().nth(1).unwrap_or("");
+        let comm = stat.find('(').map(|o| stat[o + 1..close].to_owned()).unwrap_or_default();
+        if ppid == me && comm.contains("WebKit") {
+            found.push(comm);
+        }
+    }
+    found
+}
+
+/// A push as the distributor hands it to the connector.
+fn push_message(cx: &Ctx, bytes: Vec<u8>) {
+    let mut args: HashMap<&str, ZValue<'_>> = HashMap::new();
+    args.insert("token", ZValue::from("anotherim-test"));
+    args.insert("message", ZValue::from(bytes));
+    args.insert("id", ZValue::from("m1"));
+    cx.bus
+        .call_method(Some("im.another.messenger"), "/org/unifiedpush/Connector", Some("org.unifiedpush.Connector2"), "Message", &(args,))
+        .unwrap();
+}
+
+/// Whether the event loop still runs: the main thread answers.
+fn loop_runs(app: &AppHandle) -> bool {
+    let (tx, rx) = channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(());
+    })
+    .is_ok()
+        && rx.recv_timeout(Duration::from_secs(2)).is_ok()
+}
+
 /// Started by the distributor for a push (`--unifiedpush --background`),
-/// under a profile: no window, and gone again when no notice is clicked.
+/// under a profile (linux-3): no window, no WebKit, no backend; the push's
+/// notice up, and the app still there past the grace while it is; a click
+/// on it makes the whole app, its page opening the notice's chat.
 fn push_start(cx: &Ctx) {
     let app = &cx.app;
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(app.webview_windows().is_empty(), "no window for a push");
+    assert!(webkit_children().is_empty(), "no WebKit for a push: {:?}", webkit_children());
+    assert!(fake_tacky::log("").is_empty(), "no backend for a push");
+    assert!(!crate::app::risen());
+    // The push: its notice.
+    push_message(cx, push_for(&cx.keys, "T1"));
+    until("the push's notice", || cx.notices.shown.lock().unwrap().len() == 1);
+    let n = cx.notices.shown.lock().unwrap()[0].clone();
+    assert!(n.summary.contains("Pavel") || n.body.contains("Pavel"), "{n:?}");
+    // Past the grace (2 s in the tests), the notice up: still here, still
+    // nothing made.
+    std::thread::sleep(Duration::from_millis(3_000));
+    assert!(loop_runs(app), "the push start stays while its notice is up");
+    assert!(app.webview_windows().is_empty() && fake_tacky::log("").is_empty());
+    // The click, with the server's token: the window, the backend, the chat.
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActivationToken", &(n.id, "notice-token_TIME42")).unwrap();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(n.id, "default")).unwrap();
     until("the backend", || fake_tacky::log("").iter().any(|e| matches!(e, Event::Created(_))));
     let main = cx.main();
-    assert!(!main.is_visible().unwrap(), "no window for a push");
+    until("the window shown", || main.is_visible().unwrap());
+    assert!(crate::app::risen());
+    let url = main.url().unwrap();
+    let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    assert_eq!(query.get("acc").map(String::as_str), Some("ann@another.im"), "{url}");
+    assert!(query.get("chat").is_some_and(|c| c.starts_with("pavel@")), "{url}");
     assert_eq!(main.title().unwrap(), "another.im \u{2014} work");
     let Some(Event::Created(args)) = fake_tacky::log("").into_iter().next() else { unreachable!() };
     let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
@@ -1705,9 +2223,12 @@ fn push_start(cx: &Ctx) {
     assert_eq!(at("--debug-file"), std::env::var("ANOTHERIM_DEBUG_FILE").ok());
     assert!(at("--config-dir").is_some_and(|d| d.ends_with("by-hand")), "{args:?}");
     assert_eq!(at("-config-dir"), None, "the command line's directory, not the profile's too: {args:?}");
+    // Past the grace again, the app made: it stays, made once.
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(loop_runs(app));
+    assert_eq!(fake_tacky::log("").iter().filter(|e| matches!(e, Event::Created(_))).count(), 1);
 
     // Started for an xmpp: link too: the page takes it.
-    let main = cx.main();
     assert_eq!(ok(&main, "deep_link_take", json!({})), json!("xmpp:carol@example.org"));
     // In the Flatpak (FLATPAK_ID): said so, and no autostart.
     assert_eq!(ok(&main, "build_kind", json!({})), json!("flatpak"));
@@ -1722,9 +2243,30 @@ fn push_start(cx: &Ctx) {
     let saved = invoke_raw(&main, "file_save", InvokeBody::Raw(b"x".to_vec()), &[("x-name", hv(b"q.txt")), ("x-quiet", hv(b"1"))]).unwrap().json();
     let downloads = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("Dl");
     assert_eq!(std::path::Path::new(saved.as_str().unwrap()).parent(), Some(downloads.as_path()));
-    // No notice is clicked: the app leaves again by itself.
-    let _ = app;
+    // The app made from a push leaves as any other.
+    let _ = invoke(&main, "app_quit", json!({}));
 }
+
+/// Started by the distributor for a push (`--unifiedpush` alone, linux-3):
+/// it stays while its notice is up, a second push holding it, and leaves by
+/// itself, made of nothing, once the notice is dismissed.
+fn push_leave(cx: &Ctx) {
+    let app = &cx.app;
+    push_message(cx, push_for(&cx.keys, "T1"));
+    until("the push's notice", || cx.notices.shown.lock().unwrap().len() == 1);
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(loop_runs(app), "the push start stays while its notice is up");
+    // Dismissed: gone after the grace.
+    let n = cx.notices.shown.lock().unwrap()[0].clone();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(n.id, 2u32)).unwrap();
+    let closed = Instant::now();
+    until("the push start leaving", || PUSH_START_LEFT.load(Ordering::SeqCst));
+    assert!(closed.elapsed() >= Duration::from_millis(1_500), "not before the grace: {:?}", closed.elapsed());
+    assert!(app.webview_windows().is_empty() && webkit_children().is_empty());
+}
+
+/// Set as the app's event loop ends (the test's run handler).
+static PUSH_START_LEFT: AtomicBool = AtomicBool::new(false);
 
 /// Started with the session (`--background`) as an AppImage, the tray icon
 /// off: the window, hidden at start, is shown, since nothing else could
@@ -1736,7 +2278,7 @@ fn background_start(cx: &Ctx) {
     let main = cx.main();
     until("the window shown with no tray to bring it back", || main.is_visible().unwrap());
     assert_eq!(ok(&main, "build_kind", json!({})), json!("appimage"));
-    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": false, "stay_connected": false }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": false, "stay_connected": false, "background": "" }));
     let e = err(&main, "unifiedpush_status", json!({}));
     assert!(e.contains("does not read as push keys") && e.contains("pushes stay off"), "{e}");
     assert_eq!(err(&main, "unifiedpush_register", json!({ "vapid": "" })), e);
@@ -2147,6 +2689,8 @@ fn the_app_on_a_real_display() {
     store::install();
     let seeded = seed_config();
     let push = crate::app::started_for_a_push();
+    // The push start clicked carries a link too; the one left alone none.
+    let linked = std::env::args().any(|a| a.starts_with("xmpp:"));
     let hidden = crate::background::started_in_background() && !push;
     // The background start finds the connector's bus name taken (another
     // instance's): it serves no pushes, and says so.
@@ -2158,8 +2702,10 @@ fn the_app_on_a_real_display() {
     let failed: Arc<Mutex<Option<Box<dyn std::any::Any + Send>>>> = Arc::default();
     let (failure, scx) = (failed.clone(), cx.clone());
     let scenarios = std::thread::spawn(move || {
-        let steps: &[(&str, fn(&Ctx))] = if push {
+        let steps: &[(&str, fn(&Ctx))] = if push && linked {
             &[("push_start", push_start)]
+        } else if push {
+            &[("push_leave", push_leave)]
         } else if hidden {
             &[("background_start", background_start)]
         } else {
@@ -2186,6 +2732,9 @@ fn the_app_on_a_real_display() {
                 ("odd_ends", odd_ends),
                 ("page_windows", page_windows),
                 ("call_windows", call_windows),
+                ("call_notices", call_notices),
+                ("portal_save", portal_save),
+                ("background_portal", background_portal),
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("unanswered", unanswered),
@@ -2201,12 +2750,21 @@ fn the_app_on_a_real_display() {
             }
         }
     });
-    let code = app.run_return(|app, event| crate::app::on_run_event(app, event));
+    let code = app.run_return(|app, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            PUSH_START_LEFT.store(true, Ordering::SeqCst);
+        }
+        crate::app::on_run_event(app, event)
+    });
     scenarios.join().unwrap();
     if let Some(e) = failed.lock().unwrap().take() {
         std::panic::resume_unwind(e);
     }
     assert_eq!(code, 0);
+    if push && !linked {
+        assert!(fake_tacky::log("").is_empty(), "a push start left alone made no backend");
+        return;
+    }
     assert_eq!(fake_tacky::log("").last(), Some(&Event::DestroyedWaiting(10_000)), "the backend was stopped on the way out, waited for");
     // With the backend gone, the shell's requests are refused at once.
     assert_eq!(crate::app::shell_request("roster", "get", "{}").unwrap_err(), "backend is not running");

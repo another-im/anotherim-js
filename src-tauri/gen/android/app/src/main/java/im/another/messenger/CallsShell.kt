@@ -21,6 +21,9 @@ class CallsShell private constructor(context: Context) {
   private val main = Handler(Looper.getMainLooper())
   private val requests = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-calls") }
 
+  /** The calls as Telecom holds them (core-telecom; the shell audit of 2026-11-02, android-7). */
+  val system = SystemCalls(TelecomCalls(app) { run -> onMain(run) })
+
   val coordinator = CallCoordinator(
     CallNotifier(app),
     object : CallBackend {
@@ -37,6 +40,7 @@ class CallsShell private constructor(context: Context) {
       main.postDelayed(r, ms)
       ({ main.removeCallbacks(r) })
     },
+    system = system,
   )
 
   /** The microphone's gain before the notification's Mute set it to 0: what Unmute gives back. */
@@ -46,6 +50,15 @@ class CallsShell private constructor(context: Context) {
   init {
     // Another app's call took the audio or gave it back: hold or resume.
     audio.onFocus = { lost -> coordinator.audioFocus(lost) }
+    // What Telecom asks goes to the coordinator; while it holds the call that is up, it routes the audio.
+    system.actions = object : SystemActions {
+      override fun answer(key: String) = coordinator.answer(key)
+      override fun systemDisconnect(key: String) = coordinator.systemDisconnect(key)
+      override fun systemHold(key: String, on: Boolean) = coordinator.systemHold(key, on)
+      override fun systemMuted(on: Boolean) = coordinator.systemMuted(on)
+    }
+    audio.router = system
+    system.onAudio = { audio.ownerChanged() }
   }
 
   /**

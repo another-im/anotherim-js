@@ -8,8 +8,9 @@
 //! `image/png` as offered, another image type decoded (`clipboard_pick.rs`).
 //! An empty body means there was no picture.
 //!
-//! GTK's clipboard is touched on the main thread only, the way GTK wants it;
-//! the command waits on a channel for that hop. Elsewhere (macOS, Windows,
+//! GTK's clipboard is touched on the main thread only, the way GTK wants it,
+//! through its asynchronous requests (no nested main loop there); the
+//! command's own thread waits on a channel for the answer. Elsewhere (macOS, Windows,
 //! Android) the webview pastes pictures itself, and this answers empty.
 //!
 //! The other way, `clipboard_put_image`: the media viewer's Copy. WKWebView
@@ -32,40 +33,49 @@ pub async fn clipboard_image(app: AppHandle) -> Result<Response, String> {
     Ok(Response::new(png))
 }
 
-/// One read on the main thread: the bytes, empty for none, and whether the
-/// clipboard offered a picture at all (an empty read of one is tried again).
+/// One read: the bytes, empty for none, and whether the clipboard offered
+/// a picture at all (an empty read of one is tried again). GTK's
+/// asynchronous requests, started on the main thread and answered there in
+/// callbacks, with no wait on that thread: the `wait_for_*` calls spun a
+/// nested main loop, inside which IPC and window events ran re-entrantly
+/// (what app.rs `no_empty_paste` was written to avoid), and an owner that
+/// never answered held the UI until GTK gave up. This command's own thread
+/// waits for the answer instead, at most `READ_TIMEOUT_MS`.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn read_once(app: &AppHandle) -> Result<(Vec<u8>, bool), String> {
-    use crate::clipboard_pick::{is_png, pick, Pick};
-    let (tx, rx) = std::sync::mpsc::channel::<Result<(Vec<u8>, bool), String>>();
+    use crate::clipboard_pick::{is_png, pick, Pick, READ_TIMEOUT_MS};
+    use gtk::gdk::Atom;
+    type Read = Result<(Vec<u8>, bool), String>;
+    let (tx, rx) = std::sync::mpsc::channel::<Read>();
     app.run_on_main_thread(move || {
-        let got = (|| {
-            let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
-            let targets: Vec<String> = clipboard
-                .wait_for_targets()
-                .unwrap_or_default()
-                .into_iter()
-                .map(|a| a.name().to_string())
-                .collect();
+        let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        clipboard.request_contents(&Atom::intern("TARGETS"), move |clipboard, data| {
+            let targets: Vec<String> = data.targets().unwrap_or_default().into_iter().map(|a| a.name().to_string()).collect();
             match pick(&targets) {
-                None => Ok((Vec::new(), false)),
-                Some(Pick::Png(target)) => {
-                    let bytes = clipboard
-                        .wait_for_contents(&gtk::gdk::Atom::intern(target))
-                        .map(|d| d.data())
-                        .unwrap_or_default();
-                    Ok((if is_png(&bytes) { bytes } else { Vec::new() }, true))
+                None => {
+                    let _ = tx.send(Ok((Vec::new(), false)));
                 }
-                Some(Pick::Decode) => match clipboard.wait_for_image() {
-                    None => Ok((Vec::new(), true)),
-                    Some(pixbuf) => pixbuf.save_to_bufferv("png", &[]).map(|b| (b.to_vec(), true)).map_err(|e| e.to_string()),
-                },
+                Some(Pick::Png(target)) => clipboard.request_contents(&Atom::intern(target), move |_, data| {
+                    let bytes = data.data();
+                    let _ = tx.send(Ok((if is_png(&bytes) { bytes } else { Vec::new() }, true)));
+                }),
+                Some(Pick::Decode) => clipboard.request_image(move |_, pixbuf| {
+                    let got = match pixbuf {
+                        None => Ok((Vec::new(), true)),
+                        Some(pixbuf) => pixbuf.save_to_bufferv("png", &[]).map(|b| (b.to_vec(), true)).map_err(|e| e.to_string()),
+                    };
+                    let _ = tx.send(got);
+                }),
             }
-        })();
-        let _ = tx.send(got);
+        });
     })
     .map_err(|e| e.to_string())?;
-    rx.recv().map_err(|e| e.to_string())?
+    match rx.recv_timeout(std::time::Duration::from_millis(READ_TIMEOUT_MS)) {
+        Ok(got) => got,
+        // The owner never answered: no picture, as GTK's own give-up would say.
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok((Vec::new(), false)),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// The picture, tried again a moment later while one is offered and the

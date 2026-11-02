@@ -288,7 +288,7 @@ object DeviceLock {
   /** Whether the app's window may show over the keyguard: for a call, and only while the messages' tier is closed. */
   fun showsOverLock(inCall: Boolean, mainOpen: Boolean): Boolean = inCall && !mainOpen
 
-  /** How long the window over the keyguard waits before it asks the store's status again (MainActivity.overLockForCall). */
+  /** How long after the window first went over the keyguard it asks the store's status once more, for a cold start's race (MainActivity.overLockForCall); from then on the store's events say. */
   const val REASK_MS = 2_000L
 
   /**
@@ -345,6 +345,8 @@ object DeviceLock {
           Intent.ACTION_SCREEN_ON -> unlocked(ctx)
           Intent.ACTION_USER_PRESENT -> {
             ShellNotifications.present()
+            // The chats' shortcuts, gone with the lock, back with the person (ChatShortcuts).
+            ChatShortcuts.reopen(ctx)
             unlocked(ctx)
           }
           else -> Unit

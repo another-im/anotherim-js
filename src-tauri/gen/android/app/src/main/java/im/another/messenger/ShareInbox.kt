@@ -4,8 +4,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.io.RandomAccessFile
-import java.util.Base64
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,12 +17,17 @@ import org.json.JSONObject
  * cache/incoming/<share id>/, each under its index, while the sender's
  * read grant holds; the page is told a share waits (`__anotherShare`),
  * takes its description once (`takeShare`: `{id, text, subject, files:
- * [{path, name, mime, size}], skipped}`) and reads each file back in
- * base64 pieces (`read`), as Save and Share hand bytes the other way
- * (FileHandout), then makes its own File of them for the composer's tray
- * (ui/src/state/share-in.ts). The page removes the copies when it has
- * read them or the share was cancelled (`discard`); whatever a process
- * that died left is removed at the next share.
+ * [{path, name, mime, size, preview?, thumb?, duration?}], skipped}`) and
+ * never reads the bytes: the composer's tray holds each file by its path,
+ * drawn from the small pictures made here (`describe`, ShareThumbs), and
+ * the backend sends it from where the shell moves it at the send
+ * (`file_adopt`, src-tauri/src/files.rs) -- a 300 MB video once crossed
+ * the WebView as base64 into the page's memory and back (the shell audit
+ * of 2026-11-02, android-8), and the renderer was killed for it on the
+ * phones most people have (ui/src/state/share-in.ts). The page removes
+ * what is left of a share once its files went or left the tray, or the
+ * share was cancelled (`discard`); whatever a process that died left is
+ * removed at the next share.
  *
  * Only content:// URIs from another app are taken: a file:// URI, or one
  * of this app's own providers (the log, a shared attachment), could name
@@ -40,14 +43,36 @@ class ShareInbox(
   private val maxFiles: Int = MAX_FILES,
   private val maxBytes: Long = MAX_BYTES,
 ) {
-  /** A file copied in: where, under which name and type, how many bytes. */
-  class Item(val path: String, val name: String, val mime: String, val size: Long)
+  /** A file copied in: where, under which name and type, how many bytes, and its pictures where it has any. */
+  class Item(val path: String, val name: String, val mime: String, val size: Long, val extras: Extras? = null)
 
-  class Share(val id: String, val text: String, val subject: String, val files: List<Item>, val skipped: Int) {
+  /** A picture as a data: URL, and its size. */
+  class Pic(val dataUrl: String, val width: Int, val height: Int)
+
+  /**
+   * What the page would have made of the bytes itself (ui/src/protocol/
+   * thumbs.ts): the tray's and the pending row's picture (`preview`, the
+   * long side THUMB_MAX), the XEP-0264 one that goes with the file
+   * (`thumb`, WIRE_MAX), and a video's length in ms (0 unknown).
+   */
+  class Extras(val preview: Pic?, val thumb: Pic?, val durationMs: Long = 0)
+
+  /**
+   * A share copied in; `acc` and `jid` the chat it was sent to from the
+   * share sheet's direct-share row (ChatShortcuts), "" when the page is to
+   * ask.
+   */
+  class Share(val id: String, val text: String, val subject: String, val files: List<Item>, val skipped: Int, val acc: String = "", val jid: String = "") {
     fun toJson(): JSONObject {
       val files = JSONArray()
       for (f in this.files) {
-        files.put(JSONObject().put("path", f.path).put("name", f.name).put("mime", f.mime).put("size", f.size))
+        val o = JSONObject().put("path", f.path).put("name", f.name).put("mime", f.mime).put("size", f.size)
+        f.extras?.let { x ->
+          x.preview?.let { o.put("preview", pic(it)) }
+          x.thumb?.let { o.put("thumb", pic(it)) }
+          if (x.durationMs > 0) o.put("duration", x.durationMs)
+        }
+        files.put(o)
       }
       return JSONObject()
         .put("id", id)
@@ -55,7 +80,10 @@ class ShareInbox(
         .put("subject", subject)
         .put("files", files)
         .put("skipped", skipped)
+        .apply { if (jid.isNotEmpty()) put("acc", acc).put("jid", jid) }
     }
+
+    private fun pic(p: Pic) = JSONObject().put("src", p.dataUrl).put("width", p.width).put("height", p.height)
   }
 
   /** One stream to copy: the sender's display name and type, and how to open it (null, or a throw, when it cannot be). */
@@ -72,10 +100,18 @@ class ShareInbox(
   /**
    * Copy a request's streams in as a new share; null when nothing is left
    * of it (no words, no file that could be read). What earlier processes
-   * left under cache/incoming goes first.
+   * left under cache/incoming goes first. `acc` and `jid`: the chat it was
+   * sent to (Share), "" for none. `describe` makes a copied file's pictures
+   * (ShareThumbs, Android's decoders); null, or a throw, for none.
    */
   @Synchronized
-  fun take(request: Request, sources: List<Source>): Share? {
+  fun take(
+    request: Request,
+    sources: List<Source>,
+    acc: String = "",
+    jid: String = "",
+    describe: ((File, String) -> Extras?)? = null,
+  ): Share? {
     val dir = root
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
     dir.listFiles()?.forEach { if (it.name !in live) it.deleteRecursively() }
@@ -100,37 +136,24 @@ class ShareInbox(
         continue
       }
       total += size
-      files.add(Item(file.path, FileHandout.cleanName(s.name), FileHandout.cleanMime(s.mime), size))
+      val mime = FileHandout.cleanMime(s.mime)
+      val extras = try {
+        describe?.invoke(file, mime)
+      } catch (e: Exception) {
+        null
+      }
+      files.add(Item(file.path, FileHandout.cleanName(s.name), mime, size, extras))
     }
     if (files.isEmpty() && request.text.isEmpty() && request.subject.isEmpty()) {
       here.deleteRecursively()
       return null
     }
-    val share = Share(id, request.text, request.subject, files, skipped)
+    val share = Share(id, request.text, request.subject, files, skipped, acc, jid)
     live[id] = share
     return share
   }
 
-  /**
-   * One piece of a share's file as base64, PIECE bytes from `piece *
-   * PIECE`; "" past its end. Only a file of a share not yet discarded.
-   */
-  @Synchronized
-  fun read(path: String, piece: Int): String {
-    if (piece < 0) throw IOException("no such piece")
-    val item = live.values.firstNotNullOfOrNull { s -> s.files.firstOrNull { it.path == path } }
-      ?: throw IOException("not a shared file")
-    RandomAccessFile(File(item.path), "r").use { f ->
-      val at = piece.toLong() * PIECE
-      if (at >= f.length()) return ""
-      val buf = ByteArray(minOf(PIECE.toLong(), f.length() - at).toInt())
-      f.seek(at)
-      f.readFully(buf)
-      return Base64.getEncoder().encodeToString(buf)
-    }
-  }
-
-  /** A share's copies removed: read by the page, cancelled, or replaced before the page took it. */
+  /** A share's copies removed: sent or dropped from the tray, cancelled, or replaced before the page took it. */
   @Synchronized
   fun discard(id: String) {
     if (live.remove(id) == null) return
@@ -168,9 +191,6 @@ class ShareInbox(
 
     /** The words, at most this many characters: a field's worth, not a book. */
     const val MAX_TEXT = 64 * 1024
-
-    /** One piece the page reads: a multiple of 3, so whole base64 quads (1 MiB of text), as the page's hand-out pieces. */
-    const val PIECE = 768 * 1024
 
     /**
      * What a share intent asks for, or null for another action or a share

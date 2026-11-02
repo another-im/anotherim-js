@@ -1,6 +1,6 @@
 import { Observable } from './observable.js';
 import { onScaleChange } from './scale.js';
-import { onThemeChange } from './theme.js';
+import { followsSystem, onThemeChange } from './theme.js';
 
 /**
  * The desktop window's title bar (src-tauri/src/window_frame.rs), the page's
@@ -96,7 +96,10 @@ export function drawsFrame(s: { csd: boolean; transparent: boolean; maximized: b
  * the header bars' surface for the caption, the words on it, the hairline
  * for the border, the page's background for what the window shows before
  * the page paints, and whether that caption is dark (Windows draws the
- * caption buttons' glyphs light on a dark title bar).
+ * caption buttons' glyphs light on a dark title bar). macOS takes the
+ * background and the dark flag for the app's appearance, unless the theme
+ * follows the system (`system`): forcing an appearance there would hide
+ * the system's own changes from `prefers-color-scheme`.
  */
 export interface CaptionColours {
     caption: string;
@@ -104,6 +107,7 @@ export interface CaptionColours {
     border: string;
     background: string;
     dark: boolean;
+    system: boolean;
 }
 
 /** The theme in force on `root`, as `CaptionColours`; null when it declares no caption colour. */
@@ -120,6 +124,7 @@ export function captionColours(root: HTMLElement): CaptionColours | null {
         border: read('--hairline'),
         background: read('--background'),
         dark: lum === null ? root.dataset.theme !== 'day' : lum < 0.5,
+        system: followsSystem(),
     };
 }
 
@@ -594,7 +599,7 @@ export function tauriWindowShell(): WindowShell {
         onResized: (fn) => void win().then((w) => w.onResized(() => fn())),
         // The shell's word that the tiled state or the compositor changed (window_frame.rs FRAME_STATE_EVENT).
         onFrameState: (fn) => void import('@tauri-apps/api/event').then(({ listen }) => listen('window-frame-state', () => fn())),
-        // Windows' title bar and border in the page's colours (window_frame.rs window_caption).
+        // Windows' title bar and border in the page's colours, macOS's appearance (window_frame.rs window_caption).
         setCaption: async (c) => invoke<void>('window_caption', { ...c }),
     };
 }

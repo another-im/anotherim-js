@@ -7,6 +7,9 @@
 # passes build/backend/root, or a sibling libtacky's checkout) with embed/,
 # dist/libtacky-win.a and dist/libtackymedia_webrtc-win.dll.
 #
+# Signed when a signing service is configured (docker/windows-sign.sh,
+# docs/windows.md), unsigned and announced as such otherwise.
+#
 # Leaves dist/another-im-tauri-<version>-x86_64-setup.exe (the version is
 # tauri.conf.json's) and, through docker/windows-portable.sh, the same files
 # as dist/another-im-tauri-<version>-x86_64-portable.zip, the no-install
@@ -110,10 +113,46 @@ PC
 export TAURI_LINUX_AYATANA_APPINDICATOR=1
 export PKG_CONFIG_PATH="$W/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
+# tauri's own NSIS template (the image's copy, from the bundler crate the
+# CLI locks) with the finish page's "Start with Windows" box: the hooks'
+# ANOTHERIM_FINISH_PAGE just before the page and ANOTHERIM_FINISH_FUNCTIONS
+# after it (src-tauri/windows/hooks.nsh says what they do). The one line
+# they go around must be there exactly once, or the template has changed
+# under us and the build stops.
+template=$W/installer.nsi
+n=$(grep -cx '!insertmacro MUI_PAGE_FINISH' /opt/tauri-nsis/installer.nsi || true)
+[ "$n" = 1 ] || {
+    echo "tauri-windows.sh: tauri-bundler $(cat /opt/tauri-nsis/installer.nsi.version)'s template has $n finish pages, not 1; look at src-tauri/windows/hooks.nsh again" >&2
+    exit 1
+}
+sed -e 's/^!insertmacro MUI_PAGE_FINISH$/!insertmacro ANOTHERIM_FINISH_PAGE\n!insertmacro MUI_PAGE_FINISH\n!insertmacro ANOTHERIM_FINISH_FUNCTIONS/' \
+    /opt/tauri-nsis/installer.nsi > "$template"
+
+# Signing (windows-9, docker/windows-sign.sh, docs/windows.md): when Azure
+# Trusted Signing's or SignPath's variables are set, tauri calls the script
+# for every file it signs (the exe, the DLLs beside it, the NSIS plugins,
+# the uninstaller, the setup.exe), and the build fails unless the exe and
+# the setup.exe come out signed. Otherwise the build is unsigned, and says
+# so loudly: Windows' SmartScreen then warns at every download.
+sign=$("$app/docker/windows-sign.sh" --provider)
+sign_conf=
+if [ "$sign" = none ]; then
+    echo "==> NOT SIGNED: no signing service is configured (AZURE_TRUSTED_SIGNING_* or SIGNPATH_*, docs/windows.md);" >&2
+    echo "    SmartScreen will warn on every download of this build" >&2
+else
+    echo "==> signing with $sign (docker/windows-sign.sh)"
+    export ANOTHERIM_SIGN_CACHE=$W
+    sign_conf=',"signCommand":{"cmd":"'"$app/docker/windows-sign.sh"'","args":["%1"]}'
+fi
+
 echo "==> the shell and the installer (cargo tauri build --target $triple)"
 cd "$app/src-tauri"
+# The xmpp: scheme the installer registers (its template's deep links), the
+# hooks that add the Default apps entry, the finish page's autostart box
+# and clean the autostart up at uninstall (src-tauri/windows/hooks.nsh,
+# src-tauri/src/url_scheme.rs), the template above, and the signing.
 cargo tauri build --ci --target $triple --features desktop \
-    --config '{"bundle":{"targets":["nsis"],"resources":'"$res"'}}' -- --locked
+    --config '{"bundle":{"targets":["nsis"],"resources":'"$res"',"windows":{"nsis":{"installerHooks":"'"$app/src-tauri/windows/hooks.nsh"'","template":"'"$template"'"}'"$sign_conf"'}},"plugins":{"deep-link":{"desktop":{"schemes":["xmpp"]}}}}' -- --locked
 
 version=$(node -p "require('$app/src-tauri/tauri.conf.json').version")
 built=$(ls "$CARGO_TARGET_DIR/$triple/release/bundle/nsis/"*"_${version}_x64-setup.exe")
@@ -123,6 +162,14 @@ cp -f "$built" "$out"
 echo "==> $out"
 ls -l "$out"
 sha256sum "$out"
+if [ "$sign" != none ]; then
+    for f in "$CARGO_TARGET_DIR/$triple/release/anotherim.exe" "$out"; do
+        "$app/docker/windows-sign.sh" --signed "$f" || { echo "tauri-windows.sh: $f is not signed although $sign is configured" >&2; exit 1; }
+    done
+    echo "==> signed ($sign): anotherim.exe and $(basename "$out")"
+else
+    echo "==> NOT SIGNED: $(basename "$out") and the portable zip's anotherim.exe" >&2
+fi
 
 # The portable zip: the files the installer carries, from where the bundler
 # left them beside the exe.

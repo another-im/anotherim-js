@@ -172,6 +172,17 @@ pub fn place(kept: Option<Rect>, screens: &[Rect]) -> (f64, f64, Option<(f64, f6
     (w, h, on.then_some((k.x, k.y)))
 }
 
+/// The frame to keep of a call window seen at `seen`: as it is where the
+/// app can read a window's place, else (native Wayland, where every window
+/// reads as at 0,0; linux-10) its size at the place kept `before`, so a
+/// session on X11 later does not find it put in the corner.
+pub fn frame_seen(seen: Rect, before: Option<Rect>, can_place: bool) -> Rect {
+    match before {
+        Some(b) if !can_place => Rect::new(b.x, b.y, seen.w, seen.h),
+        _ => seen,
+    }
+}
+
 /// A corner of the screen, for the tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Corner {
@@ -228,6 +239,47 @@ pub enum CloseStep {
 
 pub fn close_step(attached: bool, released: bool) -> CloseStep {
     if attached && !released { CloseStep::AskPage } else { CloseStep::Close }
+}
+
+/// Whether the display's idle sleep is to be held off now, given whether it
+/// is (`held`) and how many call windows there are: begun as the first one
+/// opens (Some(true)), ended as the last one goes (Some(false)), else
+/// nothing (macos-7). The far end's video is drawn from `tackyvideo:`
+/// frames, not a `<video>` element, so WebKit takes no display assertion
+/// of its own, and the screen dimmed, slept and locked in the middle of a
+/// video call nobody typed in.
+pub fn awake_change(held: bool, calls: usize) -> Option<bool> {
+    match (held, calls > 0) {
+        (false, true) => Some(true),
+        (true, false) => Some(false),
+        _ => None,
+    }
+}
+
+/// How a call's window comes up (macos-9): with the keyboard focus, or in
+/// front of every app without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Showing {
+    /// Made key, the app activated (`bring_up`): a call we placed, a
+    /// "Return to call".
+    pub focus: bool,
+    /// Ordered in front of every app's windows without taking the keyboard
+    /// (`orderFrontRegardless`), and floating until answered.
+    pub front_quietly: bool,
+    /// The Dock icon bounces until the app is activated, or the ring stops.
+    pub bounce: bool,
+}
+
+/// The call window's showing: `raise` as the page asks it, `ringing` an
+/// incoming call not yet answered, `mac` the platform where a ring must not
+/// take the keyboard. On a Mac an incoming call activated the app mid-
+/// sentence in another one, and a Return or Space meant for that app landed
+/// on the call's focused Answer button; FaceTime and Zoom show the ring in
+/// front without making it key and bounce the Dock instead. Elsewhere, and
+/// for a call of our own, the window comes up with the focus as before.
+pub fn showing(raise: bool, ringing: bool, mac: bool) -> Showing {
+    let quiet = raise && ringing && mac;
+    Showing { focus: raise && !quiet, front_quietly: quiet, bounce: quiet }
 }
 
 /// One call window.
@@ -394,6 +446,14 @@ mod tests {
 
     const SCREEN: Rect = Rect::new(0.0, 0.0, 1920.0, 1080.0);
     const SECOND: Rect = Rect::new(1920.0, 0.0, 1280.0, 1024.0);
+
+    #[test]
+    fn the_display_is_kept_awake_while_a_call_has_a_window() {
+        assert_eq!(awake_change(false, 1), Some(true));
+        assert_eq!(awake_change(true, 2), None);
+        assert_eq!(awake_change(true, 0), Some(false));
+        assert_eq!(awake_change(false, 0), None);
+    }
 
     #[test]
     fn labels_and_numbers_go_both_ways() {
@@ -593,5 +653,25 @@ mod tests {
         for bad in ["", "nonsense", r#"{"x":1,"y":2}"#, r#"{"x":"1","y":2,"width":3,"height":4}"#, r#"{"pinned":"yes"}"#] {
             assert_eq!(kept_from_json(bad), Kept::default(), "{bad}");
         }
+    }
+
+    #[test]
+    fn on_wayland_the_size_is_kept_and_the_place_is_not() {
+        let before = Some(Rect::new(300.0, 200.0, 640.0, 480.0));
+        let seen = Rect::new(0.0, 0.0, 800.0, 600.0);
+        assert_eq!(frame_seen(seen, before, false), Rect::new(300.0, 200.0, 800.0, 600.0));
+        assert_eq!(frame_seen(seen, before, true), seen);
+        assert_eq!(frame_seen(seen, None, false), seen, "nothing kept before: as seen");
+    }
+
+    #[test]
+    fn a_ring_on_a_mac_comes_up_in_front_without_the_keyboard() {
+        assert_eq!(showing(true, true, true), Showing { focus: false, front_quietly: true, bounce: true });
+        // A call we placed takes the focus, as everywhere.
+        assert_eq!(showing(true, false, true), Showing { focus: true, front_quietly: false, bounce: false });
+        // Elsewhere a ring comes up with the focus, as before.
+        assert_eq!(showing(true, true, false), Showing { focus: true, front_quietly: false, bounce: false });
+        // A call found running (the page reloaded) is not raised at all.
+        assert_eq!(showing(false, true, true), Showing { focus: false, front_quietly: false, bounce: false });
     }
 }

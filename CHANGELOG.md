@@ -33,6 +33,39 @@ anything may happen.
 - An album from the desktop in a chat with disappearing messages no
   longer arrives as its caption alone.
 - The fixes of the 2026-11-02 review.
+- Shell fixes of the 2026-11-02 shell review, per platform:
+  - Linux: a push that wakes the closed app keeps its notice until it is
+    read and opens that chat on a click, with no hidden window or
+    connection per push; an incoming call has its own notice with Answer
+    and Decline; notices and second launches bring the window to the
+    front on Wayland; the AppImage runs on Wayland itself; the tray icon
+    follows a light or dark panel; "Start with the system" works from the
+    AppImage, a package and the Flatpak; the Flatpak saves to any folder
+    and stays connected without a tray; no screen blanking in a call; a
+    wake reconnects at once; less work at idle and full screen.
+  - Windows: one notification per chat with a Reply box, gone once the
+    chat is read anywhere; "Start with the system", `xmpp:` links, the
+    window's place kept, a taskbar flash, a log in
+    %LOCALAPPDATA%\another.im\logs and a box for a missing WebView2; the
+    installer's last page has "Start with Windows" and "Launch another.im
+    now" (was "Run another.im"). Not run on Windows yet.
+  - macOS: the system's own notices, one per chat, with Reply and Mark
+    read; the Touch ID of a wake also opens the messages; a call comes to
+    the front and the Dock bounces; `xmpp:` links, a Dock click brings the
+    window back, a menu bar in your language with Settings… and New
+    Window, "Start with the system", the window's place and theme kept, a
+    shell log; a sleep waits up to two seconds for the messages to close.
+  - Android: chat notices with Reply and Mark read, conversation
+    shortcuts, direct share and Android Auto; calls go through the
+    system's Telecom (headset, car and watch buttons; a mobile call holds
+    ours); Stay connected comes back after a reboot or an update; a
+    sealed push shows its summary at once; shared files reach the app
+    without a round trip through the page; an update screen for a WebView
+    older than 80; predictive back on the chat list.
+  - Desktop: a daily update check; the foot of Settings then says
+    "another.im X is available" with Open (a distribution's package says
+    to update it with the system's package manager). Nothing downloads by
+    itself.
 - Tauri 2.12, Rust 1.99, libtacky 1.2.0-beta2.
 
 ### In detail
@@ -100,7 +133,7 @@ anything may happen.
   compositor paints whole frames (where the stale frames came from), and
   the window itself redraws only what changed, so a pulsing dot or a
   caret no longer repaints a full-screen window at the frame rate.
-  ANOTHERIM_WEBKIT_DAMAGE=0 brings back 0.7.20's way, =1 WebKit's own.
+  ANOTHERIM_WEBKIT_DAMAGE=0 (or =all) brings back 0.7.20's way, =1 WebKit's own.
 
 - Offline mode is per account: Disconnect in the account menu; the
   app-wide switch is gone. "Offline mode" leaves the right-click account

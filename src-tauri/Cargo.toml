@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:image"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image"]
 ## The tests' stand-in for libtacky.a: the binding's four C functions in
 ## Rust (src/fake_tacky.rs), so the binding and the Tauri glue over it build
 ## and run under `make coverage-shell-all` with no backend archive. build.rs
@@ -108,14 +108,21 @@ tauri = { version = "2.12.5", optional = true, features = ["tray-icon", "image-p
 # already link.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
+# The Dock menu (src/app_menu.rs): NSApplication's delegate, NSMenu.
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep", "NSApplication", "NSMenu", "NSMenuItem"] }
 # The screen's lock and unlock (src/device_lock_watch.rs): the distributed
-# notification centre, a block per name.
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }
+# notification centre, a block per name. The display kept awake during a
+# call (src/call_window.rs): NSProcessInfo's activities. A start as the
+# login item (src/background.rs): the launch's Apple Event.
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSProcessInfo", "NSAppleEventDescriptor", "NSAppleEventManager", "NSBundle", "NSURL", "NSArray", "NSSet", "block2"] }
 # The presence key's plain fallback (src/presence_keyring.rs): Touch ID, else
 # the login password, through LocalAuthentication.
 objc2-local-authentication = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
 block2 = { version = "0.6", optional = true }
+# The notices (src/notify_mac.rs): UNUserNotificationCenter, one per chat
+# replaced in place and withdrawn, a click and the Reply / Mark as read
+# actions, the sound and the chat's picture carried by the notice itself.
+objc2-user-notifications = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "bitflags", "UNError", "UNNotification", "UNNotificationAction", "UNNotificationAttachment", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 # The store's presence key (src/presence_keyring.rs, the split-vault design
 # of 2026-10-20): a Secure Enclave key that needs Touch ID or the password,
 # and the data-protection keychain (OSX_10_15) for it and for the fallback
@@ -135,7 +142,18 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
 # ITaskbarList3 made through System.Com, its overlay icon drawn with
 # UI.WindowsAndMessaging's CreateIcon.
-windows = { version = "0.62", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# The log file (src/log_windows.rs): the process's stderr handle set to a
+# pipe through System.Console, the start's message box in the user's display
+# language through Globalization. Whether Windows Hello's keys are in a TPM
+# (src/presence_keyring.rs): TpmBaseServices' Tbsi_GetDeviceInfo. The
+# toasts (src/notify_windows.rs): UI.Notifications with their XML through
+# Data.Xml.Dom and a reply's text through Foundation.Collections; whether
+# the user is busy through UI.Shell's SHQueryUserNotificationState.
+windows = { version = "0.62", optional = true, features = ["Data_Xml_Dom", "Foundation", "Foundation_Collections", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_TpmBaseServices", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "UI_Notifications"] }
+# Whether a WebView2 runtime is installed before the window is made
+# (src/log_windows.rs): the loader's own query, the crate wry already links
+# (0.39 with Tauri 2.12's wry, on windows 0.62).
+webview2-com = { version = "0.39", optional = true }
 # IAsyncOperation and its blocking wait, out of `windows` since 0.61
 # (`get` until 0.2, `join` since 0.3). The version windows 0.62 goes with:
 # the one tao and wry link since Tauri 2.12, whose HWND `hwnd()` hands out.

@@ -59,12 +59,30 @@ export interface CallWindowMode {
     mini: boolean;
     pinned: boolean;
     fullscreen: boolean;
+    /**
+     * The shell can place the window and keep it on top (`display_caps`);
+     * false on native Wayland, where the pin is hidden and the tile is not
+     * snapped to a corner. Left out: it can.
+     */
+    canPlace?: boolean;
+}
+
+/** What the display lets the shell do with its windows (window_frame.rs `display_caps`). */
+export interface DisplayCaps {
+    can_place: boolean;
+    wayland: boolean;
 }
 
 /** The main window's (and every page window's) side of the shell. */
 export interface CallWindowHostShell {
     /** Make the call's window, or bring it up when `raise`. Resolves to its label. */
-    open(spec: { key: string; acc: string; sid: string; title: string; raise: boolean }): Promise<string>;
+    open(spec: { key: string; acc: string; sid: string; title: string; raise: boolean; ringing?: boolean }): Promise<string>;
+    /**
+     * The call no longer rings (answered, declined, over): the shell stops
+     * what it does for a ring (the Mac's Dock bounce and floating window,
+     * macos-9). Optional: a shell with nothing to stop has none.
+     */
+    rang?(key: string): Promise<void>;
     /** Bring the call's window up, out of the tile. Rejects when it has none. */
     raise(key: string): Promise<void>;
     /** The call is over: its window goes, hanging nothing up. */
@@ -100,6 +118,8 @@ export class CallWindows {
     readonly owner: boolean;
     /** The calls seen, by key. */
     #seen = new Set<string>();
+    /** The calls whose window came up ringing and the shell has not been told it stopped. */
+    #ringing = new Set<string>();
     /** The owner's windows: the label once the shell answered, '' while it is being made. */
     #labels = new Map<string, string>();
     /** The call last told to each window, so a call that did not change is not told again. */
@@ -180,11 +200,13 @@ export class CallWindows {
                 if (this.owner && c.state !== 'ended' && c.state !== 'failed') this.#open(c.key, raisesWindow(c.state));
                 continue;
             }
+            if (c.state !== 'ringing') this.#rang(c.key);
             const label = this.#labels.get(c.key);
             if (label) this.#tell(c.key, label);
         }
         for (const key of [...this.#seen]) {
             if (s.calls[key]) continue;
+            this.#rang(key);
             this.#seen.delete(key);
             this.#failed.delete(key);
             const had = this.#labels.has(key);
@@ -198,13 +220,22 @@ export class CallWindows {
         }
     }
 
+    /** A call that rang no longer does: the shell is told once. */
+    #rang(key: string): void {
+        if (!this.#ringing.delete(key)) return;
+        void this.shell.rang?.(key).catch(() => undefined);
+    }
+
     #open(key: string, raise: boolean): void {
         const c = this.store.state.calls[key];
         if (!c) return;
         this.#labels.set(key, '');
         const name = this.store.state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
+        // A ring comes up without taking the keyboard where the shell can do that (macos-9).
+        const ringing = raise && c.state === 'ringing';
+        if (ringing) this.#ringing.add(key);
         this.shell
-            .open({ key, acc: c.acc, sid: c.sid, title: callWindowTitle(name), raise })
+            .open({ key, acc: c.acc, sid: c.sid, title: callWindowTitle(name), raise, ...(ringing ? { ringing: true } : {}) })
             .then((label) => {
                 if (!this.#labels.has(key)) {
                     // Dismissed while its window was being made.
@@ -288,6 +319,8 @@ export interface CallWindowGuestShell {
     /** The tile dragged by the pointer. */
     drag(): Promise<void>;
     setTitle(title: string): void;
+    /** What the display lets the shell do with the window; absent: everything. */
+    displayCaps?(): Promise<DisplayCaps>;
 }
 
 /**
@@ -339,6 +372,8 @@ export class CallWindowPage {
     /** A hang-up (or decline) sent to the owner, waiting for the call it tells back as over. */
     #ending: { step: 'hangup' | 'reject'; timer: ReturnType<typeof setTimeout> } | null = null;
     #helloTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The shell can place the window (`DisplayCaps.can_place`): the pin and the snap. */
+    canPlace = true;
     /** Set when the tile was put in its corner, so the move that causes is not taken for a drag. */
     #snappedAt = 0;
     #snapTimer: ReturnType<typeof setTimeout> | undefined;
@@ -368,8 +403,9 @@ export class CallWindowPage {
             this.shell.onClose(() => this.close()),
         ]);
         this.shell.onMoved(() => this.#moved());
-        const a = await this.shell.attach();
+        const [a, caps] = await Promise.all([this.shell.attach(), this.shell.displayCaps?.().catch(() => null) ?? null]);
         this.key = a.key;
+        this.canPlace = caps?.can_place ?? true;
         this.mode = { mini: a.mini, pinned: a.pinned, fullscreen: a.fullscreen };
         this.#changed();
         this.#hello(0);
@@ -510,7 +546,7 @@ export class CallWindowPage {
 
     /** The window moved: a tile let go goes to its nearest corner once it rests. */
     #moved(): void {
-        if (!this.mode.mini) return;
+        if (!this.mode.mini || !this.canPlace) return;
         if (Date.now() - this.#snappedAt < SNAP_SETTLE_MS) return;
         clearTimeout(this.#snapTimer);
         this.#snapTimer = setTimeout(() => {
@@ -554,6 +590,10 @@ export const tauriCallHost: CallWindowHostShell = {
     async raise(key) {
         const { invoke } = await import('@tauri-apps/api/core');
         await invoke('call_window_raise', { key });
+    },
+    async rang(key) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('call_window_rang', { key });
     },
     async close(key) {
         const { invoke } = await import('@tauri-apps/api/core');
@@ -602,5 +642,6 @@ export function tauriCallGuest(): CallWindowGuestShell {
         setTitle(title) {
             void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title)).catch(() => undefined);
         },
+        displayCaps: () => invoke<DisplayCaps>('display_caps'),
     };
 }

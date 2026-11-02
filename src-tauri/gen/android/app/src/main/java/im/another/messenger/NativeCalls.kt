@@ -89,6 +89,12 @@ object NativeCalls {
         }
         return@post
       }
+      // The store's own word (call_events.rs storage_event): the window
+      // over the keyguard for a call asks whether the messages opened.
+      if (name.startsWith(STORAGE_PREFIX)) {
+        MainActivity.page?.storageChanged()
+        return@post
+      }
       val event = CallEvent.parse(name, json)
       if (event == null) {
         Log.w(TAG, "call event $name not understood")
@@ -106,4 +112,7 @@ object NativeCalls {
   /** The names a chat read elsewhere comes by (call_events.rs SEALED_READ, OWN_READ). */
   const val SEALED_READ = "notify.SealedRead"
   const val OWN_READ = "message.OwnRead"
+
+  /** The store's events come as `storage.Unlocked`, `storage.Locked`, `storage.MigrationComplete` (call_events.rs STORAGE_EVENTS). */
+  const val STORAGE_PREFIX = "storage."
 }

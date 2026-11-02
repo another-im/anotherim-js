@@ -12,6 +12,11 @@
   CFBundleIconName is the icon in Contents/Resources/Assets.car (the
   Makefile's icon-macos), which macOS 26 draws as its own, tinted with the
   Dock; CFBundleIconFile, Tauri's, stays for older macOS.
+
+  CFBundleURLTypes registers the xmpp: scheme with Launch Services: macOS
+  hands a clicked link to an app only when its bundle declares the scheme,
+  and then with an Apple Event (RunEvent::Opened, src/app.rs), never in
+  argv as Linux and Windows do (deep_link.rs).
 -->
 <plist version="1.0">
 <dict>
@@ -23,6 +28,19 @@
     <string>another.im connects calls directly to people on your local network when it can.</string>
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>im.another.messenger.xmpp</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>xmpp</string>
+            </array>
+        </dict>
+    </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.social-networking</string>
 </dict>

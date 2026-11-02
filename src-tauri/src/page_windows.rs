@@ -132,6 +132,21 @@ pub fn after_call_window(deferred: bool, pages_shown: usize, calls_shown: usize)
     deferred && pages_shown == 0 && calls_shown == 0
 }
 
+/// What a click on the app's Dock icon brings up (macOS's reopen,
+/// `applicationShouldHandleReopen:hasVisibleWindows:`): nothing while a
+/// window of the app is on screen, which AppKit answers by itself; else the
+/// page window `page` (the one used last, or the main one) and then every
+/// call window in `calls`, last so a live call takes the focus. AppKit
+/// brings back no window that was ordered out (the close that keeps the
+/// app connected hides the main window), so without this the Dock click
+/// did nothing (macos-1).
+pub fn reopen_targets(has_visible_windows: bool, page: &str, calls: &[String]) -> Vec<String> {
+    if has_visible_windows {
+        return Vec::new();
+    }
+    std::iter::once(page.to_owned()).chain(calls.iter().cloned()).collect()
+}
+
 /// The numbers handed to new windows, from 2, never twice.
 pub struct Numbers(AtomicU64);
 
@@ -307,6 +322,13 @@ mod tests {
         assert!(!after_call_window(true, 1, 0));
         // Nothing waited: a call ending changes nothing.
         assert!(!after_call_window(false, 0, 0));
+    }
+
+    #[test]
+    fn a_dock_click_brings_up_the_chats_and_then_a_call() {
+        assert!(reopen_targets(true, "main", &["call-3".to_owned()]).is_empty());
+        assert_eq!(reopen_targets(false, "main", &[]), ["main"]);
+        assert_eq!(reopen_targets(false, "main-2", &["call-3".to_owned(), "call-4".to_owned()]), ["main-2", "call-3", "call-4"]);
     }
 
     #[test]

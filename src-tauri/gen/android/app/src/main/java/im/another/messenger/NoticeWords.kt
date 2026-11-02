@@ -1,0 +1,96 @@
+package im.another.messenger
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+
+/**
+ * The words of the chats' notices that the shell writes itself, in the
+ * person's language (the shell audit of 2026-11-02, android-4: ru, uk, et
+ * and es saw "3 new messages" in English on the lock screen). The rules
+ * that pick them (PushNotices, ChatNotices) are plain JVM for their tests,
+ * so they take the words from here: [English] until a Context installs the
+ * app's resources ([install]), res/values*\/strings.xml with <plurals>,
+ * whose English is the same.
+ */
+interface NoticeWords {
+  /** "1 new message", "3 new messages". */
+  fun newMessages(count: Int): String
+  /** "2 more new messages": what a push counted beyond the lines read. */
+  fun moreNewMessages(count: Int): String
+  /** A mention's body: "Mentioned you", "Mentioned you · 3 new messages". */
+  fun mentioned(count: Int): String
+  /** A senderless push's body. */
+  fun newMessage(): String
+  /** The group summary's text: "from 2 chats". */
+  fun fromChats(chats: Int): String
+  /** A sealed chat's line in the group summary: "3 new messages from alice". */
+  fun messagesFrom(messages: String, title: String): String
+  /** The person themselves, in a MessagingStyle notice. */
+  fun you(): String
+  /** A call's push that names no caller: its title and words. */
+  fun incomingCall(): String
+  fun openToAnswer(): String
+  /** A message notice's actions (NoticeActions): "Reply", "Mark as read". */
+  fun reply(): String
+  fun markRead(): String
+  /** The line a reply from the notice leaves when it could not be sent: "Not sent: hi". */
+  fun notSent(text: String): String
+
+  object English : NoticeWords {
+    override fun newMessages(count: Int) = if (count <= 1) "1 new message" else "$count new messages"
+    override fun moreNewMessages(count: Int) = if (count <= 1) "1 more new message" else "$count more new messages"
+    override fun mentioned(count: Int) = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
+    override fun newMessage() = "New message"
+    override fun fromChats(chats: Int) = if (chats == 1) "from 1 chat" else "from $chats chats"
+    override fun messagesFrom(messages: String, title: String) = "$messages from $title"
+    override fun you() = "You"
+    override fun incomingCall() = "Incoming call"
+    override fun openToAnswer() = "Open another.im to answer."
+    override fun reply() = "Reply"
+    override fun markRead() = "Mark as read"
+    override fun notSent(text: String) = "Not sent: $text"
+  }
+
+  /** The app's resources, read at each use: a change of language shows at the next notice. */
+  class Resources(val context: Context) : NoticeWords {
+    private val res get() = context.resources
+    override fun newMessages(count: Int) = res.getQuantityString(R.plurals.notice_new_messages, count.coerceAtLeast(1), count.coerceAtLeast(1))
+    override fun moreNewMessages(count: Int) = res.getQuantityString(R.plurals.notice_more_new_messages, count.coerceAtLeast(1), count.coerceAtLeast(1))
+    override fun mentioned(count: Int) =
+      if (count <= 1) res.getString(R.string.notice_mentioned) else res.getString(R.string.notice_mentioned_count, newMessages(count))
+    override fun newMessage() = res.getString(R.string.notice_new_message)
+    override fun fromChats(chats: Int) = res.getQuantityString(R.plurals.notice_from_chats, chats, chats)
+    override fun messagesFrom(messages: String, title: String) = res.getString(R.string.notice_messages_from, messages, title)
+    override fun you() = res.getString(R.string.notice_you)
+    override fun incomingCall() = res.getString(R.string.call_incoming)
+    override fun openToAnswer() = res.getString(R.string.notice_open_to_answer)
+    override fun reply() = res.getString(R.string.notice_reply)
+    override fun markRead() = res.getString(R.string.notice_mark_read)
+    override fun notSent(text: String) = res.getString(R.string.notice_not_sent, text)
+  }
+
+  companion object {
+    @Volatile
+    var current: NoticeWords = English
+
+    /** The app's words from here on (idempotent; every entry point with a Context calls it). */
+    fun install(context: Context) {
+      val app = context.applicationContext ?: context
+      if ((current as? Resources)?.context !== app) current = Resources(app)
+    }
+
+    /**
+     * Create a channel, or rename an existing one in the language the app
+     * speaks now: Android takes a new name and description for a channel
+     * that exists and keeps everything the person set on it.
+     */
+    fun channel(nm: NotificationManager, id: String, name: String, importance: Int, configure: NotificationChannel.() -> Unit = {}) {
+      val ch = NotificationChannel(id, name, importance)
+      ch.configure()
+      val have = nm.getNotificationChannel(id)
+      if (have != null && have.name?.toString() == name && have.description == ch.description) return
+      nm.createNotificationChannel(ch)
+    }
+  }
+}

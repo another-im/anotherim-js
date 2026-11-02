@@ -55,12 +55,16 @@ export interface AndroidBackground {
 export interface DesktopBackground {
     /** Closing the window hides it; the app keeps running and announcing: the tray's "Stay connected when closed", as stored. */
     hideOnClose: boolean;
-    /** Whether it acts: only while the tray icon is shown (the user, 2026-10-12); otherwise closing quits. */
+    /** Whether it acts: only while the tray icon is shown (the user, 2026-10-12), or the desktop lists the app among its background apps (linux-8); otherwise closing quits. */
     hideOnCloseAvailable: boolean;
+    /** Where the hidden app is found again: the tray, or the desktop's background apps (the Flatpak on a desktop without a tray). */
+    hideOnCloseWhere?: 'tray' | 'background' | '';
     /** Started with the session, hidden. */
     autostart: boolean;
     /** Whether this platform's shell can set the autostart (XDG autostart on Linux). */
     autostartAvailable: boolean;
+    /** The autostart entry starts a program that is gone (an AppImage moved or deleted): on, and starting nothing. */
+    autostartStale?: boolean;
 }
 
 export interface DeliveryInput {
@@ -369,8 +373,10 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.android?.service === b.android?.service &&
         a.desktop?.hideOnClose === b.desktop?.hideOnClose &&
         a.desktop?.hideOnCloseAvailable === b.desktop?.hideOnCloseAvailable &&
+        a.desktop?.hideOnCloseWhere === b.desktop?.hideOnCloseWhere &&
         a.desktop?.autostart === b.desktop?.autostart &&
-        a.desktop?.autostartAvailable === b.desktop?.autostartAvailable
+        a.desktop?.autostartAvailable === b.desktop?.autostartAvailable &&
+        !!a.desktop?.autostartStale === !!b.desktop?.autostartStale
     );
 }
 
@@ -488,12 +494,21 @@ export function androidPushAvailable(shell: AndroidShell): boolean {
 /** The desktop shell: the UnifiedPush connector's word, and the background settings behind two commands. */
 export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()): Promise<DeliveryEnv> {
     const { invoke } = await import('@tauri-apps/api/core');
-    type Wire = { hide_on_close: boolean; hide_on_close_available: boolean; autostart: boolean; autostart_available: boolean };
+    type Wire = {
+        hide_on_close: boolean;
+        hide_on_close_available: boolean;
+        hide_on_close_where?: string;
+        autostart: boolean;
+        autostart_available: boolean;
+        autostart_stale?: boolean;
+    };
     const read = (w: Wire): DesktopBackground => ({
         hideOnClose: !!w.hide_on_close,
         hideOnCloseAvailable: !!w.hide_on_close_available,
+        hideOnCloseWhere: w.hide_on_close_where === 'tray' || w.hide_on_close_where === 'background' ? w.hide_on_close_where : '',
         autostart: !!w.autostart,
         autostartAvailable: !!w.autostart_available,
+        autostartStale: !!w.autostart_stale,
     });
     return {
         platform: 'desktop',

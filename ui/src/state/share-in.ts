@@ -1,8 +1,10 @@
 import { t, tn } from '../i18n/index.js';
-import { fromBase64 } from '../protocol/bytes.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import type { WireThumb } from '../protocol/thumbs.js';
 import { androidCallbacks, type AndroidShell } from './android-shell.js';
 import { drafts } from './drafts.js';
 import { typeOf } from './file-drop.js';
+import { heldFile, heldOf } from './held-file.js';
 import type { Store } from './store.js';
 
 /**
@@ -19,17 +21,33 @@ import type { Store } from './store.js';
  * and any unlock in a cold one -- the "Share to…" picker comes up (the chat
  * picker's `share` mode, `views/chat-picker.ts`). A chat picked opens with
  * the files in the composer's tray and the words in its field, nothing
- * sent: the user looks it over and sends. Cancelled, the share is dropped
- * and the shell removes its copies. With no account signed in, the
+ * sent: the user looks it over and sends. The page never reads a shared
+ * file's bytes: the tray holds a stand-in for each (`held-file.ts`), drawn
+ * from the pictures the shell made, and the send has the shell move the
+ * file to the backend (the shell audit of 2026-11-02, android-8). The
+ * shell removes what is left of a share once each of its files was sent
+ * or left the tray. Cancelled, the share is dropped and the shell removes
+ * its copies. With no account signed in, the
  * sign-in shows as it does anyway and the share is dropped with a word.
+ *
+ * Sent to a chat's own target in the share sheet's direct-share row (the
+ * chats' shortcuts, ChatShortcuts.kt), the share names that chat (`acc`,
+ * `jid`) and goes straight to it, as if picked, once the chat list has
+ * it; a chat no longer there gets the picker.
  */
 
-/** A file the shell copied in: where it keeps it, the sender's name and type, its size. */
+/** A file the shell copied in: where it keeps it, the sender's name and type, its size, and the pictures the shell made of it. */
 export interface SharedFile {
     path: string;
     name: string;
     mime: string;
     size: number;
+    /** The tray's picture (THUMB_MAX), an image's or a video's frame. */
+    preview?: WireThumb;
+    /** The XEP-0264 thumbnail (WIRE_MAX). */
+    thumb?: WireThumb;
+    /** A video's length, ms. */
+    duration?: number;
 }
 
 /** A share as the shell describes it. */
@@ -40,10 +58,23 @@ export interface IncomingShare {
     files: SharedFile[];
     /** Streams the shell refused or could not copy (not another app's, unreadable, past its caps). */
     skipped: number;
+    /** The chat it was sent to from the direct-share row, absent when the page is to ask. */
+    acc?: string;
+    jid?: string;
 }
 
-/** The shell's half (MainActivity's `takeShare`, `shareRead`, `shareDiscard`). */
-export type ShareShell = Pick<AndroidShell, 'takeShare' | 'shareRead' | 'shareDiscard'>;
+/** The shell's half (MainActivity's `takeShare`, `shareDiscard`). */
+export type ShareShell = Pick<AndroidShell, 'takeShare' | 'shareDiscard'>;
+
+/** The shell's `{src, width, height}` as a thumbnail, or undefined for anything that is not a picture's data: URL. */
+function pic(v: unknown): WireThumb | undefined {
+    if (!v || typeof v !== 'object') return undefined;
+    const o = v as Record<string, unknown>;
+    if (typeof o.src !== 'string' || !o.src.startsWith('data:image/')) return undefined;
+    const width = typeof o.width === 'number' ? o.width : 0;
+    const height = typeof o.height === 'number' ? o.height : 0;
+    return { dataUrl: o.src, width, height };
+}
 
 /** The shell's description, or null for "" or anything that is not one. */
 export function parseShare(json: string): IncomingShare | null {
@@ -59,19 +90,51 @@ export function parseShare(json: string): IncomingShare | null {
     if (typeof o.id !== 'string' || !o.id) return null;
     const files = (Array.isArray(o.files) ? o.files : [])
         .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string')
-        .map((f) => ({
-            path: f.path as string,
-            name: typeof f.name === 'string' && f.name ? f.name : 'file',
-            mime: typeof f.mime === 'string' ? f.mime : '',
-            size: typeof f.size === 'number' ? f.size : 0,
-        }));
+        .map((f) => {
+            const preview = pic(f.preview);
+            const thumb = pic(f.thumb);
+            const duration = typeof f.duration === 'number' && f.duration > 0 ? f.duration : 0;
+            return {
+                path: f.path as string,
+                name: typeof f.name === 'string' && f.name ? f.name : 'file',
+                mime: typeof f.mime === 'string' ? f.mime : '',
+                size: typeof f.size === 'number' ? f.size : 0,
+                ...(preview ? { preview } : {}),
+                ...(thumb ? { thumb } : {}),
+                ...(duration ? { duration } : {}),
+            };
+        });
     return {
         id: o.id,
         text: typeof o.text === 'string' ? o.text : '',
         subject: typeof o.subject === 'string' ? o.subject : '',
         files,
         skipped: typeof o.skipped === 'number' ? o.skipped : 0,
+        ...(typeof o.jid === 'string' && o.jid && typeof o.acc === 'string' && o.acc ? { acc: o.acc, jid: o.jid } : {}),
     };
+}
+
+/**
+ * The chat a direct share names, as the chat list has it: the row, `null`
+ * when the list does not have it (the picker asks), or `undefined` while the
+ * account's list has not come yet (wait). The shell names it by its
+ * notice key, a room without its `?join` and lowercased.
+ */
+export function shareTarget(
+    s: Pick<IncomingShare, 'acc' | 'jid'>,
+    chats: readonly ChatEntry[],
+    activeAccount: string,
+    accounts: readonly string[],
+): ChatEntry | null | undefined {
+    if (!s.acc || !s.jid) return null;
+    const acc = s.acc.toLowerCase();
+    const jid = roomOf(s.jid).toLowerCase();
+    const account = accounts.find((a) => a.toLowerCase() === acc);
+    if (!account) return null;
+    const mine = chats.filter((c) => chatAcc(c, activeAccount).toLowerCase() === acc);
+    const row = mine.find((c) => roomOf(c.jid).toLowerCase() === jid);
+    if (row) return row;
+    return mine.length ? null : undefined;
 }
 
 /**
@@ -87,22 +150,20 @@ export function shareText(s: Pick<IncomingShare, 'text' | 'subject'>): string {
 }
 
 /**
- * A shared file read back from the shell in base64 pieces, as a File under
- * the sender's name and type (by the name's extension where the sender
- * gave none, as a dropped file's, `file-drop.ts`).
+ * A shared file as the tray holds it: a stand-in under the sender's name and
+ * type (by the name's extension where the sender gave none, as a dropped
+ * file's, `file-drop.ts`), its bytes left with the shell (`held-file.ts`).
  */
-export async function readShared(shell: Pick<ShareShell, 'shareRead'>, f: SharedFile): Promise<File> {
-    const parts: Uint8Array<ArrayBuffer>[] = [];
-    for (let piece = 0; ; piece++) {
-        const answer = shell.shareRead(f.path, piece);
-        if (answer.startsWith('error:')) throw new Error(answer.slice('error:'.length) || 'failed');
-        if (!answer) break;
-        parts.push(fromBase64(answer));
-        // A turn of the event loop between pieces, so the page keeps drawing.
-        await new Promise((r) => setTimeout(r, 0));
-    }
+export function sharedFile(share: string, f: SharedFile): File {
     const type = f.mime && f.mime !== 'application/octet-stream' ? f.mime : typeOf(f.name) || f.mime;
-    return new File(parts, f.name, { type });
+    return heldFile(f.name, type, {
+        path: f.path,
+        share,
+        size: f.size,
+        ...(f.preview ? { preview: f.preview } : {}),
+        ...(f.thumb ? { thumb: f.thumb } : {}),
+        durationMs: f.duration ?? 0,
+    });
 }
 
 export class ShareIn {
@@ -111,11 +172,17 @@ export class ShareIn {
     #pending: IncomingShare | null = null;
     /** The share the picker was opened for, so a redraw does not open it again. */
     #offered = '';
+    /** Shares whose files went into a tray, by id: the shell keeps what is left until each was sent or left it. */
+    #open = new Map<string, File[]>();
 
     constructor(store: Store, shell: ShareShell) {
         this.#store = store;
         this.#shell = shell;
-        store.subscribe(() => this.#offer());
+        store.subscribe(() => {
+            this.#offer();
+            this.#settle();
+        });
+        drafts(store).subscribe(() => this.#settle());
     }
 
     /** The share waiting for a chat, if any. */
@@ -152,6 +219,16 @@ export class ShareIn {
             this.#store.ui.toast(t('Sign in first, then share again.'), 5000);
             return;
         }
+        // Sent to a chat of its own: that chat, once the list has it.
+        if (s.jid) {
+            const row = shareTarget(s, st.chats, st.activeAccount, st.accounts);
+            if (row === undefined) return;
+            if (row) {
+                this.#offered = s.id;
+                void this.pick(s.id, chatAcc(row, st.activeAccount), row.jid);
+                return;
+            }
+        }
         this.#offered = s.id;
         this.#store.ui.open('share-to', { id: s.id });
     }
@@ -159,7 +236,8 @@ export class ShareIn {
     /**
      * The chat picked for share `id`: opened on its account, the words put
      * in its field after any it holds and the files read into its tray.
-     * Nothing is sent. The shell's copies go once read.
+     * Nothing is sent, and no file is read: the tray holds stand-ins
+     * (`sharedFile`) and the shell keeps the files till they are sent.
      */
     async pick(id: string, acc: string, jid: string): Promise<void> {
         const s = this.#pending;
@@ -174,23 +252,32 @@ export class ShareIn {
             const had = d.get(on, jid).text;
             d.setText(on, jid, had.trim() ? `${had.replace(/\s+$/, '')}\n${words}` : words);
         }
-        const files: File[] = [];
-        const failed: string[] = [];
-        try {
-            for (const f of s.files) {
-                try {
-                    files.push(await readShared(this.#shell, f));
-                } catch (err) {
-                    console.warn('anotherim: a shared file could not be read', f.name, err);
-                    failed.push(f.name);
-                }
-            }
-        } finally {
-            this.#shell.shareDiscard(s.id);
+        const files = s.files.map((f) => sharedFile(s.id, f));
+        if (files.length) {
+            this.#open.set(s.id, files);
+            d.attach(on, jid, files);
+        } else this.#discard(s);
+        if (s.skipped) this.#store.ui.toast(tn('{n} file could not be shared.', '{n} files could not be shared.', s.skipped), 5000);
+    }
+
+    /**
+     * A share whose every file was handed to the backend (`adopted`), or is
+     * in no tray and on no row of the page's (sending, or failed and
+     * waiting for its Retry), is done with: the shell removes what is left
+     * of it.
+     */
+    #settle(): void {
+        if (!this.#open.size) return;
+        const d = drafts(this.#store);
+        for (const [id, files] of this.#open) {
+            const done = files.every((f) => {
+                const h = heldOf(f);
+                return !h || !!h.adopted || (!d.holds(f) && !this.#store.holdsUpload(f));
+            });
+            if (!done) continue;
+            this.#open.delete(id);
+            this.#discardId(id);
         }
-        if (files.length) d.attach(on, jid, files);
-        if (failed.length) this.#store.ui.toast(t('Could not read {name}', { name: failed.join(', ') }), 5000);
-        else if (s.skipped) this.#store.ui.toast(tn('{n} file could not be shared.', '{n} files could not be shared.', s.skipped), 5000);
     }
 
     /** The picker closed without a chat: the share and its copies go. */
@@ -202,8 +289,12 @@ export class ShareIn {
     }
 
     #discard(s: IncomingShare): void {
+        this.#discardId(s.id);
+    }
+
+    #discardId(id: string): void {
         try {
-            this.#shell.shareDiscard(s.id);
+            this.#shell.shareDiscard(id);
         } catch {
             // The shell removes what is left at its next share.
         }

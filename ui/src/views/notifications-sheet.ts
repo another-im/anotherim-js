@@ -393,7 +393,7 @@ export class AimNotificationSettings extends LitElement {
         const tray = trayOf(this.store);
         if (!tray?.known) return nothing;
         const hint = !tray.staysConnected && this.push.permission === 'unsupported';
-        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++), hint);
+        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++), hint, tray.keptIn);
     }
 
     /**

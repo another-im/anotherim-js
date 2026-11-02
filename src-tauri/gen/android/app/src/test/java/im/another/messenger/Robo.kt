@@ -54,7 +54,10 @@ object Robo {
     setStatic(ShellNotifications::class.java, "sealing", false)
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
     PushNotices.forgetTold()
+    NoticeWords.current = NoticeWords.English
     SealedNotices.forget()
+    ChatShortcuts.forget()
+    NoticeActions.take()
     PushWake.holdMs = PushWake.HOLD_MS
     setStatic(PushServiceImpl::class.java, "cache", null)
     setStatic(PushServiceImpl::class.java, "registeredHere", null)
@@ -63,6 +66,10 @@ object Robo {
     // of its own; a test that wants one puts its loader in.
     IncomingCallActivity.loadAvatar = { _, _ -> null }
     ConnectedService.running = false
+    // The service's headless session (android-5) runs only where a test asks for it.
+    ConnectedService.holding = false
+    ConnectedService.runner = { }
+    KeepaliveReceiver.clock = { android.os.SystemClock.elapsedRealtime() }
     setStatic(DeviceLock::class.java, "watching", false)
     setStatic(DeviceLock::class.java, "closedAway", false)
     setStatic(DeviceLock::class.java, "hadActivity", false)

@@ -1,24 +1,12 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# The app's own R8 rules (app/build.gradle.kts takes every .pro file here,
+# proguard-tauri.pro and the generated wry rules too, and Android's defaults).
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Line numbers in a stack trace from the field (a tester's logcat or
+# LogExport): kept, with the source file's name replaced by "SourceFile";
+# docker/apk.sh keeps R8's mapping.txt beside the apk in dist, which turns
+# the renamed classes back (retrace). The shell audit of 2026-11-02, android-12.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
 # libwebrtc's Java side (libs/webrtc.jar) is reached from native code, not
 # from Kotlin: libtackymedia_webrtc.so's JNI_OnLoad resolves org.jni_zero and

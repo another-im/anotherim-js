@@ -18,7 +18,8 @@ import { failureText, stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
 import './avatar.js';
-import { strangerAddress } from '../state/stranger-name.js';
+import { NO_HINT, strangerHint, type StrangerHint } from '../state/stranger-name.js';
+import { addressStyles, strangerGlyph } from './address-tag.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { networkName } from '../state/network-badge.js';
 import type { CallWindowMode } from '../state/call-window.js';
@@ -70,6 +71,7 @@ export class AimCallView extends LitElement {
 
     static override styles = [
         sharedStyles,
+        addressStyles,
         css`
             :host {
                 position: relative;
@@ -971,7 +973,7 @@ export class AimCallView extends LitElement {
     /** The peer's name as the chat list has it; '' to fall back on the JID. */
     @state() private peerName = '';
     /** The caller's address, when their name is their own choice and nobody vouched for it (state/stranger-name.ts). */
-    @state() private peerAddress = '';
+    @state() private peerHint: StrangerHint = NO_HINT;
     @state() private engine: MediaEngine | '' = '';
     @state() private devices!: DevicesState;
     @state() private tick = 0;
@@ -1338,15 +1340,15 @@ export class AimCallView extends LitElement {
                 ${ringingIn ? html`<span class="lead">${c.video ? t('Incoming video call from') : t('Incoming call from')}</span>` : nothing}
                 ${ringingOut ? html`<span class="lead">${c.video ? t('Outgoing video call') : t('Outgoing call')}</span>` : nothing}
                 <span class="who"
-                    ><span class="peer" title=${c.peer}>${name}</span
+                    >${strangerGlyph(this.peerHint)}<span class="peer" title=${c.peer}>${name}</span
                     >${c.state === 'active' && c.peerMuted
                         ? html`<span class="peer-muted" data-peer="muted" role="img" aria-label=${t('{name} muted their microphone', { name })} title=${t('{name} muted their microphone', { name })}
                               >${icon('micOff', 16)}</span
                           >`
                         : nothing}</span
                 >
-                ${this.peerAddress
-                    ? html`<bdi class="peer-address" dir=${this.peerAddress.includes('@') ? 'ltr' : 'auto'}>${this.peerAddress}</bdi>`
+                ${this.peerHint.address
+                    ? html`<bdi class="peer-address" dir=${this.peerHint.address.includes('@') ? 'ltr' : 'auto'}>${this.peerHint.address}</bdi>`
                     : nothing}
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
                 ${ringingIn ? nothing : html`<div class="statusline">${this.#status(c)}</div>`}
@@ -1375,7 +1377,7 @@ export class AimCallView extends LitElement {
                 ${icon(glyph, 20)}
             </button>`;
         return html`<div class="wintools">
-            ${mode.fullscreen ? nothing : tool('pin', 'pushPin', t('Keep on top'), mode.pinned)}
+            ${mode.fullscreen || mode.canPlace === false ? nothing : tool('pin', 'pushPin', t('Keep on top'), mode.pinned)}
             ${tool('fullscreen', mode.fullscreen ? 'fullscreenExit' : 'fullscreen', mode.fullscreen ? t('Exit full screen') : t('Full screen'))}
             ${tool('mini', 'windowMinimize', t('Minimize to a floating tile'))}
         </div>`;
@@ -1438,7 +1440,7 @@ export class AimCallView extends LitElement {
         this.engine = s.mediaEngine;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
         this.peerName = entry?.name || (c ? c.peer : '');
-        this.peerAddress = c && entry?.name ? strangerAddress(this.store, c.acc, entry) : '';
+        this.peerHint = c && entry?.name ? strangerHint(this.store, c.acc, entry) : NO_HINT;
         if (c && (c.state === 'ended' || c.state === 'failed')) this.panel = '';
     }
 

@@ -156,7 +156,7 @@ mod linux {
     fn target() -> &'static Option<(Connection, Vec<String>)> {
         static TARGET: OnceLock<Option<(Connection, Vec<String>)>> = OnceLock::new();
         TARGET.get_or_init(|| {
-            let conn = Connection::session().ok()?;
+            let conn = crate::bus::session().ok()?;
             let var = |k: &str| std::env::var(k).ok();
             let dirs = launcher::data_dirs(var("XDG_DATA_HOME").as_deref(), var("HOME").as_deref(), var("XDG_DATA_DIRS").as_deref());
             let appimage = var("APPIMAGE").map(PathBuf::from);
@@ -209,24 +209,16 @@ mod linux {
         send(Post::Count(count));
     }
 
-    /// Follow `com.canonical.Unity`'s owner on a connection of its own, and
-    /// have the count sent again each time a dock takes it.
+    /// Follow `com.canonical.Unity`'s owner (on the process's session
+    /// connection, bus.rs), and have the count sent again each time a dock
+    /// takes it.
     fn watch_docks() {
-        use zbus::blocking::MessageIterator;
         const UNITY: &str = "com.canonical.Unity";
-        const DBUS: &str = "org.freedesktop.DBus";
         let spawned = std::thread::Builder::new().name("launcher-docks".into()).spawn(|| {
-            let Ok(conn) = Connection::session() else { return };
-            let rule = format!("type='signal',sender='{DBUS}',interface='{DBUS}',member='NameOwnerChanged',arg0='{UNITY}'");
-            if conn.call_method(Some(DBUS), "/org/freedesktop/DBus", Some(DBUS), "AddMatch", &(rule.as_str(),)).is_err() {
-                return;
-            }
-            for msg in MessageIterator::from(&conn) {
+            let Ok(conn) = crate::bus::session() else { return };
+            let Ok(changes) = crate::bus::signals(&conn, crate::bus::owner_changes(UNITY)) else { return };
+            for msg in changes {
                 let Ok(msg) = msg else { continue };
-                let header = msg.header();
-                if header.interface().map(|i| i.as_str()) != Some(DBUS) || header.member().map(|m| m.as_str()) != Some("NameOwnerChanged") {
-                    continue;
-                }
                 if let Ok((name, _old, new)) = msg.body().deserialize::<(String, String, String)>() {
                     if name == UNITY && !new.is_empty() {
                         send(Post::Again);

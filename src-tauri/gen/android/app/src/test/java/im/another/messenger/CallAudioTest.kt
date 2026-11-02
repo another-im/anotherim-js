@@ -4,8 +4,10 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -141,5 +143,62 @@ class CallAudioTest {
     assertEquals(listOf(true, false), heard)
     assertEquals(AudioManager.MODE_IN_COMMUNICATION, am.mode)
     audio.end()
+  }
+
+  /** The system's router (SystemCalls) as a test sets it. */
+  private class Router : AudioRouter {
+    var owning = true
+    var current = "bluetooth"
+    var available = listOf("earpiece", "speaker", "bluetooth")
+    val asked = ArrayList<String>()
+    override fun owns() = owning
+    override fun route() = current
+    override fun routes() = available
+    override fun setRoute(route: String) {
+      asked.add(route)
+    }
+  }
+
+  @Test fun whileTelecomOwnsTheCallNoFocusOrModeIsAskedAndTheRouteIsItsEndpoints() {
+    val audio = CallAudio(app)
+    val router = Router()
+    audio.router = router
+    audio.begin()
+    assertTrue(audio.active)
+    assertNull(shadowOf(am).lastAudioFocusRequest)
+    assertEquals(AudioManager.MODE_NORMAL, am.mode)
+    assertEquals("bluetooth", audio.route())
+    assertEquals(listOf("earpiece", "speaker", "bluetooth"), audio.routes())
+    audio.setRoute("speaker")
+    assertEquals(listOf("speaker"), router.asked)
+    // Telecom dropped the call mid-way: the focus and the mode are taken here, as before.
+    router.owning = false
+    audio.ownerChanged()
+    assertNotNull(shadowOf(am).lastAudioFocusRequest)
+    assertEquals(AudioManager.MODE_IN_COMMUNICATION, am.mode)
+    // And handed over again when Telecom has it back.
+    router.owning = true
+    audio.ownerChanged()
+    assertEquals(shadowOf(am).lastAudioFocusRequest.audioFocusRequest, shadowOf(am).lastAbandonedAudioFocusRequest)
+    audio.end()
+    assertFalse(audio.active)
+  }
+
+  @Test fun aCallBegunBeforeTelecomHadItHandsTheAudioOverWhenItDoes() {
+    val audio = CallAudio(app)
+    val router = Router().apply { owning = false }
+    audio.router = router
+    audio.begin()
+    val focus = shadowOf(am).lastAudioFocusRequest
+    assertNotNull(focus)
+    router.owning = true
+    audio.ownerChanged()
+    assertEquals(focus.audioFocusRequest, shadowOf(am).lastAbandonedAudioFocusRequest)
+    assertEquals("bluetooth", audio.route())
+    // Over before Telecom gave it up: nothing of ours left to give back.
+    audio.end()
+    // Told after the end: nothing happens.
+    audio.ownerChanged()
+    assertFalse(audio.active)
   }
 }

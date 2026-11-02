@@ -87,7 +87,7 @@ rm -f "$out"/*.profraw
 LLVM_PROFILE_FILE="$out/test-%p.profraw" dbus-run-session -- "$bin" "$@" 2>"$out/stderr.txt" || { tail -50 "$out/stderr.txt" >&2; exit 1; }
 tail -3 "$out/stderr.txt" >&2 || true
 
-# Two more starts of the app, each a process with a home and a display of
+# Three more starts of the app, each a process with a home and a display of
 # its own (libtest takes the flags after `--` as test filters that match
 # nothing, while the app reads them off its command line):
 #
@@ -96,7 +96,10 @@ tail -3 "$out/stderr.txt" >&2 || true
 #   level and a configuration directory on the command line and a debug file
 #   in the environment, in the Flatpak (FLATPAK_ID) with a distributor named
 #   ($UNIFIEDPUSH_DISTRIBUTOR) and a downloads folder of the user's, the
-#   media library beside the executable: no window, gone again unclicked;
+#   media library beside the executable: no window, no WebKit, no backend
+#   for the push's notice, then all made by a click on it (linux-3);
+# - for a push alone (--unifiedpush): its notice up, the app stays; the
+#   notice dismissed, it leaves by itself;
 # - with the session (--background alone) as an AppImage, $XDG_CONFIG_HOME
 #   empty: the window shown with no tray, and closed with none.
 fresh_home() {
@@ -122,6 +125,8 @@ if [ $# -eq 0 ]; then
         app_run push --unifiedpush --background xmpp:carol@example.org --debug-level info --config-dir "$home/by-hand" \
         || { rm -f "$lib"; exit 1; }
     rm -f "$lib"
+    fresh_home
+    app_run push-leave --unifiedpush
     fresh_home
     XDG_CONFIG_HOME= APPIMAGE="$home/another.im.AppImage" app_run background --background
 fi
@@ -161,6 +166,11 @@ echo kept > "$old/config/notes-im.another.desktop.txt"
 echo lost > "$old/data/stuck"
 touch "$HOME/not-a-dir"
 LLVM_PROFILE_FILE="$out/bin-%p.profraw" XDG_DATA_HOME="$HOME/not-a-dir" timeout 30 "$app" xmpp:dave@example.org 2>>"$out/stderr-bin.txt"
+code=$?
+[ $code -eq 0 ] || exit $code
+# With the desktop's startup token: handed over by the app itself, the
+# token added to the arguments (activation.rs forward_second_launch).
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" XDG_ACTIVATION_TOKEN=dock-token timeout 30 "$app" xmpp:erin@example.org 2>>"$out/stderr-bin.txt"
 code=$?
 [ $code -eq 0 ] || exit $code
 LLVM_PROFILE_FILE="$out/bin-%p.profraw" FLATPAK_ID=im.another.messenger XDG_DATA_HOME="$HOME/not-a-dir" timeout 30 "$app" 2>>"$out/stderr-bin.txt"

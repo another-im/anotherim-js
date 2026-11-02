@@ -190,6 +190,43 @@ describe('the delivery step, desktop', () => {
         await backend.stop();
     });
 
+    it('an autostart entry whose program is gone says so under the switch', async () => {
+        const settings = { hideOnClose: false, hideOnCloseAvailable: true, autostart: true, autostartAvailable: true, autostartStale: true };
+        const { backend, root } = await sheet(
+            { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => settings, set: async () => settings } },
+            fakePush(pushState()),
+        );
+        await vi.waitFor(() => expect(root.querySelector('.autostart-stale')).not.toBeNull(), WAIT);
+        expect(textOf(root.querySelector('.autostart-stale'))).toContain('was moved or removed');
+        expect(root.querySelector('.autostart')!.getAttribute('aria-checked')).toBe('true');
+        await backend.stop();
+    });
+
+    it('a working autostart entry has no such note', async () => {
+        const settings = { hideOnClose: false, hideOnCloseAvailable: true, autostart: true, autostartAvailable: true, autostartStale: false };
+        const { backend, root } = await sheet(
+            { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => settings, set: async () => settings } },
+            fakePush(pushState()),
+        );
+        await vi.waitFor(() => expect(root.querySelector('.autostart')).not.toBeNull(), WAIT);
+        expect(root.querySelector('.autostart-stale')).toBeNull();
+        await backend.stop();
+    });
+
+    it('with no tray, says the app stays among the system’s background apps (linux-8)', async () => {
+        const settings = { hideOnClose: true, hideOnCloseAvailable: true, hideOnCloseWhere: 'background' as const, autostart: false, autostartAvailable: true };
+        const { backend, root } = await sheet(
+            { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => settings, set: async () => settings } },
+            fakePush(pushState()),
+        );
+        await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull(), WAIT);
+        expect(textOf(root.querySelector('.background-note'))).toContain('listed among the system’s background apps');
+        const row = textOf(root.querySelector('.stay-connected')!.closest('.row'));
+        expect(row).toContain('quick settings menu');
+        expect(row).not.toContain('tray');
+        await backend.stop();
+    });
+
     it('with no desktop settings at all, "Stay connected" is off and greyed', async () => {
         const { backend, root } = await sheet(
             { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => null, set: async () => null } },

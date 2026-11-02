@@ -26,9 +26,11 @@ export interface AndroidShell {
      * the chat's `unread`, `quiet` without sound, `silent` sent quietly (the
      * "Quiet messages" channel, ShellNotifications.kt), `ids` the message's
      * id and archive id one a line ("" for none), which a push for the same
-     * message is matched against (PushNotices.told).
+     * message is matched against (PushNotices.told), `stamp` the message's
+     * timestamp in microseconds as a decimal string ("" not known: no Mark
+     * as read), `icon` the chat's picture as a `data:` URL ("" for none).
      */
-    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string): void;
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string, stamp: string, icon: string): void;
     /**
      * A message kept sealed while the messages are locked with the phone
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
@@ -36,6 +38,12 @@ export interface AndroidShell {
      */
     notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean, ids: string): void;
     withdraw(key: string): void;
+    /**
+     * The recent chats as the system's conversations and direct-share
+     * targets (ChatShortcuts.kt, state/shell-shortcuts.ts): `[{acc, jid,
+     * name, avatar}]` as JSON, newest first. Absent on an older shell.
+     */
+    chatShortcuts?(json: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. */
@@ -53,12 +61,12 @@ export interface AndroidShell {
     // -- a share from another app (state/share-in.ts, ShareInbox.kt) --
     /**
      * What another app shared, once: `{id, text, subject, files: [{path,
-     * name, mime, size}], skipped}` as JSON, or ""; announced by `__anotherShare`.
+     * name, mime, size, preview?, thumb?, duration?}], skipped}` as JSON, or
+     * ""; announced by `__anotherShare`. The files' bytes stay with the
+     * shell: the backend sends them from where `file_adopt` moves them.
      */
     takeShare(): string;
-    /** One piece of a shared file as base64 (768 KiB from `piece` × 768 KiB), "" past its end, or `error:<why>`. */
-    shareRead(path: string, piece: number): string;
-    /** The share's copies removed: read into the composer, or cancelled. */
+    /** What is left of the share removed: its files sent or out of the tray, or it was cancelled. */
     shareDiscard(id: string): void;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --
     /**
@@ -71,6 +79,13 @@ export interface AndroidShell {
     pushRegister(vapid: string): void;
     pushMap(tag: string, acc: string): void;
     pushUnregister(): void;
+    /**
+     * An account's registration as declared (`{acc, service, node, options,
+     * muteLists, tag, via}` JSON), kept so the shell declares a new FCM
+     * token or UnifiedPush endpoint while no page is up (PushTargets.kt).
+     * Since 0.7.21.
+     */
+    pushRegistered?(json: string): void;
     /**
      * An account's muted chats, `[{jid, until, mentions}]` as JSON, replacing
      * the list before (state/shell-mutes.ts, PushMutes.kt): what a push for
@@ -239,6 +254,12 @@ export interface AndroidShell {
     deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
+    /**
+     * Whether a step back is the page's now (state/shell.ts backMayChange):
+     * false at the chat list's root, where the system's own back applies
+     * (predictive back-to-home, the app to the background). Since 0.7.21.
+     */
+    setBackHandled?(handled: boolean): void;
 }
 
 /** What `deviceUnlock` is asked to do (see there). */

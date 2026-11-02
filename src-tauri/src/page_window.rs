@@ -71,7 +71,7 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         // Dropped files as the main window takes them: the shell's on Linux,
         // the page's elsewhere (files.rs, `NATIVE_DROPS`).
         let builder = if crate::files::NATIVE_DROPS { builder } else { builder.disable_drag_drop_handler() };
-        let window = builder.build().map_err(|e| e.to_string())?;
+        let window = crate::window_frame::own_webview_data(builder).build().map_err(|e| e.to_string())?;
         crate::screen_protect::dress(&window);
         crate::app::page_window_made(&window);
         RECENT.touch(&label);

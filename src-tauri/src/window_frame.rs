@@ -80,6 +80,9 @@
 //! in Night, and the webview's background is the page's, so a resize shows
 //! no white edge before the page catches up.
 //!
+//! On Windows the main window is made here as well, hidden, so it can be
+//! put back where it was before it is shown (`win_place`, main_place.rs).
+//!
 //! The setting is kept in `window.json` in the app's config directory.
 
 use std::path::PathBuf;
@@ -174,7 +177,7 @@ const WINDOWS: bool = cfg!(target_os = "windows");
 /// window is not made from the config but by `setup`, which knows the
 /// setting (macOS) and gives it its alpha channel (Linux).
 pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
-    if !MACOS && !LINUX {
+    if !MACOS && !LINUX && !WINDOWS {
         return;
     }
     for w in context.config_mut().app.windows.iter_mut().filter(|w| w.label == MAIN_WINDOW) {
@@ -185,12 +188,14 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 /// Loads the setting, then makes the main window: with the overlay title
 /// bar unless the setting is on (macOS); with an alpha channel, and without
 /// the window manager's frame when the app draws its own (Linux). Called
-/// from `app.rs`'s setup, before anything else looks for the window.
-pub fn setup(app: &AppHandle) {
+/// from `app.rs`'s setup, before anything else looks for the window, or
+/// once a push start is clicked (`rise`), when `chat` names the account and
+/// the chat its page opens at start.
+pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
     let mut frame = WindowFrame::load(app);
     frame.alpha = frame_logic::use_transparent(LINUX);
-    if MACOS || LINUX {
-        match build_main(app, frame.overlay, frame.alpha, frame.csd()) {
+    if MACOS || LINUX || WINDOWS {
+        match build_main(app, frame.overlay, frame.alpha, frame.csd(), chat) {
             Ok(inset) => frame.traffic_lights = inset,
             Err(e) => {
                 eprintln!("anotherim: the main window could not be made: {e}");
@@ -201,6 +206,7 @@ pub fn setup(app: &AppHandle) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         let made = linux::made(&w);
+        NATIVE_WAYLAND.store(made.wayland, Ordering::SeqCst);
         frame.extents = frame_logic::declares_extents(made.gtk_csd);
         frame.live = frame_logic::system_frame_live(made.wayland, made.gtk_csd, made.prefers_ssd);
         linux::watch(app, &w, &frame);
@@ -217,11 +223,22 @@ pub fn setup(app: &AppHandle) {
 /// with Tauri's drag-and-drop handler on (`files.rs`, `NATIVE_DROPS`).
 /// Otherwise it is the config's window as it stands (Tauri's visible title
 /// bar).
-fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::Result<Option<f64>> {
+fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Option<(String, String)>) -> tauri::Result<Option<f64>> {
     let Some(mut config) = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).cloned() else {
         return Ok(None);
     };
     config.create = true;
+    // The chat the page opens once up (ui/src/boot.ts, `chat` and `acc`).
+    if let (Some((acc, jid)), tauri::WebviewUrl::App(path)) = (chat, &config.url) {
+        let query = tauri::Url::parse("app:/")
+            .map(|mut u| {
+                u.query_pairs_mut().append_pair("acc", &acc).append_pair("chat", &jid);
+                u.query().unwrap_or_default().to_owned()
+            })
+            .unwrap_or_default();
+        let page = if path.as_os_str().is_empty() { "index.html".into() } else { path.to_string_lossy().into_owned() };
+        config.url = tauri::WebviewUrl::App(format!("{page}?{query}").into());
+    }
     if overlay {
         config.title_bar_style = tauri::TitleBarStyle::Overlay;
         config.hidden_title = true;
@@ -251,18 +268,132 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     if crate::files::NATIVE_DROPS {
         config.drag_drop_enabled = true;
     }
-    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    // Windows: made hidden, put where it was last (main_place.rs), then
+    // shown -- unless the start keeps it hidden (autostart, a push), where
+    // app.rs's hide would otherwise follow a flash of it.
+    let place = WINDOWS && config.visible;
+    if place {
+        config.visible = false;
+    }
+    let window = own_webview_data(tauri::WebviewWindowBuilder::from_config(app, &config)?).build()?;
     if show {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         linux::bare(&window);
         window.show()?;
     }
+    #[cfg(target_os = "windows")]
+    if place {
+        win_place::restore(app, &window);
+        if !crate::background::started_in_background() && !crate::app::started_for_a_push() {
+            window.show()?;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    keep_frame(&window);
     #[cfg(target_os = "macos")]
     if overlay {
         return Ok(unified_title_bar(&window));
     }
     let _ = window;
     Ok(None)
+}
+
+/// The main window back where it was at the last quit, and kept there from
+/// now on by AppKit itself (in the app's defaults, across displays), under
+/// `frame_logic::main_frame_name` (macos-14). The first start, with nothing
+/// kept, keeps the config's size and place.
+#[cfg(target_os = "macos")]
+fn keep_frame(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSString;
+
+    let Ok(ptr) = window.ns_window() else { return };
+    // SAFETY: Tauri's NSWindow for this window, alive while `window` is;
+    // `setup` runs on the main thread, as AppKit wants.
+    let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    let name = NSString::from_str(&frame_logic::main_frame_name(crate::profile::current().as_deref()));
+    ns.setFrameUsingName(&name);
+    ns.setFrameAutosaveName(&name);
+}
+
+/// Every webview window of an instance with a store of its own keeps its
+/// WebView2 data beside that store (profile.rs `webview_dir`): Windows
+/// only, where every window of one process must name the same folder.
+/// Linux's WebKit data, macOS's and Android's stay as they are. Not
+/// desktop-only: the main window is made through it on Android too.
+pub(crate) fn own_webview_data<'a, R: tauri::Runtime, M: Manager<R>>(builder: tauri::WebviewWindowBuilder<'a, R, M>) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    #[cfg(target_os = "windows")]
+    if let Some(dir) = crate::profile::webview_dir() {
+        return builder.data_directory(dir);
+    }
+    builder
+}
+
+/// The main window's place on Windows, kept between starts (main_place.rs).
+#[cfg(target_os = "windows")]
+pub(crate) mod win_place {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
+
+    use crate::main_place::{self, Area, Place};
+
+    /// The place as last noted, and whether it changed since it was written.
+    static NOTED: Mutex<(Option<Place>, bool)> = Mutex::new((None, false));
+
+    fn path(app: &AppHandle) -> PathBuf {
+        crate::config_file::path(app, &main_place::file_name(crate::profile::current().as_deref()))
+    }
+
+    /// Before the first show: the kept size and place, maximised if it was.
+    pub(crate) fn restore(app: &AppHandle, window: &tauri::WebviewWindow) {
+        let kept = std::fs::read_to_string(path(app)).ok().and_then(|t| main_place::from_json(&t));
+        let areas: Vec<Area> = app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let a = m.work_area();
+                Area { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height }
+            })
+            .collect();
+        if let Ok(mut n) = NOTED.lock() {
+            *n = (kept, false);
+        }
+        let Some(r) = main_place::restore(kept, &areas) else { return };
+        let _ = window.set_size(PhysicalSize::new(r.size.0, r.size.1));
+        if let Some((x, y)) = r.position {
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
+        if r.maximized {
+            let _ = window.maximize();
+        }
+    }
+
+    /// The main window moved or was resized: its place noted.
+    pub(crate) fn moved(window: &tauri::Window) {
+        let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) else { return };
+        let minimized = window.is_minimized().unwrap_or(false);
+        let maximized = window.is_maximized().unwrap_or(false);
+        let fullscreen = window.is_fullscreen().unwrap_or(false);
+        let Ok(mut n) = NOTED.lock() else { return };
+        let now = main_place::noted(n.0, pos.x, pos.y, size.width, size.height, minimized, maximized, fullscreen);
+        if now != n.0 {
+            *n = (now, true);
+        }
+    }
+
+    /// Write the place down if it changed: as the app quits, and as the
+    /// main window loses the focus or is closed, so a shutdown that never
+    /// lets the app quit keeps it too.
+    pub(crate) fn save(app: &AppHandle) {
+        let Ok(mut n) = NOTED.lock() else { return };
+        let (Some(place), true) = *n else { return };
+        if crate::config_file::save(&path(app), main_place::to_json(&place).as_bytes(), false).is_ok() {
+            n.1 = false;
+        }
+    }
 }
 
 /// An XML console window (console_window.rs) dressed as the main window is:
@@ -363,6 +494,37 @@ fn unified_title_bar(window: &tauri::WebviewWindow) -> Option<f64> {
     Some(frame_logic::traffic_lights_inset(r.origin.x + r.size.width))
 }
 
+/// GDK's Wayland backend draws the windows (Linux, read at `setup`), where
+/// xdg-shell lets no client place a window, read where it is, or keep it
+/// above the others (linux-10): the call window's tile cannot go to a
+/// corner, snap or be pinned, and its place is not worth keeping.
+static NATIVE_WAYLAND: AtomicBool = AtomicBool::new(false);
+
+/// Whether the windows are on native Wayland (`NATIVE_WAYLAND`).
+pub fn native_wayland() -> bool {
+    NATIVE_WAYLAND.load(Ordering::SeqCst)
+}
+
+/// What the display lets the app do with its windows, for the page.
+#[derive(Serialize)]
+pub struct DisplayCaps {
+    /// The app can place a window, read its place and keep it above the
+    /// others: the call tile's corner, its snap and the pin. False on
+    /// native Wayland.
+    can_place: bool,
+    /// Native Wayland (Linux).
+    wayland: bool,
+}
+
+/// What the display lets the app do with its windows (`DisplayCaps`); the
+/// call window's page hides the pin and does not snap the tile without
+/// `can_place`.
+#[tauri::command]
+pub fn display_caps() -> DisplayCaps {
+    let wayland = native_wayland();
+    DisplayCaps { can_place: !wayland, wayland }
+}
+
 /// What the page reads: whether it draws the title bar or lies under the
 /// overlay, and whether the setting exists here at all.
 #[derive(Serialize)]
@@ -391,7 +553,8 @@ pub struct Status {
     /// on a window made without it: GNOME on Wayland).
     next_start: bool,
     /// The shell paints the system's title bar and border in the page's
-    /// colours when told them (`window_caption`; Windows).
+    /// colours when told them (`window_caption`; Windows, and macOS's
+    /// appearance and background).
     caption: bool,
 }
 
@@ -412,7 +575,7 @@ fn status(frame: &WindowFrame) -> Status {
         transparent: frame.transparent(),
         tiled: frame.tiled.load(Ordering::SeqCst),
         next_start: LINUX && !frame.live,
-        caption: frame_logic::paints_caption(WINDOWS),
+        caption: frame_logic::paints_caption(WINDOWS, MACOS),
     }
 }
 
@@ -493,16 +656,45 @@ pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_,
 /// buttons' glyphs, which follow Windows' dark title bar rather than the
 /// text colour); and the page's background, which the window and the
 /// webview show where the page has not painted yet. Windows 10 takes only
-/// the dark title bar, and ignores the colours. Elsewhere nothing.
+/// the dark title bar, and ignores the colours. On macOS the app's
+/// appearance follows `dark` unless the page follows the system (`system`),
+/// and the window's background is the page's. Elsewhere nothing.
 #[tauri::command]
-pub fn window_caption(window: tauri::WebviewWindow, caption: String, text: String, border: String, background: String, dark: bool) -> Result<(), String> {
+pub fn window_caption(window: tauri::WebviewWindow, caption: String, text: String, border: String, background: String, dark: bool, system: Option<bool>) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        let _ = system;
         win::paint(&window, &caption, &text, &border, &background, dark)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (window, caption, text, border, background, dark);
+        let _ = (caption, text, border);
+        mac::paint(&window, &background, dark, system.unwrap_or(false))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (window, caption, text, border, background, dark, system);
+        Ok(())
+    }
+}
+
+/// macOS's chrome in the page's theme (`window_caption`, macos-13): the
+/// app's appearance -- app-wide, as tao sets NSApp's -- light or dark as
+/// the page is, or the system's again while the page follows it
+/// (`frame_logic::mac_appearance`), and the window's and the webview's
+/// background the page's, so a resize or a slow first paint shows the
+/// theme's colour rather than white.
+#[cfg(target_os = "macos")]
+mod mac {
+    use crate::frame_logic;
+
+    pub fn paint(window: &tauri::WebviewWindow, background: &str, dark: bool, system: bool) -> Result<(), String> {
+        let theme = frame_logic::mac_appearance(dark, system).map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light });
+        window.set_theme(theme).map_err(|e| e.to_string())?;
+        if let Some(c) = frame_logic::colorref(background) {
+            let (r, g, b) = frame_logic::rgb_of(c);
+            window.set_background_color(Some(tauri::window::Color(r, g, b, 255))).map_err(|e| e.to_string())?;
+        }
         Ok(())
     }
 }
@@ -586,6 +778,27 @@ pub fn window_frame_desktop() -> Desktop {
     }
 }
 
+/// The desktop portal's colour scheme (`org.freedesktop.appearance`
+/// `color-scheme`: 0 no preference, 1 dark, 2 light), for the tray's glyph
+/// (tray.rs); none off Linux or without a portal. Off the main thread: the
+/// portal may have to be started first.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn color_scheme() -> Option<u32> {
+    portal::read_u32(APPEARANCE, COLOR_SCHEME)
+}
+
+/// The namespace and key of the portal's colour scheme.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) const APPEARANCE: &str = "org.freedesktop.appearance";
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) const COLOR_SCHEME: &str = "color-scheme";
+
+/// A u32 in a portal's value (a `SettingChanged`'s), through variants.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn portal_u32(v: &zbus::zvariant::Value<'_>) -> Option<u32> {
+    portal::u32_of(v)
+}
+
 /// One key of macOS's global defaults (`defaults read -g <key>`), as printed;
 /// none when it is not set (`defaults` then fails) or not on macOS.
 fn global_default(key: &str) -> Option<String> {
@@ -598,7 +811,6 @@ fn global_default(key: &str) -> Option<String> {
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod portal {
-    use zbus::blocking::Connection;
     use zbus::zvariant::{OwnedValue, Value};
 
     const DEST: &str = "org.freedesktop.portal.Desktop";
@@ -610,7 +822,7 @@ mod portal {
     /// interface), else the older `Read`, whose answer is a variant in a
     /// variant.
     pub fn read(key: &str) -> Option<String> {
-        let conn = Connection::session().ok()?;
+        let conn = crate::bus::session().ok()?;
         let ask = |method: &str| {
             conn.call_method(Some(DEST), PATH, Some(IFACE), method, &(NAMESPACE, key))
                 .ok()
@@ -618,6 +830,28 @@ mod portal {
         };
         let value = ask("ReadOne").or_else(|| ask("Read"))?;
         string_of(&value)
+    }
+
+    /// One unsigned key of another namespace (`org.freedesktop.appearance`
+    /// `color-scheme`), as `read` asks it.
+    pub fn read_u32(namespace: &str, key: &str) -> Option<u32> {
+        let conn = crate::bus::session().ok()?;
+        let ask = |method: &str| {
+            conn.call_method(Some(DEST), PATH, Some(IFACE), method, &(namespace, key))
+                .ok()
+                .and_then(|m| m.body().deserialize::<OwnedValue>().ok())
+        };
+        let value = ask("ReadOne").or_else(|| ask("Read"))?;
+        u32_of(&value)
+    }
+
+    /// A u32 in a value, through variants.
+    pub fn u32_of(v: &Value<'_>) -> Option<u32> {
+        match v {
+            Value::U32(n) => Some(*n),
+            Value::Value(inner) => u32_of(inner),
+            _ => None,
+        }
     }
 
     fn string_of(v: &Value<'_>) -> Option<String> {

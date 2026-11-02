@@ -30,7 +30,8 @@
 //! the dot and not the window.
 //!
 //! `ANOTHERIM_WEBKIT_DAMAGE=1` keeps WebKit's default, both on, to
-//! compare; `ANOTHERIM_WEBKIT_DAMAGE=0` turns both off, as 0.7.20 did.
+//! compare; `ANOTHERIM_WEBKIT_DAMAGE=0` (or `all`, develop's word for it)
+//! turns both off, as 0.7.20 did.
 //! A WebKitGTK without the feature API (before 2.42) is left as it is;
 //! so is one whose list has none of the two.
 //!
@@ -55,11 +56,12 @@ pub const BOTH: [&str; 2] = [COMPOSITING, PROPAGATION];
 pub const DEFAULT: [&str; 1] = [COMPOSITING];
 
 /// The features to turn off, from `ANOTHERIM_WEBKIT_DAMAGE`: unset or
-/// empty, the compositor's use alone; `0`, both (0.7.20's whole frames
-/// everywhere); anything else, none (WebKit's default).
+/// empty, the compositor's use alone; `0` or `all`, both (0.7.20's whole
+/// frames everywhere); anything else, none (WebKit's default).
 pub fn off_features(keep: Option<&str>) -> &'static [&'static str] {
-    match keep {
+    match keep.map(str::trim) {
         Some("0") => &BOTH,
+        Some(v) if v.eq_ignore_ascii_case("all") => &BOTH,
         Some(v) if !v.is_empty() => &[],
         _ => &DEFAULT,
     }
@@ -154,6 +156,8 @@ mod tests {
         assert_eq!(off_features(Some("0")), &BOTH, "0: whole frames everywhere, as 0.7.20");
         assert!(off_features(Some("1")).is_empty(), "the user keeps WebKit's default");
         assert!(off_features(Some("yes")).is_empty());
+        assert_eq!(off_features(Some("all")), &BOTH, "develop's word for the same");
+        assert_eq!(off_features(Some("ALL")), &BOTH);
     }
 
     #[test]

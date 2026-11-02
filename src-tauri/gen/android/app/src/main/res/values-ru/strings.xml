@@ -15,4 +15,48 @@
     <string name="channel_call">Текущий звонок</string>
     <string name="channel_call_description">Звонок, который идёт сейчас</string>
     <string name="channel_missed">Пропущенные звонки</string>
+
+    <string name="channel_messages">Сообщения</string>
+    <string name="channel_messages_description">Новые сообщения и звонки</string>
+    <string name="channel_quiet">Тихие сообщения</string>
+    <string name="channel_quiet_description">Сообщения, отправленные без звука</string>
+    <string name="channel_connection">Подключение</string>
+    <string name="channel_connection_description">Показывается, пока another.im остаётся на связи в фоне</string>
+    <string name="channel_saved">Сохранённые файлы</string>
+    <string name="channel_saved_description">Файлы, сохранённые в «Загрузки»</string>
+    <string name="connected_title">another.im на связи</string>
+    <string name="connected_text">Сообщения приходят, пока приложение в фоне.</string>
+    <string name="checking_messages">Проверка новых сообщений</string>
+    <string name="notice_you">Вы</string>
+    <string name="notice_new_message">Новое сообщение</string>
+    <string name="notice_mentioned">Упомянули вас</string>
+    <string name="notice_mentioned_count">Упомянули вас · %1$s</string>
+    <string name="notice_messages_from">%1$s от %2$s</string>
+    <string name="notice_open_to_answer">Откройте another.im, чтобы ответить.</string>
+    <string name="notice_reply">Ответить</string>
+    <string name="notice_mark_read">Прочитано</string>
+    <string name="notice_not_sent">Не отправлено: %1$s</string>
+    <plurals name="notice_new_messages">
+        <item quantity="one">%d новое сообщение</item>
+        <item quantity="few">%d новых сообщения</item>
+        <item quantity="many">%d новых сообщений</item>
+        <item quantity="other">%d нового сообщения</item>
+    </plurals>
+    <plurals name="notice_more_new_messages">
+        <item quantity="one">Ещё %d новое сообщение</item>
+        <item quantity="few">Ещё %d новых сообщения</item>
+        <item quantity="many">Ещё %d новых сообщений</item>
+        <item quantity="other">Ещё %d нового сообщения</item>
+    </plurals>
+    <plurals name="notice_from_chats">
+        <item quantity="one">из %d чата</item>
+        <item quantity="few">из %d чатов</item>
+        <item quantity="many">из %d чатов</item>
+        <item quantity="other">из %d чата</item>
+    </plurals>
+    <string name="webview_old_title">Нужно обновить Android System WebView</string>
+    <string name="webview_old_text">another.im рисует своё окно с помощью Android System WebView. Версия на этом телефоне, %1$s, для этого слишком старая: нужна версия %2$d или новее.</string>
+    <string name="webview_old_update">Обновить Android System WebView</string>
+    <string name="webview_old_hint">Без Google Play обновите его из магазина приложений, который был на телефоне, или установите свежий WebView (например, из F-Droid) и выберите его в «Для разработчиков» → «Сервис WebView».</string>
+    <string name="webview_old_close">Закрыть</string>
 </resources>

@@ -22,6 +22,7 @@ import {
     type CallWindowGuestShell,
     type CallWindowHostShell,
     type CallWindowMode,
+    type DisplayCaps,
 } from '../src/state/call-window.js';
 import type { AimCallDock } from '../src/views/call-dock.js';
 import type { AimCallWindow } from '../src/views/call-window-view.js';
@@ -230,6 +231,53 @@ describe('the main window owns the call windows', () => {
         expect(h.log.some((l) => l.startsWith('raise'))).toBe(false);
     });
 
+    it('says a ring is a ring, and tells the shell once when it stops ringing (macos-9)', async () => {
+        const { transport, store } = await booted();
+        const h = hostShell();
+        const specs: Array<{ key: string; ringing?: boolean }> = [];
+        const open = h.shell.open.bind(h.shell);
+        h.shell.open = (spec) => {
+            specs.push(spec);
+            return open(spec);
+        };
+        h.shell.rang = async (key) => {
+            h.log.push(`rang ${key}`);
+        };
+        useCallWindows(store, h.shell, true);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'in', from: PEER });
+        await flush();
+        expect(specs).toEqual([expect.objectContaining({ key: 'in', raise: true, ringing: true })]);
+        expect(h.log).not.toContain('rang in');
+        transport.event('calls', 'Active', { acc: ACC, sid: 'in' });
+        await flush();
+        transport.event('calls', 'Warning', { acc: ACC, sid: 'in', text: 'x' });
+        await flush();
+        expect(h.log.filter((l) => l === 'rang in')).toHaveLength(1);
+        // A call we place is no ring, and nothing stops for it.
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 'out', to: PEER, video: false });
+        await flush();
+        expect(specs.at(-1)).toEqual(expect.not.objectContaining({ ringing: true }));
+        store.callAction('out', 'dismiss');
+        await flush();
+        expect(h.log).not.toContain('rang out');
+    });
+
+    it('tells the shell the ring stopped when the ringing call goes away unanswered (macos-9)', async () => {
+        const { transport, store } = await booted();
+        const h = hostShell();
+        h.shell.rang = async (key) => {
+            h.log.push(`rang ${key}`);
+        };
+        useCallWindows(store, h.shell, true);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'gone', from: PEER });
+        await flush();
+        transport.event('calls', 'Ended', { acc: ACC, sid: 'gone', reason: 'cancel' });
+        await flush();
+        store.callAction('gone', 'dismiss');
+        await flush();
+        expect(h.log.filter((l) => l === 'rang gone')).toHaveLength(1);
+    });
+
     it('makes the window back without the focus for a call found running after a reload', async () => {
         const rows = [{ sid: 'r1', peer: PEER, state: 'active', direction: 'outgoing', video_local: false, video_remote: false, peer_ringing: false }];
         const { store } = await booted('native', rows);
@@ -357,7 +405,7 @@ describe('the dock beside a call window', () => {
 });
 
 /** The call window's side of the shell, recording. */
-function guestShell(mode: Partial<CallWindowMode> = {}) {
+function guestShell(mode: Partial<CallWindowMode> = {}, caps?: DisplayCaps) {
     const log: string[] = [];
     const ears: { sync?: (s: CallSync) => void; mode?: (m: CallWindowMode) => void; close?: () => void; moved?: () => void } = {};
     let fs = mode.fullscreen ?? false;
@@ -383,6 +431,7 @@ function guestShell(mode: Partial<CallWindowMode> = {}) {
         snap: async () => void log.push('snap'),
         drag: async () => void log.push('drag'),
         setTitle: (title) => log.push(`title ${title}`),
+        ...(caps ? { displayCaps: async () => caps } : {}),
     };
     return { shell, log, ears };
 }
@@ -421,8 +470,8 @@ function liveCall(over: Partial<Call> = {}): CallSync {
     return { key: 'k1', call: snapshotOf(c), engine: 'native' };
 }
 
-async function callWindow(mode: Partial<CallWindowMode> = {}) {
-    const g = guestShell(mode);
+async function callWindow(mode: Partial<CallWindowMode> = {}, caps?: DisplayCaps) {
+    const g = guestShell(mode, caps);
     const transport = new BootTransport('native');
     const backend = new Backend(transport, { timeoutMs: 1000 });
     const store = new Store(backend);
@@ -614,11 +663,25 @@ describe("the call window's page", () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(w.log.filter((l) => l === 'snap')).toHaveLength(1);
     });
+
+    it('does not snap the tile where the shell cannot place a window (native Wayland, linux-10)', async () => {
+        const w = await callWindow({ mini: true }, { can_place: false, wayland: true });
+        expect(w.page.canPlace).toBe(false);
+        vi.useFakeTimers();
+        w.ears.moved!();
+        await vi.advanceTimersByTimeAsync(SNAP_REST_MS + 100);
+        expect(w.log).not.toContain('snap');
+    });
+
+    it('can place the window when the shell says so or says nothing', async () => {
+        expect((await callWindow({}, { can_place: true, wayland: false })).page.canPlace).toBe(true);
+        expect((await callWindow()).page.canPlace).toBe(true);
+    });
 });
 
 describe('<aim-call-window>', () => {
-    async function mounted(mode: Partial<CallWindowMode> = {}) {
-        const w = await callWindow(mode);
+    async function mounted(mode: Partial<CallWindowMode> = {}, caps?: DisplayCaps) {
+        const w = await callWindow(mode, caps);
         const el = document.createElement('aim-call-window') as AimCallWindow;
         el.store = w.store;
         el.page = w.page;
@@ -655,6 +718,16 @@ describe('<aim-call-window>', () => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F11' }));
         await m.settle();
         expect(m.log.filter((l) => l.startsWith('fullscreen')).at(-1)).toBe('fullscreen false');
+    });
+
+    it('has no pin where the shell cannot keep a window on top (native Wayland)', async () => {
+        const m = await mounted({}, { can_place: false, wayland: true });
+        m.ears.sync!(liveCall());
+        await m.settle();
+        const view = m.el.shadowRoot!.querySelector('aim-call-view')!;
+        await view.updateComplete;
+        const tools = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('.wintools button')].map((b) => b.dataset.tool);
+        expect(tools).toEqual(['fullscreen', 'mini']);
     });
 
     it('minimised, is a tile with the avatar, Mute and Hang up, and a click brings the window back', async () => {

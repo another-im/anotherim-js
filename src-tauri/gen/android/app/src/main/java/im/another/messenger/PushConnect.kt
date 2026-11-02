@@ -10,8 +10,12 @@ import org.json.JSONObject
  * that wakes the app while no activity is up starts the backend headless
  * (HeadlessBackend, PushConnectWorker), which connects, catches up and posts
  * the real notices, sender and text, where the push alone could say only
- * "who and how many". The push's summary is kept here meanwhile and shown
- * only when the run cannot do its job: the fallback.
+ * "who and how many". The push's summary goes up at once (the shell audit
+ * of 2026-11-02, android-1: held for the run, it waited minutes to hours
+ * when the expedited quota was spent and the job ran as ordinary work) and
+ * is kept here, marked shown, so the run knows what was announced: the
+ * run's readable notice replaces it quietly ([quietOver]). A summary kept
+ * by an older build, not shown, is still the run's fallback.
  *
  * Plain JVM apart from the preferences, so src/test runs it (PushConnectTest):
  * what a frame is, what a `notify <Notify>` becomes, when a run is over, and
@@ -69,11 +73,15 @@ object PushConnect {
   /**
    * A push's summary, kept until a run settles its account or shows it.
    * `quiet`: PushMutes said SILENT; `silent`: the message was sent quietly
-   * (the summary's flag), shown on the quiet channel.
+   * (the summary's flag), shown on the quiet channel. `ids`: the message's
+   * ids as the summary names them (PushNotices.told); `shown`: the summary
+   * went up when the push came, so it is no fallback and the run's notice
+   * for the same message updates it without a second sound.
    */
   data class Pending(
     val key: String, val acc: String, val jid: String, val title: String, val body: String,
     val count: Int, val quiet: Boolean, val at: Long, val silent: Boolean = false,
+    val ids: List<String> = emptyList(), val shown: Boolean = false,
   )
 
   private fun prefs(context: Context) = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
@@ -89,6 +97,8 @@ object PushConnect {
           Pending(
             o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("title"), o.optString("body"),
             o.optInt("count", 1), o.optBoolean("quiet"), o.optLong("at"), o.optBoolean("silent"),
+            o.optJSONArray("ids")?.let { ids -> (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList(),
+            o.optBoolean("shown"),
           )
         )
       }
@@ -104,6 +114,7 @@ object PushConnect {
       a.put(
         JSONObject().put("key", p.key).put("acc", p.acc).put("jid", p.jid).put("title", p.title).put("body", p.body)
           .put("count", p.count).put("quiet", p.quiet).put("at", p.at).put("silent", p.silent)
+          .put("ids", JSONArray(p.ids)).put("shown", p.shown)
       )
     }
     prefs(context).edit().putString("pending", a.toString()).commit()
@@ -111,11 +122,25 @@ object PushConnect {
 
   /** Keep a push's summary for the run; a newer one for the same chat replaces the older, as its notice would. */
   @Synchronized
-  fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long) {
+  fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long, shown: Boolean = false) {
     val all = read(context).filter { it.key != push.key } +
-      Pending(push.key, push.acc, push.jid, push.title, push.body, push.count, quiet, now, push.silent)
+      Pending(push.key, push.acc, push.jid, push.title, push.body, push.count, quiet, now, push.silent, push.ids, shown)
     write(context, all)
   }
+
+  /**
+   * Whether a summary shown for the chat `key` stands for the run's next
+   * notice there without an id to tell by: a summary that named no
+   * message (an older server). Its ids, where it named them, are told of
+   * (PushNotices.noteTold) as the run starts and need no rule here.
+   */
+  fun quietOver(pending: List<Pending>, key: String): Boolean {
+    val k = chatKey(key)
+    return pending.any { it.shown && it.ids.isEmpty() && chatKey(it.key) == k }
+  }
+
+  /** What of `pending` is still to show: the summaries not shown when their push came. */
+  fun unshown(pending: List<Pending>): List<Pending> = pending.filter { !it.shown }
 
   @Synchronized
   fun pending(context: Context): List<Pending> = read(context)
@@ -231,6 +256,8 @@ object PushConnect {
     val sender: String = "", val text: String = body, val unread: Int = 0,
     /** The message was sent quietly (`notify <Notify>`'s `silent`): the quiet channel. */
     val silent: Boolean = false,
+    /** The message's `timestamp` (microseconds), what the notice's Mark as read reads up to; 0 not said. */
+    val stamp: Long = 0,
   )
 
   /**
@@ -256,7 +283,8 @@ object PushConnect {
     val sender = if (room) nick else ""
     val unread = args.optInt("unread", 0).coerceAtLeast(0)
     val silent = flag(args.opt("silent"))
-    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent)
+    val stamp = args.optLong("timestamp", 0).coerceAtLeast(0)
+    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, stamp)
   }
 
   /** A bool of tacky's JSON wire: `true`, or 1 / "1" as an older backend wrote it. */
@@ -383,5 +411,14 @@ object PushConnect {
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =
       pending.filter { !succeeded(it.acc, now) && chatKey(it.key) !in shown }
+
+    /**
+     * The summaries shown at once whose account the run settled with no
+     * notice for their chat: tacky read the messages and found nothing to
+     * alert for (read meanwhile, a rule of its own), so the summary goes,
+     * as before android-1 it was never shown.
+     */
+    fun stale(pending: List<Pending>, now: Long): List<Pending> =
+      pending.filter { it.shown && succeeded(it.acc, now) && chatKey(it.key) !in shown }
   }
 }

@@ -62,6 +62,9 @@ finish-args:
   # GNOME turns its extensions off on the lock screen and on again after.
   # Flatpak has no see-only permission; talk is the least that sees it.
   - --talk-name=com.canonical.Unity
+  # logind's PrepareForSleep (src-tauri/src/device_lock_watch.rs): the wake
+  # tells the backend to check its connections at once.
+  - --system-talk-name=org.freedesktop.login1
   - --filesystem=xdg-download  # received and sent attachments
   # The app was im.another.desktop up to 0.4.5: its first start under this
   # ID moves that sandbox's data, config and cache, the message store with

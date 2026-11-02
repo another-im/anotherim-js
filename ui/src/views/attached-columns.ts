@@ -155,7 +155,13 @@ export class AttachedColumns implements ReactiveController {
             details(store).subscribe(() => this.#host.requestUpdate()),
             // The console's capture made, or stopped.
             xmlConsoleDock(store).subscribe(() => this.#host.requestUpdate()),
-            onDismissLayer(() => this.#dismiss()),
+            onDismissLayer(
+                () => this.#dismiss(),
+                () => {
+                    const store = this.#store();
+                    return xmlConsoleDock(store).shown || (details(store).visible && this.#detailsDrawn());
+                },
+            ),
             // Popups, Auto or Beside the chat picked: the columns move now.
             store.settings.subscribe((key) => {
                 if (key === DIALOG_MODE) ui.envChanged();

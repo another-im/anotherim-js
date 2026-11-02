@@ -14,7 +14,11 @@
 //! (ui/src/state/device-lock.ts); the `device-locked` event arms that prompt
 //! again where the tier was closed already. When the person is back after
 //! the wake (the screen unlocked), a close libtacky was still holding back
-//! (a call or a transfer under way) is called off.
+//! (a call or a transfer under way) is called off. The wake itself tells
+//! libtacky `conn network_changed`, once per sleep: the sleep killed the
+//! sessions' sockets, and where the adapter kept its address the page's
+//! engine says nothing, so they would otherwise wait out their ping
+//! before redialling (Android's NetworkState.kt says the same word).
 //!
 //! Only the system's sleep closes the tier, not the screen's or the
 //! session's lock (the user, 2026-10-27: "macos build locking too by
@@ -125,6 +129,43 @@ pub fn from_mac(name: &str) -> Option<Event> {
 /// would fail behind the lock screen.
 pub const WAKE_SETTLE_MS: u64 = 2000;
 
+/// How long the sleep's hook waits for libtacky's answer to its close
+/// before it returns (macos-4): AppKit lets the Mac sleep as soon as the
+/// `NSWorkspaceWillSleepNotification` observers return, and Windows gives
+/// `PBT_APMSUSPEND` about two seconds, so a close only spawned could lose
+/// the race and run after the wake, K2 and the open stores kept in memory
+/// (and in a hibernation image) through the sleep. Bounded, so a wedged or
+/// slow backend never holds the sleep: past it the close still runs, late.
+pub const SLEEP_WAIT_MS: u64 = 2000;
+
+/// How long the hook that heard `event` waits for libtacky's answers to
+/// the asks it made: the sleep's [SLEEP_WAIT_MS], nothing for the others,
+/// whose asks (a cancel, nothing at a lock) gain nothing from being waited
+/// for on the UI thread.
+pub fn wait_for(event: Event) -> Option<u64> {
+    match event {
+        Event::WillSleep => Some(SLEEP_WAIT_MS),
+        Event::ScreenLocked | Event::ScreenUnlocked | Event::DidWake => None,
+    }
+}
+
+/// Wait for every one of `answers` (a sender dropped counts as answered:
+/// the thread is over) until `budget_ms` has passed in all. Answers how
+/// many came in time and how long it waited, for the lock's log.
+pub fn wait_answers(answers: Vec<std::sync::mpsc::Receiver<()>>, budget_ms: u64) -> (usize, u64) {
+    let start = std::time::Instant::now();
+    let deadline = start + std::time::Duration::from_millis(budget_ms);
+    let mut answered = 0;
+    for rx in answers {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => answered += 1,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+    (answered, start.elapsed().as_millis() as u64)
+}
+
 /// What the shell does for what the platform said, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -157,6 +198,8 @@ pub struct SleepLock {
     closed: bool,
     /// The sleeps heard: a settle from before the last sleep is stale.
     sleeps: u64,
+    /// The last sleep's wake was heard: its network word went out.
+    woken: bool,
 }
 
 impl Default for SleepLock {
@@ -168,7 +211,7 @@ impl Default for SleepLock {
 impl SleepLock {
     /// Awake, the screen unlocked (the app is started by someone at it).
     pub const fn new() -> Self {
-        Self { screen: false, asleep: false, closed: false, sleeps: 0 }
+        Self { screen: false, asleep: false, closed: false, sleeps: 0, woken: false }
     }
 
     /// What to do for what the platform said.
@@ -189,10 +232,13 @@ impl SleepLock {
                 // person's): a wake while the last one waits is the same.
                 if self.asleep || self.closed {
                     self.asleep = true;
-                    return vec![Step::Settle(self.sleeps)];
+                    let mut steps = self.wake();
+                    steps.push(Step::Settle(self.sleeps));
+                    return steps;
                 }
                 // Woken with no sleep heard: it slept all the same.
                 let mut steps = self.sleep();
+                steps.extend(self.wake());
                 steps.push(Step::Settle(self.sleeps));
                 steps
             }
@@ -202,9 +248,22 @@ impl SleepLock {
     fn sleep(&mut self) -> Vec<Step> {
         self.asleep = true;
         self.closed = true;
+        self.woken = false;
         self.sleeps += 1;
         let (module, method, args) = request(Change::Locked);
         vec![Step::Page(PAGE_EVENT), Step::Ask(module, method, args)]
+    }
+
+    /// The first wake after a sleep: libtacky told the network changed, so
+    /// the sessions redial at once rather than wait out a socket the sleep
+    /// killed (an adapter that kept its address makes the page's engine
+    /// say nothing). Once: Windows' second resume is the same wake.
+    fn wake(&mut self) -> Vec<Step> {
+        if std::mem::replace(&mut self.woken, true) {
+            return Vec::new();
+        }
+        let (module, method, args) = NETWORK_CHANGED;
+        vec![Step::Ask(module, method, args)]
     }
 
     /// The wake's wait is over ([Step::Settle] with `sleeps`): the person
@@ -256,6 +315,10 @@ pub fn closes_main(status: Option<&str>, split: Option<bool>) -> bool {
     status != Some("plaintext") && split != Some(false)
 }
 
+/// What libtacky is asked at a wake: the network changed under its
+/// sessions (the page's own word for an `online` event, ui/src/state/shell.ts).
+pub const NETWORK_CHANGED: (&str, &str, &str) = ("conn", "network_changed", "{}");
+
 /// The event every page window hears when the device locked.
 pub const PAGE_EVENT: &str = "device-locked";
 /// And when it is unlocked again: the storage gate's prompt comes then.
@@ -280,9 +343,63 @@ pub fn screen_locked() -> bool {
     SCREEN_LOCKED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// logind's `PrepareForSleep(start)` on Linux, as what the shell sends
+/// libtacky: on the wake (`start` false) `conn network_changed`, so a
+/// stream that died while the machine slept is found and reconnected at
+/// once rather than at the ping's timeout -- WebKit's `online` event does
+/// that only where the network went down with the sleep, not on a wired
+/// box, under systemd-networkd or after a short sleep. Nothing as it goes
+/// to sleep: Linux keeps no lock on sleep (not asked of this shell).
+pub fn linux_sleep_frame(start: bool) -> Option<(&'static str, &'static str)> {
+    (!start).then_some(("conn", "network_changed"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_sleep_waits_for_its_close() {
+        assert_eq!(wait_for(Event::WillSleep), Some(SLEEP_WAIT_MS));
+        assert!(SLEEP_WAIT_MS <= 2000, "Windows gives the suspend about two seconds");
+        for e in [Event::ScreenLocked, Event::ScreenUnlocked, Event::DidWake] {
+            assert_eq!(wait_for(e), None);
+        }
+        // The sleep asks for the close: that is what is waited for.
+        assert!(SleepLock::new().heard(Event::WillSleep).iter().any(|s| matches!(s, Step::Ask(_, "close_main", _))));
+    }
+
+    #[test]
+    fn the_wait_ends_at_the_answers_or_the_budget() {
+        use std::sync::mpsc::channel;
+        // Answered, and a thread over without a word: no wait.
+        let (tx1, rx1) = channel();
+        let (tx2, rx2) = channel::<()>();
+        tx1.send(()).unwrap();
+        drop(tx2);
+        let (n, ms) = wait_answers(vec![rx1, rx2], 2000);
+        assert_eq!(n, 2);
+        assert!(ms < 1000, "{ms}");
+        // An answer a moment later is waited for.
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let _ = tx.send(());
+        });
+        assert_eq!(wait_answers(vec![rx], 2000).0, 1);
+        // None at all: the budget, shared by all of them, and no more.
+        let (_held1, rx1) = channel::<()>();
+        let (_held2, rx2) = channel::<()>();
+        let (n, ms) = wait_answers(vec![rx1, rx2], 100);
+        assert_eq!(n, 0);
+        assert!((100..1000).contains(&ms), "{ms}");
+    }
+
+    #[test]
+    fn linux_wake_pokes_the_connection_and_the_sleep_does_nothing() {
+        assert_eq!(linux_sleep_frame(false), Some(("conn", "network_changed")));
+        assert_eq!(linux_sleep_frame(true), None);
+    }
 
     #[test]
     fn windows_session_lock_and_power_messages_are_the_events() {
@@ -329,6 +446,7 @@ mod tests {
 
     const CLOSE: Step = Step::Ask("storage", "close_main", "{}");
     const CANCEL: Step = Step::Ask("storage", "close_main", "{\"cancel\":true}");
+    const NET: Step = Step::Ask("conn", "network_changed", "{}");
 
     #[test]
     fn the_screen_lock_closes_nothing_and_only_holds_the_prompt() {
@@ -347,7 +465,7 @@ mod tests {
         lock.heard(Event::ScreenLocked);
         assert_eq!(lock.heard(Event::WillSleep), vec![Step::Page("device-locked"), CLOSE]);
         assert!(lock.held());
-        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
+        assert_eq!(lock.heard(Event::DidWake), vec![NET, Step::Settle(1)]);
         // The wait ends with the screen still locked: still held.
         assert_eq!(lock.settled(1), vec![]);
         assert!(lock.held());
@@ -363,7 +481,7 @@ mod tests {
     fn a_wake_with_no_password_brings_the_prompt_once_its_wait_is_over() {
         let mut lock = SleepLock::default();
         lock.heard(Event::WillSleep);
-        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
+        assert_eq!(lock.heard(Event::DidWake), vec![NET, Step::Settle(1)]);
         assert!(lock.held(), "the screen's lock may still be said");
         assert_eq!(lock.settled(1), vec![Step::Page("device-unlocked"), CANCEL]);
         assert!(!lock.held());
@@ -395,7 +513,7 @@ mod tests {
         lock.heard(Event::WillSleep);
         assert_eq!(lock.settled(1), vec![]);
         assert!(lock.held());
-        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(2)]);
+        assert_eq!(lock.heard(Event::DidWake), vec![NET, Step::Settle(2)], "a new sleep's wake says it again");
         assert_eq!(lock.settled(2), vec![Step::Page("device-unlocked"), CANCEL]);
     }
 
@@ -405,8 +523,8 @@ mod tests {
         let mut lock = SleepLock::default();
         lock.heard(Event::ScreenLocked);
         lock.heard(Event::WillSleep);
-        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
-        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)], "inside the wait");
+        assert_eq!(lock.heard(Event::DidWake), vec![NET, Step::Settle(1)], "the network word at the first resume");
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)], "inside the wait, once");
         assert_eq!(lock.settled(1), vec![]);
         assert_eq!(lock.settled(1), vec![]);
         // After the wait, the person not back yet: still the same wake, no second close.
@@ -419,7 +537,7 @@ mod tests {
     fn a_wake_with_no_sleep_heard_slept_all_the_same() {
         // A Modern Standby machine that said its suspend late, or never.
         let mut lock = SleepLock::default();
-        assert_eq!(lock.heard(Event::DidWake), vec![Step::Page("device-locked"), CLOSE, Step::Settle(1)]);
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Page("device-locked"), CLOSE, NET, Step::Settle(1)]);
         assert!(lock.held());
         assert_eq!(lock.settled(1), vec![Step::Page("device-unlocked"), CANCEL]);
         // The suspend said after the person came back is a sleep of its own.

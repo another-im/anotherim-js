@@ -11,7 +11,10 @@
 //!   (`call_events::sealed_event`): the call tier's word of a message
 //!   while the page is paused; and a chat read elsewhere, `notify
 //!   <SealedRead>` and `message <OwnRead>` (`call_events::read_event`), for
-//!   the shell to withdraw that chat's notice.
+//!   the shell to withdraw that chat's notice; and the store's own
+//!   `storage <Unlocked>`, `<Locked>` and `<MigrationComplete>`
+//!   (`call_events::storage_event`), on which the window kept over the
+//!   keyguard for a call asks the status again.
 //!   Kotlin posts them to its main thread and returns at once: the emit
 //!   callback must not block or re-enter the backend (`lib.rs`), and a
 //!   Kotlin handler that answered a call synchronously would do both.
@@ -53,7 +56,7 @@ use jni::signature::{Primitive, ReturnType};
 use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
-use crate::call_events::{read_event, sealed_event, wanted_call_event, SEALED};
+use crate::call_events::{read_event, sealed_event, storage_event, wanted_call_event, SEALED};
 use crate::jni_util::{ret, string};
 
 /// The Kotlin side's static method and its JNI descriptor: `fun onCallEvent(name: String, json: String)`.
@@ -120,6 +123,7 @@ pub fn on_frame(frame: &str) {
     let Some((name, json)) = wanted_call_event(frame)
         .or_else(|| sealed_event(frame).map(|o| (SEALED, o)))
         .or_else(|| read_event(frame))
+        .or_else(|| storage_event(frame))
     else {
         return;
     };

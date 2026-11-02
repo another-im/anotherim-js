@@ -19,9 +19,17 @@
 //!   The main window lives as long as the app: closing it to the tray
 //!   hides it.
 //!
+//! - Linux: logind's `PrepareForSleep` on the system bus. No lock is kept on
+//!   sleep here; the wake sends `conn network_changed` alone
+//!   (device_lock.rs `linux_sleep_frame`), so a stream that died in the
+//!   sleep is reconnected at once (the Flatpak has
+//!   `--system-talk-name=org.freedesktop.login1` for it).
+//!
 //! Each request goes to the backend from a thread of its own, since the
 //! shell's request waits for libtacky's answer and these hooks run on the
-//! UI thread. Neither arm can be run here (the build host is Linux): the
+//! UI thread; the sleep's hook then waits for that answer, at most
+//! `device_lock::SLEEP_WAIT_MS`, since the system sleeps as soon as the hook
+//! returns (macos-4) and the answer comes on the backend's thread. Neither arm can be run here (the build host is Linux): the
 //! macOS one is compiled and its observers seen registering on a Mac, the
 //! Windows one compiled against x86_64-pc-windows-gnu.
 
@@ -35,8 +43,56 @@ pub fn install(app: &AppHandle) {
     mac::install(app.clone());
     #[cfg(target_os = "windows")]
     win::install(app);
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let _ = app;
+        linux::install();
+    }
+    #[cfg(target_os = "android")]
     let _ = app;
+}
+
+/// logind's sleep and wake on the system bus, heard on a thread of its own.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+mod linux {
+    use zbus::MatchRule;
+    use zbus::message::Type;
+
+    pub fn install() {
+        let spawned = std::thread::Builder::new().name("logind".into()).spawn(|| {
+            let conn = match crate::bus::system() {
+                Ok(c) => c,
+                Err(err) => {
+                    eprintln!("anotherim: no wake heard after a sleep: {err}");
+                    return;
+                }
+            };
+            let rule = MatchRule::builder()
+                .msg_type(Type::Signal)
+                .sender("org.freedesktop.login1")
+                .and_then(|b| b.interface("org.freedesktop.login1.Manager"))
+                .and_then(|b| b.member("PrepareForSleep"))
+                .map(|b| b.build());
+            let signals = match crate::bus::signals(&conn, rule) {
+                Ok(it) => it,
+                Err(err) => {
+                    eprintln!("anotherim: no wake heard after a sleep: {err}");
+                    return;
+                }
+            };
+            for msg in signals {
+                let Ok(msg) = msg else { continue };
+                let Ok(start) = msg.body().deserialize::<bool>() else { continue };
+                crate::lock_log::note(&format!("logind said PrepareForSleep({start})"));
+                if let Some((module, method)) = crate::device_lock::linux_sleep_frame(start) {
+                    let _ = crate::app::shell_request(module, method, "{}");
+                }
+            }
+        });
+        if let Err(err) = spawned {
+            eprintln!("anotherim: no wake heard after a sleep: {err}");
+        }
+    }
 }
 
 /// The device's lock, as the shell keeps it (device_lock.rs [SleepLock]).
@@ -53,7 +109,15 @@ pub(crate) fn heard(app: &AppHandle, event: Event) {
         device_lock::note_held(lock.held());
         steps
     };
-    run(app, steps);
+    let answers = run(app, steps);
+    // The sleep's close waited for, boundedly, before the hook returns and
+    // the system goes on to sleep (device_lock.rs, SLEEP_WAIT_MS). The
+    // answer comes on the backend's thread (`shell_takes`), never this one.
+    if let Some(budget) = device_lock::wait_for(event).filter(|_| !answers.is_empty()) {
+        let asked = answers.len();
+        let (answered, waited) = device_lock::wait_answers(answers, budget);
+        crate::lock_log::note(&format!("the sleep waited {waited} ms for libtacky: {answered} of {asked} answered"));
+    }
 }
 
 /// The wake's wait is over (device_lock.rs [WAKE_SETTLE_MS]).
@@ -68,34 +132,45 @@ fn settled(app: &AppHandle, sleeps: u64) {
     run(app, steps);
 }
 
+/// Carry out `steps`. Answers one receiver per libtacky ask, which hears
+/// (or is dropped) once that ask has its answer.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn run(app: &AppHandle, steps: Vec<Step>) {
+fn run(app: &AppHandle, steps: Vec<Step>) -> Vec<std::sync::mpsc::Receiver<()>> {
+    let mut answers = Vec::new();
     // The sleep's close, and the pages' `device-locked` with it, only where
     // the store has a main tier to close (device_lock.rs [device_lock::closes_main]):
-    // `storage info` asked first, on a thread of its own as every request here.
+    // `storage info` asked first, on a thread of its own as every request here;
+    // the sleep's wait (SLEEP_WAIT_MS) covers both, the info and the close.
     let (module, method, args) = device_lock::request(device_lock::Change::Locked);
     let close = Step::Ask(module, method, args);
     let closing = steps.contains(&close);
     if closing {
         let app = app.clone();
+        let (done, answer) = std::sync::mpsc::channel();
+        answers.push(answer);
         std::thread::spawn(move || {
             let info = crate::app::shell_request("storage", "info", "{}").ok();
             let status = info.as_ref().and_then(|i| i.get("status")).and_then(|s| s.as_str());
             let split = info.as_ref().and_then(|i| i.get("split")).and_then(split_flag);
             if !device_lock::closes_main(status, split) {
                 crate::lock_log::note(&format!("nothing to close: storage is {}, split {split:?}", status.unwrap_or("?")));
+                let _ = done.send(());
                 return;
             }
             run_one(&app, Step::Page(device_lock::PAGE_EVENT));
-            run_one(&app, close);
+            if let Some(closed) = run_one(&app, close) {
+                let _ = closed.recv();
+            }
+            let _ = done.send(());
         });
     }
     for step in steps {
         if closing && (step == close || step == Step::Page(device_lock::PAGE_EVENT)) {
             continue;
         }
-        run_one(app, step);
+        answers.extend(run_one(app, step));
     }
+    answers
 }
 
 /// `storage info`'s `split` as the wire may give it: a bool, a number or "1"/"true".
@@ -109,22 +184,30 @@ fn split_flag(v: &serde_json::Value) -> Option<bool> {
     }
 }
 
+/// Carry out one step; a libtacky ask answers a receiver that hears (or is
+/// dropped) once the ask has its answer.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn run_one(app: &AppHandle, step: Step) {
+fn run_one(app: &AppHandle, step: Step) -> Option<std::sync::mpsc::Receiver<()>> {
     match step {
         Step::Page(event) => {
             crate::lock_log::note(&format!("to the pages: {event}"));
             let _ = app.emit(event, ());
+            None
         }
         Step::Ask(module, method, args) => {
             crate::lock_log::note(&format!("asking libtacky: {module} {method} {args}"));
-            std::thread::spawn(move || match crate::app::shell_request(module, method, args) {
-                Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
-                Err(err) => {
-                    crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
-                    eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
+            let (done, answer) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                match crate::app::shell_request(module, method, args) {
+                    Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
+                    Err(err) => {
+                        crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
+                        eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
+                    }
                 }
+                let _ = done.send(());
             });
+            Some(answer)
         }
         Step::Settle(sleeps) => {
             let app = app.clone();
@@ -132,6 +215,7 @@ fn run_one(app: &AppHandle, step: Step) {
                 std::thread::sleep(std::time::Duration::from_millis(device_lock::WAKE_SETTLE_MS));
                 settled(&app, sleeps);
             });
+            None
         }
     }
 }

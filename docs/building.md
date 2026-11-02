@@ -20,7 +20,7 @@ make test-ui check test-shell     # tests that need no backend
 | Browser | `make docker-build` or `make web-tar` | `dist/web/`, `dist/anotherim-js-<version>.tar.gz` |
 | Linux AppImage | `make bundle-appimage` | `dist/another-im-tauri-<version>-x86_64.AppImage` |
 | Linux Flatpak | `make bundle-flatpak` | `dist/another-im-tauri-<version>-x86_64.flatpak` |
-| Windows | `make bundle-windows`, or `make docker-windows` with a wine smoke run | NSIS installer and portable zip |
+| Windows | `make bundle-windows`, or `make docker-windows` with a wine smoke run | NSIS installer and portable zip (signing: docs/windows.md) |
 | Android | `make bundle-android` | `dist/another-im-tauri-<version>.apk` (UnifiedPush, no Google code) |
 | Android with FCM | `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<file>` | `dist/another-im-tauri-<version>-gms.apk` |
 | macOS | `make bundle-macos`, on a Mac | unsigned `.app` and `.dmg` |

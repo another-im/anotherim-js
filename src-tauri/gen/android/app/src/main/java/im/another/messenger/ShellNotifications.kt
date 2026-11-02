@@ -3,7 +3,6 @@ package im.another.messenger
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -16,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
+import androidx.core.content.LocusIdCompat
 
 /**
  * The app's notices, one per chat as the page keeps them (state/notifications.ts:
@@ -39,6 +39,13 @@ import androidx.core.content.ContextCompat
  * importance): in the shade, counted and grouped as any other, but with no
  * sound, no vibration and no peek. A chat's next loud message moves its
  * notice back to "Messages" and rings.
+ *
+ * A readable notice is a conversation (the shell audit of 2026-11-02,
+ * android-2 and android-3): Reply and Mark as read (NoticeActions, which
+ * Android Auto and Wear OS take as they are), the chat's shortcut
+ * (ChatShortcuts: the shade's Conversations section) and the contact's
+ * picture. A sealed notice has none of these: who and how many, nothing
+ * that can be done from the lock screen.
  *
  * They are one group: when two or more chats have a notice, an InboxStyle
  * summary counts their messages and lists them, a line a chat ("Bob: hi",
@@ -81,23 +88,16 @@ object ShellNotifications {
     return NotificationManagerCompat.from(context).areNotificationsEnabled()
   }
 
+  /** The two message channels, named in the app's language (renamed when it changes). */
   private fun channel(context: Context) {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (nm.getNotificationChannel(CHANNEL) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
-          description = "New messages and calls"
-        }
-      )
+    NoticeWords.channel(nm, CHANNEL, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH) {
+      description = context.getString(R.string.channel_messages_description)
     }
-    if (nm.getNotificationChannel(QUIET_CHANNEL) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(QUIET_CHANNEL, "Quiet messages", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Messages sent without sound"
-          enableVibration(false)
-          setSound(null, null)
-        }
-      )
+    NoticeWords.channel(nm, QUIET_CHANNEL, context.getString(R.string.channel_quiet), NotificationManager.IMPORTANCE_LOW) {
+      description = context.getString(R.string.channel_quiet_description)
+      enableVibration(false)
+      setSound(null, null)
     }
   }
 
@@ -120,19 +120,24 @@ object ShellNotifications {
    * member's nick ("" in a 1:1), `unread` the chat's unread count as tacky
    * says it (0: not known). `silent`: shown without sound or vibration;
    * `quietChannel`: the message was sent quietly, posted on [QUIET_CHANNEL].
+   * `stamp`: the message's (libtacky's `timestamp`, microseconds; 0 not
+   * known), what Mark as read reads up to; `icon` the chat's picture as a
+   * `data:` URL, "" for none (ChatShortcuts.remember).
    */
   @Synchronized
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
     sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
-    ids: List<String> = emptyList(),
+    ids: List<String> = emptyList(), stamp: Long = 0, icon: String = "",
   ) {
     if (!allowed(context)) return
+    NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
+    ChatShortcuts.remember(key, icon)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
-    else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
+    else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now, stamp)
     // A message a push already rang for: its words replace the push's, quietly.
     val pushed = PushNotices.toldByPush(key, ids)
     if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
@@ -150,7 +155,10 @@ object ShellNotifications {
   @Synchronized
   fun sealAll(context: Context) {
     sealing = true
+    NoticeWords.install(context)
     SavedFiles.sealAll(context)
+    // A shortcut names the chat outside the app: none while locked (ChatShortcuts).
+    ChatShortcuts.drop(context)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     for (n in shade.values.toList()) {
@@ -223,6 +231,7 @@ object ShellNotifications {
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
   ): Boolean {
     if (!allowed(context)) return false
+    NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     // The live session (or an earlier push) told of this message already
     // (PushNotices.told): nothing to add, whether its notice still shows,
@@ -251,6 +260,7 @@ object ShellNotifications {
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
   ) {
     if (!allowed(context)) return
+    NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
@@ -291,28 +301,62 @@ object ShellNotifications {
         putString(EXTRA_KEY, n.key)
         putString(EXTRA_STATE, ChatNotices.toJson(n))
       })
-    if (n.readable) b.setStyle(messaging(n)) else b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
+    if (n.readable) {
+      b.setStyle(messaging(n))
+      // The chat as a conversation: its shortcut, and what can be done from here.
+      ChatShortcuts.ensure(context, n)?.let { b.setShortcutId(it).setLocusId(LocusIdCompat(it)) }
+      NoticeActions.actions(context, n).forEach { b.addAction(it) }
+    } else {
+      b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
+    }
     NotificationManagerCompat.from(context).notify(id(n.key), b.build())
     posted[n.key] = n
     shade[n.key] = n
     summarize(context, shade)
   }
 
-  /** A readable notice's messages: a room's under its name, each by its sender; a 1:1's by the chat. */
+  /**
+   * A readable notice's messages: a room's under its name, each by its
+   * sender, marked a group conversation; a 1:1's by the chat, with its
+   * picture; the person's own replies from the notice as theirs.
+   */
   private fun messaging(n: ChatNotices.Notice): NotificationCompat.MessagingStyle {
-    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-    val room = n.lines.any { it.sender.isNotEmpty() }
-    if (room) {
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName(NoticeWords.current.you()).build())
+    if (n.room) {
       style.setConversationTitle(n.title)
       style.setGroupConversation(true)
     }
-    val chat = Person.Builder().setName(n.title).setKey(n.key).build()
+    val chat = Person.Builder().setName(n.title).setKey(n.key).apply { ChatShortcuts.icon(n.key)?.let { setIcon(it) } }.build()
     for (l in n.lines) {
-      val who = if (l.sender.isEmpty()) chat else Person.Builder().setName(l.sender).build()
+      val who = when {
+        l.mine -> null
+        l.sender.isEmpty() -> chat
+        else -> Person.Builder().setName(l.sender).build()
+      }
       style.addMessage(l.text, l.at, who)
     }
     if (n.more > 0) style.addMessage(ChatNotices.moreText(n.more), n.at, chat)
     return style
+  }
+
+  /**
+   * The person answered from the chat's notice (NoticeActions): `line` the
+   * reply, or the words saying it was not sent, under the messages as
+   * theirs, without a sound; null re-posts the notice as it is (an empty
+   * reply), which Android needs to end the reply's spinner. Nothing when
+   * the notice is gone or no longer readable.
+   */
+  @Synchronized
+  fun replied(context: Context, rawKey: String, line: String?) {
+    if (!allowed(context)) return
+    NoticeWords.install(context)
+    val key = ChatNotices.key(rawKey)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    val prev = shade[key] ?: return
+    val n = if (line == null) prev.takeIf { it.readable }?.copy(at = now) else ChatNotices.replied(prev, line, now)
+    if (n == null) return
+    post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
   }
 
   @Synchronized
@@ -325,6 +369,18 @@ object ShellNotifications {
     posted.remove(key)
     shade.remove(key)
     summarize(context, shade)
+  }
+
+  /**
+   * Withdraw the chat's notice if it is still a push's summary: one the
+   * messages read have not replaced (PushConnectWorker, a run that found
+   * nothing to alert for in the chat). A readable notice stays.
+   */
+  @Synchronized
+  fun withdrawSealed(context: Context, rawKey: String) {
+    val key = ChatNotices.key(rawKey)
+    val n = shade(context, System.currentTimeMillis())[key] ?: return
+    if (!n.readable) withdraw(context, key)
   }
 
   /**

@@ -39,8 +39,10 @@
         "linux": {
             "deb": {
                 "files": {
-                    "/usr/share/dbus-1/services/im.another.messenger.service": "dbus/im.another.messenger.service"
-                }
+                    "/usr/share/dbus-1/services/im.another.messenger.service": "dbus/im.another.messenger.service",
+                    "/usr/share/applications/im.another.messenger.desktop": "../flatpak/im.another.messenger.desktop"
+                },
+                "desktopTemplate": "linux/deb-generated.desktop"
             }
         }
     },

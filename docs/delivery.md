@@ -69,7 +69,7 @@ the verdict in one line, then this platform's cards.
 | Android, distributor, server has no push service / registration failed | says which account and why, Retry, and the background offer |
 | Android, distributor, notifications not allowed | **Turn on notifications**: the permission prompt, then the registration |
 | Android, push on, notifications refused | the permission card alone |
-| Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart, Linux; elsewhere a note that it is not available yet) |
+| Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart on Linux, the `Run` key on Windows; on macOS a note that it is not available yet) |
 | Desktop, distributor with a problem | as Android's second row, with the two switches |
 | Browser, no PushManager / not https | messages arrive only while the tab is open; the desktop or Android app can do better |
 | Browser, blocked | allow them in the site settings |
@@ -120,18 +120,46 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   maintenance windows and the stream dies between them; with it the socket
   is left alone. Stores restrict the permission to apps whose core function
   needs it; a messenger without push is the textbook case.
-- **Starting.** Only from the activity -- the user's tap, and each
-  `onResume` while the choice is on and the service is not up
-  (`ConnectedService.onResume`) -- which is where Android allows a
-  foreground service to start. `START_STICKY`, but a restart with no intent
-  after the process was killed finds no activity and no backend, so the
-  service stops rather than announce a connection that is not there
-  (`ConnectedService.onStartCommand`); the next opening of the app starts it
-  again. Nothing starts at boot for the same reason: without the activity
-  there is no backend to keep alive. After a reboot, messages wait until
-  the app is opened once.
+- **Starting.** From the activity -- the user's tap, and each `onResume`
+  while the choice is on and the service is not up
+  (`ConnectedService.onResume`) -- and, since the shell audit of
+  2026-11-02 (android-5), without it: after a reboot and after an update
+  of the app (`BootReceiver`, `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`,
+  both exempt from the background start ban; `specialUse` is not among the
+  types Android 15 forbids a boot receiver to start), and when the system
+  restarts the sticky service after killing the process
+  (`Background.goesOn`). With no activity there is no backend in the
+  process, so the service runs the headless backend's session itself
+  (`HeadlessSession`, the loop a push's run uses, held open until the
+  service stops: `Background.held`), and the activity's setup adopts it
+  when the app is opened. The store opens as far as this device may open
+  it alone: a split store to the call tier only, where messages arrive
+  sealed and are told by the sealed notices, whose tap opens the app to
+  unlock. A session that cannot go on (the store shut to this device, no
+  enabled account) stops the service rather than announce a connection
+  that is not there; the next opening of the app starts it again. A
+  restart refused by the system (not exempt from battery optimisation,
+  so no foreground start from the background) stops it the same way.
+- **The keepalive alarm** (`KeepaliveReceiver`, android-6). A foreground
+  service keeps the process, not the CPU: in Doze, and in plain
+  screen-off suspend, libtacky's own keepalive timer (90 s) does not fire,
+  and a mobile carrier's NAT that drops an idle flow after 5-30 minutes
+  leaves a dead socket that nobody notices until the screen goes on. While
+  the service runs, an inexact `AlarmManager.setAndAllowWhileIdle`
+  (`ELAPSED_REALTIME_WAKEUP`) fires about every 15 minutes
+  (`Background.KEEPALIVE_MS`; in Doze the system allows such an alarm at
+  most once per 9-15 minutes and may batch it into its own window), takes
+  a partial wake lock of at most 15 s (`KEEPALIVE_WAKE_MS`, released by
+  its timeout) and sends `conn network_changed`: a live stream is asked
+  for an `<r/>` or pinged, and redialled when the answer does not come
+  within its grace; a waiting reconnect dials at once. No exact alarm, no
+  `SCHEDULE_EXACT_ALARM`, nothing held between pokes; when NetworkWatch
+  knows there is no network the poke is skipped and the next one set.
 - **Battery.** More than push, less than polling; the sheet says so and
-  puts the distributor first.
+  puts the distributor first. The keepalive costs one radio wake-up per
+  quarter hour at most (a few hundred bytes each way); a delivered message
+  costs what it did before. A dead link is now noticed within that
+  window instead of at the next screen-on.
 
 ## The desktop background path
 
@@ -148,21 +176,45 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   comes back from the tray, a notice's click (`notify::listen` shows it) or
   launching the app again, which the single-instance plugin turns into a
   show of the one window. An old `background.json` `hide_on_close` or
-  `tray.json` `close_to_tray` that was on carries over once.
+  `tray.json` `close_to_tray` that was on carries over once. In the Flatpak
+  on a desktop with no tray host (GNOME without the AppIndicator
+  extension), the XDG Background portal stands in for the icon
+  (`background_portal.rs`, linux-8): turning the setting on asks
+  `RequestBackground`, and once allowed the desktop lists the app among
+  its background apps (GNOME's quick settings), from where it is reopened
+  or quit, which counts as shown; `hide_on_close_where` says `tray` or
+  `background` and the sheet words it so. Outside the Flatpak there is no
+  such list for the app (GNOME's is of sandboxed apps), so it still quits.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
-  im.another.messenger.desktop`, `Exec=<this executable> --background`; read
-  back from the file system, so an entry removed by hand reads as off.
-  Linux only -- Windows and macOS report `autostart_available: false` and
-  the sheet says to add it by hand -- and not in a Flatpak, whose home is
-  the sandbox's (the portal's background permission is the way there, not
-  done). An AppImage moved after the entry was written leaves a dead
-  entry; turning the switch off and on rewrites it.
+  im.another.messenger.desktop` (`im.another.messenger.profile-NAME.desktop`
+  and `--profile NAME` in the command for a profile), `Exec=<launcher>
+  --background`, the launcher being the AppImage itself (`$APPIMAGE`, not
+  its `/tmp/.mount_*` mount), else the launcher on `PATH` that resolves to
+  this binary (a package's `/usr/bin/anotherim`), else this binary
+  (`autostart_entry.rs`). Read back from the file system, so an entry
+  removed by hand reads as off, and one whose program is gone (the AppImage
+  moved or deleted) reads as on and `autostart_stale`, which the sheet says
+  under the switch; turning it off and on writes it afresh. On Linux outside a
+  Flatpak; in the Flatpak, whose home is the sandbox's, the Background
+  portal writes the entry on the host (`autostart: true`, `anotherim
+  --background [--profile NAME]` in the sandbox), and the setting is what
+  the portal last answered. On Windows it is the
+  value `im.another.messenger` (`.profile-NAME` under a profile) under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `"<this exe>"
+  --background [--profile NAME]` (`autostart_run.rs`); it reads as on only
+  while it names this exe (a portable copy moved elsewhere reads as off)
+  and Task Manager's Startup tab has not turned it off
+  (`...\Explorer\StartupApproved\Run`, whose word the switch clears).
+  On macOS 13 and later it is the app's own login item (SMAppService,
+  `login_item.rs`); macOS 11 and 12 report `autostart_available: false`
+  and the sheet says to add it by hand.
 - `autostart` is kept in `background.json` beside `unifiedpush.json` in
   the app's config directory.
 - `--background`: the window hidden at start, and shown again once the
   tray's state is known unless closing would hide it too (the icon shown,
-  "Stay connected when closed" on); unlike `--unifiedpush`, which keeps its
-  window hidden and leaves after 90 s when no notice is clicked.
+  "Stay connected when closed" on); unlike `--unifiedpush`, which makes no
+  window and no backend until a notice is clicked, and leaves once its
+  notices are gone.
 
 ## What is tested, and what is not
 
@@ -175,8 +227,13 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   platform's main case; the Preferences row.
 - `BackgroundTest.kt`: the status JSON, the resume rule, the exemption
   rule, the restart rule, the service type's value.
-- `background.rs` tests: the autostart entry (quoting a path with
-  spaces), the settings' JSON.
+- `autostart_entry.rs` tests (`make test-shell`): the launcher (the
+  AppImage, the PATH link, the binary), the file name and command per
+  profile, quoting and reading back the program, the stale entry;
+  `background.rs`: the settings' JSON; `app_tests.rs` the commands on the
+  real app, a stale entry included; `autostart_run.rs`: the Windows value's
+  name and command line, and its reading back (another exe, the Startup
+  tab's word). The registry calls themselves have not run on Windows.
 - **Not tested on a device.** No phone was at hand: whether the WebView
   keeps running the page while the activity is backgrounded under the
   service (wry does not pause it; the live notices depend on that),

@@ -11,8 +11,10 @@
 //! On Linux that is `org.freedesktop.Notifications` spoken directly: `Notify`
 //! with the previous id as `replaces_id`, `CloseNotification` to withdraw,
 //! and one thread listening for `ActionInvoked` on every notice at once.
-//! Elsewhere notify-rust shows a notice and nothing more: on Windows as the
-//! app's AppUserModelID (aumid.rs).
+//! On Windows the toasts are notify_windows.rs's: one per chat by tag and
+//! group, replaced, withdrawn, clicked and replied to the same way, as the
+//! app's AppUserModelID (aumid.rs). On macOS notify-rust shows a notice and
+//! nothing more.
 
 // Android has no D-Bus connector and shows no notices itself, so the code
 // behind them is unused there and says so once rather than per item.
@@ -26,6 +28,10 @@ use tauri::{AppHandle, Emitter, State};
 /// The event a click arrives on in the webview.
 const ACTIVATED_EVENT: &str = "notification://activated";
 
+/// The event a reply typed into a notice arrives on (Windows).
+#[cfg(target_os = "windows")]
+const REPLY_EVENT: &str = "notification://reply";
+
 #[derive(Default)]
 pub struct Notices {
     /// UI key (acc\x1fjid) -> the server's notification id.
@@ -37,6 +43,13 @@ pub struct Notices {
 }
 
 impl Notices {
+    /// Whether any notice this process put up is still on screen, as far
+    /// as it knows: shown and not yet closed or withdrawn. A push start
+    /// stays while one is (app.rs `linger`, linux-3).
+    pub fn any_up(&self) -> bool {
+        self.ids.lock().map(|m| !m.is_empty()).unwrap_or(false)
+    }
+
     fn key_for(&self, id: u32) -> Option<String> {
         self.ids.lock().ok()?.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
     }
@@ -60,6 +73,23 @@ impl Notices {
 /// `silent`: a message sent quietly (urn:tacky:silent:0), or a notice the
 /// page keeps quiet: low urgency and no sound, as a push's (`show_for`).
 /// Optional, so a page from before it still shows notices.
+/// `reply_label`/`reply_hint`: the words of a Reply box, which Windows'
+/// toast carries when the page offers one (a chat's notice, not a sealed
+/// one or the summary); ignored elsewhere.
+///
+/// Answers whether the page plays its notice sound: on Windows not while
+/// the user is busy, in Do Not Disturb or Focus assist, or has the app's
+/// notifications off (notify_windows.rs `quiet_now`, windows-5), when the
+/// toast goes up without a banner too; on a Mac not when the notice carried
+/// its own sound (below); elsewhere always.
+///
+/// On macOS (macos-2) also: `sound`, the page's notice sound by name when
+/// Settings' Sound is on, which the notice itself carries; `ts`, the
+/// message's stamp, for Mark as read; `actions`, whether the notice offers
+/// Reply and Mark as read (a chat's message); `ids`, the message's ids, so a
+/// notice the shell already told (macos-8) is only replaced quietly.
+/// A notice that carried a sound of its own answers false, so the page
+/// plays none (a Mac that fell back to notify-rust answers true).
 ///
 /// Async, and the show on a blocking thread: never on the main thread. On
 /// macOS mac-notification-sys, called there, waits for the delivery by
@@ -69,21 +99,89 @@ impl Notices {
 /// outer one: the app hung on resume (0.5.7, 0.6.0 hang reports, the user,
 /// 2026-10-18). Off the main thread it waits on a condvar instead.
 #[tauri::command]
-pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>, silent: Option<bool>) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn notify_show(
+    app: AppHandle,
+    key: String,
+    title: String,
+    body: String,
+    icon: Option<String>,
+    silent: Option<bool>,
+    reply_label: Option<String>,
+    reply_hint: Option<String>,
+    sound: Option<String>,
+    ts: Option<i64>,
+    actions: Option<bool>,
+    ids: Option<Vec<String>>,
+) -> Result<bool, String> {
+    let silent = silent.unwrap_or(false);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (&sound, ts, actions, &ids);
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
+        #[cfg(target_os = "windows")]
+        let quiet = crate::notify_windows::quiet_now();
+        #[cfg(not(target_os = "windows"))]
+        let quiet = crate::toast::Quiet { sound: true, popup: true };
+        #[cfg(target_os = "windows")]
+        flash_for(&app, silent || !quiet.sound);
+        let reply = match (reply_label.as_deref(), reply_hint.as_deref()) {
+            (Some(label), Some(hint)) if !label.is_empty() => Some(crate::toast::Reply { label, hint }),
+            _ => None,
+        };
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
-        show_with(&app.state::<Notices>(), key, &title, &body, silent.unwrap_or(false), image.as_deref())
+        // A Mac notice that carried its own sound: none of the page's.
+        #[cfg(target_os = "macos")]
+        if crate::notify_mac::active() {
+            let _ = &reply;
+            let page = mac::PageNotice { sound: sound.as_deref(), ts: ts.unwrap_or(0), actions: actions.unwrap_or(false), ids: ids.unwrap_or_default() };
+            return mac::page_show(&app.state::<Notices>(), &key, &title, &body, silent, image.as_deref(), page).map(|sounded| !sounded);
+        }
+        show_with(&app.state::<Notices>(), key, &title, &body, silent, image.as_deref(), reply, quiet.popup).map(|()| quiet.sound)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// What the page says of its notices (macos-2, macos-8): every chat's name,
+/// whether it is a room and how quiet (state/notice-context.ts), whether
+/// its throttle runs, the notice sound by name ("" for none) and the
+/// actions' words. Kept for the shell's own notices on macOS; nothing
+/// elsewhere.
+#[tauri::command]
+pub fn notify_context(json: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return mac::context(&json);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = json;
+        Ok(())
+    }
+}
+
+/// Windows: the taskbar button of the window used last flashes for a
+/// notice while the app is shown but not in front (attention.rs).
+#[cfg(target_os = "windows")]
+fn flash_for(app: &AppHandle, silent: bool) {
+    use tauri::Manager;
+    let windows: Vec<crate::attention::Shown> = app
+        .webview_windows()
+        .into_iter()
+        .filter(|(label, _)| crate::page_windows::is_page(label))
+        .map(|(_, w)| crate::attention::Shown { visible: w.is_visible().unwrap_or(false), focused: w.is_focused().unwrap_or(false) })
+        .collect();
+    if crate::attention::flash_for_notice(&windows, silent) {
+        if let Some(window) = crate::page_window::latest(app) {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+    }
 }
 
 /// The picture of a `data:` URL as a file in the app's cache, written once
 /// per picture; None when it is not a picture or cannot be written (the
 /// notice then goes up without one). Writing a new one prunes the pictures
 /// no notice has used for a month (notify_icon.rs).
-fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
+pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
     let dir = app.path().app_cache_dir().ok()?.join("notify-icons");
@@ -103,17 +201,26 @@ fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
 /// mention, for a chat muted with mentions getting through, push_mutes.rs).
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
-    show_with(notices, key, title, body, silent, None)
+    show_with(notices, key, title, body, silent, None, None, true)
 }
 
-/// `show_for` with a picture: the path of an image file, or None.
-fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<(), String> {
+/// `show_for` with a picture: the path of an image file, or None; a Reply
+/// box and the banner held back (`popup` false) on Windows only.
+#[allow(clippy::too_many_arguments)]
+fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>, reply: Option<crate::toast::Reply<'_>>, popup: bool) -> Result<(), String> {
     // One spelling for the page's keys and a push's (push_notice.rs notice_key).
     let key = crate::push_notice::norm_key(&key);
     // Held across the show, so two notices for one chat at once (the page's
     // and a push's) replace one another rather than both going up.
     let mut ids = notices.ids.lock().map_err(|_| "notices lock poisoned")?;
-    if let Some(id) = platform::show(ids.get(&key).copied(), title, body, silent, image)? {
+    #[cfg(target_os = "windows")]
+    let shown = crate::notify_windows::show(&key, title, body, silent, image, reply, popup)?;
+    #[cfg(not(target_os = "windows"))]
+    let shown = {
+        let _ = (reply, popup);
+        platform::show(ids.get(&key).copied(), title, body, silent, image)?
+    };
+    if let Some(id) = shown {
         ids.insert(key, id);
     }
     Ok(())
@@ -124,21 +231,49 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
 pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), String> {
     let key = crate::push_notice::norm_key(&key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
+    // macOS: the chat's notice by its identifier, whoever posted it and in
+    // whichever run (macos-2).
+    #[cfg(target_os = "macos")]
+    if crate::notify_mac::active() {
+        mac::withdraw(&key);
+        return Ok(());
+    }
+    // Windows: by the chat's tag and group, so a toast an earlier run left
+    // in the Action Center goes as well.
+    #[cfg(target_os = "windows")]
+    {
+        let _ = id;
+        crate::notify_windows::close_key(&key);
+    }
+    #[cfg(not(target_os = "windows"))]
     if let Some(id) = id {
         platform::close(id);
     }
     Ok(())
 }
 
+/// Every notice of the app withdrawn, at its exit: on Windows, where a
+/// toast clicked after the exit could not open its chat (notify_windows.rs).
+pub fn clear_all() {
+    #[cfg(target_os = "windows")]
+    crate::notify_windows::clear();
+}
+
 /// Withdraw every notice whose key (`acc\x1fjid`) `pick` picks -- the chats
 /// the page has just said are muted outright (push_mutes.rs). Only the
 /// notices this process put up: their ids die with it.
 pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<String>) {
-    let ids: Vec<u32> = {
+    let (keys, ids): (Vec<String>, Vec<u32>) = {
         let Ok(mut map) = notices.ids.lock() else { return };
         let keys: Vec<String> = map.keys().cloned().collect();
-        pick(&keys).iter().filter_map(|k| map.remove(k)).collect()
+        pick(&keys).into_iter().filter_map(|k| map.remove(&k).map(|id| (k, id))).unzip()
     };
+    #[cfg(target_os = "macos")]
+    if crate::notify_mac::active() {
+        keys.iter().for_each(|k| mac::withdraw(k));
+        return;
+    }
+    let _ = keys;
     for id in ids {
         platform::close(id);
     }
@@ -160,8 +295,21 @@ pub fn listen(app: AppHandle) {
         if let Err(e) = notify_rust::set_application(&app.config().identifier) {
             eprintln!("anotherim: notices will not carry the app's name: {e}");
         }
+        // UNUserNotificationCenter where the bundle has it (macos-2); the
+        // notify-rust path above stays the fallback.
+        mac::setup(app.clone());
     }
-    platform::listen(move |id, closed| {
+    // Windows: a reply typed into a toast, sent by the page to the chat.
+    #[cfg(target_os = "windows")]
+    {
+        let app = app.clone();
+        crate::notify_windows::listen_reply(move |id, text| {
+            use tauri::Manager;
+            let Some(key) = app.state::<Notices>().key_for(id) else { return };
+            let _ = app.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text }));
+        });
+    }
+    platform::listen(move |id, closed, token| {
         use tauri::Manager;
         let notices = app.state::<Notices>();
         let Some(key) = notices.key_for(id) else { return };
@@ -172,7 +320,11 @@ pub fn listen(app: AppHandle) {
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
-            crate::app::bring_up(&window);
+            crate::app::bring_up_with(&window, token);
+        } else {
+            // A push start's notice (linux-3): the whole app made, its
+            // page opening the notice's chat (`key`: acc\x1fjid).
+            crate::app::rise(&app, token, crate::push_notice::chat_of(&key));
         }
         let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
     });
@@ -188,27 +340,21 @@ pub(crate) fn escape(s: &str) -> String {
 mod platform {
     use std::collections::HashMap;
 
-    use zbus::blocking::{Connection, MessageIterator};
+    use zbus::blocking::Connection;
     use zbus::zvariant::Value;
 
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
 
-    /// One connection for the process's life, shared by every notice and
-    /// the click listener. GNOME Shell destroys a notice's source -- the
-    /// notice with it -- the moment the bus name that sent it goes away,
-    /// whenever it can tie the sender to an app, which it does for us by our
-    /// window's pid (notificationDaemon.js, `_onNameVanished`): a connection
-    /// opened per notice and dropped after the call took every notice down
-    /// as soon as it was shown, so none was ever seen. A clone shares the
-    /// one connection.
+    /// The process's one session connection (bus.rs), shared by every
+    /// notice and the click listener. GNOME Shell destroys a notice's
+    /// source -- the notice with it -- the moment the bus name that sent it
+    /// goes away, whenever it can tie the sender to an app, which it does
+    /// for us by our window's pid (notificationDaemon.js, `_onNameVanished`):
+    /// a connection opened per notice and dropped after the call took every
+    /// notice down as soon as it was shown, so none was ever seen.
     fn session() -> Result<Connection, String> {
-        static BUS: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
-        if let Some(c) = BUS.get() {
-            return Ok(c.clone());
-        }
-        let c = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
-        Ok(BUS.get_or_init(|| c).clone())
+        crate::bus::session()
     }
 
     pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
@@ -259,41 +405,41 @@ mod platform {
         }
     }
 
-    /// `on(id, closed)` for every click (`ActionInvoked`) and dismissal
-    /// (`NotificationClosed`), on a thread of its own for the app's life.
-    pub fn listen(on: impl Fn(u32, bool) + Send + 'static) {
+    /// `on(id, closed, token)` for every click (`ActionInvoked`) and
+    /// dismissal (`NotificationClosed`), on a thread of its own for the
+    /// app's life. `token`: the xdg-activation token the server sent for
+    /// that click (`ActivationToken`, notification spec 1.2, just before
+    /// `ActionInvoked`), without which Wayland does not raise the window.
+    pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + 'static) {
         std::thread::Builder::new()
             .name("notices".into())
             .spawn(move || {
                 let Ok(conn) = session() else { return };
-                let rule = format!("type='signal',interface='{DEST}'");
-                if conn
-                    .call_method(
-                        Some("org.freedesktop.DBus"),
-                        "/org/freedesktop/DBus",
-                        Some("org.freedesktop.DBus"),
-                        "AddMatch",
-                        &(rule.as_str(),),
-                    )
-                    .is_err()
-                {
-                    return;
-                }
-                for msg in MessageIterator::from(&conn) {
+                let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(DEST).map(|b| b.build());
+                let Ok(signals) = crate::bus::signals(&conn, rule) else { return };
+                // Tokens by notice, from the signal before the click.
+                let mut tokens: HashMap<u32, String> = HashMap::new();
+                for msg in signals {
                     let Ok(msg) = msg else { continue };
                     let header = msg.header();
                     if header.interface().map(|i| i.as_str()) != Some(DEST) {
                         continue;
                     }
                     match header.member().map(|m| m.as_str()) {
+                        Some("ActivationToken") => {
+                            if let Ok((id, token)) = msg.body().deserialize::<(u32, String)>() {
+                                tokens.insert(id, token);
+                            }
+                        }
                         Some("ActionInvoked") => {
                             if let Ok((id, _action)) = msg.body().deserialize::<(u32, String)>() {
-                                on(id, false);
+                                on(id, false, tokens.remove(&id));
                             }
                         }
                         Some("NotificationClosed") => {
                             if let Ok((id, _reason)) = msg.body().deserialize::<(u32, u32)>() {
-                                on(id, true);
+                                tokens.remove(&id);
+                                on(id, true, None);
                             }
                         }
                         _ => {}
@@ -314,25 +460,31 @@ mod platform {
 
     pub fn close(_id: u32) {}
 
-    pub fn listen(_on: impl Fn(u32, bool) + Send + 'static) {}
+    pub fn listen(_on: impl Fn(u32, bool, Option<String>) + Send + 'static) {}
 }
 
-#[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
+// Windows: notify_windows.rs, which `show_with` and `notify_withdraw` call
+// by the chat's key; the ids notify.rs keeps close the same toasts.
+#[cfg(target_os = "windows")]
 mod platform {
-    // notify-rust plays no sound of its own here (no sound_name: Windows'
-    // toast `<audio silent="true"/>`, macOS's none); the page's own sound is
-    // what a notice plays, and it plays none for a quiet one.
+    pub fn close(id: u32) {
+        crate::notify_windows::close(id);
+    }
+
+    pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + Sync + 'static) {
+        crate::notify_windows::listen(on);
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod platform {
+    // notify-rust plays no sound of its own here (no sound_name: macOS's
+    // none); the page's own sound is what a notice plays, and it plays none
+    // for a quiet one.
     pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let mut n = notify_rust::Notification::new();
         n.appname("another.im").summary(title).body(body);
-        // Windows: as our AppUserModelID, which the installer's shortcut or
-        // the portable copy's key registers with our name and icon; left
-        // unset, notify-rust sends as Windows PowerShell's (aumid.rs,
-        // issue #28).
-        #[cfg(target_os = "windows")]
-        n.app_id(crate::aumid::AUMID);
-        // The chat's picture: the toast's image on Windows, the notice's
-        // content image on macOS.
+        // The chat's picture: the notice's content image.
         if let Some(path) = image {
             n.image_path(path);
         }
@@ -343,7 +495,266 @@ mod platform {
 
     pub fn close(_id: u32) {}
 
-    pub fn listen(_on: impl Fn(u32, bool) + Send + 'static) {}
+    pub fn listen(_on: impl Fn(u32, bool, Option<String>) + Send + 'static) {}
+}
+
+/// The macOS half over notify_mac.rs and notice_mac.rs (macos-2, macos-8).
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use tauri::{AppHandle, Emitter, Manager};
+
+    use super::{ACTIVATED_EVENT, Notices};
+    use crate::notice_mac::{self, Arrival, Chat, Pick, Told, Words};
+    use crate::notify_mac::{self, Notice};
+
+    /// What the page last said (`notify_context`).
+    #[derive(Default)]
+    struct Context {
+        said: bool,
+        chats: HashMap<String, Chat>,
+        throttled: bool,
+        sound: Option<String>,
+        words: Words,
+    }
+
+    static CONTEXT: Mutex<Option<Context>> = Mutex::new(None);
+    /// Per chat key, the message whose notice the shell (macos-8) and the
+    /// page last told.
+    static SHELL_TOLD: Mutex<Option<HashMap<String, Told>>> = Mutex::new(None);
+    static PAGE_TOLD: Mutex<Option<HashMap<String, Told>>> = Mutex::new(None);
+
+    fn told(map: &Mutex<Option<HashMap<String, Told>>>, key: &str) -> Option<Told> {
+        map.lock().ok()?.as_ref()?.get(key).cloned()
+    }
+
+    fn tell(map: &Mutex<Option<HashMap<String, Told>>>, key: &str, t: Told) {
+        if let Ok(mut m) = map.lock() {
+            m.get_or_insert_with(HashMap::new).insert(key.to_owned(), t);
+        }
+    }
+
+    fn forget(key: &str) {
+        for map in [&SHELL_TOLD, &PAGE_TOLD] {
+            if let Ok(mut m) = map.lock() {
+                if let Some(m) = m.as_mut() {
+                    m.remove(key);
+                }
+            }
+        }
+    }
+
+    pub struct PageNotice<'a> {
+        pub sound: Option<&'a str>,
+        pub ts: i64,
+        pub actions: bool,
+        pub ids: Vec<String>,
+    }
+
+    /// The page's notice: posted, or for a message the shell told already
+    /// only replaced quietly (its picture added). Whether the page is to
+    /// play no sound of its own.
+    pub fn page_show(notices: &Notices, key: &str, title: &str, body: &str, silent: bool, image: Option<&str>, p: PageNotice) -> Result<bool, String> {
+        let key = crate::push_notice::norm_key(key);
+        let mut ids = notices.ids.lock().map_err(|_| "notices lock poisoned")?;
+        let now = crate::push_mutes::now_ms();
+        let shell_told = notice_mac::same_message(told(&SHELL_TOLD, &key).as_ref(), &p.ids, now);
+        let quiet = silent || shell_told;
+        let sounded = notify_mac::show(&Notice { key: &key, title, body, quiet, image, sound: p.sound, ts: p.ts, actions: p.actions })?;
+        tell(&PAGE_TOLD, &key, Told { ids: p.ids, at: now });
+        ids.insert(key, 0);
+        Ok(sounded || shell_told)
+    }
+
+    pub fn withdraw(key: &str) {
+        forget(key);
+        notify_mac::close(key);
+    }
+
+    pub fn context(json: &str) -> Result<(), String> {
+        let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("the notice context does not read: {e}"))?;
+        let mut chats = HashMap::new();
+        if let Some(map) = v.get("chats").and_then(|c| c.as_object()) {
+            for (key, c) in map {
+                chats.insert(
+                    crate::push_notice::norm_key(key),
+                    Chat {
+                        name: c.get("name").and_then(|n| n.as_str()).unwrap_or("").to_owned(),
+                        room: c.get("room").and_then(|r| r.as_bool()).unwrap_or(false),
+                        quiet: c.get("quiet").and_then(|q| q.as_u64()).unwrap_or(0).min(2) as u8,
+                    },
+                );
+            }
+        }
+        let w = v.get("words");
+        let word = |name: &str| w.and_then(|w| w.get(name)).and_then(|s| s.as_str());
+        let mut guard = CONTEXT.lock().map_err(|_| "notice context lock poisoned")?;
+        let old = guard.take().unwrap_or_default();
+        let words = old.words.merged(word("reply"), word("read"), word("send"), word("placeholder"));
+        let relabel = words != old.words;
+        *guard = Some(Context {
+            said: true,
+            chats,
+            throttled: v.get("throttle").and_then(|t| t.as_bool()).unwrap_or(false),
+            sound: v.get("sound").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(str::to_owned),
+            words: words.clone(),
+        });
+        drop(guard);
+        if relabel {
+            notify_mac::relabel(&words);
+        }
+        Ok(())
+    }
+
+    pub fn setup(app: AppHandle) {
+        let words = CONTEXT.lock().ok().and_then(|c| c.as_ref().map(|c| c.words.clone())).unwrap_or_default();
+        notify_mac::setup(&words, move |key, ts, pick| {
+            let app = app.clone();
+            // Off the center's queue: a reply waits for the backend.
+            std::thread::spawn(move || picked(&app, key, ts, pick));
+        });
+    }
+
+    /// A click opens the chat; Reply sends to it and reads it; Mark as read reads it.
+    fn picked(app: &AppHandle, key: String, ts: i64, pick: Pick) {
+        let Some((acc, jid)) = notice_mac::parts(&key).map(|(a, j)| (a.to_owned(), j.to_owned())) else {
+            if pick == Pick::Open {
+                open(app, &key);
+            }
+            return;
+        };
+        match pick {
+            Pick::Open => open(app, &key),
+            Pick::Reply(text) => {
+                let args = serde_json::json!({ "acc": acc, "chat": jid, "body": text }).to_string();
+                if let Err(e) = crate::app::shell_request("message", "send", &args) {
+                    eprintln!("anotherim: the notice's reply was not sent: {e}");
+                    return;
+                }
+                read(&key, &acc, &jid, ts);
+            }
+            Pick::Read => read(&key, &acc, &jid, ts),
+            Pick::Nothing => {}
+        }
+    }
+
+    /// The chat named too, for a notice the page did not post (the shell's,
+    /// or one an earlier run left in Notification Center).
+    fn open(app: &AppHandle, key: &str) {
+        if let Some(window) = app.get_webview_window("main") {
+            crate::app::bring_up(&window);
+        }
+        let (acc, jid) = notice_mac::parts(key).filter(|(a, j)| !a.is_empty() && !j.is_empty() && *a != "another.im").unwrap_or(("", ""));
+        let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key, "acc": acc, "jid": jid }));
+    }
+
+    /// Our read point moved to the notice's message, on every device of ours
+    /// (`message <OwnRead>` then withdraws the notice everywhere).
+    fn read(key: &str, acc: &str, jid: &str, ts: i64) {
+        if ts > 0 {
+            let args = serde_json::json!({ "acc": acc, "chat": jid, "timestamp": ts }).to_string();
+            for method in ["mark_own_read", "mark_displayed"] {
+                if let Err(e) = crate::app::shell_request("message", method, &args) {
+                    eprintln!("anotherim: the notice's Mark as read: {method}: {e}");
+                }
+            }
+        }
+        withdraw(key);
+    }
+
+    /// A backend frame, on the backend's thread: only a glance here, the
+    /// work on a thread of its own (macos-8).
+    pub fn on_frame(frame: &str) {
+        let notify = frame.starts_with(r#"["event","notify",""#);
+        let message = frame.starts_with(r#"["event","message",""#) && frame.contains("OwnRead");
+        if !(notify || message) || !notify_mac::active() {
+            return;
+        }
+        let frame = frame.to_owned();
+        std::thread::spawn(move || heard(&frame));
+    }
+
+    fn heard(frame: &str) {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(frame) else { return };
+        let module = v.get(1).and_then(|m| m.as_str()).unwrap_or("");
+        let name = v.get(2).and_then(|n| n.as_str()).unwrap_or("").trim_matches(|c| c == '<' || c == '>');
+        let Some(args) = v.get(3) else { return };
+        let s = |k: &str| args.get(k).and_then(|x| x.as_str()).unwrap_or("").to_owned();
+        match (module, name) {
+            // Read here or elsewhere while the page sleeps: withdrawn now, not when it wakes.
+            ("message", "OwnRead") | ("notify", "SealedRead") => {
+                let jid = if name == "SealedRead" { args.get("chat").or(args.get("jid")) } else { args.get("jid") };
+                let jid = jid.and_then(|j| j.as_str()).unwrap_or("");
+                if !jid.is_empty() {
+                    withdraw(&crate::push_notice::notice_key(&s("acc"), jid));
+                }
+            }
+            ("notify", "Notify") => {
+                let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
+                let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
+                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body: s("body"), nick: s("nick"), mention: flag("mention"), silent: flag("silent"), ids };
+                let ts = args.get("timestamp").and_then(|t| t.as_i64()).unwrap_or(0);
+                shell_notice(arrival, ts);
+            }
+            _ => {}
+        }
+    }
+
+    /// The main window is hidden or minimised: the page may be throttled.
+    fn page_hidden(app: &AppHandle) -> bool {
+        match app.get_webview_window("main") {
+            Some(w) => !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false),
+            None => true,
+        }
+    }
+
+    fn shell_notice(a: Arrival, ts: i64) {
+        let Some(app) = crate::app::app_handle() else { return };
+        let key = crate::push_notice::notice_key(&a.acc, &a.jid);
+        let now = crate::push_mutes::now_ms();
+        let (said, throttled, chat, sound) = {
+            let Ok(guard) = CONTEXT.lock() else { return };
+            match guard.as_ref() {
+                Some(c) => (c.said, c.throttled, c.chats.get(&key).cloned(), c.sound.clone()),
+                None => (false, false, None, None),
+            }
+        };
+        let muted = app
+            .try_state::<crate::push_mutes::PushMutes>()
+            .is_some_and(|m| m.decide(&a.acc, &a.jid, false, a.mention, now) != crate::push_mutes::Decision::Show);
+        // Asked before the notices' lock: reading a window waits on the main
+        // thread, where notify_withdraw and push_mutes take that lock.
+        let hidden = page_hidden(&app);
+        let notices = app.state::<Notices>();
+        // Under the notices' lock, so the page's notice for the same message
+        // and this one decide one after the other.
+        let Ok(mut ids) = notices.ids.lock() else { return };
+        let page_told = notice_mac::same_message(told(&PAGE_TOLD, &key).as_ref(), &a.ids, now);
+        if !notice_mac::shell_posts(hidden, said, throttled, chat.as_ref(), muted, &a, page_told) {
+            return;
+        }
+        let (title, body) = notice_mac::words_for(chat.as_ref(), &a);
+        let n = Notice { key: &key, title: &title, body: &body, quiet: a.silent, image: None, sound: sound.as_deref(), ts, actions: true };
+        match notify_mac::show(&n) {
+            Ok(_) => {
+                tell(&SHELL_TOLD, &key, Told { ids: a.ids, at: now });
+                ids.insert(key, 0);
+            }
+            Err(e) => eprintln!("anotherim: the shell's notice was not posted: {e}"),
+        }
+    }
+}
+
+/// A backend frame the shell glances at on its way to the page (app.rs
+/// `shell_takes`): on macOS a message's notice posted while the page may be
+/// throttled, and a chat's notice withdrawn when it is read (macos-8).
+pub(crate) fn on_frame(frame: &str) {
+    #[cfg(target_os = "macos")]
+    mac::on_frame(frame);
+    #[cfg(not(target_os = "macos"))]
+    let _ = frame;
 }
 
 #[cfg(test)]

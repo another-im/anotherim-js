@@ -39,6 +39,7 @@ import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
 import { errorText } from './observable.js';
 import { outbox } from './outbox.js';
+import { heldOf, type HeldFile } from './held-file.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -865,16 +866,22 @@ export class Store {
     async #albumShare(id: string, acc: string, chat: string, file: File): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
         let held = '';
+        const shell = heldOf(file);
         try {
             if (this.backend.hostUploads && this.backend.files) {
                 const files = this.backend.files;
-                const bytes = new Uint8Array(await file.arrayBuffer());
-                if (!still()) return null;
                 const name = file.name || 'file';
-                // On no backend list until send_album writes its row: held
-                // from every trim till then (the audit of 2026-10-26, finding 6).
-                const path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
-                const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+                let path: string;
+                if (shell) {
+                    path = held = await outbox(this).keeping(this.#adopt(shell, name));
+                } else {
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    if (!still()) return null;
+                    // On no backend list until send_album writes its row: held
+                    // from every trim till then (the audit of 2026-10-26, finding 6).
+                    path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
+                }
+                const { thumb, durationMs } = shell ? heldExtras(shell) : await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                 const shot = (await this.#previews.get(id)) ?? null;
                 if (!still()) {
                     if (held) this.#releaseKept(held);
@@ -923,6 +930,19 @@ export class Store {
             else this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             return null;
         }
+    }
+
+    /**
+     * A file the shell holds for the page (a share, `held-file.ts`) moved
+     * where the backend sends it from (`files.adopt`); the path. Moved
+     * once: a second send of it (a refused schedule put back in the tray)
+     * goes from where the first put it.
+     */
+    #adopt(h: HeldFile, name: string): Promise<string> {
+        if (h.adopted) return Promise.resolve(h.adopted);
+        const adopt = this.backend.files?.adopt;
+        if (!adopt) return Promise.reject(new Error('this file cannot be sent from here'));
+        return adopt(h.path, name).then((path) => (h.adopted = path));
     }
 
     /**
@@ -990,6 +1010,11 @@ export class Store {
             this.#sendByPath(id, acc, chat, file);
             return;
         }
+        // The shell holds its bytes, and only a shell's backend can take them.
+        if (heldOf(file)) {
+            this.#patchUpload(id, (u) => ({ ...u, error: 'this file cannot be sent from here' }));
+            return;
+        }
         // A scheduled file is uploaded, never sent straight to a device:
         // nobody is there to take it when it is due.
         if (!this.#mayGoDirect(chat) || this.#sendOpts.get(file)?.at) {
@@ -1051,16 +1076,23 @@ export class Store {
         const files = this.backend.files!;
         const still = () => this.#state.uploads.some((u) => u.id === id);
         let held = '';
+        // A share the shell holds (held-file.ts): moved, never read here.
+        const shell = heldOf(file);
         detach(
             (async () => {
                 try {
-                    const bytes = new Uint8Array(await file.arrayBuffer());
-                    if (!still()) return;
                     const name = file.name || 'file';
-                    // On no backend list until send_file writes its row: held
-                    // from every trim till then (the audit of 2026-10-26, finding 6).
-                    const path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
-                    const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+                    let path: string;
+                    if (shell) {
+                        path = held = await outbox(this).keeping(this.#adopt(shell, name));
+                    } else {
+                        const bytes = new Uint8Array(await file.arrayBuffer());
+                        if (!still()) return;
+                        // On no backend list until send_file writes its row: held
+                        // from every trim till then (the audit of 2026-10-26, finding 6).
+                        path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
+                    }
+                    const { thumb, durationMs } = shell ? heldExtras(shell) : await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                     // Made by now: it was started with the row.
                     const shot = (await this.#previews.get(id)) ?? null;
                     if (!still()) {
@@ -1194,6 +1226,16 @@ export class Store {
         this.#uploadAborts.get(id)?.abort();
         this.#uploadAborts.delete(id);
         this.#dropUpload(id);
+    }
+
+    /**
+     * Whether a row of the page's still holds `file`: on its way, or failed
+     * and waiting for its Retry. A share's file the shell holds is kept till
+     * then (share-in.ts).
+     */
+    holdsUpload(file: File): boolean {
+        for (const f of this.#uploadFiles.values()) if (f === file) return true;
+        return false;
     }
 
     /**
@@ -1546,6 +1588,15 @@ export class Store {
      * The file as it is where it cannot be scaled.
      */
     #preview(id: string, file: File): void {
+        // A share the shell holds brings the picture it made (held-file.ts).
+        const shell = heldOf(file);
+        if (shell) {
+            const p = shell.preview;
+            const shot: LocalShot | null = p ? { src: p.dataUrl, width: p.width, height: p.height } : null;
+            this.#previews.set(id, Promise.resolve(shot));
+            if (shot) this.#patchUpload(id, (u) => ({ ...u, preview: shot.src, width: shot.width, height: shot.height }));
+            return;
+        }
         const made = thumbnail(file)
             .catch(() => null)
             .then((th): LocalShot => (th ? { src: th.src, width: th.width, height: th.height } : { src: URL.createObjectURL(file), width: 0, height: 0 }));
@@ -1566,7 +1617,8 @@ export class Store {
      */
     #lendPreview(id: string, path: string, shot: LocalShot, file: File): void {
         this.#lent.add(id);
-        this.#pathFiles.set(path, file);
+        // A stand-in has no bytes to show full size: the backend's path does.
+        if (!heldOf(file)) this.#pathFiles.set(path, file);
         this.#patch({ localShots: { ...this.#state.localShots, [path]: shot } });
     }
 
@@ -2126,4 +2178,9 @@ function writeFront(acc: string): void {
     } catch {
         // A private window or blocked storage: the next start opens on the first account.
     }
+}
+
+/** What `shareExtras` makes of a file's bytes, as the shell made it for one it holds (held-file.ts). */
+function heldExtras(h: HeldFile): { thumb: { dataUrl: string; width: number; height: number } | null; durationMs: number } {
+    return { thumb: h.thumb ?? null, durationMs: h.durationMs };
 }

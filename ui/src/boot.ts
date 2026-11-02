@@ -18,9 +18,11 @@ import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
+import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
+import { shellShortcutSync } from './state/shell-shortcuts.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
@@ -42,6 +44,7 @@ import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './
 import { roomMirror } from './state/room-mirror.js';
 import { installOmemoModeReset } from './state/omemo-mode-reset.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
+import { tauriCallNotices, useCallNotices } from './state/call-notices.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -206,6 +209,9 @@ export async function main(): Promise<void> {
         // A call in a window of its own (state/call-window.ts): the main
         // window makes and owns them, a window beside it brings one up.
         useCallWindows(store, tauriCallHost, !beside);
+        // A call ringing at us has a notice of its own, with Answer and
+        // Decline (state/call-notices.ts): the main window's, as its calls.
+        if (!beside) useCallNotices(store, tauriCallNotices);
     }
     else if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('windows')) {
         // The mock with a stand-in (`?windows`): the menu's entries, no window.
@@ -225,7 +231,7 @@ export async function main(): Promise<void> {
               (s) =>
                   new Notifications(
                       s,
-                      android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
+                      android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate, (acc, jid, text) => notifications?.reply(acc, jid, text)) : new WebNotifier(activate),
                       // Android's notices follow its activity; elsewhere none
                       // while the window has focus, or another of the app's.
                       android ? () => false : () => windowFocused() || otherWindowFocused(),
@@ -247,9 +253,16 @@ export async function main(): Promise<void> {
     // The chat on screen as the phone locked opens again once the messages
     // are open (Android's silent reopen at the unlock, state/device-lock.ts).
     if (notifications) reopenLockChat(store, activate);
+    // The Mac's shell posts a message's notice itself while this page is
+    // throttled behind a hidden window, worded and muted as the page would
+    // (state/notice-shell.ts, macos-8).
+    if (notifications && inTauri && !android && macDesktop()) noticeShellSync(store, tauriNoticeShell);
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));
+    // The recent chats as Android's conversations and direct-share targets
+    // (state/shell-shortcuts.ts, ChatShortcuts.kt).
+    if (!beside) shellShortcutSync(store, android);
     // The desktop shell's tray (state/tray.ts): its unread badge, its status
     // menu, "Show icon in the tray" and "Stay connected when closed". Not on
     // Android, whose shell has none.

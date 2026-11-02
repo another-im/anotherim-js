@@ -1,6 +1,7 @@
 import type { InboundFrame, OutboundFrame } from './frames.js';
 import { checkInbound, parseInbound } from './frames.js';
 import type { Transport, TransportFiles } from './transport.js';
+import { t } from '../i18n/index.js';
 
 /** Tauri's `invoke`, kept once `start` has loaded it. */
 type Invoke = typeof import('@tauri-apps/api/core').invoke;
@@ -41,6 +42,11 @@ type Invoke = typeof import('@tauri-apps/api/core').invoke;
  */
 export function bodyHeaders(name: string, bytes: Uint8Array): Record<string, string> {
     return { 'x-name': encodeURIComponent(name), 'x-size': String(bytes.byteLength) };
+}
+
+/** `file_save`'s: the body's, and the save dialog's title in the page's language (the Flatpak's portal dialog shows it). */
+export function saveHeaders(name: string, bytes: Uint8Array): Record<string, string> {
+    return { ...bodyHeaders(name, bytes), 'x-title': encodeURIComponent(t('Save')) };
 }
 
 /**
@@ -90,6 +96,7 @@ export class TauriTransport implements Transport {
     readonly files: TransportFiles = {
         put: (name, bytes) => this.#call<string>('file_put', bytes, bodyHeaders(name, bytes)),
         keep: (name, bytes) => this.#call<string>('file_keep', bytes, bodyHeaders(name, bytes)),
+        adopt: (path, name) => this.#call<string>('file_adopt', { path, name }),
         outboxTrim: async (cap, keep) => {
             const [removed, freed, left, pending] = await this.#call<[number, number, number, number]>('outbox_trim', {
                 cap: Math.max(0, Math.floor(cap)),
@@ -104,7 +111,7 @@ export class TauriTransport implements Transport {
             await this.#call<null>('file_drop', { path });
         },
         save: (name, bytes, options) =>
-            this.#call<string>('file_save', bytes, { ...bodyHeaders(name, bytes), ...(options?.quiet ? { 'x-quiet': '1' } : {}) }),
+            this.#call<string>('file_save', bytes, { ...saveHeaders(name, bytes), ...(options?.quiet ? { 'x-quiet': '1' } : {}) }),
         clipboardImage: async () => {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;

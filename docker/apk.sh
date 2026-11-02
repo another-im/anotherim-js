@@ -109,8 +109,9 @@ if [ -n "${ANOTHER_IM_ANDROID_DEBUG-}" ]; then
     debug_args=(--debug)
 fi
 echo "==> cargo tauri android build ($push, $mode)"
-# The previous run's apk would satisfy the glob below if this one left none.
-rm -rf gen/android/app/build/outputs/apk
+# The previous run's apk would satisfy the glob below if this one left none;
+# its mapping would be kept for an apk it does not decode.
+rm -rf gen/android/app/build/outputs/apk gen/android/app/build/outputs/mapping
 # --apk alone: since tauri-cli 2.12 --apk and --aab are plain flags (2.9 took
 # true/false and refuses nothing else now), and naming one builds only that.
 cargo tauri android build --ci --apk --target aarch64 --features desktop "${debug_args[@]}"
@@ -139,29 +140,78 @@ if [ "$push" = free ]; then
     echo "==> no Google classes in the free apk"
 fi
 
+# 16 KiB pages (Android 15+ devices that run with them, newer SoCs; the
+# shell audit of 2026-11-02, android-11): every native library has to be
+# stored uncompressed at a 16 KiB boundary in the apk and linked with
+# 16 KiB-aligned LOAD segments, or the system loads it in page-size
+# compatibility mode, and Android 16 says so in a dialog. NDK r29 links so
+# and AGP stores so; this checks the apk as it leaves, signed or not,
+# including the prebuilt libtackymedia_webrtc.so, whose link is not ours.
+tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+check_16k() {
+    local apk=$1 bad dir f align
+    bad=$("$tools/zipalign" -c -P 16 -v 4 "$apk" | grep -E '\.so ' | grep -v '(OK' || true)
+    if ! "$tools/zipalign" -c -P 16 4 "$apk" >/dev/null || [ -n "$bad" ]; then
+        echo "apk.sh: $apk is not 16 KiB-aligned:" >&2
+        [ -z "$bad" ] || echo "$bad" >&2
+        exit 1
+    fi
+    dir=$(mktemp -d)
+    unzip -q "$apk" 'lib/*' -d "$dir"
+    for f in "$dir"/lib/*/*.so; do
+        for align in $("$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -lW "$f" | awk '$1 == "LOAD" {print $NF}'); do
+            if [ $((align)) -lt 16384 ]; then
+                echo "apk.sh: ${f#"$dir"/} has a LOAD segment aligned to $align, under 16 KiB" >&2
+                rm -rf "$dir"
+                exit 1
+            fi
+        done
+    done
+    rm -rf "$dir"
+    echo "==> 16 KiB-aligned: the zip entries and every library's LOAD segments"
+}
+
 if [ "$mode" = debug ]; then
     dest=$app/dist/$product-$version$suffix-debug.apk
     cp -f "$out" "$dest"
+    check_16k "$dest"
     echo "==> done (debug, gradle's debug key):"
     sha256sum "$dest"; ls -l "$dest"
     exit 0
 fi
 
+# R8's mapping for this apk (the shell audit of 2026-11-02, android-12):
+# beside it in dist, never in it, so a stack trace from the field can be
+# turned back into class names and lines (retrace). The release builds
+# keep it; whoever copies the apk to the release folder copies it too.
+shopt -s nullglob
+maps=(gen/android/app/build/outputs/mapping/*[Rr]elease/mapping.txt)
+shopt -u nullglob
+[ "${#maps[@]}" -ge 1 ] && [ -s "${maps[0]}" ] || {
+    echo "apk.sh: R8 left no mapping.txt for the release apk" >&2
+    exit 1
+}
+mapping=$app/dist/$product-$version$suffix-mapping.txt
+cp -f "${maps[0]}" "$mapping"
+echo "==> $mapping"
+
 if [ -z "${ANOTHER_QT_ANDROID_KEYSTORE-}" ]; then
     dest=$app/dist/$product-$version$suffix-unsigned.apk
     cp -f "$out" "$dest"
+    check_16k "$dest"
     echo "==> done (unsigned: name a keystore in ANOTHER_QT_ANDROID_KEYSTORE to sign):"
     sha256sum "$dest"; ls -l "$dest"
     exit 0
 fi
 
-tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 [ -x "$tools/apksigner" ] || { echo "apk.sh: no apksigner under $ANDROID_HOME/build-tools" >&2; exit 1; }
 : "${ANOTHER_QT_ANDROID_KEY_ALIAS:?ANOTHER_QT_ANDROID_KEYSTORE is set but ANOTHER_QT_ANDROID_KEY_ALIAS is not}"
 echo "==> signing"
 aligned=$CARGO_TARGET_DIR/$product-$version$suffix-aligned.apk
 signed=$app/dist/$product-$version$suffix.apk
-"$tools/zipalign" -p -f 4 "$out" "$aligned"
+# -P 16: shared libraries on 16 KiB boundaries (build-tools 35+); -p
+# promised only 4 KiB, which a rewrite of the archive could leave them at.
+"$tools/zipalign" -P 16 -f 4 "$out" "$aligned"
 pass_args=()
 if [ -n "${ANOTHER_QT_ANDROID_KEYSTORE_PASS-}" ]; then
     pass_args=(--ks-pass env:ANOTHER_QT_ANDROID_KEYSTORE_PASS
@@ -173,5 +223,6 @@ rm -f "$signed"
     "${pass_args[@]}" \
     --out "$signed" "$aligned"
 "$tools/apksigner" verify --print-certs "$signed"
+check_16k "$signed"
 echo "==> done:"
 sha256sum "$signed"; ls -l "$signed"

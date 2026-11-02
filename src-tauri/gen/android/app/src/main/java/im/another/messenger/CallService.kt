@@ -24,8 +24,9 @@ import androidx.core.content.ContextCompat
  * up too, for a call whose service the system would not start).
  *
  * `phoneCall` is allowed by MANAGE_OWN_CALLS alone (the manifest declares
- * it); a self-managed ConnectionService is not required for it, and is a
- * follow-up (docs/android-calls.md).
+ * it). The call is in Telecom too, self-managed through core-telecom
+ * (SystemCalls, TelecomCalls), which owns its audio while it holds it; this
+ * service and its CallStyle notice stay, as core-telecom asks of an app.
  */
 class CallService : Service() {
   override fun onCreate() {

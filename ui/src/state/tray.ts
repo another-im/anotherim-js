@@ -4,7 +4,8 @@ import { Observable } from './observable.js';
 import { isMuted } from './mute.js';
 import { accountsState } from './accounts.js';
 import { ownPresence } from './own-presence.js';
-import { t } from '../i18n/index.js';
+import { t, tc } from '../i18n/index.js';
+import { canOpenWindows, openWindow } from './windows.js';
 import { Coalesced } from './batch.js';
 
 /**
@@ -25,7 +26,9 @@ import { Coalesced } from './batch.js';
  *   the icon is shown (`available`): with it on, closing the window hides
  *   it in the tray; otherwise the close quits the app (the user,
  *   2026-10-12);
- * - Quit (Ctrl+Q, `views/tray-keys.ts`), which the shell does.
+ * - Quit (Ctrl+Q, `views/tray-keys.ts`), which the shell does;
+ * - on macOS, the menu bar's and the Dock menu's words (`menuWords`) and
+ *   their Settings… and New Window, which the page carries out.
  *
  * Desktop only: Android's shell has no tray and the browser no shell, so
  * `trayOf` is null there and nothing here runs.
@@ -39,6 +42,13 @@ export interface TrayState {
     available: boolean;
     showIcon: boolean;
     stayConnected: boolean;
+    /**
+     * With no icon to show, the desktop's own list of apps running in the
+     * background (the Flatpak's Background portal; GNOME's quick settings
+     * lists them): '' none, `possible` not asked yet, `granted` the app is
+     * allowed and listed there (linux-8). Absent from an older shell.
+     */
+    background?: '' | 'possible' | 'granted';
 }
 
 /** What the page asks of the shell; the Tauri commands, or a test's fake. */
@@ -52,6 +62,8 @@ export interface TrayShell {
     onHost(fn: (supported: boolean) => void): void;
     /** A status picked in the tray's submenu. */
     onStatus(fn: (show: string) => void): void;
+    /** Settings… or New Window picked in macOS's menu bar or Dock menu (`app-menu://pick`). */
+    onMenu?(fn: (what: string) => void): void;
 }
 
 export interface TrayLabels {
@@ -63,6 +75,39 @@ export interface TrayLabels {
     dnd: string;
     offline: string;
     quit: string;
+    /** macOS's menu bar and Dock menu (src-tauri/src/app_menu.rs), by `tray_logic::MENU_WORDS`' keys. */
+    menu: Record<string, string>;
+}
+
+/**
+ * The words of macOS's menu bar and Dock menu, in the page's language. In
+ * their own context, as a menu bar words them: "Edit" is the menu, not the
+ * verb a message's Edit is.
+ */
+export function menuWords(): Record<string, string> {
+    return {
+        about: tc('macOS menu', 'About another.im'),
+        settings: tc('macOS menu', 'Settings…'),
+        services: tc('macOS menu', 'Services'),
+        hide: tc('macOS menu', 'Hide another.im'),
+        hide_others: tc('macOS menu', 'Hide Others'),
+        show_all: tc('macOS menu', 'Show All'),
+        quit: tc('macOS menu', 'Quit another.im'),
+        edit: tc('macOS menu', 'Edit'),
+        undo: tc('macOS menu', 'Undo'),
+        redo: tc('macOS menu', 'Redo'),
+        cut: tc('macOS menu', 'Cut'),
+        copy: tc('macOS menu', 'Copy'),
+        paste: tc('macOS menu', 'Paste'),
+        select_all: tc('macOS menu', 'Select All'),
+        view: tc('macOS menu', 'View'),
+        full_screen: tc('macOS menu', 'Enter Full Screen'),
+        window: tc('macOS menu', 'Window'),
+        minimize: tc('macOS menu', 'Minimize'),
+        zoom: tc('macOS menu', 'Zoom'),
+        new_window: tc('macOS menu', 'New Window'),
+        close_window: tc('macOS menu', 'Close Window'),
+    };
 }
 
 /** The menu's words in the page's language. */
@@ -76,6 +121,7 @@ export function trayLabels(): TrayLabels {
         dnd: t('Do not disturb'),
         offline: t('Offline'),
         quit: t('Quit'),
+        menu: menuWords(),
     };
 }
 
@@ -111,6 +157,7 @@ export class Tray extends Observable {
     #supported = false;
     #showIcon = true;
     #stayConnected = false;
+    #background: TrayState['background'] = '';
     #known = false;
     /** acc -> jid -> what that chat adds to the count. */
     #unread = new Map<string, Map<string, number>>();
@@ -127,10 +174,13 @@ export class Tray extends Observable {
         shell.onHost((supported) => {
             this.#supported = supported;
             this.changed();
+            // The desktop's background list may have answered with it.
+            void this.refresh();
         });
         shell.onStatus((show) => {
             if ((STATUSES as readonly string[]).includes(show)) void this.setStatus(show as TrayStatus);
         });
+        shell.onMenu?.((what) => this.#menuPick(what));
         void shell.labels(trayLabels()).catch(() => undefined);
         void this.refresh();
 
@@ -166,14 +216,37 @@ export class Tray extends Observable {
         follow();
     }
 
+    /**
+     * Settings… or New Window from macOS's menu bar or Dock menu: what the
+     * page's own menus do (views/account-menu.ts), Settings, or another
+     * window on the account in front.
+     */
+    #menuPick(what: string): void {
+        if (what === 'settings') {
+            this.#store.ui.open('preferences');
+        } else if (what === 'new-window') {
+            const acc = this.#store.state.activeAccount;
+            if (acc && canOpenWindows()) openWindow(acc);
+        }
+    }
+
     /** Whether the system can show a tray icon, so "Show icon in the tray" can be offered. */
     get supported(): boolean {
         return this.#supported;
     }
 
-    /** Whether the icon is shown, so "Stay connected when closed" can be turned on. */
+    /**
+     * Whether "Stay connected when closed" can be turned on: the icon is
+     * shown, or the desktop lists background apps (or may, once asked).
+     */
     get available(): boolean {
-        return this.#supported && this.#showIcon;
+        return (this.#supported && this.#showIcon) || !!this.#background;
+    }
+
+    /** Where a window closed with "Stay connected" on is found again: the tray, the desktop's background apps, or nowhere (''). */
+    get keptIn(): 'tray' | 'background' | '' {
+        if (this.#supported && this.#showIcon) return 'tray';
+        return this.#background ? 'background' : '';
     }
 
     /** "Show icon in the tray", as stored. */
@@ -186,9 +259,9 @@ export class Tray extends Observable {
         return this.#stayConnected;
     }
 
-    /** "Stay connected when closed" as it acts: only while the icon is shown. */
+    /** "Stay connected when closed" as it acts: only while the icon is shown, or the desktop lists the app in the background. */
     get staysConnected(): boolean {
-        return this.available && this.#stayConnected;
+        return ((this.#supported && this.#showIcon) || this.#background === 'granted') && this.#stayConnected;
     }
 
     /** Whether the shell has answered at all. */
@@ -228,6 +301,7 @@ export class Tray extends Observable {
         this.#supported = s.supported;
         this.#showIcon = s.showIcon;
         this.#stayConnected = s.stayConnected;
+        this.#background = s.background ?? '';
     }
 
     quit(): Promise<void> {
@@ -353,12 +427,13 @@ export function mockTrayShell(supported: boolean): TrayShell {
 
 /** The desktop shell's tray commands and events (src-tauri/src/tray.rs). */
 export function tauriTrayShell(): TrayShell {
-    type Wire = { supported: boolean; available: boolean; show_icon: boolean; stay_connected: boolean };
+    type Wire = { supported: boolean; available: boolean; show_icon: boolean; stay_connected: boolean; background?: string };
     const read = (w: Wire): TrayState => ({
         supported: !!w.supported,
         available: !!w.available,
         showIcon: !!w.show_icon,
         stayConnected: !!w.stay_connected,
+        background: w.background === 'possible' || w.background === 'granted' ? w.background : '',
     });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');
@@ -375,5 +450,6 @@ export function tauriTrayShell(): TrayShell {
         quit: () => invoke('app_quit'),
         onHost: (fn) => listen<{ supported: boolean }>('tray://host', (p) => fn(!!p.supported)),
         onStatus: (fn) => listen<{ show: string }>('tray://status', (p) => fn(String(p.show ?? ''))),
+        onMenu: (fn) => listen<{ what: string }>('app-menu://pick', (p) => fn(String(p.what ?? ''))),
     };
 }

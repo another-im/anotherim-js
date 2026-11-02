@@ -8,8 +8,7 @@ import org.json.JSONObject
  * message's text: what PushCrypto.open hands back is the sender, the count
  * and the kind (push_notice.rs words the title and "3 new messages"), and
  * the group summary lists a sealed chat by those alone: "3 new messages
- * from alice" (ChatNotices.summary). English, as the shell's other notices
- * are.
+ * from alice" (ChatNotices.summary). In the app's language (NoticeWords).
  */
 object PushNotices {
   /** A push as PushServiceImpl shows it. */
@@ -52,10 +51,25 @@ object PushNotices {
     return if (at < 0) noticeJid(key) else keyOf(key.substring(0, at), key.substring(at + 1))
   }
 
-  fun newMessages(count: Int): String = if (count <= 1) "1 new message" else "$count new messages"
+  fun newMessages(count: Int): String = NoticeWords.current.newMessages(count)
 
   /** A mention's body (push_notice.rs `mentioned`): "Mentioned you", "Mentioned you · 3 new messages". */
-  fun mentioned(count: Int): String = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
+  fun mentioned(count: Int): String = NoticeWords.current.mentioned(count)
+
+  /**
+   * A body push_notice.rs words in English where the summary names no
+   * chat, in the app's language: "New message", "New message (ann@x)",
+   * and a call's "Open another.im to answer."; anything else as it came.
+   */
+  fun generic(body: String): String {
+    val w = NoticeWords.current
+    return when {
+      body.isEmpty() || body == "New message" -> w.newMessage()
+      body.startsWith("New message (") -> w.newMessage() + body.removePrefix("New message")
+      body == "Open another.im to answer." -> w.openToAnswer()
+      else -> body
+    }
+  }
 
   /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent"}`; `kind` `voip`, `read` or `alert`. */
   fun fromOpen(out: JSONObject): Push {
@@ -71,12 +85,14 @@ object PushNotices {
     // The body is push_notice.rs's count or the generic words; a JSON from
     // anything else is not trusted to be: with a sender it is the count again.
     val body = when {
-      call -> out.optString("body")
+      call -> generic(out.optString("body"))
       jid.isNotEmpty() -> if (mention) mentioned(count) else newMessages(count)
-      else -> out.optString("body").ifEmpty { "New message" }
+      else -> generic(out.optString("body"))
     }
+    // A call's push naming no caller is titled "Incoming call" by push_notice.rs.
+    val title = out.optString("title").let { if (call && it == "Incoming call") NoticeWords.current.incomingCall() else it }
     val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
-    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention, silent, ids, read)
+    return Push(out.optString("acc"), jid, call, title, body, count, mention, silent, ids, read)
   }
 
   /**

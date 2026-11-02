@@ -1,6 +1,12 @@
 //! An `xmpp:` URI the system handed the app: a link clicked in a browser or
 //! another program, which the desktop entry's `MimeType=x-scheme-handler/xmpp`
-//! sends here as `anotherim xmpp:...` (`flatpak/im.another.messenger.desktop`).
+//! sends here as `anotherim xmpp:...` (`flatpak/im.another.messenger.desktop`)
+//! and Windows' `Software\Classes\xmpp` as `anotherim.exe "xmpp:..."`
+//! (url_scheme.rs).
+//!
+//! macOS hands it over differently: the bundle declares the scheme
+//! (Info.plist's CFBundleURLTypes) and the link comes as an Apple Event,
+//! `RunEvent::Opened` (`app.rs`), never among the arguments.
 //!
 //! The first instance finds it among its own arguments; a second launch
 //! finds the first one running, and the single-instance plugin hands that
@@ -86,6 +92,15 @@ mod tests {
         assert!(has_xmpp_scheme("XMPP:a@b.org?message;body=hi there"));
         assert!(!has_xmpp_scheme("--debug-level"));
         assert!(!has_xmpp_scheme("xmpp"));
+    }
+
+    #[test]
+    fn the_mac_bundle_declares_the_scheme() {
+        let plist = include_str!("../Info.plist");
+        let types = plist.split("<key>CFBundleURLTypes</key>").nth(1).expect("CFBundleURLTypes in Info.plist");
+        let schemes = types.split("<key>CFBundleURLSchemes</key>").nth(1).expect("CFBundleURLSchemes");
+        let array = &schemes[..schemes.find("</array>").expect("the schemes' array")];
+        assert!(array.contains("<string>xmpp</string>"), "{array}");
     }
 
     #[test]

@@ -77,6 +77,8 @@ describe("the shell's commands", () => {
                 // Its own title bar on Linux, as the XML console window's (window_frame.rs).
                 'window_frame',
                 'window_frame_desktop',
+                // Whether the display lets it place the window: no pin or snap on native Wayland (linux-10).
+                'display_caps',
             ].sort(),
         );
         const core = capability('call').permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => p.startsWith('core:'));
@@ -95,8 +97,8 @@ describe("the shell's commands", () => {
                 'core:window:allow-start-resize-dragging',
             ].sort(),
         );
-        // The page windows open, raise and close the calls' windows; the call windows' own commands are theirs alone.
-        expect(allowed()).toEqual(expect.arrayContaining(['call_window_open', 'call_window_raise', 'call_window_close']));
-        expect(allowed().filter((c) => c.startsWith('call_window_')).sort()).toEqual(['call_window_close', 'call_window_open', 'call_window_raise']);
+        // The page windows open, raise and close the calls' windows, and say when a ring stopped (macos-9); the call windows' own commands are theirs alone.
+        expect(allowed()).toEqual(expect.arrayContaining(['call_window_open', 'call_window_raise', 'call_window_close', 'call_window_rang']));
+        expect(allowed().filter((c) => c.startsWith('call_window_')).sort()).toEqual(['call_window_close', 'call_window_open', 'call_window_raise', 'call_window_rang']);
     });
 });

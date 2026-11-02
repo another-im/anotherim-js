@@ -54,8 +54,12 @@ object ChatNotices {
    */
   const val RECENT_MS = 5_000L
 
-  /** One message of a readable notice; `sender` is a room member's nick, "" in a 1:1. */
-  data class Line(val sender: String, val text: String, val at: Long)
+  /**
+   * One message of a readable notice; `sender` is a room member's nick, ""
+   * in a 1:1; `mine` a reply the person sent from the notice itself (Reply,
+   * NoticeActions), drawn as theirs.
+   */
+  data class Line(val sender: String, val text: String, val at: Long, val mine: Boolean = false)
 
   data class Notice(
     val key: String,
@@ -78,6 +82,12 @@ object ChatNotices {
     /** How many messages the last ring was for, and when it rang: reading those again does not ring. */
     val rung: Int = 0,
     val rungAt: Long = 0,
+    /**
+     * The stamp (microseconds, libtacky's `timestamp`) of the newest message
+     * read, what Mark as read reads the chat up to; 0 when not known (a
+     * sealed notice, or one an older build left).
+     */
+    val stamp: Long = 0,
   ) {
     val readable: Boolean get() = lines.isNotEmpty()
 
@@ -88,7 +98,26 @@ object ChatNotices {
     val more: Int get() = if (readable) maxOf(0, sealed - read) else 0
 
     /** The words the notice shows when collapsed: the newest message, or the push's. */
-    val text: String get() = lines.lastOrNull()?.let { if (it.sender.isEmpty()) it.text else "${it.sender}: ${it.text}" } ?: body
+    val text: String get() = (lines.lastOrNull { !it.mine } ?: lines.lastOrNull())?.let { if (it.sender.isEmpty()) it.text else "${it.sender}: ${it.text}" } ?: body
+
+    /** A room's notice: the page and the headless backend name a room `room@service?join`, and its lines carry a sender. */
+    val room: Boolean get() = jid.endsWith("?join") || lines.any { it.sender.isNotEmpty() }
+  }
+
+  /** What a notice offers beside its tap (NoticeActions): its own words only, never a sealed notice's. */
+  enum class Action { REPLY, MARK_READ }
+
+  /**
+   * The actions of a notice (the shell audit of 2026-11-02, android-2): a
+   * readable one can be answered, and marked read once it knows the stamp
+   * of its newest message; a sealed one (a push's summary, or anything
+   * while the messages are locked) offers neither, so nothing of the chat
+   * can be done from the lock screen.
+   */
+  fun actions(n: Notice): List<Action> = when {
+    !n.readable -> emptyList()
+    n.stamp > 0 -> listOf(Action.REPLY, Action.MARK_READ)
+    else -> listOf(Action.REPLY)
   }
 
   /** What to post: the notice, and whether it may ring (the caller may still keep it quiet). */
@@ -105,7 +134,7 @@ object ChatNotices {
   /** A message read out of the store, for the chat whose notice is `prev` (null: none showing). */
   fun readable(
     prev: Notice?, key: String, acc: String, jid: String, title: String, sender: String, text: String,
-    unread: Int, now: Long,
+    unread: Int, now: Long, stamp: Long = 0,
   ): Post {
     val kept = if (prev != null && prev.readable) prev.lines else emptyList()
     val lines = (kept + Line(sender, text, now)).takeLast(MAX_LINES)
@@ -116,8 +145,22 @@ object ChatNotices {
     val n = Notice(
       key, acc, jid, title, lines, read, 0, "", now, now,
       rung = if (echo) prev!!.rung else read, rungAt = if (echo) prev!!.rungAt else now,
+      stamp = maxOf(stamp, if (prev != null && prev.readable) prev.stamp else 0),
     )
     return Post(n, !echo)
+  }
+
+  /**
+   * The person's reply from the notice (Reply, NoticeActions), shown under
+   * the messages as theirs, as Android expects of an inline reply: the
+   * notice stays, no ring; `text` the reply, or the words saying it was
+   * not sent. Null when the chat's notice is no longer readable (read
+   * elsewhere, sealed meanwhile): nothing to add a line to.
+   */
+  fun replied(prev: Notice?, text: String, now: Long): Notice? {
+    if (prev == null || !prev.readable) return null
+    val lines = (prev.lines + Line("", text, now, mine = true)).takeLast(MAX_LINES)
+    return prev.copy(lines = lines, at = now)
   }
 
   /**
@@ -189,7 +232,7 @@ object ChatNotices {
   }
 
   /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */
-  fun moreText(more: Int): String = if (more <= 1) "1 more new message" else "$more more new messages"
+  fun moreText(more: Int): String = NoticeWords.current.moreNewMessages(more)
 
   // -- the shade ---------------------------------------------------------------
 
@@ -221,13 +264,13 @@ object ChatNotices {
     if (notices.size < 2) return null
     val all = notices.toList()
     val total = all.sumOf { it.count }
-    return Summary(PushNotices.newMessages(total), "from ${all.size} chats", all.map(::line))
+    return Summary(PushNotices.newMessages(total), NoticeWords.current.fromChats(all.size), all.map(::line))
   }
 
   /** A chat's line in the summary: "Bob: hi" when read, "3 new messages from bob" when sealed. */
   fun line(n: Notice): String = when {
     n.readable -> "${n.title}: ${n.text}"
-    n.sealed >= 1 -> "${PushNotices.newMessages(n.sealed)} from ${n.title}"
+    n.sealed >= 1 -> NoticeWords.current.messagesFrom(PushNotices.newMessages(n.sealed), n.title)
     else -> n.title
   }
 
@@ -235,11 +278,11 @@ object ChatNotices {
 
   fun toJson(n: Notice): String {
     val lines = JSONArray()
-    for (l in n.lines) lines.put(JSONObject().put("s", l.sender).put("t", l.text).put("at", l.at))
+    for (l in n.lines) lines.put(JSONObject().put("s", l.sender).put("t", l.text).put("at", l.at).apply { if (l.mine) put("m", true) })
     return JSONObject()
       .put("key", n.key).put("acc", n.acc).put("jid", n.jid).put("title", n.title).put("lines", lines)
       .put("read", n.read).put("sealed", n.sealed).put("body", n.body).put("at", n.at).put("readAt", n.readAt)
-      .put("rung", n.rung).put("rungAt", n.rungAt)
+      .put("rung", n.rung).put("rungAt", n.rungAt).put("stamp", n.stamp)
       .toString()
   }
 
@@ -249,14 +292,14 @@ object ChatNotices {
       val o = JSONObject(text)
       val a = o.optJSONArray("lines") ?: JSONArray()
       val lines = (0 until a.length()).mapNotNull { i ->
-        a.optJSONObject(i)?.let { Line(it.optString("s"), it.optString("t"), it.optLong("at")) }
+        a.optJSONObject(i)?.let { Line(it.optString("s"), it.optString("t"), it.optLong("at"), it.optBoolean("m")) }
       }
       val key = o.optString("key")
       if (key.isEmpty()) return null
       Notice(
         key, o.optString("acc"), o.optString("jid"), o.optString("title"), lines,
         o.optInt("read"), o.optInt("sealed"), o.optString("body"), o.optLong("at"), o.optLong("readAt"),
-        o.optInt("rung"), o.optLong("rungAt"),
+        o.optInt("rung"), o.optLong("rungAt"), o.optLong("stamp"),
       )
     } catch (_: JSONException) {
       null

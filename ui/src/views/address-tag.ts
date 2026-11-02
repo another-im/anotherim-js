@@ -1,4 +1,6 @@
 import { css, html, nothing } from 'lit';
+import type { StrangerHint } from '../state/stranger-name.js';
+import { networkColors, networkMark } from './network-marks.js';
 
 /*
  * The address beside a stranger's self-chosen name (state/stranger-name.ts):
@@ -20,7 +22,7 @@ export function splitAddress(a: string): [string, string] {
 /**
  * The address as one dim, middle-ellipsised run. An address (one with an
  * @) is isolated left to right, so a right-to-left name before it cannot
- * reorder it; words like "via Telegram" follow the page's direction.
+ * reorder it; anything else follows the page's direction.
  */
 export function addressTag(address: string, cls = '') {
     if (!address) return nothing;
@@ -34,7 +36,54 @@ export function addressTag(address: string, cls = '') {
     >`;
 }
 
+/**
+ * A gateway stranger's hint (state/stranger-name.ts): the network's small
+ * mark, white on a disc of its colour as on a picture's badge, 1em high,
+ * before the name, its title naming the network -- where 0.7.20 wrote
+ * "via Telegram" after it (the user, 2026-11-02: "its looking awful").
+ */
+export function strangerGlyph(h: StrangerHint) {
+    if (!h.network) return nothing;
+    return html`<span
+        class="net-glyph"
+        data-network=${h.network}
+        style="--net:${networkColors[h.network]}"
+        role="img"
+        aria-label=${h.label}
+        title=${h.label}
+        >${networkMark(h.network)}</span
+    >`;
+}
+
 export const addressStyles = css`
+    /* In a flex title, whose gap spaces it from the name. */
+    .net-glyph {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 auto;
+        width: 1em;
+        height: 1em;
+        border-radius: 50%;
+        background: var(--net);
+        vertical-align: -0.125em;
+        align-self: center;
+    }
+
+    .net-glyph svg {
+        width: 80%;
+        height: 80%;
+        fill: none;
+        stroke: #fff;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .net-glyph svg .fill {
+        fill: #fff;
+        stroke: none;
+    }
+
     .addr {
         display: inline-flex;
         min-width: 0;

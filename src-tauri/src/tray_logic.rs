@@ -14,6 +14,27 @@
 /// logical pixels; 64 leaves room for a 2× or 3× screen.
 pub const ICON_SIZE: u32 = 64;
 
+/// The tray picture's side on Windows: the small-icon metric
+/// (`GetSystemMetrics(SM_CXSMICON)`, 16 at 100 %, 20 at 125 %, 24 at
+/// 150 %, ...), so the shell shows it pixel for pixel rather than scaling
+/// [`ICON_SIZE`] down into a blur; [`ICON_SIZE`] when the metric is not
+/// known, and never more.
+pub fn windows_icon_size(metric: i32) -> u32 {
+    if metric <= 0 { ICON_SIZE } else { (metric as u32).clamp(16, ICON_SIZE) }
+}
+
+/// The word in `WM_SETTINGCHANGE`'s lParam as Windows switches between
+/// light and dark (by hand or on a schedule) or changes the accent colour.
+pub const THEME_CHANGED: &str = "ImmersiveColorSet";
+
+/// Whether the taskbar is light: `SystemUsesLightTheme` under
+/// `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+/// is 1. Missing (Windows 10 before 1903, whose taskbar is always dark) or
+/// anything else: dark.
+pub fn light_taskbar(system_uses_light_theme: Option<u32>) -> bool {
+    system_uses_light_theme == Some(1)
+}
+
 /// What the icon shows of the unread count: a dot or nothing. No digits
 /// (the user: "do not try to draw notification count in a tray
 /// (appindicator) - just draw small red circle in the badge place"); the
@@ -45,11 +66,26 @@ pub enum Paint {
 /// The dot's red, GNOME's `#e01b24`.
 const RED: [u8; 3] = [0xe0, 0x1b, 0x24];
 
-/// The glyph's colour on a panel: white on Linux (GNOME's top bar and the
-/// usual dark panels draw their own icons in it), and on Windows the
-/// taskbar's own -- black on a light one, white on a dark one.
+/// The glyph's colour on a panel: black on a light one, white on a dark
+/// one -- Windows' taskbar as it says, a Linux panel as the desktop
+/// portal's colour scheme says (`linux_light_panel`).
 pub fn glyph_colour(light_panel: bool) -> [u8; 3] {
     if light_panel { [0, 0, 0] } else { [255, 255, 255] }
+}
+
+/// The desktop portal's `org.freedesktop.appearance` `color-scheme` for
+/// "prefer light".
+pub const PREFER_LIGHT: u32 = 2;
+
+/// Whether a Linux panel is light, from the desktop portal's colour scheme
+/// (`color_scheme`) and `XDG_CURRENT_DESKTOP` (linux-12, 2026-11-02):
+/// light where the scheme prefers light (KDE Plasma's Breeze, a light
+/// XFCE, Cinnamon or MATE theme as their portals report it), except on
+/// GNOME, whose top bar is dark in either scheme. No scheme, or "no
+/// preference": dark, as before.
+pub fn linux_light_panel(color_scheme: Option<u32>, current_desktop: &str) -> bool {
+    let gnome = current_desktop.split(':').any(|d| d.trim().eq_ignore_ascii_case("GNOME"));
+    color_scheme == Some(PREFER_LIGHT) && !gnome
 }
 
 /// `px` (RGBA) in one colour, its alpha kept: the monochrome glyph
@@ -179,15 +215,47 @@ pub enum CloseAction {
     Quit,
 }
 
+/// The desktop's own list of apps running in the background, where there is
+/// no tray to show (linux-8, 2026-11-02): the Flatpak asks the XDG Background
+/// portal, and GNOME lists the app it allowed under "Background Apps" in
+/// its quick settings, from where it is reopened or quit. That counts as
+/// shown (the supervisor's ruling R2 on the 2026-10-12 rule "nothing left
+/// running unseen"). Outside the Flatpak it stays `None`: GNOME's list is of
+/// sandboxed apps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Background {
+    /// No such list here (no portal, not the Flatpak), or the person refused.
+    #[default]
+    None,
+    /// The portal is there, not yet asked: "Stay connected" may be turned
+    /// on, and asks it.
+    Possible,
+    /// Allowed: the app is listed among the background apps.
+    Granted,
+}
+
+impl Background {
+    /// The page's word for it (tray.ts `background`).
+    pub fn word(self) -> &'static str {
+        match self {
+            Background::None => "",
+            Background::Possible => "possible",
+            Background::Granted => "granted",
+        }
+    }
+}
+
 /// The tray's state as the close and the preferences read it: whether the
 /// system can show the icon at all (`supported`: the icon was made, and on
-/// Linux a StatusNotifierWatcher is there to show it), and the two settings,
-/// "Show icon in the tray" and "Stay connected when closed".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Linux a StatusNotifierWatcher is there to show it), the two settings,
+/// "Show icon in the tray" and "Stay connected when closed", and where there
+/// is no icon, the desktop's background apps (`background`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TrayState {
     pub supported: bool,
     pub show_icon: bool,
     pub stay_connected: bool,
+    pub background: Background,
 }
 
 impl TrayState {
@@ -196,21 +264,49 @@ impl TrayState {
         self.supported && self.show_icon
     }
 
+    /// A hidden window can be found again: the icon is shown, or the
+    /// desktop lists the app among its background apps.
+    pub fn can_bring_back(self) -> bool {
+        self.icon_shown() || self.background == Background::Granted
+    }
+
     /// "Stay connected when closed" can be turned on: only while the icon is
-    /// there to bring the window back (the user, 2026-10-12).
+    /// there to bring the window back (the user, 2026-10-12), or the desktop
+    /// lists background apps (or may, once asked).
     pub fn stay_available(self) -> bool {
-        self.icon_shown()
+        self.icon_shown() || self.background != Background::None
     }
 
-    /// The setting as it acts: on only while it can be.
+    /// The setting as it acts: on only while something brings the window back.
     pub fn stays_connected(self) -> bool {
-        self.stay_available() && self.stay_connected
+        self.can_bring_back() && self.stay_connected
     }
 
-    /// Closing hides to the tray only with the icon shown and "Stay
-    /// connected when closed" on; anything else quits, so the app is never
-    /// left running hidden with no icon to bring it back (the user,
-    /// 2026-10-12: a hidden process with no tray at all).
+    /// Where the window closed with the setting on is found again: "tray",
+    /// "background" (the desktop's background apps), or "" (nowhere: the
+    /// setting is unavailable).
+    pub fn kept_in(self) -> &'static str {
+        if self.icon_shown() {
+            "tray"
+        } else if self.background != Background::None {
+            "background"
+        } else {
+            ""
+        }
+    }
+
+    /// Whether the Background portal is to be asked now: not yet asked, and
+    /// wanted -- for the Flatpak's autostart (`autostart`), which only the
+    /// portal can write, or to stay connected with no icon shown.
+    pub fn asks_background(self, autostart: bool) -> bool {
+        self.background == Background::Possible && (autostart || (self.stay_connected && !self.icon_shown()))
+    }
+
+    /// Closing hides (to the tray, or among the desktop's background apps)
+    /// only with something to bring it back and "Stay connected when closed"
+    /// on; anything else quits, so the app is never left running hidden
+    /// with nothing to bring it back (the user, 2026-10-12: a hidden process
+    /// with no tray at all).
     pub fn close_action(self) -> CloseAction {
         if self.stays_connected() { CloseAction::HideToTray } else { CloseAction::Quit }
     }
@@ -246,9 +342,9 @@ pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>
 /// could not be made), nor kept hidden from a `--background` start
 /// (`start_pending`, until the tray's state is first known) unless closing
 /// would hide it too. A start for a push (`--unifiedpush`) is left alone:
-/// it shows itself on a notice's click and leaves after 90 s otherwise.
+/// it makes its window on a notice's click, shown (app.rs `rise`).
 pub fn show_hidden_window(window_visible: bool, state: TrayState, start_pending: bool, push_start: bool) -> bool {
-    !window_visible && !push_start && (!state.icon_shown() || (start_pending && !state.may_start_hidden()))
+    !window_visible && !push_start && (!state.can_bring_back() || (start_pending && !state.may_start_hidden()))
 }
 
 /// What the Show / Hide item (and a left click on the icon) does.
@@ -347,9 +443,142 @@ pub fn menu_action(id: &str) -> Option<MenuAction> {
     }
 }
 
+/// The words of macOS's menu bar and Dock menu (app_menu.rs, macos-15),
+/// by the key the page names them under (`ui/src/state/tray.ts`,
+/// `menuWords`), with the English each falls back to until the page has
+/// said them.
+pub const MENU_WORDS: [(&str, &str); 21] = [
+    ("about", "About another.im"),
+    ("settings", "Settings…"),
+    ("services", "Services"),
+    ("hide", "Hide another.im"),
+    ("hide_others", "Hide Others"),
+    ("show_all", "Show All"),
+    ("quit", "Quit another.im"),
+    ("edit", "Edit"),
+    ("undo", "Undo"),
+    ("redo", "Redo"),
+    ("cut", "Cut"),
+    ("copy", "Copy"),
+    ("paste", "Paste"),
+    ("select_all", "Select All"),
+    ("view", "View"),
+    ("full_screen", "Enter Full Screen"),
+    ("window", "Window"),
+    ("minimize", "Minimize"),
+    ("zoom", "Zoom"),
+    ("new_window", "New Window"),
+    ("close_window", "Close Window"),
+];
+
+/// The menu word `key` as the page gave it in `given`, else its English
+/// (`MENU_WORDS`), as a menu item's text. A key the table does not know is
+/// itself.
+pub fn menu_word(given: &std::collections::BTreeMap<String, String>, key: &str) -> String {
+    let fallback = MENU_WORDS.iter().find(|(k, _)| *k == key).map_or(key, |(_, w)| *w);
+    menu_text(&label_or(given.get(key).map(String::as_str), fallback))
+}
+
+/// The menu bar's and the Dock menu's own items, which the page carries out.
+pub const ID_APP_SETTINGS: &str = "app-settings";
+pub const ID_APP_NEW_WINDOW: &str = "app-new-window";
+
+/// What a picked item of the app's own menus asks of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppMenuPick {
+    /// Settings… (Cmd+,): the page's Settings.
+    Settings,
+    /// New Window: another page window on the account in front.
+    NewWindow,
+}
+
+impl AppMenuPick {
+    /// As the page reads it (`app-menu://pick`'s `what`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Settings => "settings",
+            Self::NewWindow => "new-window",
+        }
+    }
+}
+
+pub fn app_menu_pick(id: &str) -> Option<AppMenuPick> {
+    match id {
+        ID_APP_SETTINGS => Some(AppMenuPick::Settings),
+        ID_APP_NEW_WINDOW => Some(AppMenuPick::NewWindow),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_linux_panel_is_light_where_the_scheme_prefers_light_but_on_gnome() {
+        assert!(linux_light_panel(Some(PREFER_LIGHT), "KDE"));
+        assert!(linux_light_panel(Some(PREFER_LIGHT), "XFCE"));
+        assert!(!linux_light_panel(Some(1), "KDE"), "prefer dark");
+        assert!(!linux_light_panel(Some(0), "KDE"), "no preference");
+        assert!(!linux_light_panel(None, "KDE"), "no portal");
+        assert!(!linux_light_panel(Some(PREFER_LIGHT), "GNOME"));
+        assert!(!linux_light_panel(Some(PREFER_LIGHT), "ubuntu:GNOME"));
+        assert!(linux_light_panel(Some(PREFER_LIGHT), ""));
+    }
+
+    #[test]
+    fn the_menu_bar_words_fall_back_to_english() {
+        use std::collections::BTreeMap;
+        let mut given = BTreeMap::new();
+        assert_eq!(menu_word(&given, "settings"), "Settings…");
+        assert_eq!(menu_word(&given, "quit"), "Quit another.im");
+        given.insert("settings".to_owned(), "Настройки…".to_owned());
+        given.insert("edit".to_owned(), "  ".to_owned());
+        given.insert("cut".to_owned(), "Cut\nme".to_owned());
+        given.insert("copy".to_owned(), "Copy & Paste".to_owned());
+        assert_eq!(menu_word(&given, "settings"), "Настройки…");
+        assert_eq!(menu_word(&given, "edit"), "Edit", "an empty word is no word");
+        assert_eq!(menu_word(&given, "cut"), "Cut", "nor one with a control character");
+        assert_eq!(menu_word(&given, "copy"), "Copy && Paste");
+        assert_eq!(menu_word(&given, "nothing"), "nothing");
+        let keys: std::collections::BTreeSet<_> = MENU_WORDS.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys.len(), MENU_WORDS.len(), "each key once");
+    }
+
+    #[test]
+    fn the_app_menu_picks_are_the_pages() {
+        assert_eq!(app_menu_pick(ID_APP_SETTINGS), Some(AppMenuPick::Settings));
+        assert_eq!(app_menu_pick(ID_APP_NEW_WINDOW), Some(AppMenuPick::NewWindow));
+        assert_eq!(app_menu_pick(ID_QUIT), None);
+        assert_eq!(AppMenuPick::Settings.as_str(), "settings");
+        assert_eq!(AppMenuPick::NewWindow.as_str(), "new-window");
+    }
+
+    #[test]
+    fn the_windows_tray_picture_is_the_small_icon_size_so_it_is_never_scaled() {
+        assert_eq!(windows_icon_size(16), 16);
+        assert_eq!(windows_icon_size(20), 20);
+        assert_eq!(windows_icon_size(24), 24);
+        assert_eq!(windows_icon_size(32), 32);
+        assert_eq!(windows_icon_size(0), ICON_SIZE, "unknown");
+        assert_eq!(windows_icon_size(-1), ICON_SIZE);
+        assert_eq!(windows_icon_size(8), 16);
+        assert_eq!(windows_icon_size(400), ICON_SIZE);
+        // Drawn at that size, the glyph keeps its badge where it belongs.
+        let base = vec![0u8; 20 * 20 * 4];
+        assert_eq!(compose(&base, 20, Badge::Dot, Paint::Colour).len(), 20 * 20 * 4);
+    }
+
+    #[test]
+    fn the_taskbar_is_light_only_when_windows_says_so() {
+        assert!(light_taskbar(Some(1)));
+        assert!(!light_taskbar(Some(0)));
+        assert!(!light_taskbar(None), "Windows 10 before 1903: always dark");
+        assert!(!light_taskbar(Some(7)));
+        assert_eq!(glyph_colour(light_taskbar(Some(1))), [0, 0, 0]);
+        assert_eq!(glyph_colour(light_taskbar(Some(0))), [255, 255, 255]);
+        assert_eq!(THEME_CHANGED, "ImmersiveColorSet");
+    }
 
     #[test]
     fn the_glyph_is_tinted_with_its_shape_kept() {
@@ -442,7 +671,7 @@ mod tests {
             (true, true, true, CloseAction::HideToTray),
         ];
         for (supported, show_icon, stay_connected, want) in table {
-            let s = TrayState { supported, show_icon, stay_connected };
+            let s = TrayState { supported, show_icon, stay_connected, ..TrayState::default() };
             assert_eq!(s.close_action(), want, "{s:?}");
             assert_eq!(s.may_start_hidden(), want == CloseAction::HideToTray, "{s:?}");
             assert_eq!(s.stay_available(), supported && show_icon, "{s:?}");
@@ -467,7 +696,7 @@ mod tests {
 
     #[test]
     fn a_hidden_window_comes_back_whenever_nothing_else_could_bring_it_back() {
-        let on = TrayState { supported: true, show_icon: true, stay_connected: true };
+        let on = TrayState { supported: true, show_icon: true, stay_connected: true, background: Background::None };
         let no_host = TrayState { supported: false, ..on };
         let no_icon = TrayState { show_icon: false, ..on };
         let not_staying = TrayState { stay_connected: false, ..on };
@@ -480,6 +709,32 @@ mod tests {
         assert!(show_hidden_window(false, not_staying, true, false), "autostarted without staying connected");
         assert!(show_hidden_window(false, no_host, true, false), "autostarted with no tray at all");
         assert!(!show_hidden_window(false, no_host, true, true), "a push start keeps its own rule");
+    }
+
+    #[test]
+    fn with_no_tray_the_desktops_background_apps_keep_the_app_once_allowed() {
+        let gnome = TrayState { supported: false, show_icon: true, stay_connected: true, background: Background::Possible };
+        // Not yet asked: offered, but closing still quits until allowed.
+        assert!(gnome.stay_available() && !gnome.stays_connected());
+        assert_eq!((gnome.close_action(), gnome.kept_in()), (CloseAction::Quit, "background"));
+        assert!(gnome.asks_background(false), "staying connected asks");
+        assert!(TrayState { stay_connected: false, ..gnome }.asks_background(true), "the Flatpak's autostart asks");
+        assert!(!TrayState { stay_connected: false, ..gnome }.asks_background(false), "nothing wanted, nothing asked");
+        let allowed = TrayState { background: Background::Granted, ..gnome };
+        assert!(!allowed.asks_background(true), "asked once");
+        assert_eq!((allowed.close_action(), allowed.kept_in()), (CloseAction::HideToTray, "background"));
+        assert!(allowed.may_start_hidden());
+        assert!(!show_hidden_window(false, allowed, true, false), "autostarted, listed in the background");
+        assert!(show_hidden_window(false, gnome, false, false), "not allowed yet: shown");
+        let refused = TrayState { background: Background::None, ..gnome };
+        assert!(!refused.stay_available() && !refused.asks_background(true));
+        assert_eq!((refused.close_action(), refused.kept_in()), (CloseAction::Quit, ""));
+        // A shown icon is where it is kept; with one shown, staying connected asks nothing.
+        let tray = TrayState { supported: true, ..gnome };
+        assert_eq!(tray.kept_in(), "tray");
+        assert!(!tray.asks_background(false) && tray.asks_background(true));
+        assert_eq!([Background::None.word(), Background::Possible.word(), Background::Granted.word()], ["", "possible", "granted"]);
+        assert_eq!(Background::default(), Background::None);
     }
 
     #[test]

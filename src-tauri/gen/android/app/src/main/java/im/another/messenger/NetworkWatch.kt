@@ -149,6 +149,25 @@ object NetworkWatch {
     sender.schedule(again, RETRY_MS, TimeUnit.MILLISECONDS)
   }
 
+  /** Whether the last word was that a usable network is there (the keepalive's test, Background.pokes). */
+  val online: Boolean get() = state.online
+
+  /**
+   * The keepalive alarm's poke (KeepaliveReceiver, android-6): `conn
+   * network_changed`, the probe the resume uses -- a live stream is asked
+   * for an `<r/>` or pinged and redialled when the answer does not come
+   * within its grace, a waiting reconnect dials now. In order with the
+   * network's own words, on their thread. Not retried: a backend not up has
+   * no stream to probe.
+   */
+  fun keepalive() {
+    sender.execute {
+      val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
+      if (reply.contains("\"error\"")) Log.w(TAG, "keepalive: conn network_changed: $reply")
+      else Log.i(TAG, "keepalive: conn network_changed: $reply")
+    }
+  }
+
   /**
    * The activity came to the front or went away, told to the backend the
    * same way and in the same order as the network: in front, `conn

@@ -2,6 +2,9 @@ import type { Store } from './store.js';
 import { chatSearch } from './chat-search.js';
 import { selection } from './selection.js';
 import { certificates } from './certificates.js';
+import { xmlConsoleDock } from './xml-console-dock.js';
+import { details } from './details.js';
+import { androidShell } from './android-shell.js';
 
 /**
  * The Android shell's back gesture (and button), answered by the page.
@@ -20,7 +23,8 @@ import { certificates } from './certificates.js';
  * shell can decide synchronously.
  */
 export function installShellBack(store: Store): void {
-    const back = (): boolean => {
+    installBackHandled(store);
+    const step = (): boolean => {
         if (dismissTopLayer(store)) return true;
         if (store.state.openChat) {
             if (chatSearch(store).state.open) {
@@ -38,19 +42,83 @@ export function installShellBack(store: Store): void {
         }
         return false;
     };
+    const back = (): boolean => {
+        const took = step();
+        backMayChange(store);
+        return took;
+    };
     (globalThis as { __anotherBack?: () => boolean }).__anotherBack = back;
 }
 
 /**
  * Layers drawn outside `Ui`'s sheet stack that a step back closes, below
  * the stack: the shell's add-account sheet. Each answers whether it was
- * open (and is now closed). Returns the unregistration.
+ * open (and is now closed); `open`, without closing anything, whether a
+ * step back would close something of it -- true when not given, so a
+ * layer that cannot say keeps the shell asking (`backAtRoot`). Returns the
+ * unregistration.
  */
-const lowerLayers = new Set<() => boolean>();
+const lowerLayers = new Map<() => boolean, () => boolean>();
 
-export function onDismissLayer(step: () => boolean): () => void {
-    lowerLayers.add(step);
+export function onDismissLayer(step: () => boolean, open: () => boolean = () => true): () => void {
+    lowerLayers.set(step, open);
     return () => lowerLayers.delete(step);
+}
+
+/**
+ * Whether a step back has nothing to close in the page (the shell audit of
+ * 2026-11-02, android-14): no chat open, nothing floating, no sheet, no
+ * column beside the chat, no certificate question, and every lower layer
+ * saying it is shut. Conservative: whatever may be open counts as open, so
+ * the worst a mistake does is what the shell did before -- ask the page,
+ * then move the app to the background.
+ */
+export function backAtRoot(store: Store): boolean {
+    if (store.state.openChat) return false;
+    const ui = store.ui.state;
+    if (ui.menu || ui.dialog || ui.sheets.length || ui.attached.length || store.ui.shellModal) return false;
+    if (certificates(store).pending) return false;
+    for (const open of lowerLayers.values()) if (open()) return false;
+    return true;
+}
+
+let backHandledSaid: boolean | undefined;
+
+/**
+ * Tell the Android shell whether the page takes a step back now
+ * (`setBackHandled`), so at the chat list's root the system's own back
+ * applies: Android 15/16's predictive back-to-home, and the app moved to
+ * the background as a root launcher activity is. Said again whenever it may
+ * have changed; only a change goes over the bridge. Safe to call anywhere,
+ * on any host.
+ */
+export function backMayChange(store: Store): void {
+    const shell = androidShell();
+    if (!shell?.setBackHandled) return;
+    const handled = !backAtRoot(store);
+    if (handled === backHandledSaid) return;
+    backHandledSaid = handled;
+    try {
+        shell.setBackHandled(handled);
+    } catch (err) {
+        console.warn('anotherim: setBackHandled', err);
+    }
+}
+
+/** For the tests: forget what was said. */
+export function resetBackHandled(): void {
+    backHandledSaid = undefined;
+}
+
+function installBackHandled(store: Store): void {
+    if (!androidShell()?.setBackHandled) return;
+    const again = () => backMayChange(store);
+    store.subscribe(again);
+    store.ui.subscribe(again);
+    certificates(store).subscribe(again);
+    xmlConsoleDock(store).subscribe(again);
+    details(store).subscribe(again);
+    again();
 }
 
 /**
@@ -76,7 +144,7 @@ export function dismissTopLayer(store: Store): boolean {
         return true;
     }
     if (ui.back()) return true;
-    for (const step of [...lowerLayers].reverse()) if (step()) return true;
+    for (const step of [...lowerLayers.keys()].reverse()) if (step()) return true;
     return false;
 }
 

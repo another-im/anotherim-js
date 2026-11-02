@@ -1,8 +1,8 @@
-import type { ChatEntry } from '../protocol/model.js';
-import { t } from '../i18n/index.js';
+import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
+import { networkName, networkOfKind, type Network } from './network-badge.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it (the user,
@@ -29,15 +29,20 @@ import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
  * left alone (a room author's name carries no source yet in libtacky's
  * author <Changed>, audit #20; rooms are not touched here).
  *
- * The address shown is the bare JID, except behind a gateway the server
- * lists (XEP-0100), whose own users are vouched by the transport in the
- * roster: a Telegram user's JID is a number nobody reads (100200300@
- * telegram.example), so a carried name from there says "via Telegram"
- * instead -- still never alone, so a Telegram stranger calling themselves
- * "Mari Kask" cannot pass for the roster's Mari Kask, whose name stands
- * alone; a Matrix user's JID is turned back into the Matrix ID people know
- * (`user%server@gw` -> `@user:server`); any other gateway's user keeps the
- * bare JID.
+ * Behind a gateway the server lists (XEP-0100) the transport owns the
+ * identity: a gateway contact with a roster item at all is vouched for,
+ * whatever its name's source -- the roster item is the transport's, and a
+ * Telegram contact's name comes with them, so no hint is drawn (the user,
+ * 2026-11-02, of 0.7.20's "via Telegram" beside every Telegram contact:
+ * "its looking awful"). Only a gateway stranger, with no roster item,
+ * keeps a hint, and it is no longer words: the network's small mark before
+ * the name (views/address-tag.ts, `strangerGlyph`), its title naming the
+ * network -- still never alone, so a Telegram stranger calling themselves
+ * "Mari Kask" cannot pass for the roster's Mari Kask. A Matrix stranger
+ * keeps the Matrix ID beside the name instead, which people read
+ * (`user%server@gw` -> `@user:server`). Anyone else keeps the bare JID.
+ * In plain text (a notification's title) the mark is the network's name:
+ * "Mari Kask (Telegram)".
  */
 
 /** What a row's name comes from (libtacky 1.1.3 ChatEntry.name_source); '' for a room's, a PM's or none. */
@@ -61,28 +66,60 @@ export function matrixUserId(jid: string): string {
     return `@${local.slice(0, pct)}:${local.slice(pct + 1)}`;
 }
 
-/** The address that stands beside an unvouched name: the bare JID, "via Telegram" behind a Telegram gateway, the Matrix ID behind a Matrix one. */
-export function addressText(jid: string, gateway: GatewayChat | null): string {
+/**
+ * What stands with an unvouched name: `address`, the text beside it (the
+ * bare JID, a Matrix ID), or `network`, the gateway network whose mark
+ * stands before it instead, `label` naming that network (the mark's title,
+ * and the hint in plain text). All empty when the name stands alone.
+ */
+export interface StrangerHint {
+    address: string;
+    network: Network | null;
+    label: string;
+}
+
+export const NO_HINT: StrangerHint = Object.freeze({ address: '', network: null, label: '' }) as StrangerHint;
+
+/** Whether the hint draws anything. */
+export function hinted(h: StrangerHint): boolean {
+    return !!(h.address || h.network);
+}
+
+/** The hint for someone at `jid`: the bare JID, the Matrix ID behind a Matrix gateway, the network's mark behind any other. */
+export function addressHint(jid: string, gateway: GatewayChat | null): StrangerHint {
     const bare = bareJid(jid);
-    if (!gateway) return bare;
-    switch (gateway.kind.toLowerCase()) {
-        case 'telegram':
-            return t('via {network}', { network: gatewayName(gateway) });
-        case 'matrix':
-            return matrixUserId(bare) || bare;
-        default:
-            return bare;
+    if (!gateway) return { address: bare, network: null, label: '' };
+    const network = networkOfKind(gateway.kind);
+    if (network === 'matrix') {
+        const id = matrixUserId(bare);
+        if (id) return { address: id, network: null, label: '' };
     }
+    return { address: '', network, label: networkName(gateway) || gatewayName(gateway) };
+}
+
+/** The hint as plain text: the address, else the network's name ("Telegram"). */
+export function addressText(jid: string, gateway: GatewayChat | null): string {
+    const h = addressHint(jid, gateway);
+    return h.address || h.label;
+}
+
+/** Whether the account's roster has `jid`: the row's own source, else a roster row for that bare JID (a secret chat's peer). */
+function inRoster(store: Store | null | undefined, acc: string, c: Named, jid: string): boolean {
+    if (c.source === 'roster') return true;
+    const chats = store?.state?.chats ?? [];
+    return chats.some((r) => r.source === 'roster' && !r.groupchat && sameChat(r, acc, jid));
 }
 
 /**
- * The row's person's address, when their name needs it beside them
- * (`unvouchedName`); '' when the name stands alone. The bare JID of the
- * person: a secret chat's peer, else the row's own. The gateway is asked
- * of once per domain (`GatewayChats.want`), the plain address until then.
+ * What stands with the row's person's name, when it needs anything
+ * (`unvouchedName`); `NO_HINT` when the name stands alone. The person is
+ * a secret chat's peer, else the row's own. The gateway is asked of once
+ * per domain (`GatewayChats.want`), the plain address until then; once it
+ * is known, a contact behind it with a roster item is vouched for by the
+ * transport.
  */
-export function strangerAddress(store: Store | null | undefined, acc: string, c: Named | null | undefined): string {
-    if (!c || !unvouchedName(c)) return '';
+export function strangerHint(store: Store | null | undefined, acc: string, c: Named | null | undefined): StrangerHint {
+    if (!c || !unvouchedName(c)) return NO_HINT;
     const jid = bareJid(c.peer || c.jid);
     let g: GatewayChat | null = null;
     if (store) {
@@ -92,9 +129,17 @@ export function strangerAddress(store: Store | null | undefined, acc: string, c:
             g = null;
         }
     }
-    const text = addressText(jid, g);
+    if (g && inRoster(store, acc, c, jid)) return NO_HINT;
+    const h = addressHint(jid, g);
     // A name that is the address already says it.
-    return text && text !== (c.name ?? '').trim().toLowerCase() ? text : '';
+    if (h.address && h.address === (c.name ?? '').trim().toLowerCase()) return NO_HINT;
+    return h;
+}
+
+/** `strangerHint` as plain text: the address, or the network's name; '' when the name stands alone. */
+export function strangerAddress(store: Store | null | undefined, acc: string, c: Named | null | undefined): string {
+    const h = strangerHint(store, acc, c);
+    return h.address || h.label;
 }
 
 /** The name with the address after it, for plain text (a notification's title): "Alice (alice@evil.example)". */

@@ -1,0 +1,197 @@
+//! The `xmpp:` scheme on Windows: what routes a link clicked in a browser or
+//! another program to `anotherim.exe "xmpp:..."`, which deep_link.rs and the
+//! single-instance plugin already take (`app.rs`). Without it Windows
+//! offers to "get an app" for every room invite, contact link and the
+//! server's web onboarding.
+//!
+//! Two writers, the same values:
+//!
+//! - the installer: Tauri's NSIS template writes `Software\Classes\xmpp`
+//!   for the schemes `plugins.deep-link.desktop.schemes` names (given by
+//!   docker/tauri-windows.sh) and removes them at uninstall when they still
+//!   point at its exe; its hooks (src-tauri/windows/hooks.nsh) add and
+//!   remove the Default apps registration below.
+//! - the app at start, for the portable copy and for an installed one whose
+//!   keys went missing: the scheme's keys, written only where they differ,
+//!   and only while the scheme is unclaimed, already ours, or claimed by a
+//!   program that no longer exists -- never taken from another XMPP client
+//!   the person installed. Not under `--profile` or directories given by
+//!   hand (`profile::own_store`), since a link should reach the default
+//!   instance (app.rs says why).
+//!
+//! Beside the scheme, the app registers itself for Windows' Default apps
+//! (Settings > Apps > Default apps, "Choose defaults by link type"):
+//! `Software\RegisteredApplications` names `Software\im.another.messenger\
+//! Capabilities`, whose `URLAssociations` maps `xmpp` to the ProgID
+//! `im.another.messenger.xmpp`. These are ours alone, so they are kept up
+//! to date for this exe whoever holds the scheme. A choice the person made
+//! there (`UrlAssociations\xmpp\UserChoice`) wins over all of it, as it
+//! should.
+//!
+//! Plain `std`, tested under `make test-shell`; the registry calls are
+//! url_scheme_windows.rs (called from app.rs) over win_registry.rs.
+
+/// The scheme.
+pub const SCHEME: &str = "xmpp";
+
+/// The scheme's key under HKEY_CURRENT_USER.
+pub const CLASS_KEY: &str = r"Software\Classes\xmpp";
+
+/// The ProgID Default apps hands the scheme to.
+pub const PROG_ID: &str = "im.another.messenger.xmpp";
+
+/// Where the app's capabilities are kept, below HKEY_CURRENT_USER.
+pub const CAPABILITIES_KEY: &str = r"Software\im.another.messenger\Capabilities";
+
+/// The list of applications Default apps offers.
+pub const REGISTERED_KEY: &str = r"Software\RegisteredApplications";
+
+/// The app's name in that list.
+pub const REGISTERED_NAME: &str = "another.im";
+
+/// One REG_SZ value: the key below HKEY_CURRENT_USER, the value's name
+/// ("" for the key's default value) and its data.
+pub type Value = (String, &'static str, String);
+
+fn value(key: &str, name: &'static str, data: String) -> Value {
+    (key.to_owned(), name, data)
+}
+
+/// The command a link opens: the exe, the link as its one argument.
+pub fn open_command(exe: &str) -> String {
+    format!("\"{exe}\" \"%1\"")
+}
+
+/// The scheme's keys for `exe`, as the NSIS template writes them, so an
+/// installed copy finds nothing to write at start.
+pub fn scheme_values(exe: &str) -> Vec<Value> {
+    vec![
+        value(CLASS_KEY, "", "URL:im.another.messenger protocol".to_owned()),
+        value(CLASS_KEY, "URL Protocol", String::new()),
+        value(&format!(r"{CLASS_KEY}\DefaultIcon"), "", format!("\"{exe}\",0")),
+        value(&format!(r"{CLASS_KEY}\shell\open\command"), "", open_command(exe)),
+    ]
+}
+
+/// The Default apps registration for `exe`: the ProgID, the capabilities
+/// and the entry naming them.
+pub fn default_apps_values(exe: &str) -> Vec<Value> {
+    let prog = format!(r"Software\Classes\{PROG_ID}");
+    vec![
+        value(&prog, "", "XMPP link".to_owned()),
+        value(&format!(r"{prog}\DefaultIcon"), "", format!("\"{exe}\",0")),
+        value(&format!(r"{prog}\shell\open\command"), "", open_command(exe)),
+        value(CAPABILITIES_KEY, "ApplicationName", "another.im".to_owned()),
+        value(CAPABILITIES_KEY, "ApplicationDescription", "Messages and calls over XMPP".to_owned()),
+        value(&format!(r"{CAPABILITIES_KEY}\URLAssociations"), SCHEME, PROG_ID.to_owned()),
+        value(REGISTERED_KEY, REGISTERED_NAME, CAPABILITIES_KEY.to_owned()),
+    ]
+}
+
+/// The program a command line starts: the quoted first word, or the first
+/// word up to a space.
+fn program(line: &str) -> Option<&str> {
+    let line = line.trim_start();
+    if let Some(rest) = line.strip_prefix('"') {
+        return rest.find('"').map(|end| &rest[..end]);
+    }
+    let end = line.find(' ').unwrap_or(line.len());
+    (end > 0).then(|| &line[..end])
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    let fold = |p: &str| p.strip_prefix(r"\\?\").unwrap_or(p).replace('/', "\\").to_lowercase();
+    fold(a) == fold(b)
+}
+
+/// Whether the app at start may write the scheme's keys for `exe`, given
+/// the command the scheme opens now: none, this exe's, or a program that
+/// is gone (`exists` says whether a path is a file). Another client's
+/// stays.
+pub fn may_claim(current: Option<&str>, exe: &str, exists: impl Fn(&str) -> bool) -> bool {
+    match current.map(str::trim).filter(|c| !c.is_empty()) {
+        None => true,
+        Some(line) => match program(line) {
+            Some(p) => same_path(p, exe) || !exists(p),
+            None => true,
+        },
+    }
+}
+
+/// Of `wanted`, the values to write: those the registry does not already
+/// hold as they are (`have` reads one by key and name).
+pub fn to_write(wanted: Vec<Value>, have: impl Fn(&str, &str) -> Option<String>) -> Vec<Value> {
+    wanted.into_iter().filter(|(key, name, data)| have(key, name).as_deref() != Some(data.as_str())).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    const EXE: &str = r"C:\Users\Ann\AppData\Local\another.im\anotherim.exe";
+
+    #[test]
+    fn the_scheme_opens_this_exe_with_the_link_as_its_argument() {
+        let values = scheme_values(EXE);
+        assert!(values.contains(&(CLASS_KEY.to_owned(), "URL Protocol", String::new())), "{values:?}");
+        assert!(values.contains(&(format!(r"{CLASS_KEY}\shell\open\command"), "", format!("\"{EXE}\" \"%1\""))));
+        assert!(values.contains(&(format!(r"{CLASS_KEY}\DefaultIcon"), "", format!("\"{EXE}\",0"))));
+    }
+
+    #[test]
+    fn the_values_are_the_installers_so_an_installed_copy_writes_nothing() {
+        // What Tauri's NSIS template writes for a deep-link scheme (tauri-cli 2.12's installer.nsi).
+        let nsis: HashMap<(String, &str), String> = [
+            ((CLASS_KEY.to_owned(), "URL Protocol"), String::new()),
+            ((CLASS_KEY.to_owned(), ""), "URL:im.another.messenger protocol".to_owned()),
+            ((format!(r"{CLASS_KEY}\DefaultIcon"), ""), format!("\"{EXE}\",0")),
+            ((format!(r"{CLASS_KEY}\shell\open\command"), ""), format!("\"{EXE}\" \"%1\"")),
+        ]
+        .into_iter()
+        .collect();
+        assert!(to_write(scheme_values(EXE), |k, n| nsis.get(&(k.to_owned(), n)).cloned()).is_empty());
+        // A copy moved elsewhere rewrites the two that name the exe.
+        let moved = to_write(scheme_values(r"D:\another.im\anotherim.exe"), |k, n| nsis.get(&(k.to_owned(), n)).cloned());
+        assert_eq!(moved.len(), 2, "{moved:?}");
+    }
+
+    #[test]
+    fn default_apps_finds_the_app_by_its_capabilities() {
+        let values = default_apps_values(EXE);
+        assert!(values.contains(&(REGISTERED_KEY.to_owned(), "another.im", CAPABILITIES_KEY.to_owned())));
+        assert!(values.contains(&(format!(r"{CAPABILITIES_KEY}\URLAssociations"), "xmpp", PROG_ID.to_owned())));
+        assert!(values.contains(&(format!(r"Software\Classes\{PROG_ID}\shell\open\command"), "", open_command(EXE))));
+        assert!(values.iter().any(|(k, n, _)| k == CAPABILITIES_KEY && *n == "ApplicationName"));
+    }
+
+    #[test]
+    fn the_scheme_is_never_taken_from_another_client() {
+        let all = |_: &str| true;
+        let none = |_: &str| false;
+        assert!(may_claim(None, EXE, all), "unclaimed");
+        assert!(may_claim(Some(""), EXE, all), "an empty command is none");
+        assert!(may_claim(Some(&open_command(EXE)), EXE, all), "ours");
+        assert!(may_claim(Some(&open_command(&EXE.to_uppercase())), EXE, all), "ours, spelled otherwise");
+        let gajim = r#""C:\Program Files\Gajim\bin\Gajim.exe" "%1""#;
+        assert!(!may_claim(Some(gajim), EXE, all), "another client's stays");
+        assert!(may_claim(Some(gajim), EXE, none), "a program that is gone is no claim");
+        // Another copy of ours that still exists keeps it: the installed one
+        // over a portable copy started later, say.
+        let other = open_command(r"D:\portable\anotherim.exe");
+        assert!(!may_claim(Some(&other), EXE, all));
+        assert!(may_claim(Some("bare"), EXE, none));
+    }
+
+    #[test]
+    fn the_installer_is_told_the_scheme() {
+        let script = include_str!("../../docker/tauri-windows.sh");
+        assert!(script.contains(r#""deep-link":{"desktop":{"schemes":["xmpp"]}}"#), "docker/tauri-windows.sh passes no xmpp scheme");
+        assert!(script.contains("installerHooks"), "docker/tauri-windows.sh passes no installer hooks");
+        // The hooks write what default_apps_values says, by the same names.
+        let hooks = include_str!("../windows/hooks.nsh");
+        for name in [CAPABILITIES_KEY, REGISTERED_KEY, REGISTERED_NAME, PROG_ID, "ApplicationName", "ApplicationDescription", "Messages and calls over XMPP", "XMPP link"] {
+            assert!(hooks.contains(name), "hooks.nsh does not name {name}");
+        }
+    }
+}

@@ -65,19 +65,39 @@ pub(crate) static CALLS: Registry = Registry::new();
 /// `title` is the page's, in its language ("Call with …"). Answers the
 /// window's label.
 #[tauri::command]
-pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String, acc: String, sid: String, title: String, raise: bool) -> Result<String, String> {
+/// `ringing`: an incoming call not yet answered, which on a Mac comes up in
+/// front without the keyboard and bounces the Dock (macos-9); optional, so
+/// a page from before it raises as it did.
+pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String, acc: String, sid: String, title: String, raise: bool, ringing: Option<bool>) -> Result<String, String> {
     from_page(&window)?;
     if !crate::call_windows::ids_fit(&key, &acc, &sid) {
         return Err("no call".to_owned());
     }
     #[cfg(mobile)]
     {
-        let _ = (app, key, acc, sid, title, raise);
+        let _ = (app, key, acc, sid, title, raise, ringing);
         Err(MOBILE.to_owned())
     }
     #[cfg(desktop)]
     {
-        desk::call_window_open(app, key, acc, sid, title, raise)
+        desk::call_window_open(app, key, acc, sid, title, raise, ringing.unwrap_or(false))
+    }
+}
+
+/// The call no longer rings (answered, declined, over): on a Mac the Dock
+/// stops bouncing and the window stops floating unless pinned (macos-9).
+#[tauri::command]
+pub async fn call_window_rang(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
+    from_page(&window)?;
+    key_fits(&key)?;
+    #[cfg(mobile)]
+    {
+        let _ = (app, key);
+        Err(MOBILE.to_owned())
+    }
+    #[cfg(desktop)]
+    {
+        desk::call_window_rang(app, key)
     }
 }
 
@@ -205,6 +225,54 @@ pub async fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(
 #[cfg(mobile)]
 const MOBILE: &str = "the call is a screen here";
 
+/// The display kept awake while any call has a window, on macOS
+/// (`call_windows::awake_change`, macos-7): an NSProcessInfo activity with
+/// idle display sleep disabled, user-initiated (no idle system sleep, no
+/// App Nap) and latency-critical, as FaceTime and Zoom hold one. The shell
+/// does not know whether a call is audio or video, so a voice call keeps
+/// the display on too. On Linux the portal's Inhibit (inhibit.rs) is held
+/// beside it by `desk::awake`.
+#[cfg_attr(not(desktop), allow(dead_code))]
+fn keep_awake() {
+    #[cfg(target_os = "macos")]
+    awake::sync(CALLS.labels().len());
+}
+
+#[cfg(target_os = "macos")]
+mod awake {
+    use std::sync::Mutex;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+
+    /// The activity's token while it is held.
+    struct Token(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+    // SAFETY: the token is only handed back to `endActivity`, and
+    // NSProcessInfo's activity methods may be called from any thread.
+    unsafe impl Send for Token {}
+
+    static HELD: Mutex<Option<Token>> = Mutex::new(None);
+
+    pub(super) fn sync(calls: usize) {
+        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        match crate::call_windows::awake_change(held.is_some(), calls) {
+            Some(true) => {
+                let options = NSActivityOptions::IdleDisplaySleepDisabled | NSActivityOptions::UserInitiated | NSActivityOptions::LatencyCritical;
+                let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &NSString::from_str("A call"));
+                *held = Some(Token(token));
+            }
+            Some(false) => {
+                if let Some(Token(token)) = held.take() {
+                    // SAFETY: the token beginActivityWithOptions handed out.
+                    unsafe { NSProcessInfo::processInfo().endActivity(&token) };
+                }
+            }
+            None => {}
+        }
+    }
+}
+
 /// The system's close of a call window. Returns whether the close is held
 /// (the page decides, `call-window://close`).
 pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
@@ -223,6 +291,20 @@ pub(crate) fn on_geometry(window: &tauri::Window) {
     desk::on_geometry(window);
     #[cfg(mobile)]
     let _ = window;
+}
+
+/// The call `key`'s window brought up, out of the tile, with the desktop's
+/// activation token for the click that asked (its notice's Answer:
+/// call_notice.rs); false when the call has no window of its own.
+#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+pub(crate) fn bring_up_call(app: &AppHandle, key: &str, token: Option<String>) -> bool {
+    #[cfg(desktop)]
+    return desk::bring_up_call(app, key, token);
+    #[cfg(mobile)]
+    {
+        let _ = (app, key, token);
+        false
+    }
 }
 
 /// A call window is gone: what it kept is written down, and its call hung
@@ -285,12 +367,25 @@ mod desk {
             .collect()
     }
 
-    /// The window's place (outer) and size (inner), in logical pixels.
+    /// The window's place (outer) and size (inner), in logical pixels. On
+    /// native Wayland, where every window reads as at 0,0, the place is the
+    /// one kept before (`call_windows::frame_seen`; linux-10).
     fn frame_of(window: &WebviewWindow) -> Option<Rect> {
         let s = window.scale_factor().ok()?;
         let p = window.outer_position().ok()?;
         let z = window.inner_size().ok()?;
-        Some(Rect::new(f64::from(p.x) / s, f64::from(p.y) / s, f64::from(z.width) / s, f64::from(z.height) / s))
+        let seen = Rect::new(f64::from(p.x) / s, f64::from(p.y) / s, f64::from(z.width) / s, f64::from(z.height) / s);
+        if can_place() {
+            return Some(seen);
+        }
+        let before = CALLS.get(window.label()).and_then(|e| e.frame).or_else(|| kept(window.app_handle()).frame);
+        Some(call_windows::frame_seen(seen, before, false))
+    }
+
+    /// Whether the app can place its windows (not on native Wayland:
+    /// window_frame.rs `native_wayland`).
+    fn can_place() -> bool {
+        !crate::window_frame::native_wayland()
     }
 
     fn tell_mode(window: &WebviewWindow) {
@@ -302,16 +397,17 @@ mod desk {
     /// Open the call's window, or bring up the one there is when `raise`.
     /// `title` is the page's, in its language ("Call with …"). Answers the
     /// window's label.
-    pub(super) fn call_window_open(app: AppHandle, key: String, acc: String, sid: String, title: String, raise: bool) -> Result<String, String> {
+    pub(super) fn call_window_open(app: AppHandle, key: String, acc: String, sid: String, title: String, raise: bool, ringing: bool) -> Result<String, String> {
         let key = key.trim();
         if key.is_empty() || sid.trim().is_empty() {
             return Err("no call".to_owned());
         }
+        let showing = call_windows::showing(raise, ringing, cfg!(target_os = "macos"));
         if let Some(label) = CALLS.label_of(key) {
             if let Some(w) = app.get_webview_window(&label) {
                 if raise {
                     set_mini(&w, false);
-                    crate::app::bring_up(&w);
+                    show(&w, showing);
                 }
                 return Ok(label);
             }
@@ -332,8 +428,8 @@ mod desk {
             .inner_size(w, h)
             .min_inner_size(call_windows::MIN_SIZE.0, call_windows::MIN_SIZE.1)
             .resizable(true)
-            .always_on_top(k.pinned)
-            .focused(raise)
+            .always_on_top(k.pinned || showing.front_quietly)
+            .focused(showing.focus)
             // Nothing is dropped on a call.
             .disable_drag_drop_handler();
         let builder = match at {
@@ -345,21 +441,78 @@ mod desk {
         let (builder, bare) = crate::window_frame::dress_call(&app, builder);
         CALLS.add(&label, key, acc.trim(), sid.trim(), k.pinned);
         CALLS.with(&label, |e| e.bare = bare);
-        match builder.build() {
+        super::keep_awake();
+        match crate::window_frame::own_webview_data(builder).build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
-                if raise {
-                    crate::app::bring_up(&window);
-                }
+                awake(CALLS.labels().len());
+                show(&window, showing);
                 Ok(label)
             }
             Err(err) => {
                 CALLS.release(&label);
                 CALLS.gone(&label);
+                super::keep_awake();
                 Err(err.to_string())
             }
         }
+    }
+
+    /// `super::bring_up_call`.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+    pub(super) fn bring_up_call(app: &AppHandle, key: &str, token: Option<String>) -> bool {
+        let Some(w) = CALLS.label_of(key).and_then(|label| app.get_webview_window(&label)) else { return false };
+        set_mini(&w, false);
+        crate::app::bring_up_with(&w, token);
+        true
+    }
+
+    /// A call window brought up as `showing` says: with the focus, or (a
+    /// ring on a Mac) in front of every app without it, floating, the Dock
+    /// bouncing until the app is activated or the ring stops.
+    fn show(window: &WebviewWindow, showing: call_windows::Showing) {
+        if showing.focus {
+            crate::app::bring_up(window);
+            return;
+        }
+        if !showing.front_quietly {
+            return;
+        }
+        let _ = window.unminimize();
+        let _ = window.set_always_on_top(true);
+        #[cfg(target_os = "macos")]
+        {
+            let w = window.clone();
+            let _ = window.run_on_main_thread(move || front_regardless(&w));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = window.show();
+        if showing.bounce {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        }
+    }
+
+    /// `orderFrontRegardless`: in front of the active app's windows, the
+    /// app left inactive and the keyboard where it was. On the main thread.
+    #[cfg(target_os = "macos")]
+    fn front_regardless(window: &WebviewWindow) {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        let Ok(ns) = window.ns_window() else { return };
+        let Some(ns) = (unsafe { (ns as *mut AnyObject).as_ref() }) else { return };
+        let _: () = unsafe { msg_send![ns, orderFrontRegardless] };
+    }
+
+    /// The ring is over: no more bouncing, and floating only when pinned.
+    pub(super) fn call_window_rang(app: AppHandle, key: String) -> Result<(), String> {
+        let Some(label) = CALLS.label_of(&key) else { return Ok(()) };
+        let Some(w) = app.get_webview_window(&label) else { return Ok(()) };
+        let _ = w.request_user_attention(None);
+        // The tile floats as well, whatever the pin.
+        let floats = CALLS.get(&label).is_some_and(|e| e.pinned || e.mini);
+        let _ = w.set_always_on_top(floats);
+        Ok(())
     }
 
     /// The call's window brought up, out of the tile.
@@ -449,7 +602,8 @@ mod desk {
     /// The tile let go after a drag: to the nearest corner of its screen.
     pub(super) fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
         let e = CALLS.get(window.label()).ok_or_else(|| "not a call window".to_owned())?;
-        if !e.mini {
+        // No corner to go to where the app cannot place a window (linux-10).
+        if !e.mini || !can_place() {
             return Ok(());
         }
         let here = frame_of(&window).ok_or_else(|| "no place".to_owned())?;
@@ -555,10 +709,22 @@ mod desk {
         CALLS.with(label, |e| e.frame = Some(frame));
     }
 
+    /// The desktop kept from idling and suspending while there are call
+    /// windows (inhibit.rs, Linux). macOS's IOPMAssertion and Windows'
+    /// SetThreadExecutionState would hang here too.
+    fn awake(calls: usize) {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        crate::inhibit::calls(calls);
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        let _ = calls;
+    }
+
     /// A call window is gone: what it kept is written down, and its call hung
     /// up when nobody let it go (its page never came up, the app quitting).
     pub(super) fn gone(app: &AppHandle, label: &str) {
         let Some((e, hang)) = CALLS.gone(label) else { return };
+        super::keep_awake();
+        awake(CALLS.labels().len());
         if let Some(frame) = e.frame {
             keep(app, |k| k.frame = Some(frame));
         }

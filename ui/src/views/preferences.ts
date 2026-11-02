@@ -82,6 +82,8 @@ import './theme-picker.js';
 import './device-test.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
+import { updateLine, updateStatus, type UpdateLine } from '../state/update-check.js';
+import { platformOpener } from '../state/links.js';
 import './sheets/log-view.js';
 import { errorText } from '../state/observable.js';
 import { canLockNow, deviceLock } from '../state/device-lock.js';
@@ -565,6 +567,8 @@ export class AimPreferences extends LitElement {
     @state() private mediaStatus: MediaStatus | 'error' | null = null;
     /** Which build of the app this is (`buildKindOf`), '' until known and in a browser. */
     @state() private buildKind = '';
+    /** A newer version the desktop's update check heard of (`state/update-check.ts`), null for none. */
+    @state() private newerVersion: UpdateLine | null = null;
     /** The dialog (a desktop window) rather than the list (phone width, Android). */
     @state() private wide = dialogLayout();
     /** The call devices as `state/call-devices.ts` has them, for the Calls page. */
@@ -655,6 +659,7 @@ export class AimPreferences extends LitElement {
         if (this.#outbox.available) void this.#outbox.refreshUsage();
         if (modules.calls) void this.#loadMediaStatus();
         void this.#loadBuildKind();
+        void this.#loadUpdate();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
             this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
@@ -672,6 +677,10 @@ export class AimPreferences extends LitElement {
 
     async #loadBuildKind() {
         this.buildKind = await buildKindOf();
+    }
+
+    async #loadUpdate() {
+        this.newerVersion = updateLine(await updateStatus());
     }
 
     async #loadCerts() {
@@ -878,7 +887,21 @@ export class AimPreferences extends LitElement {
             { cls: 'tacky-version', text: tackyVersionLine(__TACKY_VERSION__) },
             ...(this.#engineUnavailable() ? [{ cls: 'media-fixed', text: this.#engineReason() }] : []),
         ];
-        return html`${install?.available
+        const newer = this.newerVersion;
+        return html`${newer
+                ? // The desktop's update check heard of a newer version (macos-18,
+                  // windows-9): a download, or the package manager's to bring.
+                  card({ title: t('About'), cls: 'update', bare: true }, [
+                      actionRow({
+                          title: t('another.im {version} is available', { version: newer.version }),
+                          subtitle: newer.how === 'packages' ? t("Update it with your system's package manager.") : t('Download it from the release page.'),
+                          cls: 'update-available',
+                          trailing: { button: t('Open') },
+                          onClick: () => void platformOpener()(newer.url),
+                      }),
+                  ])
+                : nothing}
+            ${install?.available
                 ? card({ title: t('Install app'), cls: 'install', bare: true }, [
                       actionRow({
                           title: t('Install app'),

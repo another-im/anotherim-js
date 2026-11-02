@@ -98,8 +98,15 @@ registers exactly like a browser -- only the subscription is the shell's:
 - While the app is closed the distributor starts it through the D-Bus service
   file the `.deb` (`dbus/im.another.messenger.service`) and the Flatpak
   (`flatpak/im.another.messenger.service`, with the sandboxed exec line)
-  install, with `--unifiedpush`: no window, and gone after 90 s unless a
-  notice is clicked.
+  install, with `--unifiedpush`: no window, no WebKit and no backend (so
+  nothing connects and no presence comes and goes), only the connector and
+  the notices. It stays while any notice it put up is on screen -- GNOME
+  Shell takes a sender's notices down as its bus name goes -- and leaves
+  30 s after the last one is dismissed or withdrawn with no push meanwhile,
+  or after 8 hours without a push (`push_linger.rs`). A click on one of its
+  notices, or a launch of the app meanwhile, makes the whole app in that
+  process, the page opening the notice's chat (`app.rs` `rise`); its
+  notices stay up.
 - **Muted chats stay quiet**, by the Android shell's rule (below): the page
   keeps the shell told of each account's muted chats
   (`state/shell-mutes.ts`, the same module that tells Android, → the
@@ -118,8 +125,8 @@ registers exactly like a browser -- only the subscription is the shell's:
   its notice (`CloseNotification`), and an account's senderless notice
   ("New message (acc)") is withdrawn when it connects -- both only for the
   notices this process put up: the ids `org.freedesktop.Notifications`
-  hands out are kept in memory, so the notice of a push-started process
-  that has since left (90 s without a click) stays until dismissed.
+  hands out are kept in memory, so a notice that outlived its process
+  (on a server that keeps notices of a sender gone) stays until dismissed.
 - No distributor on the bus: the Notifications sheet says which to install.
 
 ## The Android app, through UnifiedPush
@@ -429,8 +436,11 @@ Firebase starts from, without the google-services plugin.
   no token is fetched, nothing is registered, and the delivery check offers
   the "connected" service, as where nothing pushes (docs/delivery.md). A new token (`FcmService.onNewToken`) is kept and, while the
   page is up, makes it register every account again
-  (`__anotherPushChanged`), which withdraws the old node; with no page up
-  the next start's connects do it.
+  (`__anotherPushChanged`), which withdraws the old node. With no page up
+  the shell declares it itself from the registrations the page handed it
+  (`pushRegistered`, PushTargets.kt): through the app's backend when it
+  runs, else from a connect-on-push run started for it. A UnifiedPush
+  endpoint the distributor moves is handled the same way.
 - **A push** is apushd's high-priority data message, `apushEncrypted` and
   `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up).
   `PushRoute.fcmBody` puts it in the body a UnifiedPush push decrypts to
@@ -483,7 +493,10 @@ one `<Item>` per contact that changed, each delivered in its own task.
   - Flatpak: `im.another.messenger.desktop` (`$FLATPAK_ID`). A broadcast
     signal needs no `--talk-name`: the proxy filters calls and the
     broadcasts an app receives, not the ones it sends.
-  - .deb: `another.im.desktop` (tauri-bundler's `<productName>.desktop`).
+  - .deb: `im.another.messenger.desktop`, the launcher it installs since
+    the three packages share one desktop file, and `another.im.desktop`
+    (tauri-bundler's `<productName>.desktop`, now a hidden stub, the
+    launcher of older .debs).
   - AppImage: `im.another.messenger.desktop` as it ships, plus whatever an
     integrator installed for this file (AppImageLauncher and appimaged:
     `appimagekit_<md5>-…desktop`; Gear Lever: `gearlever_…desktop`), found

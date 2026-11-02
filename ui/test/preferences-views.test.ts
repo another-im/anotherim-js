@@ -1464,6 +1464,57 @@ describe('the settings categories', () => {
         });
     }
 
+    // The update check runs on every desktop (macos-18, windows-9): the
+    // same line, worded after the way the build is updated.
+    it.each([
+        ['macos', 'download', 'Download it from the release page.'],
+        ['windows', 'download', 'Download it from the release page.'],
+        ['appimage', 'download', 'Download it from the release page.'],
+        ['flatpak', 'download', 'Download it from the release page.'],
+        ['linux', 'packages', "Update it with your system's package manager."],
+    ] as const)("says at the foot of the settings when the %s app's update check heard of a newer version, and opens its page", async (kind, how, says) => {
+        const g = globalThis as { __TAURI_INTERNALS__?: unknown };
+        const url = 'https://dev.another.im/another-im/anotherim-js/releases/tag/v0.7.21';
+        const asked: Array<[string, unknown]> = [];
+        g.__TAURI_INTERNALS__ = {
+            invoke: async (cmd: string, args: unknown) => {
+                asked.push([cmd, args]);
+                if (cmd === 'update_status') return { current: '0.7.20', latest: 'v0.7.21', newer: true, url, how };
+                if (cmd === 'build_kind') return kind;
+                return undefined;
+            },
+            transformCallback: () => 0,
+        };
+        try {
+            const { backend, store, overlays } = await opened();
+            store.ui.open('preferences', { section: 'about' });
+            const el = await sheet<Prefs>(overlays, 'aim-preferences');
+            const row = await vi.waitFor(async () => {
+                await el.updateComplete;
+                const r = el.shadowRoot!.querySelector<HTMLElement>('.update .update-available');
+                expect(r).not.toBeNull();
+                return r!;
+            }, WAIT);
+            expect(row.textContent).toContain('another.im 0.7.21 is available');
+            expect(row.textContent).toContain(says);
+            row.click();
+            await vi.waitFor(() => expect(asked).toContainEqual(['link_open', { url }]), WAIT);
+            await backend.stop();
+        } finally {
+            delete g.__TAURI_INTERNALS__;
+        }
+    });
+
+    it('draws no update line where the shell knows of nothing newer (macos-18)', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'about' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.update .update-available')).toBeNull();
+        await backend.stop();
+    });
+
     it("names the Android app's build in the version line, free or with Google Play services", async () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');

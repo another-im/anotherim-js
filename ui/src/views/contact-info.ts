@@ -12,7 +12,7 @@ import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine } from '../state/gateway-chat.js';
-import { strangerAddress } from '../state/stranger-name.js';
+import { strangerHint } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { offersCommands, peerPresence } from '../state/peer-presence.js';
@@ -927,7 +927,8 @@ export class AimContactInfo extends LitElement {
         ];
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
         // A name its person chose and nobody vouched for: the address, whole, under it (state/stranger-name.ts).
-        const address = entry?.name && entry.name === name ? strangerAddress(this.store, this.acc, entry) : '';
+        // A gateway stranger's hint is the network, which the picture's badge and the Network fact already say.
+        const address = entry?.name && entry.name === name ? strangerHint(this.store, this.acc, entry).address : '';
         // A gateway's bot (a disco identity client/bot, state/bot-commands.ts): said under its name.
         const chips = botCommands(this.store).isBot(this.acc, this.jid) ? html`<div class="chips"><span class="chip bot">${t('Bot')}</span></div>` : undefined;
         return html`${this.#head(name, this.#peerLine(entry), { rename, address, chips })}

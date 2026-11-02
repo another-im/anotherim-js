@@ -11,7 +11,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::core::{HSTRING, PCWSTR};
 
-use crate::aumid::{AUMID, icon_to_register, key_path, to_write, values, wide};
+use crate::aumid::{AUMID, icon_to_register, installed_shortcut, key_path, stale, to_write, values, wide};
 
 /// At start, before the window: the process's ID, then the portable
 /// copy's registration.
@@ -20,7 +20,18 @@ pub fn at_start() {
         eprintln!("anotherim: the process's AppUserModelID was not set: {e}");
     }
     let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) else { return };
-    let Some(icon) = icon_to_register(&dir, Path::exists) else { return };
+    let shortcut = std::env::var_os("APPDATA").map(|a| installed_shortcut(Path::new(&a)));
+    let Some(icon) = icon_to_register(&dir, shortcut.as_deref(), Path::exists) else {
+        // Not this copy's to register: a key a portable copy left with its
+        // icon gone since is removed, so no toast is headed with a blank one.
+        let path = key_path(AUMID);
+        if stale(crate::win_registry::read_sz(&path, "IconUri").as_deref(), Path::exists) {
+            if let Err(e) = crate::win_registry::delete_tree(&path) {
+                eprintln!("anotherim: a stale AppUserModelId key was not removed: {e}");
+            }
+        }
+        return;
+    };
     let key = wide(&key_path(AUMID));
     let wanted = values(&icon);
     for (name, value) in to_write(&wanted, |name| read(&key, name)) {

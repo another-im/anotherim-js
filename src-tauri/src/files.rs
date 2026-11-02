@@ -154,6 +154,29 @@ pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String>
     write_fresh(&outbox_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// A file another app shared, which the Android shell copied into
+/// `<cache>/incoming` (ShareInbox.kt), moved into the outbox under `name`
+/// for the backend to send and retry from, as `file_keep` would have
+/// written it; the path. The page holds such a file by its path alone and
+/// never its bytes (the shell audit of 2026-11-02, android-8): a shared
+/// video crossed the WebView twice, as base64 and then as Android's JSON
+/// array of numbers, and the renderer was killed for it.
+#[tauri::command]
+pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, String> {
+    let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
+    let src = crate::outbox::adoptable(&incoming, Path::new(&path))?;
+    let dir = outbox_dir(&app)?;
+    let first = fresh(&dir, &name);
+    let cleaned = clean(&name);
+    let (stem, ext) = split_ext(&cleaned);
+    let (stem, ext) = (stem.to_string(), ext.to_string());
+    let names = std::iter::once(first).chain((2..10_000).map(move |n| dir.join(format!("{stem}-{n}{ext}"))));
+    crate::outbox::adopt(&src, names).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// ShareInbox.kt's INCOMING_DIR, under the cache both name the same way.
+const INCOMING: &str = "incoming";
+
 /// Bring the outbox under `cap` bytes, oldest copies first, never one of
 /// `keep` -- the paths `message pending_uploads` names, whose upload has not
 /// succeeded and which a Retry is sent from, and the ones the page holds on
@@ -246,12 +269,15 @@ pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: Stat
     // capability promises the reader chooses (the audit of 2026-10-26, finding 11).
     let quiet = request.headers().contains_key("x-quiet") && crate::page_windows::is_page(window.label());
     let bytes = body(&request)?;
+    // The dialog's title in the page's language (Linux's portal dialog
+    // needs one; the plugin's has its own).
+    let title = request.headers().get("x-title").and_then(|v| v.to_str().ok()).and_then(|t| ipc_body::name(t).ok()).unwrap_or_default();
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = if quiet || cfg!(target_os = "android") {
         write_fresh(&dir, &name, &bytes)?
     } else {
-        let path = ask(&app, &window, &dir, &name).await?;
+        let path = ask(&app, &window, &title, &dir, &name).await?;
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         path
     };
@@ -260,13 +286,24 @@ pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: Stat
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// The platform's save dialog (tauri-plugin-dialog: the GTK file chooser
-/// or the desktop portal on Linux, NSSavePanel on macOS, IFileSaveDialog on
-/// Windows), in `dir` with `name` suggested, over the window that asked; the path
-/// chosen, or `CANCELLED`. The plugin shows it on the main thread and calls
-/// back; this command is async, so it waits on the answer off that thread.
+/// The platform's save dialog (tauri-plugin-dialog: GTK's file chooser on
+/// Linux, NSSavePanel on macOS, IFileSaveDialog on Windows), in `dir` with
+/// `name` suggested, over the window that asked; the path chosen, or
+/// `CANCELLED`. The plugin shows it on the main thread and calls back; this
+/// command is async, so it waits on the answer off that thread.
+///
+/// Inside the Flatpak the desktop's own dialog through the FileChooser
+/// portal instead (portal.rs, linux-6): the plugin's GTK chooser never goes
+/// through the portal and sees only the sandbox, where nothing but
+/// Downloads exists. `title` is the portal dialog's.
 #[cfg(not(target_os = "android"))]
-async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, dir: &Path, name: &str) -> Result<PathBuf, String> {
+async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, title: &str, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if crate::portal::in_flatpak() {
+        let title = if title.trim().is_empty() { "Save" } else { title };
+        return crate::portal::save_file(window, title, dir, &clean(name)).await?.ok_or_else(|| CANCELLED.into());
+    }
+    let _ = title;
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
     let dialog = app.dialog().file().set_file_name(clean(name)).set_directory(dir).set_parent(window);
@@ -280,7 +317,7 @@ async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, dir: &Path, name: &
 }
 
 #[cfg(target_os = "android")]
-async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, dir: &Path, name: &str) -> Result<PathBuf, String> {
+async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, _title: &str, dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(fresh(dir, name))
 }
 
@@ -294,7 +331,7 @@ async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, dir: &Path, name:
 #[tauri::command]
 pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Result<(), String> {
     let file = saved.check(&path, &downloads_dir(&app)?)?;
-    crate::open::open_file(&file)
+    crate::opener::open(crate::opener::Target::File(&file), crate::activation::launch_token())
 }
 
 /// Whether the shell takes the files dropped on a page window itself

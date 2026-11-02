@@ -105,6 +105,7 @@ export class DesktopKey extends Observable {
     #error = '';
     #presence: PresenceProbe | null = null;
     #mainTrying = false;
+    #creating = false;
     #mainFailure: MainFailure = '';
     #mainHeld = false;
     #migrating = false;
@@ -193,14 +194,28 @@ export class DesktopKey extends Observable {
      * one was gone or refused (`healPresence`).
      */
     async createPresence(reason: string, replace = false): Promise<PresenceKey> {
+        this.#creating = true;
+        this.changed();
         try {
             const made = presenceKey(await this.#call<unknown>('presence_key_create', replace ? { reason, replace } : { reason }));
             if (!made) throw new Error('the presence key failed: no key answered');
             return made;
         } finally {
+            this.#creating = false;
             this.#presence = null;
+            this.changed();
             void this.probePresence();
         }
+    }
+
+    /**
+     * A presence key is being made now (`createPresence`): on Windows,
+     * Hello's prompt to make its key and the one to use it come one after
+     * the other, which the gate says (the shell audit of 2026-11-02,
+     * windows-13).
+     */
+    get creatingPresence(): boolean {
+        return this.#creating;
     }
 
     /** Whether there is a credential store; null until asked. */

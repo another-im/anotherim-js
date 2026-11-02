@@ -29,6 +29,20 @@ const CONTEXT_KEY = 'anotherim.noticeContext';
  */
 export function keepNoticeContext(store: Store, storage: Pick<Storage, 'setItem'> | null = session()): void {
     if (!storage) return;
+    const chats = noticeChats(store);
+    try {
+        storage.setItem(CONTEXT_KEY, JSON.stringify({ v: 1, chats }));
+    } catch {
+        // A storage that refuses: the notices name addresses instead.
+    }
+}
+
+/**
+ * Every listed chat as its notices know it, by notice key: the context kept
+ * for the locked time, and what the Mac's shell is told for the notices it
+ * posts itself while the page is throttled (state/notice-shell.ts).
+ */
+export function noticeChats(store: Store): Record<string, NoticeChat> {
     const m = mutes(store);
     const chats: Record<string, NoticeChat> = {};
     const { chats: rows, activeAccount } = store.state;
@@ -41,11 +55,7 @@ export function keepNoticeContext(store: Store, storage: Pick<Storage, 'setItem'
         // A stranger's chosen name is kept with their address beside it (state/stranger-name.ts).
         chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet };
     }
-    try {
-        storage.setItem(CONTEXT_KEY, JSON.stringify({ v: 1, chats }));
-    } catch {
-        // A storage that refuses: the notices name addresses instead.
-    }
+    return chats;
 }
 
 /** The kept context: chat key → what a notice needs, empty when nothing was kept. */

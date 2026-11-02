@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.DownloadManager
 import android.app.PendingIntent
@@ -78,12 +77,8 @@ object SavedFiles {
   fun announce(context: Context, uri: Uri, name: String, mime: String, title: String) {
     if (!ShellNotifications.allowed(context)) return
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (nm.getNotificationChannel(CHANNEL) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Saved files", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Files saved to Downloads"
-        },
-      )
+    NoticeWords.channel(nm, CHANNEL, context.getString(R.string.channel_saved), NotificationManager.IMPORTANCE_LOW) {
+      description = context.getString(R.string.channel_saved_description)
     }
     val view = if (FileHandout.isPackage(name, mime)) {
       Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

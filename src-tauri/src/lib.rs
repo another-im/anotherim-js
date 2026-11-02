@@ -43,6 +43,35 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
+// An incoming call's own notice (Linux), over call_notice_logic's
+// decisions, which are plain `std` (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod call_notice;
+pub mod call_notice_logic;
+// The XDG portal's asking requests (Linux): the Flatpak's save dialog and
+// the Background portal, over portal_logic's plain-`std` half.
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod portal;
+#[cfg(unix)]
+pub mod portal_logic;
+// Staying in the background and autostart in the Flatpak through the
+// Background portal (Linux).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod background_portal;
+// macOS's notices on UNUserNotificationCenter (notify.rs), over notice_mac's
+// rules, which are plain std (`make test-shell`).
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod notify_mac;
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod notice_mac;
+// The process's kept D-Bus connections on Linux (session and system).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod bus;
+// The desktop kept awake during a call (Linux), over inhibit_logic's
+// decisions, which are plain `std` (`make test-shell`).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod inhibit;
+pub mod inhibit_logic;
 #[cfg(feature = "desktop")]
 mod push_crypto;
 // A push's notice words, plain std (`make test-shell`).
@@ -53,6 +82,9 @@ mod push_notice;
 mod notify_icon;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
+// How long an instance started for a push stays up (linux-3), plain std
+// (`make test-shell`).
+pub mod push_linger;
 #[cfg(feature = "desktop")]
 mod background;
 // The XML console's own windows: the commands and window events, over
@@ -88,6 +120,32 @@ mod id_migrate;
 pub mod aumid;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 mod aumid_windows;
+// HKEY_CURRENT_USER's few calls (the AUMID, the autostart, the xmpp: scheme).
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod win_registry;
+// The autostart's `Run` value on Windows: plain std (`make test-shell`).
+pub mod autostart_run;
+// When a notice flashes the Windows taskbar button: plain std (`make test-shell`).
+pub mod attention;
+// The Windows toasts' XML, tag and group, and the quiet-state rule: plain
+// std (`make test-shell`), the WinRT calls in notify_windows.rs.
+pub mod toast;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod notify_windows;
+// The main window's place kept between starts on Windows: plain std
+// (`make test-shell`), the window's calls in window_frame.rs.
+pub mod main_place;
+// The log file on Windows and the start's message boxes: plain std
+// (`make test-shell`), the pipe, the panic hook and the boxes in log_windows.rs.
+pub mod log_file;
+pub mod startup_text;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod log_windows;
+// The xmpp: scheme and the Default apps entry on Windows: plain std
+// (`make test-shell`), written at start by url_scheme_windows.rs.
+pub mod url_scheme;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod url_scheme_windows;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The JNI string conversions the Android entries share.
@@ -120,6 +178,9 @@ pub mod loopback;
 // The check behind `file_open` (`src/files.rs`): plain `std`, tested alone
 // under `make test-shell` like the loopback.
 pub mod open;
+// The Windows opener behind open.rs and links.rs: ShellExecuteExW.
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod shell_exec_windows;
 // The files just dropped on a page window, which `src/files.rs`'s
 // `file_dropped` reads back to its page and nothing else: plain `std`,
 // tested alone under `make test-shell` like the two above.
@@ -137,12 +198,25 @@ pub mod push_mutes;
 // The bytes of a file the page hands `src/files.rs`, raw or Android's JSON
 // array: plain `std`, tested alone under `make test-shell` like the above.
 pub mod ipc_body;
+// The one opener for a link and a saved file, its environment cleaned of
+// the AppImage's (linux-7): plain `std` but for the portal (`make test-shell`).
+pub mod opener;
+// A second launch's startup token, and the X11 time in one: plain `std`
+// (`make test-shell`), for `activation` below.
+pub mod activation_logic;
+// A window raised with the desktop's startup token, and one asked of GTK
+// for a program the app starts (linux-5).
+#[cfg(feature = "desktop")]
+mod activation;
 // The check and the opener behind `link_open` (a link in a message, sent to
 // the system browser): plain `std`, tested alone under `make test-shell`.
 pub mod links;
 // An `xmpp:` URI the system opened the app with, kept for the page: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod deep_link;
+// The XDG autostart entry's rules (what it starts, its name per profile,
+// whether it is stale): plain `std`, tested alone under `make test-shell`.
+pub mod autostart_entry;
 // The shell's settings files, each written whole or not at all: plain
 // `std` but for finding the directory (`make test-shell`).
 pub mod config_file;
@@ -189,6 +263,22 @@ mod screen_protect;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
+// macOS's menu bar and Dock menu in the page's words, over `tray_logic`.
+#[cfg(feature = "desktop")]
+mod app_menu;
+// Open at Login on macOS (background.rs): plain std, `make test-shell`.
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod login_item;
+// The desktop's once-a-day update check (macos-18, windows-9), over
+// update_check's rules, which are plain std (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod update;
+#[cfg(feature = "desktop")]
+mod update_check;
+// Touch ID reuse after the Mac's own unlock (presence_keyring.rs): plain
+// std, `make test-shell`.
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod touch_reuse;
 // The tray's badge, what closing the window does (hide or quit) and its menu's words: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod tray_logic;

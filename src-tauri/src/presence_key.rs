@@ -111,6 +111,24 @@ impl Probe {
     pub const NONE: Probe = Probe { available: false, hardware: false, kind: Kind::None };
 }
 
+/// What a Mac says before anything is kept (macos-17): where `create` is
+/// going to land. The enclave when this build may make a key there
+/// (`enclave`, a Developer ID build); else the keychain's access control
+/// when a data-protection item can be added at all (`acl`, asked only
+/// then), which an ad-hoc build cannot either (-34018, no application
+/// identifier); else the plain entry behind the system prompt. Before,
+/// an ad-hoc build said "keychain-acl" until `create` and "secret-service"
+/// after it.
+pub fn unkept_mac_probe(enclave: bool, acl: impl FnOnce() -> bool) -> Probe {
+    if enclave {
+        Probe { available: true, hardware: true, kind: Kind::SecureEnclave }
+    } else if acl() {
+        Probe { available: true, hardware: false, kind: Kind::KeychainAcl }
+    } else {
+        Probe { available: true, hardware: false, kind: Kind::SecretService }
+    }
+}
+
 /// Why a presence key was not handed out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PresenceError {
@@ -514,6 +532,32 @@ pub fn probe_scoped(own: &dyn Presence, older: &[&dyn Presence]) -> Probe {
     held(older).map_or_else(|| own.probe(), |old| old.probe())
 }
 
+/// Whether Windows Hello's keys are in hardware, from what the TPM Base
+/// Services say (`Tbsi_GetDeviceInfo`'s result, the TPM's version and its
+/// interface): Hello keeps its key pairs in a TPM 2.0 where there is one,
+/// and in software where there is none (Microsoft's Passport key storage
+/// provider falls back), so the Preferences' "hardware" is said only for
+/// a real TPM 2.0 -- not for TPM 1.2, not for an emulator, not when the
+/// call failed.
+pub fn hello_in_hardware(rc: u32, tpm_version: u32, interface: u32) -> bool {
+    const TBS_SUCCESS: u32 = 0;
+    const TPM_VERSION_20: u32 = 2;
+    const TPM_IFTYPE_EMULATOR: u32 = 4;
+    rc == TBS_SUCCESS && tpm_version == TPM_VERSION_20 && interface != TPM_IFTYPE_EMULATOR
+}
+
+/// Whether to bring Windows Hello's dialog to the front now, while its
+/// request waits (presence_keyring.rs `forward`): a dialog there that was
+/// not brought forward yet (the second of enrolment's two is a new one),
+/// or the one brought forward that one of the app's own windows has since
+/// covered. Never when another program is in front: the person went there.
+pub fn front_dialog(dialog: Option<isize>, fronted: Option<isize>, ours_in_front: bool) -> bool {
+    match dialog {
+        Some(d) => Some(d) != fronted || ours_in_front,
+        None => false,
+    }
+}
+
 /// How Windows keeps a store's K2 (presence_keyring.rs `platform`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowsKeep {
@@ -708,6 +752,24 @@ impl Kept for Memory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hello_is_hardware_only_on_a_real_tpm_2() {
+        assert!(hello_in_hardware(0, 2, 3), "TPM 2.0, hardware interface");
+        assert!(hello_in_hardware(0, 2, 2), "TPM 2.0, another real interface");
+        assert!(!hello_in_hardware(0, 2, 4), "an emulator");
+        assert!(!hello_in_hardware(0, 1, 1), "TPM 1.2");
+        assert!(!hello_in_hardware(0x8028_400F, 0, 0), "TBS_E_TPM_NOT_FOUND");
+    }
+
+    #[test]
+    fn hellos_dialog_is_kept_in_front_until_it_answers_but_never_taken_from_another_program() {
+        assert!(!front_dialog(None, None, true), "no dialog yet");
+        assert!(front_dialog(Some(7), None, false), "a dialog not brought forward yet");
+        assert!(!front_dialog(Some(7), Some(7), false), "in front, or the person went elsewhere");
+        assert!(front_dialog(Some(7), Some(7), true), "one of the app's windows covered it");
+        assert!(front_dialog(Some(9), Some(7), false), "enrolment's second dialog");
+    }
     use std::cell::{Cell, RefCell};
 
     /// A credential store that takes a key and keeps nothing.
@@ -723,6 +785,20 @@ mod tests {
         fn delete(&self) -> Result<(), PresenceError> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_mac_with_nothing_kept_says_where_create_will_land() {
+        let asked = std::cell::Cell::new(false);
+        let p = unkept_mac_probe(true, || {
+            asked.set(true);
+            true
+        });
+        assert_eq!((p.kind, p.hardware), (Kind::SecureEnclave, true));
+        assert!(!asked.get(), "the keychain is not asked when the enclave answers");
+        assert_eq!(unkept_mac_probe(false, || true).kind, Kind::KeychainAcl);
+        let adhoc = unkept_mac_probe(false, || false);
+        assert_eq!((adhoc.kind, adhoc.hardware, adhoc.available), (Kind::SecretService, false, true));
     }
 
     #[test]

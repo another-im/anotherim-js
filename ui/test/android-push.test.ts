@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { androidEnv } from '../src/state/push.js';
+import { androidEnv, encodeNode } from '../src/state/push.js';
 import { AndroidNotifier } from '../src/state/notifications.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
@@ -98,6 +98,17 @@ describe('the Android push environment', () => {
         expect(androidEnv(fakeShell({ available: true }).shell).shell!.via!()).toBe('');
     });
 
+    it("hands each registration to the shell, and an older shell without pushRegistered is left alone", () => {
+        const got: string[] = [];
+        const { shell } = fakeShell();
+        const r = { acc: 'ann@x', service: 'push.x', node: 'N', options: { pushModule: 'webpush' }, muteLists: false, tag: 'T', via: 'unifiedpush' };
+        androidEnv({ ...shell, pushRegistered: (j: string) => void got.push(j) }).shell!.registered!(r);
+        expect(got.map((j) => JSON.parse(j) as unknown)).toEqual([r]);
+        expect(() => androidEnv(shell).shell!.registered!(r)).not.toThrow();
+        // The shell encodes a new node as this does (PushTargetsTest pins the same text).
+        expect(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG')).toBe('eyJlIjoiaHR0cHM6Ly91cC5leGFtcGxlL25ldyIsImsiOiJCUCIsImEiOiJBVSIsInQiOiJUQUcifQ');
+    });
+
     it('hears a new FCM token as the subscription changing', () => {
         const env = androidEnv(fakeShell().shell);
         const cb = vi.fn();
@@ -155,7 +166,7 @@ describe('the Android notifier', () => {
         expect(n.ready()).toBe(true);
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false });
         n.withdraw('a\u001fb');
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, ''], ['withdraw', 'a\u001fb']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, '', '', ''], ['withdraw', 'a\u001fb']]);
     });
 
     it("hands a room's message to the shell as the words and the sender apart, its unread count, and quiet when asked", () => {
@@ -166,8 +177,8 @@ describe('the Android notifier', () => {
         n.show('a\u001fr@m?join', room);
         n.show('a\u001fr@m?join', { ...room, unread: Number.NaN }, true);
         expect(calls).toEqual([
-            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false, false, ''],
-            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true, false, ''],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false, false, '', '', ''],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true, false, '', '', ''],
         ]);
     });
 
@@ -175,7 +186,7 @@ describe('the Android notifier', () => {
         const { shell, calls } = fakeShell();
         const n = new AndroidNotifier(shell, () => {});
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'night', unread: 1, mention: false, silent: true });
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'night', 'a', 'b', 1, '', false, true, '']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'night', 'a', 'b', 1, '', false, true, '', '', '']]);
     });
 
     it("hands the message's ids to the shell one a line, for a push of the same message to be matched against", () => {
@@ -183,8 +194,20 @@ describe('the Android notifier', () => {
         const n = new AndroidNotifier(shell, () => {});
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false, ids: ['m1', 'A1'] });
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: '1 new message', unread: 1, mention: false, sealed: true, ids: ['m2'] });
-        expect(calls[0]).toEqual(['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, 'm1\nA1']);
-        expect(calls[1]?.at(-1)).toBe('m2');
+        expect(calls[0]).toEqual(['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false, 'm1\nA1', '', '']);
+        expect(calls[1]?.at(-3)).toBe('m2');
+    });
+
+    it("hands the message's stamp for Mark as read, and the chat's picture only as a data: URL", () => {
+        const { shell, calls } = fakeShell();
+        const n = new AndroidNotifier(shell, () => {});
+        const a = { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false };
+        n.show('a\u001fb', { ...a, stamp: 1761900000123456, icon: 'data:image/png;base64,iVBORw==' });
+        n.show('a\u001fb', { ...a, stamp: 0, icon: './icons/icon-192.png' });
+        expect(calls.map((c) => c.slice(-2))).toEqual([
+            ['1761900000123456', 'data:image/png;base64,iVBORw=='],
+            ['', ''],
+        ]);
     });
 
     it('opens the chat a notice was tapped for: at start, and while running', () => {

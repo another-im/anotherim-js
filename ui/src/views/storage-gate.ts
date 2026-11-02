@@ -473,6 +473,17 @@ export class AimStorageGate extends LitElement {
             : '';
     }
 
+    /**
+     * While Windows Hello makes this store's key: its prompt to make the key
+     * and the one to use it come one after the other, which KeyCredentialManager
+     * cannot fold into one, so the second is said to be expected.
+     */
+    #helloTwice(): string {
+        return this.#desktop() && this.#key!.os === 'windows' && this.#key!.creatingPresence
+            ? t('Windows Hello may ask twice the first time: once to make the key, once to use it.')
+            : '';
+    }
+
     /** The Unlock button's words: what the prompt will be. */
     #unlockLabel(): string {
         if (!this.#desktop()) return this.#control?.deviceTiers ? t('Unlock with your fingerprint, face or screen lock') : t('Unlock');
@@ -629,7 +640,7 @@ export class AimStorageGate extends LitElement {
      */
     #lockedCard(c: StorageControl, call: boolean) {
         const migrating = !!this.#key?.migrating || (c.busy && !call);
-        if (migrating || this.#presenceTrying()) return this.#loading(migrating ? c : null);
+        if (migrating || this.#presenceTrying()) return this.#loading(migrating ? c : null, migrating ? '' : this.#helloTwice());
         // A passphrase just refused is said first: the presence key's
         // reason stands while it is the passphrase that was tried.
         const why = (call ? c.error : '') || this.#presenceError();

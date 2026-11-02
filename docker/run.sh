@@ -8,6 +8,7 @@
 #   make docker-windows                 # docker/run.sh windows docker/in-image-windows.sh
 #   make bundle-flatpak                 # docker/run.sh flatpak docker/flatpak.sh
 #   make docker-shell                   # docker/run.sh bash (PROFILE=android|windows|appimage likewise)
+#   make test-android-device            # docker/run.sh emulator docker/android-emulator.sh
 #
 # Three profiles, one Dockerfile each: `web` (the default: docker/web.Dockerfile,
 # the backend and the browser client), `android`
@@ -49,7 +50,9 @@
 # and gradle's (GRADLE_USER_HOME: the wrapper's distribution and the
 # AndroidX dependencies), so a second run is incremental. ANOTHER_IM_*,
 # ANOTHER_QT_*, SOURCE_DATE_EPOCH, JOBS, WEBRTC_* and the smokes' SMOKE_*
-# are passed through; ANOTHER_IM_RUN_MOUNTS adds volumes
+# are passed through, and the Windows signing's AZURE_TRUSTED_SIGNING_*,
+# AZURE_ACCESS_TOKEN, AZURE_TENANT_ID/CLIENT_ID/CLIENT_SECRET and
+# SIGNPATH_* (docker/windows-sign.sh); ANOTHER_IM_RUN_MOUNTS adds volumes
 # (`src:dst[:opts]`, space-separated) and ANOTHER_IM_RUN_ARGS engine options.
 # CONTAINER_ENGINE picks the engine (podman, else docker, otherwise).
 set -euo pipefail
@@ -59,10 +62,10 @@ checkout=$(cd "$here/.." && pwd)
 
 profile=web
 case ${1-} in
-    web|android|windows|flatpak|appimage) profile=$1; shift ;;
+    web|android|emulator|windows|flatpak|appimage) profile=$1; shift ;;
 esac
 if [ "$#" -lt 1 ]; then
-    echo "usage: docker/run.sh [web|android|windows|flatpak|appimage] <command...>" >&2
+    echo "usage: docker/run.sh [web|android|emulator|windows|flatpak|appimage] <command...>" >&2
     exit 2
 fi
 
@@ -147,10 +150,19 @@ else
     ensure_image web "$web_sum"
     image=anotherim-js-build:web$suffix
 fi
-if [ "$profile" = android ]; then
+if [ "$profile" = android ] || [ "$profile" = emulator ]; then
     android_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" | sha256sum | cut -d' ' -f1)
     ensure_image android "$android_sum" --build-arg BASE=anotherim-js-build:web$suffix
     image=anotherim-js-build:android$suffix
+fi
+# `emulator`: the android image plus the Android emulator and a system image
+# (docker/android-emulator.Dockerfile), for the device lane
+# (docker/android-emulator.sh, `make test-android-device`), with the host's
+# /dev/kvm handed in when there is one; the lane says so and skips when not.
+if [ "$profile" = emulator ]; then
+    emulator_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" "$here/android-emulator.Dockerfile" | sha256sum | cut -d' ' -f1)
+    DOCKERFILE=$here/android-emulator.Dockerfile ensure_image emulator "$emulator_sum" --build-arg BASE=anotherim-js-build:android
+    image=anotherim-js-build:emulator
 fi
 
 : "${SOURCE_DATE_EPOCH:=$(git -C "$checkout" log -1 --format=%ct 2>/dev/null || echo 0)}"
@@ -186,6 +198,9 @@ for name in $(compgen -e); do
     case $name in
         ANOTHER_IM_RUN_MOUNTS|ANOTHER_IM_RUN_ARGS|ANOTHER_IM_TACKY) ;;
         SOURCE_DATE_EPOCH|JOBS|WEBRTC_*|ANOTHER_QT_*|ANOTHER_IM_*|SMOKE_*) env_args+=(-e "$name") ;;
+        # The Windows build's signing (docker/windows-sign.sh), by name: the
+        # values stay out of the engine's command line.
+        AZURE_TRUSTED_SIGNING_*|AZURE_ACCESS_TOKEN|AZURE_TENANT_ID|AZURE_CLIENT_ID|AZURE_CLIENT_SECRET|SIGNPATH_*) env_args+=(-e "$name") ;;
     esac
 done
 
@@ -193,6 +208,9 @@ mount_args=()
 for m in ${ANOTHER_IM_RUN_MOUNTS-}; do mount_args+=(-v "$m"); done
 run_args=()
 for a in ${ANOTHER_IM_RUN_ARGS-}; do run_args+=("$a"); done
+if [ "$profile" = emulator ] && [ -e /dev/kvm ]; then
+    run_args+=(--device /dev/kvm)
+fi
 
 # `make web-serve` in here listens inside the container, where the host
 # cannot reach it: publish its port on the host's loopback only (reach it

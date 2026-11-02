@@ -31,13 +31,17 @@ class PushServiceImpl : PushService() {
       Log.w(TAG, "endpoint without a key set; the connector was not given the VAPID key")
       return
     }
+    val was = prefs(this).getString("endpoint", "") ?: ""
     prefs(this).edit()
       .putString("endpoint", endpoint.url)
       .putString("p256dh", keys.pubKey)
       .putString("auth", keys.auth)
-      .apply()
+      .commit()
     forgetDistributors()
     MainActivity.page?.pushEndpoint(status(this))
+    // The distributor moved the endpoint (a new server, the distributor
+    // reinstalled): the registrations made with the old one push into nothing.
+    if (was.isNotEmpty() && was != endpoint.url) moved(this)
   }
 
   override fun onMessage(message: PushMessage, instance: String) {
@@ -80,6 +84,7 @@ class PushServiceImpl : PushService() {
         Log.i(TAG, "push: the app is in front, its live session tells of it")
         return
       }
+      NoticeWords.install(context)
       val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
       // Who and how many, never what was said (PushNotices, push_notice.rs).
       val push = if (out.has("error")) null else PushNotices.fromOpen(out)
@@ -124,20 +129,14 @@ class PushServiceImpl : PushService() {
         Log.i(TAG, "push: a muted chat, dropped ($who)")
         return
       }
-      // No activity and no backend in this process: connect and fetch, and
-      // post the real notices (PushConnectWorker). The summary is kept and
-      // shown only if the run cannot do that (PushConnect.Run.fallback). A
-      // call's push without a caller is a summary, as before.
-      if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
-        PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis())
-        PushConnectWorker.enqueue(context)
-        Log.i(TAG, "push: no app up, a headless run connects for it ($who)")
-        return
-      }
       // A repeat inside the window (PushNotices.alerts) updates the notice
       // without a second sound: one message pushed three times alerts once.
       // A message the live session (or an earlier push) told of already is
       // not posted again (PushNotices.told, ShellNotifications.showSealed).
+      // Posted now whatever comes next (the shell audit of 2026-11-02,
+      // android-1): a connect-on-push run may wait minutes or hours for the
+      // system once the expedited quota is spent, and a messenger rings
+      // when the message comes.
       val repeat = !PushNotices.told(push.key, push.ids) && !PushNotices.alerts(push.key, System.currentTimeMillis())
       val shown = ShellNotifications.showSealed(
         context, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
@@ -147,6 +146,17 @@ class PushServiceImpl : PushService() {
         ids = push.ids,
       )
       if (shown) Log.i(TAG, "push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
+      // No activity and no backend in this process: connect and fetch, and
+      // post the real notices (PushConnectWorker), which replace the
+      // summary quietly (PushNotices.toldByPush, PushConnect.quietOver).
+      // The summary is kept for the run, marked shown: it is what the run
+      // waits for, and never shown a second time. A call's push without a
+      // caller is a summary, as before.
+      if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+        PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis(), shown = true)
+        PushConnectWorker.enqueue(context)
+        Log.i(TAG, "push: no app up, a headless run connects for it ($who)")
+      }
     }
 
     /** The connector's distributors, listed once (PushRegistration says why). */
@@ -228,6 +238,7 @@ class PushServiceImpl : PushService() {
     }
 
     fun unregister(context: Context) {
+      PushTargets.clear(context)
       UnifiedPush.unregister(context)
       registeredHere = null
       forgetDistributors()
@@ -241,17 +252,50 @@ class PushServiceImpl : PushService() {
     /**
      * Firebase's token, asked for (Fcm.fetch) or new (FcmService.onNewToken):
      * kept, and the page told. A token that replaces another means the old
-     * registration pushes into nothing, so the page registers every account
-     * again (`__anotherPushChanged`); with no page up that waits for the
-     * next start, whose connects register anyway.
+     * registration pushes into nothing: declared again at once ([moved]).
      */
     fun fcmToken(context: Context, token: String) {
       val p = fcmPrefs(context)
       val was = p.getString("token", "") ?: ""
-      p.edit().putString("token", token).apply()
-      val page = MainActivity.page ?: return
-      page.pushEndpoint(status(context))
-      if (was.isNotEmpty() && was != token) page.pushChanged()
+      p.edit().putString("token", token).commit()
+      MainActivity.page?.pushEndpoint(status(context))
+      if (was.isNotEmpty() && was != token) moved(context)
+    }
+
+    /** Where [moved] sends the backend's requests from; the tests run them in place. */
+    @Volatile
+    var background: (Runnable) -> Unit = { r -> Thread(r, "anotherim-push-targets").start() }
+
+    /**
+     * The FCM token or the UnifiedPush endpoint changed (the shell audit of
+     * 2026-11-02, android-10): every registration made with the old one is
+     * declared again with the new node at once. The page does it when it
+     * is up (`__anotherPushChanged`, as it always did for FCM); else the
+     * app's backend, running without the page, is sent PushTargets' changes
+     * itself; else a connect-on-push run starts the backend for them
+     * (PushConnectWorker), and until one has run they stay wanted, for the
+     * next run or the page's next start.
+     */
+    fun moved(context: Context) {
+      val app = context.applicationContext ?: context
+      MainActivity.page?.let {
+        it.pushChanged()
+        return
+      }
+      val changes = PushTargets.changes(PushTargets.all(app), status(app))
+      if (changes.isEmpty()) return
+      PushTargets.want(app, true)
+      // The app's backend, or the headless one "Stay connected" holds
+      // (ConnectedService, android-5): NativeCalls reaches either.
+      if (HeadlessBackend.appUp() || ConnectedService.holding) {
+        Log.i(TAG, "push: a new token or endpoint, declared through the running backend (${changes.size})")
+        background(Runnable {
+          if (PushTargets.apply(app, PushTargets.changes(PushTargets.all(app), status(app)), NativeCalls::requestOrError)) PushTargets.want(app, false)
+        })
+        return
+      }
+      Log.i(TAG, "push: a new token or endpoint with no app up: a headless run declares it (${changes.size})")
+      PushConnectWorker.enqueue(app)
     }
 
     fun fcmFailed(error: String) {
