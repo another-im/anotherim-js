@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On a Mac (macOS 13 or later), "Start with the system" in the delivery
+  settings now works: another.im opens at login, hidden, so messages
+  arrive after a restart without starting it by hand. If macOS asks you to
+  allow it, System Settings opens at Login Items.
 - The Mac app's menu bar speaks your language and has "Settings…" (⌘,)
   in the app menu, "New Window" in the Window menu, and the app's windows
   listed there; a right click on the Dock icon offers "New Window" and
