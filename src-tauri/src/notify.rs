@@ -161,7 +161,7 @@ pub fn listen(app: AppHandle) {
             eprintln!("anotherim: notices will not carry the app's name: {e}");
         }
     }
-    platform::listen(move |id, closed| {
+    platform::listen(move |id, closed, token| {
         use tauri::Manager;
         let notices = app.state::<Notices>();
         let Some(key) = notices.key_for(id) else { return };
@@ -172,7 +172,7 @@ pub fn listen(app: AppHandle) {
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
-            crate::app::bring_up(&window);
+            crate::app::bring_up_with(&window, token);
         }
         let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
     });
@@ -259,9 +259,12 @@ mod platform {
         }
     }
 
-    /// `on(id, closed)` for every click (`ActionInvoked`) and dismissal
-    /// (`NotificationClosed`), on a thread of its own for the app's life.
-    pub fn listen(on: impl Fn(u32, bool) + Send + 'static) {
+    /// `on(id, closed, token)` for every click (`ActionInvoked`) and
+    /// dismissal (`NotificationClosed`), on a thread of its own for the
+    /// app's life. `token`: the xdg-activation token the server sent for
+    /// that click (`ActivationToken`, notification spec 1.2, just before
+    /// `ActionInvoked`), without which Wayland does not raise the window.
+    pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + 'static) {
         std::thread::Builder::new()
             .name("notices".into())
             .spawn(move || {
@@ -279,6 +282,8 @@ mod platform {
                 {
                     return;
                 }
+                // Tokens by notice, from the signal before the click.
+                let mut tokens: HashMap<u32, String> = HashMap::new();
                 for msg in MessageIterator::from(&conn) {
                     let Ok(msg) = msg else { continue };
                     let header = msg.header();
@@ -286,14 +291,20 @@ mod platform {
                         continue;
                     }
                     match header.member().map(|m| m.as_str()) {
+                        Some("ActivationToken") => {
+                            if let Ok((id, token)) = msg.body().deserialize::<(u32, String)>() {
+                                tokens.insert(id, token);
+                            }
+                        }
                         Some("ActionInvoked") => {
                             if let Ok((id, _action)) = msg.body().deserialize::<(u32, String)>() {
-                                on(id, false);
+                                on(id, false, tokens.remove(&id));
                             }
                         }
                         Some("NotificationClosed") => {
                             if let Ok((id, _reason)) = msg.body().deserialize::<(u32, u32)>() {
-                                on(id, true);
+                                tokens.remove(&id);
+                                on(id, true, None);
                             }
                         }
                         _ => {}
@@ -314,7 +325,7 @@ mod platform {
 
     pub fn close(_id: u32) {}
 
-    pub fn listen(_on: impl Fn(u32, bool) + Send + 'static) {}
+    pub fn listen(_on: impl Fn(u32, bool, Option<String>) + Send + 'static) {}
 }
 
 #[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
@@ -343,7 +354,7 @@ mod platform {
 
     pub fn close(_id: u32) {}
 
-    pub fn listen(_on: impl Fn(u32, bool) + Send + 'static) {}
+    pub fn listen(_on: impl Fn(u32, bool, Option<String>) + Send + 'static) {}
 }
 
 #[cfg(test)]

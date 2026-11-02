@@ -7,8 +7,8 @@
 //! `window.open` with null unless the embedder handles the `create` signal,
 //! and the shell does not. So the page saves the bytes into the downloads
 //! folder without asking (`file_save` with `x-quiet`) and asks for that path
-//! to be opened with the platform's own opener (`xdg-open`, `open`,
-//! `rundll32`), the same programs `sso.rs` uses for a web address.
+//! to be opened with the platform's own opener (`opener.rs`), the one
+//! `sso.rs` uses for a web address.
 //!
 //! The allow-list is two things, and nothing else. A path is opened only
 //! when it names an existing regular file **directly** in the downloads
@@ -44,9 +44,7 @@
 //! the file manager as the download it is.
 
 use std::collections::HashSet;
-use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 
 /// The error `saved_file` gives for a file of a kind "Open" does not take;
@@ -276,37 +274,6 @@ pub fn saved_file(path: &str, downloads: &Path, saved: &HashSet<PathBuf>) -> Res
         return Err("not a regular file".into());
     }
     Ok(file)
-}
-
-/// Hand `file` to the platform's opener; the child is reaped on a thread
-/// of its own, since `xdg-open` may wait for the application it started.
-pub fn open_file(file: &Path) -> Result<(), String> {
-    let mut child = opener(file.as_os_str()).spawn().map_err(|e| format!("could not open the file: {e}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-fn opener(target: &OsStr) -> Command {
-    let mut c = Command::new("open");
-    c.arg(target);
-    c
-}
-
-#[cfg(target_os = "windows")]
-fn opener(target: &OsStr) -> Command {
-    let mut c = Command::new("rundll32");
-    c.arg("url.dll,FileProtocolHandler").arg(target);
-    c
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn opener(target: &OsStr) -> Command {
-    let mut c = Command::new("xdg-open");
-    c.arg(target);
-    c
 }
 
 #[cfg(test)]
@@ -581,14 +548,5 @@ mod tests {
         mark_downloaded(&file);
         mark_downloaded(Path::new("/nonexistent/anotherim-open-test"));
         assert_eq!(std::fs::read(&file).unwrap(), b"%PDF-1.7");
-    }
-
-    #[test]
-    fn the_opener_is_the_platforms_own_and_takes_the_path_as_one_argument() {
-        let cmd = opener(OsStr::new("/tmp/a b&c.pdf"));
-        let args: Vec<_> = cmd.get_args().collect();
-        assert_eq!(args.last().unwrap(), &OsStr::new("/tmp/a b&c.pdf"));
-        let program = cmd.get_program().to_string_lossy().into_owned();
-        assert!(["xdg-open", "open", "rundll32"].contains(&program.as_str()), "{program}");
     }
 }

@@ -8,6 +8,25 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: the tray icon is drawn black on a light panel (KDE Plasma's
+  default, light XFCE, Cinnamon and MATE themes) and white on a dark one,
+  following the desktop's light or dark setting as it changes; it was
+  white, and so invisible, on light panels. A left click on it still opens
+  its menu there, whose first item is Show or Hide.
+- Linux on Wayland: the call window no longer offers "Keep on top" and
+  the floating tile no longer tries to jump to a corner, which Wayland does
+  not let an app do; the window's size is still kept for the next call.
+- Linux AppImage: on a Wayland session the app now runs on Wayland itself
+  rather than through XWayland, so it is sharp at 125 % and 150 % scaling
+  and takes each monitor's own scale. `ANOTHERIM_GDK_BACKEND=x11` brings
+  back the old way should a machine need it.
+- Linux: clicking a message notice, or launching the app again from the
+  dock while it runs, now brings its window to the front on Wayland
+  (GNOME, KDE) instead of "another.im is ready": the shell passes on the
+  desktop's activation token. Links and files the app opens go through the
+  desktop portal where there is one, and the browser or viewer no longer
+  inherits the AppImage's own settings (its GTK modules, XWayland, its
+  temporary folder), which could make it start oddly or behind the window.
 - Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
   while the Link sheet is open the app no longer asks the gateway whether
   the account is linked each time the gateway's presence moves, a question

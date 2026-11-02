@@ -45,11 +45,26 @@ pub enum Paint {
 /// The dot's red, GNOME's `#e01b24`.
 const RED: [u8; 3] = [0xe0, 0x1b, 0x24];
 
-/// The glyph's colour on a panel: white on Linux (GNOME's top bar and the
-/// usual dark panels draw their own icons in it), and on Windows the
-/// taskbar's own -- black on a light one, white on a dark one.
+/// The glyph's colour on a panel: black on a light one, white on a dark
+/// one -- Windows' taskbar as it says, a Linux panel as the desktop
+/// portal's colour scheme says (`linux_light_panel`).
 pub fn glyph_colour(light_panel: bool) -> [u8; 3] {
     if light_panel { [0, 0, 0] } else { [255, 255, 255] }
+}
+
+/// The desktop portal's `org.freedesktop.appearance` `color-scheme` for
+/// "prefer light".
+pub const PREFER_LIGHT: u32 = 2;
+
+/// Whether a Linux panel is light, from the desktop portal's colour scheme
+/// (`color_scheme`) and `XDG_CURRENT_DESKTOP` (linux-12, 2026-11-02):
+/// light where the scheme prefers light (KDE Plasma's Breeze, a light
+/// XFCE, Cinnamon or MATE theme as their portals report it), except on
+/// GNOME, whose top bar is dark in either scheme. No scheme, or "no
+/// preference": dark, as before.
+pub fn linux_light_panel(color_scheme: Option<u32>, current_desktop: &str) -> bool {
+    let gnome = current_desktop.split(':').any(|d| d.trim().eq_ignore_ascii_case("GNOME"));
+    color_scheme == Some(PREFER_LIGHT) && !gnome
 }
 
 /// `px` (RGBA) in one colour, its alpha kept: the monochrome glyph
@@ -350,6 +365,18 @@ pub fn menu_action(id: &str) -> Option<MenuAction> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_linux_panel_is_light_where_the_scheme_prefers_light_but_on_gnome() {
+        assert!(linux_light_panel(Some(PREFER_LIGHT), "KDE"));
+        assert!(linux_light_panel(Some(PREFER_LIGHT), "XFCE"));
+        assert!(!linux_light_panel(Some(1), "KDE"), "prefer dark");
+        assert!(!linux_light_panel(Some(0), "KDE"), "no preference");
+        assert!(!linux_light_panel(None, "KDE"), "no portal");
+        assert!(!linux_light_panel(Some(PREFER_LIGHT), "GNOME"));
+        assert!(!linux_light_panel(Some(PREFER_LIGHT), "ubuntu:GNOME"));
+        assert!(linux_light_panel(Some(PREFER_LIGHT), ""));
+    }
 
     #[test]
     fn the_glyph_is_tinted_with_its_shape_kept() {

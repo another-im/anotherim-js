@@ -294,7 +294,7 @@ async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, dir: &Path, name:
 #[tauri::command]
 pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Result<(), String> {
     let file = saved.check(&path, &downloads_dir(&app)?)?;
-    crate::open::open_file(&file)
+    crate::opener::open(crate::opener::Target::File(&file), crate::activation::launch_token())
 }
 
 /// Whether the shell takes the files dropped on a page window itself

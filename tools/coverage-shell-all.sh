@@ -163,6 +163,11 @@ touch "$HOME/not-a-dir"
 LLVM_PROFILE_FILE="$out/bin-%p.profraw" XDG_DATA_HOME="$HOME/not-a-dir" timeout 30 "$app" xmpp:dave@example.org 2>>"$out/stderr-bin.txt"
 code=$?
 [ $code -eq 0 ] || exit $code
+# With the desktop's startup token: handed over by the app itself, the
+# token added to the arguments (activation.rs forward_second_launch).
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" XDG_ACTIVATION_TOKEN=dock-token timeout 30 "$app" xmpp:erin@example.org 2>>"$out/stderr-bin.txt"
+code=$?
+[ $code -eq 0 ] || exit $code
 LLVM_PROFILE_FILE="$out/bin-%p.profraw" FLATPAK_ID=im.another.messenger XDG_DATA_HOME="$HOME/not-a-dir" timeout 30 "$app" 2>>"$out/stderr-bin.txt"
 code=$?
 kill -9 $first 2>/dev/null || true

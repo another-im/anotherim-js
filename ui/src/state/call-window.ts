@@ -59,6 +59,18 @@ export interface CallWindowMode {
     mini: boolean;
     pinned: boolean;
     fullscreen: boolean;
+    /**
+     * The shell can place the window and keep it on top (`display_caps`);
+     * false on native Wayland, where the pin is hidden and the tile is not
+     * snapped to a corner. Left out: it can.
+     */
+    canPlace?: boolean;
+}
+
+/** What the display lets the shell do with its windows (window_frame.rs `display_caps`). */
+export interface DisplayCaps {
+    can_place: boolean;
+    wayland: boolean;
 }
 
 /** The main window's (and every page window's) side of the shell. */
@@ -288,6 +300,8 @@ export interface CallWindowGuestShell {
     /** The tile dragged by the pointer. */
     drag(): Promise<void>;
     setTitle(title: string): void;
+    /** What the display lets the shell do with the window; absent: everything. */
+    displayCaps?(): Promise<DisplayCaps>;
 }
 
 /**
@@ -339,6 +353,8 @@ export class CallWindowPage {
     /** A hang-up (or decline) sent to the owner, waiting for the call it tells back as over. */
     #ending: { step: 'hangup' | 'reject'; timer: ReturnType<typeof setTimeout> } | null = null;
     #helloTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The shell can place the window (`DisplayCaps.can_place`): the pin and the snap. */
+    canPlace = true;
     /** Set when the tile was put in its corner, so the move that causes is not taken for a drag. */
     #snappedAt = 0;
     #snapTimer: ReturnType<typeof setTimeout> | undefined;
@@ -368,8 +384,9 @@ export class CallWindowPage {
             this.shell.onClose(() => this.close()),
         ]);
         this.shell.onMoved(() => this.#moved());
-        const a = await this.shell.attach();
+        const [a, caps] = await Promise.all([this.shell.attach(), this.shell.displayCaps?.().catch(() => null) ?? null]);
         this.key = a.key;
+        this.canPlace = caps?.can_place ?? true;
         this.mode = { mini: a.mini, pinned: a.pinned, fullscreen: a.fullscreen };
         this.#changed();
         this.#hello(0);
@@ -510,7 +527,7 @@ export class CallWindowPage {
 
     /** The window moved: a tile let go goes to its nearest corner once it rests. */
     #moved(): void {
-        if (!this.mode.mini) return;
+        if (!this.mode.mini || !this.canPlace) return;
         if (Date.now() - this.#snappedAt < SNAP_SETTLE_MS) return;
         clearTimeout(this.#snapTimer);
         this.#snapTimer = setTimeout(() => {
@@ -602,5 +619,6 @@ export function tauriCallGuest(): CallWindowGuestShell {
         setTitle(title) {
             void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title)).catch(() => undefined);
         },
+        displayCaps: () => invoke<DisplayCaps>('display_caps'),
     };
 }

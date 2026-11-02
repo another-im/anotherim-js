@@ -80,10 +80,17 @@ const MAIN_WINDOW: &str = page_windows::MAIN;
 /// Bring a window to the front: out of the dock or the taskbar, shown and
 /// focused. Android's activity has no minimised state, nor the method.
 pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
+    bring_up_with(window, None);
+}
+
+/// `bring_up` with the desktop's startup token for it, when the click or
+/// the launch that asked brought one (a notice's, a second launch's): on
+/// Wayland the window takes the focus only with one (activation.rs).
+pub(crate) fn bring_up_with(window: &tauri::WebviewWindow, token: Option<String>) {
     #[cfg(not(target_os = "android"))]
     let _ = window.unminimize();
     let _ = window.show();
-    let _ = window.set_focus();
+    crate::activation::present(window, token);
 }
 
 pub(crate) fn tracing() -> bool {
@@ -883,6 +890,16 @@ pub fn run() {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if crate::nvidia_wayland::apply() {
         eprintln!("anotherim: NVIDIA under Wayland: __NV_DISABLE_EXPLICIT_SYNC=1");
+        // Ours, not a browser's the opener starts (opener.rs).
+        crate::opener::set_here("__NV_DISABLE_EXPLICIT_SYNC");
+    }
+    // A second launch from the dock or a file manager, with the desktop's
+    // startup token: handed to the instance already up, token and all, and
+    // gone (activation.rs); the single-instance plug-in's own hand-over
+    // carries no token, and the window would not come up on Wayland.
+    #[cfg(not(target_os = "android"))]
+    if !crate::profile::own_store() {
+        crate::activation::forward_second_launch();
     }
     // The directories of the app's old ID (im.another.desktop, up to 0.4.5)
     // under the new one's names, before the window or the backend opens
@@ -953,9 +970,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 crate::deep_link::put(uri);
                 let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
             }
-            // The window used last, of those shown; else the main one.
+            // The window used last, of those shown; else the main one,
+            // with the second launch's startup token (activation.rs).
             if let Some(window) = page_window::latest(app) {
-                bring_up(&window);
+                bring_up_with(&window, crate::activation_logic::token_in(argv.iter()));
             }
         }))
     };
@@ -1022,7 +1040,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before

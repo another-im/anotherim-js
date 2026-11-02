@@ -8,7 +8,8 @@
 //! `create` signal, and `app.rs` does not; a link without a target would
 //! load the address into the app's own window. So the page takes every
 //! click and asks for this, and the address goes to the platform's opener
-//! (`xdg-open`, `open`, `rundll32`), as `sso_open`'s and `file_open`'s do.
+//! (`opener.rs`: the portal or `xdg-open`, `open`, `rundll32`), as
+//! `sso_open`'s and `file_open`'s do.
 //!
 //! The check is narrow on purpose: the address is a remote sender's, and
 //! the opener runs what it is given. Only `http://`, `https://`,
@@ -21,7 +22,6 @@
 //! with the same check.
 
 use std::borrow::Cow;
-use std::process::Command;
 
 /// Longer than any address a person pastes; anything past it is not one.
 pub const MAX_URL: usize = 8192;
@@ -64,39 +64,6 @@ pub fn openable(url: &str) -> Result<Cow<'_, str>, String> {
         return Err("a mailto link with no address".into());
     }
     Ok(Cow::Borrowed(url))
-}
-
-/// Hand `url` to the platform's opener; the child is reaped on a thread of
-/// its own, since `xdg-open` may wait for the browser it started.
-pub fn open_link(url: &str) -> Result<(), String> {
-    let url = openable(url)?;
-    let mut child = opener(&url).spawn().map_err(|e| format!("could not open the link: {e}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-fn opener(url: &str) -> Command {
-    let mut c = Command::new("open");
-    c.arg(url);
-    c
-}
-
-#[cfg(target_os = "windows")]
-fn opener(url: &str) -> Command {
-    // Not `cmd /c start`, which reads `&` in a query as a command separator.
-    let mut c = Command::new("rundll32");
-    c.args(["url.dll,FileProtocolHandler", url]);
-    c
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn opener(url: &str) -> Command {
-    let mut c = Command::new("xdg-open");
-    c.arg(url);
-    c
 }
 
 #[cfg(test)]
@@ -166,14 +133,5 @@ mod tests {
         }
         let long = format!("https://example.com/{}", "a".repeat(MAX_URL));
         assert!(openable(&long).is_err());
-    }
-
-    #[test]
-    fn the_opener_is_the_platforms_own_and_takes_the_address_as_one_argument() {
-        let cmd = opener("https://example.com/?a=1&b=2");
-        let program = cmd.get_program().to_string_lossy().into_owned();
-        assert!(["xdg-open", "open", "rundll32"].contains(&program.as_str()), "{program}");
-        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(args.last().map(String::as_str), Some("https://example.com/?a=1&b=2"));
     }
 }

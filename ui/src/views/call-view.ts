@@ -1375,7 +1375,7 @@ export class AimCallView extends LitElement {
                 ${icon(glyph, 20)}
             </button>`;
         return html`<div class="wintools">
-            ${mode.fullscreen ? nothing : tool('pin', 'pushPin', t('Keep on top'), mode.pinned)}
+            ${mode.fullscreen || mode.canPlace === false ? nothing : tool('pin', 'pushPin', t('Keep on top'), mode.pinned)}
             ${tool('fullscreen', mode.fullscreen ? 'fullscreenExit' : 'fullscreen', mode.fullscreen ? t('Exit full screen') : t('Full screen'))}
             ${tool('mini', 'windowMinimize', t('Minimize to a floating tile'))}
         </div>`;
