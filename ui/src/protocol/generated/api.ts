@@ -9508,15 +9508,15 @@ export type NotifyNotifyEvent = {
 export type NotifySealedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The sender's bare JID for a 1:1; the room's bare JID for a room's message or private message. */
+    /** The sender's bare JID for a 1:1; the room's bare JID for a room's message or private message; for `secret` (since 1.2.0) the sender's full JID, which is the secret chat's own JID (otr), so a host that keys secret chats by it can withdraw the notice; it names no one from it. */
     chat: Jid;
     /** Whether it came encrypted (OMEMO, OTR). */
     encrypted: boolean;
     /** Since 1.1.12. The message's origin-id, else its id attribute, "" for none, as `<Notify>`'s. */
     id?: string;
-    /** `chat` (a 1:1), `pm` (a room's private message) or `groupchat` (a room's message). */
+    /** `chat` (a 1:1), `pm` (a room's private message), `groupchat` (a room's message) or, since 1.2.0, `secret`: an OTR message or query (a `?OTR` body) of a secret chat, to be told as the open tier tells one ("Secret chat" / "Secret message", no sender, no picture, the contact's ordinary chat not opened); its `chat` is the sender's full JID and `encrypted` is 1. */
     kind: string;
-    /** The occupant's nick for `pm` and `groupchat`, "" for `chat`. */
+    /** The occupant's nick for `pm` and `groupchat`, "" for `chat` and `secret`. */
     nick?: string;
     /** Since 1.1.12. The <stanza-id/> of our account's archive (the room's for a room's message), "" for none, as `<Notify>`'s. */
     server_id?: string;

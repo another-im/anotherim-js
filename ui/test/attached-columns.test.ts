@@ -136,6 +136,38 @@ describe('the attached columns', () => {
         expect(details(store).shown).toBe(true);
     });
 
+    it("draws the person's own page beside a secret chat, and the chat's Details attach as any chat's (audit 2026-11-02 UI3-1, U1-4)", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const OTR = `${REED}/phone`;
+        const TG = '42@telegram.example/e2e-7';
+        const seeded = await seededStore({
+            [ACC]: [
+                chatRow({ jid: REED, name: 'Reed' }),
+                chatRow({ jid: OTR, name: 'Reed', kind: 'secret', peer: REED, resource: 'phone', source: 'otr' }),
+                chatRow({ jid: TG, name: 'Tg', kind: 'mtproto', peer: '42@telegram.example' }),
+            ],
+        });
+        const shell = new AimAppShell();
+        shell.store = seeded.store;
+        document.body.replaceChildren(shell);
+        await shell.updateComplete;
+        const { store } = seeded;
+        const root = shell.shadowRoot!;
+        store.settings.set(ROOM_MEMBERS, '0');
+        void store.openChat(OTR);
+        // The header's Details… asks for the person: beside the chat, as for any chat.
+        details(store).open(ACC, REED, false);
+        expect(details(store).shown).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+        await settle(shell);
+        const info = () => root.querySelector('aside.details aim-contact-info') as HTMLElement & { acc: string; jid: string };
+        expect([info().acc, info().jid]).toEqual([ACC, REED]);
+        void store.openChat(TG);
+        await settle(shell);
+        expect(info().jid).toBe('42@telegram.example');
+    });
+
     it("draws a room's people beside the room with the members width, and nothing beside a 1:1 chat", async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);

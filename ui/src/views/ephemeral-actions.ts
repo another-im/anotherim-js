@@ -4,6 +4,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { ephemeral, ephemeralLabel, timerJid } from '../state/ephemeral.js';
 import { isMtproto, ttlShort } from '../state/mtproto.js';
 import { isPm } from '../state/muc-pm.js';
+import { isSecret } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { icon } from './icon.js';
@@ -18,12 +19,14 @@ import { contribute } from './menus.js';
  * moderator (the 2026-10-27 final audit, H2), so a moderator gets the
  * timers, Off among them, and anyone else the plain mark. A PM shows the
  * mark only, and a Telegram secret chat has its own self-destruct timer
- * (e2e-bar.ts).
+ * (e2e-bar.ts). An OTR secret chat has none: its id would be the contact's
+ * bare JID, so a timer picked there would land on the ordinary chat (audit
+ * 2026-11-02 U1-2).
  */
 
 /** Whether the chat takes a timer from us whatever our role: a 1:1 chat with a contact. */
 export function ephemeralChat(chat: ChatEntry): boolean {
-    return !chat.groupchat && !isPm(chat) && !isMtproto(chat);
+    return !chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat);
 }
 
 /** Whether we may set this chat's timer now: a contact's, or a room's we moderate. */
@@ -52,7 +55,7 @@ contribute('chat-header', 130, ({ acc, chat }, store) => [entry(acc, chat, store
  * in a room we do not moderate and in a PM. Nothing while it is off.
  */
 export function ephemeralMark(store: Store | null | undefined, acc: string, chat: ChatEntry) {
-    if (!store) return nothing;
+    if (!store || isSecret(chat)) return nothing;
     const ctl = ephemeral(store);
     const jid = timerJid(chat);
     if (!isMtproto(chat)) ctl.ensure(acc, jid);

@@ -2,7 +2,6 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Batcher } from './batch.js';
 import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
-import { secretRow } from './secret-chat.js';
 
 /**
  * The PEP half of drafts (NOTIFY.md §3). `Drafts` holds what the field
@@ -100,8 +99,10 @@ export class DraftSync {
         this.#timers.delete(k);
         const text = this.#drafts.get(acc, jid).text;
         if (text === (this.#published.get(k) ?? '')) return;
-        // A secret chat's words stay on this device: never published.
-        if (secretRow(this.#store.state.chats, acc, jid)) return;
+        // A secret chat's (OTR or MTProto) goes to libtacky like any chat's:
+        // its `chats draft` saves it on this device and never publishes it
+        // (chatsync.tcl, `Secret`), so it outlives a reload or a lock (the
+        // user, 2026-11-02: "Keep, local only").
         this.#published.set(k, text);
         try {
             this.#store.api.chatDraft(acc, jid, text);

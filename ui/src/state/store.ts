@@ -763,7 +763,7 @@ export class Store {
     sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number; mentions?: Mention[] } & SendOptions = {}): void {
         const opts: SendOptions = { ...(extra.silent ? { silent: true } : {}), ...(extra.at ? { at: extra.at } : {}) };
         const { activeAccount, openChat } = this.#state;
-        if (!activeAccount || !openChat) return;
+        if (!activeAccount || !openChat || this.#refuseFiles(activeAccount, openChat)) return;
         let any = false;
         for (const file of files) {
             if (opts.silent || opts.at) this.#sendOpts.set(file, opts);
@@ -784,6 +784,19 @@ export class Store {
         }
         // Our own file goes out: the feed follows it down (chat-view's rule 3).
         if (any && !opts.at) this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * A secret chat, OTR's or Telegram's, carries text only: its files are
+     * refused here, before the page asks for an upload slot, since libtacky
+     * refuses one only at `send_file`, after the bytes would have gone up in
+     * clear to the user's server (audit 2026-11-02 UI3-3).
+     */
+    #refuseFiles(acc: string, chat: string): boolean {
+        const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
+        if (row?.kind !== 'secret' && row?.kind !== 'mtproto') return false;
+        this.ui.toast(t('A secret chat carries text only.'), 5000);
+        return true;
     }
 
     /**
@@ -816,7 +829,7 @@ export class Store {
      */
     sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
-        if (!acc || !chat || !files.length) return;
+        if (!acc || !chat || !files.length || this.#refuseFiles(acc, chat)) return;
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
         for (const f of files) this.#sends.delete(f);

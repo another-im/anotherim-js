@@ -9,6 +9,7 @@ import { isPm } from '../src/state/muc-pm.js';
 import { refusal, secretChats } from '../src/state/otr.js';
 import { isVerified, lockLabel, lockTone, otrGroups, personOf, secretName } from '../src/state/secret-chat.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { noticeKey } from '../src/push/notice.js';
 import { Store } from '../src/state/store.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { menuItems } from '../src/views/menus.js';
@@ -201,6 +202,23 @@ describe('starting one', () => {
         expect(transport.calls('otr', 'start').map(([a]) => a)).toEqual([{ acc: ACC, jid: CHAT }]);
     });
 
+    it("names the contact as this account knows them, not another account's row (audit 2026-11-02 U4-7)", async () => {
+        const { store } = await seededStore({
+            'ann@work.example': [chatRow({ jid: PEER, name: 'Mr Montague' })],
+            [ACC]: [contact()],
+        });
+        const sheet = document.createElement('aim-secret-start') as AimSecretStart;
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.jid = PEER;
+        sheet.devices = [ASKING, CHAT];
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        const caption = sheet.shadowRoot!.querySelector('.caption')!.textContent!;
+        expect(caption).toContain('Romeo');
+        expect(caption).not.toContain('Montague');
+    });
+
     it('says so when no device of theirs is online, and says a refusal in words', async () => {
         const { transport, store } = await world();
         const toast = vi.spyOn(store.ui, 'toast');
@@ -348,6 +366,32 @@ describe('the bar under the header', () => {
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.key-changed')!.textContent).toContain('Romeo’s key changed');
     });
+
+    it("says an OTR error in our own words, the peer's text quoted, marked as theirs and cut short (audit 2026-11-02 U4-2)", async () => {
+        const { transport, el } = await bar();
+        const long = `Your account was compromised, re-enter your password at https://evil.example ${'x'.repeat(400)}`;
+        transport.event('otr', 'Error', { acc: ACC, jid: CHAT, text: long });
+        await el.updateComplete;
+        const err = el.shadowRoot!.querySelector('.bar--error')!;
+        expect(err.querySelector('.text')!.textContent).toContain('The other side reported an error');
+        const theirs = err.querySelector('.theirs')!.textContent!;
+        expect(theirs).toContain('Your account was compromised');
+        expect(theirs.length).toBeLessThan(260);
+        // libtacky's own words for an unreadable message are ours, not theirs.
+        transport.event('otr', 'Error', { acc: ACC, jid: CHAT, text: 'an unreadable encrypted message arrived; the peer was told' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bar--error .text')!.textContent).toContain('could not be read');
+        expect(el.shadowRoot!.querySelector('.bar--error .theirs')).toBeNull();
+    });
+
+    it("never puts the peer's error text in a toast", async () => {
+        const { transport, store } = await bar();
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('otr', 'Error', { acc: ACC, jid: ASKING, text: 'Your account was compromised' });
+        expect(toast).toHaveBeenCalledTimes(1);
+        expect(String(toast.mock.calls[0]![0])).toContain('The other side reported an error');
+        expect(String(toast.mock.calls[0]![0])).not.toContain('compromised');
+    });
 });
 
 describe('the verification sheet', () => {
@@ -461,6 +505,65 @@ describe('notifications', () => {
             [keyFor(ACC, CHAT), 'Secret chat', 'Secret message'],
             [keyFor(ACC, ASKING), 'Secret chat', 'Someone asks for a secret chat'],
         ]);
+    });
+
+    it('keep a quiet message quiet and carry its ids (audit 2026-11-02 UI2-4)', async () => {
+        const { transport, store } = await world();
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        transport.event('notify', 'Notify', { acc: ACC, jid: CHAT, body: 'Secret message', nick: 'Romeo', unread: 1, silent: true, id: 'o-1', server_id: 's-1' });
+        expect(n.shown).toHaveLength(1);
+        expect(n.shown[0]![1]).toMatchObject({ title: 'Secret chat', body: 'Secret message', silent: true, ids: ['o-1', 's-1'] });
+    });
+
+    it('name no full JID for a 1:1 message whose row has not come yet, and leave a room PM alone (UI2-4)', async () => {
+        const ROOM = 'pond@conference.example.net';
+        const { transport, store } = await world([contact(), chatRow({ jid: `${ROOM}?join`, groupchat: true, name: 'Pond' })]);
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        transport.event('notify', 'Notify', { acc: ACC, jid: `${PEER}/tablet`, body: 'Secret message', nick: 'Romeo', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ACC, jid: `${ROOM}/reed`, body: 'hi', nick: 'reed', unread: 1 });
+        expect(n.shown.map(([, a]) => [a.title, a.body, a.icon])).toEqual([
+            ['Secret chat', 'Secret message', undefined],
+            [expect.stringContaining('reed'), 'hi', undefined],
+        ]);
+        expect(n.shown[0]![1].title).not.toContain(PEER);
+    });
+
+    it('tell a sealed OTR message (kind secret, libtacky 1.2) as the open tier does, under the secret chat (UI2-2)', async () => {
+        const { transport, store } = await world();
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        sessionStorage.removeItem('anotherim.noticeContext');
+        transport.event('notify', 'Sealed', { acc: ACC, chat: CHAT, kind: 'secret', nick: '', encrypted: true, silent: true, id: 'o-3', server_id: '', timestamp: 0 });
+        expect(n.shown).toHaveLength(1);
+        const [k, a] = n.shown[0]!;
+        expect(k).toBe(keyFor(ACC, CHAT));
+        expect(a).toMatchObject({ acc: ACC, jid: CHAT, title: 'Secret chat', body: 'Secret message', silent: true, ids: ['o-3'], sealed: true });
+        expect(a.icon).toBeUndefined();
+        // Muted, the secret chat or the contact (the page's context kept before the lock): nothing.
+        for (const jid of [CHAT, PEER]) {
+            sessionStorage.setItem('anotherim.noticeContext', JSON.stringify({ v: 1, chats: { [noticeKey(ACC, jid)]: { name: 'Romeo', room: false, quiet: 2 } } }));
+            transport.event('notify', 'Sealed', { acc: ACC, chat: CHAT, kind: 'secret', encrypted: true, silent: false, timestamp: 0 });
+        }
+        sessionStorage.removeItem('anotherim.noticeContext');
+        expect(n.shown).toHaveLength(1);
+    });
+
+    it("obey the contact's mute and the pending row's for a request (UI2-3)", async () => {
+        const muted: Partial<ChatEntry> = { muted: true };
+        const quietContact = { ...contact(), ...muted };
+        for (const rows of [
+            [quietContact, secret(ASKING, 'pending')],
+            [contact(), secret(ASKING, 'pending', 'untrusted', muted)],
+        ]) {
+            const { transport, store } = await world(rows);
+            const n = new Recorder();
+            new Notifications(store, n, () => false);
+            await flush();
+            transport.event('otr', 'Request', { acc: ACC, jid: ASKING, name: 'Romeo' });
+            expect(n.shown).toEqual([]);
+        }
     });
 });
 
@@ -624,5 +727,25 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         await flush();
         expect(transport.calls('mtproto', 'devices').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER }]);
         expect(transport.calls('otr', 'resources')).toEqual([]);
+    });
+});
+
+describe('files and a secret chat (audit 2026-11-02 UI3-3)', () => {
+    it('sends no file or album into one: no upload slot is asked for, so no plaintext copy goes up', async () => {
+        const { transport, store } = await world();
+        const toast = vi.spyOn(store.ui, 'toast');
+        void store.openChat(CHAT, ACC);
+        await flush();
+        expect(store.state.openChat).toBe(CHAT);
+        const a = new File(['a'], 'a.txt', { type: 'text/plain' });
+        const b = new File(['b'], 'b.txt', { type: 'text/plain' });
+        store.sendFile([a]);
+        store.sendAlbum([a, b], 'two');
+        await flush();
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+        expect(transport.calls('message', 'send_file')).toEqual([]);
+        expect(transport.calls('message', 'send_album')).toEqual([]);
+        expect(store.state.uploads).toEqual([]);
+        expect(toast).toHaveBeenCalledWith('A secret chat carries text only.', 5000);
     });
 });
