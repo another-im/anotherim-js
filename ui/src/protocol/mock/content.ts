@@ -239,6 +239,8 @@ export function contentRows(from: string, start: number): Message[] {
                     total: 3,
                     my_choices: [],
                     votes: { a: [0], b: [1], c: [1] },
+                    // Open for a day: its card says when it ends.
+                    deadline: at(6) + 86_400_000_000,
                 },
             },
         }),

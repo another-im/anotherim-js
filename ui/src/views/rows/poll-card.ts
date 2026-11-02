@@ -5,6 +5,7 @@ import { t, tn } from '../../i18n/index.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
 import { cardEvent, cardStyles } from './card-styles.js';
+import { asDate, clock, sinceDate } from '../format.js';
 
 /**
  * A poll (ProcessOne's urn:fluux:poll:0 since libtacky 1.2.0, its content
@@ -22,7 +23,9 @@ import { cardEvent, cardStyles } from './card-styles.js';
  * back; the author has "Close poll". A poll a room has not confirmed yet
  * has no id to vote by, and says so. A <poll-closed/> message (`closes`) is
  * a row of its own, the creator's final tally, marked when libtacky could
- * not yet check it against its poll (`verified` false). Every tap is a
+ * not yet check it against its poll (`verified` false). An open poll with a
+ * deadline says when it ends ("Ends 18:00"), and turns to its final results
+ * at that moment by a timer of its own (the user, 2026-11-02). Every tap is a
  * `card-action` for the chat view (state/content.ts), which sends `polls
  * vote` or `polls close`; the row comes back as `message <Edited>`.
  */
@@ -39,6 +42,11 @@ export class AimPollCard extends LitElement {
             .question {
                 font-weight: 600;
                 overflow-wrap: anywhere;
+            }
+
+            .ends {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
             }
 
             .kind {
@@ -203,6 +211,7 @@ export class AimPollCard extends LitElement {
         return html`<div class="poll ${multiple ? 'multiple' : ''}">
             <div class="question">${p.question}</div>
             ${p.description ? html`<div class="description">${p.description}</div>` : nothing}
+            ${over ? nothing : this.#ends(p)}
             <div class="kind">${pollKind(p)}</div>
             ${results ? this.#results(p, mine) : this.#ballot(m, p, ready)}
             ${close && p.verified === false
@@ -221,6 +230,43 @@ export class AimPollCard extends LitElement {
                     : nothing}
             </div>
         </div>`;
+    }
+
+    /**
+     * "Ends 18:00" under an open poll with a deadline, and the one timer that
+     * redraws the card when it passes, so it turns to "Final results"
+     * without a reload. A timer runs at most ~24 days (setTimeout's limit);
+     * one further off is re-armed when it fires.
+     */
+    #ends(p: Poll) {
+        const d = Number(p.deadline) || 0;
+        if (!d) return nothing;
+        this.#arm(d);
+        return html`<div class="ends">${t('Ends {time}', { time: deadlineTime(d) })}</div>`;
+    }
+
+    #timer: ReturnType<typeof setTimeout> | undefined;
+
+    #arm(deadlineUs: number) {
+        if (this.#timer !== undefined || !this.isConnected) return;
+        const left = Math.max(0, deadlineUs / 1000 - Date.now());
+        this.#timer = setTimeout(() => {
+            this.#timer = undefined;
+            this.requestUpdate();
+        }, Math.min(left + 50, 2 ** 31 - 1));
+    }
+
+    override connectedCallback() {
+        super.connectedCallback();
+        // Back in the page (a list re-attaching its rows): draw again, which
+        // arms the timer anew if the deadline is still ahead.
+        if (this.hasUpdated) this.requestUpdate();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        clearTimeout(this.#timer);
+        this.#timer = undefined;
     }
 
     /** The options to vote on: a tap votes for one answer; for several, a tick, then Vote. */
@@ -284,6 +330,16 @@ export class AimPollCard extends LitElement {
 export function pollPastDeadline(p: Poll, nowUs = Date.now() * 1000): boolean {
     const d = Number(p.deadline) || 0;
     return d > 0 && d <= nowUs;
+}
+
+/**
+ * When a poll's deadline (microseconds) falls, as the app says a moment:
+ * the time alone today ("18:00"), else the short date with it ("3 Nov,
+ * 18:00"), in the viewer's locale and its clock. `now` (ms) is for the tests.
+ */
+export function deadlineTime(deadlineUs: number, now = Date.now()): string {
+    const d = asDate(deadlineUs);
+    return d.toDateString() === new Date(now).toDateString() ? clock(deadlineUs) : sinceDate(d.getTime());
 }
 
 /**

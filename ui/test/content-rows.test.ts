@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment, Message } from '../src/protocol/model.js';
 import { cardPreview, isCard, isNotice, isService, messageBody, quoteParts } from '../src/protocol/model.js';
 import { attachment } from '../src/protocol/mock/fixtures.js';
@@ -7,13 +7,13 @@ import { contentRows } from '../src/protocol/mock/content.js';
 import { coordinates, mapsUrl } from '../src/state/content.js';
 import { sourceCame } from '../src/state/history.js';
 import { decide, isGeo } from '../src/state/links.js';
-import { birthday } from '../src/views/format.js';
+import { birthday, clock, sinceDate } from '../src/views/format.js';
 import '../src/views/message-row.js';
 import { mediaLayout, type AimMessageRow } from '../src/views/message-row.js';
 import { serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/rows/service-row.js';
 import { liveLine } from '../src/views/rows/location-card.js';
-import { pollKind } from '../src/views/rows/poll-card.js';
+import { deadlineTime, pollKind } from '../src/views/rows/poll-card.js';
 import { shareable } from '../src/views/sheets/share-contact.js';
 
 /*
@@ -275,6 +275,52 @@ describe('a poll', () => {
     it('takes no vote before a room has given it its id', async () => {
         const el = await draw(one({ id: '' }));
         expect([...card(el, 'aim-poll-card').querySelectorAll<HTMLButtonElement>('button.option')].every((b) => b.disabled)).toBe(true);
+    });
+
+    it('says when it ends only when it has a deadline and is open', async () => {
+        expect(card(await draw(one()), 'aim-poll-card').querySelector('.ends')).toBeNull();
+        const soon = Date.now() * 1000 + 3600_000_000;
+        const c = card(await draw(one({ deadline: soon, description: 'Friday' })), 'aim-poll-card');
+        // Under the question and its description, above the kind line.
+        expect(c.querySelector('.description + .ends + .kind')).not.toBeNull();
+        expect(c.querySelector('.ends')!.textContent).toBe(`Ends ${deadlineTime(soon)}`);
+        expect(card(await draw(one({ deadline: soon, closed: true })), 'aim-poll-card').querySelector('.ends')).toBeNull();
+        expect(card(await draw(one({ deadline: Date.now() * 1000 - 1_000_000 })), 'aim-poll-card').querySelector('.ends')).toBeNull();
+    });
+
+    it('says the time alone today, the short date with it another day', () => {
+        const now = new Date(2026, 10, 2, 10, 0).getTime();
+        const today = new Date(2026, 10, 2, 18, 30).getTime() * 1000;
+        const later = new Date(2026, 10, 5, 9, 15).getTime() * 1000;
+        expect(deadlineTime(today, now)).toBe(clock(today));
+        expect(deadlineTime(later, now)).toBe(sinceDate(later / 1000));
+        expect(deadlineTime(later, now)).not.toBe(clock(later));
+    });
+
+    it('turns to its final results at the deadline, without a reload, and lets its timer go when removed', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 10, 2, 10, 0));
+            const el = await draw(one({ deadline: (Date.now() + 60_000) * 1000 }));
+            const poll = el.shadowRoot!.querySelector('aim-poll-card') as unknown as HTMLElement & { updateComplete: Promise<unknown> };
+            const c = poll.shadowRoot!;
+            expect(c.querySelector('.ends')!.textContent).toBe(`Ends ${clock((Date.now() + 60_000) * 1000)}`);
+            expect(c.querySelector('.kind')!.textContent).toBe('Public poll');
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(c.querySelector('.kind')!.textContent).toBe('Public poll');
+            await vi.advanceTimersByTimeAsync(31_000);
+            await poll.updateComplete;
+            expect(c.querySelector('.kind')!.textContent).toBe('Final results');
+            expect(c.querySelector('.ends')).toBeNull();
+            expect(c.querySelector('button.option')).toBeNull();
+            // A second card's timer is let go when the card leaves the page.
+            const other = await draw(one({ deadline: (Date.now() + 600_000) * 1000 }));
+            const before = vi.getTimerCount();
+            other.remove();
+            expect(vi.getTimerCount()).toBe(before - 1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('is worded by its kind', () => {
