@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { build as esbuild } from 'esbuild';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { execFileSync, spawn } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
 
@@ -188,6 +188,47 @@ function mockSsoBroker(): Plugin {
                         });
                 });
             });
+        },
+    };
+}
+
+/**
+ * The source maps beside the build, not in it: `<outDir>.maps/` (ui/dist.maps
+ * for ui/dist), the same tree of names, emptied by each build as the output
+ * is. Tauri embeds every file under its frontendDist in the binary
+ * (tauri-codegen's embedded_assets.rs walks the whole directory), so the
+ * maps in ui/dist were 1.7 MB of each apk, AppImage, Flatpak and exe that
+ * nothing ever reads -- 60 % of the embedded UI (tools/perf/bundle-size.mjs,
+ * the performance pass of 2026-11-02: "please all the attention on
+ * optimization and speed") -- and dist/web served them to anyone who asked.
+ * A reported stack trace is read against the copy beside the build, as
+ * before. The mock build keeps its maps in place: it is never shipped, and
+ * tools/bench-catchup-webkit.py reads them there.
+ */
+function mapsBeside(): Plugin {
+    let outDir = 'dist';
+    return {
+        name: 'anotherim-maps-beside',
+        apply: 'build',
+        configResolved(config) {
+            outDir = resolve(config.root, config.build.outDir);
+        },
+        async writeBundle() {
+            if (process.env.VITE_MOCK || this.meta.watchMode) return;
+            const maps = `${outDir}.maps`;
+            await rm(maps, { recursive: true, force: true });
+            const move = async (dir: string): Promise<void> => {
+                for (const entry of await readdir(join(outDir, dir), { withFileTypes: true })) {
+                    const rel = join(dir, entry.name);
+                    if (entry.isDirectory()) {
+                        await move(rel);
+                    } else if (entry.name.endsWith('.map')) {
+                        await mkdir(join(maps, dir), { recursive: true });
+                        await rename(join(outDir, rel), join(maps, rel));
+                    }
+                }
+            };
+            await move('');
         },
     };
 }
@@ -455,15 +496,16 @@ export default defineConfig({
         __BUILD_DATE__: JSON.stringify(BUILD.date),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback()],
+    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), mapsBeside()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },
     build: {
         target: BUILD_TARGET,
-        // Maps beside the chunks, to read a reported stack trace against,
-        // but no sourceMappingURL in them: the webview and a visitor's
-        // browser never fetch them.
+        // Maps to read a reported stack trace against, but no
+        // sourceMappingURL in the chunks: the webview and a visitor's
+        // browser never fetch them; mapsBeside() moves them out of the
+        // output.
         sourcemap: 'hidden',
     },
     // The Tcl-under-Emscripten worker is loaded with
