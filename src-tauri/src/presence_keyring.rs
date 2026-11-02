@@ -253,7 +253,7 @@ mod hello {
 
     impl Signer for Hello {
         fn supported(&self) -> Result<bool, PresenceError> {
-            KeyCredentialManager::IsSupportedAsync().and_then(|op| op.get()).map_err(failed)
+            KeyCredentialManager::IsSupportedAsync().and_then(|op| op.join()).map_err(failed)
         }
 
         /// RSA-2048 PKCS#1 v1.5 over SHA-256, the credential's only kind:
@@ -265,12 +265,12 @@ mod hello {
         /// when the truth is that the key is gone).
         fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
             let name = name(self.0);
-            let mut found = KeyCredentialManager::OpenAsync(&name).and_then(|op| op.get()).map_err(failed)?;
+            let mut found = KeyCredentialManager::OpenAsync(&name).and_then(|op| op.join()).map_err(failed)?;
             if found.Status().map_err(failed)? == KeyCredentialStatus::NotFound {
                 if !create {
                     return Ok(None);
                 }
-                found = forward(|| KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists).and_then(|op| op.get()))
+                found = forward(|| KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists).and_then(|op| op.join()))
                     .map_err(failed)?;
             }
             status(found.Status().map_err(failed)?)?;
@@ -278,7 +278,7 @@ mod hello {
             let writer = DataWriter::new().map_err(failed)?;
             writer.WriteBytes(challenge).map_err(failed)?;
             let data = writer.DetachBuffer().map_err(failed)?;
-            let signed = forward(|| credential.RequestSignAsync(&data).and_then(|op| op.get())).map_err(failed)?;
+            let signed = forward(|| credential.RequestSignAsync(&data).and_then(|op| op.join())).map_err(failed)?;
             let answered = signed.Status().map_err(failed)?;
             if answered == KeyCredentialStatus::NotFound && !create {
                 return Ok(None);
@@ -292,7 +292,7 @@ mod hello {
 
         fn forget(&self) -> Result<(), PresenceError> {
             // None there is not an error.
-            let _ = KeyCredentialManager::DeleteAsync(&name(self.0)).and_then(|op| op.get());
+            let _ = KeyCredentialManager::DeleteAsync(&name(self.0)).and_then(|op| op.join());
             Ok(())
         }
 
