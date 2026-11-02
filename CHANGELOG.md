@@ -78,6 +78,14 @@ new words: the end-to-end tests find controls by their English labels.
   now says. The portable copy no longer leaves a toast registration that
   outlives it or competes with an installed copy. None of this has been
   run on Windows yet.
+- Windows notifications work like a messenger's: one per chat, replaced
+  as messages come and gone from the Action Center once the chat is read
+  here or on another device; a click opens the chat and a Reply box sends
+  an answer from the notification itself. The chat's picture is the round
+  icon beside the text. A message sent silently, Do Not Disturb or Focus
+  assist, a full-screen game or a presentation: no sound and no banner
+  (still listed in the Action Center). Quitting the app takes its
+  notifications with it. Not run on Windows yet.
 - Linux: less work at idle and at full screen. The fix for the chat
   header blinking on NVIDIA (0.7.20) turned off more of WebKit's partial
   redraw than it needed to, so a blinking cursor or a spinner repainted

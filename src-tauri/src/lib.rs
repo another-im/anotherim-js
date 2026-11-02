@@ -103,6 +103,11 @@ mod win_registry;
 pub mod autostart_run;
 // When a notice flashes the Windows taskbar button: plain std (`make test-shell`).
 pub mod attention;
+// The Windows toasts' XML, tag and group, and the quiet-state rule: plain
+// std (`make test-shell`), the WinRT calls in notify_windows.rs.
+pub mod toast;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod notify_windows;
 // The main window's place kept between starts on Windows: plain std
 // (`make test-shell`), the window's calls in window_frame.rs.
 pub mod main_place;

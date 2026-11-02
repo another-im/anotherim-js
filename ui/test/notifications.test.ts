@@ -12,8 +12,8 @@ const shell = vi.hoisted(() => ({
     activated: null as ((e: { payload: { key: string } }) => void) | null,
 }));
 vi.mock('@tauri-apps/api/event', () => ({
-    listen: async (_name: string, fn: (e: { payload: { key: string } }) => void) => {
-        shell.activated = fn;
+    listen: async (name: string, fn: (e: { payload: { key: string } }) => void) => {
+        if (name === 'notification://activated') shell.activated = fn;
         return () => undefined;
     },
 }));
