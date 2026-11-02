@@ -878,6 +878,11 @@ pub fn run() {
     // another.im rather than Windows PowerShell (aumid.rs, issue #28).
     #[cfg(target_os = "windows")]
     crate::aumid_windows::at_start();
+    // Windows: xmpp: links routed here and the app in Default apps, for
+    // the portable copy and an installed one whose keys went missing
+    // (url_scheme.rs); the default instance's alone.
+    #[cfg(target_os = "windows")]
+    crate::url_scheme_windows::at_start();
     builder()
         .build(context())
         .expect("anotherim: the Tauri app failed to start")

@@ -93,6 +93,11 @@ mod aumid_windows;
 mod win_registry;
 // The autostart's `Run` value on Windows: plain std (`make test-shell`).
 pub mod autostart_run;
+// The xmpp: scheme and the Default apps entry on Windows: plain std
+// (`make test-shell`), written at start by url_scheme_windows.rs.
+pub mod url_scheme;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod url_scheme_windows;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The JNI string conversions the Android entries share.
