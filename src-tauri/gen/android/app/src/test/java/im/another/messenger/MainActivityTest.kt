@@ -148,6 +148,38 @@ class MainActivityTest {
     assertFalse(s.activity.isFinishing)
   }
 
+  @Test fun atTheChatListsRootTheSystemsBackApplies() {
+    // The shell audit of 2026-11-02, android-14: the page says it has
+    // nothing to close, the callback goes off, and the dispatcher has no
+    // callback left of ours -- the system's predictive back-to-home.
+    val s = Shell()
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    s.bridge.setBackHandled(false)
+    Shell.idle()
+    assertFalse(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    s.bridge.setBackHandled(true)
+    Shell.idle()
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    s.activity.onBackPressedDispatcher.onBackPressed()
+    assertEquals(1, s.page.scripts.count { it.contains("__anotherBack") })
+    // Turned off, then a new page (a renderer recreated): asked again until it says.
+    s.bridge.setBackHandled(false)
+    Shell.idle()
+    s.activity.onWebViewCreate(s.page)
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+  }
+
+  @Config(sdk = [30])
+  @Test fun onAndroid11ThePageIsAlwaysAskedForTheSystemWouldFinishTheApp() {
+    val s = Shell()
+    s.bridge.setBackHandled(false)
+    Shell.idle()
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    assertTrue(Back.enabled(false, 30))
+    assertFalse(Back.enabled(false, 31))
+    assertTrue(Back.enabled(true, 36))
+  }
+
   @Test fun backWithNoPageYetLeavesTheAppRunning() {
     val c = Robolectric.buildActivity(MainActivity::class.java).setup()
     c.get().onBackPressedDispatcher.onBackPressed()

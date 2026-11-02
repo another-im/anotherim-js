@@ -48,7 +48,7 @@ import { openOrSave } from './chat-actions.js';
 import { viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
-import { onDismissLayer } from '../state/shell.js';
+import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
 
@@ -226,15 +226,20 @@ export class AimAppShell extends LitElement {
         window.addEventListener('keydown', this.#onKey);
         // Esc closes the add-account sheet before it takes the columns
         // down (views/attached-columns.ts, a layer below this one).
-        this.#offLayer = onDismissLayer(() => {
-            if (this.sheet !== 'none') {
-                // A way in's screen goes back to the menu first.
-                if (!this.renderRoot.querySelector('aim-add-account')?.back()) this.#closeSheet();
-                return true;
-            }
-            // The welcome screen's way in goes back to its first screen.
-            return !!this.renderRoot.querySelector('aim-welcome')?.back();
-        });
+        this.#offLayer = onDismissLayer(
+            () => {
+                if (this.sheet !== 'none') {
+                    // A way in's screen goes back to the menu first.
+                    if (!this.renderRoot.querySelector('aim-add-account')?.back()) this.#closeSheet();
+                    return true;
+                }
+                // The welcome screen's way in goes back to its first screen.
+                return !!this.renderRoot.querySelector('aim-welcome')?.back();
+            },
+            // The welcome screen is taken as open: whether its way in is on a
+            // later screen is its own, and asking the page there costs nothing.
+            () => this.sheet !== 'none' || !!this.renderRoot.querySelector('aim-welcome'),
+        );
         this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
@@ -462,6 +467,8 @@ export class AimAppShell extends LitElement {
     }
 
     override updated() {
+        // The sheet or the welcome screen may have come or gone: the back gesture's owner with them.
+        backMayChange(this.store);
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
         if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');

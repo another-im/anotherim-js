@@ -206,18 +206,26 @@ class MainActivity : TauriActivity() {
     // (handleBackNavigation = false), so without this the system finished
     // the activity: a swipe in a chat closed the app (the user, 2026-09-28).
     // moveTaskToBack keeps the process, and the backend in it, alive.
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-      override fun handleOnBackPressed() {
-        val wv = webView
-        if (wv == null) {
-          moveTaskToBack(true)
-          return
-        }
-        wv.evaluateJavascript("(typeof window.__anotherBack === 'function' && window.__anotherBack()) ? 1 : 0") { result ->
-          if (result != "1") moveTaskToBack(true)
-        }
+    // At the chat list's root the page turns this off (setBackHandled; the
+    // shell audit of 2026-11-02, android-14) and the system's own back
+    // applies: on Android 12+ a root launcher activity goes to the
+    // background, as moveTaskToBack did, and 15/16 animate the predictive
+    // back-to-home, which a callback that is always on never let them.
+    onBackPressedDispatcher.addCallback(this, backCallback)
+  }
+
+  /** The page's back, on until the page says it has nothing to close (setBackHandled). */
+  private val backCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val wv = webView
+      if (wv == null) {
+        moveTaskToBack(true)
+        return
       }
-    })
+      wv.evaluateJavascript("(typeof window.__anotherBack === 'function' && window.__anotherBack()) ? 1 : 0") { result ->
+        if (result != "1") moveTaskToBack(true)
+      }
+    }
   }
 
   // Liveness, as the Qt client's Android side does it (LIVENESS §6a, §9):
@@ -556,6 +564,8 @@ class MainActivity : TauriActivity() {
   // the bridge is in the page's window from its first script on.
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
+    // A new page (a renderer recreated) is asked until it says otherwise.
+    backCallback.isEnabled = true
     webView.addJavascriptInterface(ShellBridge(), "AndroidShell")
     RendererGuard.wrap(webView, ::rendererGone)
   }
@@ -776,6 +786,15 @@ class MainActivity : TauriActivity() {
           page("window.__anotherCallPermission && window.__anotherCallPermission(" + (if (granted) "true" else "false") + ")")
         }
       }
+    }
+
+    /**
+     * Whether a step back is the page's now (state/shell.ts backMayChange):
+     * false at the chat list's root (Back.enabled says when that is taken).
+     */
+    @JavascriptInterface
+    fun setBackHandled(handled: Boolean) {
+      runOnUiThread { backCallback.isEnabled = Back.enabled(handled, Build.VERSION.SDK_INT) }
     }
 
     /**
@@ -1345,4 +1364,15 @@ class MainActivity : TauriActivity() {
       return (0xFF000000L or rgb).toInt()
     }
   }
+}
+
+/**
+ * When the shell's back callback is on (the shell audit of 2026-11-02,
+ * android-14): while the page has something to close, and always before
+ * Android 12, where the system's back finishes even a root launcher
+ * activity and so would close the messages with the task (DeviceLock):
+ * there the page is asked and the app moved back by hand, as before.
+ */
+object Back {
+  fun enabled(pageHandles: Boolean, sdk: Int): Boolean = pageHandles || sdk < 31
 }

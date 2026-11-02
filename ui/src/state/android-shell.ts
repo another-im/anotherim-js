@@ -232,6 +232,12 @@ export interface AndroidShell {
     deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
+    /**
+     * Whether a step back is the page's now (state/shell.ts backMayChange):
+     * false at the chat list's root, where the system's own back applies
+     * (predictive back-to-home, the app to the background). Since 0.7.21.
+     */
+    setBackHandled?(handled: boolean): void;
 }
 
 /** What `deviceUnlock` is asked to do (see there). */

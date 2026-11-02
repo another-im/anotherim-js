@@ -131,7 +131,13 @@ export class AttachedColumns implements ReactiveController {
             details(store).subscribe(() => this.#host.requestUpdate()),
             // The console's capture made, or stopped.
             xmlConsoleDock(store).subscribe(() => this.#host.requestUpdate()),
-            onDismissLayer(() => this.#dismiss()),
+            onDismissLayer(
+                () => this.#dismiss(),
+                () => {
+                    const store = this.#store();
+                    return xmlConsoleDock(store).shown || (details(store).visible && this.#detailsDrawn());
+                },
+            ),
         ];
     }
 
