@@ -1,10 +1,10 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { isNotice, type ThreadRow } from '../protocol/model.js';
+import { isNotice, sameChat, type ThreadRow } from '../protocol/model.js';
 import { label } from '../state/drafts.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
-import { stamp } from './format.js';
+import { shortJid, stamp } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
@@ -110,7 +110,9 @@ export class AimThreadsSheet extends LitElement {
 
     override render() {
         const list = threads(this.store).list;
-        return html`<aim-sheet data-sheet="threads" ?inline=${this.inline} ?take-focus=${this.inline} heading=${t('Threads')}>
+        // Beside the chat the heading names the chat whose threads these are
+        // (audit 2026-11-02 U4-4); the column goes when another chat is opened.
+        return html`<aim-sheet data-sheet="threads" ?inline=${this.inline} ?take-focus=${this.inline} heading=${this.inline && this.#name() ? t('Threads — {name}', { name: this.#name() }) : t('Threads')}>
             ${list.length
                 ? html`<ul>
                       ${list.map(
@@ -130,6 +132,12 @@ export class AimThreadsSheet extends LitElement {
         </aim-sheet>`;
     }
 
+    #name(): string {
+        const s = this.store.state;
+        const entry = s.chats.find((c) => sameChat(c, s.activeAccount, s.openChat));
+        return entry?.name || (s.openChat ? shortJid(s.openChat) : '');
+    }
+
     #pick(t: ThreadRow) {
         threads(this.store).openPane(t.thread, t.parent ?? '', t.root ?? null);
         // Over the window the list goes; beside the chat it stays, the next thread a click away.
@@ -144,7 +152,7 @@ export function replies(n: number): string {
 
 registerDialog(
     'threads',
-    { surfaces: ['modal', 'attached'], width: '380px' },
+    { surfaces: ['modal', 'attached'], width: '380px', chatBound: true },
     (_props, { store, close, mode }) => html`<aim-threads-sheet ?inline=${mode === 'attached'} .store=${store} .close=${close}></aim-threads-sheet>`,
 );
 

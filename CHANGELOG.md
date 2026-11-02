@@ -30,6 +30,18 @@ new words: the end-to-end tests find controls by their English labels.
   the settings list, "anotherim-js 0.7.20 (Linux, flatpak)" and
   "libtacky 1.1.18 (3d7e9f3a)", each copied with a tap; the app's
   certificates moved to the end of Accounts.
+- Settings: the category "Accounts" is now "Accounts & connection".
+- When a server's certificate is not the one you trusted before, the
+  question no longer offers "Ignore for 7 days" (which would take any
+  certificate that server shows for a week): only Cancel and the red
+  "Trust this certificate". A certificate seen for the first time keeps it.
+- OMEMO keys: "Set all keys…" asks before it changes anything, and
+  leaves a key you marked Not trusted as it is unless you tick it in
+  that question.
+- Scheduled messages, threads, media and OMEMO keys beside the chat
+  name the chat in their heading and close when another chat or account
+  is opened. A window beside the chat that moves over it (or back) for
+  want of room or by the setting keeps its page and what was typed.
 - Encryption information is now "OMEMO keys", a key list like Gajim's:
   each key on one row with its name, number and OMEMO version (Both,
   OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint

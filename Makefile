@@ -550,11 +550,22 @@ coverage-worker: tacky-checkout
 # The web client: the UI and the wasm backend, ready for any static server.
 
 ## web: build everything a static server needs, into dist/web
+# Each text or wasm file over 1 KiB gets a gzip -9 copy beside it (x.gz), which
+# the web image's nginx sends as it is (gzip_static) instead of compressing
+# at level 1 on every request, as it did, or not at all: the backend's
+# tacky.data, 9.3 MiB of Tcl scripts, went out uncompressed, as nginx gzips
+# no application/octet-stream. A first visit's download went 13.3 -> 5.4 MB
+# (tools/perf/web-transfer.sh, the performance pass of 2026-11-02). -n: no
+# name or time in them, so one commit gives one tree.
+WEB_PRECOMPRESS = find $(WEBDIST) -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.html' \
+	-o -name '*.wasm' -o -name '*.data' -o -name '*.json' -o -name '*.webmanifest' -o -name '*.svg' -o -name '*.ico' \) \
+	-exec gzip -9 -n -k -f {} +
 web: worker-host $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_BACKEND=worker $(NPM) run build -- --outDir ../$(WEBDIST) --emptyOutDir
 	mkdir -p $(WEBDIST)/tacky
 	cp $(WORKER)/web/tacky-worker.js $(WORKER)/web/store.js $(WORKER)/build/tacky.mjs \
 	   $(WORKER)/build/tacky.wasm $(WORKER)/build/tacky.data $(WEBDIST)/tacky/
+	$(WEB_PRECOMPRESS)
 	@echo
 	@echo "$(WEBDIST) is ready. It is a plain static tree:"
 	@echo "    make serve                # or point any static server at it"

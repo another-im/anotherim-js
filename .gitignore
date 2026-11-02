@@ -1,5 +1,7 @@
 # Build output
 ui/dist/
+# The build's source maps, kept beside it (vite.config.ts mapsBeside).
+ui/dist.maps/
 ui/dist-eesti/
 ui/node_modules/
 # What flatpak/build.sh hands the sandbox in place of git (vite.config.ts buildInfo).

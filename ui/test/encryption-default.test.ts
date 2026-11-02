@@ -166,7 +166,9 @@ describe('the first start on the desktop', () => {
         const dialog = store.ui.state.dialog!;
         expect(dialog).toMatchObject({ type: 'confirm', title: 'Your data is not encrypted', confirm: 'OK' });
         expect((dialog as { text?: string }).text).toContain('stay in plain files on this device');
-        expect((dialog as { text?: string }).text).toContain('Preferences › Privacy and security');
+        // No passphrase offered (the user, 2026-10-25: "Remove it fully"; again 2026-11-02).
+        expect((dialog as { text?: string }).text).toContain('encrypted at the first start a keyring answers');
+        expect((dialog as { text?: string }).text).not.toMatch(/passphrase/i);
         expect(store.settings.get('plain_warned')).toBe('1');
         (dialog as { resolve: (ok: boolean) => void }).resolve(true);
         expect(store.ui.state.dialog).toBeNull();

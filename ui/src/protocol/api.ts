@@ -437,11 +437,6 @@ export class TackyApi {
         return this.wire.storage.decrypt({});
     }
 
-    /** Ask for encryption at the next start. */
-    storageRequestEncrypt(): Promise<unknown> {
-        return this.wire.storage.request_encrypt({});
-    }
-
     /** Ask for decryption at the next start. */
     storageRequestDecrypt(): Promise<unknown> {
         return this.wire.storage.request_decrypt({});

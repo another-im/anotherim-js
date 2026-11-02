@@ -70,29 +70,68 @@ fn settled(app: &AppHandle, sleeps: u64) {
 
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 fn run(app: &AppHandle, steps: Vec<Step>) {
+    // The sleep's close, and the pages' `device-locked` with it, only where
+    // the store has a main tier to close (device_lock.rs [device_lock::closes_main]):
+    // `storage info` asked first, on a thread of its own as every request here.
+    let (module, method, args) = device_lock::request(device_lock::Change::Locked);
+    let close = Step::Ask(module, method, args);
+    let closing = steps.contains(&close);
+    if closing {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let info = crate::app::shell_request("storage", "info", "{}").ok();
+            let status = info.as_ref().and_then(|i| i.get("status")).and_then(|s| s.as_str());
+            let split = info.as_ref().and_then(|i| i.get("split")).and_then(split_flag);
+            if !device_lock::closes_main(status, split) {
+                crate::lock_log::note(&format!("nothing to close: storage is {}, split {split:?}", status.unwrap_or("?")));
+                return;
+            }
+            run_one(&app, Step::Page(device_lock::PAGE_EVENT));
+            run_one(&app, close);
+        });
+    }
     for step in steps {
-        match step {
-            Step::Page(event) => {
-                crate::lock_log::note(&format!("to the pages: {event}"));
-                let _ = app.emit(event, ());
-            }
-            Step::Ask(module, method, args) => {
-                crate::lock_log::note(&format!("asking libtacky: {module} {method} {args}"));
-                std::thread::spawn(move || match crate::app::shell_request(module, method, args) {
-                    Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
-                    Err(err) => {
-                        crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
-                        eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
-                    }
-                });
-            }
-            Step::Settle(sleeps) => {
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(device_lock::WAKE_SETTLE_MS));
-                    settled(&app, sleeps);
-                });
-            }
+        if closing && (step == close || step == Step::Page(device_lock::PAGE_EVENT)) {
+            continue;
+        }
+        run_one(app, step);
+    }
+}
+
+/// `storage info`'s `split` as the wire may give it: a bool, a number or "1"/"true".
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn split_flag(v: &serde_json::Value) -> Option<bool> {
+    match v {
+        serde_json::Value::Bool(b) => Some(*b),
+        serde_json::Value::Number(n) => n.as_i64().map(|n| n != 0),
+        serde_json::Value::String(s) => Some(s == "1" || s == "true"),
+        _ => None,
+    }
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn run_one(app: &AppHandle, step: Step) {
+    match step {
+        Step::Page(event) => {
+            crate::lock_log::note(&format!("to the pages: {event}"));
+            let _ = app.emit(event, ());
+        }
+        Step::Ask(module, method, args) => {
+            crate::lock_log::note(&format!("asking libtacky: {module} {method} {args}"));
+            std::thread::spawn(move || match crate::app::shell_request(module, method, args) {
+                Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
+                Err(err) => {
+                    crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
+                    eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
+                }
+            });
+        }
+        Step::Settle(sleeps) => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(device_lock::WAKE_SETTLE_MS));
+                settled(&app, sleeps);
+            });
         }
     }
 }

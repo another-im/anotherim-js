@@ -612,7 +612,36 @@ export class AimTrustList extends LitElement {
         const levels = new Set(d.rows.filter((r) => r.active && settable(r)).map((r) => trustLevel(r)));
         const [only] = levels;
         const current = levels.size === 1 && only ? only : '';
-        this.#openMenu(from, trustMenuItems(current, (level) => d.setAllLevel(level)));
+        this.#openMenu(from, trustMenuItems(current, (level) => void this.#setAll(d, level)));
+    }
+
+    /**
+     * The level picked for all keys, asked first (audit 2026-11-02 U4-5):
+     * one tap must not mark keys verified that nobody compared, nor trust a
+     * key the user refused. The refused ones stay so unless their box is
+     * ticked.
+     */
+    async #setAll(d: OmemoDevices, level: TrustLevel) {
+        const rows = d.rows.filter((r) => r.active && settable(r) && trustLevel(r) !== level);
+        if (!rows.length) return;
+        const refused = level === 'untrusted' ? 0 : rows.filter((r) => trustLevel(r) === 'untrusted').length;
+        const word = level === 'verified' ? t('Verified') : level === 'accepted' ? t('Accepted') : t('Not trusted');
+        const title = t('Set all keys to “{level}”?', { level: word });
+        const text = level === 'verified' ? t('Verified says you compared each key with the other person.') : undefined;
+        let withRefused = false;
+        if (refused) {
+            const answer = await this.store.ui.confirmOption({
+                title,
+                text,
+                option: { label: tn('Also the key you marked Not trusted', 'Also the {n} keys you marked Not trusted', refused) },
+                confirm: t('Set'),
+            });
+            if (!answer) return;
+            withRefused = answer.checked;
+        } else if (!(await this.store.ui.confirm({ title, text, confirm: t('Set') }))) {
+            return;
+        }
+        d.setAllLevel(level, withRefused);
     }
 
     /** A key's trust menu, the trust picked going out unless it is the key's already. */

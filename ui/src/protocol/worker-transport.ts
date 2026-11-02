@@ -2,6 +2,7 @@ import type { InboundFrame, OutboundFrame } from './frames.js';
 import { parseInbound } from './frames.js';
 import { encodeFrame, FrameReader } from './lenpipe.js';
 import type { Transport, TransportFiles } from './transport.js';
+import { takeEarlyWorker } from './backend-choice.js';
 
 /**
  * Frames to and from Tacky running under Emscripten in a Web Worker -- one
@@ -68,7 +69,9 @@ export class WorkerTransport implements Transport {
     start(onFrame: (frame: InboundFrame) => void, onClosed?: (reason: string) => void): Promise<void> {
         this.#onFrame = onFrame;
         this.#onClosed = onClosed ?? null;
-        const worker = new Worker(this.#url, { type: 'module', name: 'tacky' });
+        // The one main.ts started ahead of the views (backend-choice.ts), with what it has said so far.
+        const early = takeEarlyWorker(this.#url);
+        const worker = early?.worker ?? new Worker(this.#url, { type: 'module', name: 'tacky' });
         this.#worker = worker;
         return new Promise<void>((resolve, reject) => {
             this.#bootReject = reject;
@@ -79,7 +82,7 @@ export class WorkerTransport implements Transport {
              * -- and it emits there: `taco`'s constructor announces every
              * account it already knows about.
              */
-            worker.addEventListener('message', (ev: MessageEvent) => {
+            const onMessage = (ev: MessageEvent) => {
                 const msg = ev.data as { type?: string; message?: string; data?: string; code?: string };
                 switch (msg?.type) {
                     case 'ready':
@@ -111,8 +114,14 @@ export class WorkerTransport implements Transport {
                     default:
                         break;
                 }
-            });
-            worker.addEventListener('error', (e) => this.#fail(e.message || 'the backend worker failed'));
+            };
+            const onError = (e: ErrorEvent) => this.#fail(e.message || 'the backend worker failed');
+            worker.addEventListener('message', onMessage);
+            worker.addEventListener('error', onError);
+            for (const [kind, e] of early?.events ?? []) {
+                if (kind === 'message') onMessage(e);
+                else onError(e);
+            }
         });
     }
 

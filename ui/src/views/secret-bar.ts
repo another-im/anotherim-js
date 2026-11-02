@@ -7,6 +7,7 @@ import { secretDevice } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { otrErrorWords } from './secret-words.js';
 
 /**
  * The line under a secret chat's header: what the user should know about
@@ -72,6 +73,11 @@ export class AimSecretBar extends LitElement {
                 font-style: italic;
             }
 
+            .theirs {
+                color: var(--text-dim);
+                font-style: italic;
+            }
+
             .buttons {
                 display: flex;
                 gap: 4px;
@@ -115,10 +121,16 @@ export class AimSecretBar extends LitElement {
         const name = this.name;
         const device = secretDevice(chat);
         const error = otr.error(this.acc, jid);
+        // The peer's own text, quoted and marked as theirs, under our words.
+        const words = error ? otrErrorWords(error) : null;
         const errorBar = error
             ? html`<div class="bar bar--error" role="alert">
                   <span class="glyph">${icon('triangleAlert', 16)}</span>
-                  <span class="text">${error}</span>
+                  <span class="text"
+                      >${words!.line}${words!.theirs
+                          ? html` <span class="theirs">${t('Their words: “{text}”', { text: words!.theirs })}</span>`
+                          : nothing}</span
+                  >
                   <button class="tool close" title=${t('Close')} @click=${() => otr.dismissError(this.acc, jid)}>
                       ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
                   </button>

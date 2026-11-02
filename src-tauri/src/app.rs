@@ -39,6 +39,35 @@ const FRAMES_EVENT: &str = "tacky://frames";
 /// which every page window gets (`page_windows.rs`).
 static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 
+/// The main page listens for frames: set by its first `tacky_ready`.
+static PAGE_READY: ReadyFlag = ReadyFlag::new();
+
+/// How long the frames wait for the main page before they go anyway.
+const PAGE_READY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A flag set once, with a wait for it.
+struct ReadyFlag {
+    set: Mutex<bool>,
+    changed: std::sync::Condvar,
+}
+
+impl ReadyFlag {
+    const fn new() -> Self {
+        Self { set: Mutex::new(false), changed: std::sync::Condvar::new() }
+    }
+
+    fn set(&self) {
+        *self.set.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.changed.notify_all();
+    }
+
+    /// Until it is set, or `limit` has passed.
+    fn wait(&self, limit: std::time::Duration) {
+        let guard = self.set.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = self.changed.wait_timeout_while(guard, limit, |set| !*set);
+    }
+}
+
 /// Hand each page window its share of the queued frames, a run per event,
 /// for as long as the app runs. On a thread of its own, so the backend's
 /// emit callback only queues. `Emitter::emit_str_to` takes the payload as
@@ -46,6 +75,13 @@ static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 /// business with the backend's frames (and no permission to listen for
 /// them).
 fn send_frames(app: AppHandle) {
+    // Nothing until the main page listens (`tacky_ready`): what the backend
+    // says as it starts (`account <Added>` for every account it knows) would
+    // otherwise reach a page that has no listener yet and be lost, which
+    // the backend's start begun before the window makes likelier. Queued
+    // meanwhile; a page that never says so (it failed to start) gets them
+    // after PAGE_READY_WAIT, as before.
+    PAGE_READY.wait(PAGE_READY_WAIT);
     loop {
         let run = FRAMES.take(frame_batch::GATHER);
         // The page windows and the call windows (call_window.rs), each by
@@ -152,10 +188,6 @@ fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> 
 /// taken out of the stream before it reaches the page.
 static SHELL_REQUESTS: Pending = Pending::new();
 
-/// How long the shell waits for the backend's answer to a request of its
-/// own. A call control (`calls accept`) is answered as soon as the backend
-/// has queued the stanza; the wait is for a backend that is busy booting.
-const SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// A page frame whose token is a string the shell would use. Refused, so the
 /// page cannot have a reply to it taken for the shell's (or one of the
@@ -218,7 +250,7 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
         SHELL_REQUESTS.cancel(&token);
         return Err(err);
     }
-    let reply = rx.recv_timeout(SHELL_TIMEOUT).map_err(|_| {
+    let reply = rx.recv_timeout(crate::shell_frames::reply_wait(module, method)).map_err(|_| {
         SHELL_REQUESTS.cancel(&token);
         format!("the backend did not answer {module} {method}")
     })?;
@@ -281,6 +313,7 @@ pub(crate) fn to_page(frame: &str) {
     // block, do not re-enter" holds: `send_frames` hands each page window a
     // run of frames at a time (`frame_batch.rs`), a reply to the window
     // whose token it carries and an event to all (`page_windows.rs`).
+    crate::start_trace::frame();
     FRAMES.push((page_windows::reply_window(frame), frame.to_owned()));
 }
 
@@ -300,6 +333,10 @@ pub(crate) fn app_up() -> bool {
 /// once it is up, so there is nothing to wait for beyond this.
 #[tauri::command]
 fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
+    crate::start_trace::step("ready");
+    // Called once the page listens (ui/src/protocol/tauri-transport.ts):
+    // the frames held for it go now (`send_frames`).
+    PAGE_READY.set();
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     Ok(guard.is_some())
 }
@@ -863,6 +900,7 @@ pub(crate) fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    crate::start_trace::begin();
     // `--profile NAME` (or ANOTHER_IM_PROFILE) that cannot name a directory:
     // said and refused before anything opens (profile.rs).
     #[cfg(not(target_os = "android"))]
@@ -1012,7 +1050,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 .js_init_script(match crate::profile::current() {
                     Some(name) => format!("window.__ANOTHERIM_PROFILE__ = {};", serde_json::Value::String(name)),
                     None => String::new(),
-                })
+                } + &crate::start_trace::init_script())
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move])
@@ -1021,15 +1059,53 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // may fire during `tacky_create`, and a frame that arrives before
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
+            crate::start_trace::step("setup");
             // Started for a link (`anotherim xmpp:...`): the page takes it once up.
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
             }
+            // The backend first of all, before the window: its start (the
+            // interpreter, the store) runs on a thread of its own and is what
+            // the page's first answer waits for, so it goes on while GTK makes
+            // the window and WebKit loads the page rather than after: the
+            // first answer some 60 ms sooner under broadway, more where the
+            // window is slower to make (tools/perf/startup-webkit.py).
+            // A frame it emits before the page listens is lost either way.
+            // The frames' thread before the backend, which may emit while it is made.
+            let frames_app = app.handle().clone();
+            std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
+
+            // On Android a push may have started the backend already, with
+            // no activity (headless.rs): the app takes that one over, its
+            // sessions connected, rather than start a second on the same
+            // store, which the profile lock would refuse anyway.
+            #[cfg(target_os = "android")]
+            let adopted = crate::headless::adopt();
+            #[cfg(not(target_os = "android"))]
+            let adopted: Option<Tacky> = None;
+            let tacky = match adopted {
+                Some(tacky) => tacky,
+                None => {
+                    let mut args = backend_args();
+                    media_args(app.handle(), &mut args);
+                    android_dirs(app.handle(), &mut args)?;
+                    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+                    Tacky::new(&argv, |frame| {
+                        if !shell_takes(frame) {
+                            to_page(frame);
+                        }
+                    })?
+                }
+            };
+
+            crate::start_trace::step("tacky");
+            *app.state::<Backend>().0.lock().expect("backend lock") = Some(tacky);
             // The main window (window_frame.rs): on Linux with an alpha
             // channel and, when the app draws its own title bar, no frame
             // from its first drawing on; on macOS with the overlay title
             // bar. Made here, so before anything below looks for it.
             window_frame::setup(app.handle());
+            crate::start_trace::step("window");
             // The system's sleep closes the messages' tier on macOS and
             // Windows, the screen's lock holds the prompt (device_lock.rs);
             // nothing on Linux and Android.
@@ -1086,36 +1162,6 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // starts above, so its Show / Hide item reads the window right.
             tray::setup(app.handle(), hidden_start);
 
-            // Before the backend, which may emit while it is made.
-            let frames_app = app.handle().clone();
-            std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
-
-            // On Android a push may have started the backend already, with
-            // no activity (headless.rs): the app takes that one over, its
-            // sessions connected, rather than start a second on the same
-            // store, which the profile lock would refuse anyway.
-            #[cfg(target_os = "android")]
-            let adopted = crate::headless::adopt();
-            #[cfg(not(target_os = "android"))]
-            let adopted: Option<Tacky> = None;
-            let tacky = match adopted {
-                Some(tacky) => tacky,
-                None => {
-                    let mut args = backend_args();
-                    media_args(app.handle(), &mut args);
-                    android_dirs(app.handle(), &mut args)?;
-                    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-                    Tacky::new(&argv, |frame| {
-                        if !shell_takes(frame) {
-                            to_page(frame);
-                        }
-                    })?
-                }
-            };
-
-            let state = app.state::<Backend>();
-            let mut guard = state.0.lock().expect("backend lock");
-            *guard = Some(tacky);
             Ok(())
         })
         // The main window's close (tray.rs): hidden to the tray with the

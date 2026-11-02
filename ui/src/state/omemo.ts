@@ -278,11 +278,16 @@ export class OmemoDevices extends Observable {
     /**
      * "Set all keys…": every active, changeable row not already at `level`
      * set to it, one `trust` each as `setAllTrust` sends them. The inactive
-     * keys are left as they are: their rows offer no choice.
+     * keys are left as they are: their rows offer no choice. A key the user
+     * refused (Not trusted) keeps that unless `refused` says to take it too:
+     * a single key's refusal is a deliberate act a tidy-up must not undo
+     * unasked (audit 2026-11-02 U4-5).
      */
-    setAllLevel(level: TrustLevel): void {
+    setAllLevel(level: TrustLevel, refused = false): void {
         for (const d of this.#rows) {
-            if (d.active && settable(d) && trustLevel(d) !== level) this.setLevel(d.device, level);
+            if (!d.active || !settable(d) || trustLevel(d) === level) continue;
+            if (!refused && trustLevel(d) === 'untrusted') continue;
+            this.setLevel(d.device, level);
         }
     }
 

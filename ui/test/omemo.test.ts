@@ -279,12 +279,56 @@ describe('<aim-trust-list>', () => {
         expect(menu.items.map((i) => i.label)).toEqual(['Verified', 'Accepted', 'Not trusted']);
         // The keys disagree: nothing ticked.
         expect(menu.items.map((i) => i.checked)).toEqual([false, false, false]);
+        // Asked first (audit 2026-11-02 U4-5): nothing goes out until the yes.
         menu.items[0]!.run();
+        await flush();
+        expect(store.ui.state.dialog).toMatchObject({ type: 'confirm', title: 'Set all keys to “Verified”?', confirm: 'Set' });
+        expect(transport.calls('omemo', 'trust')).toHaveLength(0);
+        (store.ui.state.dialog as { resolve: (ok: boolean) => void }).resolve(true);
+        await flush();
         expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER, device: 2, state: 'trusted' }]);
         menu.items[1]!.run();
+        await flush();
+        (store.ui.state.dialog as { resolve: (ok: boolean) => void }).resolve(true);
+        await flush();
         expect(transport.calls('omemo', 'trust').slice(1).map(([a]) => a)).toEqual([
             { acc: ACC, jid: PEER, device: 1, state: 'trusted', blind: 1 },
             { acc: ACC, jid: PEER, device: 2, state: 'trusted', blind: 1 },
+        ]);
+        // A no sends nothing.
+        menu.items[2]!.run();
+        await flush();
+        (store.ui.state.dialog as { resolve: (ok: boolean) => void }).resolve(false);
+        await flush();
+        expect(transport.calls('omemo', 'trust')).toHaveLength(3);
+        el.remove();
+    });
+
+    it('"Set all keys…" leaves a key the user refused as it is unless its box is ticked (audit 2026-11-02 U4-5)', async () => {
+        const { transport, store, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trust_list', [
+            { device: 1, active: true, trust: 'untrusted', fingerprint: FP },
+            { device: 2, active: true, trust: 'undecided', fingerprint: FP },
+        ]);
+        await flush();
+        await el.updateComplete;
+        type Asked = { option?: { label: string; on: boolean }; resolve: (ok: boolean) => void };
+        const setAll = async (box: boolean) => {
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.set-all')!.click();
+            store.ui.state.menu!.items[0]!.run();
+            await flush();
+            const asked = store.ui.state.dialog as unknown as Asked;
+            expect(asked.option).toMatchObject({ label: 'Also the key you marked Not trusted', on: false });
+            asked.option!.on = box;
+            asked.resolve(true);
+            await flush();
+        };
+        await setAll(false);
+        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER, device: 2, state: 'trusted' }]);
+        await setAll(true);
+        expect(transport.calls('omemo', 'trust').slice(1).map(([a]) => a)).toEqual([
+            { acc: ACC, jid: PEER, device: 1, state: 'trusted' },
+            { acc: ACC, jid: PEER, device: 2, state: 'trusted' },
         ]);
         el.remove();
     });

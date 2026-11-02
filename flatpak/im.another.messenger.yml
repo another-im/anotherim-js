@@ -11,8 +11,9 @@
 # 50, on freedesktop 25.08, whose rust-stable extension builds both the
 # backend's crates and the shell, so the two Rust std's in the binary are one.
 # runtime-version is a branch, not a version, so the commits it was built
-# against are recorded in flatpak/runtime.pin by check-runtime-pin.sh, and
-# flatpak/build.sh checks the pin before it builds.
+# against -- the runtime's and the two sdk extensions', rust-stable's Rust
+# included -- are recorded in flatpak/runtime.pin by check-runtime-pin.sh,
+# and flatpak/build.sh checks the pin before it builds.
 
 app-id: im.another.messenger
 runtime: org.gnome.Platform

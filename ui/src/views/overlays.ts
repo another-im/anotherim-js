@@ -445,6 +445,11 @@ export class AimOverlays extends LitElement {
         this.ui = this.store.ui.state;
         this.#unsubscribe = this.store.ui.subscribe((s) => {
             this.#letGo(s);
+            // A long press on an item belongs to the menu it was in: one closed
+            // or replaced by another way (Back, a second finger, a re-render)
+            // before it ran out opens nothing over what is on screen now
+            // (audit 2026-11-02 U4-8).
+            if (s.menu !== this.ui?.menu) this.#cancelItemPress();
             this.ui = s;
         });
         window.addEventListener('keydown', this.#onMediaEscape, true);
@@ -456,6 +461,7 @@ export class AimOverlays extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#unsubscribe?.();
+        this.#cancelItemPress();
         window.removeEventListener('keydown', this.#onMediaEscape, true);
         document.removeEventListener('keydown', this.#onEscape);
         window.removeEventListener('resize', this.#onResize);
