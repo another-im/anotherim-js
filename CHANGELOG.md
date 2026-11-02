@@ -35,6 +35,9 @@ new words: the end-to-end tests find controls by their English labels.
   question no longer offers "Ignore for 7 days" (which would take any
   certificate that server shows for a week): only Cancel and the red
   "Trust this certificate". A certificate seen for the first time keeps it.
+- OMEMO keys: "Set all keys…" asks before it changes anything, and
+  leaves a key you marked Not trusted as it is unless you tick it in
+  that question.
 - Encryption information is now "OMEMO keys", a key list like Gajim's:
   each key on one row with its name, number and OMEMO version (Both,
   OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint

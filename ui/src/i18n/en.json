@@ -116,6 +116,10 @@
   "Allow them to see my status": "",
   "Also search the server's archive": "",
   "Also show other chats…": "",
+  "Also the key you marked Not trusted": {
+    "one": "Also the key you marked Not trusted",
+    "other": "Also the {n} keys you marked Not trusted"
+  },
   "Amber": "",
   "An admin publishes one with tackyd stickers publish, or from Telegram through the gateway's import command.": "",
   "Android Keystore, with your screen lock": "",
@@ -1492,6 +1496,7 @@
   "Session": "",
   "Sessions": "",
   "Set": "",
+  "Set all keys to “{level}”?": "",
   "Set all keys…": "",
   "Set in the account": "",
   "Set status…": "",
@@ -1974,6 +1979,7 @@
   "Verification request from {jid}": "",
   "Verified": "",
   "Verified by comparing fingerprints": "",
+  "Verified says you compared each key with the other person.": "",
   "Verified with a shared secret": "",
   "Verified with a trusted OMEMO key": "",
   "Verified: you compared the key with {name}": "",

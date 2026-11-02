@@ -104,6 +104,12 @@
     "Allow running in background": "Дозволити роботу у фоні",
     "Allow them to see my status": "Дозволити бачити мій статус",
     "Also search the server's archive": "Шукати також в архіві сервера",
+    "Also the key you marked Not trusted": {
+        "one": "І {n} ключ, позначений вами «Не довірений»",
+        "few": "І {n} ключі, позначені вами «Не довірений»",
+        "many": "І {n} ключів, позначених вами «Не довірений»",
+        "other": "І {n} ключа, позначені вами «Не довірений»"
+    },
     "Amber": "Бурштиновий",
     "An admin publishes one with tackyd stickers publish, or from Telegram through the gateway's import command.": "Адміністратор публікує його командою tackyd stickers publish або з Telegram через команду імпорту шлюзу.",
     "Android Keystore, with your screen lock": "Android Keystore, з блокуванням екрана",
@@ -1375,6 +1381,7 @@
     "Session": "Сеанс",
     "Sessions": "Сеанси",
     "Set": "Задати",
+    "Set all keys to “{level}”?": "Встановити для всіх ключів «{level}»?",
     "Set in the account": "Задано в обліковому записі",
     "Set status…": "Задати статус…",
     "Setting up your account…": "Налаштовуємо ваш обліковий запис…",
@@ -1785,6 +1792,7 @@
     "Turns off at the next start.": "Вимкнеться під час наступного запуску.",
     "Turns on at the next start.": "Увімкнеться під час наступного запуску.",
     "Type a name to search your contacts, rooms and chats, or type an address.": "Введіть ім’я, щоб знайти контакт, кімнату чи чат, або введіть адресу.",
+    "Verified says you compared each key with the other person.": "«Перевірено» означає, що ви звірили кожен ключ зі співрозмовником.",
     "You can turn encryption on again at any time.": "Шифрування можна знову ввімкнути будь-коли.",
     "Your messages, contacts and keys are then kept in plain files on this device:": "Тоді ваші повідомлення, контакти й ключі зберігаються на цьому пристрої у відкритих файлах:",
     "anyone who can read those files can read your messages and the keys of your accounts and encrypted chats;": "будь-хто, хто може прочитати ці файли, прочитає ваші повідомлення та ключі ваших облікових записів і зашифрованих чатів;",
