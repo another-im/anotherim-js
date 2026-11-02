@@ -379,12 +379,19 @@ export async function main(): Promise<void> {
     if (traceAsked !== null) {
         traceTopics(traceAsked);
     } else {
-        try {
-            if (/^(debug|verbose)$/.test(await store.api.logGetLevel())) traceTopics('all');
-        } catch {
-            // An old backend without `get_level` is not a reason to fail to
-            // start; it only means tracing waits to be asked for by name.
-        }
+        // Not waited for: the store's first request goes out beside it, and
+        // the backend answers in order, so the traces are on before the
+        // store hears anything back -- the backend's own start is what the
+        // first answer waits for, and the store's no longer waits behind it
+        // for a round trip of its own. An old backend without `get_level`
+        // is not a reason to fail to start; it only means tracing waits to
+        // be asked for by name.
+        store.api.logGetLevel().then(
+            (level) => {
+                if (/^(debug|verbose)$/.test(level)) traceTopics('all');
+            },
+            () => undefined,
+        );
     }
 
     Object.defineProperty(globalThis, 'anotherim', {

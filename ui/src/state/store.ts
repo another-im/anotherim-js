@@ -466,8 +466,7 @@ export class Store {
             this.#patch({ fatal: `storage.status did not answer: ${message(err)}` });
             return;
         }
-        this.#opened();
-        await this.#loadAccounts();
+        await this.#openAndLoad();
     }
 
     /**
@@ -1944,9 +1943,20 @@ export class Store {
                 this.#hidOpen = false;
                 return;
             }
-            this.#opened();
-            await this.#loadAccounts();
+            await this.#openAndLoad();
         }
+    }
+
+    /**
+     * The open hooks, and the accounts read. The accounts' requests go out
+     * first: the backend answers in order, and the hooks ask for some sixty
+     * things the chat list does not wait for (tools/perf/startup-webkit.py).
+     * Nothing of the accounts is applied before the hooks have run.
+     */
+    async #openAndLoad(): Promise<void> {
+        const loading = this.#loadAccounts();
+        this.#opened();
+        await loading;
     }
 
     #opened(): void {
@@ -1955,15 +1965,20 @@ export class Store {
     }
 
     async #loadAccounts(): Promise<void> {
+        // The three asked at once, one round trip rather than three in a
+        // row before the chats can even be asked for; applied in the same
+        // order as ever.
+        const policy = this.#attachments.loadPolicy();
+        // A backend without the method is an old one, which is native.
+        const engine = this.#state.mediaEngine ? null : this.api.audioEngine().catch(() => 'native' as const);
+        const listed = this.api.accountList();
+        // Awaited below; a policy that throws first must not leave it unhandled.
+        listed.catch(() => undefined);
         // Before anything is drawn, so no image is fetched under a policy
         // looser than the one the reader chose.
-        await this.#attachments.loadPolicy();
-        if (!this.#state.mediaEngine) {
-            // A backend without the method is an old one, which is native.
-            const mediaEngine = await this.api.audioEngine().catch(() => 'native' as const);
-            this.#patch({ mediaEngine });
-        }
-        const accounts = await this.api.accountList();
+        await policy;
+        if (engine) this.#patch({ mediaEngine: await engine });
+        const accounts = await listed;
         const last = this.#remembersFront ? readFront() : '';
         const was = this.#state.activeAccount || (accounts.includes(last) ? last : '');
         // A removed account's chats are not ones to keep showing.
