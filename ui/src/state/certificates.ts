@@ -156,10 +156,14 @@ export class Certificates extends Observable {
         );
     }
 
-    /** Accept any failing certificate on the pending host for seven days. */
+    /**
+     * Accept any failing certificate on the pending host for seven days. Not
+     * for a pinned certificate that changed (the sheet offers no such button
+     * then): that week would take whatever an interceptor shows.
+     */
     async ignore(): Promise<void> {
         const c = this.pending;
-        if (!c) return;
+        if (!c || c.changed) return;
         await this.#answer(c, () =>
             c.scope === 'app'
                 ? this.#store.api.wire.setting.ignore_certificate_errors({ host: c.host })

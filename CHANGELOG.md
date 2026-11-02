@@ -31,6 +31,10 @@ new words: the end-to-end tests find controls by their English labels.
   "libtacky 1.1.18 (3d7e9f3a)", each copied with a tap; the app's
   certificates moved to the end of Accounts.
 - Settings: the category "Accounts" is now "Accounts & connection".
+- When a server's certificate is not the one you trusted before, the
+  question no longer offers "Ignore for 7 days" (which would take any
+  certificate that server shows for a week): only Cancel and the red
+  "Trust this certificate". A certificate seen for the first time keeps it.
 - Encryption information is now "OMEMO keys", a key list like Gajim's:
   each key on one row with its name, number and OMEMO version (Both,
   OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint
