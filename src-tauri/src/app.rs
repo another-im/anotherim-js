@@ -1029,6 +1029,42 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
             }
+            // The backend first of all, before the window: its start (the
+            // interpreter, the store) runs on a thread of its own and is what
+            // the page's first answer waits for, so it goes on while GTK makes
+            // the window and WebKit loads the page rather than after: the
+            // first answer some 60 ms sooner under broadway, more where the
+            // window is slower to make (tools/perf/startup-webkit.py).
+            // A frame it emits before the page listens is lost either way.
+            // The frames' thread before the backend, which may emit while it is made.
+            let frames_app = app.handle().clone();
+            std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
+
+            // On Android a push may have started the backend already, with
+            // no activity (headless.rs): the app takes that one over, its
+            // sessions connected, rather than start a second on the same
+            // store, which the profile lock would refuse anyway.
+            #[cfg(target_os = "android")]
+            let adopted = crate::headless::adopt();
+            #[cfg(not(target_os = "android"))]
+            let adopted: Option<Tacky> = None;
+            let tacky = match adopted {
+                Some(tacky) => tacky,
+                None => {
+                    let mut args = backend_args();
+                    media_args(app.handle(), &mut args);
+                    android_dirs(app.handle(), &mut args)?;
+                    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+                    Tacky::new(&argv, |frame| {
+                        if !shell_takes(frame) {
+                            to_page(frame);
+                        }
+                    })?
+                }
+            };
+
+            crate::start_trace::step("tacky");
+            *app.state::<Backend>().0.lock().expect("backend lock") = Some(tacky);
             // The main window (window_frame.rs): on Linux with an alpha
             // channel and, when the app draws its own title bar, no frame
             // from its first drawing on; on macOS with the overlay title
@@ -1091,37 +1127,6 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // starts above, so its Show / Hide item reads the window right.
             tray::setup(app.handle(), hidden_start);
 
-            // Before the backend, which may emit while it is made.
-            let frames_app = app.handle().clone();
-            std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
-
-            // On Android a push may have started the backend already, with
-            // no activity (headless.rs): the app takes that one over, its
-            // sessions connected, rather than start a second on the same
-            // store, which the profile lock would refuse anyway.
-            #[cfg(target_os = "android")]
-            let adopted = crate::headless::adopt();
-            #[cfg(not(target_os = "android"))]
-            let adopted: Option<Tacky> = None;
-            let tacky = match adopted {
-                Some(tacky) => tacky,
-                None => {
-                    let mut args = backend_args();
-                    media_args(app.handle(), &mut args);
-                    android_dirs(app.handle(), &mut args)?;
-                    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-                    Tacky::new(&argv, |frame| {
-                        if !shell_takes(frame) {
-                            to_page(frame);
-                        }
-                    })?
-                }
-            };
-
-            crate::start_trace::step("tacky");
-            let state = app.state::<Backend>();
-            let mut guard = state.0.lock().expect("backend lock");
-            *guard = Some(tacky);
             Ok(())
         })
         // The main window's close (tray.rs): hidden to the tray with the
