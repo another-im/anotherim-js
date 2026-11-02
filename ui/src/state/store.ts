@@ -466,7 +466,8 @@ export class Store {
             this.#patch({ fatal: `storage.status did not answer: ${message(err)}` });
             return;
         }
-        await this.#openAndLoad();
+        this.#opened();
+        await this.#loadAccounts();
     }
 
     /**
@@ -1943,20 +1944,9 @@ export class Store {
                 this.#hidOpen = false;
                 return;
             }
-            await this.#openAndLoad();
+            this.#opened();
+            await this.#loadAccounts();
         }
-    }
-
-    /**
-     * The open hooks, and the accounts read. The accounts' requests go out
-     * first: the backend answers in order, and the hooks ask for some sixty
-     * things the chat list does not wait for (tools/perf/startup-webkit.py).
-     * Nothing of the accounts is applied before the hooks have run.
-     */
-    async #openAndLoad(): Promise<void> {
-        const loading = this.#loadAccounts();
-        this.#opened();
-        await loading;
     }
 
     #opened(): void {
