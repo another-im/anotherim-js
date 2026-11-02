@@ -245,6 +245,17 @@ pub fn request(change: Change) -> (&'static str, &'static str, &'static str) {
     }
 }
 
+/// Whether the sleep has a main tier to close, by `storage info` (`status`
+/// and `split`, each None where the answer had none or there was no
+/// answer): not on a plaintext store or one that is not split, which
+/// libtacky refuses `close_main` for ("storage is not split"), and whose
+/// pages need no `device-locked` for a lock that closed nothing (the audit
+/// of 2026-11-02, P2: a Mac with database encryption off logged the refusal
+/// at every lid close). Unknown is closed, as before.
+pub fn closes_main(status: Option<&str>, split: Option<bool>) -> bool {
+    status != Some("plaintext") && split != Some(false)
+}
+
 /// The event every page window hears when the device locked.
 pub const PAGE_EVENT: &str = "device-locked";
 /// And when it is unlocked again: the storage gate's prompt comes then.
@@ -302,6 +313,18 @@ mod tests {
         assert_eq!(from_mac("NSWorkspaceScreensDidSleepNotification"), None);
         assert_eq!(from_mac("com.apple.screensaver.didstart"), None);
         assert_eq!(from_mac(""), None);
+    }
+
+    #[test]
+    fn a_plaintext_or_unsplit_store_has_nothing_for_the_sleep_to_close() {
+        assert!(!closes_main(Some("plaintext"), Some(false)));
+        assert!(!closes_main(Some("plaintext"), None));
+        assert!(!closes_main(Some("unlocked"), Some(false)));
+        assert!(closes_main(Some("unlocked"), Some(true)));
+        assert!(closes_main(Some("call"), Some(true)));
+        // No answer, or an older libtacky without `split`: as before.
+        assert!(closes_main(None, None));
+        assert!(closes_main(Some("unlocked"), None));
     }
 
     const CLOSE: Step = Step::Ask("storage", "close_main", "{}");

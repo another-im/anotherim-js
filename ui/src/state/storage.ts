@@ -76,6 +76,9 @@ export type MainFailure = '' | 'failed' | 'gone' | 'unavailable';
  */
 export type TierStep = '' | 'migrate' | 'encrypt';
 
+/** How many times `decryptStore` asks `storage status` again while it goes unanswered (each the backend's 30 s). */
+export const STATUS_TRIES = 10;
+
 /** How long the start waits for the credential store to answer before it opens a plaintext store as it is (a keyring asking for its password may take a while). */
 export const KEY_STORE_WAIT_MS = 30_000;
 
@@ -108,8 +111,11 @@ export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): 
  * platform key store answers (`autoEncrypt`, `encryptWithDevice`: the
  * desktop's credential store through state/desktop-key.ts, the Android
  * shell's `deviceUnlockEncrypt`: the Keystore). No passphrase and no
- * recovery key; where no key store answers the store stays plaintext and
- * Preferences offers a passphrase.
+ * recovery key; where no key store answers the store stays plaintext, and
+ * no passphrase is offered (the user, 2026-10-25: "Remove it fully"). A
+ * store from before with a passphrase still opens with it (`unlock`,
+ * `unlockMain`), and one an older version left pending encryption is
+ * finished with the passphrase the gate collects (`encrypt`).
  *
  * The split vault (the design of 2026-10-20): the store has two tiers,
  * accounts.db (the credentials a call needs, under the device key K1, which
@@ -556,9 +562,8 @@ export class StorageControl extends Observable {
 
     /**
      * No key store answered here, so the store stays plaintext: the desktop
-     * app asked its credential store and none answered. Preferences says so
-     * and offers a passphrase. False in a browser and on Android, which have
-     * their own words.
+     * app asked its credential store and none answered. The start says so
+     * once (`#warnPlain`). False in a browser and on Android.
      */
     get keyStoreMissing(): boolean {
         return !this.#device && desktopKey(this.#store).missing;
@@ -611,8 +616,13 @@ export class StorageControl extends Observable {
     async #holdAttachments(): Promise<void> {
         const settings = this.#store.settings;
         const [keep, held] = await Promise.all([settings.read(KEEP_DECRYPTED).catch(() => ''), settings.read(ATTACHMENTS_HELD).catch(() => '')]);
+        // Held only where this turned it off (the audit of 2026-11-02,
+        // UI2-1): attachment encryption the person had already turned off is
+        // their choice, and the store's encryption coming back must not turn
+        // it on again.
+        if (keep === '1') return;
         if (held !== '1') settings.set(ATTACHMENTS_HELD, '1');
-        if (keep !== '1') settings.set(KEEP_DECRYPTED, '1');
+        settings.set(KEEP_DECRYPTED, '1');
     }
 
     /**
@@ -655,24 +665,33 @@ export class StorageControl extends Observable {
         try {
             const settings = this.#store.settings;
             settings.set(STORE_PLAIN, '1');
-            await settings.read(STORE_PLAIN).catch(() => '');
+            // Read back; a read already in flight (the open's
+            // `reconcilePlain`) answers what was there before the write,
+            // and the one after it what the store now holds.
+            if ((await settings.read(STORE_PLAIN).catch(() => '')) !== '1') await settings.read(STORE_PLAIN).catch(() => '');
             const d = this.#device;
             const viaShell = typeof d?.deviceUnlockDecrypt === 'function';
             await this.#act(() => (viaShell ? this.#answered(() => d!.deviceUnlockDecrypt!()) : this.#store.api.storageDecrypt()));
-            if (this.#error) {
-                // An error after the swap (the plaintext files live, a
-                // reopen refused) still leaves the store plaintext: asked,
-                // not assumed.
-                const status = await this.#store.api.storageStatus().catch(() => '');
-                if (status !== 'plaintext') {
-                    settings.set(STORE_PLAIN, '0');
-                    console.warn('anotherim: the store was not decrypted; it stays encrypted', this.#error);
-                    this.changed();
-                    return false;
-                }
-                this.#error = '';
-                await this.#store.recheckStorage().catch(() => undefined);
+            // Whatever the answer, the store's own status decides what is
+            // forgotten and what the choice is (the audit of 2026-11-02,
+            // P1): an error after the swap (the plaintext files live, a
+            // reopen refused) still leaves the store plaintext, and a status
+            // asked while the migration still runs answers only once it ends.
+            const failed = this.#error;
+            const status = await this.#settledStatus();
+            if (status !== 'plaintext') {
+                // Unknown, the choice stays written: a store that went
+                // plaintext stays so, and one still encrypted has the
+                // choice undone at the next open (`reconcilePlain`), which
+                // says so. Encrypted, it is undone now.
+                if (status) settings.set(STORE_PLAIN, '0');
+                this.#error = failed || t('Turning off database encryption did not finish. Your data is still encrypted.');
+                console.warn('anotherim: the store was not decrypted', status || 'its status unknown', this.#error);
+                this.changed();
+                return false;
             }
+            this.#error = '';
+            if (failed) await this.#store.recheckStorage().catch(() => undefined);
             if (!viaShell) await desktopKey(this.#store).forget();
             await this.#holdAttachments();
             this.#hardware = undefined;
@@ -683,6 +702,23 @@ export class StorageControl extends Observable {
             this.#decrypting = false;
             this.changed();
         }
+    }
+
+    /**
+     * `storage status` after a migration: asked again while it goes
+     * unanswered, for up to STATUS_TRIES requests (each the backend's own
+     * clock), since libtacky answers it only once a migration still under
+     * way ends; '' when it never did, or the backend refused.
+     */
+    async #settledStatus(): Promise<string> {
+        for (let i = 0; i < STATUS_TRIES; i++) {
+            try {
+                return await this.#store.api.storageStatus();
+            } catch (err) {
+                if (!/no reply in/.test(errorText(err))) return '';
+            }
+        }
+        return '';
     }
 
     /**
@@ -776,9 +812,9 @@ export class StorageControl extends Observable {
      * Said once per installation, at the first start that found no keyring
      * (the user, 2026-10-25: "display warning on first run when keychain is
      * not available on platform - say that database will not be encrypted
-     * and stays plain"): a dialog over the opened app, and the way to a
-     * passphrase. Not again at later starts (`plain_warned`), where
-     * Preferences keeps saying it.
+     * and stays plain"): a dialog over the opened app. Not again at later
+     * starts (`plain_warned`), where Preferences keeps saying it; a keyring
+     * that answers at a later start has the store encrypted then.
      */
     #warnPlain(): void {
         const settings = this.#store.settings;
@@ -787,7 +823,7 @@ export class StorageControl extends Observable {
         void this.#store.ui.confirm({
             title: t('Your data is not encrypted'),
             text: t(
-                'No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.',
+                'No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. They are encrypted at the first start a keyring answers.',
             ),
             confirm: t('OK'),
         });
@@ -1024,11 +1060,6 @@ export class StorageControl extends Observable {
 
     decrypt(): Promise<void> {
         return this.#act(() => this.#store.api.storageDecrypt());
-    }
-
-    async requestEncrypt(): Promise<void> {
-        await this.#act(() => this.#store.api.storageRequestEncrypt());
-        if (!this.#error) this.#leavePlain();
     }
 
     requestDecrypt(): Promise<void> {

@@ -360,6 +360,33 @@ class DeviceUnlockTest {
     assertArrayEquals(k1, DeviceUnlock.key(ctx))
   }
 
+  @Test fun aDecryptNotAnsweredInTimeStillForgetsTheKeysOfAStoreNowPlaintext() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    PresenceUnlock.turnOnWith(ctx, FakePresencePrompt(), "t", "s") { "" }
+
+    val late = Backend { method ->
+      if (method == "decrypt") """{"error":"the backend did not answer storage decrypt"}""" else """{"ok":"plaintext"}"""
+    }
+    assertEquals("", DeviceUnlock.decrypt(ctx, late.request))
+    assertEquals(listOf("decrypt", "status"), late.sent.map { it.second })
+    assertFalse(DeviceUnlock.saved(ctx))
+    assertFalse(PresenceUnlock.saved(ctx))
+  }
+
+  @Test fun aDecryptErrorOnAStoreStillEncryptedKeepsBothKeys() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    PresenceUnlock.turnOnWith(ctx, FakePresencePrompt(), "t", "s") { "" }
+    val k1 = DeviceUnlock.key(ctx)
+
+    val late = Backend { method ->
+      if (method == "decrypt") """{"error":"the backend did not answer storage decrypt"}""" else """{"ok":"unlocked"}"""
+    }
+    assertEquals("the backend did not answer storage decrypt", DeviceUnlock.decrypt(ctx, late.request))
+    assertTrue(DeviceUnlock.saved(ctx))
+    assertTrue(PresenceUnlock.saved(ctx))
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+  }
+
   // -- encryption on by default (the user, 2026-10-25) -------------------------
 
   /** A store in `status` with `slots`, as `storage info` says it; every other request answered by `other`. */

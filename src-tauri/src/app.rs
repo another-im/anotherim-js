@@ -152,10 +152,6 @@ fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> 
 /// taken out of the stream before it reaches the page.
 static SHELL_REQUESTS: Pending = Pending::new();
 
-/// How long the shell waits for the backend's answer to a request of its
-/// own. A call control (`calls accept`) is answered as soon as the backend
-/// has queued the stanza; the wait is for a backend that is busy booting.
-const SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// A page frame whose token is a string the shell would use. Refused, so the
 /// page cannot have a reply to it taken for the shell's (or one of the
@@ -218,7 +214,7 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
         SHELL_REQUESTS.cancel(&token);
         return Err(err);
     }
-    let reply = rx.recv_timeout(SHELL_TIMEOUT).map_err(|_| {
+    let reply = rx.recv_timeout(crate::shell_frames::reply_wait(module, method)).map_err(|_| {
         SHELL_REQUESTS.cancel(&token);
         format!("the backend did not answer {module} {method}")
     })?;
