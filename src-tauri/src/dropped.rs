@@ -34,6 +34,7 @@
 //!
 //! Plain `std`, tested alone under `make test-shell`.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -48,37 +49,57 @@ struct Entry {
     at: Instant,
 }
 
+/// The document portal's files for a drag over a window: the transfer key
+/// they were traded for, which tells a drag that comes back over the window
+/// from a new one, and when.
+struct Offer {
+    window: String,
+    key: Vec<u8>,
+    paths: Vec<PathBuf>,
+    at: Instant,
+}
+
 /// The files dropped and not yet read, with the window each was dropped on;
 /// and the files the document portal gave for the drag now over a window.
 #[derive(Default)]
 pub struct Dropped {
     noted: Mutex<Vec<Entry>>,
-    portal: Mutex<Vec<Entry>>,
+    portal: Mutex<Vec<Offer>>,
 }
 
 impl Dropped {
-    /// The document portal's files for the drag now over `window`, in the
-    /// drag's order: what a drop of it on that window takes
-    /// (`through_portal`) in place of the paths wry read.
-    pub fn portal_offered(&self, window: &str, paths: Vec<PathBuf>, now: Instant) {
-        let mut entries = self.portal.lock().unwrap_or_else(|e| e.into_inner());
-        entries.retain(|e| e.window != window && now.duration_since(e.at) < KEEP);
-        entries.extend(paths.into_iter().map(|path| Entry { window: window.to_owned(), path, at: now }));
+    /// Whether the files of the transfer `key` are held for `window` (given
+    /// within `KEEP`): the same drag back over the window after it left,
+    /// whose key the portal would not trade a second time, since it stops a
+    /// transfer at its first retrieval.
+    pub fn portal_holds(&self, window: &str, key: &[u8], now: Instant) -> bool {
+        let offers = self.portal.lock().unwrap_or_else(|e| e.into_inner());
+        offers.iter().any(|o| o.window == window && o.key == key && now.duration_since(o.at) < KEEP)
     }
 
-    /// A new drag over `window`: whatever the portal gave for an earlier one
-    /// is not this drag's.
+    /// The document portal's files for the drag now over `window`, traded
+    /// for the transfer `key`, in the drag's order: what a drop of it on
+    /// that window takes (`through_portal`) in place of the paths wry read.
+    /// They replace whatever the window held.
+    pub fn portal_offered(&self, window: &str, key: Vec<u8>, paths: Vec<PathBuf>, now: Instant) {
+        let mut offers = self.portal.lock().unwrap_or_else(|e| e.into_inner());
+        offers.retain(|o| o.window != window && now.duration_since(o.at) < KEEP);
+        offers.push(Offer { window: window.to_owned(), key, paths, at: now });
+    }
+
+    /// A drag over `window` that offers no portal key: whatever the portal
+    /// gave for an earlier one is not this drag's.
     pub fn portal_forget(&self, window: &str) {
-        self.portal.lock().unwrap_or_else(|e| e.into_inner()).retain(|e| e.window != window);
+        self.portal.lock().unwrap_or_else(|e| e.into_inner()).retain(|o| o.window != window);
     }
 
     /// The paths of a drop on `window`: the portal's files for this drag
     /// when it gave any within `KEEP`, else `paths` as wry read them.
     /// Either way the portal's are forgotten.
     pub fn through_portal(&self, window: &str, paths: &[PathBuf], now: Instant) -> Vec<PathBuf> {
-        let mut entries = self.portal.lock().unwrap_or_else(|e| e.into_inner());
-        let mine: Vec<PathBuf> = entries.iter().filter(|e| e.window == window && now.duration_since(e.at) < KEEP).map(|e| e.path.clone()).collect();
-        entries.retain(|e| e.window != window && now.duration_since(e.at) < KEEP);
+        let mut offers = self.portal.lock().unwrap_or_else(|e| e.into_inner());
+        let mine: Vec<PathBuf> = offers.iter().filter(|o| o.window == window && now.duration_since(o.at) < KEEP).flat_map(|o| o.paths.clone()).collect();
+        offers.retain(|o| o.window != window && now.duration_since(o.at) < KEEP);
         if mine.is_empty() {
             paths.to_vec()
         } else {
@@ -123,6 +144,32 @@ impl Dropped {
     }
 }
 
+/// Whether a drag now over a window is to be asked for the document
+/// portal's key: at its first motion over the window, and again at the
+/// first after each leave (a drop comes after one too). Not by the drag's
+/// GdkDragContext, as it was: GTK 3 on Wayland has one per seat for the
+/// whole run (gdkdevice-wayland.c, `seat->drop_context`), the same object
+/// for every drag, so only the first drag of a run was asked and every
+/// later one dropped the host's paths, which the sandbox cannot open (the
+/// user, 2026-11-02, the Flatpak on GNOME: "it shows drop area but nothing
+/// happens"). X11 makes one per drag, where both ways agree.
+#[derive(Default)]
+pub struct PortalAsk {
+    asked: Cell<bool>,
+}
+
+impl PortalAsk {
+    /// A motion of a drag over the window: whether to ask now.
+    pub fn motion(&self) -> bool {
+        !self.asked.replace(true)
+    }
+
+    /// The drag left the window, or is about to drop on it.
+    pub fn leave(&self) {
+        self.asked.set(false);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,7 +191,7 @@ mod tests {
         let file = std::env::temp_dir().join(format!("anotherim-dropped-poison-{}.txt", std::process::id()));
         std::fs::write(&file, b"x").unwrap();
         let now = Instant::now();
-        d.portal_offered("main", vec![file.clone()], now);
+        d.portal_offered("main", b"k".to_vec(), vec![file.clone()], now);
         assert_eq!(d.through_portal("main", &["/host/x".into()], now), vec![file.clone()]);
         d.portal_forget("main");
         let noted = d.note("main", std::slice::from_ref(&file), now);
@@ -231,7 +278,7 @@ mod tests {
         // No portal key asked for (the AppImage, or a source with none):
         // wry's paths as they were.
         assert_eq!(set.through_portal("main", &host, now), host.to_vec());
-        set.portal_offered("main", vec![file.clone(), other.clone()], now);
+        set.portal_offered("main", b"k1".to_vec(), vec![file.clone(), other.clone()], now);
         // Another window's drop is not this drag's.
         assert_eq!(set.through_portal("main-2", &host, now), host.to_vec());
         let paths = set.through_portal("main", &host, now);
@@ -249,17 +296,51 @@ mod tests {
         let set = Dropped::default();
         let now = Instant::now();
         let host = [PathBuf::from("/home/ann/Desktop/new.pdf")];
-        set.portal_offered("main", vec![file.clone()], now);
-        // A new drag over the window.
+        set.portal_offered("main", b"k1".to_vec(), vec![file.clone()], now);
+        // A new drag over the window that offers no portal key.
         set.portal_forget("main");
         assert_eq!(set.through_portal("main", &host, now), host.to_vec());
         // A second offer for the same window replaces the first.
-        set.portal_offered("main", vec![file.clone()], now);
-        set.portal_offered("main", vec![other.clone()], now);
+        set.portal_offered("main", b"k1".to_vec(), vec![file.clone()], now);
+        set.portal_offered("main", b"k2".to_vec(), vec![other.clone()], now);
+        assert!(!set.portal_holds("main", b"k1", now));
         assert_eq!(set.through_portal("main", &host, now), vec![other.clone()]);
         // Nor one given longer ago than KEEP.
-        set.portal_offered("main", vec![file.clone()], now);
+        set.portal_offered("main", b"k3".to_vec(), vec![file.clone()], now);
+        assert!(!set.portal_holds("main", b"k3", now + KEEP));
         assert_eq!(set.through_portal("main", &host, now + KEEP), host.to_vec());
+    }
+
+    #[test]
+    fn a_drag_back_over_the_window_keeps_the_files_its_key_was_traded_for() {
+        let (_, file, _) = desktop("portal-back");
+        let set = Dropped::default();
+        let now = Instant::now();
+        set.portal_offered("main", b"k1".to_vec(), vec![file.clone()], now);
+        // The same transfer, asked again after the drag left and came back:
+        // held, so not traded again (the portal would give nothing).
+        assert!(set.portal_holds("main", b"k1", now));
+        assert!(!set.portal_holds("main-2", b"k1", now));
+        assert!(!set.portal_holds("main", b"k2", now));
+        assert_eq!(set.through_portal("main", &[PathBuf::from("/host/x")], now), vec![file.clone()]);
+        // Dropped: gone, so the next drag's key is traded.
+        assert!(!set.portal_holds("main", b"k1", now));
+    }
+
+    #[test]
+    fn every_drag_over_a_window_is_asked_for_the_portals_key_once_per_entry() {
+        // One PortalAsk per view; on Wayland every drag is the same
+        // GdkDragContext, so only the leaves tell one drag's motions from
+        // the next's.
+        let ask = PortalAsk::default();
+        assert!(ask.motion(), "the first drag's first motion asks");
+        assert!(!ask.motion(), "its later motions do not");
+        ask.leave(); // GTK leaves before it drops
+        assert!(ask.motion(), "the second drag asks again");
+        assert!(!ask.motion());
+        ask.leave();
+        ask.leave();
+        assert!(ask.motion(), "and so does the third");
     }
 
     #[test]

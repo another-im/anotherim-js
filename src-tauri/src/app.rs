@@ -456,6 +456,12 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     }
 }
 
+/// How many times a drag over a view was looked at for the document
+/// portal's key (asked of it where it offers one), for the glue's tests
+/// (app_tests.rs, `portal_drop`; broadway's drags list no targets).
+#[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) static PORTAL_ASKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Files dragged into the Flatpak from outside it come through the document
 /// portal (the user, 2026-10-21, Fedora 44, GNOME on Wayland, files from
 /// Nautilus: "drag&drop ... does not work"). The file manager offers them
@@ -468,8 +474,9 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
 /// out: nothing was attached.
 ///
 /// So the shell asks for the portal's key itself, once a drag is over the
-/// view, and notes the files GTK retrieves with it (`Dropped::
-/// portal_offered`); `files.rs`'s drop takes those in place of wry's. The
+/// view (every drag, and again each time one comes back over it), and
+/// notes the files GTK retrieves with it (`Dropped::portal_offered`);
+/// `files.rs`'s drop takes those in place of wry's. The
 /// key's data comes to the view's `drag-data-received` under an info of its
 /// own (the target list's portal entries re-added with `PORTAL_INFO`), so
 /// wry, which reads only WebKit's URI list (info 2), passes it by; the
@@ -486,7 +493,6 @@ fn portal_drops(window: &tauri::WebviewWindow) {
     let done = window.with_webview(move |wv| {
         use gtk::gdk;
         use gtk::prelude::*;
-        use std::cell::RefCell;
         use std::rc::Rc;
         let view = wv.inner();
         let Some(targets) = view.drag_dest_get_target_list() else {
@@ -499,33 +505,45 @@ fn portal_drops(window: &tauri::WebviewWindow) {
             targets.remove(atom);
             targets.add(atom, 0, PORTAL_INFO);
         }
-        // The drag the key was asked of: once per drag, as WebKit asks once.
-        let asked: Rc<RefCell<Option<gdk::DragContext>>> = Rc::default();
+        // Asked once per drag over the view, and again when it comes back
+        // after leaving (dropped.rs, `PortalAsk`): never by the drag's
+        // GdkDragContext, which on Wayland is the same for every drag.
+        let ask = Rc::new(crate::dropped::PortalAsk::default());
         {
-            let (app, label) = (app.clone(), label.clone());
+            let (app, label, ask) = (app.clone(), label.clone(), ask.clone());
             view.connect_drag_motion(move |view, drag, _, _, time| {
-                if asked.borrow().as_ref() != Some(drag) {
-                    *asked.borrow_mut() = Some(drag.clone());
-                    app.state::<crate::dropped::Dropped>().portal_forget(&label);
+                if ask.motion() {
+                    #[cfg(test)]
+                    PORTAL_ASKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     let offered = drag.list_targets();
-                    if let Some(atom) = atoms.iter().find(|a| offered.contains(a)) {
-                        view.drag_get_data(drag, atom, time);
+                    match atoms.iter().find(|a| offered.contains(a)) {
+                        Some(atom) => view.drag_get_data(drag, atom, time),
+                        None => app.state::<crate::dropped::Dropped>().portal_forget(&label),
                     }
                 }
                 false
             });
         }
+        view.connect_drag_leave(move |_, _, _| ask.leave());
         view.connect_drag_data_received(move |view, _, _, _, data, info, _| {
             if info != PORTAL_INFO {
                 return;
             }
             view.stop_signal_emission_by_name("drag-data-received");
+            let dropped = app.state::<crate::dropped::Dropped>();
+            let now = std::time::Instant::now();
+            // The same transfer as the files held: the drag came back over
+            // the view. The portal would not trade its key a second time.
+            let key = data.data();
+            if dropped.portal_holds(&label, &key, now) {
+                return;
+            }
             // gtk_selection_data_get_uris trades the key with the portal.
             let paths: Vec<std::path::PathBuf> = data.uris().iter().filter_map(|uri| gtk::glib::filename_from_uri(uri).ok().map(|(path, _)| path)).collect();
             if paths.is_empty() {
                 eprintln!("anotherim: the document portal gave no files for the drag over {label}");
             }
-            app.state::<crate::dropped::Dropped>().portal_offered(&label, paths, std::time::Instant::now());
+            dropped.portal_offered(&label, key, paths, now);
         });
     });
     if let Err(err) = done {
