@@ -6,6 +6,17 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- The desktop shell is on Tauri 2.12 (wry 0.57, tao 0.37), and the build
+  images' Rust is 1.99.1, the one libtacky 1.2 uses. Nothing changes for
+  you.
+- The build image's browser toolchain is emsdk's Emscripten 6.0.13 in place
+  of Debian's 3.1.69, and one Rust, 1.99.1, builds both the native parts and
+  the wasm worker (it was 1.90.0 and, for the worker alone, 1.85.1). Nothing
+  changes for you; the worker needed three small fixes for the newer
+  Emscripten.
+
 ## 0.7.21 — 2026-11-02
 
 Built on libtacky 1.1.21; pairs with tackygram 0.3.15.
