@@ -236,6 +236,60 @@ messages still close at every sleep: only the second prompt goes. The
 lock's log says each time whether the unlock was reused
 ("reused the Mac's own Touch ID unlock") or not.
 
+## Notifications
+
+The notices go through UNUserNotificationCenter (`src-tauri/src/notify_mac.rs`
+over the rules in `notice_mac.rs`). Each chat has one notice. Its
+identifier is the chat (`chat ACCOUNT JID`), so a new message replaces it
+in place. Reading the chat on any device withdraws it, even one an earlier
+run left in Notification Center. The account is the notice's thread, so
+Notification Center groups an account's chats. A click opens the chat and
+brings the window back if it was hidden. A chat's message offers **Reply**
+(the words are sent to the chat, and the chat is read up to that message)
+and **Mark as read**. The sound is the notice's own: the one chosen in
+Settings, Notifications, bundled as `Contents/Resources/notice-NAME.wav`
+(`tauri.macos.conf.json`). So Focus, Do Not Disturb and System Settings'
+"Play sound for notifications" decide whether it plays, and the page plays
+none of its own. A message sent quietly is a passive notice (macOS 12 and
+later): no banner and no sound. The chat's picture is the notice's
+attachment.
+
+The first start asks for leave to notify. The center needs the app bundle:
+started as a bare binary, or if the center refuses the build outright, the
+app falls back to the old NSUserNotification path through notify-rust,
+where a notice is shown and nothing more, and the page plays its own
+sound. If the person turned notices off, nothing falls back: the system
+keeps them back as asked.
+
+### Notices while the window is hidden (macos-8)
+
+With the window hidden, macOS puts the app under App Nap, and WebKit
+throttles the hidden page's timers. libtacky's own thread keeps running,
+but the page's script runs late, so a notice the page posts can come
+seconds or more after the message. The shell therefore posts a message's
+notice itself, from libtacky's `notify <Notify>` frame on its way to the
+page (`notify.rs`, `mac::on_frame`), the way Android's shell tells sealed
+messages from the backend's frame. It does so only when all of the
+following hold:
+
+- the main window is hidden or minimised (in sight, the page posts its own);
+- the page has told the shell how it words and mutes notices
+  (`notify_context`, `ui/src/state/notice-shell.ts`: every chat's name,
+  whether it is a room and how quiet, the throttle, the sound, the actions'
+  words), and the page's throttle is off, since a throttle holds notices
+  back on purpose;
+- the chat is not muted (the shell's mute list, `push_mutes`), not set to
+  nothing, and, for a room on mentions only, the message is a mention;
+- the page has not told this message already (same message id).
+
+The words are the page's: the chat's name over the message, a room's with
+the sender's nick first. The page stays the fallback and the richer
+source. When its notice for the same message comes, it only replaces the
+shell's quietly, adding the chat's picture, and the page plays no sound for
+it. A message read meanwhile is withdrawn from the frame as well (`message
+<OwnRead>`, `notify <SealedRead>`), so a read on another device does not
+wait for the page to wake either.
+
 ## The shell's log
 
 An app started from the Finder or the Dock has nowhere to write its stderr,

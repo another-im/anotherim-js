@@ -43,6 +43,12 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
+// macOS's notices on UNUserNotificationCenter (notify.rs), over notice_mac's
+// rules, which are plain std (`make test-shell`).
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod notify_mac;
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod notice_mac;
 // The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;

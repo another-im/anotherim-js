@@ -228,6 +228,18 @@ export interface Alert {
      * (PushNotices.told).
      */
     ids?: string[];
+    /**
+     * The message's stamp (`notify <Notify>` `timestamp`, µs): a chat's
+     * message the notice can mark read and reply to (the Mac's actions,
+     * macos-2). Absent on a sealed notice, a summary and a nudge.
+     */
+    ts?: number;
+    /**
+     * The notice sound by name (Settings, Notification sound) for a notifier
+     * whose notices carry their own sound (the Mac's, macos-2); absent when
+     * Settings' Sound is off or the notice is quiet.
+     */
+    sound?: string;
 }
 
 /** The message's ids an event of `notify` names, "" ones left out. */
@@ -243,8 +255,13 @@ export function windowFocused(doc: Document | undefined = globalThis.document): 
 export interface Notifier {
     /** Whether notices can be shown right now (permission granted). */
     ready(): boolean;
-    /** `quiet`: shown without sound or vibration, where the notifier can say so. */
-    show(key: string, alert: Alert, quiet?: boolean): void;
+    /**
+     * `quiet`: shown without sound or vibration, where the notifier can say
+     * so. A notifier that can carry the notice's own sound (`alert.sound`)
+     * answers whether it did; the page then plays none of its own (the
+     * Mac's notices, whose sound Focus and Do Not Disturb govern).
+     */
+    show(key: string, alert: Alert, quiet?: boolean): void | Promise<boolean>;
     withdraw(key: string): void;
     /**
      * Whether the notifier gathers the chats' notices itself, as Android's
@@ -360,6 +377,7 @@ export class Notifications {
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
                 ...(flag(args.silent) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                ...(Number(args.timestamp) > 0 ? { ts: Number(args.timestamp) } : {}),
             });
         };
         const onRead = (args: Record<string, unknown>) => {
@@ -519,8 +537,12 @@ export class Notifications {
             this.#notifier.show(key, alert, true);
             return;
         }
-        this.#notifier.show(key, alert);
-        if (this.#sound && soundOn(this.#store)) this.#sound();
+        const sound = this.#sound && soundOn(this.#store) ? this.#sound : null;
+        const shown = this.#notifier.show(key, sound ? { ...alert, sound: noticeSoundName(this.#store) } : alert);
+        if (!sound) return;
+        // A notice that carried its own sound plays none of ours.
+        if (shown instanceof Promise) void shown.then((sounded) => sounded || sound(), () => sound());
+        else sound();
     }
 
     /** The throttle's window, from now. */
@@ -700,9 +722,17 @@ export class TauriNotifier implements Notifier {
 
     constructor(onClick: (acc: string, jid: string) => void) {
         void import('@tauri-apps/api/event').then(({ listen }) =>
-            listen<{ key: string }>('notification://activated', (e) => {
+            listen<{ key: string; acc?: string; jid?: string }>('notification://activated', (e) => {
                 const a = this.#alerts.get(e.payload.key);
-                if (a) onClick(a.acc, a.jid);
+                if (a) {
+                    onClick(a.acc, a.jid);
+                    return;
+                }
+                // A notice this page did not post, which the shell names the
+                // chat of: the Mac shell's own, or one an earlier run left in
+                // Notification Center (macos-2, macos-8).
+                const { acc, jid } = e.payload;
+                if (acc && jid) onClick(acc, jid);
             }),
         );
     }
@@ -711,11 +741,27 @@ export class TauriNotifier implements Notifier {
         return true;
     }
 
-    /** `quiet`, or a message sent quietly: low urgency and no sound (notify.rs). */
-    show(key: string, a: Alert, quiet = false): void {
+    /**
+     * `quiet`, or a message sent quietly: low urgency and no sound
+     * (notify.rs). Answers whether the notice carried its own sound (the
+     * Mac's), false where the shell has none or the call failed.
+     */
+    show(key: string, a: Alert, quiet = false): Promise<boolean> {
         this.#alerts.set(key, a);
         const silent = quiet || !!a.silent;
-        void invoke('notify_show', { key, title: a.title, body: a.body, icon: a.icon ?? null, ...(silent ? { silent: true } : {}) });
+        return invoke<boolean>('notify_show', {
+            key,
+            title: a.title,
+            body: a.body,
+            icon: a.icon ?? null,
+            ...(silent ? { silent: true } : {}),
+            ...(a.sound && !silent ? { sound: a.sound } : {}),
+            ...(a.ts ? { ts: a.ts, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
+            ...(a.ids?.length ? { ids: a.ids } : {}),
+        }).then(
+            (sounded) => sounded === true,
+            () => false,
+        );
     }
 
     withdraw(key: string): void {
@@ -779,12 +825,13 @@ export class AndroidNotifier implements Notifier {
     }
 }
 
-async function invoke(cmd: string, args: Record<string, unknown>): Promise<void> {
+async function invoke<T = void>(cmd: string, args: Record<string, unknown>): Promise<T | undefined> {
     try {
         const { invoke: call } = await import('@tauri-apps/api/core');
-        await call(cmd, args);
+        return await call<T>(cmd, args);
     } catch (err) {
         console.warn(`anotherim: ${cmd} failed`, err);
+        return undefined;
     }
 }
 

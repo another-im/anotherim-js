@@ -9,10 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * every command, gave the real module to all but the first).
  */
 const shell = vi.hoisted(() => ({
-    activated: null as ((e: { payload: { key: string } }) => void) | null,
+    activated: null as ((e: { payload: { key: string; acc?: string; jid?: string } }) => void) | null,
 }));
 vi.mock('@tauri-apps/api/event', () => ({
-    listen: async (_name: string, fn: (e: { payload: { key: string } }) => void) => {
+    listen: async (_name: string, fn: (e: { payload: { key: string; acc?: string; jid?: string } }) => void) => {
         shell.activated = fn;
         return () => undefined;
     },
@@ -488,6 +488,29 @@ describe('TauriNotifier', () => {
         for (let i = 0; i < 5; i++) await flush();
     });
 
+    it('hands the Mac shell the sound, the stamp, the actions and the ids, and answers whether the notice sounded (macos-2)', async () => {
+        invoke.mockImplementation(async (cmd: string) => (cmd === 'notify_show' ? true : undefined));
+        const tauri = new TauriNotifier(() => undefined);
+        const sounded = await tauri.show(keyFor(ANN, MIRA), alert({ sound: 'chime', ts: 1700000000000000, ids: ['m1', 'A1'] }));
+        expect(sounded).toBe(true);
+        expect(asked('notify_show')).toEqual([
+            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, sound: 'chime', ts: 1700000000000000, actions: true, ids: ['m1', 'A1'] }],
+        ]);
+        // A sealed notice has no actions; a quiet one no sound; a shell that answers nothing did not sound.
+        invoke.mockImplementation(async () => undefined);
+        expect(await tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM, sealed: true, ts: 5, sound: 'chime' }), true)).toBe(false);
+        expect(asked('notify_show').at(-1)).toEqual(['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true, ts: 5, actions: false }]);
+    });
+
+    it("opens the chat a notice the page never posted names (the Mac shell's own, macos-8)", async () => {
+        const opened: Array<[string, string]> = [];
+        new TauriNotifier((acc, jid) => void opened.push([acc, jid]));
+        await flush();
+        shell.activated!({ payload: { key: keyFor(ANN, MIRA), acc: ANN, jid: MIRA } });
+        shell.activated!({ payload: { key: 'another.im\u001fsummary', acc: '', jid: '' } });
+        expect(opened).toEqual([[ANN, MIRA]]);
+    });
+
     it('takes a failing command as a warning only', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const tauri = new TauriNotifier(() => undefined);
@@ -512,6 +535,49 @@ describe('keyFor: the notice key the shells and the worker share', () => {
         expect(n.shown.map(([k]) => k)).toEqual(['ann@work.example\u001fmira@example.net']);
         transport.event('message', 'OwnRead', { acc: UPPER, jid: 'Mira@Example.net' });
         expect(n.withdrawn).toEqual(['ann@work.example\u001fmira@example.net']);
+    });
+});
+
+// macos-2: a notice that carries its own sound (the Mac's) plays none of the page's.
+describe("the notice's own sound", () => {
+    class Sounding extends Recorder {
+        answer = true;
+        override show(key: string, a: Alert): void | Promise<boolean> {
+            super.show(key, a);
+            return Promise.resolve(this.answer);
+        }
+    }
+
+    it('names the chosen sound to the notifier and plays its own only when the notice did not sound', async () => {
+        const seeded = await seededStore({ [ANN]: [], [WORK]: [] });
+        const n = new Sounding();
+        let plays = 0;
+        new Notifications(seeded.store, n, () => false, { sound: () => void plays++ });
+        seeded.store.settings.set('notify_sound_name', 'bell');
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, timestamp: 42 });
+        await flush();
+        expect(n.shown[0]![1]).toMatchObject({ sound: 'bell', ts: 42 });
+        expect(plays).toBe(0);
+        n.answer = false;
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'two', unread: 2 });
+        await flush();
+        expect(plays).toBe(1);
+        expect(n.shown[1]![1].ts).toBeUndefined();
+        // Sound off in Settings: no sound named, none played.
+        seeded.store.settings.set('notify_sound', '0');
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'three', unread: 3 });
+        await flush();
+        expect(n.shown[2]![1].sound).toBeUndefined();
+        expect(plays).toBe(1);
+    });
+
+    it("plays the page's sound at once for a notifier that answers nothing", async () => {
+        const seeded = await seededStore({ [ANN]: [], [WORK]: [] });
+        const n = new Recorder();
+        let plays = 0;
+        new Notifications(seeded.store, n, () => false, { sound: () => void plays++ });
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1 });
+        expect(plays).toBe(1);
     });
 });
 

@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image"]
 ## The tests' stand-in for libtacky.a: the binding's four C functions in
 ## Rust (src/fake_tacky.rs), so the binding and the Tauri glue over it build
 ## and run under `make coverage-shell-all` with no backend archive. build.rs
@@ -114,11 +114,15 @@ objc2-app-kit = { version = "0.3", optional = true, default-features = false, fe
 # notification centre, a block per name. The display kept awake during a
 # call (src/call_window.rs): NSProcessInfo's activities. A start as the
 # login item (src/background.rs): the launch's Apple Event.
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSProcessInfo", "NSAppleEventDescriptor", "NSAppleEventManager", "block2"] }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSProcessInfo", "NSAppleEventDescriptor", "NSAppleEventManager", "NSBundle", "NSURL", "NSArray", "NSSet", "block2"] }
 # The presence key's plain fallback (src/presence_keyring.rs): Touch ID, else
 # the login password, through LocalAuthentication.
 objc2-local-authentication = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
 block2 = { version = "0.6", optional = true }
+# The notices (src/notify_mac.rs): UNUserNotificationCenter, one per chat
+# replaced in place and withdrawn, a click and the Reply / Mark as read
+# actions, the sound and the chat's picture carried by the notice itself.
+objc2-user-notifications = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "bitflags", "UNError", "UNNotification", "UNNotificationAction", "UNNotificationAttachment", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 # The store's presence key (src/presence_keyring.rs, the split-vault design
 # of 2026-10-20): a Secure Enclave key that needs Touch ID or the password,
 # and the data-protection keychain (OSX_10_15) for it and for the fallback

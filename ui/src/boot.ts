@@ -17,6 +17,7 @@ import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
+import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -231,6 +232,10 @@ export async function main(): Promise<void> {
     // The chat on screen as the phone locked opens again once the messages
     // are open (Android's silent reopen at the unlock, state/device-lock.ts).
     if (notifications) reopenLockChat(store, activate);
+    // The Mac's shell posts a message's notice itself while this page is
+    // throttled behind a hidden window, worded and muted as the page would
+    // (state/notice-shell.ts, macos-8).
+    if (notifications && inTauri && !android && macDesktop()) noticeShellSync(store, tauriNoticeShell);
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));
