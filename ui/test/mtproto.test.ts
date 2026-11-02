@@ -32,6 +32,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-actions.js';
 import '../src/views/e2e-bar.js';
+import '../src/views/secret-chats.js';
 import '../src/views/e2e-key-sheet.js';
 import '../src/views/message-row.js';
 import { chatRow, seededStore } from './seeded-store.js';
@@ -446,12 +447,15 @@ describe('what a secret chat refuses', () => {
 });
 
 describe('starting one', () => {
-    it("is offered on a Telegram contact whose gateway relays them, and opens the chat it makes", async () => {
+    it("is the kind a Telegram contact whose gateway relays them takes, and opens the chat it makes", async () => {
         const { transport, store } = await world([contact(), chatRow({ jid: 'pavel@another.im', source: 'roster' })]);
-        const start = (jid: string) => menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === jid)! }, store).find((i) => i.label === 'Start Telegram secret chat');
-        expect(start('pavel@another.im')).toBeUndefined();
+        // The one "Start secret chat" (2026-11-02): a Telegram secret chat is its kind for her alone.
+        const start = (jid: string) => menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === jid)! }, store).find((i) => i.label === 'Start secret chat');
+        const telegram = (jid: string) => start(jid)!.context!.find((c) => c.label === 'Telegram secret chat')!;
+        expect(telegram('pavel@another.im')).toMatchObject({ disabled: true, subtitle: 'Only with Telegram contacts' });
+        expect(telegram(PEER)).toMatchObject({ disabled: false, checked: true });
         const info = menuItems('contact-info', { acc: ACC, jid: PEER, chat: null, kind: 'contact', address: PEER }, store).map((i) => i.label);
-        expect(info).toContain('Start Telegram secret chat');
+        expect(info).toContain('Start secret chat');
         start(PEER)!.run();
         expect(transport.calls('mtproto', 'start').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER }]);
         transport.answer('mtproto', 'start', `${PEER}/e2e-9`);

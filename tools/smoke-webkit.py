@@ -513,8 +513,11 @@ OTR_BAR = f"{CHAT}.querySelector('aim-secret-bar').shadowRoot"
 OTR_GATE = f"{CHAT}.querySelector('aim-secret-gate').shadowRoot"
 OTR_VERIFY = sheet('aim-secret-verify')
 OTR_START = sheet('aim-secret-start')
-# The one "Start secret chat" in an open menu (secret-chats.ts).
-SECRET_START_ITEM = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start secret chat')"
+# The one "Start secret chat" in an open menu (secret-chats.ts); its label
+# alone, as an inactive one has a line under it.
+SECRET_START_ITEM = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim() === 'Start secret chat')"
+# The kinds' menu open, as [label, open, checked, line] per kind.
+KINDS_ARE = f"((want) => {{ const m = {OVERLAYS}.querySelector('.menu'); const got = [...m.querySelectorAll('button.item')].map((b) => [(b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim(), b.disabled ? 0 : 1, b.getAttribute('aria-checked') === 'true' ? 1 : 0, b.querySelector('.line2')?.textContent ?? '']); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && JSON.stringify(got) === JSON.stringify(want); }})"
 OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .secret-lock')"
 # The lock's colour is its trust's palette token, not the words'.
 OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && getComputedStyle(el).color === "
@@ -1941,8 +1944,11 @@ SCREENS = [
         "",
         f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
         "",
-        ('her chat\'s menu offers Start Telegram secret chat', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Start Telegram secret chat')"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start Telegram secret chat').click()",
+        ("her chat's menu has the one Start secret chat (the user, 2026-11-02)", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
+        f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
+        "",
+        ("its kinds: the Telegram secret chat hers and the tap's, OTR and the Telegram-style one greyed, not through a gateway", f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'Not through a gateway'], ['Telegram-style secret chat', 0, 0, 'Not through a gateway'], ['Telegram secret chat', 1, 1, '']])"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][2].click()",
         "",
         ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('/e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
     ]),
@@ -2042,7 +2048,7 @@ SCREENS = [
         ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ("a right click lists both kinds under its title, OTR the tap's, the Telegram-style one open and experimental", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.map((x) => (x.querySelector('.line1') ?? x.querySelector('.label')).textContent.trim()).join() === 'OTR secret chat,Telegram-style secret chat' && b[0].getAttribute('aria-checked') === 'true' && b[1].getAttribute('aria-checked') === 'false' && !b[0].disabled && !b[1].disabled && b[1].querySelector('.line2').textContent === 'Experimental'; }})()"),
+        ("a right click lists every kind under its title: OTR the tap's, the Telegram-style one open and experimental, the Telegram one only for Telegram contacts", f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram-style secret chat', 1, 0, 'Experimental'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
         "",
         ("two devices: OTR's picker in its Telegram-style form asks which, with the badge, the app and the presence", f"(() => {{ const r = {OTR_START}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Start secret chat' && !!r.querySelector('.caption .exp-badge') && [...r.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop' && [...r.querySelectorAll('button.device small')].map((s) => s.textContent).join() === 'Another IM · Online,Another IM · Away'; }})()"),
@@ -2166,6 +2172,33 @@ SCREENS = [
         "",
         ('the device picker fits a phone', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{OTR_START}.querySelectorAll('button.device')].every((d) => d.getBoundingClientRect().right <= innerWidth); }})()"),
     ]),
+    # A contact who announces no kind (the user, 2026-11-02: "legacy XMPP
+    # contact (which still has 'start secret chat' button but its
+    # inactive)"): Reed's page has the entry greyed, a click does nothing,
+    # and a right click says why for each kind.
+    ('secret start legacy', 1100, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'reed@example.net' })",
+        "",
+        f"{CI}.querySelector('.tile.more').click()",
+        "",
+        ('the entry is there, inactive, with why under it', f"(() => {{ const b = {SECRET_START_ITEM}; return !!b && b.getAttribute('aria-disabled') === 'true' && b.querySelector('.line2').textContent === 'They can take no kind of secret chat'; }})()"),
+        f"{SECRET_START_ITEM}.click()",
+        "",
+        ('a click starts nothing and leaves the menu', f"!!{SECRET_START_ITEM} && !{OVERLAYS}.querySelector('aim-secret-start')"),
+        f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
+        "",
+        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram-style secret chat', 0, 0, 'No device of theirs takes it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+    ]),
+    # The browser build has no mtproto module: the two MTProto kinds say so.
+    ('secret start browser', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
+        "",
+        f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
+        "",
+        ('OTR open and the tap\'s, the MTProto kinds not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram-style secret chat', 0, 0, 'Not available in the browser'], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
+    ], '&browser'),
     # The one "Start secret chat" on a phone: a finger held on it opens its
     # own menu of kinds (the user, 2026-11-02: "right click/long tap to it
     # allows to open any supported type"), and the lift picks nothing.
@@ -2177,7 +2210,7 @@ SCREENS = [
         ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
         f"(() => {{ const b = {SECRET_START_ITEM}; window.__smokeHeld = b; const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: r.left + 20, clientY: r.top + 10, bubbles: true, composed: true, cancelable: true }})); }})()",
         "",
-        ("held: the kinds' menu in its place, titled, OTR the tap's, on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 2 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
+        ("held: the kinds' menu in its place, titled, OTR the tap's, on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 3 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
         "(() => { const b = window.__smokeHeld; b.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, composed: true, cancelable: true })); const e = new Event('touchend', { bubbles: true, composed: true, cancelable: true }); b.dispatchEvent(e); window.__smokeLift = e.defaultPrevented; })()",
         "",
         ('the lift is swallowed', "window.__smokeLift === true"),

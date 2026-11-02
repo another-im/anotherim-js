@@ -331,16 +331,6 @@ function secretEntries(acc: string, chat: ChatEntry, store: Store, header: boole
 contribute('chat-header', 120, ({ acc, chat }, store) => secretEntries(acc, chat, store, true));
 contribute('chat-row', 160, ({ acc, chat }, store) => secretEntries(acc, chat, store, false));
 
-/** "Start Telegram secret chat", on a Telegram contact whose gateway relays them. */
-function startEntry(acc: string, jid: string, store: Store) {
-    if (!mtproto(store).capable(acc, jid)) return null;
-    return { label: t('Start Telegram secret chat'), icon: 'secretChat' as const, run: () => void mtproto(store).start(acc, jid) };
-}
-
-contribute('chat-header', 110, ({ acc, chat }, store) => [startEntry(acc, chat.jid, store)]);
-contribute('chat-row', 155, ({ acc, chat }, store) => [startEntry(acc, chat.jid, store)]);
-contribute('contact-info', 90, ({ acc, jid, kind }, store) => [(kind === 'contact' || kind === 'stranger') && startEntry(acc, jid, store)]);
-
 /** The header's Details… on a secret chat is the contact's. */
 export function openSecretDetails(store: Store, acc: string, chat: ChatEntry): void {
     details(store).open(acc, mtprotoPeer(chat), false);

@@ -290,3 +290,20 @@ describe("an item's own menu (context)", () => {
         expect(title()).toBe('Start secret chat');
     });
 });
+
+describe('an inactive item', () => {
+    it('is drawn greyed and aria-disabled, does nothing on a click, and still opens its own menu', async () => {
+        const { store, open, buttons } = await mounted();
+        let ran = 0;
+        const kinds: MenuItem[] = [{ label: 'OTR secret chat', disabled: true, subtitle: 'No device of theirs announces it', run: () => ran++ }];
+        await open([{ label: 'Start secret chat', icon: 'lock', inactive: true, subtitle: 'They can take no kind of secret chat', context: kinds, run: () => ran++ }]);
+        const item = buttons()[0]!;
+        expect([item.disabled, item.getAttribute('aria-disabled'), item.classList.contains('inactive')]).toEqual([false, 'true', true]);
+        item.click();
+        expect(ran).toBe(0);
+        expect(store.ui.state.menu?.items[0]?.label).toBe('Start secret chat');
+        item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
+        expect(store.ui.state.menu?.title).toBe('Start secret chat');
+        expect(store.ui.state.menu?.items.map((i) => i.subtitle)).toEqual(['No device of theirs announces it']);
+    });
+});

@@ -25,26 +25,16 @@ import './sheet.js';
 
 /*
  * OTR secret chats, the feature module (libtacky module `otr`; the state is
- * state/otr.ts and state/secret-chat.ts): the one "Start secret chat" on a
- * contact, OTR or a Telegram-style chat (mtproto-direct.ts) by the tap rule,
- * either on a right click or a long press, which never happens by itself
- * and asks which device when the contact is online on several; a secret chat's own verbs on its row and header; the
- * composer's stand-in while nothing can be sent; the device picker and the
- * verification sheet (SMP first, the fingerprints by hand second); and the
- * module's errors for a chat not on screen.
+ * state/otr.ts and state/secret-chat.ts), and the one "Start secret chat"
+ * every person's row, header and contact page carries: OTR, a
+ * Telegram-style chat (mtproto-direct.ts) or a Telegram one (e2e-bar.ts) by
+ * the tap rule, any of them from its own menu, never by itself, asking which
+ * device when the contact is online on several; a secret chat's own verbs
+ * on its row and header; the composer's stand-in while nothing can be sent;
+ * the device picker and the verification sheet (SMP first, the
+ * fingerprints by hand second); and the module's errors for a chat not on
+ * screen.
  */
-
-/**
- * Whether "Start secret chat" is offered on a row: a one-to-one chat with
- * someone -- not a room, a room's private message, our own saved
- * messages, a secret chat already, or a gateway's user (OTR goes device to
- * device over XMPP; a Telegram contact has Telegram's own secret chats).
- */
-export function canStartSecretChat(store: Store, acc: string, chat: ChatEntry | null | undefined): boolean {
-    if (!chat || chat.groupchat || isPm(chat) || isSecret(chat) || isMtproto(chat)) return false;
-    if (isSelfChat(chat, acc) || !chat.jid.includes('@')) return false;
-    return !gatewayFor(store, acc, chat.jid);
-}
 
 /**
  * Start a secret chat with a contact: OTR is with one device, so with one
@@ -109,8 +99,12 @@ function secretVerbs(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
     return items;
 }
 
-/** The kinds of secret chat this app starts with an XMPP contact. */
-export type SecretKind = 'otr' | 'mtproto';
+/**
+ * The kinds of secret chat this app starts: OTR and the Telegram-style
+ * chat (experimental) with an XMPP contact, a Telegram secret chat with a
+ * Telegram contact through their gateway (e2e-bar.ts).
+ */
+export type SecretKind = 'otr' | 'mtproto' | 'telegram';
 
 /** One kind as the start entry's own menu lists it. */
 export interface SecretOption {
@@ -122,35 +116,75 @@ export interface SecretOption {
 }
 
 /**
+ * Whether the one "Start secret chat" is drawn on a row: a one-to-one chat
+ * with a person -- an XMPP contact or a gateway's user -- and not a room, a
+ * room's private message, our own chat or a secret chat already. It is
+ * drawn even when no kind is open to them, inactive (the user, 2026-11-02:
+ * "legacy XMPP contact (which still has 'start secret chat' button but its
+ * inactive)").
+ */
+export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined): boolean {
+    if (!chat || chat.groupchat || isPm(chat) || isSecret(chat) || isMtproto(chat)) return false;
+    return !isSelfChat(chat, acc) && chat.jid.includes('@');
+}
+
+/**
  * Which kinds a contact can take, and the one a tap starts -- the user's
  * rule, 2026-11-02: "if [OTR is] announced - prefer it. Then, if MTProto
  * PFS is announced (while no OTR) - use it. If both announced - prefer OTR
- * (because of SMP)." OTR is announced by the caps of a device of theirs
+ * (because of SMP)"; and, the same day, "'Start secret chat' should be the
+ * same for both XMPP contacts (OTR/MTProto) or Telegram contacts (MTProto)
+ * or legacy XMPP contact (which still has 'start secret chat' button but
+ * its inactive)". OTR is announced by the caps of a device of theirs
  * (urn:tacky:otr:0, `otr_capable`) or by OTR's whitespace tag on a message
- * of theirs (`otr_tagged`); MTProto by a device online taking the direct
- * mode (`mtproto_direct_capable`). With neither, a tap is OTR all the same:
- * its query is answered by any OTR client. OTR needs a device online (the
- * row's presence says when there is none); the Telegram-style chat needs
- * one that takes it.
+ * of theirs (`otr_tagged`), and needs a device online; the Telegram-style
+ * chat by a device online taking the direct mode (`mtproto_direct_capable`);
+ * a Telegram secret chat by a Telegram contact whose gateway relays them
+ * (`mtproto_capable`). Nothing announced, nothing is preferred: the entry
+ * is inactive. The browser build has no `mtproto` module, so neither
+ * MTProto kind is there.
  */
-export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind } {
+export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind | null } {
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
-    const offline = row?.presence === '';
+    const relayed = mtproto(store).capable(acc, chat.jid);
+    // libtacky's mtproto_capable already says the contact is a gateway's user.
+    const gateway = gatewayFor(store, acc, chat.jid) ?? (relayed ? { kind: 'telegram' } : null);
+    const browser = store.backend.browser;
+    const notHere = t('Not available in the browser');
+    const throughGateway = t('Not through a gateway');
     const otrAnnounced = row?.otr_capable === true || row?.otr_tagged === true;
-    const mtprotoAnnounced = mtproto(store).directCapable(acc, chat.jid);
-    const preferred: SecretKind = !otrAnnounced && mtprotoAnnounced ? 'mtproto' : 'otr';
-    return {
-        preferred,
-        options: [
-            { kind: 'otr', available: !offline, reason: offline ? t('No device of theirs is online') : '' },
-            { kind: 'mtproto', available: mtprotoAnnounced, reason: mtprotoAnnounced ? '' : t('No device of theirs takes it') },
-        ],
-    };
+    const otr = gateway
+        ? throughGateway
+        : !otrAnnounced
+          ? t('No device of theirs announces it')
+          : row?.presence === ''
+            ? t('No device of theirs is online')
+            : '';
+    const direct = browser ? notHere : gateway ? throughGateway : mtproto(store).directCapable(acc, chat.jid) ? '' : t('No device of theirs takes it');
+    const telegram = browser
+        ? notHere
+        : relayed
+          ? ''
+          : gateway?.kind.toLowerCase() === 'telegram'
+            ? t('Their gateway does not relay them')
+            : t('Only with Telegram contacts');
+    const options: SecretOption[] = [
+        { kind: 'otr', available: !otr, reason: otr },
+        { kind: 'mtproto', available: !direct, reason: direct },
+        { kind: 'telegram', available: !telegram, reason: telegram },
+    ];
+    return { options, preferred: options.find((o) => o.available)?.kind ?? null };
 }
 
 function startKind(store: Store, acc: string, jid: string, kind: SecretKind): void {
-    if (kind === 'mtproto') void mtproto(store).startDirect(acc, jid);
+    if (kind === 'telegram') void mtproto(store).start(acc, jid);
+    else if (kind === 'mtproto') void mtproto(store).startDirect(acc, jid);
     else void startSecretChat(store, acc, jid);
+}
+
+function kindLabel(kind: SecretKind): string {
+    if (kind === 'otr') return t('OTR secret chat');
+    return kind === 'mtproto' ? t('Telegram-style secret chat') : t('Telegram secret chat');
 }
 
 /**
@@ -160,20 +194,23 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  * inactive"): a tap starts the kind secretOptions prefers; a right click,
  * a long press or the context-menu key opens a menu of every kind, those
  * the contact cannot take disabled with the reason under them, the one a
- * tap starts checked.
+ * tap starts checked. With no kind open the entry itself is inactive, its
+ * own menu still there to say why for each.
  */
 function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem | null {
-    if (!chat || !canStartSecretChat(store, acc, chat)) return null;
+    if (!chat || !showsSecretStart(acc, chat)) return null;
     const { options, preferred } = secretOptions(store, acc, chat);
-    const label = (kind: SecretKind) => (kind === 'otr' ? t('OTR secret chat') : t('Telegram-style secret chat'));
     return {
         label: t('Start secret chat'),
         icon: 'lock',
-        run: () => startKind(store, acc, chat.jid, preferred),
+        ...(preferred ? {} : { inactive: true, subtitle: t('They can take no kind of secret chat') }),
+        run: () => {
+            if (preferred) startKind(store, acc, chat.jid, preferred);
+        },
         context: options.map((o): MenuItem => {
             const line = o.reason || (o.kind === 'mtproto' ? t('Experimental') : '');
             return {
-                label: label(o.kind),
+                label: kindLabel(o.kind),
                 icon: o.kind === 'otr' ? 'lock' : 'secretChat',
                 disabled: !o.available,
                 checked: o.kind === preferred,
@@ -186,9 +223,12 @@ function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem
 
 contribute('chat-header', 110, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : [startEntry(store, acc, chat)]));
 contribute('chat-row', 155, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : [startEntry(store, acc, chat)]));
-contribute('contact-info', 90, ({ acc, jid, chat, kind }, store) => [
-    kind === 'contact' && startEntry(store, acc, chat ?? ({ jid, name: '', groupchat: false } as unknown as ChatEntry)),
-]);
+contribute('contact-info', 90, ({ acc, jid, chat, kind }, store) => {
+    const row = chat ?? ({ jid, name: '', groupchat: false } as unknown as ChatEntry);
+    // A stranger is offered only a Telegram secret chat, as before the one entry.
+    if (kind === 'stranger') return [mtproto(store).capable(acc, jid) && startEntry(store, acc, row)];
+    return [kind === 'contact' && startEntry(store, acc, row)];
+});
 
 /*
  * The composer gives way while nothing can be sent: a request to answer,

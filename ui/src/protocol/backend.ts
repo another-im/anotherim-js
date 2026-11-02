@@ -107,6 +107,11 @@ export class Backend {
         return this.#transport.hostUploads === true;
     }
 
+    /** Whether the backend is the browser build (`Transport.browser`). */
+    get browser(): boolean {
+        return this.#transport.browser === true;
+    }
+
     /** The transport's file bridge, when it has one (see `TransportFiles`). */
     get files(): TransportFiles | undefined {
         return this.#transport.files;

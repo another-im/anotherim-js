@@ -85,13 +85,14 @@ export class AimOverlays extends LitElement {
                 text-align: left;
             }
 
-            .menu button.item:hover:not(:disabled),
+            .menu button.item:hover:not(:disabled):not(.inactive),
             .menu button.item:focus-visible {
                 background: var(--menu-hover);
                 outline: none;
             }
 
-            .menu button.item:disabled {
+            .menu button.item:disabled,
+            .menu button.item.inactive {
                 color: var(--text-dim);
                 cursor: default;
             }
@@ -654,11 +655,13 @@ export class AimOverlays extends LitElement {
                 ${m.items.map(
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
                         <button
-                            class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''}"
+                            class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''} ${i.inactive ? 'inactive' : ''}"
                             role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
+                            aria-disabled=${i.inactive ? 'true' : nothing}
                             ?disabled=${i.disabled}
                             @click=${() => {
+                                if (i.inactive) return;
                                 if (!i.stay) close();
                                 i.run();
                             }}

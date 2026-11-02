@@ -91,6 +91,9 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             // sent files leave copies (state/outbox.ts) and Media and
             // storage has its cache rows.
             ...(params.has('uploads') ? { hostUploads: true } : {}),
+            // `?browser`: the backend is the browser build's, which has no
+            // Telegram-style secret chats (the kinds menu says so).
+            ...(params.has('browser') ? { browser: true } : {}),
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';
