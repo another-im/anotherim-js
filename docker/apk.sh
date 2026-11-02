@@ -109,8 +109,9 @@ if [ -n "${ANOTHER_IM_ANDROID_DEBUG-}" ]; then
     debug_args=(--debug)
 fi
 echo "==> cargo tauri android build ($push, $mode)"
-# The previous run's apk would satisfy the glob below if this one left none.
-rm -rf gen/android/app/build/outputs/apk
+# The previous run's apk would satisfy the glob below if this one left none;
+# its mapping would be kept for an apk it does not decode.
+rm -rf gen/android/app/build/outputs/apk gen/android/app/build/outputs/mapping
 cargo tauri android build --ci --apk true --aab false --target aarch64 --features desktop "${debug_args[@]}"
 
 # One target, so gradle's "universal" apk is the arm64 one.
@@ -176,6 +177,21 @@ if [ "$mode" = debug ]; then
     sha256sum "$dest"; ls -l "$dest"
     exit 0
 fi
+
+# R8's mapping for this apk (the shell audit of 2026-11-02, android-12):
+# beside it in dist, never in it, so a stack trace from the field can be
+# turned back into class names and lines (retrace). The release builds
+# keep it; whoever copies the apk to the release folder copies it too.
+shopt -s nullglob
+maps=(gen/android/app/build/outputs/mapping/*[Rr]elease/mapping.txt)
+shopt -u nullglob
+[ "${#maps[@]}" -ge 1 ] && [ -s "${maps[0]}" ] || {
+    echo "apk.sh: R8 left no mapping.txt for the release apk" >&2
+    exit 1
+}
+mapping=$app/dist/$product-$version$suffix-mapping.txt
+cp -f "${maps[0]}" "$mapping"
+echo "==> $mapping"
 
 if [ -z "${ANOTHER_QT_ANDROID_KEYSTORE-}" ]; then
     dest=$app/dist/$product-$version$suffix-unsigned.apk
