@@ -142,6 +142,8 @@ export class Gateways {
     #byAcc = new Map<string, Gateway[]>();
     #asked = new Set<string>();
     #listeners = new Set<() => void>();
+    /** `acc gateway` -> the Link sheets open on it, and whether a registration read waits for them to close. */
+    #linking = new Map<string, { sheets: number; missed: boolean }>();
 
     constructor(store: Store) {
         this.#store = store;
@@ -243,12 +245,42 @@ export class Gateways {
      * A gateway that will not say keeps what was known.
      */
     readRegistration(acc: string, jid: string): void {
+        // Not while a Link sheet is open on it: the get is how a
+        // registration starts over, and tackygram cancels the login under
+        // way with it ("Cancelled." a few seconds into every link, #71; the
+        // gateway's presence moves as the login starts). The sheet learns
+        // the outcome itself; what moved meanwhile is read once it closes.
+        const held = this.#linking.get(linkKey(acc, jid));
+        if (held) {
+            held.missed = true;
+            return;
+        }
         this.#store.backend
             .request<Record<string, JsonValue>>('gateway', 'registration', { acc, jid })
             .then((r) => this.setRegistered(acc, jid, r?.registered === true))
             .catch(() => {
                 // No answer: the presence still says how it stands.
             });
+    }
+
+    /**
+     * A Link sheet opens on the gateway: no registration read goes to it
+     * until the returned function is called (the sheet closed), then one if
+     * any was wanted meanwhile.
+     */
+    linking(acc: string, jid: string): () => void {
+        const key = linkKey(acc, jid);
+        const held = this.#linking.get(key) ?? { sheets: 0, missed: false };
+        held.sheets++;
+        this.#linking.set(key, held);
+        let done = false;
+        return () => {
+            if (done) return;
+            done = true;
+            if (--held.sheets > 0) return;
+            this.#linking.delete(key);
+            if (held.missed && this.find(acc, jid)?.registers) this.readRegistration(acc, jid);
+        };
     }
 
     /** What a registration said, from here or from a sheet that registered or unregistered. */
@@ -281,6 +313,10 @@ export class Gateways {
         this.#byAcc.set(acc, rows);
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+function linkKey(acc: string, jid: string): string {
+    return `${acc} ${bareJid(jid).toLowerCase()}`;
 }
 
 function isService(v: unknown): v is Service {

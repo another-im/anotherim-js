@@ -74,9 +74,12 @@ export class AimGatewayRegister extends LitElement {
 
     #ctl: GatewayRegistration | undefined;
     #display = displayFormCache();
+    #unhold: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
+        // The gateway's row asks no registration while this sheet links (#71).
+        this.#unhold = gateways(this.store).linking(this.acc, this.jid);
         this.#ctl = new GatewayRegistration(this.store.backend, this.acc, this.jid, () =>
             gateways(this.store).setRegistered(this.acc, this.jid, true),
         );
@@ -88,6 +91,8 @@ export class AimGatewayRegister extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#ctl?.dispose();
+        this.#unhold?.();
+        this.#unhold = undefined;
     }
 
     /** The controller, for tests. */
