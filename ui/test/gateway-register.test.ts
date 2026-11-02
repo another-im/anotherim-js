@@ -84,6 +84,45 @@ describe('a gateway that registers (XEP-0077)', () => {
         expect(transport.calls('gateway', 'registration')).toHaveLength(3);
         expect(gateways(store).find(ACC, 'tg.x')!.registered).toBe(true);
     });
+
+    it('is asked no registration while a Link sheet is open on it, and once when it closes (#71)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        expect(transport.calls('gateway', 'registration')).toHaveLength(1);
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        // The sheet's own get.
+        expect(transport.calls('gateway', 'registration')).toHaveLength(2);
+        // The gateway's presence moves as its login starts, and with the
+        // user's other devices: a get now would start the login over.
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'TG.x' });
+        gateways(store).readRegistration(ACC, 'tg.x');
+        expect(transport.calls('gateway', 'registration')).toHaveLength(2);
+        // Closed: what moved meanwhile is read once.
+        el.remove();
+        expect(transport.calls('gateway', 'registration')).toHaveLength(3);
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
+        expect(transport.calls('gateway', 'registration')).toHaveLength(4);
+    });
+
+    it('reads nothing when a Link sheet closes with no presence moved meanwhile', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        const first = gateways(store).linking(ACC, 'tg.x');
+        const second = gateways(store).linking(ACC, 'tg.x');
+        first();
+        first();
+        second();
+        expect(transport.calls('gateway', 'registration')).toHaveLength(1);
+    });
 });
 
 describe('registering with a gateway (GatewayRegistration)', () => {

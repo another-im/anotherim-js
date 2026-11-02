@@ -69,6 +69,12 @@ new words: the end-to-end tests find controls by their English labels.
   down until Reconnect or Set status in its menu, and its row and the
   account switcher now say "Disconnected" where they said "disabled"
   (Settings, beside Enable account, still says "disabled").
+- Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
+  while the Link sheet is open the app no longer asks the gateway whether
+  the account is linked each time the gateway's presence moves, a question
+  the gateway took for starting over. The gateway (tackygram) no longer
+  takes another device's question that way either, which fixes it for
+  every version of the app.
 - The build image's browser toolchain is emsdk's Emscripten 6.0.13 in place
   of Debian's 3.1.69, and one Rust, 1.99.1, builds both the native parts and
   the wasm worker (it was 1.90.0 and, for the worker alone, 1.85.1). Nothing
