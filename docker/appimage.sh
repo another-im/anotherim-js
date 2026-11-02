@@ -352,14 +352,15 @@ cat > "$appdir/apprun-hooks/webkit.sh" <<HOOK
 cd "\$APPDIR"
 export WEBKIT_INJECTED_BUNDLE_PATH="\$APPDIR/$wk_rel/injected-bundle"
 # linuxdeploy's gtk hook, sourced before this one, forces GDK_BACKEND=x11
-# ("Crash with Wayland backend on Wayland" -- the bundled libwayland/EGL
-# this script now leaves to the host), so on a Wayland session the app runs
-# through Xwayland, and WebKit's helpers say "Failed to open Wayland
-# display, fallback to X11" on the way. ANOTHERIM_GDK_BACKEND=wayland (or
-# any GDK_BACKEND value) tries the native backend instead.
-if [ -n "\${ANOTHERIM_GDK_BACKEND:-}" ]; then
-    export GDK_BACKEND="\$ANOTHERIM_GDK_BACKEND"
-fi
+# ("Crash with Wayland backend on Wayland" -- the bundled libwayland/EGL,
+# which this script now leaves to the host). Under XWayland the app was
+# blurry at fractional scales, had one scale for every monitor and no
+# xdg-activation (linux-9, 2026-11-02), so GDK gets its own fallback list
+# back: Wayland where the session is Wayland, else X11. The session's own
+# GDK_BACKEND, as the env hook saved it, wins over that, and
+# ANOTHERIM_GDK_BACKEND over both: ANOTHERIM_GDK_BACKEND=x11 is the way
+# back to XWayland should a machine need it.
+export GDK_BACKEND="\${ANOTHERIM_GDK_BACKEND:-\${ANOTHERIM_APPRUN_SAVED_GDK_BACKEND:-wayland,x11}}"
 HOOK
 chmod 755 "$appdir/apprun-hooks/webkit.sh"
 grep -q 'apprun-hooks/"webkit.sh"' "$appdir/AppRun" || \

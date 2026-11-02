@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux AppImage: on a Wayland session the app now runs on Wayland itself
+  rather than through XWayland, so it is sharp at 125 % and 150 % scaling
+  and takes each monitor's own scale. `ANOTHERIM_GDK_BACKEND=x11` brings
+  back the old way should a machine need it.
 - Linux: clicking a message notice, or launching the app again from the
   dock while it runs, now brings its window to the front on Wayland
   (GNOME, KDE) instead of "another.im is ready": the shell passes on the
