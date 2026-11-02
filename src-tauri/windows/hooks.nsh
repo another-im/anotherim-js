@@ -8,7 +8,9 @@
 ; - after the install, the app's entry in Windows' Default apps: the ProgID
 ;   im.another.messenger.xmpp, Software\im.another.messenger\Capabilities
 ;   and its name in Software\RegisteredApplications, which the app also
-;   keeps up to date at every start;
+;   keeps up to date at every start; and a portable copy's registration of
+;   the toasts' AppUserModelId removed, since the Start Menu shortcut made
+;   here registers the ID from now on (src-tauri/src/aumid.rs);
 ; - after an uninstall (not an update's), those again when they still name
 ;   this exe, and every autostart value (Software\Microsoft\Windows\
 ;   CurrentVersion\Run, the default profile's and each --profile's) that
@@ -28,6 +30,7 @@
   WriteRegStr HKCU "${ANOTHERIM_CAPS}" "ApplicationDescription" "Messages and calls over XMPP"
   WriteRegStr HKCU "${ANOTHERIM_CAPS}\URLAssociations" "xmpp" "im.another.messenger.xmpp"
   WriteRegStr HKCU "${ANOTHERIM_REGAPPS}" "another.im" "${ANOTHERIM_CAPS}"
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

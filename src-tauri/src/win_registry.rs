@@ -10,7 +10,7 @@
 
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
+    HKEY_CURRENT_USER, REG_SZ, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW,
     RegSetKeyValueW,
 };
 use windows::core::PCWSTR;
@@ -103,4 +103,19 @@ pub fn delete_value(key: &str, name: &str) -> Result<(), String> {
         return Ok(());
     }
     said(rc, "cannot remove", key, name)
+}
+
+/// Remove HKCU\`key` with everything under it; one already gone is no error.
+pub fn delete_tree(key: &str) -> Result<(), String> {
+    // Never empty: that would empty HKCU itself.
+    if key.is_empty() {
+        return Err("no key named".into());
+    }
+    let key_w = wide(key);
+    // SAFETY: a NUL-terminated subkey of HKCU that outlives the call.
+    let rc = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(key_w.as_ptr())) };
+    if rc == ERROR_FILE_NOT_FOUND {
+        return Ok(());
+    }
+    said(rc, "cannot remove", key, "")
 }
