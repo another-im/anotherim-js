@@ -175,6 +175,8 @@ export class AimCallsSheet extends LitElement {
     @property({ attribute: false }) store!: Store;
 
     @property({ type: String }) acc = '';
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     @state() private rows: CallRow[] = [];
 
@@ -261,7 +263,7 @@ export class AimCallsSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet data-sheet="calls" heading=${t('Calls')} style="--pad: 0">${this.#body()}</aim-sheet>`;
+        return html`<aim-sheet data-sheet="calls" ?inline=${this.inline} ?take-focus=${this.inline} heading=${t('Calls')} style="--pad: 0">${this.#body()}</aim-sheet>`;
     }
 
     #body() {
@@ -336,18 +338,23 @@ export class AimCallsSheet extends LitElement {
 
     #open(jid: string) {
         void this.store.openChat(jid, this.acc || undefined);
-        this.#close();
+        this.#done();
     }
 
     /** Ring them back as the call bubble does; the call's own screen takes over. */
     #callBack(jid: string, video: boolean) {
         if (this.acc && this.acc !== this.store.state.activeAccount) this.store.selectAccount(this.acc);
         this.store.startCall(jid, video);
-        this.#close();
+        this.#done();
     }
 
     #close() {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    }
+
+    /** A pick made: the sheet over the window goes; the column beside the chat stays, the log at hand. */
+    #done() {
+        if (!this.inline) this.#close();
     }
 }
 
@@ -355,7 +362,7 @@ function key(m: CallRow): string {
     return `${callChat(m)}/${m.timestamp}`;
 }
 
-registerDialog('calls', { surfaces: ['modal'], width: '480px', height: '80%' }, (props, { store }) => html`<aim-calls-sheet .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);
+registerDialog('calls', { surfaces: ['modal'], width: '480px', height: '80%' }, (props, { store, mode }) => html`<aim-calls-sheet ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);
 
 declare global {
     interface HTMLElementTagNameMap {

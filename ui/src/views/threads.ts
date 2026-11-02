@@ -92,6 +92,8 @@ export class AimThreadsSheet extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @property({ attribute: false }) close: () => void = () => {};
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
     @state() private rev = 0;
     #off?: () => void;
 
@@ -108,7 +110,7 @@ export class AimThreadsSheet extends LitElement {
 
     override render() {
         const list = threads(this.store).list;
-        return html`<aim-sheet data-sheet="threads" heading=${t('Threads')}>
+        return html`<aim-sheet data-sheet="threads" ?inline=${this.inline} ?take-focus=${this.inline} heading=${t('Threads')}>
             ${list.length
                 ? html`<ul>
                       ${list.map(
@@ -130,7 +132,8 @@ export class AimThreadsSheet extends LitElement {
 
     #pick(t: ThreadRow) {
         threads(this.store).openPane(t.thread, t.parent ?? '', t.root ?? null);
-        this.close();
+        // Over the window the list goes; beside the chat it stays, the next thread a click away.
+        if (!this.inline) this.close();
     }
 }
 
@@ -142,7 +145,7 @@ export function replies(n: number): string {
 registerDialog(
     'threads',
     { surfaces: ['modal'], width: '380px' },
-    (_props, { store, close }) => html`<aim-threads-sheet .store=${store} .close=${close}></aim-threads-sheet>`,
+    (_props, { store, close, mode }) => html`<aim-threads-sheet ?inline=${mode === 'attached'} .store=${store} .close=${close}></aim-threads-sheet>`,
 );
 
 declare global {

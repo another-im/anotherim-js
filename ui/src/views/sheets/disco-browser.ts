@@ -305,6 +305,8 @@ export class AimDiscoBrowser extends LitElement {
     @property({ type: String }) section = '';
     /** The sheet's id in the stack, under which a step back leaves the Commands page first (`Ui.onBack`). */
     @property({ type: Number }) sheetId = 0;
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     /** The way down; the last is the entity shown. */
     @state() private path: DiscoPlace[] = [];
@@ -532,7 +534,7 @@ export class AimDiscoBrowser extends LitElement {
 
     override render() {
         const page = this.commandsPage;
-        return html`<aim-sheet data-sheet="disco" heading=${page ? t('Commands') : t('Service discovery')}>
+        return html`<aim-sheet data-sheet="disco" ?inline=${this.inline} ?take-focus=${this.inline} heading=${page ? t('Commands') : t('Service discovery')}>
             ${page || this.path.length > 1
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
                       ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
@@ -768,8 +770,9 @@ export class AimDiscoBrowser extends LitElement {
 registerDialog(
     'disco',
     { surfaces: ['modal'], width: '640px' },
-    (props, { store, id }) =>
+    (props, { store, id, mode }) =>
         html`<aim-disco-browser
+            ?inline=${mode === 'attached'}
             .store=${store}
             .acc=${String(props.acc ?? store.state.activeAccount)}
             .jid=${String(props.jid ?? '')}

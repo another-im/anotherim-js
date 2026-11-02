@@ -284,6 +284,8 @@ export class AimMediaBrowser extends LitElement {
 
     /** The tab to open on: a media row of contact info opens on its kind's. */
     @property({ type: String }) tab: MediaTab = 'photo';
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     @state() private list: MediaListState = { tab: 'photo', items: [], loading: false, loaded: false, failed: false, complete: false };
 
@@ -349,7 +351,7 @@ export class AimMediaBrowser extends LitElement {
     override render() {
         const counts = mediaCounts(this.store).get(this.acc, this.jid);
         const heading = this.name ? t('Media — {name}', { name: this.name }) : t('Media, files and links');
-        return html`<aim-sheet data-sheet="media-browser" heading=${heading}>
+        return html`<aim-sheet data-sheet="media-browser" heading=${heading} ?inline=${this.inline} ?take-focus=${this.inline}>
             <div class="tabs" role="tablist" @keydown=${groupKeys}>
                 ${MEDIA_TABS.map((tab) => {
                     const n = tabCount(counts, tab);
@@ -524,7 +526,8 @@ export class AimMediaBrowser extends LitElement {
     /** Close the browser, open the chat and land on the message, as a search hit does. */
     async #showInChat(item: MediaItem) {
         const listJid = this.jid || (listRow(this.snapshot.chats, this.acc, item.chat)?.jid ?? item.chat);
-        this.store.ui.closeKind('media-browser');
+        // Over the window the browser goes; beside the chat it stays, on the chat it shows.
+        if (!this.inline) this.store.ui.closeKind('media-browser');
         await this.store.openChat(listJid, this.acc || undefined);
         this.store.history.gotoTimestamp(item.ts, 'local');
     }
@@ -653,9 +656,10 @@ export class AimMediaRows extends LitElement {
     }
 }
 
-registerDialog('media-browser', { surfaces: ['modal'], width: '680px' }, (props, { store }) => {
+registerDialog('media-browser', { surfaces: ['modal'], width: '680px' }, (props, { store, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-media-browser
+        ?inline=${mode === 'attached'}
         .store=${store}
         .acc=${acc}
         .jid=${String(props.jid ?? '')}

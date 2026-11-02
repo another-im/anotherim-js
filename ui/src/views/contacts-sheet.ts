@@ -343,6 +343,8 @@ export class AimContactsSheet extends LitElement {
     @property({ type: String }) only: '' | 'rooms' = '';
     /** The sheet's id in the stack, under which a step back comes here first (`Ui.onBack`). */
     @property({ type: Number }) sheetId = 0;
+    /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
+    @property({ type: Boolean, reflect: true }) inline = false;
     /** The pages to open on, over the list, the last in front. */
     @property({ attribute: false }) start: ContactsPageSpec[] = [];
     @state() private query = '';
@@ -579,7 +581,7 @@ export class AimContactsSheet extends LitElement {
     actions(): Action[] {
         const acc = this.acc;
         const open = (kind: string) => () => {
-            this.#close();
+            this.#done();
             this.store.ui.open(kind, { acc });
         };
         if (this.only === 'rooms') {
@@ -610,6 +612,7 @@ export class AimContactsSheet extends LitElement {
         const top = this.pages.at(-1);
         return html`<aim-sheet
             data-sheet="contacts"
+            ?inline=${this.inline} ?take-focus=${this.inline}
             heading=${top ? top.heading() : this.only === 'rooms' ? t('Bookmarks') : t('Contacts')}
             data-page=${top ? top.kind : 'contacts'}
             ?close-first=${!top}
@@ -901,7 +904,7 @@ export class AimContactsSheet extends LitElement {
         if (presence[0]) presence[0].separator = true;
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
-            row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#close(), store.startCall(r.jid)) },
+            row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#done(), store.startCall(r.jid)) },
             { label: t('Details…'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
             { label: t('Groups…'), icon: 'group', more: true, separator: true, run: () => this.groupsMenu(r, at) },
             { label: t('Rename…'), icon: 'edit', run: () => void rename(store, acc, row, r.name || '') },
@@ -1157,17 +1160,26 @@ export class AimContactsSheet extends LitElement {
     }
 
     #openContact(jid: string) {
-        this.#close();
+        this.#done();
         void this.store.openChat(jid, this.acc);
     }
 
     #openRoom(b: RoomBookmark) {
-        this.#close();
+        this.#done();
         void openRoom(this.store, this.acc, b.jid);
     }
 
     #close() {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    }
+
+    /*
+     * A pick made: over the window the sheet goes, its work done; beside the
+     * chat it stays, the roster at hand as the members column is (the user,
+     * 2026-10-27: "attached (like the muc members or so on)").
+     */
+    #done() {
+        if (!this.inline) this.#close();
     }
 }
 
@@ -1190,10 +1202,10 @@ function navOf(sheet: AimContactsSheet): ContactsNav {
 // The roster manager, Manage bookmarks and the bookmark editor were sheet
 // kinds of their own (roster, bookmarks, bookmark), then pages of this sheet;
 // the roster and the bookmarks are its list now, and the editor its one page.
-registerDialog('contacts', { surfaces: ['modal'], width: '560px', height: '80%' }, (props, { store, id }) => {
+registerDialog('contacts', { surfaces: ['modal'], width: '560px', height: '80%' }, (props, { store, id, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const only = props.only === 'rooms' ? 'rooms' : '';
-    return html`<aim-contacts-sheet .store=${store} .acc=${acc} .only=${only} .sheetId=${id}></aim-contacts-sheet>`;
+    return html`<aim-contacts-sheet .store=${store} .acc=${acc} .only=${only} .sheetId=${id} ?inline=${mode === 'attached'}></aim-contacts-sheet>`;
 });
 
 declare global {
