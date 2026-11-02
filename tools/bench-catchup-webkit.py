@@ -399,7 +399,7 @@ def run(mode: str, probe: bool) -> dict:
             return
         kick = ("(() => { const B = window.__burst = { frames: 0, done: false, started: performance.now(), ended: 0, marks: [] }; "
                 f"setTimeout(() => {{ B.done = true; B.ended = performance.now(); }}, {PAGES * GAP}); return ''; }})()"
-                if mode == 'idle' else f"anotherim.backend.notify('mock', 'catchupBurst', {json.dumps(args)}); ''")
+                if mode == 'idle' else f"if (window.__trace) window.__trace.on = true; anotherim.backend.notify('mock', 'catchupBurst', {json.dumps(args)}); ''")
         evaluate(kick,
                  lambda _: poll('window.__burst && window.__burst.done', settled, deadline=PAGES * GAP / 1000 + 120))
 
@@ -531,6 +531,7 @@ def trace_lines(t: dict) -> list:
     return out
 
 
+runs: dict = {}
 for mode in MODES:
     for rep in range(REPS):
         # The probe keeps the thread turning, which is CPU of its own: the
@@ -549,6 +550,7 @@ for mode in MODES:
                   f'UI process {ui * 100 / span:.1f} %; main thread busy {r["during"] / secs:.1f} ms/s, longest task {r["longest"]:.0f} ms')
             for line in trace_lines(r.get('trace') or {}):
                 print(line)
+            runs.setdefault(mode, []).append((r['during'], cpu, r['longest']))
             continue
         pages = r['pages']
         print(f'bench-catchup {mode}: {len(pages)} pages, {r["frames"]} frames, {r["chats"]} chats; '
@@ -558,3 +560,14 @@ for mode in MODES:
         cost = r.get('cost') or {}
         if cost:
             print('    synchronous in the handlers: ' + ', '.join(f'{k} {v:.0f} ms' for k, v in sorted(cost.items(), key=lambda kv: -kv[1]) if v >= 1))
+        for line in trace_lines(r.get('trace') or {}):
+            print(line)
+        runs.setdefault(mode, []).append((r['during'] + r['after'], cpu, r['longest']))
+
+# Each mode's repeats in one line: median and range, as a shared machine's numbers want reading.
+for mode, rs in runs.items():
+    if len(rs) < 2:
+        continue
+    cols = list(zip(*rs))
+    fmt = lambda xs: f'{median(xs):.0f} ({min(xs):.0f}..{max(xs):.0f})'
+    print(f'bench-catchup {mode} x{len(rs)}: main thread busy {fmt(cols[0])} ms, web process CPU {fmt(cols[1])} ms, longest task {fmt(cols[2])} ms')
