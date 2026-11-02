@@ -6,7 +6,7 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## 0.8.0-beta1 — 2026-11-02
+## 0.8.0-beta1 — 2026-11-03
 
 Built on libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta1. A beta:
 anything may happen.
