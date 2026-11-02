@@ -426,7 +426,7 @@ export class AimCallWindow extends LitElement {
     #screen(c: Call) {
         const render = sheetRenderer('call');
         if (!render) return nothing;
-        return render({ sid: c.key, windowTools: this.mode }, { store: this.store, close: () => this.page.close(), id: 0, mode: 'window' });
+        return render({ sid: c.key, windowTools: this.page.canPlace ? this.mode : { ...this.mode, canPlace: false } }, { store: this.store, close: () => this.page.close(), id: 0, mode: 'window' });
     }
 
     #tile(c: Call) {

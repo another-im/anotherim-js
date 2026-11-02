@@ -79,6 +79,7 @@ const COMMANDS: &[&str] = &[
     "window_caption",
     "window_open",
     "window_touch_move",
+    "display_caps",
 ];
 
 fn main() {

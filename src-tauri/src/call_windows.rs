@@ -172,6 +172,17 @@ pub fn place(kept: Option<Rect>, screens: &[Rect]) -> (f64, f64, Option<(f64, f6
     (w, h, on.then_some((k.x, k.y)))
 }
 
+/// The frame to keep of a call window seen at `seen`: as it is where the
+/// app can read a window's place, else (native Wayland, where every window
+/// reads as at 0,0; linux-10) its size at the place kept `before`, so a
+/// session on X11 later does not find it put in the corner.
+pub fn frame_seen(seen: Rect, before: Option<Rect>, can_place: bool) -> Rect {
+    match before {
+        Some(b) if !can_place => Rect::new(b.x, b.y, seen.w, seen.h),
+        _ => seen,
+    }
+}
+
 /// A corner of the screen, for the tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Corner {
@@ -593,5 +604,14 @@ mod tests {
         for bad in ["", "nonsense", r#"{"x":1,"y":2}"#, r#"{"x":"1","y":2,"width":3,"height":4}"#, r#"{"pinned":"yes"}"#] {
             assert_eq!(kept_from_json(bad), Kept::default(), "{bad}");
         }
+    }
+
+    #[test]
+    fn on_wayland_the_size_is_kept_and_the_place_is_not() {
+        let before = Some(Rect::new(300.0, 200.0, 640.0, 480.0));
+        let seen = Rect::new(0.0, 0.0, 800.0, 600.0);
+        assert_eq!(frame_seen(seen, before, false), Rect::new(300.0, 200.0, 800.0, 600.0));
+        assert_eq!(frame_seen(seen, before, true), seen);
+        assert_eq!(frame_seen(seen, None, false), seen, "nothing kept before: as seen");
     }
 }

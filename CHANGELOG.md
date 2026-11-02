@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux on Wayland: the call window no longer offers "Keep on top" and
+  the floating tile no longer tries to jump to a corner, which Wayland does
+  not let an app do; the window's size is still kept for the next call.
 - Linux AppImage: on a Wayland session the app now runs on Wayland itself
   rather than through XWayland, so it is sharp at 125 % and 150 % scaling
   and takes each monitor's own scale. `ANOTHERIM_GDK_BACKEND=x11` brings

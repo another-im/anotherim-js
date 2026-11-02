@@ -1,7 +1,7 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "call",
-    "description": "A call's own window (call-N, src/call_window.rs; delta audit Low 8): the page drawing one call over the main window's backend asks the backend for what it draws (tacky_send, tacky_ready: names, pictures, devices, the statistics; its calls are the main window's, mirrored to it), listens for the backend's frames and for its own window's events (core:event), and asks the call window commands of its own (attach, done, the tile, the pin, full screen and the tile's snap), sets its title and drags the tile, draws its own title bar where the window has no system frame (Linux; src/window_frame.rs: window_frame and window_frame_desktop to read it, and the window's own minimise, maximise, close and resize, and whether it is maximised or in full screen, as an XML console window does); the window's own read-only defaults (core:window:default) are there for the window API. Nothing else: no files, keys, notices, push, tray, quitting, other windows, nor opening, raising or closing a call's window, which are the page windows' (default.json) and refused from a call window in call_window.rs too.",
+    "description": "A call's own window (call-N, src/call_window.rs; delta audit Low 8): the page drawing one call over the main window's backend asks the backend for what it draws (tacky_send, tacky_ready: names, pictures, devices, the statistics; its calls are the main window's, mirrored to it), listens for the backend's frames and for its own window's events (core:event), and asks the call window commands of its own (attach, done, the tile, the pin, full screen and the tile's snap), whether the display lets it place the window at all (display_caps: not on native Wayland, where the pin and the snap are hidden), sets its title and drags the tile, draws its own title bar where the window has no system frame (Linux; src/window_frame.rs: window_frame and window_frame_desktop to read it, and the window's own minimise, maximise, close and resize, and whether it is maximised or in full screen, as an XML console window does); the window's own read-only defaults (core:window:default) are there for the window API. Nothing else: no files, keys, notices, push, tray, quitting, other windows, nor opening, raising or closing a call's window, which are the page windows' (default.json) and refused from a call window in call_window.rs too.",
     "windows": [
         "call-*"
     ],
@@ -18,6 +18,7 @@
         "core:window:allow-start-resize-dragging",
         "allow-window-frame",
         "allow-window-frame-desktop",
+        "allow-display-caps",
         "allow-tacky-send",
         "allow-tacky-ready",
         "allow-call-window-attach",

@@ -201,6 +201,7 @@ pub fn setup(app: &AppHandle) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         let made = linux::made(&w);
+        NATIVE_WAYLAND.store(made.wayland, Ordering::SeqCst);
         frame.extents = frame_logic::declares_extents(made.gtk_csd);
         frame.live = frame_logic::system_frame_live(made.wayland, made.gtk_csd, made.prefers_ssd);
         linux::watch(app, &w, &frame);
@@ -361,6 +362,37 @@ fn unified_title_bar(window: &tauri::WebviewWindow) -> Option<f64> {
     }
     let r = zoom.convertRect_toView(NSView::bounds(&zoom), None);
     Some(frame_logic::traffic_lights_inset(r.origin.x + r.size.width))
+}
+
+/// GDK's Wayland backend draws the windows (Linux, read at `setup`), where
+/// xdg-shell lets no client place a window, read where it is, or keep it
+/// above the others (linux-10): the call window's tile cannot go to a
+/// corner, snap or be pinned, and its place is not worth keeping.
+static NATIVE_WAYLAND: AtomicBool = AtomicBool::new(false);
+
+/// Whether the windows are on native Wayland (`NATIVE_WAYLAND`).
+pub fn native_wayland() -> bool {
+    NATIVE_WAYLAND.load(Ordering::SeqCst)
+}
+
+/// What the display lets the app do with its windows, for the page.
+#[derive(Serialize)]
+pub struct DisplayCaps {
+    /// The app can place a window, read its place and keep it above the
+    /// others: the call tile's corner, its snap and the pin. False on
+    /// native Wayland.
+    can_place: bool,
+    /// Native Wayland (Linux).
+    wayland: bool,
+}
+
+/// What the display lets the app do with its windows (`DisplayCaps`); the
+/// call window's page hides the pin and does not snap the tile without
+/// `can_place`.
+#[tauri::command]
+pub fn display_caps() -> DisplayCaps {
+    let wayland = native_wayland();
+    DisplayCaps { can_place: !wayland, wayland }
 }
 
 /// What the page reads: whether it draws the title bar or lies under the

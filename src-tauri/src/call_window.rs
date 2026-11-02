@@ -285,12 +285,25 @@ mod desk {
             .collect()
     }
 
-    /// The window's place (outer) and size (inner), in logical pixels.
+    /// The window's place (outer) and size (inner), in logical pixels. On
+    /// native Wayland, where every window reads as at 0,0, the place is the
+    /// one kept before (`call_windows::frame_seen`; linux-10).
     fn frame_of(window: &WebviewWindow) -> Option<Rect> {
         let s = window.scale_factor().ok()?;
         let p = window.outer_position().ok()?;
         let z = window.inner_size().ok()?;
-        Some(Rect::new(f64::from(p.x) / s, f64::from(p.y) / s, f64::from(z.width) / s, f64::from(z.height) / s))
+        let seen = Rect::new(f64::from(p.x) / s, f64::from(p.y) / s, f64::from(z.width) / s, f64::from(z.height) / s);
+        if can_place() {
+            return Some(seen);
+        }
+        let before = CALLS.get(window.label()).and_then(|e| e.frame).or_else(|| kept(window.app_handle()).frame);
+        Some(call_windows::frame_seen(seen, before, false))
+    }
+
+    /// Whether the app can place its windows (not on native Wayland:
+    /// window_frame.rs `native_wayland`).
+    fn can_place() -> bool {
+        !crate::window_frame::native_wayland()
     }
 
     fn tell_mode(window: &WebviewWindow) {
@@ -449,7 +462,8 @@ mod desk {
     /// The tile let go after a drag: to the nearest corner of its screen.
     pub(super) fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
         let e = CALLS.get(window.label()).ok_or_else(|| "not a call window".to_owned())?;
-        if !e.mini {
+        // No corner to go to where the app cannot place a window (linux-10).
+        if !e.mini || !can_place() {
             return Ok(());
         }
         let here = frame_of(&window).ok_or_else(|| "no place".to_owned())?;
