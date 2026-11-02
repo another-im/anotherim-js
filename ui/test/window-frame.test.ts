@@ -18,7 +18,7 @@ import {
     type ResizeDirection,
     type WindowShell,
 } from '../src/state/window-frame.js';
-import { chooseTheme, forgetTheme } from '../src/state/theme.js';
+import { chooseTheme, followSystem, forgetTheme } from '../src/state/theme.js';
 import { installWindowDrag, onDragRegion } from '../src/views/window-drag.js';
 import { installWindowFrame, windowFrameRows } from '../src/views/window-controls.js';
 import '../src/views/window-controls.js';
@@ -1008,9 +1008,9 @@ describe("Windows: the system's title bar in the page's colours", () => {
 
     it('reads the theme in force', () => {
         paint(night);
-        expect(captionColours(root())).toEqual({ caption: '#1b1b1b', text: '#e9e9e9', border: '#2a2a2a', background: '#121212', dark: true });
+        expect(captionColours(root())).toEqual({ caption: '#1b1b1b', text: '#e9e9e9', border: '#2a2a2a', background: '#121212', dark: true, system: true });
         paint(day);
-        expect(captionColours(root())).toEqual({ caption: '#ffffff', text: '#1b1b1b', border: '#e2e2e2', background: '#ffffff', dark: false });
+        expect(captionColours(root())).toEqual({ caption: '#ffffff', text: '#1b1b1b', border: '#e2e2e2', background: '#ffffff', dark: false, system: true });
         root().removeAttribute('style');
         expect(captionColours(root())).toBeNull();
     });
@@ -1034,14 +1034,23 @@ describe("Windows: the system's title bar in the page's colours", () => {
         expect(frame.available).toBe(false);
         expect(frame.framed).toBe(false);
         expect(root().hasAttribute('data-csd')).toBe(false);
-        expect(st.captions).toEqual([{ caption: '#1b1b1b', text: '#e9e9e9', border: '#2a2a2a', background: '#121212', dark: true }]);
+        expect(st.captions).toEqual([{ caption: '#1b1b1b', text: '#e9e9e9', border: '#2a2a2a', background: '#121212', dark: true, system: true }]);
         paint(day);
         chooseTheme('day');
-        expect(st.captions.at(-1)).toEqual({ caption: '#ffffff', text: '#1b1b1b', border: '#e2e2e2', background: '#ffffff', dark: false });
+        expect(st.captions.at(-1)).toEqual({ caption: '#ffffff', text: '#1b1b1b', border: '#e2e2e2', background: '#ffffff', dark: false, system: false });
         const n = st.captions.length;
         chooseTheme('day');
         await frame.refresh();
         expect(st.captions).toHaveLength(n);
+    });
+
+    it('says whether the theme follows the system, and a change of that alone is sent', async () => {
+        paint(night);
+        chooseTheme('night');
+        const { st } = await frameOver({ available: false, caption: true });
+        expect(st.captions.at(-1)).toMatchObject({ dark: true, system: false });
+        followSystem();
+        expect(st.captions.at(-1)).toMatchObject({ dark: true, system: true });
     });
 
     it('is not asked of a shell that does not paint it, and an older shell is let be', async () => {

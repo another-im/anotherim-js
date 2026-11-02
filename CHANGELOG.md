@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On a Mac, Night or Day chosen by hand now carries to the window's own
+  parts too (the title bar buttons, the system title bar when it is on,
+  the save panel and the menus), and the window shows the theme's colour
+  rather than white while it resizes. With System chosen, macOS's own
+  setting rules as before.
 - The Mac app keeps its own diagnostics in
   `~/Library/Logs/another.im/shell.log` (Console.app shows it), so a bug
   report can include what it said; started from the Dock they were lost
