@@ -122,6 +122,65 @@ pub fn trim(dir: &Path, cap: u64, keep: &HashSet<PathBuf>, grace: Duration) -> R
     Ok(report)
 }
 
+/// `path` when it is a file another app shared, as the Android shell
+/// copied it in (ShareInbox.kt: `<cache>/incoming/<share id>/<index>`):
+/// directly in a share's folder directly under `incoming`, a plain file
+/// and no link, its folder no link either. The only files `adopt` moves:
+/// the page names them, and it is not to hand the backend the disk (the
+/// shell audit of 2026-11-02, android-8).
+pub fn adoptable(incoming: &Path, path: &Path) -> Result<PathBuf, String> {
+    use std::path::Component;
+    let refuse = || Err("not a shared file".to_string());
+    if !path.is_absolute() || path.components().any(|c| !matches!(c, Component::RootDir | Component::Normal(_) | Component::Prefix(_))) {
+        return refuse();
+    }
+    let Some(share) = path.parent() else { return refuse() };
+    if share.parent() != Some(incoming) || path.file_name().is_none() {
+        return refuse();
+    }
+    match (share.symlink_metadata(), path.symlink_metadata()) {
+        (Ok(d), Ok(f)) if d.is_dir() && f.file_type().is_file() => Ok(path.to_path_buf()),
+        _ => refuse(),
+    }
+}
+
+/// Move `src` into the outbox at the first of `names` nothing occupies,
+/// with no copy where the two are on one filesystem (they are: the app's
+/// cache and its data); the path. The name is taken first (O_EXCL) and the
+/// file renamed over it, so a file another send took meanwhile is never
+/// replaced; across filesystems the bytes are copied in and `src` removed.
+/// Stamped now, so the trim's grace ([`GRACE`]) counts from the send, not
+/// from when it was shared.
+pub fn adopt(src: &Path, names: impl IntoIterator<Item = PathBuf>) -> Result<PathBuf, String> {
+    let mut claimed = None;
+    for dst in names {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&dst) {
+            Ok(_) => {
+                claimed = Some(dst);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", dst.display())),
+        }
+    }
+    let dst = claimed.ok_or_else(|| "no free name in the outbox".to_string())?;
+    if std::fs::rename(src, &dst).is_err() {
+        let copied = std::fs::File::open(src).and_then(|mut from| {
+            let mut to = std::fs::File::options().write(true).truncate(true).open(&dst)?;
+            std::io::copy(&mut from, &mut to)
+        });
+        if let Err(e) = copied {
+            let _ = std::fs::remove_file(&dst);
+            return Err(format!("{}: {e}", src.display()));
+        }
+        let _ = std::fs::remove_file(src);
+    }
+    if let Ok(f) = std::fs::File::options().write(true).open(&dst) {
+        let _ = f.set_modified(SystemTime::now());
+    }
+    Ok(dst)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +336,58 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(usage(&dir).unwrap(), 0);
         assert_eq!(trim(&dir, 0, &HashSet::new(), Duration::ZERO).unwrap(), Trim::default());
+    }
+
+    #[test]
+    fn only_a_shared_file_in_its_share_folder_is_adoptable() {
+        let root = outbox("adoptable");
+        let incoming = root.join("incoming");
+        let share = incoming.join("1234-abcd");
+        std::fs::create_dir_all(&share).unwrap();
+        let file = share.join("0");
+        std::fs::write(&file, b"video").unwrap();
+        assert_eq!(adoptable(&incoming, &file).unwrap(), file);
+        // Not directly in a share's folder, not there, a folder, relative, climbing out.
+        std::fs::write(incoming.join("loose"), b"x").unwrap();
+        assert!(adoptable(&incoming, &incoming.join("loose")).is_err());
+        assert!(adoptable(&incoming, &share.join("1")).is_err());
+        std::fs::create_dir_all(share.join("sub")).unwrap();
+        assert!(adoptable(&incoming, &share.join("sub")).is_err());
+        assert!(adoptable(&incoming, Path::new("incoming/1234-abcd/0")).is_err());
+        assert!(adoptable(&incoming, &share.join("..").join("1234-abcd").join("0")).is_err());
+        let secret = root.join("store.db");
+        std::fs::write(&secret, b"keys").unwrap();
+        assert!(adoptable(&incoming, &secret).is_err());
+        assert!(adoptable(&incoming, Path::new("/etc/passwd")).is_err());
+        #[cfg(unix)]
+        {
+            // A link, as a file or as the share's folder, names something else.
+            std::os::unix::fs::symlink(&secret, share.join("2")).unwrap();
+            assert!(adoptable(&incoming, &share.join("2")).is_err());
+            std::os::unix::fs::symlink(&root, incoming.join("evil")).unwrap();
+            assert!(adoptable(&incoming, &incoming.join("evil").join("store.db")).is_err());
+        }
+    }
+
+    #[test]
+    fn adopt_moves_the_file_under_a_free_name_and_stamps_it_now() {
+        let root = outbox("adopt");
+        let out = root.join("outbox");
+        std::fs::create_dir_all(&out).unwrap();
+        let src = root.join("0");
+        std::fs::write(&src, b"bytes").unwrap();
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&src).unwrap().set_modified(old).unwrap();
+        std::fs::write(out.join("clip.mp4"), b"another send's").unwrap();
+        let got = adopt(&src, [out.join("clip.mp4"), out.join("clip-2.mp4")]).unwrap();
+        assert_eq!(got, out.join("clip-2.mp4"));
+        assert!(!src.exists(), "moved, not copied");
+        assert_eq!(std::fs::read(&got).unwrap(), b"bytes");
+        assert_eq!(std::fs::read(out.join("clip.mp4")).unwrap(), b"another send's", "the taken name is left alone");
+        assert!(std::fs::metadata(&got).unwrap().modified().unwrap() > old + Duration::from_secs(60));
+        // Nothing to move: the claimed name is given back.
+        assert!(adopt(&src, [out.join("gone.mp4")]).is_err());
+        assert!(!out.join("gone.mp4").exists());
+        assert!(adopt(&root.join("none"), Vec::<PathBuf>::new()).is_err());
     }
 }

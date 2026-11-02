@@ -2,15 +2,12 @@ package im.another.messenger
 
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.IOException
-import java.util.Base64
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -157,35 +154,48 @@ class ShareInboxTest {
     assertEquals(0, File(tmp.root, ShareInbox.INCOMING_DIR).listFiles()!!.size)
   }
 
-  @Test fun piecesReadBackTheWholeFile() {
+  @Test fun theFilesStayWhereTheyAreTillTheShareIsDiscarded() {
     val inbox = ShareInbox(tmp.root)
-    val bytes = ByteArray(ShareInbox.PIECE + 100) { (it % 251).toByte() }
-    val share = inbox.take(req(1), listOf(src("v.mp4", "video/mp4", bytes)))!!
-    val path = share.files[0].path
-    val first = Base64.getDecoder().decode(inbox.read(path, 0))
-    val second = Base64.getDecoder().decode(inbox.read(path, 1))
-    assertEquals(ShareInbox.PIECE, first.size)
-    assertEquals(100, second.size)
-    assertArrayEquals(bytes, first + second)
-    assertEquals("", inbox.read(path, 2))
+    val share = inbox.take(req(1), listOf(src("v.mp4", "video/mp4", ByteArray(100))))!!
+    val file = File(share.files[0].path)
+    // The page never reads them (android-8): the backend takes them by path.
+    assertTrue(file.exists())
+    assertEquals(File(tmp.root, "${ShareInbox.INCOMING_DIR}/${share.id}"), file.parentFile)
+    inbox.discard(share.id)
+    assertFalse(file.parentFile!!.exists())
+    // Twice, or an unknown id: nothing happens.
+    inbox.discard(share.id)
+    inbox.discard("nope")
   }
 
-  @Test fun onlyALiveSharesFilesAreRead() {
+  @Test fun eachFilesPicturesAndLengthGoToThePage() {
     val inbox = ShareInbox(tmp.root)
-    val secret = tmp.newFile("secret").apply { writeText("x") }
-    try {
-      inbox.read(secret.path, 0)
-      fail("read a file that is not a share's")
-    } catch (_: IOException) {
+    val seen = ArrayList<Pair<String, String>>()
+    val share = inbox.take(
+      req(3),
+      listOf(src("clip.mp4", "video/mp4", ByteArray(4)), src("a.pdf", "application/pdf", ByteArray(2)), src("p.jpg", "image/jpeg", ByteArray(3))),
+      describe = { f, mime ->
+        seen.add(f.name to mime)
+        when (mime) {
+          "video/mp4" -> ShareInbox.Extras(ShareInbox.Pic("data:image/webp;base64,UA==", 320, 180), ShareInbox.Pic("data:image/webp;base64,VA==", 160, 90), 61000)
+          "image/jpeg" -> throw IllegalStateException("cannot decode")
+          else -> null
+        }
+      },
+    )!!
+    assertEquals(listOf("0" to "video/mp4", "1" to "application/pdf", "2" to "image/jpeg"), seen)
+    val files = share.toJson().getJSONArray("files")
+    val v = files.getJSONObject(0)
+    assertEquals("data:image/webp;base64,UA==", v.getJSONObject("preview").getString("src"))
+    assertEquals(320, v.getJSONObject("preview").getInt("width"))
+    assertEquals(90, v.getJSONObject("thumb").getInt("height"))
+    assertEquals(61000L, v.getLong("duration"))
+    // None made, or the decoder threw: the file still goes, without pictures.
+    for (i in 1..2) {
+      val o = files.getJSONObject(i)
+      assertFalse(o.has("preview") || o.has("thumb") || o.has("duration"))
     }
-    val share = inbox.take(req(1), listOf(src("a", "", byteArrayOf(1))))!!
-    inbox.discard(share.id)
-    assertFalse(File(share.files[0].path).exists())
-    try {
-      inbox.read(share.files[0].path, 0)
-      fail("read a discarded share")
-    } catch (_: IOException) {
-    }
+    assertEquals(3, share.files.size)
   }
 
   @Test fun aNewShareRemovesWhatADeadProcessLeftButNotALiveShare() {

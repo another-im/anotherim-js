@@ -154,6 +154,29 @@ pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String>
     write_fresh(&outbox_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// A file another app shared, which the Android shell copied into
+/// `<cache>/incoming` (ShareInbox.kt), moved into the outbox under `name`
+/// for the backend to send and retry from, as `file_keep` would have
+/// written it; the path. The page holds such a file by its path alone and
+/// never its bytes (the shell audit of 2026-11-02, android-8): a shared
+/// video crossed the WebView twice, as base64 and then as Android's JSON
+/// array of numbers, and the renderer was killed for it.
+#[tauri::command]
+pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, String> {
+    let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
+    let src = crate::outbox::adoptable(&incoming, Path::new(&path))?;
+    let dir = outbox_dir(&app)?;
+    let first = fresh(&dir, &name);
+    let cleaned = clean(&name);
+    let (stem, ext) = split_ext(&cleaned);
+    let (stem, ext) = (stem.to_string(), ext.to_string());
+    let names = std::iter::once(first).chain((2..10_000).map(move |n| dir.join(format!("{stem}-{n}{ext}"))));
+    crate::outbox::adopt(&src, names).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// ShareInbox.kt's INCOMING_DIR, under the cache both name the same way.
+const INCOMING: &str = "incoming";
+
 /// Bring the outbox under `cap` bytes, oldest copies first, never one of
 /// `keep` -- the paths `message pending_uploads` names, whose upload has not
 /// succeeded and which a Retry is sent from, and the ones the page holds on

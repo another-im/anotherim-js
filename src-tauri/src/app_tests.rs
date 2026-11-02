@@ -809,6 +809,19 @@ fn files(cx: &Ctx) {
     assert_eq!(trimmed, json!([1, 10, 5, 5]), "the copy not pending is removed, the pending one kept");
     assert!(std::path::Path::new(k1.as_str().unwrap()).exists() && !std::path::Path::new(k2.as_str().unwrap()).exists());
 
+    // file_adopt: a shared file moved from the shell's incoming copy into the outbox, nothing else.
+    let share = app.path().app_cache_dir().unwrap().join("incoming").join("s-1");
+    std::fs::create_dir_all(&share).unwrap();
+    std::fs::write(share.join("0"), b"shared video").unwrap();
+    let adopted = ok(&main, "file_adopt", json!({ "path": share.join("0"), "name": "clip 1.mp4" }));
+    let adopted = std::path::PathBuf::from(adopted.as_str().unwrap());
+    assert_eq!(adopted.parent(), Some(outbox.as_path()));
+    assert_eq!(std::fs::read(&adopted).unwrap(), b"shared video");
+    assert!(!share.join("0").exists());
+    assert_eq!(err(&main, "file_adopt", json!({ "path": share.join("0"), "name": "x" })), "not a shared file");
+    assert_eq!(err(&main, "file_adopt", json!({ "path": k1, "name": "x" })), "not a shared file");
+    std::fs::remove_file(&adopted).unwrap();
+
     // A download: a scratch path, the backend writes it, file_take collects and removes.
     let scratch = ok(&main, "file_scratch", json!({ "name": "dl.bin" }));
     let scratch = std::path::PathBuf::from(scratch.as_str().unwrap());

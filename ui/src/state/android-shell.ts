@@ -55,12 +55,12 @@ export interface AndroidShell {
     // -- a share from another app (state/share-in.ts, ShareInbox.kt) --
     /**
      * What another app shared, once: `{id, text, subject, files: [{path,
-     * name, mime, size}], skipped}` as JSON, or ""; announced by `__anotherShare`.
+     * name, mime, size, preview?, thumb?, duration?}], skipped}` as JSON, or
+     * ""; announced by `__anotherShare`. The files' bytes stay with the
+     * shell: the backend sends them from where `file_adopt` moves them.
      */
     takeShare(): string;
-    /** One piece of a shared file as base64 (768 KiB from `piece` × 768 KiB), "" past its end, or `error:<why>`. */
-    shareRead(path: string, piece: number): string;
-    /** The share's copies removed: read into the composer, or cancelled. */
+    /** What is left of the share removed: its files sent or out of the tray, or it was cancelled. */
     shareDiscard(id: string): void;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --
     /**

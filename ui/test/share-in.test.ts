@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
-import { toBase64 } from '../src/protocol/bytes.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { drafts } from '../src/state/drafts.js';
-import { installShareIn, parseShare, readShared, shareIn, shareTarget, shareText, type IncomingShare, type ShareShell } from '../src/state/share-in.js';
+import { heldOf } from '../src/state/held-file.js';
+import { installShareIn, parseShare, sharedFile, shareIn, shareTarget, shareText, type IncomingShare, type ShareShell } from '../src/state/share-in.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-picker.js';
 import { sheetRenderer } from '../src/views/sheets/registry.js';
 import { render } from 'lit';
 import { flush } from './fake-transport.js';
-import { WAIT } from './timing.js';
+import { WAIT, waitUntil } from './timing.js';
 
 const ACC = 'ann@another.im';
 const BOB = 'bob@example.org';
@@ -36,12 +36,8 @@ function aShare(over: Partial<IncomingShare> = {}): IncomingShare {
     };
 }
 
-/** The shell's half: one share waiting (or none), each file read back in two-byte pieces. */
+/** The shell's half: one share waiting (or none); it never hands the page a file's bytes. */
 function fakeShell(waiting: IncomingShare | null) {
-    const bytes = new Map<string, Uint8Array>([
-        ['/cache/incoming/s1/0', PHOTO],
-        ['/cache/incoming/s1/1', NOTES],
-    ]);
     let held = waiting ? JSON.stringify(waiting) : '';
     const shell = {
         takeShare: vi.fn(() => {
@@ -49,14 +45,9 @@ function fakeShell(waiting: IncomingShare | null) {
             held = '';
             return s;
         }),
-        shareRead: vi.fn((path: string, piece: number) => {
-            const b = bytes.get(path);
-            if (!b) return 'error:not a shared file';
-            return piece * 2 < b.length ? toBase64(b.subarray(piece * 2, piece * 2 + 2)) : '';
-        }),
         shareDiscard: vi.fn(),
-        /** The shell has another share and says so. */
-        offer(s: IncomingShare) {
+        /** The shell has another share and says so (its JSON: pictures as `{src, width, height}`). */
+        offer(s: IncomingShare | Record<string, unknown>) {
             held = JSON.stringify(s);
             androidCallbacks().__anotherShare?.();
         },
@@ -119,17 +110,42 @@ describe('the shell side', () => {
         expect(shareText({ text: '  hi ', subject: '' })).toBe('hi');
     });
 
-    it('reads a file back in pieces under its name, typed by its extension where the sender gave none', async () => {
-        const shell = fakeShell(null);
-        const photo = await readShared(shell, aShare().files[0]!);
+    it("reads the shell's pictures and a video's length, and only a picture's data: URL", () => {
+        const preview = { src: 'data:image/webp;base64,UFJF', width: 320, height: 240 };
+        const thumb = { src: 'data:image/webp;base64,VEhV', width: 160, height: 120 };
+        const s = parseShare(
+            JSON.stringify({
+                id: 'v',
+                files: [
+                    { path: '/c/incoming/v/0', name: 'clip.mp4', mime: 'video/mp4', size: 300e6, preview, thumb, duration: 61000 },
+                    { path: '/c/incoming/v/1', name: 'x.jpg', mime: 'image/jpeg', size: 1, preview: { src: 'https://evil/x.png' }, thumb: 'no', duration: -1 },
+                ],
+            }),
+        )!;
+        expect(s.files[0]).toEqual({
+            path: '/c/incoming/v/0',
+            name: 'clip.mp4',
+            mime: 'video/mp4',
+            size: 300e6,
+            preview: { dataUrl: preview.src, width: 320, height: 240 },
+            thumb: { dataUrl: thumb.src, width: 160, height: 120 },
+            duration: 61000,
+        });
+        expect(s.files[1]).toEqual({ path: '/c/incoming/v/1', name: 'x.jpg', mime: 'image/jpeg', size: 1 });
+    });
+
+    it('holds each file as a stand-in under its name, typed by its extension where the sender gave none, its bytes left with the shell', async () => {
+        const [photoIn, notesIn] = aShare().files;
+        const photo = sharedFile('s1', { ...photoIn!, thumb: { dataUrl: 'data:image/webp;base64,AA', width: 160, height: 90 } });
         expect(photo.name).toBe('Фото пляжа 🌊.jpg');
         expect(photo.type).toBe('image/jpeg');
-        expect(new Uint8Array(await photo.arrayBuffer())).toEqual(PHOTO);
-        expect(shell.shareRead).toHaveBeenCalledTimes(4);
-        const notes = await readShared(shell, aShare().files[1]!);
+        expect(photo.size).toBe(PHOTO.length);
+        expect((await photo.arrayBuffer()).byteLength).toBe(0);
+        expect(heldOf(photo)).toMatchObject({ path: '/cache/incoming/s1/0', share: 's1', size: PHOTO.length, durationMs: 0, thumb: { width: 160 } });
+        const notes = sharedFile('s1', notesIn!);
         expect(notes.type).toBe('text/plain');
-        expect(await notes.text()).toBe('hello');
-        await expect(readShared(shell, { path: '/elsewhere', name: 'x', mime: '', size: 0 })).rejects.toThrow('not a shared file');
+        expect(notes.size).toBe(NOTES.length);
+        expect(heldOf(new File(['x'], 'own.txt'))).toBeUndefined();
     });
 });
 
@@ -208,10 +224,24 @@ describe('a share in the running app', () => {
         expect(d.text).toBe('The beach\nhttps://example.org/beach');
         expect(send).not.toHaveBeenCalled();
         expect(sendFile).not.toHaveBeenCalled();
-        // Read, so the shell's copies go; the sheet is closed and the share used.
-        expect(shell.shareDiscard).toHaveBeenCalledWith('s1');
+        // Held in the tray, so the shell keeps its copies; the sheet is closed and the share used.
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
         expect(sheets(store)).toEqual([]);
         expect(shareIn(store)!.pending).toBeNull();
+        // Both taken out of the tray: then they go.
+        drafts(store).unattach(ACC, PAVEL, d.tray[0]!.id);
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
+        drafts(store).unattach(ACC, PAVEL, drafts(store).get(ACC, PAVEL).tray[0]!.id);
+        expect(shell.shareDiscard).toHaveBeenCalledWith('s1');
+    });
+
+    it('a words-only share leaves nothing with the shell once picked', async () => {
+        const store = await aStore([ACC]);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare({ files: [] }));
+        await shareIn(store)!.pick('s1', ACC, PAVEL);
+        expect(shell.shareDiscard).toHaveBeenCalledWith('s1');
     });
 
     it("keeps what the chat's field already held, the shared words after it", async () => {
@@ -241,7 +271,6 @@ describe('a share in the running app', () => {
         // A late pick of it does nothing.
         await shareIn(store)!.pick('s1', ACC, PAVEL);
         expect(drafts(store).get(ACC, PAVEL).text).toBe('');
-        expect(shell.shareRead).not.toHaveBeenCalled();
     });
 
     it('a second share replaces one still waiting: its copies go and its picker closes', async () => {
@@ -296,5 +325,104 @@ describe('a share that starts the app', () => {
         expect(toast).toHaveBeenCalledWith('Sign in first, then share again.', 5000);
         expect(shell.shareDiscard).toHaveBeenCalledWith('s1');
         expect(shareIn(store)!.pending).toBeNull();
+    });
+});
+
+describe('a shared file sent (the shell audit of 2026-11-02, android-8)', () => {
+    async function hostStore() {
+        const transport = new MockTransport({ autoScript: false, accounts: [ACC], hostUploads: true });
+        const adopt = vi.fn(async (_path: string, name: string) => `/outbox/adopted-${name}`);
+        transport.files.adopt = adopt;
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        vi.spyOn(store.api, 'chatList').mockResolvedValue(CHATS.map((c) => ({ ...c, acc: ACC })));
+        vi.spyOn(store.api, 'rosterGet').mockResolvedValue([]);
+        await store.begin();
+        return { store, adopt };
+    }
+
+    const video = {
+        path: '/cache/incoming/v1/0',
+        name: 'clip.mp4',
+        mime: 'video/mp4',
+        size: 300 * 1024 * 1024,
+        // As the shell's JSON has them.
+        preview: { src: 'data:image/webp;base64,UFJF', width: 320, height: 180 },
+        thumb: { src: 'data:image/webp;base64,VEhV', width: 160, height: 90 },
+        duration: 61000,
+    };
+
+    it('goes by path: the shell moves it to the backend, the thumbnail and length are the shell’s, no byte is read', async () => {
+        const { store, adopt } = await hostStore();
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer({ id: 'v1', text: '', subject: '', files: [video], skipped: 0 });
+        await shareIn(store)!.pick('v1', ACC, PAVEL);
+        const file = drafts(store).get(ACC, PAVEL).tray[0]!.file;
+        const read = vi.spyOn(file, 'arrayBuffer');
+        const sent = vi.spyOn(store.api, 'messageSendFile');
+        drafts(store).send(ACC, PAVEL);
+        await waitUntil(() => sent.mock.calls.length > 0);
+        expect(adopt).toHaveBeenCalledWith('/cache/incoming/v1/0', 'clip.mp4');
+        expect(sent.mock.calls[0]![2]).toMatchObject({
+            path: '/outbox/adopted-clip.mp4',
+            name: 'clip.mp4',
+            size: 300 * 1024 * 1024,
+            mime: 'video/mp4',
+            thumb: video.thumb.src,
+            thumbWidth: 160,
+            thumbHeight: 90,
+            duration: 61000,
+        });
+        expect(read).not.toHaveBeenCalled();
+        // Moved out, so what is left of the share goes.
+        await waitUntil(() => shell.shareDiscard.mock.calls.length > 0);
+        expect(shell.shareDiscard).toHaveBeenCalledWith('v1');
+        expect(heldOf(file)!.adopted).toBe('/outbox/adopted-clip.mp4');
+    });
+
+    it("draws a shared picture's pending row from the shell's picture", async () => {
+        const { store } = await hostStore();
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        const photo = { path: '/cache/incoming/p1/0', name: 'beach.jpg', mime: 'image/jpeg', size: 9e6, preview: video.preview, thumb: video.thumb };
+        shell.offer({ id: 'p1', text: '', subject: '', files: [photo], skipped: 0 });
+        await shareIn(store)!.pick('p1', ACC, PAVEL);
+        expect(drafts(store).get(ACC, PAVEL).tray[0]!.preview).toBe(video.preview.src);
+        drafts(store).send(ACC, PAVEL);
+        expect(store.state.uploads[0]).toMatchObject({ name: 'beach.jpg', size: 9e6, preview: video.preview.src, width: 320, height: 180 });
+    });
+
+    it('a failed move keeps the row with its error, and the shell keeps the file for a Retry while it is on its way', async () => {
+        const { store, adopt } = await hostStore();
+        adopt.mockRejectedValueOnce(new Error('not a shared file'));
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer({ id: 'v1', text: '', subject: '', files: [video], skipped: 0 });
+        await shareIn(store)!.pick('v1', ACC, PAVEL);
+        drafts(store).send(ACC, PAVEL);
+        await waitUntil(() => !!store.state.uploads[0]?.error);
+        expect(store.state.uploads[0]!.error).toContain('not a shared file');
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
+        const sent = vi.spyOn(store.api, 'messageSendFile');
+        store.retryUpload(store.state.uploads[0]!.id);
+        await waitUntil(() => sent.mock.calls.length > 0);
+        expect(adopt).toHaveBeenCalledTimes(2);
+        await waitUntil(() => shell.shareDiscard.mock.calls.length > 0);
+    });
+
+    it('a failed one cancelled lets the shell remove it', async () => {
+        const { store, adopt } = await hostStore();
+        adopt.mockRejectedValueOnce(new Error('disk full'));
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer({ id: 'v1', text: '', subject: '', files: [video], skipped: 0 });
+        await shareIn(store)!.pick('v1', ACC, PAVEL);
+        drafts(store).send(ACC, PAVEL);
+        await waitUntil(() => !!store.state.uploads[0]?.error);
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
+        store.cancelUpload(store.state.uploads[0]!.id);
+        expect(shell.shareDiscard).toHaveBeenCalledWith('v1');
     });
 });

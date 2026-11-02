@@ -18,7 +18,6 @@ export function fakeAndroidShell<T extends Partial<AndroidShell>>(over: T = {} a
         buildKind: () => 'free',
         takeOAuthRedirect: () => '',
         takeShare: () => '',
-        shareRead: () => '',
         shareDiscard: () => undefined,
         pushStatus: () => '{}',
         pushRegister: () => undefined,
