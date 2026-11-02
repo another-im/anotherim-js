@@ -2170,7 +2170,6 @@
     "unavailable: {reason}": "недоступно: {reason}",
     "updated {time}": "оновлено {time}",
     "via server": "через сервер",
-    "via {network}": "через {network}",
     "video": "відео",
     "wants to be a contact": "хоче додати вас у контакти",
     "wants to send you a file": "хоче надіслати вам файл",

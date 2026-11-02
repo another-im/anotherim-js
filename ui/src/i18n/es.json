@@ -2140,7 +2140,6 @@
     "unavailable: {reason}": "no disponible: {reason}",
     "updated {time}": "actualizado {time}",
     "via server": "a través del servidor",
-    "via {network}": "a través de {network}",
     "video": "vídeo",
     "wants to be a contact": "quiere ser tu contacto",
     "wants to send you a file": "quiere enviarte un archivo",
