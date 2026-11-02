@@ -882,6 +882,11 @@ pub fn run() {
     // (lock_log.rs, shell_log). Before anything says anything.
     #[cfg(target_os = "macos")]
     stderr_to_log();
+    // Windows: stderr and panics into %LOCALAPPDATA%\another.im\logs, since
+    // a release build has no console (log_file.rs); first, so that what
+    // follows is in it.
+    #[cfg(target_os = "windows")]
+    crate::log_windows::at_start();
     // `--profile NAME` (or ANOTHER_IM_PROFILE) that cannot name a directory:
     // said and refused before anything opens (profile.rs).
     #[cfg(not(target_os = "android"))]
@@ -918,10 +923,57 @@ pub fn run() {
     // another.im rather than Windows PowerShell (aumid.rs, issue #28).
     #[cfg(target_os = "windows")]
     crate::aumid_windows::at_start();
-    builder()
-        .build(context())
-        .expect("anotherim: the Tauri app failed to start")
-        .run(on_run_event);
+    // Windows: xmpp: links routed here and the app in Default apps, for
+    // the portable copy and an installed one whose keys went missing
+    // (url_scheme.rs); the default instance's alone.
+    #[cfg(target_os = "windows")]
+    crate::url_scheme_windows::at_start();
+    // Windows: no WebView2 runtime (a portable copy on LTSC or Server, a
+    // broken Evergreen install) is said in a box that offers Microsoft's
+    // installer, rather than a process that ends unseen.
+    // ANOTHERIM_SKIP_WEBVIEW2_CHECK: the wine smoke's, which has no
+    // runtime and wants the exe to go on to its window as before.
+    #[cfg(target_os = "windows")]
+    if std::env::var_os("ANOTHERIM_SKIP_WEBVIEW2_CHECK").is_none() && !crate::log_windows::webview2_present() {
+        crate::log_windows::say_webview2_missing();
+        std::process::exit(1);
+    }
+    let app = match builder().build(context()) {
+        Ok(app) => app,
+        Err(e) => {
+            // In a box on Windows, naming the log, before the panic that
+            // ends the process and goes into the log too.
+            #[cfg(target_os = "windows")]
+            crate::log_windows::say_start_failed(&e.to_string());
+            panic!("anotherim: the Tauri app failed to start: {e}");
+        }
+    };
+    app.run(on_run_event);
+}
+
+/// Stop every page window's taskbar flash (attention.rs). Directly, since
+/// Tauri's `request_user_attention(None)` skips the window in front.
+#[cfg(target_os = "windows")]
+fn stop_flashing(app: &AppHandle) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{FLASHW_STOP, FLASHWINFO, FlashWindowEx};
+    for (label, w) in app.webview_windows() {
+        if !page_windows::is_page(&label) {
+            continue;
+        }
+        let Ok(hwnd) = w.hwnd() else { continue };
+        let info = FLASHWINFO {
+            cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+            hwnd: HWND(hwnd.0 as *mut std::ffi::c_void),
+            dwFlags: FLASHW_STOP,
+            uCount: 0,
+            dwTimeout: 0,
+        };
+        // SAFETY: a live window of this app, on its own (the main) thread.
+        unsafe {
+            let _ = FlashWindowEx(&info);
+        }
+    }
 }
 
 /// stderr into the shell log (lock_log.rs [`crate::lock_log::shell_log`]),
@@ -966,7 +1018,11 @@ pub(crate) fn context() -> tauri::Context {
 /// loop has ended) and, on macOS, a click on the Dock icon.
 pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
     match event {
-        tauri::RunEvent::Exit => stop_backend(app),
+        tauri::RunEvent::Exit => {
+            #[cfg(target_os = "windows")]
+            window_frame::win_place::save(app);
+            stop_backend(app);
+        }
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { has_visible_windows, .. } => reopen(app, has_visible_windows),
         #[cfg(target_os = "macos")]
@@ -1231,6 +1287,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // follows those rules.
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } if page_windows::is_page(window.label()) => {
+                #[cfg(target_os = "windows")]
+                if window.label() == MAIN_WINDOW {
+                    window_frame::win_place::save(window.app_handle());
+                }
                 if page_window::on_close_requested(window) {
                     api.prevent_close();
                 }
@@ -1239,6 +1299,14 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // click, a second launch): the tray's Show / Hide item follows.
             tauri::WindowEvent::Focused(focused) if page_windows::is_page(window.label()) => {
                 page_window::on_focus(window, *focused);
+                // A taskbar button lit for a message (attention.rs) goes
+                // out as the app is brought forward.
+                #[cfg(target_os = "windows")]
+                if *focused {
+                    stop_flashing(window.app_handle());
+                } else if window.label() == MAIN_WINDOW {
+                    window_frame::win_place::save(window.app_handle());
+                }
                 if window.label() == MAIN_WINDOW {
                     tray::refresh(window.app_handle());
                 }
@@ -1258,6 +1326,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 }
             }
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if call_windows::is_call_label(window.label()) => call_window::on_geometry(window),
+            // The main window's place, kept between starts on Windows (main_place.rs).
+            #[cfg(target_os = "windows")]
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if window.label() == MAIN_WINDOW => window_frame::win_place::moved(window),
             // The last one going runs the tray's rule a close of the last
             // page window left waiting for it (page_window.rs).
             tauri::WindowEvent::Destroyed if call_windows::is_call_label(window.label()) => {

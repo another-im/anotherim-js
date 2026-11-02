@@ -15,10 +15,12 @@
 //!   old value in `background.json` carries over once.
 //! - `autostart`: an XDG autostart entry (`~/.config/autostart/<id>.desktop`)
 //!   that starts the app hidden at login, `--background`, kept in
-//!   `background.json` beside `unifiedpush.json`; on macOS 13 and later the
-//!   app registered as its own login item (SMAppService, login_item.rs),
-//!   started hidden the same way. On Windows, and macOS 11 and 12, the
-//!   setting reads as unavailable and the page says so.
+//!   `background.json` beside `unifiedpush.json`; on Windows the `Run`
+//!   value under HKEY_CURRENT_USER (autostart_run.rs), the profile's own and
+//!   read back from the registry; on macOS 13 and later the app registered
+//!   as its own login item (SMAppService, login_item.rs), started hidden the
+//!   same way. On macOS 11 and 12 the setting reads as unavailable and the
+//!   page says so.
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
@@ -36,7 +38,8 @@ use tauri::{AppHandle, Manager, State};
 pub const BACKGROUND_FLAG: &str = "--background";
 
 /// Whether this start was asked to keep its window hidden: `--background`
-/// (Linux's autostart entry), or on macOS a start as the app's login item,
+/// (Linux's autostart entry, Windows' Run value), or on macOS a start as
+/// the app's login item,
 /// which carries no arguments (login_item.rs). Asked first in the app's
 /// setup, while macOS still holds the launch's Apple Event, and kept.
 pub fn started_in_background() -> bool {
@@ -280,7 +283,53 @@ mod autostart {
     }
 }
 
-#[cfg(not(any(all(unix, not(target_os = "macos"), not(target_os = "android")), target_os = "macos")))]
+/// Windows: the `Run` value under HKEY_CURRENT_USER (autostart_run.rs says
+/// what it holds and how it reads back), this profile's own.
+#[cfg(target_os = "windows")]
+mod autostart {
+    use std::path::Path;
+
+    use crate::autostart_run::{self, APPROVED_KEY, RUN_KEY};
+    use crate::win_registry;
+
+    fn name(id: &str) -> String {
+        autostart_run::value_name(id, crate::profile::current().as_deref())
+    }
+
+    pub fn available() -> bool {
+        true
+    }
+
+    /// Whether the entry is there for this exe, and not turned off in Task
+    /// Manager: the setting read back from the registry, not from memory.
+    pub fn enabled(id: &str) -> bool {
+        let Ok(exe) = std::env::current_exe() else { return false };
+        let name = name(id);
+        let line = win_registry::read_sz(RUN_KEY, &name);
+        let word = win_registry::read_binary(APPROVED_KEY, &name);
+        autostart_run::enabled(line.as_deref(), &exe.to_string_lossy(), word.as_deref())
+    }
+
+    pub fn set(id: &str, exec: &Path, on: bool) -> Result<(), String> {
+        let name = name(id);
+        // Task Manager's "Disabled" goes either way: on here means on.
+        win_registry::delete_value(APPROVED_KEY, &name)?;
+        if on {
+            let line = autostart_run::command(&exec.to_string_lossy(), crate::profile::current().as_deref());
+            win_registry::set_sz(RUN_KEY, &name, &line)
+        } else {
+            win_registry::delete_value(RUN_KEY, &name)
+        }
+    }
+
+    /// The Run value starts the app with `--background`, read from the
+    /// command line; no other sign of a login start.
+    pub fn launched_at_login() -> bool {
+        false
+    }
+}
+
+#[cfg(not(any(all(unix, not(target_os = "macos"), not(target_os = "android")), target_os = "macos", target_os = "windows")))]
 mod autostart {
     use std::path::Path;
 

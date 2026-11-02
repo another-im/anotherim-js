@@ -88,6 +88,27 @@ mod id_migrate;
 pub mod aumid;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 mod aumid_windows;
+// HKEY_CURRENT_USER's few calls (the AUMID, the autostart, the xmpp: scheme).
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod win_registry;
+// The autostart's `Run` value on Windows: plain std (`make test-shell`).
+pub mod autostart_run;
+// When a notice flashes the Windows taskbar button: plain std (`make test-shell`).
+pub mod attention;
+// The main window's place kept between starts on Windows: plain std
+// (`make test-shell`), the window's calls in window_frame.rs.
+pub mod main_place;
+// The log file on Windows and the start's message boxes: plain std
+// (`make test-shell`), the pipe, the panic hook and the boxes in log_windows.rs.
+pub mod log_file;
+pub mod startup_text;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod log_windows;
+// The xmpp: scheme and the Default apps entry on Windows: plain std
+// (`make test-shell`), written at start by url_scheme_windows.rs.
+pub mod url_scheme;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod url_scheme_windows;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The JNI string conversions the Android entries share.
@@ -120,6 +141,9 @@ pub mod loopback;
 // The check behind `file_open` (`src/files.rs`): plain `std`, tested alone
 // under `make test-shell` like the loopback.
 pub mod open;
+// The Windows opener behind open.rs and links.rs: ShellExecuteExW.
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod shell_exec_windows;
 // The files just dropped on a page window, which `src/files.rs`'s
 // `file_dropped` reads back to its page and nothing else: plain `std`,
 // tested alone under `make test-shell` like the two above.

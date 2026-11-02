@@ -80,6 +80,9 @@
 //! in Night, and the webview's background is the page's, so a resize shows
 //! no white edge before the page catches up.
 //!
+//! On Windows the main window is made here as well, hidden, so it can be
+//! put back where it was before it is shown (`win_place`, main_place.rs).
+//!
 //! The setting is kept in `window.json` in the app's config directory.
 
 use std::path::PathBuf;
@@ -174,7 +177,7 @@ const WINDOWS: bool = cfg!(target_os = "windows");
 /// window is not made from the config but by `setup`, which knows the
 /// setting (macOS) and gives it its alpha channel (Linux).
 pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
-    if !MACOS && !LINUX {
+    if !MACOS && !LINUX && !WINDOWS {
         return;
     }
     for w in context.config_mut().app.windows.iter_mut().filter(|w| w.label == MAIN_WINDOW) {
@@ -189,7 +192,7 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 pub fn setup(app: &AppHandle) {
     let mut frame = WindowFrame::load(app);
     frame.alpha = frame_logic::use_transparent(LINUX);
-    if MACOS || LINUX {
+    if MACOS || LINUX || WINDOWS {
         match build_main(app, frame.overlay, frame.alpha, frame.csd()) {
             Ok(inset) => frame.traffic_lights = inset,
             Err(e) => {
@@ -252,11 +255,25 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     if crate::files::NATIVE_DROPS {
         config.drag_drop_enabled = true;
     }
-    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    // Windows: made hidden, put where it was last (main_place.rs), then
+    // shown -- unless the start keeps it hidden (autostart, a push), where
+    // app.rs's hide would otherwise follow a flash of it.
+    let place = WINDOWS && config.visible;
+    if place {
+        config.visible = false;
+    }
+    let window = own_webview_data(tauri::WebviewWindowBuilder::from_config(app, &config)?).build()?;
     if show {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         linux::bare(&window);
         window.show()?;
+    }
+    #[cfg(target_os = "windows")]
+    if place {
+        win_place::restore(app, &window);
+        if !crate::background::started_in_background() && !crate::app::started_for_a_push() {
+            window.show()?;
+        }
     }
     #[cfg(target_os = "macos")]
     keep_frame(&window);
@@ -284,6 +301,86 @@ fn keep_frame(window: &tauri::WebviewWindow) {
     let name = NSString::from_str(&frame_logic::main_frame_name(crate::profile::current().as_deref()));
     ns.setFrameUsingName(&name);
     ns.setFrameAutosaveName(&name);
+}
+
+/// Every webview window of an instance with a store of its own keeps its
+/// WebView2 data beside that store (profile.rs `webview_dir`): Windows
+/// only, where every window of one process must name the same folder.
+/// Linux's WebKit data and macOS's stay as they are.
+#[cfg(desktop)]
+pub(crate) fn own_webview_data<'a, R: tauri::Runtime, M: Manager<R>>(builder: tauri::WebviewWindowBuilder<'a, R, M>) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    #[cfg(target_os = "windows")]
+    if let Some(dir) = crate::profile::webview_dir() {
+        return builder.data_directory(dir);
+    }
+    builder
+}
+
+/// The main window's place on Windows, kept between starts (main_place.rs).
+#[cfg(target_os = "windows")]
+pub(crate) mod win_place {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
+
+    use crate::main_place::{self, Area, Place};
+
+    /// The place as last noted, and whether it changed since it was written.
+    static NOTED: Mutex<(Option<Place>, bool)> = Mutex::new((None, false));
+
+    fn path(app: &AppHandle) -> PathBuf {
+        crate::config_file::path(app, &main_place::file_name(crate::profile::current().as_deref()))
+    }
+
+    /// Before the first show: the kept size and place, maximised if it was.
+    pub(crate) fn restore(app: &AppHandle, window: &tauri::WebviewWindow) {
+        let kept = std::fs::read_to_string(path(app)).ok().and_then(|t| main_place::from_json(&t));
+        let areas: Vec<Area> = app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let a = m.work_area();
+                Area { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height }
+            })
+            .collect();
+        if let Ok(mut n) = NOTED.lock() {
+            *n = (kept, false);
+        }
+        let Some(r) = main_place::restore(kept, &areas) else { return };
+        let _ = window.set_size(PhysicalSize::new(r.size.0, r.size.1));
+        if let Some((x, y)) = r.position {
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
+        if r.maximized {
+            let _ = window.maximize();
+        }
+    }
+
+    /// The main window moved or was resized: its place noted.
+    pub(crate) fn moved(window: &tauri::Window) {
+        let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) else { return };
+        let minimized = window.is_minimized().unwrap_or(false);
+        let maximized = window.is_maximized().unwrap_or(false);
+        let fullscreen = window.is_fullscreen().unwrap_or(false);
+        let Ok(mut n) = NOTED.lock() else { return };
+        let now = main_place::noted(n.0, pos.x, pos.y, size.width, size.height, minimized, maximized, fullscreen);
+        if now != n.0 {
+            *n = (now, true);
+        }
+    }
+
+    /// Write the place down if it changed: as the app quits, and as the
+    /// main window loses the focus or is closed, so a shutdown that never
+    /// lets the app quit keeps it too.
+    pub(crate) fn save(app: &AppHandle) {
+        let Ok(mut n) = NOTED.lock() else { return };
+        let (Some(place), true) = *n else { return };
+        if crate::config_file::save(&path(app), main_place::to_json(&place).as_bytes(), false).is_ok() {
+            n.1 = false;
+        }
+    }
 }
 
 /// An XML console window (console_window.rs) dressed as the main window is:

@@ -27,6 +27,9 @@
 //!   instance with directories given by hand and no profile keeps those
 //!   files under `stores/TAG`, its store's (the audit of 2026-10-27, S2).
 //! - the windows' titles say it: "another.im — NAME" ([`title`]).
+//! - on Windows its webviews keep their data (WebView2's user data folder:
+//!   localStorage, the browser process) beside its store ([`webview_dir`]),
+//!   as one with directories given by hand does too.
 //!
 //! The default profile, none named, is what it always was: no directory
 //! flags, the same files.
@@ -568,9 +571,38 @@ pub fn own_store() -> bool {
     current().is_some() || names_a_dir(&args)
 }
 
+/// The webview's own data folder for an instance with a store of its own
+/// (`own`: a profile, or directories given by hand), beside its store
+/// (`data`): `<data>/webview`. None for the default instance, whose
+/// webview keeps the app's (on Windows WebView2's `EBWebView` under
+/// `%LOCALAPPDATA%\im.another.messenger`). Without it every instance
+/// shared one user data folder and so one browser process -- a crash of
+/// one took the other's page down -- and one localStorage, where the front
+/// account, the room mirror and the scale leaked from one store's page to
+/// the other's (the shell audit of 2026-11-02, windows-12).
+pub fn webview_dir_for(own: bool, data: Option<&Path>) -> Option<PathBuf> {
+    if !own {
+        return None;
+    }
+    data.map(|d| d.join("webview"))
+}
+
+/// [`webview_dir_for`] this process.
+pub fn webview_dir() -> Option<PathBuf> {
+    webview_dir_for(own_store(), data_dir().as_deref())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_instance_with_its_own_store_has_its_own_webview_data() {
+        let data = Path::new(r"C:\Users\Ann\AppData\Local\libtacky\another-im-js\data\profiles\work");
+        assert_eq!(webview_dir_for(true, Some(data)), Some(data.join("webview")));
+        assert_eq!(webview_dir_for(false, Some(data)), None, "the default instance keeps the app's");
+        assert_eq!(webview_dir_for(true, None), None);
+    }
 
     fn v(args: &[&str]) -> Vec<String> {
         args.iter().map(|s| (*s).to_owned()).collect()

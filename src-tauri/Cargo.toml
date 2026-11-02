@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:image"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image"]
 ## The tests' stand-in for libtacky.a: the binding's four C functions in
 ## Rust (src/fake_tacky.rs), so the binding and the Tauri glue over it build
 ## and run under `make coverage-shell-all` with no backend archive. build.rs
@@ -138,7 +138,14 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
 # ITaskbarList3 made through System.Com, its overlay icon drawn with
 # UI.WindowsAndMessaging's CreateIcon.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# The log file (src/log_windows.rs): the process's stderr handle set to a
+# pipe through System.Console, the start's message box in the user's display
+# language through Globalization. Whether Windows Hello's keys are in a TPM
+# (src/presence_keyring.rs): TpmBaseServices' Tbsi_GetDeviceInfo.
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_TpmBaseServices", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# Whether a WebView2 runtime is installed before the window is made
+# (src/log_windows.rs): the loader's own query, the crate wry already links.
+webview2-com = { version = "0.38", optional = true }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 

@@ -90,12 +90,16 @@ struct Built {
     statuses: Vec<tauri::menu::MenuItem<tauri::Wry>>,
     quit: tauri::menu::MenuItem<tauri::Wry>,
     labels: Labels,
-    /// The icon without a badge, `ICON_SIZE` square RGBA.
+    /// The icon without a badge, `size` square RGBA.
     base: Vec<u8>,
+    /// Its side: `ICON_SIZE`, or on Windows the small-icon metric (`icon_size`).
+    size: u32,
     paint: Paint,
     badge: Badge,
     /// The glyph is drawn for a light panel (`light_panel`; Linux follows
-    /// the portal's colour scheme, `follow_panel`).
+    /// the portal's colour scheme, `follow_panel`; macOS colours its
+    /// template itself).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     light: bool,
 }
 
@@ -235,10 +239,9 @@ fn settle(app: &AppHandle) {
 pub fn tray_unread(count: u32, tray: State<'_, Tray>) {
     #[cfg(desktop)]
     {
-        let size = tray_logic::ICON_SIZE;
         // Drawn under the lock, set after it: the icon's setter runs on the
         // main thread and waits for it.
-        let (icon, px) = {
+        let (icon, px, size) = {
             let Ok(mut built) = tray.built.lock() else { return };
             let Some(b) = built.as_mut() else { return };
             let badge = tray_logic::badge_for(count);
@@ -246,7 +249,7 @@ pub fn tray_unread(count: u32, tray: State<'_, Tray>) {
                 return;
             }
             b.badge = badge;
-            (b.icon.clone(), tray_logic::compose(&b.base, size, badge, b.paint))
+            (b.icon.clone(), tray_logic::compose(&b.base, b.size, badge, b.paint), b.size)
         };
         #[cfg(target_os = "macos")]
         let _ = icon.set_icon_with_as_template(Some(tauri::image::Image::new_owned(px, size, size)), true);
@@ -389,6 +392,10 @@ pub fn setup(app: &AppHandle, hidden_start: bool) {
             watch_host(app.clone());
             #[cfg(all(unix, not(target_os = "macos")))]
             follow_panel(app.clone());
+            // Windows: the glyph follows the taskbar's light or dark theme
+            // as it changes (by hand, or Auto Dark Mode's schedule).
+            #[cfg(windows)]
+            win::watch_theme(app);
         } else {
             // No icon at all: a hidden start is shown at once.
             settle(app);
@@ -513,10 +520,9 @@ fn toggle(app: &AppHandle) {
 /// tinted for the panel (`tray_logic::glyph_colour`). The app's colour icon
 /// on its blue tile looked pasted onto GNOME's top bar.
 #[cfg(desktop)]
-fn base_icon(light: bool) -> Option<(Vec<u8>, Paint)> {
+fn base_icon(size: u32, light: bool) -> Option<(Vec<u8>, Paint)> {
     #[cfg(target_os = "macos")]
     let _ = light;
-    let size = tray_logic::ICON_SIZE;
     let img = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")).ok()?;
     #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut px = tray_logic::downscale(img.rgba(), img.width(), img.height(), size);
@@ -531,26 +537,102 @@ fn base_icon(light: bool) -> Option<(Vec<u8>, Paint)> {
 
 /// Whether the panel the icon sits on is light, as known at start. Windows
 /// says so for its taskbar (`SystemUsesLightTheme`, apart from the apps'
-/// own setting); a Linux panel is taken as dark until the portal has been
-/// asked off the main thread (`follow_panel`).
+/// own setting), read again each time the theme changes
+/// (`win::watch_theme`); a Linux panel is taken as dark until the portal
+/// has been asked off the main thread (`follow_panel`).
 #[cfg(desktop)]
 fn light_panel() -> bool {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let out = std::process::Command::new("reg")
-            .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v", "SystemUsesLightTheme"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
-        // "    SystemUsesLightTheme    REG_DWORD    0x1"
-        out.ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|t| t.split_whitespace().last().map(|v| v == "0x1"))
-            .unwrap_or(false)
+        tray_logic::light_taskbar(crate::win_registry::read_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme"))
     }
     #[cfg(not(windows))]
     false
+}
+
+/// The side the tray's picture is drawn at: on Windows the small-icon size
+/// at the screen's scale, so the shell shows it unscaled; elsewhere
+/// `ICON_SIZE`, which the panels scale themselves.
+#[cfg(desktop)]
+fn icon_size() -> u32 {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+        // SAFETY: a plain query; for this per-monitor aware process it is
+        // the metric at the system's scale.
+        tray_logic::windows_icon_size(unsafe { GetSystemMetrics(SM_CXSMICON) })
+    }
+    #[cfg(not(windows))]
+    tray_logic::ICON_SIZE
+}
+
+/// The icon drawn again for the taskbar's theme as it is now: the glyph
+/// tinted afresh at the current size, the badge kept. Off the main thread
+/// (the icon's setter waits on it).
+#[cfg(all(desktop, windows))]
+fn retint(app: &AppHandle) {
+    let size = icon_size();
+    let light = light_panel();
+    let Some((base, _)) = base_icon(size, light) else { return };
+    let (icon, px) = {
+        let tray = app.state::<Tray>();
+        let Ok(mut built) = tray.built.lock() else { return };
+        let Some(b) = built.as_mut() else { return };
+        b.base = base;
+        b.size = size;
+        b.light = light;
+        (b.icon.clone(), tray_logic::compose(&b.base, size, b.badge, b.paint))
+    };
+    let _ = icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
+}
+
+/// Windows: the main window's procedure hears `WM_SETTINGCHANGE`
+/// "ImmersiveColorSet", which Windows sends every top-level window as it
+/// switches between light and dark, and has the icon tinted again.
+#[cfg(all(desktop, windows))]
+mod win {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+
+    use tauri::{AppHandle, Manager};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::WM_SETTINGCHANGE;
+    use windows::core::PCWSTR;
+
+    use crate::tray_logic;
+
+    /// This module's id among the main window's subclasses.
+    const SUBCLASS_ID: usize = 0x07A1_7E3E;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    pub fn watch_theme(app: &AppHandle) {
+        let Some(window) = app.get_webview_window(crate::page_windows::MAIN) else { return };
+        let Ok(handle) = window.hwnd() else { return };
+        let _ = APP.set(app.clone());
+        // SAFETY: the main window, on its own thread (setup runs on the
+        // main thread); the procedure is 'static and reads its arguments.
+        if !unsafe { SetWindowSubclass(HWND(handle.0 as *mut c_void), Some(proc_), SUBCLASS_ID, 0) }.as_bool() {
+            eprintln!("anotherim: the main window could not be subclassed; the tray icon keeps its colour until the next start");
+        }
+    }
+
+    unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        if msg == WM_SETTINGCHANGE && lparam.0 != 0 {
+            // SAFETY: WM_SETTINGCHANGE's lParam, when not zero, is a
+            // NUL-terminated string naming the area that changed.
+            let area = unsafe { PCWSTR(lparam.0 as *const u16).to_string() }.unwrap_or_default();
+            if area == tray_logic::THEME_CHANGED {
+                if let Some(app) = APP.get() {
+                    let app = app.clone();
+                    std::thread::spawn(move || super::retint(&app));
+                }
+            }
+        }
+        // SAFETY: the next procedure in the chain, with what came.
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    }
 }
 
 #[cfg(desktop)]
@@ -559,7 +641,8 @@ fn build(app: &AppHandle) -> Option<Built> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     let light = light_panel();
-    let (base, paint) = base_icon(light)?;
+    let size = icon_size();
+    let (base, paint) = base_icon(size, light)?;
     let labels = Labels::default();
     let made = || -> tauri::Result<Built> {
         let toggle_item = MenuItem::with_id(app, tray_logic::ID_TOGGLE, tray_logic::menu_text(&labels.hide), true, None::<&str>)?;
@@ -573,7 +656,6 @@ fn build(app: &AppHandle) -> Option<Built> {
         let status = Submenu::with_id_and_items(app, "tray-status", tray_logic::menu_text(&labels.status), true, &refs)?;
         let quit_item = MenuItem::with_id(app, tray_logic::ID_QUIT, tray_logic::menu_text(&labels.quit), true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&toggle_item, &status, &PredefinedMenuItem::separator(app)?, &quit_item])?;
-        let size = tray_logic::ICON_SIZE;
         let builder = TrayIconBuilder::with_id("main")
             .icon(tauri::image::Image::new_owned(base.clone(), size, size))
             .tooltip("another.im")
@@ -610,7 +692,7 @@ fn build(app: &AppHandle) -> Option<Built> {
             None => builder,
         };
         let icon = builder.build(app)?;
-        Ok(Built { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), paint, badge: Badge::None, light })
+        Ok(Built { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), size, paint, badge: Badge::None, light })
     };
     // libappindicator-sys panics when neither libayatana-appindicator3 nor
     // libappindicator3 can be loaded: a build without the library (a
@@ -770,19 +852,18 @@ fn follow_panel(app: AppHandle) {
 /// nothing when it already is.
 #[cfg(all(desktop, unix, not(target_os = "macos")))]
 fn set_light(app: &AppHandle, light: bool) {
-    let size = tray_logic::ICON_SIZE;
-    let Some((base, _)) = base_icon(light) else { return };
     // Drawn under the lock, set after it, as `tray_unread` does.
-    let (icon, px) = {
+    let (icon, px, size) = {
         let tray = app.state::<Tray>();
         let Ok(mut built) = tray.built.lock() else { return };
         let Some(b) = built.as_mut() else { return };
         if b.light == light {
             return;
         }
+        let Some((base, _)) = base_icon(b.size, light) else { return };
         b.light = light;
         b.base = base;
-        (b.icon.clone(), tray_logic::compose(&b.base, size, b.badge, b.paint))
+        (b.icon.clone(), tray_logic::compose(&b.base, b.size, b.badge, b.paint), b.size)
     };
     let _ = icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
 }

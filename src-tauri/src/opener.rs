@@ -1,6 +1,7 @@
 //! The one opener: an address the page asked for (`links.rs` checks it) or
 //! a file the shell saved (`open.rs` checks it), handed to the platform --
-//! `open` on macOS, `rundll32` on Windows, and on Linux the desktop
+//! `open` on macOS, ShellExecuteExW on Windows (`rundll32` without the
+//! desktop feature), and on Linux the desktop
 //! portal's OpenURI or `xdg-open`. Plain `std` but for the portal, so
 //! `make test-shell` compiles this file alone.
 //!
@@ -202,27 +203,46 @@ fn platform_command(target: &OsStr, token: Option<&str>) -> Command {
 /// on a thread of its own, since `xdg-open` may wait for the program it
 /// started.
 pub fn open(target: Target<'_>, token: Option<String>) -> Result<(), String> {
-    #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
-    if portal::wanted(&target) {
-        let owned = match target {
-            Target::Uri(u) => Owned::Uri(u.to_owned()),
-            Target::File(p) => Owned::File(p.to_owned()),
-        };
-        std::thread::Builder::new()
-            .name("opener".into())
-            .spawn(move || {
-                let t = owned.target();
-                if let Err(e) = portal::open(&t, token.as_deref()) {
-                    eprintln!("anotherim: the portal did not open it ({e}); xdg-open instead");
-                    if let Err(e) = spawn(t, token.as_deref()) {
-                        eprintln!("anotherim: {e}");
-                    }
-                }
-            })
-            .map_err(|e| format!("could not open it: {e}"))?;
-        return Ok(());
+    // Windows: the shell's own ShellExecuteExW (shell_exec_windows.rs), so a
+    // failure comes back to the page rather than dying with a rundll32
+    // child; a file with the path as the person would write it
+    // (open.rs `plain`), its error said as open.rs `windows_error` says it.
+    #[cfg(all(target_os = "windows", feature = "desktop"))]
+    {
+        let _ = token;
+        match target {
+            Target::Uri(url) => crate::shell_exec_windows::open(url).map_err(|code| format!("could not open the link: Windows error {code}")),
+            Target::File(file) => {
+                let path = file.to_string_lossy();
+                let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                crate::shell_exec_windows::open(&crate::open::plain(&path)).map_err(|code| crate::open::windows_error(code, &name))
+            }
+        }
     }
-    spawn(target, token.as_deref())
+    #[cfg(not(all(target_os = "windows", feature = "desktop")))]
+    {
+        #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+        if portal::wanted(&target) {
+            let owned = match target {
+                Target::Uri(u) => Owned::Uri(u.to_owned()),
+                Target::File(p) => Owned::File(p.to_owned()),
+            };
+            std::thread::Builder::new()
+                .name("opener".into())
+                .spawn(move || {
+                    let t = owned.target();
+                    if let Err(e) = portal::open(&t, token.as_deref()) {
+                        eprintln!("anotherim: the portal did not open it ({e}); xdg-open instead");
+                        if let Err(e) = spawn(t, token.as_deref()) {
+                            eprintln!("anotherim: {e}");
+                        }
+                    }
+                })
+                .map_err(|e| format!("could not open it: {e}"))?;
+            return Ok(());
+        }
+        spawn(target, token.as_deref())
+    }
 }
 
 /// The opener's process for `target`, reaped on a thread.

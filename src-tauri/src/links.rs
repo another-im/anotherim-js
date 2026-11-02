@@ -8,8 +8,8 @@
 //! `create` signal, and `app.rs` does not; a link without a target would
 //! load the address into the app's own window. So the page takes every
 //! click and asks for this, and the address goes to the platform's opener
-//! (`opener.rs`: the portal or `xdg-open`, `open`, `rundll32`), as
-//! `sso_open`'s and `file_open`'s do.
+//! (`opener.rs`: the portal or `xdg-open`, `open`, Windows' ShellExecuteExW),
+//! as `sso_open`'s and `file_open`'s do.
 //!
 //! The check is narrow on purpose: the address is a remote sender's, and
 //! the opener runs what it is given. Only `http://`, `https://`,

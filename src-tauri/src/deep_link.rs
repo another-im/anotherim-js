@@ -1,6 +1,8 @@
 //! An `xmpp:` URI the system handed the app: a link clicked in a browser or
 //! another program, which the desktop entry's `MimeType=x-scheme-handler/xmpp`
-//! sends here as `anotherim xmpp:...` (`flatpak/im.another.messenger.desktop`).
+//! sends here as `anotherim xmpp:...` (`flatpak/im.another.messenger.desktop`)
+//! and Windows' `Software\Classes\xmpp` as `anotherim.exe "xmpp:..."`
+//! (url_scheme.rs).
 //!
 //! macOS hands it over differently: the bundle declares the scheme
 //! (Info.plist's CFBundleURLTypes) and the link comes as an Apple Event,

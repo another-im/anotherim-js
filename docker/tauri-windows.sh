@@ -112,8 +112,11 @@ export PKG_CONFIG_PATH="$W/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
 echo "==> the shell and the installer (cargo tauri build --target $triple)"
 cd "$app/src-tauri"
+# The xmpp: scheme the installer registers (its template's deep links) and
+# the hooks that add the Default apps entry and clean the autostart up at
+# uninstall (src-tauri/windows/hooks.nsh, src-tauri/src/url_scheme.rs).
 cargo tauri build --ci --target $triple --features desktop \
-    --config '{"bundle":{"targets":["nsis"],"resources":'"$res"'}}' -- --locked
+    --config '{"bundle":{"targets":["nsis"],"resources":'"$res"',"windows":{"nsis":{"installerHooks":"'"$app/src-tauri/windows/hooks.nsh"'"}}},"plugins":{"deep-link":{"desktop":{"schemes":["xmpp"]}}}}' -- --locked
 
 version=$(node -p "require('$app/src-tauri/tauri.conf.json').version")
 built=$(ls "$CARGO_TARGET_DIR/$triple/release/bundle/nsis/"*"_${version}_x64-setup.exe")

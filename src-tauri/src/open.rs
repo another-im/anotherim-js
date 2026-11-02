@@ -7,8 +7,8 @@
 //! `window.open` with null unless the embedder handles the `create` signal,
 //! and the shell does not. So the page saves the bytes into the downloads
 //! folder without asking (`file_save` with `x-quiet`) and asks for that path
-//! to be opened with the platform's own opener (`opener.rs`), the one
-//! `sso.rs` uses for a web address.
+//! to be opened with the platform's own opener (`opener.rs`: Windows'
+//! ShellExecuteExW there), the one `sso.rs` uses for a web address.
 //!
 //! The allow-list is two things, and nothing else. A path is opened only
 //! when it names an existing regular file **directly** in the downloads
@@ -276,9 +276,78 @@ pub fn saved_file(path: &str, downloads: &Path, saved: &HashSet<PathBuf>) -> Res
     Ok(file)
 }
 
+/// `path` without Windows' verbatim prefix (`\\?\C:\…`, `\\?\UNC\…`), which
+/// `canonicalize` adds and some programs a file is handed to misread, where
+/// the plain spelling means the same: a drive or a share, and short enough
+/// (under MAX_PATH) to need no prefix. Anything else is kept as it is.
+pub fn plain(path: &str) -> std::borrow::Cow<'_, str> {
+    const MAX_PATH: usize = 260;
+    let stripped = if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        let b = rest.as_bytes();
+        if b.len() < 3 || !b[0].is_ascii_alphabetic() || b[1] != b':' || b[2] != b'\\' {
+            return std::borrow::Cow::Borrowed(path);
+        }
+        rest.to_owned()
+    } else {
+        return std::borrow::Cow::Borrowed(path);
+    };
+    // A component Windows would read otherwise without the prefix stays
+    // verbatim: `.` and `..`, and a name ending in a dot or a space.
+    let odd = stripped.split('\\').skip(1).any(|c| c == "." || c == ".." || c.ends_with('.') || c.ends_with(' '));
+    if stripped.len() >= MAX_PATH || odd { std::borrow::Cow::Borrowed(path) } else { std::borrow::Cow::Owned(stripped) }
+}
+
+/// What the page is told when Windows would not open a file: `win32`, the
+/// error ShellExecuteExW left. No program for the kind is said as
+/// [`NOT_OPENED`], so the page says the file was saved, as for a kind the
+/// shell does not open.
+pub fn windows_error(win32: u32, name: &str) -> String {
+    match win32 {
+        // ERROR_NO_ASSOCIATION, SE_ERR_NOASSOC
+        1155 | 31 => format!("{NOT_OPENED}: no program on this computer opens {name}"),
+        // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+        2 | 3 => format!("could not open the file: {name} is gone"),
+        // ERROR_ACCESS_DENIED
+        5 => format!("could not open the file: access to {name} was denied"),
+        // ERROR_CANCELLED: a prompt on the way (SmartScreen, an elevation) was declined.
+        1223 => "could not open the file: cancelled".to_owned(),
+        other => format!("could not open the file: Windows error {other}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_verbatim_paths_are_handed_over_plain_where_that_means_the_same() {
+        assert_eq!(plain(r"\\?\C:\Users\Ann\Downloads\notes.pdf"), r"C:\Users\Ann\Downloads\notes.pdf");
+        assert_eq!(plain(r"\\?\UNC\server\share\notes.pdf"), r"\\server\share\notes.pdf");
+        // Already plain, or not a drive: as it is.
+        assert_eq!(plain(r"C:\x\notes.pdf"), r"C:\x\notes.pdf");
+        assert_eq!(plain("/home/ann/notes.pdf"), "/home/ann/notes.pdf");
+        assert_eq!(plain(r"\\?\Volume{0b1c}\notes.pdf"), r"\\?\Volume{0b1c}\notes.pdf");
+        assert_eq!(plain(r"\\?\GLOBALROOT\Device\x"), r"\\?\GLOBALROOT\Device\x");
+        // Too long for MAX_PATH, or a name Windows would trim without the prefix: kept.
+        let long = format!(r"\\?\C:\{}\notes.pdf", "d".repeat(260));
+        assert_eq!(plain(&long), long);
+        assert_eq!(plain(r"\\?\C:\x\notes.pdf."), r"\\?\C:\x\notes.pdf.");
+        assert_eq!(plain(r"\\?\C:\x \notes.pdf"), r"\\?\C:\x \notes.pdf");
+        assert_eq!(plain(r"\\?\C:\x\..\notes.pdf"), r"\\?\C:\x\..\notes.pdf");
+    }
+
+    #[test]
+    fn a_kind_with_no_program_is_said_as_not_opened() {
+        assert!(windows_error(1155, "a.xyz").starts_with(NOT_OPENED));
+        assert!(windows_error(31, "a.xyz").starts_with(NOT_OPENED));
+        assert!(windows_error(1155, "a.xyz").contains("a.xyz"));
+        for other in [2u32, 3, 5, 1223, 999] {
+            let e = windows_error(other, "a.pdf");
+            assert!(!e.starts_with(NOT_OPENED) && e.starts_with("could not open the file"), "{other}: {e}");
+        }
+    }
 
     /// `m` poisoned, as a panic while it is held leaves it.
     fn poison<T>(m: &std::sync::Mutex<T>) {

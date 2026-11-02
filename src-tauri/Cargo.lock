@@ -107,6 +107,7 @@ dependencies = [
  "tokio",
  "web-push-native",
  "webkit2gtk",
+ "webview2-com",
  "windows",
  "windows-future",
  "x25519-dalek",

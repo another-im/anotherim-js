@@ -12,7 +12,14 @@
 #      booted out of the Windows archive, answering requests;
 #   3. the app: the unpacked anotherim.exe started on an Xvfb display,
 #      passing when it is still running after SMOKE_SECONDS (default 15)
-#      and has not panicked.
+#      and has not panicked -- told to skip its WebView2 check
+#      (ANOTHERIM_SKIP_WEBVIEW2_CHECK), so it goes on to its window -- and
+#      its log file (%LOCALAPPDATA%\another.im\logs\anotherim.log, where a
+#      release build's stderr goes, src-tauri/src/log_file.rs) says it
+#      started and holds no panic;
+#   4. the same exe without the skip: wine has no WebView2, so the app must
+#      say so in its log (and in a message box nobody answers here) rather
+#      than end unseen.
 #
 # What 3 cannot show is the window's content: there is no WebView2 under
 # wine, so the webview never comes up, and tauri runs the app's setup --
@@ -91,15 +98,36 @@ echo "==> 2. the backend: the embed test under wine"
 grep -q '^test result: ok\.' "$S/embed.log" || {
     echo "==> smoke: FAIL -- the embed test did not pass under wine ($S/embed.log)" >&2; exit 1; }
 
+# The app's own log in the prefix (log_file.rs): wine's user's LOCALAPPDATA.
+applog=$(ls -d "$WINEPREFIX"/drive_c/users/*/AppData/Local 2>/dev/null | head -1)/another.im/logs/anotherim.log
+
 echo "==> 3. anotherim.exe under wine for ${secs}s (Xvfb)"
+rm -f "$applog"
 set +e
-(cd "$S/app" && xvfb-run -a -s '-screen 0 1280x800x24' sh -c "timeout $secs wine anotherim.exe; echo \"exit \$?\"") \
+(cd "$S/app" && ANOTHERIM_SKIP_WEBVIEW2_CHECK=1 xvfb-run -a -s '-screen 0 1280x800x24' sh -c "timeout $secs wine anotherim.exe; echo \"exit \$?\"") \
     > "$S/run.log" 2>&1
 set -e
 cat "$S/run.log"
-if grep -q '^exit 124$' "$S/run.log" && ! grep -q 'panicked' "$S/run.log"; then
-    echo "==> smoke: PASS -- the installer's files, the backend's embed test, and anotherim.exe still running after ${secs}s"
-else
+echo "==> its log, $applog:"
+cat "$applog" 2>/dev/null || echo "(none)"
+if ! grep -q '^exit 124$' "$S/run.log" || grep -q 'panicked' "$S/run.log"; then
     echo "==> smoke: FAIL -- anotherim.exe exited or panicked within ${secs}s (log above, $S/run.log)" >&2
     exit 1
 fi
+if ! grep -q 'started, version' "$applog" 2>/dev/null || grep -q 'PANIC' "$applog"; then
+    echo "==> smoke: FAIL -- anotherim.exe left no log saying it started, or its log holds a panic ($applog)" >&2
+    exit 1
+fi
+
+echo "==> 4. anotherim.exe without WebView2 says so"
+rm -f "$applog"
+set +e
+(cd "$S/app" && xvfb-run -a -s '-screen 0 1280x800x24' sh -c "timeout 10 wine anotherim.exe; echo \"exit \$?\"") \
+    > "$S/nowebview.log" 2>&1
+set -e
+cat "$applog" 2>/dev/null || echo "(no log)"
+if ! grep -q 'no WebView2 runtime is installed' "$applog" 2>/dev/null; then
+    echo "==> smoke: FAIL -- without WebView2 the app did not say so in its log ($applog, $S/nowebview.log)" >&2
+    exit 1
+fi
+echo "==> smoke: PASS -- the installer's files, the backend's embed test, anotherim.exe still running after ${secs}s with its log, and the missing WebView2 said"

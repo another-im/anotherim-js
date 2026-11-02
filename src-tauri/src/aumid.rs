@@ -16,6 +16,16 @@
 //! first start, or the folder moved), and only when no `uninstall.exe`
 //! beside the exe says the installer put it there.
 //!
+//! The key outlives the copy that wrote it (the shell audit of 2026-11-02,
+//! windows-15), and a key whose icon is gone heads the toasts with a blank
+//! one. So a portable copy writes nothing while an installed copy's Start
+//! Menu shortcut registers the ID ([`installed_shortcut`]): that copy's
+//! name and icon are the app's. Any copy at start that does not write the
+//! key removes one whose `IconUri` names a file no longer there
+//! ([`stale`]: the zip's folder deleted or moved), and the installer
+//! removes the key outright (src-tauri/windows/hooks.nsh), its shortcut
+//! registering the ID from then on.
+//!
 //! Plain `std`, tested under `make test-shell`; the Windows calls are in
 //! aumid_windows.rs.
 
@@ -45,12 +55,20 @@ pub fn values(icon: &Path) -> [(&'static str, String); 2] {
     [("DisplayName", DISPLAY_NAME.to_owned()), ("IconUri", icon.to_string_lossy().into_owned())]
 }
 
+/// The Start Menu shortcut Tauri's installer makes (its product name),
+/// which carries the ID: under `%APPDATA%`.
+pub fn installed_shortcut(appdata: &Path) -> PathBuf {
+    appdata.join("Microsoft").join("Windows").join("Start Menu").join("Programs").join(format!("{DISPLAY_NAME}.lnk"))
+}
+
 /// The icon to register when the exe in `exe_dir` registers the ID itself:
-/// a portable copy (no uninstaller beside it) that has its icon. None for
-/// an installed copy, whose shortcut registers it, and for a folder without
-/// the icon, where a key would point at nothing.
-pub fn icon_to_register(exe_dir: &Path, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
-    if exists(&exe_dir.join(UNINSTALLER)) {
+/// a portable copy (no uninstaller beside it) that has its icon, while no
+/// installed copy's shortcut (`shortcut`) registers the ID. None for an
+/// installed copy, whose shortcut registers it, for a portable one beside
+/// an installed one, and for a folder without the icon, where a key would
+/// point at nothing.
+pub fn icon_to_register(exe_dir: &Path, shortcut: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    if exists(&exe_dir.join(UNINSTALLER)) || shortcut.is_some_and(&exists) {
         return None;
     }
     let icon = exe_dir.join(ICON_FILE);
@@ -62,6 +80,12 @@ pub fn icon_to_register(exe_dir: &Path, exists: impl Fn(&Path) -> bool) -> Optio
 /// nothing.
 pub fn to_write<'a>(wanted: &'a [(&'static str, String)], have: impl Fn(&str) -> Option<String>) -> Vec<&'a (&'static str, String)> {
     wanted.iter().filter(|(name, value)| have(name).as_deref() != Some(value.as_str())).collect()
+}
+
+/// Whether a key whose `IconUri` is `icon` is a leftover to remove: it
+/// names an icon that is gone. No key, or no icon named, is nothing to do.
+pub fn stale(icon: Option<&str>, exists: impl Fn(&Path) -> bool) -> bool {
+    icon.is_some_and(|i| !i.is_empty() && !exists(Path::new(i)))
 }
 
 /// `s` as a NUL-terminated UTF-16 string, the registry's REG_SZ bytes.
@@ -97,11 +121,40 @@ mod tests {
         // One lookup for the three folders, each the set of the files there.
         let exists = |files: HashSet<PathBuf>| move |p: &Path| files.contains(p);
         let portable: HashSet<PathBuf> = [dir.join(ICON_FILE), dir.join("anotherim.exe")].into();
-        assert_eq!(icon_to_register(dir, exists(portable)), Some(dir.join(ICON_FILE)));
+        assert_eq!(icon_to_register(dir, None, exists(portable.clone())), Some(dir.join(ICON_FILE)));
         let installed: HashSet<PathBuf> = [dir.join(ICON_FILE), dir.join(UNINSTALLER)].into();
-        assert_eq!(icon_to_register(dir, exists(installed)), None);
+        assert_eq!(icon_to_register(dir, None, exists(installed)), None);
         let no_icon: HashSet<PathBuf> = [dir.join("anotherim.exe")].into();
-        assert_eq!(icon_to_register(dir, exists(no_icon)), None);
+        assert_eq!(icon_to_register(dir, None, exists(no_icon)), None);
+        // A portable copy beside an installed one: the shortcut registers the ID.
+        let link = installed_shortcut(Path::new("/roaming"));
+        let mut both = portable.clone();
+        both.insert(link.clone());
+        assert_eq!(icon_to_register(dir, Some(&link), exists(both)), None);
+        // The shortcut named but not there: the portable copy registers.
+        assert_eq!(icon_to_register(dir, Some(&link), exists(portable)), Some(dir.join(ICON_FILE)));
+    }
+
+    #[test]
+    fn the_installers_shortcut_is_the_start_menus_product_link() {
+        let link = installed_shortcut(Path::new(r"C:\Users\Ann\AppData\Roaming"));
+        assert!(link.ends_with(Path::new("Microsoft").join("Windows").join("Start Menu").join("Programs").join("another.im.lnk")), "{link:?}");
+    }
+
+    #[test]
+    fn the_installer_removes_a_portable_copys_key() {
+        let hooks = include_str!("../windows/hooks.nsh");
+        assert!(hooks.contains(r#"DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}""#), "hooks.nsh keeps the portable key");
+        assert_eq!(key_path("${BUNDLEID}"), r"Software\Classes\AppUserModelId\${BUNDLEID}");
+    }
+
+    #[test]
+    fn a_key_whose_icon_is_gone_is_a_leftover() {
+        let there = |p: &Path| p == Path::new(r"C:\apps\anotherim.ico");
+        assert!(stale(Some(r"D:\deleted\anotherim.ico"), there));
+        assert!(!stale(Some(r"C:\apps\anotherim.ico"), there));
+        assert!(!stale(None, there), "no key");
+        assert!(!stale(Some(""), there), "no icon named");
     }
 
     #[test]

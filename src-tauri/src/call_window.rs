@@ -406,7 +406,7 @@ mod desk {
         CALLS.add(&label, key, acc.trim(), sid.trim(), k.pinned);
         CALLS.with(&label, |e| e.bare = bare);
         super::keep_awake();
-        match builder.build() {
+        match crate::window_frame::own_webview_data(builder).build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);

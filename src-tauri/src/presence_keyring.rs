@@ -296,10 +296,18 @@ mod hello {
             Ok(())
         }
 
-        /// Hello keeps its keys in the TPM where there is one; whether
-        /// this computer has one is not asked yet.
+        /// Hello keeps its keys in a TPM 2.0 where there is one and in
+        /// software where there is none: asked of the TPM Base Services,
+        /// once (presence_key::hello_in_hardware).
         fn hardware(&self) -> bool {
-            true
+            static IN_HARDWARE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            *IN_HARDWARE.get_or_init(|| {
+                use windows::Win32::System::TpmBaseServices::{TPM_DEVICE_INFO, Tbsi_GetDeviceInfo};
+                let mut info = TPM_DEVICE_INFO::default();
+                // SAFETY: `info` is a TPM_DEVICE_INFO of the size told.
+                let rc = unsafe { Tbsi_GetDeviceInfo(std::mem::size_of::<TPM_DEVICE_INFO>() as u32, (&mut info as *mut TPM_DEVICE_INFO).cast()) };
+                crate::presence_key::hello_in_hardware(rc, info.tpmVersion, info.tpmInterfaceType)
+            })
         }
     }
 
@@ -310,27 +318,39 @@ mod hello {
 
     /// Run a Hello request whose dialog would otherwise open behind the
     /// app's window (a desktop app's KeyCredentialManager call names no
-    /// window): while it waits, the dialog's window is looked for and
-    /// brought to the front once, as KeePassXC and Bitwarden do.
+    /// window): for as long as it waits -- the Credential UI broker can
+    /// take more than the five seconds this once looked for, after a
+    /// resume -- the dialog's window is looked for and brought to the
+    /// front, again if one of the app's own windows covers it, never over
+    /// another program the person went to (presence_key::front_dialog), as
+    /// KeePassXC and Bitwarden do.
     fn forward<T>(request: impl FnOnce() -> T) -> T {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
-        use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, SetForegroundWindow};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            AllowSetForegroundWindow, FindWindowW, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
+        };
         // SAFETY: plain calls with no pointers of ours.
         let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
         let done = Arc::new(AtomicBool::new(false));
         let looking = done.clone();
         std::thread::spawn(move || {
-            for _ in 0..50 {
-                if looking.load(Ordering::SeqCst) {
-                    return;
-                }
+            let mut fronted: Option<isize> = None;
+            while !looking.load(Ordering::SeqCst) {
                 // SAFETY: a constant class name, no window name.
-                if let Ok(dialog) = unsafe { FindWindowW(DIALOG_CLASS, windows::core::PCWSTR::null()) } {
-                    if !dialog.is_invalid() {
+                let dialog = unsafe { FindWindowW(DIALOG_CLASS, windows::core::PCWSTR::null()) }.ok().filter(|d| !d.is_invalid());
+                // SAFETY: plain queries; the process id is written to a local.
+                let ours_in_front = unsafe {
+                    let front = GetForegroundWindow();
+                    let mut pid = 0u32;
+                    GetWindowThreadProcessId(front, Some(&mut pid));
+                    !front.is_invalid() && pid == std::process::id()
+                };
+                if let Some(d) = dialog {
+                    if crate::presence_key::front_dialog(Some(d.0 as isize), fronted, ours_in_front) {
                         // SAFETY: a window handle FindWindowW just gave.
-                        let _ = unsafe { SetForegroundWindow(dialog) };
-                        return;
+                        let _ = unsafe { SetForegroundWindow(d) };
+                        fronted = Some(d.0 as isize);
                     }
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
