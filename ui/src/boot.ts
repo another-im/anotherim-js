@@ -212,7 +212,7 @@ export async function main(): Promise<void> {
               (s) =>
                   new Notifications(
                       s,
-                      android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
+                      android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate, (acc, jid, text) => notifications?.reply(acc, jid, text)) : new WebNotifier(activate),
                       // Android's notices follow its activity; elsewhere none
                       // while the window has focus, or another of the app's.
                       android ? () => false : () => windowFocused() || otherWindowFocused(),

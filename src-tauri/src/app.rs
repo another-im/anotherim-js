@@ -1026,6 +1026,7 @@ pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
         tauri::RunEvent::Exit => {
             #[cfg(target_os = "windows")]
             window_frame::win_place::save(app);
+            notify::clear_all();
             stop_backend(app);
         }
         #[cfg(target_os = "macos")]

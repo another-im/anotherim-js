@@ -11,8 +11,10 @@
 //! On Linux that is `org.freedesktop.Notifications` spoken directly: `Notify`
 //! with the previous id as `replaces_id`, `CloseNotification` to withdraw,
 //! and one thread listening for `ActionInvoked` on every notice at once.
-//! Elsewhere notify-rust shows a notice and nothing more: on Windows as the
-//! app's AppUserModelID (aumid.rs).
+//! On Windows the toasts are notify_windows.rs's: one per chat by tag and
+//! group, replaced, withdrawn, clicked and replied to the same way, as the
+//! app's AppUserModelID (aumid.rs). On macOS notify-rust shows a notice and
+//! nothing more.
 
 // Android has no D-Bus connector and shows no notices itself, so the code
 // behind them is unused there and says so once rather than per item.
@@ -25,6 +27,10 @@ use tauri::{AppHandle, Emitter, State};
 
 /// The event a click arrives on in the webview.
 const ACTIVATED_EVENT: &str = "notification://activated";
+
+/// The event a reply typed into a notice arrives on (Windows).
+#[cfg(target_os = "windows")]
+const REPLY_EVENT: &str = "notification://reply";
 
 #[derive(Default)]
 pub struct Notices {
@@ -60,6 +66,14 @@ impl Notices {
 /// `silent`: a message sent quietly (urn:tacky:silent:0), or a notice the
 /// page keeps quiet: low urgency and no sound, as a push's (`show_for`).
 /// Optional, so a page from before it still shows notices.
+/// `reply_label`/`reply_hint`: the words of a Reply box, which Windows'
+/// toast carries when the page offers one (a chat's notice, not a sealed
+/// one or the summary); ignored elsewhere.
+///
+/// Answers whether the page plays its notice sound: on Windows not while
+/// the user is busy, in Do Not Disturb or Focus assist, or has the app's
+/// notifications off (notify_windows.rs `quiet_now`, windows-5), when the
+/// toast goes up without a banner too; elsewhere always.
 ///
 /// Async, and the show on a blocking thread: never on the main thread. On
 /// macOS mac-notification-sys, called there, waits for the delivery by
@@ -69,13 +83,23 @@ impl Notices {
 /// outer one: the app hung on resume (0.5.7, 0.6.0 hang reports, the user,
 /// 2026-10-18). Off the main thread it waits on a condvar instead.
 #[tauri::command]
-pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>, silent: Option<bool>) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    flash_for(&app, silent.unwrap_or(false));
+#[allow(clippy::too_many_arguments)]
+pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>, silent: Option<bool>, reply_label: Option<String>, reply_hint: Option<String>) -> Result<bool, String> {
+    let silent = silent.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
+        #[cfg(target_os = "windows")]
+        let quiet = crate::notify_windows::quiet_now();
+        #[cfg(not(target_os = "windows"))]
+        let quiet = crate::toast::Quiet { sound: true, popup: true };
+        #[cfg(target_os = "windows")]
+        flash_for(&app, silent || !quiet.sound);
+        let reply = match (reply_label.as_deref(), reply_hint.as_deref()) {
+            (Some(label), Some(hint)) if !label.is_empty() => Some(crate::toast::Reply { label, hint }),
+            _ => None,
+        };
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
-        show_with(&app.state::<Notices>(), key, &title, &body, silent.unwrap_or(false), image.as_deref())
+        show_with(&app.state::<Notices>(), key, &title, &body, silent, image.as_deref(), reply, quiet.popup).map(|()| quiet.sound)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -123,17 +147,26 @@ fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
 /// mention, for a chat muted with mentions getting through, push_mutes.rs).
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
-    show_with(notices, key, title, body, silent, None)
+    show_with(notices, key, title, body, silent, None, None, true)
 }
 
-/// `show_for` with a picture: the path of an image file, or None.
-fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<(), String> {
+/// `show_for` with a picture: the path of an image file, or None; a Reply
+/// box and the banner held back (`popup` false) on Windows only.
+#[allow(clippy::too_many_arguments)]
+fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>, reply: Option<crate::toast::Reply<'_>>, popup: bool) -> Result<(), String> {
     // One spelling for the page's keys and a push's (push_notice.rs notice_key).
     let key = crate::push_notice::norm_key(&key);
     // Held across the show, so two notices for one chat at once (the page's
     // and a push's) replace one another rather than both going up.
     let mut ids = notices.ids.lock().map_err(|_| "notices lock poisoned")?;
-    if let Some(id) = platform::show(ids.get(&key).copied(), title, body, silent, image)? {
+    #[cfg(target_os = "windows")]
+    let shown = crate::notify_windows::show(&key, title, body, silent, image, reply, popup)?;
+    #[cfg(not(target_os = "windows"))]
+    let shown = {
+        let _ = (reply, popup);
+        platform::show(ids.get(&key).copied(), title, body, silent, image)?
+    };
+    if let Some(id) = shown {
         ids.insert(key, id);
     }
     Ok(())
@@ -144,10 +177,25 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
 pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), String> {
     let key = crate::push_notice::norm_key(&key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
+    // Windows: by the chat's tag and group, so a toast an earlier run left
+    // in the Action Center goes as well.
+    #[cfg(target_os = "windows")]
+    {
+        let _ = id;
+        crate::notify_windows::close_key(&key);
+    }
+    #[cfg(not(target_os = "windows"))]
     if let Some(id) = id {
         platform::close(id);
     }
     Ok(())
+}
+
+/// Every notice of the app withdrawn, at its exit: on Windows, where a
+/// toast clicked after the exit could not open its chat (notify_windows.rs).
+pub fn clear_all() {
+    #[cfg(target_os = "windows")]
+    crate::notify_windows::clear();
 }
 
 /// Withdraw every notice whose key (`acc\x1fjid`) `pick` picks -- the chats
@@ -180,6 +228,16 @@ pub fn listen(app: AppHandle) {
         if let Err(e) = notify_rust::set_application(&app.config().identifier) {
             eprintln!("anotherim: notices will not carry the app's name: {e}");
         }
+    }
+    // Windows: a reply typed into a toast, sent by the page to the chat.
+    #[cfg(target_os = "windows")]
+    {
+        let app = app.clone();
+        crate::notify_windows::listen_reply(move |id, text| {
+            use tauri::Manager;
+            let Some(key) = app.state::<Notices>().key_for(id) else { return };
+            let _ = app.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text }));
+        });
     }
     platform::listen(move |id, closed, token| {
         use tauri::Manager;
@@ -331,22 +389,28 @@ mod platform {
     pub fn listen(_on: impl Fn(u32, bool, Option<String>) + Send + 'static) {}
 }
 
-#[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
+// Windows: notify_windows.rs, which `show_with` and `notify_withdraw` call
+// by the chat's key; the ids notify.rs keeps close the same toasts.
+#[cfg(target_os = "windows")]
 mod platform {
-    // notify-rust plays no sound of its own here (no sound_name: Windows'
-    // toast `<audio silent="true"/>`, macOS's none); the page's own sound is
-    // what a notice plays, and it plays none for a quiet one.
+    pub fn close(id: u32) {
+        crate::notify_windows::close(id);
+    }
+
+    pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + Sync + 'static) {
+        crate::notify_windows::listen(on);
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod platform {
+    // notify-rust plays no sound of its own here (no sound_name: macOS's
+    // none); the page's own sound is what a notice plays, and it plays none
+    // for a quiet one.
     pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let mut n = notify_rust::Notification::new();
         n.appname("another.im").summary(title).body(body);
-        // Windows: as our AppUserModelID, which the installer's shortcut or
-        // the portable copy's key registers with our name and icon; left
-        // unset, notify-rust sends as Windows PowerShell's (aumid.rs,
-        // issue #28).
-        #[cfg(target_os = "windows")]
-        n.app_id(crate::aumid::AUMID);
-        // The chat's picture: the toast's image on Windows, the notice's
-        // content image on macOS.
+        // The chat's picture: the notice's content image.
         if let Some(path) = image {
             n.image_path(path);
         }

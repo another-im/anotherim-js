@@ -1004,7 +1004,11 @@ fn notices(cx: &Ctx) {
     ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "two", "icon": format!("data:image/png;base64,{PNG}") }));
     let second = shown(2);
     assert_eq!((second.replaces, second.urgency, second.quiet, second.image.as_deref()), (first.id, 1, false, Some(image.as_str())));
-    ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "three", "icon": "data:text/plain,hi" }));
+    // The page's sound plays (Linux never holds it back, only Windows'
+    // quiet state does, windows-5), and a Reply box's words, Windows' alone,
+    // change nothing here.
+    let sound = ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "three", "icon": "data:text/plain,hi", "replyLabel": "Reply", "replyHint": "Write a message…" }));
+    assert_eq!(sound, json!(true));
     assert_eq!(shown(3).image, None);
     ok(&main, "notify_withdraw", json!({ "key": key }));
     assert_eq!(*cx.notices.closed.lock().unwrap(), vec![first.id]);

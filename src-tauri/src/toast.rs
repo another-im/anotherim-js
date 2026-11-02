@@ -1,0 +1,310 @@
+//! The Windows toasts' rules (the shell audit of 2026-11-02, windows-2 and
+//! windows-5): what a chat's toast says and is called, and when Windows is
+//! keeping the user undisturbed.
+//!
+//! A chat has one toast, as on Linux and as Telegram and Signal do on
+//! Windows: its `Tag` names the chat and its `Group` the account, so a new
+//! message replaces the toast in place (same tag and group) and reading the
+//! chat anywhere removes it from the Action Center
+//! (`ToastNotificationHistory::RemoveGroupedTagWithId`). Both are short
+//! hashes of the notice key (`acc\x1fjid`, push_notice.rs `norm_key`):
+//! Windows caps a tag and a group at 64 characters, and an address can be
+//! longer. FNV-1a, not std's hasher, whose output may change between Rust
+//! releases: a toast left in the Action Center by the previous version must
+//! still be found by this one.
+//!
+//! The toast itself: the chat's name and the message, the chat's picture
+//! as the round app-logo override (not the large inline image notify-rust
+//! made of it), a Reply box where the page offers one, and never a sound
+//! of its own (`<audio silent="true"/>`): the page plays the app's chosen
+//! notice sound, when the shell says it may ([`quiet`]).
+//!
+//! Plain `std`, tested under `make test-shell`; the WinRT calls are in
+//! notify_windows.rs.
+
+/// The toast's `launch` argument: a click on the toast's body.
+pub const LAUNCH_OPEN: &str = "open";
+
+/// The Reply button's `arguments`, and the id of the text box it sends.
+pub const REPLY: &str = "reply";
+
+/// FNV-1a, 64 bits.
+fn fnv64(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// A chat's toast tag: 16 hex characters of its notice key.
+pub fn tag(key: &str) -> String {
+    format!("{:016x}", fnv64(key))
+}
+
+/// A chat's toast group: 16 hex characters of its account, the key's part
+/// before the separator (the whole key when it has none).
+pub fn group(key: &str) -> String {
+    let acc = key.split_once('\u{1f}').map_or(key, |(acc, _)| acc);
+    format!("{:016x}", fnv64(acc))
+}
+
+/// The id notify.rs keeps for a chat's toast: the low half of its tag's
+/// hash. Stable per chat, so the same id comes back for a replaced toast.
+pub fn id(key: &str) -> u32 {
+    fnv64(key) as u32
+}
+
+/// `s` as XML text or an attribute value: escaped, and without the
+/// characters XML 1.0 cannot carry (a control character in a message would
+/// make `XmlDocument::LoadXml` refuse the whole toast).
+pub fn xml_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            c if (c as u32) < 0x20 || c == '\u{fffe}' || c == '\u{ffff}' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A file path as the `file:///` URI a toast's image takes: forward
+/// slashes, and every byte outside the unreserved set percent-encoded
+/// (a space in a user's name, a non-ASCII folder). The drive's colon stays.
+pub fn file_uri(path: &str) -> String {
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let mut out = String::from("file:///");
+    for (i, b) in path.replace('\\', "/").bytes().enumerate() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => out.push(b as char),
+            b':' if i == 1 => out.push(':'),
+            b => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// The Reply box's words, in the page's language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reply<'a> {
+    /// The button: "Reply".
+    pub label: &'a str,
+    /// The empty box: "Write a message…".
+    pub hint: &'a str,
+}
+
+/// A chat's toast as XML: title, body, the picture (a file path) round in
+/// the logo's place, the Reply box when offered, and no sound.
+pub fn xml(title: &str, body: &str, image: Option<&str>, reply: Option<Reply<'_>>) -> String {
+    let mut x = format!(r#"<toast launch="{LAUNCH_OPEN}"><visual><binding template="ToastGeneric">"#);
+    x.push_str(&format!("<text>{}</text>", xml_text(title)));
+    if !body.is_empty() {
+        x.push_str(&format!("<text>{}</text>", xml_text(body)));
+    }
+    if let Some(path) = image {
+        x.push_str(&format!(r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#, xml_text(&file_uri(path))));
+    }
+    x.push_str("</binding></visual>");
+    if let Some(r) = reply {
+        x.push_str(&format!(
+            r#"<actions><input id="{REPLY}" type="text" placeHolderContent="{}"/><action content="{}" arguments="{REPLY}" hint-inputId="{REPLY}" activationType="foreground"/></actions>"#,
+            xml_text(r.hint),
+            xml_text(r.label),
+        ));
+    }
+    x.push_str(r#"<audio silent="true"/></toast>"#);
+    x
+}
+
+/// What a click on a toast asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Click {
+    /// The body (or anything but a Reply with text): open the chat.
+    Open,
+    /// The Reply button with this text.
+    Reply(String),
+}
+
+/// The click from the activation's `Arguments` and the Reply box's text.
+/// A Reply with an empty box opens the chat, as a body click does.
+pub fn click(arguments: &str, reply_text: Option<&str>) -> Click {
+    match reply_text.map(str::trim) {
+        Some(text) if arguments == REPLY && !text.is_empty() => Click::Reply(text.to_owned()),
+        _ => Click::Open,
+    }
+}
+
+/// Whether a toast's dismissal means it is gone, so its chat's id is
+/// forgotten: the user closed it (`ToastDismissalReason::UserCanceled`, 0).
+/// A banner timing out (2) has gone into the Action Center, still there;
+/// one the app hid (1) was replaced or withdrawn by us.
+pub fn dismissal_forgets(reason: i32) -> bool {
+    reason == 0
+}
+
+/// `SHQueryUserNotificationState`'s answers (QUERY_USER_NOTIFICATION_STATE).
+pub mod quns {
+    pub const NOT_PRESENT: i32 = 1;
+    pub const BUSY: i32 = 2;
+    pub const RUNNING_D3D_FULL_SCREEN: i32 = 3;
+    pub const PRESENTATION_MODE: i32 = 4;
+    pub const ACCEPTS_NOTIFICATIONS: i32 = 5;
+    pub const QUIET_TIME: i32 = 6;
+    pub const APP: i32 = 7;
+}
+
+/// `ToastNotificationManagerForUser::NotificationMode` (Windows 10 2004+):
+/// 0 unrestricted, 1 priority only (Do Not Disturb, Focus assist), 2 alarms only.
+pub const MODE_UNRESTRICTED: i32 = 0;
+
+/// What Windows' state allows a notice now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quiet {
+    /// The page's notice sound plays.
+    pub sound: bool,
+    /// The toast pops up as a banner (it is listed in the Action Center
+    /// either way).
+    pub popup: bool,
+}
+
+/// Windows' state as read for one notice; None where the call failed or
+/// the system is too old to answer, which counts as "nothing in the way".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    /// `SHQueryUserNotificationState`.
+    pub quns: Option<i32>,
+    /// `NotificationMode`.
+    pub mode: Option<i32>,
+    /// The app's toasts allowed (`ToastNotifier::Setting` is Enabled): off
+    /// in Settings > System > Notifications, for us or for every app.
+    pub enabled: Option<bool>,
+}
+
+/// The rule (windows-5): no sound and no banner while the user is busy
+/// (a full-screen app, a game, a presentation, quiet hours), no sound
+/// while Do Not Disturb or Focus assist holds notices back or the app's
+/// notifications are turned off. Under Do Not Disturb the banner is left
+/// to Windows, which lets it through when the app is on the priority list.
+/// The screen locked or the user away (`NOT_PRESENT`) holds nothing back.
+pub fn quiet(state: State) -> Quiet {
+    let busy = matches!(state.quns, Some(quns::BUSY | quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE | quns::QUIET_TIME | quns::APP));
+    let held = state.mode.is_some_and(|m| m != MODE_UNRESTRICTED);
+    let off = state.enabled == Some(false);
+    Quiet { sound: !(busy || held || off), popup: !busy }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags_are_short_stable_and_per_chat() {
+        let a = "me@example.org\u{1f}friend@example.org";
+        assert_eq!(tag(a).len(), 16);
+        assert_eq!(tag(a), tag(a));
+        assert_ne!(tag(a), tag("me@example.org\u{1f}other@example.org"));
+        // FNV-1a's own test vectors: the empty string and "a".
+        assert_eq!(tag(""), "cbf29ce484222325");
+        assert_eq!(tag("a"), "af63dc4c8601ec8c");
+        let long = format!("me@example.org\u{1f}{}@example.org", "x".repeat(300));
+        assert!(tag(&long).len() <= 64);
+    }
+
+    #[test]
+    fn a_group_is_the_account() {
+        let g = group("me@example.org\u{1f}friend@example.org");
+        assert_eq!(g, group("me@example.org\u{1f}room@conference.example.org"));
+        assert_eq!(g, group("me@example.org"));
+        assert_ne!(g, group("work@example.com\u{1f}friend@example.org"));
+        assert_eq!(g.len(), 16);
+    }
+
+    #[test]
+    fn the_id_is_the_tags_low_half() {
+        let k = "me@example.org\u{1f}friend@example.org";
+        assert_eq!(id(k), u32::from_str_radix(&tag(k)[8..], 16).unwrap());
+        assert_eq!(id(k), id(k));
+    }
+
+    #[test]
+    fn text_is_escaped_and_control_characters_dropped() {
+        assert_eq!(xml_text(r#"<b>"tea" & 'cake'</b>"#), "&lt;b&gt;&quot;tea&quot; &amp; &apos;cake&apos;&lt;/b&gt;");
+        assert_eq!(xml_text("a\u{0}b\u{7}c\nd\te"), "abc\nd\te");
+        assert_eq!(xml_text("привет 👋"), "привет 👋");
+    }
+
+    #[test]
+    fn file_uris() {
+        assert_eq!(file_uri(r"C:\Users\Ann Lee\AppData\a.png"), "file:///C:/Users/Ann%20Lee/AppData/a.png");
+        assert_eq!(file_uri(r"\\?\C:\x\a.png"), "file:///C:/x/a.png");
+        assert_eq!(file_uri(r"C:\Пользователи\a.png"), "file:///C:/%D0%9F%D0%BE%D0%BB%D1%8C%D0%B7%D0%BE%D0%B2%D0%B0%D1%82%D0%B5%D0%BB%D0%B8/a.png");
+        assert_eq!(file_uri(r"C:\a:b.png"), "file:///C:/a%3Ab.png");
+    }
+
+    #[test]
+    fn a_plain_toast() {
+        assert_eq!(
+            xml("Ann", "hi & bye", None, None),
+            r#"<toast launch="open"><visual><binding template="ToastGeneric"><text>Ann</text><text>hi &amp; bye</text></binding></visual><audio silent="true"/></toast>"#
+        );
+        assert!(!xml("Ann", "", None, None).contains("<text></text>"));
+    }
+
+    #[test]
+    fn the_picture_is_the_round_logo_and_reply_a_box() {
+        let x = xml("Ann", "hi", Some(r"C:\c\a b.png"), Some(Reply { label: "Ответить", hint: "Напишите \"сообщение\"…" }));
+        assert!(x.contains(r#"<image placement="appLogoOverride" hint-crop="circle" src="file:///C:/c/a%20b.png"/>"#), "{x}");
+        assert!(!x.contains("<image id="));
+        assert!(x.contains(r#"<input id="reply" type="text" placeHolderContent="Напишите &quot;сообщение&quot;…"/>"#), "{x}");
+        assert!(x.contains(r#"<action content="Ответить" arguments="reply" hint-inputId="reply" activationType="foreground"/>"#), "{x}");
+        assert!(x.ends_with(r#"</actions><audio silent="true"/></toast>"#), "{x}");
+    }
+
+    #[test]
+    fn clicks() {
+        assert_eq!(click(LAUNCH_OPEN, None), Click::Open);
+        assert_eq!(click("", None), Click::Open);
+        assert_eq!(click(REPLY, Some("  thanks ")), Click::Reply("thanks".into()));
+        assert_eq!(click(REPLY, Some("   ")), Click::Open);
+        assert_eq!(click(REPLY, None), Click::Open);
+        assert_eq!(click(LAUNCH_OPEN, Some("text")), Click::Open);
+    }
+
+    #[test]
+    fn only_the_users_dismissal_forgets() {
+        assert!(dismissal_forgets(0));
+        assert!(!dismissal_forgets(1));
+        assert!(!dismissal_forgets(2));
+    }
+
+    #[test]
+    fn nothing_in_the_way_rings_and_pops() {
+        let loud = Quiet { sound: true, popup: true };
+        assert_eq!(quiet(State::default()), loud);
+        assert_eq!(quiet(State { quns: Some(quns::ACCEPTS_NOTIFICATIONS), mode: Some(MODE_UNRESTRICTED), enabled: Some(true) }), loud);
+        assert_eq!(quiet(State { quns: Some(quns::NOT_PRESENT), ..State::default() }), loud);
+    }
+
+    #[test]
+    fn busy_is_silent_and_listed_only() {
+        for q in [quns::BUSY, quns::RUNNING_D3D_FULL_SCREEN, quns::PRESENTATION_MODE, quns::QUIET_TIME, quns::APP] {
+            assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: false, popup: false }, "quns {q}");
+        }
+    }
+
+    #[test]
+    fn do_not_disturb_and_turned_off_are_silent() {
+        for mode in [1, 2] {
+            assert_eq!(quiet(State { mode: Some(mode), ..State::default() }), Quiet { sound: false, popup: true });
+        }
+        assert_eq!(quiet(State { enabled: Some(false), ..State::default() }), Quiet { sound: false, popup: true });
+    }
+}
