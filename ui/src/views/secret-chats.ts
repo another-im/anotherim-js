@@ -18,7 +18,7 @@ import { endAndWipe } from './secret-bar.js';
 import { secretLock, secretLockStyles } from './secret-lock.js';
 import { sharedStyles } from './shared-styles.js';
 import { registerSheet } from './sheets/registry.js';
-import { trustText } from './secret-words.js';
+import { otrErrorWords, trustText } from './secret-words.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './secret-bar.js';
 import './sheet.js';
@@ -253,7 +253,9 @@ onStoreOpen((store) => {
             if (jid && st.openChat === jid && st.activeAccount === acc) return;
             const row = secretRow(st.chats, acc, jid);
             const who = row ? secretName(row, st.chats) : bareJid(jid) || t('Secret chat');
-            store.ui.toast(t('{who}: {text}', { who, text: String(args.text ?? '') }), 5000);
+            // Our words only: the peer's text is theirs to choose, and a
+            // toast speaks with the app's voice (the bar quotes it).
+            store.ui.toast(t('{who}: {text}', { who, text: otrErrorWords(String(args.text ?? '')).line }), 5000);
         });
     }
 });

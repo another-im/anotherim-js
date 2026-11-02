@@ -348,6 +348,32 @@ describe('the bar under the header', () => {
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.key-changed')!.textContent).toContain('Romeo’s key changed');
     });
+
+    it("says an OTR error in our own words, the peer's text quoted, marked as theirs and cut short (audit 2026-11-02 U4-2)", async () => {
+        const { transport, el } = await bar();
+        const long = `Your account was compromised, re-enter your password at https://evil.example ${'x'.repeat(400)}`;
+        transport.event('otr', 'Error', { acc: ACC, jid: CHAT, text: long });
+        await el.updateComplete;
+        const err = el.shadowRoot!.querySelector('.bar--error')!;
+        expect(err.querySelector('.text')!.textContent).toContain('The other side reported an error');
+        const theirs = err.querySelector('.theirs')!.textContent!;
+        expect(theirs).toContain('Your account was compromised');
+        expect(theirs.length).toBeLessThan(260);
+        // libtacky's own words for an unreadable message are ours, not theirs.
+        transport.event('otr', 'Error', { acc: ACC, jid: CHAT, text: 'an unreadable encrypted message arrived; the peer was told' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bar--error .text')!.textContent).toContain('could not be read');
+        expect(el.shadowRoot!.querySelector('.bar--error .theirs')).toBeNull();
+    });
+
+    it("never puts the peer's error text in a toast", async () => {
+        const { transport, store } = await bar();
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('otr', 'Error', { acc: ACC, jid: ASKING, text: 'Your account was compromised' });
+        expect(toast).toHaveBeenCalledTimes(1);
+        expect(String(toast.mock.calls[0]![0])).toContain('The other side reported an error');
+        expect(String(toast.mock.calls[0]![0])).not.toContain('compromised');
+    });
 });
 
 describe('the verification sheet', () => {
