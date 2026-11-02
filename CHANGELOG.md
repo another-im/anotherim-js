@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: clicking a message notice, or launching the app again from the
+  dock while it runs, now brings its window to the front on Wayland
+  (GNOME, KDE) instead of "another.im is ready": the shell passes on the
+  desktop's activation token. Links and files the app opens go through the
+  desktop portal where there is one, and the browser or viewer no longer
+  inherits the AppImage's own settings (its GTK modules, XWayland, its
+  temporary folder), which could make it start oddly or behind the window.
 - Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
   while the Link sheet is open the app no longer asks the gateway whether
   the account is linked each time the gateway's presence moves, a question

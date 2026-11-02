@@ -108,7 +108,7 @@ pub fn sso_open(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("only http and https".into());
     }
-    crate::links::open_link(&url)
+    open_link(&url)
 }
 
 /// Open a link the page was asked to follow (an address in a message, one
@@ -117,5 +117,13 @@ pub fn sso_open(url: String) -> Result<(), String> {
 /// alone; the webview itself never navigates (ui/src/state/links.ts).
 #[tauri::command]
 pub fn link_open(url: String) -> Result<(), String> {
-    crate::links::open_link(&url)
+    open_link(&url)
+}
+
+/// `url` checked (`links.rs`) and handed to the opener (`opener.rs`), with
+/// an activation token for the browser on Wayland (`activation.rs`): a
+/// sync command, so on the main thread, where GTK asks for one.
+fn open_link(url: &str) -> Result<(), String> {
+    let url = crate::links::openable(url)?;
+    crate::opener::open(crate::opener::Target::Uri(&url), crate::activation::launch_token())
 }

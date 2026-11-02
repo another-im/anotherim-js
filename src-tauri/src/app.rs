@@ -80,10 +80,17 @@ const MAIN_WINDOW: &str = page_windows::MAIN;
 /// Bring a window to the front: out of the dock or the taskbar, shown and
 /// focused. Android's activity has no minimised state, nor the method.
 pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
+    bring_up_with(window, None);
+}
+
+/// `bring_up` with the desktop's startup token for it, when the click or
+/// the launch that asked brought one (a notice's, a second launch's): on
+/// Wayland the window takes the focus only with one (activation.rs).
+pub(crate) fn bring_up_with(window: &tauri::WebviewWindow, token: Option<String>) {
     #[cfg(not(target_os = "android"))]
     let _ = window.unminimize();
     let _ = window.show();
-    let _ = window.set_focus();
+    crate::activation::present(window, token);
 }
 
 pub(crate) fn tracing() -> bool {
@@ -865,6 +872,16 @@ pub fn run() {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if crate::nvidia_wayland::apply() {
         eprintln!("anotherim: NVIDIA under Wayland: __NV_DISABLE_EXPLICIT_SYNC=1");
+        // Ours, not a browser's the opener starts (opener.rs).
+        crate::opener::set_here("__NV_DISABLE_EXPLICIT_SYNC");
+    }
+    // A second launch from the dock or a file manager, with the desktop's
+    // startup token: handed to the instance already up, token and all, and
+    // gone (activation.rs); the single-instance plug-in's own hand-over
+    // carries no token, and the window would not come up on Wayland.
+    #[cfg(not(target_os = "android"))]
+    if !crate::profile::own_store() {
+        crate::activation::forward_second_launch();
     }
     // The directories of the app's old ID (im.another.desktop, up to 0.4.5)
     // under the new one's names, before the window or the backend opens
@@ -935,9 +952,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 crate::deep_link::put(uri);
                 let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
             }
-            // The window used last, of those shown; else the main one.
+            // The window used last, of those shown; else the main one,
+            // with the second launch's startup token (activation.rs).
             if let Some(window) = page_window::latest(app) {
-                bring_up(&window);
+                bring_up_with(&window, crate::activation_logic::token_in(argv.iter()));
             }
         }))
     };
