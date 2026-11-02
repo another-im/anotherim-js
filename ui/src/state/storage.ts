@@ -6,7 +6,7 @@ import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
-import { KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
+import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
 
 /**
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
@@ -586,20 +586,48 @@ export class StorageControl extends Observable {
 
     /**
      * The store is encrypted again (or will be, at the next start) after
-     * the person had turned encryption off: start-up may encrypt it again,
-     * and attachment encryption is back on, its default (the
-     * media-and-storage rework of 2026-11-01). A store never decrypted by
-     * choice keeps the attachments as they were set.
+     * the person had turned encryption off: start-up may encrypt it again.
+     * Attachment encryption comes back with the store's own, once it is
+     * encrypted (`#releaseAttachments`).
      */
     #leavePlain(): void {
         const settings = this.#store.settings;
         const leave = (v: string) => {
-            if (v !== '1') return;
-            settings.set(STORE_PLAIN, '0');
-            settings.set(KEEP_DECRYPTED, '0');
+            if (v === '1') settings.set(STORE_PLAIN, '0');
+            if (this.#store.state.storageStatus === 'unlocked') void this.#releaseAttachments().catch(() => undefined);
         };
         if (settings.has(STORE_PLAIN)) leave(settings.get(STORE_PLAIN));
         else void settings.read(STORE_PLAIN).then(leave, () => undefined);
+    }
+
+    /**
+     * A plaintext store, however it came to be (the user, 2026-11-02:
+     * "unencrypted database means attachment encryption makes no sense
+     * because the decryption key for OMEMO file is in plain sqlite"):
+     * attachment encryption off, which has libtacky decrypt the files kept
+     * encrypted in the background (`attachmentsUnsealing`), and marked as
+     * held for that reason (ATTACHMENTS_HELD).
+     */
+    async #holdAttachments(): Promise<void> {
+        const settings = this.#store.settings;
+        const [keep, held] = await Promise.all([settings.read(KEEP_DECRYPTED).catch(() => ''), settings.read(ATTACHMENTS_HELD).catch(() => '')]);
+        if (held !== '1') settings.set(ATTACHMENTS_HELD, '1');
+        if (keep !== '1') settings.set(KEEP_DECRYPTED, '1');
+    }
+
+    /**
+     * The store is encrypted: attachment encryption held off for a
+     * plaintext store goes back to its default, on (the media-and-storage
+     * rework of 2026-11-01). One the person turned off on an encrypted
+     * store was never held, and stays as it is.
+     */
+    async #releaseAttachments(): Promise<void> {
+        const settings = this.#store.settings;
+        if ((await settings.read(ATTACHMENTS_HELD).catch(() => '')) !== '1') return;
+        // A decrypt begun meanwhile holds them again: not undone here.
+        if (this.#decrypting || this.#store.state.storageStatus !== 'unlocked') return;
+        settings.set(ATTACHMENTS_HELD, '0');
+        settings.set(KEEP_DECRYPTED, '0');
     }
 
     /**
@@ -646,7 +674,7 @@ export class StorageControl extends Observable {
                 await this.#store.recheckStorage().catch(() => undefined);
             }
             if (!viaShell) await desktopKey(this.#store).forget();
-            settings.set(KEEP_DECRYPTED, '1');
+            await this.#holdAttachments();
             this.#hardware = undefined;
             this.#strongBox = undefined;
             await this.readSlots();
@@ -658,24 +686,27 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * At every open of the store (`installAutoEncrypt`): what the person's
-     * choice of a plain store asks of it. Plaintext by choice: attachment
-     * encryption stays off -- a kill between the decrypt and that write
-     * leaves it to this start, and libtacky's walk then decrypts the files
-     * (resumed per account at its start). Encrypted with the choice still
-     * written: a decrypt that never finished (killed before its commit
-     * point), so the store is as it was; the choice is undone and the card
-     * says so.
+     * At every open of the store (`installAutoEncrypt`). A plaintext store,
+     * by choice, because no key store answered or in a browser: attachment
+     * encryption held off (`#holdAttachments`) -- also what a kill between
+     * a decrypt and that write leaves to this start; libtacky's walk then
+     * decrypts the files, resumed per account at its start. An encrypted
+     * store: attachment encryption held for a plaintext one is back on;
+     * and with the person's choice of a plain store still written, a
+     * decrypt that never finished (killed before its commit point), so the
+     * store is as it was: the choice is undone and the card says so.
      */
     async reconcilePlain(): Promise<void> {
-        const settings = this.#store.settings;
-        if ((await settings.read(STORE_PLAIN).catch(() => '')) !== '1') return;
         const status = this.#store.state.storageStatus;
-        if (status === 'plaintext') {
-            if ((await settings.read(KEEP_DECRYPTED).catch(() => '')) !== '1') settings.set(KEEP_DECRYPTED, '1');
+        if (status === 'plaintext' || status === 'pending-encrypt') {
+            await this.#holdAttachments();
             return;
         }
         if (status !== 'unlocked' || this.#busy || this.#decrypting) return;
+        await this.#releaseAttachments();
+        const settings = this.#store.settings;
+        if ((await settings.read(STORE_PLAIN).catch(() => '')) !== '1') return;
+        if (this.#busy || this.#decrypting) return;
         settings.set(STORE_PLAIN, '0');
         this.#error = t('Turning off database encryption did not finish. Your data is still encrypted.');
         this.changed();
@@ -1071,7 +1102,8 @@ export function storageControl(store: Store): StorageControl {
 export function installAutoEncrypt(): () => void {
     const offStart = onPlaintextStart((store) => void storageControl(store).autoEncrypt());
     // The person's choice of a plain store, settled at every open (`reconcilePlain`).
-    const offOpen = onStoreOpen((store) => void storageControl(store).reconcilePlain());
+    // A backend stopped meanwhile (a window closing) refuses the writes: nothing to settle then.
+    const offOpen = onStoreOpen((store) => void storageControl(store).reconcilePlain().catch(() => undefined));
     return () => {
         offStart();
         offOpen();
