@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The device lane's UnifiedPush distributor (docker/android-emulator.sh):
+     no server, no network. It answers a registration with a made-up
+     endpoint, and turns the lane's `am broadcast` (PUSH, the bytes in
+     base64) into the MESSAGE broadcast a real distributor sends. Test only:
+     never shipped, built by the lane from this file and Distributor.java. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="im.another.testdistributor"
+    android:versionCode="1"
+    android:versionName="1">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application android:label="Test distributor" android:hasCode="true">
+        <receiver
+            android:name=".Distributor"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+                <action android:name="org.unifiedpush.android.distributor.UNREGISTER" />
+                <action android:name="org.unifiedpush.android.distributor.MESSAGE_ACK" />
+                <action android:name="org.unifiedpush.android.distributor.feature.BYTES_MESSAGE" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="im.another.testdistributor.PUSH" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
