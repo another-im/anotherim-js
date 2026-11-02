@@ -633,6 +633,48 @@ describe('the storage gate after the review', () => {
         await backend.stop();
     });
 
+    it('on Windows, while Hello makes the key, the gate says it may ask twice (the shell audit of 2026-11-02, windows-13)', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'unlocked' }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        let made: (v: unknown) => void = () => {};
+        const shell = shellCommands({ presence_key_probe: HELLO, presence_key_create: new Promise((r) => (made = r)) });
+        const dk = desktopKey(store, shell.load, 'windows');
+        await store.begin();
+        await dk.probePresence();
+        storageControl(store).hold();
+        const g = await gate(store, 'unlocked');
+        await wait(20);
+        await g.updateComplete;
+        expect(shell.asked).toContain('presence_key_create');
+        expect(dk.creatingPresence).toBe(true);
+        expect(g.shadowRoot!.querySelector('.loading')!.textContent).toContain('Windows Hello may ask twice the first time');
+        made(null);
+        await wait(20);
+        expect(dk.creatingPresence).toBe(false);
+        await backend.stop();
+    });
+
+    it('elsewhere, making the key says nothing of a second prompt', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'unlocked' }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        let made: (v: unknown) => void = () => {};
+        const shell = shellCommands({ presence_key_probe: ENCLAVE, presence_key_create: new Promise((r) => (made = r)) });
+        const dk = desktopKey(store, shell.load, 'macos');
+        await store.begin();
+        await dk.probePresence();
+        storageControl(store).hold();
+        const g = await gate(store, 'unlocked');
+        await wait(20);
+        await g.updateComplete;
+        expect(dk.creatingPresence).toBe(true);
+        expect(g.shadowRoot!.querySelector('.loading')!.textContent).not.toContain('Windows Hello');
+        made(null);
+        await wait(20);
+        await backend.stop();
+    });
+
     it('draws no passphrase field before the desktop’s probe has answered', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
         await backend.start();
