@@ -17,6 +17,7 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { WAIT } from './timing.js';
 import { firstHttpsLink, linkPreviews, secretChat } from '../src/state/link-previews.js';
 import '../src/views/composer.js';
+import { secretChats } from '../src/state/otr.js';
 import type { AimComposer } from '../src/views/composer.js';
 
 /*
@@ -484,6 +485,10 @@ describe('the chat page', () => {
         expect(composer().linkOffer?.url).toBe(TRAIL_URL);
         expect(req.mock.calls.some((c) => c[0] === 'linkmeta')).toBe(false);
         await type('');
+        // An OTR secret chat shows its composer once the session is encrypted
+        // (secret-chats.ts's composer gate); before that there is no field.
+        const session = secretChats(store).session(store.state.activeAccount, plain.jid);
+        vi.spyOn(secretChats(store), 'session').mockReturnValue({ ...session, state: 'encrypted', fingerprintChanged: false });
         for (const kind of ['mtproto', 'secret']) {
             view.chat = { ...plain, kind } as ChatEntry;
             await view.updateComplete;

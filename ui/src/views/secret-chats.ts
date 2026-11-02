@@ -200,7 +200,7 @@ export class AimSecretStart extends LitElement {
         const row = this.store.state.chats.find((c) => c.jid === this.jid);
         const name = row?.name || this.jid;
         const tg = this.protocol === 'mtproto';
-        return html`<aim-sheet heading=${tg ? t('Start Telegram-style secret chat') : t('Start secret chat')}>
+        return html`<aim-sheet data-sheet="secret-start" heading=${tg ? t('Start Telegram-style secret chat') : t('Start secret chat')}>
             <p class="caption">
                 ${tg
                     ? html`${experimentalBadge()}
@@ -455,7 +455,7 @@ export class AimSecretVerify extends LitElement {
         const name = row ? secretName(row, this.store.state.chats) : bareJid(this.jid);
         const asked = ctl.smp(this.acc, this.jid).phase === 'asked';
         const way = asked ? 'smp' : this.way;
-        return html`<aim-sheet heading=${t('Verify {name}', { name })}>
+        return html`<aim-sheet data-sheet="secret-verify" heading=${t('Verify {name}', { name })}>
             <p class="status" data-trust=${s.trust}>${secretLock(s.trust, 16)} <span>${trustText(s.trust)}</span></p>
             <div class="seg" role="radiogroup" aria-label=${t('How to verify')}>
                 <button role="radio" class="way-smp" aria-checked=${way === 'smp' ? 'true' : 'false'} @click=${() => (this.way = 'smp')}>

@@ -214,7 +214,7 @@ export class AimTagEditorSheet extends LitElement {
 
     override render() {
         const missing = this.#missing();
-        return html`<aim-sheet heading=${this.tagId ? t('Edit tag') : t('New tag')}>
+        return html`<aim-sheet data-sheet="tag-editor" heading=${this.tagId ? t('Edit tag') : t('New tag')}>
             <form id="tag-editor" class="settings" @submit=${this.#save}>
                 ${card({ title: t('Tag'), cls: 'tag-name' }, [
                     fieldRow({
