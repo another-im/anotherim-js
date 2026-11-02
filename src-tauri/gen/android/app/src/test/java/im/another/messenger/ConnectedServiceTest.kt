@@ -1,6 +1,5 @@
 package im.another.messenger
 
-import android.app.Service
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,14 +69,6 @@ class ConnectedServiceTest {
   @Test fun theChoiceIsKeptInItsOwnFileNotPushOrMutes() {
     ConnectedService.set(ctx, true)
     assertEquals(setOf(Background.PREFS), ctx.prefs.keys)
-  }
-
-  @Test fun aStickyRestartWithNoIntentStopsAndIsNotRunning() {
-    // START_STICKY after the process died: no activity, no backend, so no
-    // connection to announce (ConnectedService.onStartCommand).
-    val s = ConnectedService()
-    assertEquals(Service.START_NOT_STICKY, s.onStartCommand(null, 0, 1))
-    assertFalse(ConnectedService.running)
   }
 
   @Test fun destroyedIsNotRunning() {

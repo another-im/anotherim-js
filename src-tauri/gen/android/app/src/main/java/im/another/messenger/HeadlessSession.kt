@@ -1,0 +1,313 @@
+package im.another.messenger
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * One session of the headless backend (HeadlessBackend), on its caller's
+ * thread: the store asked and opened as far as this device may open it, the
+ * accounts and their chat lists read, the `notify <Notify>` events posted as
+ * real notices, a chat read elsewhere withdrawn, and at the end the backend
+ * stopped and the summaries of what it did not settle shown.
+ *
+ * Two callers (the shell audit of 2026-11-02, android-5): connect-on-push's
+ * run (PushConnectWorker), which ends when [PushConnect.Run.over] says so,
+ * and "Stay connected"'s session (ConnectedService) when the process came
+ * up with no activity -- after a reboot, an app update or the system's
+ * restart of the service -- which ends only when the service stops or the
+ * session cannot go on ([PushConnect.Run.held]). [halted] is asked first on
+ * every turn (the job stopped by the system, the service stopped), [over]
+ * after each poll; either one's reason ends the session. When the activity
+ * is created meanwhile, its setup adopts the backend: the session leaves
+ * it running and returns false.
+ */
+class HeadlessSession(
+  private val ctx: Context,
+  private val calls: CallsShell,
+  private val halted: () -> String?,
+  private val over: (PushConnect.Run, Long, Boolean) -> String?,
+) {
+  private val run = PushConnect.Run(now())
+  private val chats = HashMap<String, Map<String, PushConnect.Chat>>()
+  private val chatTokens = HashMap<String, String>()
+  private val parked = HashMap<String, MutableList<JSONObject>>()
+  private val ringing = AtomicBoolean(false)
+  private val callsChanged: () -> Unit = { ringing.set(calls.coordinator.hasCalls()) }
+  /** The chats whose idless summary has quieted one notice of this run already (PushConnect.quietOver). */
+  private val covered = HashSet<String>()
+
+  /** Run until over: true when it ended and stopped the backend, false when the app adopted it. */
+  fun go(): Boolean {
+    // The summaries went up when their pushes came, maybe in a process
+    // gone since: their messages are told of by a push, so the readable
+    // notice for one replaces the summary without a second sound.
+    for (p in PushConnect.pending(ctx)) if (p.shown) PushNotices.noteTold(p.key, p.ids, byPush = true)
+    calls.onMain {
+      calls.coordinator.addListener(callsChanged)
+      callsChanged()
+    }
+    try {
+      return loop()
+    } finally {
+      calls.onMain { calls.coordinator.removeListener(callsChanged) }
+    }
+  }
+
+  private fun loop(): Boolean {
+    // `storage info` first: a split store runs in the call tier
+    // (PushConnect.callOnly), then `storage status` as before.
+    send(PushConnect.request("storage", "info", JSONObject(), INFO))
+    // Nobody is looking (XEP-0352): the server may hold presence and chat
+    // states back. Never answered, so no token.
+    send(PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
+    var why: String? = null
+    while (why == null) {
+      why = halted()
+      if (why != null) break
+      if (HeadlessBackend.adopted()) break
+      // In the call tier the summaries are the notices: a push that came
+      // during the run shows now, not after it.
+      if (run.callOnly) showSummaries()
+      val text = HeadlessBackend.poll(POLL_MS)
+      if (text != null) PushConnect.parse(text)?.let { take(it) }
+      why = over(run, now(), ringing.get())
+    }
+    val decidedAt = now()
+    if (why == null) {
+      // The activity took the backend over: its page has the session now.
+      Log.i(PushConnect.TAG, "handed over to the app")
+      PushConnect.take(ctx, decidedAt)
+      return false
+    }
+    Log.i(PushConnect.TAG, "run over: $why")
+    // What waited for a chat list that never came goes out with the names known.
+    for (acc in parked.keys.toList()) flush(acc)
+    HeadlessBackend.stop()
+    // Its calls go with it: a ringing one would ring on with nothing to end it.
+    calls.onMain { calls.coordinator.backendGone() }
+    val taken = PushConnect.take(ctx, decidedAt)
+    for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
+    PushConnectWorker.fallback(ctx, run.fallback(taken, decidedAt))
+    return true
+  }
+
+  private fun send(frame: String) {
+    if (!HeadlessBackend.send(frame)) run.broke("the backend is gone")
+  }
+
+  private fun take(frame: PushConnect.Frame) {
+    val t = now()
+    when (frame) {
+      is PushConnect.Frame.Result -> answered(frame.token, frame.data)
+      is PushConnect.Frame.Error -> refused(frame.token, frame.message)
+      is PushConnect.Frame.Event -> event(frame.module, frame.name, frame.args, t)
+    }
+  }
+
+  private fun answered(token: String, data: Any?) {
+    when (token) {
+      INFO -> {
+        if (PushConnect.callOnly(data)) sealing()
+        status()
+      }
+      STATUS -> {
+        val status = data as? String ?: ""
+        if (!PushConnect.gated(status)) return accounts()
+        // Already in the call tier: nothing this job may open further,
+        // and nothing more is needed to seal.
+        if (status == "call") {
+          sealing()
+          return accounts()
+        }
+        // A locked store opens with this device's key, where it keeps one;
+        // a migration waits for the app's own start.
+        val unlock = if (status == "locked") PushConnect.unlock(ctx) else null
+        if (unlock == null) run.broke("the store is locked ($status)")
+        else send(PushConnect.request("storage", "unlock", unlock, UNLOCK))
+      }
+      // The split vault (the split-vault design, 2026-10-20): the same
+      // `unlock {key}` answers "" whether it opened everything (an
+      // unsplit store) or only the call tier (a split one), so the status
+      // is asked again to tell `unlocked` from `call`.
+      UNLOCK -> send(PushConnect.request("storage", "status", JSONObject(), RESTATUS))
+      RESTATUS -> {
+        val status = data as? String ?: ""
+        val why = PushConnect.afterUnlock(status)
+        if (why != null) return run.broke(why)
+        if (status == "call") sealing()
+        accounts()
+      }
+      ACCOUNTS -> {
+        val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
+        run.expect(list)
+        declareTargets()
+        list.forEachIndexed { i, acc ->
+          val token = "$CHATS$i"
+          chatTokens[token] = acc
+          send(PushConnect.request("chatlist", "get", JSONObject().put("acc", acc), token))
+        }
+        // A notice parked for an account not among them has no list coming.
+        for (acc in parked.keys.toList()) if (acc !in list) flush(acc)
+      }
+      else -> {
+        targetTokens.remove(token)?.let { c ->
+          // The new node stands: the old one withdrawn (never answered).
+          send(PushConnect.request("push", "remove_target", c.removeTarget))
+          PushTargets.declared(ctx, c)
+          return
+        }
+        chatTokens.remove(token)?.let { acc ->
+          chats[acc] = PushConnect.chats(data)
+          flush(acc)
+        }
+      }
+    }
+  }
+
+  private val targetTokens = HashMap<String, PushTargets.Change>()
+
+  /**
+   * A new token or endpoint (PushTargets, android-10): declared for each
+   * registration made with the old one, as the page would, before the
+   * accounts connect -- libtacky keeps a target and sends it at every
+   * fresh session -- in the call tier too.
+   */
+  private fun declareTargets() {
+    if (!PushTargets.wanted(ctx)) return
+    PushTargets.want(ctx, false)
+    PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).forEachIndexed { i, c ->
+      val token = "$TARGET$i"
+      targetTokens[token] = c
+      send(PushConnect.request("push", "set_target", c.setTarget, token))
+    }
+  }
+
+  private fun refused(token: String, message: String) {
+    when (token) {
+      // A backend without `storage info` can still be asked the status;
+      // a split store is then caught after the unlock (RESTATUS).
+      INFO -> status()
+      STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
+      else -> if (targetTokens.remove(token) != null) {
+        // Refused: wanted still, for the next run or the page.
+        Log.w(PushConnect.TAG, "push set_target for a new node refused: $message")
+        PushTargets.want(ctx, true)
+      } else chatTokens.remove(token)?.let { acc ->
+        chats[acc] = emptyMap()
+        flush(acc)
+      }
+    }
+  }
+
+  private fun status() {
+    send(PushConnect.request("storage", "status", JSONObject(), STATUS))
+  }
+
+  /** The store opens to the call tier only (PushConnect.callOnly): the summaries shown now. */
+  private fun sealing() {
+    if (run.callOnly) return
+    run.callOnly = true
+    Log.i(PushConnect.TAG, "the call tier only: sealing, the summaries now")
+    showSummaries()
+  }
+
+  private fun showSummaries() {
+    val now = now()
+    if (PushConnect.pending(ctx).none { it.at < now }) return
+    PushConnectWorker.fallback(ctx, PushConnect.take(ctx, now))
+  }
+
+  private fun accounts() {
+    // `enabled` the integer 1: the filter is an INTEGER column (api.ts accountList).
+    send(PushConnect.request("account", "list", JSONObject().put("enabled", 1), ACCOUNTS))
+  }
+
+  private fun event(module: String, name: String, args: JSONObject, t: Long) {
+    val acc = args.optString("acc")
+    when (module) {
+      "conn" -> when (name) {
+        "State" -> {
+          val state = args.optString("state")
+          run.state(acc, state, t)
+          // As the page's shell-mutes.ts: a connected account's senderless
+          // push notice goes, the session alerts for what deserves it.
+          if (state == "connected" && acc.isNotEmpty()) ShellNotifications.withdraw(ctx, "$acc\u001f")
+        }
+        "AuthError", "Disconnected" -> if (acc.isNotEmpty()) run.fail(acc)
+      }
+      "message" -> {
+        run.activity(t)
+        when (name) {
+          "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t)
+          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t)
+          // Read here or elsewhere: its notice goes, as the page withdraws
+          // it, and a summary for the room under its bare JID with it.
+          "OwnRead" -> {
+            val jid = args.optString("jid")
+            if (acc.isNotEmpty() && jid.isNotEmpty()) {
+              ShellNotifications.withdraw(ctx, "$acc\u001f$jid")
+              if (jid.endsWith("?join")) ShellNotifications.withdraw(ctx, "$acc\u001f${PushConnect.chatKey(jid)}")
+            }
+          }
+        }
+      }
+      "notify" -> {
+        run.activity(t)
+        if (name != "Notify") return
+        if (acc in chats) show(args) else parked.getOrPut(acc) { ArrayList() }.add(args)
+      }
+    }
+  }
+
+  private fun flush(acc: String) {
+    if (acc !in chats) chats[acc] = emptyMap()
+    parked.remove(acc)?.forEach { show(it) }
+  }
+
+  private fun show(args: JSONObject) {
+    val t = now()
+    val acc = args.optString("acc")
+    val n = PushConnect.notice(args, chats[acc] ?: emptyMap(), PushMutes.rules(ctx, acc), t) ?: return
+    // A catch-up can alert several times for one chat: the first rings,
+    // the rest within the window only update it (PushNotices.alerts).
+    val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
+    // A summary that named no message rang for this chat already: the
+    // first notice read for it replaces it quietly.
+    val chat = PushConnect.chatKey(n.key)
+    val announced = chat !in covered && PushConnect.quietOver(PushConnect.pending(ctx), n.key)
+    if (announced) covered.add(chat)
+    ShellNotifications.showMessage(
+      ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || announced, quietChannel = n.silent,
+      ids = PushNotices.idsOf(args),
+    )
+    run.shown.add(PushConnect.chatKey(n.key))
+  }
+
+  companion object {
+    private const val POLL_MS = 250L
+    private const val INFO = PushConnect.TOKEN_PREFIX + "info"
+    private const val STATUS = PushConnect.TOKEN_PREFIX + "status"
+    private const val UNLOCK = PushConnect.TOKEN_PREFIX + "unlock"
+    private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
+    private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
+    private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
+    private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
+
+    private fun now() = System.currentTimeMillis()
+
+    /**
+     * Start the headless backend as the activity starts its own: the media
+     * library, the call surface its call events go to, then the backend
+     * over the app's store. "" when it started, else why not.
+     */
+    fun begin(ctx: Context): String {
+      MediaLibrary.load(ctx)
+      CallsShell.get(ctx)
+      NativeCalls.attach()
+      return HeadlessBackend.start(ctx.dataDir.absolutePath, ctx.cacheDir.absolutePath)
+    }
+  }
+}

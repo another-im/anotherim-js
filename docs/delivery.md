@@ -120,16 +120,26 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   maintenance windows and the stream dies between them; with it the socket
   is left alone. Stores restrict the permission to apps whose core function
   needs it; a messenger without push is the textbook case.
-- **Starting.** Only from the activity -- the user's tap, and each
-  `onResume` while the choice is on and the service is not up
-  (`ConnectedService.onResume`) -- which is where Android allows a
-  foreground service to start. `START_STICKY`, but a restart with no intent
-  after the process was killed finds no activity and no backend, so the
-  service stops rather than announce a connection that is not there
-  (`ConnectedService.onStartCommand`); the next opening of the app starts it
-  again. Nothing starts at boot for the same reason: without the activity
-  there is no backend to keep alive. After a reboot, messages wait until
-  the app is opened once.
+- **Starting.** From the activity -- the user's tap, and each `onResume`
+  while the choice is on and the service is not up
+  (`ConnectedService.onResume`) -- and, since the shell audit of
+  2026-11-02 (android-5), without it: after a reboot and after an update
+  of the app (`BootReceiver`, `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`,
+  both exempt from the background start ban; `specialUse` is not among the
+  types Android 15 forbids a boot receiver to start), and when the system
+  restarts the sticky service after killing the process
+  (`Background.goesOn`). With no activity there is no backend in the
+  process, so the service runs the headless backend's session itself
+  (`HeadlessSession`, the loop a push's run uses, held open until the
+  service stops: `Background.held`), and the activity's setup adopts it
+  when the app is opened. The store opens as far as this device may open
+  it alone: a split store to the call tier only, where messages arrive
+  sealed and are told by the sealed notices, whose tap opens the app to
+  unlock. A session that cannot go on (the store shut to this device, no
+  enabled account) stops the service rather than announce a connection
+  that is not there; the next opening of the app starts it again. A
+  restart refused by the system (not exempt from battery optimisation,
+  so no foreground start from the background) stops it the same way.
 - **Battery.** More than push, less than polling; the sheet says so and
   puts the distributor first.
 

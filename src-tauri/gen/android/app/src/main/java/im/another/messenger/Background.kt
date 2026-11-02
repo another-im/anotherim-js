@@ -35,4 +35,59 @@ object Background {
   /** What the page reads (`ShellBridge.backgroundStatus`, `__anotherBackgroundChanged`). */
   fun statusJson(exempt: Boolean, service: Boolean): String =
     "{\"exempt\":$exempt,\"service\":$service}"
+
+  // -- coming back without the activity (the shell audit of 2026-11-02, android-5) --
+
+  /** Intent.ACTION_BOOT_COMPLETED and Intent.ACTION_MY_PACKAGE_REPLACED, as the platform spells them. */
+  const val ACTION_BOOT = "android.intent.action.BOOT_COMPLETED"
+  const val ACTION_REPLACED = "android.intent.action.MY_PACKAGE_REPLACED"
+
+  /**
+   * Whether a broadcast to BootReceiver starts the service: the phone
+   * booted, or this app was updated (the update killed the process and the
+   * service with it), and the user asked to stay connected. Both broadcasts
+   * are among Android 12's exemptions for starting a foreground service from
+   * the background, and `specialUse` is not on Android 15's list of types a
+   * BOOT_COMPLETED receiver may not start (dataSync, camera, mediaPlayback,
+   * phoneCall, mediaProjection, microphone).
+   */
+  fun startsOn(action: String?, wanted: Boolean): Boolean =
+    wanted && (action == ACTION_BOOT || action == ACTION_REPLACED)
+
+  /**
+   * ConnectedService.onStartCommand: whether the service goes on. A start of
+   * the app's own (an intent) always does; the system's restart of a sticky
+   * service after it killed the process (no intent) only while the user
+   * still wants it -- it then brings the connection back itself, through
+   * the headless backend, instead of stopping as it did until android-5.
+   */
+  fun goesOn(restart: Boolean, wanted: Boolean): Boolean = !restart || wanted
+
+  /**
+   * Whether the service starts the headless backend's session: no activity
+   * and so no page ([pageUp]), the app's own backend not up in the process
+   * ([appUp]), and no session of the service's running already. With the
+   * activity up its own backend is the connection, and the service only
+   * keeps the process alive, as before.
+   */
+  fun headless(pageUp: Boolean, appUp: Boolean, sessionUp: Boolean): Boolean = !pageUp && !appUp && !sessionUp
+
+  /**
+   * The service's session ends only when it cannot go on: the run broken (the
+   * store shut to this device, the backend gone) or no enabled account to
+   * keep connected. Never on PushConnect's budget, which is a push run's.
+   */
+  fun held(run: PushConnect.Run): String? {
+    run.broken?.let { return it }
+    if (run.expected?.isEmpty() == true) {
+      run.broke("no enabled account")
+      return run.broken
+    }
+    return null
+  }
+
+  /** A headless backend another run holds (a push's): asked again this often, this many times, before the service gives up. */
+  const val BEGIN_RETRY_MS = 5_000L
+  const val BEGIN_RETRIES = 60
+
 }

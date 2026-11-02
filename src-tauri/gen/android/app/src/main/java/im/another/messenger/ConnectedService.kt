@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import kotlin.concurrent.thread
 
 /**
  * The foreground service behind "Stay connected in the background" (the
@@ -33,18 +34,26 @@ import androidx.core.content.ContextCompat
  * manifest's PROPERTY_SPECIAL_USE_FGS_SUBTYPE saying why: it is the one
  * foreground service type whose rules allow an open-ended connection.
  *
- * Started from the activity only (the bridge's setConnectedService, and
- * each resume while the choice is on), which is where Android allows a
- * foreground service to start; stopped by the same switch. A restart with
- * no intent, after the process was killed, finds no activity and no
- * backend, so it stops itself rather than announce a connection that does
- * not exist.
+ * Started from the activity (the bridge's setConnectedService, and each
+ * resume while the choice is on), and since the shell audit of 2026-11-02
+ * (android-5) also after a reboot or an update of the app (BootReceiver)
+ * and by the system's own restart of the sticky service after it killed
+ * the process; stopped by the same switch. Started with no activity up, the
+ * process has no backend: the service then runs the headless backend's
+ * session itself (HeadlessSession, as a push's run does, but held open
+ * until the service stops), which the activity's setup adopts when the app
+ * is opened. The store opens as far as this device may open it alone: a
+ * split store to the call tier only, where what comes is sealed and told
+ * by the sealed notices, whose tap opens the app to unlock. When the
+ * session cannot go on (the store shut, no account) the service stops
+ * rather than announce a connection that does not exist; the next resume
+ * starts it again.
  */
 class ConnectedService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent == null) {
+    if (!Background.goesOn(restart = intent == null, wanted = wanted(this))) {
       stopSelf()
       return START_NOT_STICKY
     }
@@ -65,12 +74,71 @@ class ConnectedService : Service() {
       return START_NOT_STICKY
     }
     running = true
+    session()
     return START_STICKY
   }
 
   override fun onDestroy() {
     running = false
+    holding = false
     super.onDestroy()
+  }
+
+  /**
+   * The headless backend's session, when the process has no other backend
+   * (Background.headless), on a thread of its own: begun once the store is
+   * free (a push's run may hold the headless backend for a minute), then
+   * held until the service stops, the app adopts it, or it cannot go on.
+   */
+  private fun session() {
+    if (!Background.headless(MainActivity.page != null, HeadlessBackend.appUp(), holding)) return
+    holding = true
+    val app = applicationContext
+    val service = this
+    runner {
+      var ended = false
+      try {
+        ended = hold(app)
+      } catch (e: Throwable) {
+        Log.w(TAG, "the connected session failed: $e")
+        if (!HeadlessBackend.adopted()) {
+          runCatching { HeadlessBackend.stop() }
+          ended = true
+        }
+      } finally {
+        val stopping = !holding
+        holding = false
+        // Ended on its own, with the service still up: nothing is connected,
+        // so the notice that says it is goes too.
+        if (ended && !stopping) {
+          Log.i(TAG, "the connected session ended: the service stops")
+          android.os.Handler(android.os.Looper.getMainLooper()).post { service.stopSelf() }
+        }
+      }
+    }
+  }
+
+  /** On the session's thread: true when the session ended by itself, false when stopped, adopted or never begun. */
+  private fun hold(app: Context): Boolean {
+    NetworkWatch.start(app)
+    var tries = 0
+    while (true) {
+      if (!holding) return false
+      if (MainActivity.page != null || HeadlessBackend.appUp()) return false
+      val err = HeadlessSession.begin(app)
+      if (err.isEmpty()) break
+      if (++tries >= Background.BEGIN_RETRIES) {
+        Log.w(TAG, "no headless backend: $err")
+        return true
+      }
+      Thread.sleep(Background.BEGIN_RETRY_MS)
+    }
+    Log.i(TAG, "connected without the app: the headless session")
+    return HeadlessSession(
+      app, CallsShell.get(app),
+      halted = { if (!holding) "the service stopped" else null },
+      over = { run, _, _ -> Background.held(run) },
+    ).go()
   }
 
   /**
@@ -89,6 +157,14 @@ class ConnectedService : Service() {
     /** Whether the service is up in this process (the activity's resume reads it). */
     @Volatile
     var running: Boolean = false
+
+    /** Whether the service's own headless session runs (a push's run then leaves the backend to it). */
+    @Volatile
+    var holding: Boolean = false
+
+    /** Where the session runs: a thread of its own (a test runs it in place, or not at all). */
+    @Volatile
+    var runner: (() -> Unit) -> Unit = { body -> thread(name = "anotherim-connected", isDaemon = true) { body() } }
 
     fun prefs(context: Context) = context.getSharedPreferences(Background.PREFS, Context.MODE_PRIVATE)
 

@@ -64,6 +64,9 @@ object Robo {
     // of its own; a test that wants one puts its loader in.
     IncomingCallActivity.loadAvatar = { _, _ -> null }
     ConnectedService.running = false
+    // The service's headless session (android-5) runs only where a test asks for it.
+    ConnectedService.holding = false
+    ConnectedService.runner = { }
     setStatic(DeviceLock::class.java, "watching", false)
     setStatic(DeviceLock::class.java, "closedAway", false)
     setStatic(DeviceLock::class.java, "hadActivity", false)

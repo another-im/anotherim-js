@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- "Stay connected" comes back after a reboot (BootReceiver: BOOT_COMPLETED; an update's
+         MY_PACKAGE_REPLACED needs no permission). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Calls (docs/android-calls.md). The microphone and the camera are the
          call's media, asked for at run time before a call is answered or
@@ -170,6 +173,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the XMPP connection open so messages arrive without a push distributor" />
         </service>
+
+        <!-- "Stay connected" after a reboot or an update of the app (BootReceiver, Background.startsOn).
+             Not exported: both broadcasts come from the system, which reaches it anyway. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The exported log, cache/logs only (LogFileProvider, res/xml/log_paths.xml). -->
         <provider
