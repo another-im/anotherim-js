@@ -8645,6 +8645,16 @@ export type NotifySealedEvent = {
     timestamp: TimestampUs;
 };
 
+/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon with a body, an encrypted payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it. The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, a room's echo of our own message or anyone else's stanza. */
+export type NotifySealedReadEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat's bare JID: the contact's, or the room's (for a room's private message too, as `<Sealed>` names it). */
+    chat: Jid;
+    /** When the stanza that says so arrived, in microseconds since the epoch. */
+    timestamp: TimestampUs;
+};
+
 /** A chat's notification policy changed. */
 export type NotifySettingsEvent = {
     /** The account the event is about. */
@@ -9343,6 +9353,7 @@ export interface TackyEvents {
     'notify.MissedCall': NotifyMissedCallEvent;
     'notify.Notify': NotifyNotifyEvent;
     'notify.Sealed': NotifySealedEvent;
+    'notify.SealedRead': NotifySealedReadEvent;
     'notify.Settings': NotifySettingsEvent;
     'omemo.BlindTrust': OmemoBlindTrustEvent;
     'omemo.ChatState': OmemoChatStateEvent;

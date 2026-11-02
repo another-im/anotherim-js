@@ -6,52 +6,44 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.7.21 — 2026-11-02
 
-- A room that asks a CAPTCHA before it lets you in now shows it: "Verify
-  to join <room>" with the picture and an answer box, "Verify…" over the
-  composer to bring it back, and "Try again" after a wrong answer or a
-  proof of work that could not be completed. Your own server's asks
-  "Verify for <server>". Anyone else's never opens by itself: a quiet
-  "Verification request from <address>" notice at the top opens it on a
-  click (#66, asxpi).
-- An encrypted group message is no longer held back from everyone when
-  one member has no key it can be encrypted to: it goes to the others,
-  and a line under it says "Not delivered to" and who (libtacky issue
-  12). Trusting one of their keys lets the next message reach them. This
-  needs the libtacky that leaves such members out; until then a room
-  send still fails as before.
-- The chat list header's "…" ("More") button is now a gear named
-  "Settings" that opens Settings directly, with no menu. Its other entries
-  moved to the account menu: "Calls" right after "Saved messages", above
-  "Contacts", showing that account's calls alone, and, in the desktop
-  app, "Open new window" right after "Change account" (Ctrl+N still
-  works).
-- Screen readers now hear a message's delivery state ("Sending", "Sent",
-  "Delivered", "Read", "Not sent") from its tick, and messages, chat
-  rows and dialogs carry stable hooks for end-to-end tests: a message's
-  direction and status, a chat's pinned, muted and unread count, and a
-  name for every dialog (#68).
-- Contact info: "Online on" is now "Devices", drawn as the chat header's
-  devices popover draws them, one line a device with when it was seen,
-  no coloured dots and no state or status line.
-- A device line with no name of its own, such as a Telegram gateway's
-  own presence, is named after the gateway ("Telegram") or the chat
-  instead of being left blank.
-- The account menu's Change account › has a way back: a Back entry at its
-  head, and the Left arrow key, draw the account menu again in its place.
-- A Telegram gateway that is linked and online now reads "Online" in the
-  chat header, the contact page and the chat list, not "Last seen
-  recently". A Telegram contact shown offline with a stale "Last seen"
-  while online in Telegram was the gateway's: tackygram (fix/gwpresence)
-  now asks Telegram for the contacts' statuses when it goes online.
-- Android: a chat's notification goes away once you read or answer the
-  chat on another device, as in Conversations and Monal, instead of
-  counting up to hundreds of "new messages" while the phone sat locked
-  in a pocket. The phone hears it from the server while it is connected
-  (needs the libtacky fix on fix/call-tier-sealed-read); for a phone
-  that is not, the app is ready for a "read" push the server does not
-  send yet.
+Built on libtacky 1.1.21; pairs with tackygram 0.3.15.
+
+- A message from a device whose OMEMO key changed says "Sent from a
+  device whose key changed", no longer "Sent from a key you refused",
+  and the chat header's lock says "a key that changed" (#69). A red
+  bubble's time sits at its bottom end, on the warning's line.
+- An encrypted group message goes to every member with a usable key
+  instead of failing for all when one has none; a line under it says
+  "Not delivered to" and who (libtacky issue 12).
+- Android: a chat read or answered on another device clears its
+  notifications on the phone, with no more piling-up count while the
+  phone is locked.
+- The chat list header's "…" ("More") is now a gear, "Settings", that
+  opens Settings. "Calls" moved to the account menu, above "Contacts",
+  for that account's calls; "Open new window" follows "Change account"
+  (Ctrl+N still works). "Change account ›" starts with "Back" (also the
+  Left arrow key).
+- A room that asks a CAPTCHA before it lets you in shows it: "Verify to
+  join <room>", "Verify…" over the composer, "Try again" after a wrong
+  answer; your own server's says "Verify for <server>", anyone else's
+  waits behind a quiet "Verification request from <address>" notice
+  (#66, asxpi).
+- Contact info: "Online on" is now "Devices", one line a device as in
+  the chat header's popover; a device with no name of its own, such as
+  a Telegram gateway, is named after the gateway or the chat.
+- A linked, online Telegram gateway reads "Online" instead of "Last
+  seen recently".
+- Screen readers hear a message's delivery state from its tick, and
+  messages, chat rows and dialogs carry stable hooks for end-to-end
+  tests (#68).
+- An edit sent around a bad connection no longer shows up twice in the
+  message's edit history.
+- libtacky 1.1.21: a reconnect no longer downloads every contact's
+  known OMEMO devices again, so catching up is faster; a chat's
+  messages leave in the order they were written, also behind a send
+  still waiting for keys or an upload (#13).
 
 ## 0.7.20 — 2026-11-01
 

@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.7.21" date="2026-11-02" type="stable">
+      <description>
+        <p>
+          another.im 0.7.21, built on libtacky 1.1.21: a changed OMEMO key
+          is no longer called a refused one; an encrypted group message
+          reaches every member with a usable key and names the others; on
+          Android a chat read on another device clears its notifications;
+          the list header's gear opens Settings and Calls moved to the
+          account menu; rooms that ask a CAPTCHA show it; faster reconnects
+          messages leave in the order they were written and an edit is
+          no longer listed twice in its history.
+        </p>
+      </description>
+    </release>
     <release version="0.7.20" date="2026-11-01" type="stable">
       <description>
         <p>
