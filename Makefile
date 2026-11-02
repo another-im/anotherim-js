@@ -29,6 +29,7 @@ NODE   ?= node
 # and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android bundle-android-gms \
+                 test-android-device \
                  docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
 ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms coverage-android
@@ -929,6 +930,17 @@ bundle-android: check-pins
 ##   ANOTHER_IM_GOOGLE_SERVICES names mounted there
 bundle-android-gms: check-pins
 	@$(ANDROID_RUN) make apk-gms
+
+## test-android-device: the device lane (docker/android-emulator.sh,
+##   docs/android.md): the free debug apk on a headless
+##   Android 15 emulator in the emulator image (KVM; skipped where the host
+##   has no /dev/kvm) -- cold start and the page's bridge, Reply from the
+##   shade, a push through a fake distributor under deep Doze, "Stay
+##   connected" back after an update. Results in build/android-device. Build
+##   the apk first: `ANOTHER_IM_ANDROID_DEBUG=1 make bundle-android`. Not
+##   beside another Android build or emulator run on the machine.
+test-android-device:
+	@docker/run.sh emulator docker/android-emulator.sh
 
 # ---------------------------------------------------------------------------
 # Windows: the same app as an NSIS installer, x86_64, cross-built in the
