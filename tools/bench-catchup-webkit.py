@@ -16,6 +16,10 @@ results' frames at a real walk's pace, into a list of ~40 chats. Measured:
     python3 tools/bench-catchup-webkit.py [build/ui-mock]
     BENCH_MODES="archive,archive+console,live" BENCH_PAGES=10 ...
 
+A mode with `spread` in its name (live+spread, archive+spread) hands
+each stanza's frames to the page in a task of its own, as the desktop
+shell does (src-tauri/src/frame_batch.rs), rather than a page's at once.
+
 Steady-state scenarios (the user, 2026-10-30: "sometimes the js/tauri
 version takes too much cpu" -- in ordinary use, not a catch-up) are modes
 too, named in SCENARIOS below: idle on a list of 40 chats, on an open chat
@@ -89,6 +93,9 @@ ESC = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape',
 EVERY = "window.__drive = setInterval(() => {{ {js} }}, {ms}); window.__driveN = 0;"
 PRESENCE = ("const n = ++window.__driveN; for (const jid of ['pavel@another.im', 'mira@another.im', 'reed@another.im', 'peer01@another.im', 'peer02@another.im']) "
             "anotherim.backend.notify('mock', 'presence', { jid, show: n % 2 ? 'away' : '', status: n % 2 ? 'Back soon' : '' });")
+# The same presence again and again, the open chat's peer among them (mira: the mock gives her no devices, whose idle stamps would move): what a reconnect's or a gateway's repeats cost.
+PRESENCE_SAME = ("for (const jid of ['pavel@another.im', 'mira@another.im', 'reed@another.im', 'peer01@another.im', 'peer02@another.im']) "
+                 "anotherim.backend.notify('mock', 'presence', { jid, show: 'away', status: 'Back soon' });")
 SCENARIOS = {
     # name: open (chat or ''), setup (statements, ~0.4 s apart), drive (at the start of the span), span, hidden
     'list40': {'open': '', 'setup': [WORLD]},
@@ -97,6 +104,7 @@ SCENARIOS = {
     'typing': {'setup': [WORLD], 'drive': "anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })"},
     'typing-list': {'open': 'mira@another.im', 'setup': [WORLD], 'drive': "anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })"},
     'presence': {'setup': [WORLD], 'drive': EVERY.format(js=PRESENCE, ms=1000)},
+    'presence-same': {'open': 'mira@another.im', 'setup': [WORLD, PRESENCE_SAME], 'drive': EVERY.format(js=PRESENCE_SAME, ms=250)},
     'voice': {'setup': [WORLD, f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).scrollIntoView({{ block: 'center' }})"],
               'drive': f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).shadowRoot.querySelector('.play').click()"},
     'gif': {'open': '', 'setup': [WORLD, _smoke_gif(), '']},
@@ -385,7 +393,8 @@ def run(mode: str, probe: bool) -> dict:
         out['t0'] = time.monotonic()
         # `bracket`: the walk's CatchupStarted ... CatchupDone with no pages in it.
         args = {'per': 0 if mode == 'bracket' else 250, 'pages': PAGES, 'gap': GAP, 'chats': CHATS, 'open': OPEN,
-                'console': 1 if 'console' in mode else 0, 'mode': 'live' if 'live' in mode else 'archive'}
+                'console': 1 if 'console' in mode else 0, 'mode': 'live' if 'live' in mode else 'archive',
+                'spread': 1 if 'spread' in mode else 0}
         # `idle`: the same span with nothing played, for what the page costs anyway.
         span = scenario.get('span', SPAN) if scenario is not None else PAGES * GAP
         if scenario is not None:
@@ -399,7 +408,7 @@ def run(mode: str, probe: bool) -> dict:
             return
         kick = ("(() => { const B = window.__burst = { frames: 0, done: false, started: performance.now(), ended: 0, marks: [] }; "
                 f"setTimeout(() => {{ B.done = true; B.ended = performance.now(); }}, {PAGES * GAP}); return ''; }})()"
-                if mode == 'idle' else f"anotherim.backend.notify('mock', 'catchupBurst', {json.dumps(args)}); ''")
+                if mode == 'idle' else f"if (window.__trace) window.__trace.on = true; anotherim.backend.notify('mock', 'catchupBurst', {json.dumps(args)}); ''")
         evaluate(kick,
                  lambda _: poll('window.__burst && window.__burst.done', settled, deadline=PAGES * GAP / 1000 + 120))
 
@@ -531,6 +540,7 @@ def trace_lines(t: dict) -> list:
     return out
 
 
+runs: dict = {}
 for mode in MODES:
     for rep in range(REPS):
         # The probe keeps the thread turning, which is CPU of its own: the
@@ -549,6 +559,7 @@ for mode in MODES:
                   f'UI process {ui * 100 / span:.1f} %; main thread busy {r["during"] / secs:.1f} ms/s, longest task {r["longest"]:.0f} ms')
             for line in trace_lines(r.get('trace') or {}):
                 print(line)
+            runs.setdefault(mode, []).append((r['during'], cpu, r['longest']))
             continue
         pages = r['pages']
         print(f'bench-catchup {mode}: {len(pages)} pages, {r["frames"]} frames, {r["chats"]} chats; '
@@ -558,3 +569,14 @@ for mode in MODES:
         cost = r.get('cost') or {}
         if cost:
             print('    synchronous in the handlers: ' + ', '.join(f'{k} {v:.0f} ms' for k, v in sorted(cost.items(), key=lambda kv: -kv[1]) if v >= 1))
+        for line in trace_lines(r.get('trace') or {}):
+            print(line)
+        runs.setdefault(mode, []).append((r['during'] + r['after'], cpu, r['longest']))
+
+# Each mode's repeats in one line: median and range, as a shared machine's numbers want reading.
+for mode, rs in runs.items():
+    if len(rs) < 2:
+        continue
+    cols = list(zip(*rs))
+    fmt = lambda xs: f'{median(xs):.0f} ({min(xs):.0f}..{max(xs):.0f})'
+    print(f'bench-catchup {mode} x{len(rs)}: main thread busy {fmt(cols[0])} ms, web process CPU {fmt(cols[1])} ms, longest task {fmt(cols[2])} ms')

@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, render, unsafeCSS, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -974,6 +974,11 @@ export class AimChatView extends LitElement {
                 }
             }
 
+            /* The arrow's place, with no box of its own: the arrow is drawn into it on its own. */
+            .latest-slot {
+                display: contents;
+            }
+
             .latest {
                 position: absolute;
                 right: 14px;
@@ -1061,8 +1066,14 @@ export class AimChatView extends LitElement {
     /** Bumped by any of the chat controllers, which are read in render. */
     @state() private rev = 0;
 
-    /** Whether the viewport shows the last row, for the pill and the read point. */
-    @state() private atBottom = true;
+    /**
+     * Whether the viewport shows the last row, for the arrow. Not a state of
+     * the element: the arrow is drawn on its own (`#drawLatest`) when only
+     * this moved, since it moves twice for every row that glides in (off the
+     * bottom as the glide starts, back on as it ends) and a redraw of the
+     * whole feed for each was most of a catch-up's cost in an open chat.
+     */
+    private atBottom = true;
 
     /**
      * Incoming rows that landed while the reader was not following, since
@@ -1780,6 +1791,7 @@ export class AimChatView extends LitElement {
 
     override updated() {
         this.#updates++;
+        this.#drawLatest();
         const el = this.scroller;
         const switched = this.chat?.jid !== this.#drawnJid;
         this.#drawnJid = this.chat?.jid ?? '';
@@ -2164,7 +2176,7 @@ export class AimChatView extends LitElement {
                     <div class="rows">${this.#body()}</div>
                 </div>
                 <div class="floatday" aria-hidden="true"></div>
-                ${this.#olderPill()} ${this.#latestButton()}
+                ${this.#olderPill()} <div class="latest-slot"></div>
             </div>
             ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
@@ -2871,6 +2883,12 @@ export class AimChatView extends LitElement {
         </button>`;
     }
 
+    /** The arrow into its place in the feed (`atBottom`). */
+    #drawLatest() {
+        const slot = this.renderRoot.querySelector<HTMLElement>('.latest-slot');
+        if (slot) render(this.#latestButton(), slot, { host: this });
+    }
+
     #toLatest = () => {
         const el = this.scroller;
         if (!this.store || !el) return;
@@ -2966,7 +2984,10 @@ export class AimChatView extends LitElement {
             }
         }
         this.#lastTop = el.scrollTop;
-        if (atBottom !== this.atBottom) this.atBottom = atBottom;
+        if (atBottom !== this.atBottom) {
+            this.atBottom = atBottom;
+            this.#drawLatest();
+        }
         // Scrolled away by hand while our own message was on its way: let go.
         if (!atBottom && this.#sentAfter && !this.#place) {
             this.#toBottom = false;
@@ -3135,10 +3156,22 @@ export class AimChatView extends LitElement {
             return this.messages[this.messages.length - 1]!.timestamp;
         }
         const bottom = el.scrollTop + el.clientHeight;
+        // The rows above the viewport's bottom edge are a run from the
+        // oldest (one column, tops only growing down it), found by halving:
+        // this is asked on every scroll frame, a glide's own among them,
+        // and reading every row's offset up to the fold each time was the
+        // feed's longest walk while a catch-up glided its rows in.
+        const rows = el.querySelectorAll<HTMLElement>('[data-ts]');
+        let lo = 0;
+        let hi = rows.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (rows[mid]!.offsetTop >= bottom) hi = mid;
+            else lo = mid + 1;
+        }
         let newest = 0;
-        for (const row of el.querySelectorAll<HTMLElement>('[data-ts]')) {
-            if (row.offsetTop >= bottom) break;
-            const ts = Number(row.dataset.ts);
+        for (let i = 0; i < lo; i++) {
+            const ts = Number(rows[i]!.dataset.ts);
             if (ts > newest) newest = ts;
         }
         return newest;
@@ -4437,13 +4470,28 @@ const ONE_READER = { count: 1, names: NO_NAMES };
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
-/** The first row whose bottom is below the viewport's top, and its distance from it. */
+/**
+ * The first row whose bottom is below the viewport's top, and its distance
+ * from it. The rows stand in one column, oldest first, so their bottoms
+ * only grow down the list and the first one past the top is found by
+ * halving: asked before every redraw of the feed, a walk from the oldest
+ * read two offsets of every row above the viewport -- all of them, in a
+ * feed held to the bottom -- and a catch-up redraws the feed it is
+ * growing time after time.
+ */
 function topRow(el: HTMLElement): { ts: string; offset: number } | null {
     const top = el.scrollTop;
-    for (const row of el.querySelectorAll<HTMLElement>('[data-ts]')) {
-        if (row.offsetTop + row.offsetHeight > top) return { ts: row.dataset.ts ?? '', offset: row.offsetTop - top };
+    const rows = el.querySelectorAll<HTMLElement>('[data-ts]');
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        const row = rows[mid]!;
+        if (row.offsetTop + row.offsetHeight > top) hi = mid;
+        else lo = mid + 1;
     }
-    return null;
+    const row = rows[lo];
+    return row ? { ts: row.dataset.ts ?? '', offset: row.offsetTop - top } : null;
 }
 
 declare global {

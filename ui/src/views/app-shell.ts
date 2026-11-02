@@ -13,10 +13,10 @@ import './own-review.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
-import { subscriptionRequests, withRequestRows } from '../state/requests.js';
+import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from '../state/requests.js';
 import { withPmRow } from '../state/muc-pm.js';
 import { withGatewayRow } from '../state/gateway-contacts.js';
-import { sameChat } from '../protocol/model.js';
+import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -320,6 +320,26 @@ export class AimAppShell extends LitElement {
         if (detail?.acc) this.store.selectAccount(detail.acc);
     };
 
+    /**
+     * `withRequestRows` for the last lists it was given, the same array
+     * again while none of them moved: with a contact request waiting it
+     * makes a new list on every call, and a new list redrew the chat list,
+     * every row of it, at every change of the store -- each row of the open
+     * chat arriving during a catch-up. The lists are never edited in place
+     * (the store's and the requests' alike), so their identities say it all.
+     */
+    #requestRows: { args: unknown[]; out: ChatEntry[] } | null = null;
+    #withRequests(chats: ChatEntry[], acc: string, asking: SubscriptionRequest[], accepted: SubscriptionRequest[]): ChatEntry[] {
+        const args = [chats, acc, asking, accepted];
+        const was = this.#requestRows;
+        // An empty list of either is a fresh [] on every ask, and as good as the last one.
+        const same = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && Array.isArray(b) && !a.length && !b.length);
+        if (was && was.args.every((a, i) => same(a, args[i]))) return was.out;
+        const out = withRequestRows(chats, acc, asking, accepted);
+        this.#requestRows = { args, out };
+        return out;
+    }
+
     override render() {
         const s = this.snapshot;
         if (s.fatal) return html`<div class="gate"><p>${s.fatal}</p></div>`;
@@ -352,7 +372,7 @@ export class AimAppShell extends LitElement {
         // state/muc-pm.ts).
         // A contact request is a row too, the asker's chat (state/requests.ts).
         const requests = subscriptionRequests(this.store);
-        const chats = withRequestRows(
+        const chats = this.#withRequests(
             // A gateway's listed chat opened before its first message: drawn by the gateway's name (state/gateway-contacts.ts).
             withGatewayRow(this.store, withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat), s.activeAccount, s.openChat),
             s.activeAccount,
