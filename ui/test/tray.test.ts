@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { accountMenuItems } from '../src/views/account-menu.js';
+import { appMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
@@ -292,7 +292,7 @@ describe('The tray in Preferences', () => {
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
         await wait(30);
-        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
+        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;
@@ -312,10 +312,12 @@ describe('The tray in Preferences', () => {
         await el.updateComplete;
     };
 
-    it('offers "Show icon in the tray" on Chats and appearance where the system can show one, on by default, and the switch tells the shell', async () => {
-        const { st, el, root } = await prefs({}, 'chats');
-        const sw = () => root.querySelector<HTMLButtonElement>('.tray-icon');
+    it('offers "Show icon in the tray" on Notifications, right above "Stay connected when closed", where the system can show one, on by default, and the switch tells the shell', async () => {
+        const { st, el, root } = await prefs({});
+        const sw = () => root.querySelector<HTMLButtonElement>('.notices .tray-icon');
         expect(sw()).not.toBeNull();
+        // The pair together (the review of 2026-10-27), and gone from Appearance.
+        expect(sw()!.closest('.row')!.nextElementSibling!.querySelector('.stay-connected')).not.toBeNull();
         expect(root.textContent).toContain('Show icon in the tray');
         expect(sw()!.getAttribute('aria-checked')).toBe('true');
         sw()!.click();
@@ -325,7 +327,7 @@ describe('The tray in Preferences', () => {
     });
 
     it('does not offer the icon where the system cannot show one: GNOME without the AppIndicator extension', async () => {
-        const { st, el, root } = await prefs({ supported: false }, 'chats');
+        const { st, el, root } = await prefs({ supported: false });
         expect(root.querySelector('.tray-icon')).toBeNull();
         // A host turning up: offered at once.
         st.host(true);
@@ -335,9 +337,9 @@ describe('The tray in Preferences', () => {
 
     it('lets "Stay connected when closed" be turned on while the icon is shown, off by default', async () => {
         const { st, el, root } = await prefs({});
-        const sw = () => root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!;
+        const sw = () => root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Notifications');
-        expect(root.querySelector('.alerts')!.textContent).toContain('Stay connected when closed');
+        expect(root.querySelector('.notices')!.textContent).toContain('Stay connected when closed');
         expect(sw().disabled).toBe(false);
         expect(sw().getAttribute('aria-checked')).toBe('false');
         sw().click();
@@ -350,7 +352,7 @@ describe('The tray in Preferences', () => {
         await settle(el);
         expect(sw().disabled).toBe(true);
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.alerts')!.textContent).toContain('Needs a tray icon, which this desktop cannot show.');
+        expect(root.querySelector('.notices')!.textContent).toContain('Needs a tray icon, which this desktop cannot show.');
         st.host(true);
         await settle(el);
         expect(sw().disabled).toBe(false);
@@ -359,17 +361,17 @@ describe('The tray in Preferences', () => {
 
     it('greys "Stay connected when closed" with the icon turned off, and says where to turn it on', async () => {
         const { root } = await prefs({ showIcon: false, stayConnected: true });
-        const sw = root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!;
+        const sw = root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
         expect(sw.disabled).toBe(true);
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.alerts')!.textContent).toContain('Show icon in the tray');
+        expect(sw.closest('.row')!.textContent).toContain('turn on “Show icon in the tray” in Settings, Notifications');
     });
 
     it('greys it with no tray at all, the reason given', async () => {
         const { root } = await prefs({ supported: false, stayConnected: true });
-        const sw = root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!;
+        const sw = root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
         expect(sw.disabled).toBe(true);
-        expect(root.querySelector('.alerts')!.textContent).toContain('Closing the window quits.');
+        expect(root.querySelector('.notices')!.textContent).toContain('Closing the window quits.');
     });
 
     it('turning the icon off greys "Stay connected when closed" on the next look', async () => {
@@ -377,6 +379,6 @@ describe('The tray in Preferences', () => {
         await trayOf(store)!.setShowIcon(false);
         await settle(el);
         expect(st.set).toEqual([{ showIcon: false }]);
-        expect(root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!.disabled).toBe(true);
+        expect(root.querySelector<HTMLButtonElement>('.notices .stay-connected')!.disabled).toBe(true);
     });
 });

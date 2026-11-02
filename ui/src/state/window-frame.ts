@@ -1,5 +1,6 @@
 import { Observable } from './observable.js';
 import { onScaleChange } from './scale.js';
+import { onThemeChange } from './theme.js';
 
 /**
  * The desktop window's title bar (src-tauri/src/window_frame.rs), the page's
@@ -32,8 +33,21 @@ import { onScaleChange } from './scale.js';
  * what is behind it (`transparent`: an alpha channel and a compositor) and
  * whether it is tiled, which only GTK knows (`drawsFrame`).
  *
- * Nowhere else: in a browser tab, on Android, on Windows there is no shell
- * to ask, or it answers `available: false`, and nothing here draws.
+ * The shell declares that margin to the compositor as the window's frame
+ * extents (`frame_logic::frame_extents`), so the compositor's window is the
+ * body inside it -- Blur my Shell's blur, snapping, the window's screenshot
+ * -- and the margin here must stay the one it declares: `CSD_SHADOW_INSET`
+ * while `drawsFrame`, none otherwise.
+ *
+ * On Windows the window keeps the system's title bar and border, and the
+ * shell paints them in the page's colours when told them (`caption`,
+ * `captionColours`): the header bars' surface, the words, the hairline,
+ * and whether the theme is dark, again at every theme change, so neither
+ * Windows' light title bar nor its accent-coloured border stands round a
+ * window in Night.
+ *
+ * Nowhere else: in a browser tab, on Android there is no shell to ask, or
+ * it answers `available: false`, and nothing here draws.
  */
 
 export type WindowButton = 'minimize' | 'maximize' | 'close';
@@ -74,6 +88,51 @@ export const CSD_RESIZE_GRIP = 10;
  */
 export function drawsFrame(s: { csd: boolean; transparent: boolean; maximized: boolean; fullscreen: boolean; tiled: boolean }): boolean {
     return s.csd && s.transparent && !s.maximized && !s.fullscreen && !s.tiled;
+}
+
+/**
+ * The page's colours for the system's title bar and border round its window
+ * (Windows, `window_caption`), each as the theme declares it (`#rrggbb`):
+ * the header bars' surface for the caption, the words on it, the hairline
+ * for the border, the page's background for what the window shows before
+ * the page paints, and whether that caption is dark (Windows draws the
+ * caption buttons' glyphs light on a dark title bar).
+ */
+export interface CaptionColours {
+    caption: string;
+    text: string;
+    border: string;
+    background: string;
+    dark: boolean;
+}
+
+/** The theme in force on `root`, as `CaptionColours`; null when it declares no caption colour. */
+export function captionColours(root: HTMLElement): CaptionColours | null {
+    if (typeof getComputedStyle !== 'function') return null;
+    const cs = getComputedStyle(root);
+    const read = (token: string) => cs.getPropertyValue(token).trim();
+    const caption = read('--surface');
+    if (!caption) return null;
+    const lum = hexLuminance(caption);
+    return {
+        caption,
+        text: read('--text-primary'),
+        border: read('--hairline'),
+        background: read('--background'),
+        dark: lum === null ? root.dataset.theme !== 'day' : lum < 0.5,
+    };
+}
+
+/** The relative luminance (0 black .. 1 white) of a `#rgb` or `#rrggbb` colour; null for anything else. */
+export function hexLuminance(css: string): number | null {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(css.trim());
+    if (!m) return null;
+    const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+    const [r, g, b] = [0, 2, 4].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 /** When the desktop says nothing: three buttons at the right. */
@@ -138,6 +197,10 @@ export interface FrameStatus {
     transparent?: boolean;
     /** GTK says the window is tiled: square and edge to edge, as maximised. */
     tiled?: boolean;
+    /** Turning the system's title bar on takes effect from the next start (Linux: GNOME on Wayland). */
+    nextStart?: boolean;
+    /** The shell paints the system's title bar and border in the page's colours (`setCaption`; Windows). */
+    caption?: boolean;
 }
 
 /** What the page asks of the shell and the window; the Tauri commands, or a test's fake. */
@@ -161,6 +224,8 @@ export interface WindowShell {
     onResized(fn: () => void): void;
     /** Something only the shell sees changed `status()` (tiled, the compositor); absent where nothing does. */
     onFrameState?(fn: () => void): void;
+    /** The system's title bar and border in these colours (where `caption`); absent where the shell cannot. */
+    setCaption?(c: CaptionColours): Promise<void>;
 }
 
 export class WindowFrame extends Observable {
@@ -174,6 +239,8 @@ export class WindowFrame extends Observable {
         systemTitleBar: false,
         transparent: false,
         tiled: false,
+        nextStart: false,
+        caption: false,
     };
     #layout: ButtonLayout = parseButtonLayout(DEFAULT_BUTTON_LAYOUT);
     #doubleClick: DoubleClickAction = 'toggle-maximize';
@@ -181,6 +248,9 @@ export class WindowFrame extends Observable {
     #fullscreen = false;
     #bare = new Set<string>();
     #root: HTMLElement | null;
+    /** The colours last handed to the shell (`#paintCaption`), as one string. */
+    #painted = '';
+    #followsTheme = false;
 
     constructor(shell: WindowShell, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement) {
         super();
@@ -218,6 +288,11 @@ export class WindowFrame extends Observable {
 
     get systemTitleBar(): boolean {
         return this.#status.systemTitleBar;
+    }
+
+    /** The system's title bar comes from the next start, not at once (macOS always; Linux where nothing could draw it now). */
+    get nextStart(): boolean {
+        return this.#status.platform === 'macos' || this.#status.nextStart;
     }
 
     get layout(): ButtonLayout {
@@ -339,9 +414,35 @@ export class WindowFrame extends Observable {
             systemTitleBar: !!s.systemTitleBar,
             transparent: available && !!s.transparent,
             tiled: !!s.tiled,
+            nextStart: available && !!s.nextStart,
+            caption: !!s.caption,
         };
         this.#mark();
+        this.#paintCaption();
         this.changed();
+    }
+
+    /**
+     * The system's title bar and border in the theme's colours, where the
+     * shell paints them (`caption`): now, and at every theme change from
+     * then on; the same colours are not sent twice.
+     */
+    #paintCaption(): void {
+        const root = this.#root;
+        if (!this.#status.caption || !this.#shell.setCaption || !root) return;
+        if (!this.#followsTheme) {
+            this.#followsTheme = true;
+            onThemeChange(() => this.#paintCaption());
+        }
+        const c = captionColours(root);
+        if (!c) return;
+        const key = JSON.stringify(c);
+        if (key === this.#painted) return;
+        this.#painted = key;
+        this.#shell.setCaption(c).catch(() => {
+            // An older shell without the command: the frame stays the system's.
+            this.#painted = '';
+        });
     }
 
     /**
@@ -418,6 +519,31 @@ export function windowFrame(): WindowFrame | null {
     return made;
 }
 
+/**
+ * A Linux window in memory, for the mock-backed page (`?frame`, boot.ts;
+ * the README's desktop picture, tools/screenshots.py): the page draws the
+ * title bar and the floating window's frame as the desktop app does on
+ * GNOME, and the buttons do nothing.
+ */
+export function mockWindowShell(): WindowShell {
+    const status = async (): Promise<FrameStatus> => ({ available: true, platform: 'linux', csd: true, systemTitleBar: false, transparent: true });
+    const none = async () => undefined;
+    return {
+        status,
+        desktop: async () => ({ buttonLayout: DEFAULT_BUTTON_LAYOUT, doubleClick: 'toggle-maximize' }),
+        setSystemTitleBar: status,
+        minimize: none,
+        toggleMaximize: none,
+        close: none,
+        isMaximized: async () => false,
+        isFullscreen: async () => false,
+        startDragging: none,
+        startTouchDragging: none,
+        startResizeDragging: none,
+        onResized: () => undefined,
+    };
+}
+
 /** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
 export function tauriWindowShell(): WindowShell {
     type Wire = {
@@ -429,6 +555,8 @@ export function tauriWindowShell(): WindowShell {
         system_title_bar: boolean;
         transparent?: boolean;
         tiled?: boolean;
+        next_start?: boolean;
+        caption?: boolean;
     };
     const read = (w: Wire): FrameStatus => ({
         available: !!w.available,
@@ -439,6 +567,8 @@ export function tauriWindowShell(): WindowShell {
         systemTitleBar: !!w.system_title_bar,
         transparent: !!w.transparent,
         tiled: !!w.tiled,
+        nextStart: !!w.next_start,
+        caption: !!w.caption,
     });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');
@@ -464,13 +594,16 @@ export function tauriWindowShell(): WindowShell {
         onResized: (fn) => void win().then((w) => w.onResized(() => fn())),
         // The shell's word that the tiled state or the compositor changed (window_frame.rs FRAME_STATE_EVENT).
         onFrameState: (fn) => void import('@tauri-apps/api/event').then(({ listen }) => listen('window-frame-state', () => fn())),
+        // Windows' title bar and border in the page's colours (window_frame.rs window_caption).
+        setCaption: async (c) => invoke<void>('window_caption', { ...c }),
     };
 }
 
 /**
- * The XML console window's (console-window.ts): the same commands, for its
- * own window (`getCurrentWindow()`), with neither of Tauri's events, which
- * its capability does not grant (src-tauri/capabilities/xml-console.json):
+ * The XML console window's (console-window.ts), and a call's window's
+ * (call-window.ts): the same commands, for its own window
+ * (`getCurrentWindow()`), with neither of Tauri's events, which the
+ * console's capability does not grant (src-tauri/capabilities/xml-console.json):
  * a maximise or a restore is the page's own `resize`, and nothing but the
  * main window's tiling would change the shell's word. No move by a finger,
  * which the shell starts for the main window's touches alone.

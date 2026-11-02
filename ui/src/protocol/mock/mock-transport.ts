@@ -1,4 +1,6 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
+import { mockExpiry } from './ephemeral.js';
+import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
 import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, RosterItem, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
@@ -6,10 +8,11 @@ import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } fr
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
-import { mockRoomMembers } from './rooms.js';
+import { mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
+import { mockScheduleSubmit } from './schedule.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -26,9 +29,12 @@ import { mockBookmarkExtras } from './contacts.js';
  * - replies are delivered on a later task, never synchronously inside `send`,
  *   so a view that depends on synchronous return breaks here rather than in a
  *   browser against the real worker;
- * - `unknownMethodsError` defaults on, which is the §4.5 rule: a method we do
+ * - `unknownMethodsError` defaults on, which is the every-token-gets-a-reply rule (libtacky's docs/using.md): a method we do
  *   not implement must still answer its token.
  */
+/** The stanza limit the mock's stream holds to: libtacky's 256 KiB fallback. */
+const MOCK_MAX_STANZA = 262144;
+
 export class MockTransport implements Transport {
     #onFrame: ((frame: InboundFrame) => void) | null = null;
     #chats: ChatEntry[] = structuredClone(CHATS);
@@ -70,7 +76,8 @@ export class MockTransport implements Transport {
     }
 
     #roomEligible(jid: string): boolean {
-        return mockRoomMembers(bare(jid)) !== null;
+        // A gateway's room (a Telegram group at tackygram) never is: libtacky's reason `gateway`.
+        return !mockGatewayRoom(bare(jid)) && mockRoomMembers(bare(jid)) !== null;
     }
 
     /** `omemo chat_state`, as tacky answers it. */
@@ -103,7 +110,8 @@ export class MockTransport implements Transport {
     #roomStatus(acc: string, jid: string): Record<string, JsonValue> {
         const room = bare(jid);
         const members = mockRoomMembers(room);
-        const eligible = members !== null;
+        // A gateway's room has members too, and is still not eligible (`gateway`).
+        const eligible = members !== null && !mockGatewayRoom(room);
         // Attention first, then by JID, as libtacky orders them.
         const keyed = (members ?? [])
             .filter((m) => m !== acc)
@@ -113,7 +121,7 @@ export class MockTransport implements Transport {
             jid: room,
             eligible,
             enabled: this.#omemoOn(room),
-            reasons: eligible ? [] : ['not_members_only'],
+            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only'],
             members: keyed,
             attention: keyed.filter((m) => m.attention).length,
             offered: eligible || this.#omemoOn(room),
@@ -221,6 +229,8 @@ export class MockTransport implements Transport {
             deviceKey?: string;
             /** With `deviceKey`: the store was encrypted with it alone (`encrypt {key}`), no passphrase slot. */
             keyOnly?: boolean;
+            /** Installation settings already stored (`?offline` starts in offline mode). */
+            settings?: Record<string, string>;
         } = {},
     ) {
         this.#deviceKey = options.deviceKey ?? '';
@@ -235,6 +245,12 @@ export class MockTransport implements Transport {
             this.#accounts = new Set(options.accounts);
             this.#enabled = new Set(options.accounts);
         }
+        for (const [k, v] of Object.entries(options.settings ?? {})) this.#settings.set(k, v);
+    }
+
+    /** libtacky's `offline` installation setting: no account dials while it is `1`. */
+    #offline(): boolean {
+        return this.#settings.get('offline') === '1';
     }
 
     /** Move the store's state and tell the UI, as a finished migration would. */
@@ -259,10 +275,10 @@ export class MockTransport implements Transport {
                 this.#emit('account', 'Added', { acc });
                 if (!this.#enabled.has(acc)) return;
                 this.#emit('account', 'Enabled', { acc });
-                this.#emit('conn', 'State', { acc, state: 'connecting' });
+                this.#emit('conn', 'State', { acc, state: this.#offline() ? 'disconnected' : 'connecting' });
             });
             this.#later(() => {
-                if (!this.#enabled.has(acc)) return;
+                if (!this.#enabled.has(acc) || this.#offline()) return;
                 this.#emit('conn', 'State', { acc, state: 'connected' });
                 for (const fn of mockStartups()) fn(this.#context('', { acc }));
             }, 400);
@@ -275,7 +291,10 @@ export class MockTransport implements Transport {
 
     send(frame: OutboundFrame): void {
         const [module, method, args, token] = frame as [string, string, Args, number | undefined];
-        this.#later(() => this.#dispatch(module, method, args ?? {}, token));
+        // A copy, as the wire would make one: a row the app sent stays the
+        // app's, whatever the handler keeps of it or the app does to it later.
+        const sent = structuredClone(args ?? {});
+        this.#later(() => this.#dispatch(module, method, sent, token));
     }
 
     async stop(): Promise<void> {
@@ -296,7 +315,7 @@ export class MockTransport implements Transport {
                 if (handler) result = handler(args, this.#context(module, args)) ?? null;
             }
             if (result === UNIMPLEMENTED) {
-                // §4.5: never go quiet. A notify has no token to answer, so
+                // Every token gets a reply (libtacky's docs/using.md): never go quiet. A notify has no token to answer, so
                 // the only honest thing left is to say so in the console.
                 if (token === undefined) {
                     console.warn(`mock backend: no such notify ${module}.${method}`);
@@ -305,7 +324,9 @@ export class MockTransport implements Transport {
                 }
                 return;
             }
-            if (token !== undefined) this.#send(['result', token, result]);
+            // A copy too: a result is often a row the mock keeps (a message,
+            // a chat) and goes on editing, where the real wire's never could.
+            if (token !== undefined) this.#send(['result', token, structuredClone(result)]);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             if (token !== undefined) this.#send(['error', token, message]);
@@ -538,6 +559,10 @@ export class MockTransport implements Transport {
             case 'account.enable':
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });
+                if (this.#offline()) {
+                    this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                    return null;
+                }
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
                 this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
                 return null;
@@ -745,16 +770,45 @@ export class MockTransport implements Transport {
                 return null;
 
             case 'message.send': {
+                // Scheduled (`at`): kept by the scheduler, not the history (mock/schedule.ts).
+                if (args.at) return mockScheduleSubmit(this.#context(module, args), args, { type: 'text', body: String(args.body ?? '') });
                 // The root of the thread the send goes into, as libtacky names it on the row.
                 const thread = String(args.thread ?? '');
                 const root = thread
                     ? (this.#history[jid] ?? []).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread)
                     : undefined;
-                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') }, {
+                const body = String(args.body ?? '');
+                // XEP-0511 as libtacky attaches it: under `link_previews`
+                // `always` the page's (mock/link-previews.ts), unless the
+                // composer's preview was removed (`link_preview` false).
+                const off = args.link_preview === false || args.link_preview === 0;
+                const previews = !off && this.#settings.get('link_previews') === 'always' ? mockPreviewsFor(body) : [];
+                // Over the stream's limit (XEP-0478, 256 KiB when the server
+                // advertises none): libtacky writes nothing and fails the
+                // row, its words naming both lengths (tacky-core `check_sent`).
+                const bytes = new TextEncoder().encode(body).length + 200;
+                if (bytes > MOCK_MAX_STANZA) {
+                    this.#outgoing(
+                        jid,
+                        { type: 'text', body },
+                        {
+                            server_status: 'failed',
+                            fail_reason: 'too-large',
+                            error: `send: the element is ${bytes} bytes written, over the ${MOCK_MAX_STANZA} this stream's server accepts in one element`,
+                        },
+                        false,
+                    );
+                    return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
+                }
+                this.#outgoing(jid, { type: 'text', body }, {
+                    ...(previews.length ? { link_metadata: previews } : {}),
                     ...(args.thread ? { thread: String(args.thread) } : {}),
                     ...(root ? { thread_root_ts: root.timestamp } : {}),
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
+                    ...silentOf(args),
+                    // A disappearing-messages timer running (XEP-0466, mock/ephemeral.ts).
+                    ...mockExpiry(this.#featureState, jid),
                 });
                 // The stored row's timestamp, as libtacky answers a send.
                 return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
@@ -770,6 +824,15 @@ export class MockTransport implements Transport {
              * reason; against anything else an attach here fails where a real
              * one would, which is at the network.
              */
+            // libtacky's `linkmeta preview` (XEP-0511): a page the mock knows,
+            // else what libtacky answers for one it could not read. Never a fetch.
+            case 'linkmeta.preview': {
+                if (this.#settings.get('link_previews') !== 'always') throw new Error('link previews are off');
+                const meta = MOCK_LINK_PREVIEWS[String(args.url ?? '')];
+                if (!meta) throw new Error('no preview');
+                return meta as unknown as JsonValue;
+            }
+
             case 'message.upload_slot': {
                 const name = String(args.name ?? 'file');
                 return {
@@ -783,6 +846,17 @@ export class MockTransport implements Transport {
                 } as unknown as JsonValue;
             }
             case 'message.send_file':
+                if (args.at) {
+                    return mockScheduleSubmit(
+                        this.#context(module, args),
+                        args,
+                        {
+                            ...share({ url: String(args.url ?? ''), path: String(args.path ?? ''), name: String(args.name ?? 'file'), size: Number(args.size ?? 0), mime: String(args.mime ?? '') }),
+                            // Its caption with it, as libtacky holds the two (the caption a second after).
+                            ...(String(args.caption ?? '').trim() ? { caption: String(args.caption).trim() } : {}),
+                        },
+                    );
+                }
                 if (args.path && !args.url) {
                     // The backend's row for a file handed over as a path
                     // (JINGLE-FT.md §3.2): inserted at once, `uploading`,
@@ -802,10 +876,11 @@ export class MockTransport implements Transport {
                             thumb_height: Number(args['thumb-height'] ?? 0),
                             ...noteOf(args),
                         }),
-                        { server_status: 'uploading' },
+                        { server_status: 'uploading', ...silentOf(args) },
                         !this.hostUploads,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
+                    captioned(row, args);
                     // A backend that uploads by itself does, from the path
                     // (`StartUpload`); the browser's asks the page to.
                     if (this.hostUploads) this.#hostUpload(jid, row);
@@ -835,12 +910,13 @@ export class MockTransport implements Transport {
                             thumb_height: Number(args['thumb-height'] ?? 0),
                             ...noteOf(args),
                         }),
-                        { server_status: 'uploading' },
+                        { server_status: 'uploading', ...silentOf(args) },
                         false,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
                     const att = row.content?.attachments?.[0];
                     if (att) att.url = url;
+                    captioned(row, args);
                     row.server_status = 'pending';
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
                     this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'pending' });
@@ -857,6 +933,8 @@ export class MockTransport implements Transport {
                 const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
                 if (files.length < 2) throw new Error('send_album: an album is two files or more');
                 const byPath = this.hostUploads && files.some((f) => !!f.path && !f.url);
+                const reply = args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {};
+                const captionTs = String(args.caption ?? '').trim() ? { caption_ts: nowUs() + 1 } : {};
                 const attachments = files.map((f) => {
                     const name = String(f.name ?? f.path ?? 'file');
                     const mime = String(f.mime ?? '');
@@ -872,13 +950,17 @@ export class MockTransport implements Transport {
                         thumb_height: Number(f['thumb-height'] ?? 0),
                     });
                 });
-                if (byPath) {
-                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading' }, false);
-                    this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);
+                if (args.at) {
+                    mockScheduleSubmit(this.#context(module, args), args, { type: 'media', caption: String(args.caption ?? ''), attachments });
                     return null;
                 }
-                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments });
-                return null;
+                if (byPath) {
+                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading', ...reply, ...captionTs, ...silentOf(args) }, false);
+                    this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);
+                    return (this.#history[jid] ?? []).at(-1)!.timestamp;
+                }
+                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { ...reply, ...captionTs, ...silentOf(args) });
+                return (this.#history[jid] ?? []).at(-1)!.timestamp;
             }
             /*
              * Direct transfers (JINGLE-FT.md). The mock has no peer to send
@@ -1047,13 +1129,33 @@ export class MockTransport implements Transport {
                 return this.#settings.get(String(args.key ?? '')) ?? '';
             case 'setting.set':
                 this.#settings.set(String(args.key ?? ''), String(args.value ?? ''));
+                // tacky's history switch: off keeps nothing and erases what was kept.
+                if (args.key === 'preserve_history') {
+                    const off = String(args.value ?? '') === '0';
+                    this.#featureState.set('history-off', off);
+                    if (off) {
+                        this.#featureState.delete('revisions');
+                        for (const rows of Object.values(this.#history)) for (const m of rows) delete m.has_history;
+                    }
+                }
                 this.#emit('setting', 'Changed', { key: String(args.key ?? ''), value: String(args.value ?? '') });
+                // Offline mode: every enabled account's stream closes, or dials again.
+                if (args.key === 'offline') {
+                    for (const a of [...this.#enabled]) {
+                        if (this.#offline()) this.#emit('conn', 'State', { acc: a, state: 'disconnected' });
+                        else {
+                            this.#emit('conn', 'State', { acc: a, state: 'connecting' });
+                            this.#later(() => !this.#offline() && this.#emit('conn', 'State', { acc: a, state: 'connected' }), 500);
+                        }
+                    }
+                }
                 return null;
 
             case 'omemo.set_enabled': {
                 const on = args.value === true || args.value === 1 || args.value === '1';
                 if (this.#isRoom(jid)) {
                     // tacky's own refusal: a room that cannot use OMEMO is not switched on.
+                    if (on && mockGatewayRoom(bare(jid))) throw new Error('OMEMO ROOM_NOT_ELIGIBLE gateway');
                     if (on && !this.#roomEligible(jid)) throw new Error('room not eligible: not_members_only');
                     this.#omemo.set(bare(jid), on);
                     this.#emit('omemo', 'Enabled', { acc, jid: bare(jid), value: this.#omemoOn(jid) });
@@ -1085,7 +1187,7 @@ export class MockTransport implements Transport {
                 if (args.event === 'ConnError') return null;
                 this.#emit('conn', 'State', {
                     acc,
-                    state: this.#enabled.has(acc) ? 'connected' : 'disconnected',
+                    state: this.#enabled.has(acc) && !this.#offline() ? 'connected' : 'disconnected',
                 });
                 return null;
 
@@ -1124,7 +1226,7 @@ export class MockTransport implements Transport {
                 const to = String(args.to ?? '');
                 const video = args.video === 1 || args.video === '1' || args.video === true;
                 this.#calls.set(sid, { sid, acc, peer: to, video, pc: null });
-                this.#emit('calls', 'Outgoing', { acc, sid, to });
+                this.#emit('calls', 'Outgoing', { acc, sid, to, video });
                 this.#later(() => this.#emit('calls', 'Ringing', { acc, sid }), 700);
                 this.#later(() => {
                     if (!this.#calls.has(sid)) return;
@@ -1167,7 +1269,7 @@ export class MockTransport implements Transport {
                 const state = String(args.state ?? '');
                 if (state === 'connected') {
                     this.#verified(call);
-                    this.#emit('calls', 'Active', { acc, sid });
+                    this.#emit('calls', 'Active', { acc, sid, since: nowUs() });
                 }
                 if (state === 'failed') {
                     this.#calls.delete(sid);
@@ -1386,7 +1488,7 @@ export class MockTransport implements Transport {
             // Nothing can connect here, so pretend the peer did.
             this.#later(() => {
                 this.#verified(call);
-                this.#emit('calls', 'Active', { acc, sid });
+                this.#emit('calls', 'Active', { acc, sid, since: nowUs() });
             }, 300);
             return;
         }
@@ -1568,4 +1670,24 @@ function noteOf(args: Args): Partial<Attachment> {
 /** A room's bare JID: the chat list's `?join` is its mark, not part of it. */
 function bare(jid: string): string {
     return jid.replace(/\?join$/, '');
+}
+
+/** A send's `silent` (urn:tacky:silent:0) as the stored row keeps it: `silent: true`, else nothing. */
+function silentOf(args: Args): Partial<Message> {
+    const v = args.silent;
+    return v === true || v === 1 || v === '1' || v === 'true' ? { silent: true } : {};
+}
+
+/**
+ * `send_file -caption` and `-reply_to_ts` (libtacky 1.1.5) on the row the
+ * mock stored: the caption is folded into it as libtacky folds its caption
+ * message (`content.caption`, `caption_ts`), the reply its own.
+ */
+function captioned(row: Message, args: Record<string, unknown>): void {
+    const caption = String(args.caption ?? '').trim();
+    if (caption && row.content?.type === 'media') {
+        row.content.caption = caption;
+        row.caption_ts = row.timestamp + 1;
+    }
+    if (args.reply_to_ts) row.reply_to_ts = Number(args.reply_to_ts);
 }

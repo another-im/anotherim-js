@@ -1,5 +1,7 @@
 import type { Store } from './store.js';
 import type { Push } from './push.js';
+import type { RoomMirror } from './room-mirror.js';
+import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
@@ -157,12 +159,56 @@ export class AccountsState extends Observable {
     }
 
     /**
+     * The account menu's Disconnect (the user, 2026-11-01: "sets offline
+     * mode for account until 'reconnect' or 'set status' will be used"):
+     * offline mode for one account. Its push registration is withdrawn
+     * first, as offline mode withdraws every account's and Log out this
+     * one's, while the session can still send it, so the server stops
+     * waking this device for it; then the account is disabled, which
+     * libtacky keeps across a restart. Reconnect, or Set status, enables it
+     * again, and that connect registers push as every connect does.
+     */
+    disconnect(acc: string): void {
+        const push = this.#store.peekFeature<Push>('push');
+        if (!push) {
+            this.disable(acc);
+            return;
+        }
+        void push.forget(acc).finally(() => this.disable(acc));
+    }
+
+    /**
+     * Connect a disconnected account again (Reconnect, Set status):
+     * resolves true once it is connected, false when `ms` passed first. An
+     * account connected already resolves at once.
+     */
+    reconnect(acc: string, ms = 20_000): Promise<boolean> {
+        if (this.enabled(acc) && this.connState(acc) === 'connected') return Promise.resolve(true);
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => {
+                off();
+                resolve(false);
+            }, ms);
+            const off = this.#store.onConnected((a) => {
+                if (a !== acc) return;
+                clearTimeout(timer);
+                off();
+                resolve(true);
+            });
+            if (!this.enabled(acc)) this.enable(acc);
+        });
+    }
+
+    /**
      * Drops the account and its local cache; the rail follows `account <Removed>`.
      * Its push registration is withdrawn first, while the session can still
      * send the disable, so the server stops pushing for an account this
      * device no longer has.
      */
     remove(acc: string): void {
+        // What the page keeps of it outside the store goes too (U13).
+        this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
+        forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');
         if (!push) {
             this.#store.api.accountRemove(acc);

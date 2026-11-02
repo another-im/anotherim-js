@@ -94,12 +94,14 @@ mod tests {
     #[test]
     fn only_a_portable_copy_with_its_icon_registers() {
         let dir = Path::new("/apps/another.im");
+        // One lookup for the three folders, each the set of the files there.
+        let exists = |files: HashSet<PathBuf>| move |p: &Path| files.contains(p);
         let portable: HashSet<PathBuf> = [dir.join(ICON_FILE), dir.join("anotherim.exe")].into();
-        assert_eq!(icon_to_register(dir, |p| portable.contains(p)), Some(dir.join(ICON_FILE)));
+        assert_eq!(icon_to_register(dir, exists(portable)), Some(dir.join(ICON_FILE)));
         let installed: HashSet<PathBuf> = [dir.join(ICON_FILE), dir.join(UNINSTALLER)].into();
-        assert_eq!(icon_to_register(dir, |p| installed.contains(p)), None);
+        assert_eq!(icon_to_register(dir, exists(installed)), None);
         let no_icon: HashSet<PathBuf> = [dir.join("anotherim.exe")].into();
-        assert_eq!(icon_to_register(dir, |p| no_icon.contains(p)), None);
+        assert_eq!(icon_to_register(dir, exists(no_icon)), None);
     }
 
     #[test]

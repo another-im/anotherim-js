@@ -13,10 +13,13 @@ import { strokeFor } from './icon.js';
  * will be better") and at the tools' size as the chat header's button.
  *
  * The mark is the trust: a check for a key the user verified (the accent),
- * "!" for one trusted without checking (uncoloured, the colour of what it
- * sits in: the meta line's dim, the header's tools; the user, 2026-10-12:
- * "plain, uncolored" in place of the warning's amber), "x" for a
- * key the user refused (--negative). The fill is the OMEMO version: solid
+ * the same check uncoloured for one the user trusted without verifying it
+ * (the new-device prompt's Trust blind; the user, 2026-10-25: "all theirs
+ * device trusted. all my devices are trusted ... its warning from my
+ * side"), "!" for one nobody decided about, blind trust's or no one's
+ * (uncoloured, the colour of what it sits in: the meta line's dim, the
+ * header's tools; the user, 2026-10-12: "plain, uncolored" in place of the
+ * warning's amber), "x" for a key the user refused (--negative). The fill is the OMEMO version: solid
  * for OMEMO 2, an outline for OMEMO 0.3 alone. A message that went in both
  * -- our own, in its double envelope -- is OMEMO 2's solid: the half-filled
  * shield it had was only ever on our own rows (the user, 2026-10-25:
@@ -26,8 +29,12 @@ import { strokeFor } from './icon.js';
  * header), which each user sets.
  */
 
-/** What we make of the keys: verified, trusted without checking, or refused. */
-export type ShieldTrust = 'verified' | 'unchecked' | 'refused';
+/**
+ * What we make of the keys, strongest first: verified (the user trusted this
+ * very key), trusted (the user trusted it without verifying it), unchecked
+ * (no one decided: undecided, sent to under blind trust or not), refused.
+ */
+export type ShieldTrust = 'verified' | 'trusted' | 'unchecked' | 'refused';
 
 /** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), or OMEMO 0.3 alone. */
 export type ShieldFill = 'solid' | 'outline';
@@ -37,6 +44,7 @@ const SHIELD = (icons.shield[0] as ['path', { d: string }])[1].d;
 /** Lucide's marks for shield-check, shield-alert and shield-x. */
 const MARKS: Record<ShieldTrust, string[]> = {
     verified: ['m9 12 2 2 4-4'],
+    trusted: ['m9 12 2 2 4-4'],
     unchecked: ['M12 8v4', 'M12 16h.01'],
     refused: ['m14.5 9.5-5 5', 'm9.5 9.5 5 5'],
 };
@@ -58,39 +66,78 @@ function versionWords(profiles: readonly string[] | undefined): string {
     return 'OMEMO';
 }
 
-function trustWords(trust: ShieldTrust): string {
+function trustWords(trust: ShieldTrust, changed: boolean): string {
     switch (trust) {
         case 'verified':
             return t('keys verified');
         case 'refused':
-            return t('a key you refused');
+            return changed ? t('a key that changed') : t('a key you refused');
+        case 'trusted':
+            return t('keys you trusted');
         default:
             return t('keys trusted without checking');
     }
 }
 
-/** The shield spelled out: "OMEMO 2 and 0.3 · keys trusted without checking". */
-export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined): string {
-    return t('{version} · {trust}', { version: versionWords(profiles), trust: trustWords(trust) });
+/**
+ * The shield spelled out: "OMEMO 2 and 0.3 · keys trusted without checking".
+ * `changed`: what makes it refused is a key that changed (`compromised`,
+ * `changedOnly`), not one the user refused, and the words say so (#69).
+ */
+export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | undefined, changed = false): string {
+    return t('{version} · {trust}', { version: versionWords(profiles), trust: trustWords(trust, changed) });
 }
 
 /**
- * An OMEMO row's shield from how its key stands in the chat's trust list
- * (`trusted`, `verified`, `undecided`, `untrusted`, `compromised`; "" when
- * the list does not hold it): refused only for a key the user refused, or
- * one whose identity changed. An undecided key is unchecked, the shield
- * that offers Trust and Refuse, even where libtacky's `untrusted_sender`
- * holds it (blind trust off, or another device of that contact verified,
- * so nothing is sent to it): no decision is not a refusal (the user,
- * 2026-10-25: "I set one as 'Trusted' and second device automatically
- * became 'untrusted' in chat. but in encryption list - it is undecided").
- * The list is the one source the Encryption page reads too, and it is
- * followed, so the bubble turns as the trust does, either way.
+ * Whether the active devices of a list that make it refused (`chatTrust`)
+ * are all ones whose key changed (`compromised`, which libtacky alone
+ * sets) and none one the user refused (`untrusted`): then the header says
+ * a key changed, as the key list does, not that the user refused one.
  */
-export function incomingTrust(detail: string): ShieldTrust {
-    switch (detail) {
-        case 'verified':
-            return 'verified';
+export function changedOnly(rows: readonly OmemoDevice[]): boolean {
+    const active = rows.filter((d) => d.active);
+    return active.some((d) => d.trust === 'compromised') && !active.some((d) => d.trust === 'untrusted');
+}
+
+/**
+ * Why an incoming OMEMO row is red, from how its key stands in the trust
+ * list (`senderTrust`'s words): `changed` for a device whose key changed
+ * (`compromised`: libtacky's, after another key than the pin was claimed
+ * for it, by its bundle or a message -- a contact who reset OMEMO or
+ * reinstalled; nobody refused it), `refused` for one the user refused
+ * (`untrusted`), "" for any other (the tester, issue #69: "Changed key is
+ * labeled 'Sent from a key you refused'").
+ */
+export function keyDanger(detail: string): 'refused' | 'changed' | '' {
+    if (detail === 'compromised') return 'changed';
+    return incomingTrust(detail) === 'refused' ? 'refused' : '';
+}
+
+/** A red row's line, by why it is red (`keyDanger`, or `plain` for one in the clear in an encrypted chat). */
+export function dangerWords(danger: 'refused' | 'changed' | 'plain'): string {
+    switch (danger) {
+        case 'refused':
+            return t('Sent from a key you refused');
+        case 'changed':
+            return t('Sent from a device whose key changed');
+        default:
+            return t('Not encrypted');
+    }
+}
+
+/**
+ * How far one device is trusted, the one rule every shield reads (the
+ * chat's trust list, as the Encryption page shows it): verified for a key
+ * the user trusted after checking it (`trusted` and `verified`), trusted for
+ * one the user trusted without (`trusted` alone: Trust blind), refused for
+ * `untrusted` or `compromised`, and unchecked for anything no one decided
+ * about -- `undecided`, which is all blind trust ever makes of a device
+ * (libtacky encrypts to it without writing a trust), or a row not known.
+ */
+export function deviceTrust(d: Pick<OmemoDevice, 'trust' | 'verified'>): ShieldTrust {
+    switch (d.trust) {
+        case 'trusted':
+            return d.verified ? 'verified' : 'trusted';
         case 'untrusted':
         case 'compromised':
             return 'refused';
@@ -99,27 +146,78 @@ export function incomingTrust(detail: string): ShieldTrust {
     }
 }
 
-/**
- * Our own message's trust: verified when every device it was encrypted to
- * -- the subject's active devices we trust, and with blind trust on the
- * undecided ones too -- has a key the user verified, else trusted without
- * checking. Never refused: a refused key gets nothing.
- */
-export function outgoingTrust(rows: readonly OmemoDevice[], blind = false): ShieldTrust {
-    const to = rows.filter((d) => d.active && (d.trust === 'trusted' || (blind && d.trust === 'undecided')));
-    return to.length > 0 && to.every((d) => d.verified) ? 'verified' : 'unchecked';
+const RANK: Record<ShieldTrust, number> = { refused: 0, unchecked: 1, trusted: 2, verified: 3 };
+
+/** The weakest of some trusts; `fallback` for none. */
+export function weakestTrust(trusts: readonly ShieldTrust[], fallback: ShieldTrust = 'unchecked'): ShieldTrust {
+    if (trusts.length === 0) return fallback;
+    return trusts.reduce((a, b) => (RANK[b] < RANK[a] ? b : a));
 }
 
 /**
- * A chat's trust, for the header's shield: the weakest of its active
- * devices -- refused if any is untrusted or compromised, verified only if
- * every one is verified, else trusted without checking.
+ * An OMEMO row's shield from how its key stands in the chat's trust list
+ * (`trusted`, `verified`, `undecided`, `untrusted`, `compromised`; "" when
+ * the list does not hold it), by `deviceTrust`'s rule: refused only for a
+ * key the user refused, or one whose identity changed; a key the user
+ * trusted is trusted, verified or not. An undecided key is unchecked, the
+ * shield that offers Trust and Refuse, even where libtacky's
+ * `untrusted_sender` holds it (blind trust off, or another device of that
+ * contact verified, so nothing is sent to it): no decision is not a
+ * refusal (the user, 2026-10-25: "I set one as 'Trusted' and second device
+ * automatically became 'untrusted' in chat. but in encryption list - it is
+ * undecided"). The list is the one source the Encryption page reads too,
+ * and it is followed, so the bubble turns as the trust does, either way.
+ * Our own row hands the weakest of the devices it went to
+ * (`outgoingTrust`) in the same words.
+ */
+export function incomingTrust(detail: string): ShieldTrust {
+    if (detail === 'verified') return 'verified';
+    return deviceTrust({ trust: detail, verified: false });
+}
+
+/**
+ * The devices of one trust list a send goes to, as libtacky's `Plan` picks
+ * them (`Usable`): active ones with a key, trusted, or undecided while
+ * blind trust decides for their JID -- on, and no device of that JID
+ * verified. Refused ones get nothing. `skip` names a JID whose rows are
+ * not this list's to judge (our own, in a room's list of every member).
+ */
+export function sentTo(rows: readonly OmemoDevice[], blind: boolean, skip = ''): OmemoDevice[] {
+    const verified = new Set(rows.filter((d) => d.trust === 'trusted' && d.verified).map((d) => d.jid ?? ''));
+    return rows.filter(
+        (d) =>
+            d.active &&
+            d.fingerprint !== '' &&
+            (!skip || d.jid !== skip) &&
+            (d.trust === 'trusted' || (d.trust === 'undecided' && blind && !verified.has(d.jid ?? ''))),
+    );
+}
+
+/**
+ * Our own message's trust (the user, 2026-10-25: "mine shield is with
+ * warning... all theirs device trusted. all my devices are trusted"): the
+ * weakest of every device it went to -- the chat's (`theirs`) and our own
+ * other devices (`mine`), each by `sentTo` and judged by `deviceTrust` --
+ * and, when that is unchecked, the devices that make it so (`weak`), for
+ * the shield to name and the menu to offer trusting. Verified when every
+ * one is; unchecked when none is known. Never refused: a refused key gets
+ * nothing. `from` is the key of the device of ours that sent it, which is
+ * not one it went to.
+ */
+export function outgoingTrust(theirs: readonly OmemoDevice[], mine: readonly OmemoDevice[], blind: boolean, skip = '', from = ''): { trust: ShieldTrust; weak: OmemoDevice[] } {
+    const to = [...sentTo(theirs, blind, skip), ...sentTo(mine, blind)].filter((d) => !from || d.fingerprint !== from);
+    const trust = weakestTrust(to.map(deviceTrust));
+    return { trust, weak: trust === 'unchecked' ? to.filter((d) => deviceTrust(d) === 'unchecked') : [] };
+}
+
+/**
+ * A chat's trust, for the header's shield, by the same rule: the weakest
+ * of its active devices -- refused if any is untrusted or compromised,
+ * unchecked if any is undecided, trusted if any the user trusted without
+ * verifying, verified only if every one is verified.
  */
 export function chatTrust(rows: readonly OmemoDevice[]): ShieldTrust {
-    const active = rows.filter((d) => d.active);
-    if (active.some((d) => d.trust === 'untrusted' || d.trust === 'compromised')) return 'refused';
-    if (active.length > 0 && active.every((d) => d.trust === 'trusted' && d.verified)) return 'verified';
-    return 'unchecked';
+    return weakestTrust(rows.filter((d) => d.active).map(deviceTrust));
 }
 
 /** The shield itself: `<svg class="shield shield--{trust} shield--{fill}">`, in currentColor. */
@@ -224,12 +322,16 @@ export function senderDevice(m: Message, theirs: DeviceList | null, mine: Device
  * The trust of the key behind a row, as a word for its shield's title, from
  * the shield's trust and what the chat view looked up (`senderTrust`:
  * `verified`, `trusted`, `undecided`, `untrusted`, `compromised`): Verified,
- * Trusted without checking, Undecided, Refused, Compromised.
+ * Trusted, not verified (as the Encryption page says it), Undecided,
+ * Refused, Compromised; an unchecked one with nothing looked up is Trusted
+ * without checking, as before.
  */
 export function shieldTrustWord(trust: ShieldTrust, detail = ''): string {
     switch (trust) {
         case 'verified':
             return t('Verified');
+        case 'trusted':
+            return t('Trusted, not verified');
         case 'refused':
             return detail === 'compromised' ? t('Compromised') : t('Refused');
         default:

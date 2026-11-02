@@ -282,6 +282,28 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_row_with_a_control_character_is_not_written_and_an_empty_account_is_ignored() {
+        let mut lists = Lists::new();
+        let mut rules = HashMap::new();
+        rules.insert("bad\njid@x".to_owned(), Rule { until: String::new(), mentions: false });
+        rules.insert("good@x".to_owned(), Rule { until: String::new(), mentions: true });
+        lists.insert("ann@x".to_owned(), rules);
+        let text = to_text(&lists);
+        assert!(text.ends_with("\nann@x\tgood@x\t\t1\n") && !text.contains("bad"), "{text}");
+        let dir = std::env::temp_dir().join(format!("anotherim-mutes-empty-{}", std::process::id()));
+        let m = PushMutes::load(dir.join("push-mutes.tsv"));
+        m.set("", vec![("x@y".to_owned(), Rule { until: String::new(), mentions: false })]).unwrap();
+        assert!(!dir.join("push-mutes.tsv").exists(), "nothing written for no account");
+    }
+
+    #[test]
+    fn a_date_with_letters_bad_separators_or_a_bad_offset_is_none() {
+        for junk in ["2026-0x-21T14:13:20Z", "2026/09/21T14:13:20Z", "2026-09-21T14:13:20+25:00", "2026-09-21T14:13:20+02-00", "2026-09-21T14:13:20#"] {
+            assert_eq!(rfc3339_ms(junk), None, "{junk}");
+        }
+    }
+
     const NOW: i64 = 1_790_000_000_000; // 2026-09-21
     const ACC: &str = "ann@another.im";
 
@@ -419,8 +441,8 @@ mod tests {
         // nothing kept yet: every push as before
         let first = PushMutes::load(path.clone());
         assert_eq!(first.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
-        first.set(ACC, [("Lobby@rooms.example.org".to_owned(), r("never", false)), ("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
-        first.set("pavel@another.im", [("lobby@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        first.set(ACC, vec![("Lobby@rooms.example.org".to_owned(), r("never", false)), ("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        first.set("pavel@another.im", vec![("lobby@rooms.example.org".to_owned(), r("never", true))]).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -442,10 +464,10 @@ mod tests {
         .into();
         assert_eq!(next.silenced_keys(ACC, &keys, NOW), vec![format!("{ACC}\u{1f}lobby@rooms.example.org")]);
         // the room unmuted: the list sent again without it replaces the old
-        next.set(ACC, [("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        next.set(ACC, vec![("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
         assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
         // nothing muted any more on that account
-        next.set(ACC, []).unwrap();
+        next.set(ACC, Vec::new()).unwrap();
         let last = PushMutes::load(path.clone());
         assert_eq!(last.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Show);
         assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Silent);
@@ -460,7 +482,7 @@ mod tests {
         let path = dir.join("push-mutes.tsv");
         // the page sends the account as typed; mod_apush names it nodeprepped
         let page = PushMutes::load(path.clone());
-        page.set("Ann@Another.IM", [("lobby@rooms.example.org".to_owned(), r("never", false))]).unwrap();
+        page.set("Ann@Another.IM", vec![("lobby@rooms.example.org".to_owned(), r("never", false))]).unwrap();
         let push = PushMutes::load(path.clone());
         assert_eq!(push.decide("ann@another.im", "Lobby@Rooms.example.org", false, false, NOW), Decision::Drop);
         assert_eq!(push.decide("Ann@Another.IM", "lobby@rooms.example.org", false, false, NOW), Decision::Drop);

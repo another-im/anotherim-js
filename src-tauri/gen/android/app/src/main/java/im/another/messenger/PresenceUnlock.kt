@@ -57,9 +57,20 @@ import javax.crypto.spec.GCMParameterSpec
  * `setInvalidatedByBiometricEnrollment(false)`, on purpose: the default
  * would destroy the key the day the person adds a fingerprint, and with it
  * the only key this phone has to their messages. A new fingerprint is
- * already gated by the phone's credential, and the recovery phrase (the
- * passphrase slot of both keyrings) stays the way in when the key is lost
- * for any other reason (a Keystore wipe, a removed screen lock).
+ * already gated by the phone's credential.
+ *
+ * What is NOT avoidable: Android destroys an authentication-bound key for
+ * good when the phone's screen lock is removed (the Keystore answers
+ * KeyPermanentlyInvalidatedException, [KeyGone] here), and a Keystore
+ * wipe or a restore onto another phone loses it too. Since encryption by
+ * default (2026-10-25) there is no passphrase and no recovery key (the
+ * user's ruling), so on a store encrypted since then K2 is the only way
+ * into the messages, and losing it loses every account's messages,
+ * roster and OMEMO identity on this phone; the gate can then only offer
+ * Start over. Behaviour stays so (the user, 2026-10-26: "warn and
+ * explain"): the page says it where encryption is explained and in
+ * Settings' security section. Only a store from before 2026-10-25 that
+ * still has a passphrase slot can be opened with that passphrase instead.
  *
  * A phone with no secure lock screen cannot make an authentication-bound
  * key (the Keystore throws at generation). There K2 is sealed under a key
@@ -173,17 +184,45 @@ object PresenceUnlock {
 
   private fun file(context: Context) = File(context.noBackupFilesDir, FILE)
 
-  /** Whether this phone keeps a sealed presence key. */
-  fun saved(context: Context): Boolean = file(context).isFile
+  private fun pending(context: Context) = File(context.noBackupFilesDir, "$FILE.new")
+
+  /**
+   * A new K2 left under its new name (the audit of 2026-10-26, finding 2)
+   * becomes the kept one. [make] seals it under a Keystore key made right
+   * after the old one was dropped, so whatever the kept file holds can
+   * never be opened again, and the new one may be what the store has: the
+   * store's `split`/`set_device_key` answered an error after it took the
+   * key (libtacky's staged swap, finished at the next start), or the
+   * process died before the rename. Nothing is lost by keeping it; a key
+   * the store refused before writing anything was deleted by [make].
+   */
+  private fun settle(context: Context) {
+    val next = pending(context)
+    if (!next.isFile) return
+    if (next.renameTo(file(context))) {
+      Durable.syncDir(context.noBackupFilesDir)
+      Log.i(TAG, "the presence key left by an unfinished change is the kept one now")
+      hardwareKnown = null
+    } else {
+      Log.w(TAG, "could not put the pending presence key in place")
+    }
+  }
+
+  /**
+   * Whether this phone keeps a sealed presence key (or one [settle] will
+   * put in place; only [unseal] moves it, on the requests' own thread).
+   */
+  fun saved(context: Context): Boolean = file(context).isFile || pending(context).isFile
 
   /**
    * Whether K2 here is released by the phone's hardware only to the person
    * (`deviceUnlockHardware`, the page's honest note when false). False is
    * also the promise that no prompt is ever shown for K2 on this phone:
    * [authorised] asks the person only when the sealing key needs them, and
-   * this is the sealing key's own word. The page says the messages lock
-   * with the phone only when this is true, and DeviceLock closes them as
-   * the phone locks only behind a secure keyguard, where it is.
+   * this is the sealing key's own word. The page says the messages need
+   * the fingerprint again after the app was closed only when this is true;
+   * where it is false DeviceLock closes them whenever the app leaves the
+   * foreground.
    *
    * Cheap enough to ask often: the Keystore lookup behind it (a binder
    * round trip and a KeyInfo) is done once and the answer kept for the
@@ -272,7 +311,7 @@ object PresenceUnlock {
   /** The sealed key and its Keystore entry gone. */
   fun forget(context: Context) {
     file(context).delete()
-    File(file(context).path + ".new").delete()
+    pending(context).delete()
     try {
       sealer.forget()
     } catch (e: Exception) {
@@ -293,7 +332,8 @@ object PresenceUnlock {
   private fun make(context: Context, prompt: Prompt, title: String, subtitle: String, use: (ByteArray) -> String): String {
     val key = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
     val f = file(context)
-    val next = File(f.path + ".new")
+    val next = pending(context)
+    var given = false
     try {
       try {
         sealer.forget()
@@ -307,23 +347,38 @@ object PresenceUnlock {
       c.updateAAD(AAD)
       val iv = c.iv
       if (iv == null || iv.size != IV_BYTES) return "the presence key's seal has no iv"
-      next.writeBytes(byteArrayOf(VERSION) + iv + c.doFinal(key))
+      Durable.write(next, byteArrayOf(VERSION) + iv + c.doFinal(key))
+      given = true
       val err = use(key)
       if (err.isNotEmpty()) {
-        next.delete()
+        keepOrDrop(next, err)
         return err
       }
-      if (!next.renameTo(f)) {
-        next.delete()
-        return "could not keep the presence key"
-      }
+      // The store has it: a failed rename leaves it under the new name,
+      // which [settle] puts in place at the next look.
+      if (next.renameTo(f)) Durable.syncDir(f.parentFile) else Log.w(TAG, "the presence key stays under its new name")
       hardwareKnown = null
       return ""
     } catch (e: Exception) {
-      next.delete()
-      return e.message ?: e.toString()
+      val err = e.message ?: e.toString()
+      if (given) keepOrDrop(next, err) else next.delete()
+      return err
     } finally {
       key.fill(0)
+    }
+  }
+
+  /**
+   * After [use] answered an error: the new key's file goes when the store
+   * refused it before writing anything (DeviceUnlock.refusedBeforeWriting),
+   * else it stays and [settle] makes it the kept one, since the store may
+   * have it and the old one opens nothing any more.
+   */
+  private fun keepOrDrop(next: File, err: String) {
+    if (DeviceUnlock.refusedBeforeWriting(err) || err == CANCELLED) {
+      next.delete()
+    } else {
+      Log.w(TAG, "the store may already have the new presence key ($err); it is kept")
     }
   }
 
@@ -332,8 +387,23 @@ object PresenceUnlock {
    * time ([Unsealed]). The caller zeroes the bytes.
    */
   private fun unseal(context: Context, prompt: Prompt, title: String, subtitle: String): Unsealed {
+    settle(context)
+    // A new key [settle] could not put in place is the one sealed under
+    // the current Keystore key (the audit of 2026-10-27, finding 2): read
+    // from its new name, or [turnOnWith] would take it as gone and [make]
+    // would drop the Keystore key that seals it. The kept file only when
+    // that one is no key at all (its file of another version or length).
+    val next = pending(context)
     val f = file(context)
+    if (next.isFile) {
+      val got = unsealFile(context, next, prompt, title, subtitle)
+      if (got !is Unsealed.Gone || !f.isFile) return got
+    }
     if (!f.isFile) return Unsealed.Gone(NO_KEY)
+    return unsealFile(context, f, prompt, title, subtitle)
+  }
+
+  private fun unsealFile(context: Context, f: File, prompt: Prompt, title: String, subtitle: String): Unsealed {
     return try {
       val blob = f.readBytes()
       if (blob.isEmpty() || blob[0] != VERSION) return gone("the presence key's file is of another version")

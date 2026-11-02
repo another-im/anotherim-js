@@ -8,9 +8,10 @@ import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
-import { deviceLock } from './state/device-lock.js';
+import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './views/app-shell.js';
-import { useAvatars } from './views/avatar.js';
+import { useAvatars, useNetworkBadges } from './views/avatar.js';
+import { networkBadges } from './state/network-badge.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
@@ -20,14 +21,16 @@ import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary,
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
 import { installNativeCalls } from './state/native-calls.js';
+import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
+import { captchas } from './state/captcha.js';
 import { watchInviteRefusals } from './state/muc-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
-import { tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
+import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
@@ -35,6 +38,8 @@ import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
+import { installOmemoModeReset } from './state/omemo-mode-reset.js';
+import { tauriCallHost, useCallWindows } from './state/call-window.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -70,6 +75,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // at 6 s, the call at 20 s), for screens that must not change
         // under a check.
         const { MockTransport } = await import('./protocol/mock/mock-transport.js');
+        // `?showcase`: the README's invented world instead of the test fixtures.
+        if (params.has('showcase')) (await import('./protocol/mock/showcase.js')).useShowcase();
         // `?keyonly` with `?storage=locked`: a store this device's key
         // alone opened, whose key the stand-in keyring (`?keyring=`) no
         // longer has -- the gate's "Your data cannot be opened".
@@ -78,6 +85,12 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
             accounts: params.has('fresh') ? [] : undefined,
             autoScript: !params.has('quiet'),
+            // `?offline`: the installation was left in offline mode (state/offline.ts).
+            ...(params.has('offline') ? { settings: { offline: '1' } } : {}),
+            // `?uploads`: the backend uploads from a path, as in the apps, so
+            // sent files leave copies (state/outbox.ts) and Media and
+            // storage has its cache rows.
+            ...(params.has('uploads') ? { hostUploads: true } : {}),
         });
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps
@@ -136,6 +149,8 @@ export async function main(): Promise<void> {
     // The wasm worker's own HTTP (OAuth's exchanges) is the page's fetch.
     if (transport instanceof WorkerTransport) serveWorkerHttp(backend);
     installShellBack(store);
+    // Defined early, since the Android shell may poke them at any time; what
+    // they say before the backend is up waits for it (Backend.notify).
     installShellLiveness(store);
     // The messages lock with the device (state/device-lock.ts): this page
     // reloads when the shell closes their tier, and the gate asks again.
@@ -143,7 +158,9 @@ export async function main(): Promise<void> {
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);
-    if (!beside) installNetworkWatch(store);
+    // The call tones (state/call-sounds.ts): the main window's alone; the
+    // ringtone not on Android, whose shell rings an incoming call itself.
+    if (!beside) installCallSounds(store, { ring: !androidShell() });
     // XEP-0352 from the page's visibility (and the desktop window's focus);
     // Android's shell says it itself, and a window beside the main one
     // leaves it to that one.
@@ -151,16 +168,22 @@ export async function main(): Promise<void> {
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
+    // A room's CAPTCHA on our join (state/captcha.ts), from the start too;
+    // its dialog in the main window alone, which hears the same events.
+    captchas(store).prompts = !beside;
     // A room's refusal of an invitation of ours comes after the picker is gone.
     watchInviteRefusals(store);
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);
+    // The network a contact on a gateway lives on, on their picture.
+    useNetworkBadges(networkBadges(store));
     useTints(store.colors);
     const inTauri = TauriTransport.available();
     // A press on empty space keeps the caret in the field, and in the shells
-    // a right-click nothing claims shows no webview menu (views/empty-space.ts).
-    installEmptySpace(document, { shell: inTauri, dev: import.meta.env.DEV });
+    // a right-click nothing claims shows no webview menu; the desktop's
+    // shows none outside a text field at all (views/empty-space.ts).
+    installEmptySpace(document, { shell: inTauri, desktop: inTauri && !androidShell(), dev: import.meta.env.DEV });
     // A pinch never zooms the page (views/no-zoom.ts).
     installNoZoom(window);
     const deliveryEnv = await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
@@ -170,7 +193,12 @@ export async function main(): Promise<void> {
     const android = androidShell();
     // The desktop app's other windows (state/windows.ts): New window in the
     // account menu, and their focus for the notices below.
-    if (inTauri && !android) usePageWindows(tauriWindows, win);
+    if (inTauri && !android) {
+        usePageWindows(tauriWindows, win);
+        // A call in a window of its own (state/call-window.ts): the main
+        // window makes and owns them, a window beside it brings one up.
+        useCallWindows(store, tauriCallHost, !beside);
+    }
     else if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('windows')) {
         // The mock with a stand-in (`?windows`): the menu's entries, no window.
         const mock = mockPageWindows();
@@ -205,6 +233,12 @@ export async function main(): Promise<void> {
     // A room's level and pin read back from its bookmark when another
     // client changes them (state/room-mirror.ts): the main window's alone.
     if (!beside) roomMirror(store).watch();
+    // The chats left on one OMEMO version put back to auto, once per
+    // account (state/omemo-mode-reset.ts): the main window's alone.
+    if (!beside) installOmemoModeReset(store);
+    // The chat on screen as the phone locked opens again once the messages
+    // are open (Android's silent reopen at the unlock, state/device-lock.ts).
+    if (notifications) reopenLockChat(store, activate);
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));
@@ -225,6 +259,13 @@ export async function main(): Promise<void> {
         // outside the desktop app; the WebKit smoke's screens use it.
         useTrayShell(() => mockTrayShell(params.get('tray') !== 'none'));
         trayOf(store);
+    }
+    if (!inTauri && !(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('frame')) {
+        // The mock as the Linux desktop app's window (`?frame`): its own
+        // title bar buttons and its rounded, shadowed frame, for the
+        // README's desktop picture (tools/screenshots.py).
+        useWindowShell(mockWindowShell);
+        windowFrame();
     }
     let push: Push;
     if (inTauri) {
@@ -275,6 +316,10 @@ export async function main(): Promise<void> {
     if (!beside && android) installShareIn(store, android);
 
     await backend.start();
+    // The page engine's own online/offline, read once the backend is up: an
+    // offline start (a gap after an unlock, a handover, Doze) is said to it
+    // then, never into a boot still under way.
+    if (!beside) installNetworkWatch(store);
     // `(N) another.im`: the tab's title, the desktop window's, and the
     // shell's launcher badge (state/unread.ts).
     installWindowTitle(unreadTotal(store));

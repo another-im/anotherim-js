@@ -1,14 +1,15 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind } from '../protocol/model.js';
+import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
+import { captchas } from '../state/captcha.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
-import { isSelfChat } from '../state/self-chat.js';
+import { isSelfChat, selfName } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
@@ -17,9 +18,9 @@ import { isMuted } from '../state/mute.js';
 import { notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
-import { accountMenuItems } from './account-menu.js';
+import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
+import { OFFLINE, STATUS_DOTS, offlineHeld, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -31,10 +32,25 @@ import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
 import { seenShow } from '../state/idle.js';
+import { gatewayShow } from '../state/last-activity.js';
 import { unreadTotal } from '../state/unread.js';
+import { tags } from '../state/tags.js';
+import './tag-bar.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
+import { directLockLabel, isMtproto, isMtprotoDirect, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
+import { networkName } from '../state/gateways.js';
+import { gatewayChats } from '../state/gateway-chat.js';
+import { addressStyles, addressTag } from './address-tag.js';
+import { addListSearch } from './list-search.js';
+import { isSecret, secretName, secretPeer } from '../state/secret-chat.js';
+import { secretListLine } from './secret-words.js';
+import { secretLock, secretLockStyles } from './secret-lock.js';
+import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
+import { secretChats } from '../state/otr.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -109,7 +125,7 @@ function kindWord(m: Message, kind: PreviewKind): string {
         case 'voice':
             return t('Voice message');
         case 'video':
-            return a?.kind === 'video_note' ? t('Video message') : t('Video');
+            return a?.kind === 'video_note' ? t('Video message') : a?.kind === 'animation' ? t('GIF') : t('Video');
         default:
             return a?.name || t('File');
     }
@@ -190,6 +206,9 @@ export class AimChatList extends LitElement {
         sharedStyles,
         chatRowStyles,
         typingStyles,
+        addressStyles,
+        secretLockStyles,
+        experimentalBadgeStyles,
         css`
             :host {
                 position: relative;
@@ -216,6 +235,11 @@ export class AimChatList extends LitElement {
                the window (one pane, app-shell.ts), else the chat's. */
             header .find {
                 margin-inline-start: auto;
+            }
+
+            /* The tags button lit while the tag bar is out. */
+            header .tags-toggle[aria-pressed='true'] {
+                color: var(--accent);
             }
 
             @media (min-width: 721px) {
@@ -302,7 +326,7 @@ export class AimChatList extends LitElement {
                 padding: 0 4px;
                 border-radius: 999px;
                 border: 2px solid var(--surface);
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 font-size: 10px;
                 font-weight: 700;
@@ -479,7 +503,7 @@ export class AimChatList extends LitElement {
                 width: 52px;
                 height: 52px;
                 border-radius: 50%;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 box-shadow: var(--shadow-sheet);
                 place-items: center;
@@ -518,7 +542,41 @@ export class AimChatList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* A Telegram secret chat (state/mtproto.ts): its padlock green once ready, its name struck once ended. */
+            .secret-glyph {
+                flex: 0 0 auto;
+                display: inline-flex;
+                color: var(--text-dim);
+            }
+
+            .secret-glyph.secret--ready {
+                color: var(--positive);
+            }
+
+            .name--ended {
+                text-decoration: line-through;
+                color: var(--text-dim);
+            }
+
+            /* An offered secret chat's answer, under its row. */
+            .secret-offer {
+                display: flex;
+                justify-content: flex-end;
+                gap: 6px;
+                padding: 0 var(--list-gutter, 12px) 8px;
+            }
+
+            .secret-offer .btn {
+                padding-block: 3px;
+            }
+
             /* Ahead of the words: "Me:" or the nick, then the media kind's glyph. */
+            /* A Telegram-style secret chat's "Experimental", leading its second line so the name keeps its room. */
+            .preview .exp-badge {
+                margin-right: 6px;
+                vertical-align: 1px;
+            }
+
             .preview .lead {
                 color: var(--text-dim);
             }
@@ -622,12 +680,18 @@ export class AimChatList extends LitElement {
     #offUnread: (() => void) | undefined;
     #offTyping: (() => void) | undefined;
     #offRequests: (() => void) | undefined;
+    #offSecret: (() => void) | undefined;
+    /** The tag bar's place and the tag in front narrow the rows. */
+    #offTags: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
+
+    #offListSearch: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
+        this.#offListSearch ??= addListSearch(this);
     }
 
     override willUpdate(changed: Map<string, unknown>) {
@@ -649,7 +713,7 @@ export class AimChatList extends LitElement {
             if (this.store) {
                 const offPrefs = preferences(this.store).subscribe(() => this.requestUpdate());
                 // The dots follow their switch at once, before Preferences has loaded too.
-                const offDots = this.store.settings.subscribe((key) => key === STATUS_DOTS && this.requestUpdate());
+                const offDots = this.store.settings.subscribe((key) => (key === STATUS_DOTS || key === OFFLINE) && this.requestUpdate());
                 this.#offPrefs = () => (offPrefs(), offDots());
             } else this.#offPrefs = undefined;
             this.#offUnread?.();
@@ -660,11 +724,24 @@ export class AimChatList extends LitElement {
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offRequests?.();
             this.#offRequests = this.store ? subscriptionRequests(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offTags?.();
+            this.#offTags = this.store ? tags(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offSecret?.();
+            if (this.store) {
+                const offSecret = mtproto(this.store).subscribe(() => this.requestUpdate());
+                // A stranger behind a gateway known late (`disco info`) says "via Telegram" then.
+                const offGateways = gatewayChats(this.store).subscribe(() => this.requestUpdate());
+                // A gateway's chat list arriving while the search holds words.
+                const offListed = gatewayContacts(this.store).subscribe(() => this.filter.trim() && this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed());
+            } else this.#offSecret = undefined;
         }
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offListSearch?.();
+        this.#offListSearch = undefined;
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
         this.#offAccounts?.();
@@ -679,6 +756,10 @@ export class AimChatList extends LitElement {
         this.#offTyping = undefined;
         this.#offRequests?.();
         this.#offRequests = undefined;
+        this.#offSecret?.();
+        this.#offSecret = undefined;
+        this.#offTags?.();
+        this.#offTags = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -693,9 +774,11 @@ export class AimChatList extends LitElement {
      * sidebar. Remove sidebar completely."): our avatar with the
      * connection's dot, our nickname or JID over our presence -- the status
      * text while connected, else the show in words, else the connection in
-     * words -- as one button that opens the account menu (the other
-     * accounts to switch to, the account's own items, Add an account, and
-     * the app's settings); then the search glass and the pencil, whose menu
+     * words -- as one button that opens the account menu (the account's
+     * own items) on a click, and on a right-click or a long press the aux
+     * one (the accounts to switch to, Add an account and the app's own
+     * items); then the gear, which opens Settings (2026-11-01; the "…"
+     * menu before it, 2026-10-27), the search glass and the pencil, whose menu
      * starts a chat or finds one (the user, 2026-10-10: "there should be two
      * icons, search and write"), the size of the chat header's tools.
      */
@@ -708,14 +791,27 @@ export class AimChatList extends LitElement {
         const online = state === 'connected';
         const me = store ? ownPresence(store).of(acc) : null;
         const name = (store && ownPresence(store).name(acc)) || shortJid(acc);
-        const line = !acc ? '' : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
+        // Offline mode (state/offline.ts) is said plainly, whatever the connection is doing.
+        const held = !!store && offlineHeld(store.settings);
+        const line = !acc ? '' : held ? t('Offline') : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
         // The dot: the show's colour while online (as a peer's), the connection's otherwise.
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
         // What waits in the accounts not in front, as Telegram marks its account switcher.
         const others = store ? this.#othersUnread(store) : 0;
         return html`<div class="title" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
-            <button class="me" data-window-drag-through title=${`${acc} \u2014 ${line}`} @click=${this.#meMenu}>
+            <button
+                class="me"
+                data-window-drag-through
+                title=${`${acc} \u2014 ${line}`}
+                aria-haspopup="menu"
+                @click=${this.#meMenu}
+                @contextmenu=${this.#meAux}
+                @pointerdown=${this.#mePressStart}
+                @pointermove=${(e: PointerEvent) => this.#pressMove(e)}
+                @pointerup=${() => this.#cancelPress()}
+                @pointercancel=${() => this.#cancelPress()}
+            >
                 <span class="face">
                     <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
                     <span class="state state--${tone}"></span>
@@ -734,9 +830,22 @@ export class AimChatList extends LitElement {
                 </span>
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
+            <button class="tool settings" title=${t('Settings')} @click=${this.#settings}>
+                ${icon('settings', 18)}<span class="sr-only">${t('Settings')}</span>
+            </button>
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
                 ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
             </button>
+            ${store
+                ? html`<button
+                      class="tool tags-toggle"
+                      title=${t('Tags')}
+                      aria-pressed=${tags(store).barShown ? 'true' : 'false'}
+                      @click=${this.#toggleTags}
+                  >
+                      ${icon('tags', 18)}<span class="sr-only">${t('Tags')}</span>
+                  </button>`
+                : nothing}
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
@@ -747,21 +856,71 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the account row (account-menu.ts): every account
-     * with its status, Add account, then Set status, My profile, Saved
-     * messages, Contacts, Settings, and More with the server's own.
+     * The account menu from the account row (account-menu.ts): Set status
+     * through XML console, then Change account ›, Disconnect and Log out….
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
-        const acc = this.acc;
-        const r = (e.currentTarget as Element).getBoundingClientRect();
-        const at = { x: r.left, y: r.bottom + 4 };
-        const add = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
-        store.ui.menu({ ...at, items: accountMenuItems(store, acc, add, at) });
+        if (this.#swallowClick) {
+            this.#swallowClick = false;
+            return;
+        }
+        const at = this.#under(e.currentTarget as Element);
+        store.ui.menu({ ...at, items: accountMenuItems(store, this.acc, this.#addAccount, at) });
     };
 
-    /** The pencil's menu: New chat, then the `compose` menu (Saved messages, Join room, Find people, Invite). */
+    /**
+     * The aux account menu, on a right-click, the context-menu key (Shift+F10)
+     * or a long press on the account row: the accounts to switch to, then the
+     * app's own items. Under the row, wherever the press was.
+     */
+    #meAux = (e: MouseEvent) => {
+        e.preventDefault();
+        // A touch's own contextmenu, before our timer: the click after it opens nothing.
+        if (this.#press) this.#swallowClick = true;
+        this.#cancelPress();
+        this.#openAux(e.currentTarget as Element);
+    };
+
+    #openAux(row: Element) {
+        const store = this.store;
+        if (!store) return;
+        const at = this.#under(row);
+        store.ui.menu({ ...at, items: accountSwitcherItems(store, this.acc, this.#addAccount, at) });
+    }
+
+    /** A touch held on the account row opens the aux menu, as a right-click does (the chat rows' long press). */
+    #mePressStart = (e: PointerEvent) => {
+        this.#cancelPress();
+        this.#swallowClick = false;
+        if (e.pointerType !== 'touch') return;
+        const row = e.currentTarget as Element;
+        const { clientX: x, clientY: y } = e;
+        const timer = setTimeout(() => {
+            this.#press = undefined;
+            this.#swallowClick = true;
+            this.#openAux(row);
+        }, LONG_PRESS_MS);
+        this.#press = { timer, x, y };
+    };
+
+    /**
+     * The list header's gear, left of the search glass: Settings, no menu
+     * (the user, 2026-11-01: 'the "..." change to gearbox icon which should
+     * open settings because except settings there is nothing').
+     */
+    #settings = () => this.store?.ui.open('preferences');
+
+    #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+
+    /** Where a menu from the account row opens: under it, at its left edge. */
+    #under(row: Element): { x: number; y: number } {
+        const r = row.getBoundingClientRect();
+        return { x: r.left, y: r.bottom + 4 };
+    }
+
+    /** The pencil's menu: New chat, then the `compose` menu (Join room, Find people, Invite). */
     #composeMenu = (e: MouseEvent) => {
         if (!this.store) return this.#newChat();
         const r = (e.currentTarget as Element).getBoundingClientRect();
@@ -808,6 +967,7 @@ export class AimChatList extends LitElement {
     override render() {
         const rows = this.#filtered();
         const found = this.#contacts();
+        const listed = this.#gatewayFound(rows, found);
         const many = this.#accounts(rows) > 1;
         return html`
             <header data-window-drag>
@@ -833,6 +993,9 @@ export class AimChatList extends LitElement {
                           </button>`
                         : nothing}
                 </div>
+                ${this.#tagsShown
+                    ? html`<aim-tag-bar .store=${this.store!} .acc=${this.acc} .rows=${chatActions(this.store!).untagged(this.chats, this.acc)}></aim-tag-bar>`
+                    : nothing}
             </header>
             <div class="scroll">
                 ${this.store ? html`<aim-delivery-banner .store=${this.store}></aim-delivery-banner>` : nothing}
@@ -851,12 +1014,21 @@ export class AimChatList extends LitElement {
                               ${repeat(found, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
                           </ul>`
                     : nothing}
+                ${listed.rows.length
+                    ? html`<div class="section gateway-section">${listed.network}</div>
+                          <ul class="gateway-chats">
+                              ${repeat(listed.rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
+                          </ul>
+                          ${listed.more > 0
+                              ? html`<p class="empty gateway-more">${tn('{n} more: type more of the name', '{n} more: type more of the name', listed.more)}</p>`
+                              : nothing}`
+                    : nothing}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
                           .acc=${this.acc}
                           .query=${this.filter}
-                          .chatMatches=${rows.length + found.length}
+                          .chatMatches=${rows.length + found.length + listed.rows.length}
                       ></aim-message-hits>`
                     : nothing}
             </div>
@@ -881,8 +1053,19 @@ export class AimChatList extends LitElement {
         const acc = chatAcc(c, this.acc);
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
-        // A private message is the occupant's in the room they are in: "nick · Room".
-        const name = self ? t('Saved messages') : pm ? `${pmNick(c)} · ${pmRoomName(c)}` : c.name || shortJid(c.jid);
+        // A secret chat (OTR, this device only) is the contact's: their name
+        // and picture, a padlock before the name, Telegram's way.
+        const otr = isSecret(c);
+        const peer = otr ? secretPeer(c) : c.jid;
+        // A private message is the occupant's in the room they are in: "nick
+        // · Room". The chat with oneself is ours: our name and picture.
+        const name = self
+            ? selfName(this.store, acc)
+            : pm
+              ? `${pmNick(c)} · ${pmRoomName(c)}`
+              : otr
+                ? secretName(c, this.chats)
+                : c.name || shortJid(c.jid);
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
@@ -906,11 +1089,38 @@ export class AimChatList extends LitElement {
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
-        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
+        // An OTR secret chat's dot is its contact's, as their ordinary row has it.
+        const peerRow = otr ? this.chats.find((x) => x.jid === peer && chatAcc(x, this.acc) === acc) : undefined;
+        const presence = otr ? (c.presence ?? peerRow?.presence) : c.presence;
+        const idleSince = otr ? (c.idle_since ?? peerRow?.idle_since) : c.idle_since;
+        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone((this.store && !engaged ? gatewayShow(this.store, acc, peer, presence, idleSince) : undefined) ?? seenShow(presence, idleSince, Date.now(), engaged));
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
-        return html`<li aria-current=${open ? 'true' : 'false'}>
+        // A Telegram secret chat: the contact's picture, the padlock with the
+        // plane after the name in its state's tone (grey asked or offered,
+        // green ready, the name struck once ended), and where it stands in
+        // place of an empty preview; an offer carries Accept and Decline.
+        const secret = isMtproto(c) && !!this.store;
+        const sinfo = secret ? mtproto(this.store!).info(acc, c.jid) : null;
+        const sstate = sinfo?.state ?? '';
+        // A Telegram-style one with an XMPP contact's device (experimental):
+        // the badge, and once ready the lock in its verification's tone, as
+        // an OTR row has it -- yellow until the user compared the key.
+        const direct = secret && (isMtprotoDirect(c) || !!sinfo?.direct);
+        const secretLabel = direct ? t('Telegram-style secret chat') : t('Telegram secret chat');
+        // A name its person chose and nobody vouched for has their address
+        // beside it, dim, on the same line (state/stranger-name.ts).
+        const address = self || pm || otr ? '' : strangerAddress(this.store, acc, c);
+        // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
+        return html`<li
+            aria-current=${open ? 'true' : 'false'}
+            data-jid=${c.jid}
+            data-secret=${secret ? sstate || 'unknown' : otr ? c.otr_state || 'plaintext' : nothing}
+            ?data-pinned=${!!c.pinned}
+            ?data-muted=${muted}
+            data-unread=${c.unread ?? 0}
+        >
             <button
                 class="row"
                 @click=${() => {
@@ -933,18 +1143,25 @@ export class AimChatList extends LitElement {
                 <span class="face">
                     <aim-avatar
                         .acc=${acc}
-                        .jid=${c.jid}
+                        .jid=${secret ? mtprotoPeer(c) : peer}
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
-                        .mark=${self ? 'bookmark' : ''}
                     ></aim-avatar>
-                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${c.presence ?? ''}></span>` : nothing}
+                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${presence ?? ''} title=${showText(presence)}></span>` : nothing}
                 </span>
                 <span class="who">
                     <span class="line">
                         <span class="title">
-                            <span class="name ${tone}">${name}</span>
+                            <span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${address ? 'name--stranger' : ''}">${name}</span>
+                            ${addressTag(address)}
+                            ${otr ? secretLock(c.otr_trust ?? 'untrusted') : nothing}
+                            ${secret
+                                ? html`<span class="secret-glyph secret--${sstate || 'unknown'}" title=${secretLabel}
+                                      >${icon('secretChat', 15)}<span class="sr-only">${secretLabel}</span></span
+                                  >`
+                                : nothing}
+                            ${direct && sstate === 'ready' ? secretLock(sinfo?.verified ? 'manual' : 'untrusted', 14, directLockLabel(!!sinfo?.verified)) : nothing}
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
                             ${pm
                                 ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`
@@ -955,7 +1172,7 @@ export class AimChatList extends LitElement {
                         <span class="when">${rowStamp(c.last_activity)}</span>
                     </span>
                     <span class="line">
-                        <span class="preview">
+                        <span class="preview">${direct ? experimentalBadge() : nothing}
                             ${typed
                                 ? html`<span class="typing-line">${typingDots()}${typed}</span>`
                                 : draft
@@ -966,7 +1183,13 @@ export class AimChatList extends LitElement {
                                           : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
-                                      : c.jid}
+                                      : secret
+                                        ? html`<span class="secret-state ${sstate === 'offered' ? 'asking' : ''}"
+                                              >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name, '', direct, sinfo?.reason ?? '') || secretLabel}</span
+                                          >`
+                                        : otr
+                                          ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`
+                                          : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)
@@ -988,6 +1211,18 @@ export class AimChatList extends LitElement {
                     </span>
                 </span>
             </button>
+            ${secret && sstate === 'offered'
+                ? html`<div class="secret-offer">
+                      <button class="btn btn--quiet decline" @click=${() => void mtproto(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
+                      <button class="btn accept" @click=${() => void mtproto(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
+                  </div>`
+                : nothing}
+            ${otr && c.otr_state === 'pending' && this.store
+                ? html`<div class="secret-offer">
+                      <button class="btn btn--quiet decline" @click=${() => secretChats(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
+                      <button class="btn accept" @click=${() => secretChats(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
+                  </div>`
+                : nothing}
         </li>`;
     }
 
@@ -1003,7 +1238,7 @@ export class AimChatList extends LitElement {
         const self = selfFirst(this.acc);
         const active = this.chats.filter(isListed).sort((a, b) => self(a, b) || byPin(a, b));
         if (!q) return active;
-        return active.filter((c) => matchesFilter(c, q, this.acc));
+        return active.filter((c) => matchesFilter(c, q, this.acc, '', isSelfChat(c, chatAcc(c, this.acc)) ? selfName(this.store, chatAcc(c, this.acc)) : ''));
     }
 
     /**
@@ -1017,13 +1252,34 @@ export class AimChatList extends LitElement {
         return chatActions(this.store).contacts(this.chats, this.acc || this.store.state.activeAccount);
     }
 
-    /** Why the list is empty: the search, or no chat at all. */
+    /**
+     * While the box holds words, the chats a linked gateway lists that match
+     * and are neither a chat nor a contact the list shows (state/
+     * gateway-contacts.ts): under the network's name, the first 50 and a
+     * count of the rest. Opening one adds nobody to the roster.
+     */
+    #gatewayFound(rows: ChatEntry[], found: ChatEntry[]): { rows: ChatEntry[]; more: number; network: string } {
+        const none = { rows: [], more: 0, network: '' };
+        if (!this.store || !this.filter.trim()) return none;
+        const acc = this.acc || this.store.state.activeAccount;
+        const known = new Set([...rows, ...found, ...this.chats.filter((c) => chatAcc(c, acc) === acc)].map((c) => c.jid.toLowerCase()));
+        for (const r of this.store.state.roster) known.add(r.jid.toLowerCase());
+        const hits = gatewayContacts(this.store).search(acc, this.filter, known);
+        if (!hits.hits.length) return none;
+        const nets = [...new Set(hits.hits.map((c) => networkName(c.kind)))];
+        return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
+    }
+
+    /** Why the list is empty: the search, the tag in front, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
+        if (this.#tagsShown && tags(this.store!).active !== 'all' && this.chats.some(isListed)) return t('No chats under this tag.');
         return t('No conversations yet.');
     }
 
     #setFilter(text: string) {
+        // The first words of a search read the gateways' chat lists again.
+        if (this.store && text.trim() && !this.filter.trim()) gatewayContacts(this.store).refresh(this.acc || this.store.state.activeAccount);
         this.filter = text;
         if (this.store) chatActions(this.store).setFilter(text);
     }
@@ -1052,6 +1308,18 @@ export class AimChatList extends LitElement {
         return !this.acc || this.barShown || this.searching || this.filter !== '';
     }
 
+    /** Whether the tag bar is drawn: its button has it out, and there is an account to list. */
+    get #tagsShown(): boolean {
+        return !!this.store && !!this.acc && tags(this.store).barShown;
+    }
+
+    /** The tags button: the tag bar out or away, as the glass does the search row; kept for the next start. */
+    #toggleTags = () => {
+        if (!this.store) return;
+        const ctl = tags(this.store);
+        ctl.setBarShown(!ctl.barShown);
+    };
+
     #openSearch = async () => {
         const show = !this.#searchShown;
         this.barShown = show;
@@ -1064,6 +1332,20 @@ export class AimChatList extends LitElement {
         await this.updateComplete;
         this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
     };
+
+    /**
+     * Ctrl+F away from the input bar (chat-actions.ts; the user, 2026-11-01):
+     * the search row out, for this search only when the glass had put it
+     * away (it goes again as the focus leaves it empty, and the remembered
+     * choice stands), and the caret in it with what it holds picked.
+     */
+    async findChats(): Promise<void> {
+        if (!this.#searchShown) this.searching = true;
+        await this.updateComplete;
+        const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+        input?.focus();
+        input?.select();
+    }
 
     /** A row brought out only for a search (not the remembered one) goes when the focus leaves it empty; not while the sort button takes the press. */
     #searchBlur = (e: FocusEvent) => {
@@ -1082,13 +1364,13 @@ export class AimChatList extends LitElement {
             );
             return;
         }
-        const subtitle = roomStatusLine(c);
+        const subtitle = roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid))) || strangerAddress(this.store, acc, c);
         openMenu(
             this.store,
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? secretName(c, this.chats) : c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
         );
     }
 

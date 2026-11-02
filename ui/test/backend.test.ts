@@ -89,6 +89,61 @@ describe('Backend', () => {
         expect(transport.sent[0]).toHaveLength(3);
     });
 
+    it('queues a notify said before start, coalesces the network words, and sends them in order once up', async () => {
+        const transport = new FakeTransport();
+        const backend = new Backend(transport);
+        // An offline start after an unlock, then the shell's resume: neither throws.
+        expect(() => backend.notify('conn', 'set_online', { online: 0 })).not.toThrow();
+        backend.notify('conn', 'network_changed', {});
+        backend.notify('conn', 'set_active', { active: 1 });
+        backend.notify('account', 'enable', { acc: 'a@b' });
+        backend.notify('conn', 'set_active', { active: 0 });
+        backend.notify('conn', 'set_online', { online: 1 });
+        expect(transport.sent).toEqual([]);
+        expect(backend.queuedCount).toBe(4);
+        await backend.start();
+        expect(transport.sent).toEqual([
+            ['conn', 'network_changed', {}],
+            ['account', 'enable', { acc: 'a@b' }],
+            ['conn', 'set_active', { active: 0 }],
+            ['conn', 'set_online', { online: 1 }],
+        ]);
+        expect(backend.queuedCount).toBe(0);
+        backend.notify('conn', 'set_online', { online: 0 });
+        expect(transport.sent.at(-1)).toEqual(['conn', 'set_online', { online: 0 }]);
+    });
+
+    it('keeps notifies said while the transport comes up behind the queued ones', async () => {
+        let up!: () => void;
+        const transport = new FakeTransport();
+        const start = transport.start.bind(transport);
+        transport.start = async (f, c) => {
+            await start(f, c);
+            await new Promise<void>((r) => (up = r));
+        };
+        const backend = new Backend(transport);
+        backend.notify('conn', 'set_online', { online: 0 });
+        const started = backend.start();
+        await Promise.resolve();
+        backend.notify('conn', 'set_active', { active: 1 });
+        expect(transport.sent).toEqual([]);
+        up();
+        await started;
+        expect(transport.sent).toEqual([
+            ['conn', 'set_online', { online: 0 }],
+            ['conn', 'set_active', { active: 1 }],
+        ]);
+    });
+
+    it('still refuses a notify after stop, and drops what waited', async () => {
+        const transport = new FakeTransport();
+        const backend = new Backend(transport);
+        await backend.start();
+        await backend.stop();
+        expect(() => backend.notify('conn', 'set_active', { active: 1 })).toThrow(BackendError);
+        expect(transport.sent).toEqual([]);
+    });
+
     it('gives every request a distinct token', async () => {
         const { transport, backend } = await started();
         void backend.request('a', 'x');

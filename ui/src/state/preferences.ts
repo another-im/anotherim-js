@@ -15,18 +15,82 @@ export const AUTOFETCH_MAX = 'attachment_autofetch_max';
  */
 export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
 /**
+ * Stickers' own auto-download (the user, 2026-10-27): `everyone` (the
+ * default), `contacts` or `never`. libtacky's `http download -sticker`
+ * judges it, and keeps such a fetch https only, under 512 KiB and off the
+ * user's own network; read by `attachments.ts` too.
+ */
+export const AUTOFETCH_STICKERS = 'attachment_autofetch_stickers';
+/**
+ * Conversations' Wi-Fi rule (the user, 2026-11-01: "auto download on
+ * wifi"): `1` lets the auto-downloads above happen on a metered (mobile)
+ * connection too; `0` (the default) holds every one of them there until a
+ * tap. Only the Android app is ever metered (`state/metered.ts`). The
+ * page's own setting, read by `attachments.ts`.
+ */
+export const AUTOFETCH_METERED = 'attachment_autofetch_metered';
+/**
  * MEDIA.md §5.4: `1` delivers a 1:1 message from anyone, `0` (the default)
  * only from a contact; Tacky enforces it and announces what it dropped as
  * `message <Blocked>`.
  */
 export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
 /**
- * MEDIA.md §0.2: `1` keeps an encrypted file decrypted on disk -- in Tacky's
+ * MEDIA.md §0.2, Settings' "Attachments encryption" read inverted (on is
+ * `0`, since 2026-11-01; the key stays for the stores that have it):
+ * `1` keeps an encrypted file decrypted on disk -- in Tacky's
  * store, and here in the browser's cache -- once it is downloaded; `0` (the
  * default) keeps it as ciphertext and decrypts it in memory on every use.
  * Read by `attachments.ts` too.
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
+/**
+ * libtacky's master switch of kept history (the user, 2026-10-25: "default
+ * is on, preserve"). `1` or unset: no message is ever deleted -- each edit
+ * and a retraction keep what the message said (`message revisions`, the
+ * menu's "Edit history"), and clearing a chat archives it. `0`: an edit
+ * replaces the text, a retraction keeps nothing (its downloaded files go),
+ * and turning it off erases what was kept on this device.
+ */
+export const PRESERVE_HISTORY = 'preserve_history';
+
+/**
+ * Offline mode (the user, 2026-10-27: a toggle "which halts all
+ * networking"): libtacky's installation setting `offline`, `1` on and
+ * anything else off. libtacky holds every account's stream closed and
+ * refuses its own HTTP while it is on, at start too, since the word is in
+ * the store; the page holds its own requests (state/offline.ts).
+ */
+export const OFFLINE = 'offline';
+
+/**
+ * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
+ * making it optional"): libtacky's installation setting `link_previews`.
+ * `never`: none is attached to what we send and none is shown; `sender`
+ * (the default): the previews other people's clients attached are shown,
+ * and ours carry none; `always`: a link we send gets one too, which means
+ * this device fetches the page once as it is sent, so the site sees our
+ * address. A received preview is only ever what its sender attached:
+ * nothing is fetched to show one.
+ */
+export const LINK_PREVIEWS = 'link_previews';
+export type LinkPreviewMode = 'never' | 'sender' | 'always';
+
+/** The link-preview mode the settings read so far say (LINK_PREVIEWS); anything unknown is the default. */
+export function linkPreviewMode(settings: { get(key: string, dflt?: string): string } | undefined | null): LinkPreviewMode {
+    const v = settings ? settings.get(LINK_PREVIEWS, 'sender') : 'sender';
+    return v === 'never' || v === 'always' ? v : 'sender';
+}
+
+/** Whether the installation is in offline mode, as far as the settings read so far say. */
+export function offlineHeld(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(OFFLINE, '0') === '1';
+}
+
+/** Whether tacky keeps history (`preserve_history`, on unless `0`). */
+export function preservesHistory(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(PRESERVE_HISTORY, '1') !== '0';
+}
 /**
  * JINGLE-FT.md: `1` sends a file straight to a contact's device in a
  * one-to-one chat where both ends can; anything else (the default, the
@@ -47,17 +111,29 @@ export const SHOW_STICKERS = 'show_stickers';
 export const MESSAGE_STYLING = 'message_styling';
 /**
  * The bound on the copies of sent files the shell keeps (`state/outbox.ts`):
- * bytes, `512 MiB` by default. Oldest copies go first once the folder is
+ * bytes, `512 MiB` by default, `0` for no bound (Settings' "Cache limit",
+ * Unlimited, since 2026-11-01). Oldest copies go first once the folder is
  * over it; a copy whose upload has not succeeded never does.
  */
 export const SENT_FILES_CAP = 'sent_files_cap_bytes';
 export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
 /**
- * Where the page about the open conversation (a contact's, a room's) is
- * drawn: `modal` (the default), a sheet over the panes as it always was;
- * `sidebar`, a column beside the chat, as Telegram for macOS does. At phone
- * width there is no room beside the chat and it is the sheet either way
- * (`state/details.ts`).
+ * Where the dialogs that can sit beside the chat go (state/dialogs.ts; the
+ * user, 2026-10-27: "all of these dialogs - can be in two modes -- default
+ * (modal popups) or attached ... and the mode depends on platform,
+ * resolution and settings we have"): `auto` (the default) puts the
+ * companions -- the conversation's details, a room's members, the console,
+ * contacts, calls, media, service discovery and the like -- beside the chat
+ * on a window 1100 px wide or more with room for them; `modal` ("Popups")
+ * keeps every dialog over the window; `attached` ("Beside the chat") puts
+ * every companion beside the chat wherever it fits. A phone's window and
+ * the Android app have one pane and take the popups whatever it says.
+ */
+export const DIALOG_MODE = 'dialog_mode';
+/**
+ * 0.7's switch for the details column alone, `modal` or `sidebar`; folded
+ * into DIALOG_MODE in 0.8 (`migrateDetailsPane`) and no longer read
+ * otherwise.
  */
 export const DETAILS_PANE = 'details_pane';
 /**
@@ -86,6 +162,14 @@ export const USE_THREADS = 'use_threads';
  * Our own account's dot is the connection's, and stays.
  */
 export const STATUS_DOTS = 'status_dots';
+/**
+ * The network's mark on the picture of a contact who lives on another
+ * network through a gateway -- Telegram's plane, Matrix's bracketed m --
+ * at its top left, opposite the presence dot (state/network-badge.ts; the
+ * user, 2026-10-25: "option, enabled by default. nearby status circle in
+ * settings"): `1` (the default) draws it, `0` leaves the pictures bare.
+ */
+export const NETWORK_BADGES = 'network_badges';
 /**
  * The chat list's order and what it shows, from the sort button beside the
  * search field (chat-list.ts; the user, 2026-10-12: "Sort by activity; Sort
@@ -118,12 +202,19 @@ export const NOTIFY_THROTTLE = 'notify_throttle';
 /** The throttle's windows on offer, in seconds; 0 is Off. */
 export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
 /**
- * What Enter does in the composer, as anotherim-tui's `enter_mode` does:
- * `1` (the default, the user, 2026-10-21) adds a line, and a second Enter
- * straight after takes that line back off and sends; `0` sends at once,
- * Shift+Enter adding the line; `2` only ever adds a line, the Send button
- * and Ctrl+Enter (Cmd+Enter) sending. Read by the chat view and the thread
- * pane, which hand it to their composer.
+ * What Enter does in the composer. The platform decides the plain key (the
+ * user, 2026-11-01: "in desktop enter sends message and shift+enter
+ * newline, in mobile vice versa"): on a desktop Enter sends and Shift+Enter
+ * adds a line; on a phone or a tablet (`mobileEnter`) Enter adds a line and
+ * Shift+Enter, Ctrl+Enter (Cmd+Enter) or the Send button sends. One switch
+ * is left over it, "Send with a double Enter" (the user: "the 'double
+ * enter is send' is just option which can be turned on instead of 3-way
+ * selector"): `1` here, anotherim-tui's `enter_mode` 1, adds a line and a
+ * second Enter straight after takes that line back off and sends, on every
+ * platform. Anything else is off, so the three-way selector's stored `0`
+ * and `2` (2026-10-21 to 2026-11-01) both become the platform's own way.
+ * Read by the chat view and the thread pane, which hand it to their
+ * composer.
  */
 export const ENTER_MODE = 'enter_mode';
 export const LOG_TO_FILE = 'log_to_file';
@@ -135,17 +226,22 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
     [AUTOFETCH_MAX]: '5242880',
     [AUTOFETCH_FOREIGN]: '0',
+    [AUTOFETCH_STICKERS]: 'everyone',
+    [AUTOFETCH_METERED]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
+    [PRESERVE_HISTORY]: '1',
+    [LINK_PREVIEWS]: 'sender',
     [FILE_TRANSFER_P2P]: '0',
     [CHAT_AVATARS]: '1',
     [SHOW_STICKERS]: '1',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
-    [DETAILS_PANE]: 'modal',
+    [DIALOG_MODE]: 'auto',
     [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
+    [NETWORK_BADGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [CHATLIST_DIALOGS]: '1',
     [CHATLIST_ROOMS]: '1',
@@ -153,7 +249,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',
     [NOTIFY_THROTTLE]: '0',
-    [ENTER_MODE]: '1',
+    [ENTER_MODE]: '0',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -214,7 +310,8 @@ export class Preferences extends Observable {
     /** Read everything and push the log switches: what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { api, settings } = this.#store;
-        await settings.load(KEYS);
+        await settings.load([...KEYS, DETAILS_PANE]);
+        await migrateDetailsPane(this.#store);
         this.#loaded = true;
         this.#applyLogToFile();
         this.#applyLogLevel();
@@ -258,25 +355,66 @@ export class Preferences extends Observable {
     }
 }
 
-/** What Enter does in the composer (ENTER_MODE): `0` sends, `1` twice sends, `2` adds a line; anything else is the default. */
-export function enterMode(store: Store | undefined | null): '0' | '1' | '2' {
-    const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
-    return v === '0' || v === '2' ? v : '1';
+/**
+ * 0.7's `details_pane` folded into `dialog_mode`, once: the old key read
+ * and removed (written empty, which reads as never written). `sidebar` put
+ * the open chat's page beside it; under Auto, the default, it still is on a
+ * wide window, so `dialog_mode` is left at Auto. `modal` was the default and
+ * mostly never chosen, so it too leaves Auto rather than turn every column
+ * into a popup. A `dialog_mode` already chosen is never touched. Resolves
+ * what the old key said ('' when there was none).
+ */
+export async function migrateDetailsPane(store: Store): Promise<string> {
+    const { settings } = store;
+    let old: string;
+    try {
+        old = settings.has(DETAILS_PANE) ? settings.get(DETAILS_PANE) : await settings.read(DETAILS_PANE);
+    } catch {
+        return '';
+    }
+    if (!old) return '';
+    settings.set(DETAILS_PANE, '');
+    return old;
 }
 
-/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`). */
+/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`, "Send with a double Enter"). */
 export function doubleEnter(store: Store | undefined | null): boolean {
-    return enterMode(store) === '1';
+    const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
+    return v === '1';
 }
 
-/** Whether Enter in the composer always adds a line, Ctrl+Enter sending (ENTER_MODE `2`). */
+/**
+ * Whether Enter in the composer adds a line, Shift+Enter or Ctrl+Enter
+ * sending: the phone's and the tablet's way (`mobileEnter`), unless the
+ * double Enter is on.
+ */
 export function newlineEnter(store: Store | undefined | null): boolean {
-    return enterMode(store) === '2';
+    return !doubleEnter(store) && mobileEnter();
+}
+
+/**
+ * Whether the page runs on a phone or a tablet, where Enter adds a line:
+ * the Android app and the iOS one (their webviews say so in the user
+ * agent), and a mobile browser. An iPad asks for the desktop site and
+ * says Macintosh, so a Mac with a touch screen of several points is one
+ * too. Read from the agent, not from the width or the pointer: a narrow
+ * desktop window still sends on Enter.
+ */
+export function mobileEnter(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> | undefined = globalThis.navigator): boolean {
+    if (!nav) return false;
+    const ua = nav.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile/.test(ua)) return true;
+    return /Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1;
 }
 
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
 export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
+}
+
+/** Whether the pictures of contacts on another network wear its mark (NETWORK_BADGES). */
+export function showNetworkBadges(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
 }
 
 export function preferences(store: Store): Preferences {

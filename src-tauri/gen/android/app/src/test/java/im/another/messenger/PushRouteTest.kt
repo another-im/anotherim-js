@@ -36,6 +36,16 @@ class PushRouteTest {
     assertEquals("AQID", body.getString("enc"))
   }
 
+  @Test fun theSealedSummaryGoesThroughAsItIsSoItsSilentFlagReachesOpen() {
+    // apushd says nothing in the clear about a message sent quietly: the
+    // flag is inside the envelope, which the body carries untouched, and
+    // nothing of the data message's other fields makes it quiet.
+    val enc = "AXmmMe7eG/nJjxIDLN6t0Oeg+silent/sealed=="
+    val body = JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to enc, "silent" to "true"))!!))
+    assertEquals(enc, body.getString("enc"))
+    assertEquals(setOf("v", "kind", "t", "enc"), body.keys().asSequence().toSet())
+  }
+
   @Test fun aCallIsKindCall() {
     val body = JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "voip"))!!))
     assertEquals("call", body.getString("kind"))

@@ -6,7 +6,8 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
-import { accountMenuItems, moreMenuItems } from '../src/views/account-menu.js';
+import { accountMenuItems, accountSwitcherItems, appMenuItems } from '../src/views/account-menu.js';
+import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -129,27 +130,56 @@ describe('the account menu’s windows', () => {
         return { backend, store };
     }
 
-    it('has New window at the end of More, and Open in this window / Open in new window on each account', async () => {
+    it('has Open new window after Settings in the app items and right after Change account on the account menu, before Disconnect, and Open in this window / Open in new window on each account', async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
-        const more = moreMenuItems(store, ACCOUNT, () => {}, at);
-        expect(more.at(-1)).toMatchObject({ label: 'New window', separator: true });
-        more.at(-1)!.run();
+        const app = appMenuItems(store, ACCOUNT, () => {});
+        const labels = app.map((i) => i.label);
+        expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Settings') + 1);
+        // The account menu (the user, 2026-11-01: 'move "Open new window..." after Change account').
+        const menu = accountMenuItems(store, ACCOUNT);
+        expect(menu.map((i) => i.label).slice(-4)).toEqual(['Change account', 'Open new window', 'Disconnect', 'Log out…']);
+        expect(menu.find((i) => i.label === 'Change account')).toMatchObject({ separator: true });
+        expect(menu.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
+        expect(menu.find((i) => i.label === 'Open new window')!.separator).toBeFalsy();
+        menu.find((i) => i.label === 'Open new window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
-        const row = accountMenuItems(store, ACCOUNT, () => {}, at)[0]!;
+        mock.opened.length = 0;
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
+        app.find((i) => i.label === 'Open new window')!.run();
+        expect(mock.opened).toEqual([ACCOUNT]);
+        const row = accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!;
         expect(row.context!.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
         row.context![1]!.run();
         expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
         await backend.stop();
     });
 
-    it('has neither where no window can be opened (Android, a browser)', async () => {
+    it('opens a window on the account in front with Ctrl+N (Cmd+N), and leaves the key alone where none can be opened', async () => {
+        const { backend, store } = await opened();
+        store.selectAccount(ACCOUNT);
+        const key = (meta = false) => new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: !meta, metaKey: meta, cancelable: true });
+        const none = key();
+        expect(dispatchShortcut(none, store)).toBe(false);
+        expect(none.defaultPrevented).toBe(false);
+        const mock = mockPageWindows();
+        usePageWindows(mock);
+        const ctrl = key();
+        expect(dispatchShortcut(ctrl, store)).toBe(true);
+        expect(ctrl.defaultPrevented).toBe(true);
+        expect(dispatchShortcut(key(true), store)).toBe(true);
+        expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
+        await backend.stop();
+    });
+
+    it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at).map((i) => i.label)).not.toContain('New window');
-        expect(accountMenuItems(store, ACCOUNT, () => {}, at)[0]!.context).toBeUndefined();
+        expect(appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label)).not.toContain('Open new window');
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        expect(accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!.context).toBeUndefined();
         await backend.stop();
     });
 
@@ -159,7 +189,7 @@ describe('the account menu’s windows', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
-        store.ui.menu({ x: 10, y: 10, items: accountMenuItems(store, ACCOUNT, () => {}, { x: 10, y: 10 }) });
+        store.ui.menu({ x: 10, y: 10, items: accountSwitcherItems(store, ACCOUNT, () => {}, { x: 10, y: 10 }) });
         await overlays.updateComplete;
         const item = overlays.shadowRoot!.querySelector<HTMLButtonElement>('.menu .item')!;
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
@@ -168,7 +198,7 @@ describe('the account menu’s windows', () => {
         await overlays.updateComplete;
         await wait(0);
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe(accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 })[0]!.label);
+        expect(menu.title).toBe(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 })[0]!.label);
         expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
         await backend.stop();
     });

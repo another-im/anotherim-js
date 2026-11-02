@@ -28,7 +28,7 @@
 //!   console windows and exits; `RunEvent::Exit` stops the backend.
 //!
 //! The menu's words are the page's (`tray_labels`), so they are in the
-//! seven catalogues; English until the page has said them.
+//! catalogues; English until the page has said them.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -84,6 +84,9 @@ struct Built {
     icon: tauri::tray::TrayIcon,
     toggle: tauri::menu::MenuItem<tauri::Wry>,
     status: tauri::menu::Submenu<tauri::Wry>,
+    /// The menu itself, where the Status submenu is put back renamed
+    /// (`retitle_status`).
+    menu: tauri::menu::Menu<tauri::Wry>,
     statuses: Vec<tauri::menu::MenuItem<tauri::Wry>>,
     quit: tauri::menu::MenuItem<tauri::Wry>,
     labels: Labels,
@@ -268,7 +271,7 @@ pub struct LabelsIn {
 pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
     #[cfg(desktop)]
     {
-        let (l, status, statuses, quit) = {
+        let (l, status, statuses, quit, menu) = {
             let Ok(mut built) = tray.built.lock() else { return };
             let Some(b) = built.as_mut() else { return };
             let l = &b.labels;
@@ -283,9 +286,15 @@ pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
                 offline: pick(labels.offline.as_deref(), &l.offline),
                 quit: pick(labels.quit.as_deref(), &l.quit),
             };
-            (b.labels.clone(), b.status.clone(), b.statuses.clone(), b.quit.clone())
+            (b.labels.clone(), b.status.clone(), b.statuses.clone(), b.quit.clone(), b.menu.clone())
         };
-        let _ = status.set_text(tray_logic::menu_text(&l.status));
+        if let Some(renamed) = retitle_status(&app, &menu, &status, &statuses, &l.status) {
+            if let Ok(mut built) = tray.built.lock() {
+                if let Some(b) = built.as_mut() {
+                    b.status = renamed;
+                }
+            }
+        }
         for (item, word) in statuses.iter().zip([&l.online, &l.away, &l.dnd, &l.offline]) {
             let _ = item.set_text(tray_logic::menu_text(word));
         }
@@ -294,6 +303,44 @@ pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
     }
     #[cfg(mobile)]
     let _ = (app, labels, tray);
+}
+
+/// The Status submenu under `word`. On Linux muda's GTK submenu item keeps
+/// its label in a box beside the icon, which `gtk_menu_item_set_label`
+/// (`Submenu::set_text`) does not reach, so the tray kept "Status" in
+/// English whatever the page's language: there the submenu is made anew
+/// under the word, its items in it, and put back in its place (the new
+/// one, for `Built`). Elsewhere its text is set.
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
+fn retitle_status(
+    app: &AppHandle,
+    menu: &tauri::menu::Menu<tauri::Wry>,
+    status: &tauri::menu::Submenu<tauri::Wry>,
+    statuses: &[tauri::menu::MenuItem<tauri::Wry>],
+    word: &str,
+) -> Option<tauri::menu::Submenu<tauri::Wry>> {
+    let text = tray_logic::menu_text(word);
+    if status.text().is_ok_and(|t| t == text) {
+        return None;
+    }
+    let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = statuses.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
+    let renamed = tauri::menu::Submenu::with_id_and_items(app, "tray-status", text, true, &refs).ok()?;
+    let at = menu.items().ok()?.iter().position(|i| i.id() == status.id())?;
+    menu.remove(status).ok()?;
+    menu.insert(&renamed, at).ok()?;
+    Some(renamed)
+}
+
+#[cfg(all(desktop, not(all(unix, not(target_os = "macos")))))]
+fn retitle_status(
+    _app: &AppHandle,
+    _menu: &tauri::menu::Menu<tauri::Wry>,
+    status: &tauri::menu::Submenu<tauri::Wry>,
+    _statuses: &[tauri::menu::MenuItem<tauri::Wry>],
+    word: &str,
+) -> Option<tauri::menu::Submenu<tauri::Wry>> {
+    let _ = status.set_text(tray_logic::menu_text(word));
+    None
 }
 
 /// Quit: the page's Ctrl+Q, the tray's Quit. The console windows close and
@@ -350,7 +397,7 @@ pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> boo
         match tray.state().close_action() {
             tray_logic::CloseAction::HideToTray => {
                 let _ = window.hide();
-                refresh(app);
+                refresh_as(app, false);
             }
             tray_logic::CloseAction::Quit => quit(app),
         }
@@ -404,12 +451,33 @@ pub fn refresh(app: &AppHandle) {
     let _ = app;
 }
 
+/// The Show / Hide item's word for the main window as the shell has just
+/// made it, shown or hidden. Not read off the window: tao carries out a
+/// show or a hide on a later turn of GTK's main loop, so the window read
+/// right after still says the state before, and the item kept the wrong
+/// word whenever no focus change came to read it again (a window hidden
+/// from the tray's menu, which had the focus, says nothing).
+pub fn refresh_as(app: &AppHandle, visible: bool) {
+    #[cfg(desktop)]
+    {
+        let Some(tray) = app.try_state::<Tray>() else { return };
+        let (item, word) = {
+            let Ok(built) = tray.built.lock() else { return };
+            let Some(b) = built.as_ref() else { return };
+            (b.toggle.clone(), tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, false)))
+        };
+        let _ = item.set_text(word);
+    }
+    #[cfg(mobile)]
+    let _ = (app, visible);
+}
+
 #[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         crate::app::bring_up(&w);
+        refresh_as(app, true);
     }
-    refresh(app);
 }
 
 #[cfg(desktop)]
@@ -423,7 +491,7 @@ fn toggle(app: &AppHandle) {
             // As the main window's close does: its console windows go with it.
             crate::console_window::close_all(app);
             let _ = w.hide();
-            refresh(app);
+            refresh_as(app, false);
         }
     }
 }
@@ -524,7 +592,7 @@ fn build(app: &AppHandle) -> Option<Built> {
             None => builder,
         };
         let icon = builder.build(app)?;
-        Ok(Built { icon, toggle: toggle_item, status, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), paint, badge: Badge::None })
+        Ok(Built { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), paint, badge: Badge::None })
     };
     // libappindicator-sys panics when neither libayatana-appindicator3 nor
     // libappindicator3 can be loaded: a build without the library (a

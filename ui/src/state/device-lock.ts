@@ -1,7 +1,10 @@
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { Observable } from './observable.js';
-import { androidCallbacks } from './android-shell.js';
+import { t } from '../i18n/index.js';
+import { drafts } from './drafts.js';
+import { attachDraftSync } from './draft-sync.js';
+import { androidCallbacks, androidShell } from './android-shell.js';
 import { inDesktopApp } from './desktop-key.js';
 import { keepNoticeContext } from './notice-context.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
@@ -17,9 +20,26 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * Windows (src-tauri/src/presence_keyring.rs) -- and which the storage gate
  * asks for at every start (views/storage-gate.ts).
  *
- * Where the platform says the device locked -- the phone's screen going
- * off over a secure keyguard (DeviceLock.kt), the Mac's screen lock and
- * Windows' session lock (src-tauri/src/device_lock.rs) -- the shell itself
+ * On Android the messages need the fingerprint again only once the app's
+ * task is gone, Kraken-style (the user, 2026-10-27: "While it is "Open" -
+ * shown in Recents - it opens without fprint. When it closes - i.e. swipe
+ * from recents or killed - needs fprint too"): the shell (DeviceLock.kt)
+ * closes them for good when the app is swiped from Recents, when the
+ * phone's biometrics change, at "Lock now", and, on a phone with no secure
+ * lock screen, as the app leaves the foreground; a process that dies loses
+ * the key with it. Behind a secure lock screen it also closes them as the
+ * phone locks and opens them again by itself, with no prompt, as it is
+ * unlocked (the user, 2026-10-27, "YES" to closing at every lock and a
+ * silent reopen at the unlock, the page reloading each time; Relock.kt):
+ * the reloaded gate waits on "Loading…" for that, and the chat that was on
+ * screen opens again (`LOCK_CHAT`); where no copy of the key could be kept
+ * for that, they close all the same and the gate says why it asks
+ * (`NO_RELOCK`). On the desktop
+ * the Mac's sleep and Windows' session lock close them
+ * (src-tauri/src/device_lock.rs); the Mac's screen lock (the lock screen,
+ * the screen saver, the display's sleep after an idle timeout) does not
+ * (the user, 2026-10-27: "macos build locking too by timeout.. it should
+ * ask only after first launch and after suspend resume"). Either way the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
  * of the messages are shut and K2 dropped, the accounts stay connected in
  * the call tier, so calls still ring, and what arrives meanwhile is kept
@@ -42,16 +62,37 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * - The device locked (Android's `__anotherDeviceLocked`, the desktop's
  *   `device-locked` event): `locks` counts it, so the gate puts its prompt
  *   up again at the next show even when the tier was closed already.
+ * - The screen is locked (the desktop's `device-locked` and the Mac's
+ *   `device-screen-off`, Android's `__anotherScreenOff` and its locks that
+ *   close the messages): until it
+ *   is unlocked (`device-unlocked`, `__anotherScreenUnlocked`) the gate
+ *   holds its prompt, which could only fail behind the lock screen, and at
+ *   the unlock `unlocks` counts it and the prompt comes by itself (the
+ *   user, 2026-10-27, trying 0.7.10: "in both android and macos the prompt
+ *   to use touch id or fingerprint should come automatically", the Unlock
+ *   button met with no prompt "Mac: after screen lock": the page had
+ *   reloaded under the lock screen, prompted there, and the failed prompt
+ *   was its one). Kept in sessionStorage (`SCREEN_LOCKED`), since the
+ *   page reloads under the lock; the desktop shell is asked whether its
+ *   screen is still locked as the page loads, and whenever the window gets
+ *   the focus, in case the unlock's event went out while it reloaded.
+ * - "Lock now" (`lockNow`, Settings' Privacy card): closed at once, and the
+ *   reloaded gate does not put the prompt up by itself (`LOCKED_NOW` in
+ *   sessionStorage, taken once by `takeLockedNow`): the person just asked
+ *   for the lock and taps Unlock when they want in again.
  * - The old app lock's settings are dropped, quietly, at the first open
  *   (`dropOldLockSettings`); screenshot protection, which followed it, is
  *   kept on where it did.
  */
 export class DeviceLock extends Observable {
     #locks = 0;
+    #unlocks = 0;
     #reload: () => void;
+    #store: Store;
 
     constructor(store: Store, reload: () => void = () => location.reload()) {
         super();
+        this.#store = store;
         this.#reload = reload;
         for (const name of ['Locked', '<Locked>']) {
             store.backend.on('storage', name, (args) => {
@@ -59,12 +100,107 @@ export class DeviceLock extends Observable {
                 this.#mainClosed(store);
             });
         }
-        androidCallbacks().__anotherDeviceLocked = () => this.locked();
+        androidCallbacks().__anotherDeviceLocked = (kind, seq) => this.locked(kind, seq);
+        androidCallbacks().__anotherCloseHeld = (pending) => this.held(pending);
+        androidCallbacks().__anotherScreenOff = () => this.screenOff();
+        androidCallbacks().__anotherScreenUnlocked = () => this.screenUnlocked();
+        this.#askPhone();
+        if (androidShell() && typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.#askPhone());
         if (inDesktopApp()) {
             void import('@tauri-apps/api/event')
-                .then((m) => m.listen('device-locked', () => this.locked()))
+                .then((m) => {
+                    void m.listen('device-locked', () => {
+                        this.screenOff();
+                        this.locked();
+                    });
+                    // The Mac's screen locked with the messages left open
+                    // (src-tauri/src/device_lock.rs MacLock): the prompt,
+                    // if the gate is up, waits for the unlock.
+                    void m.listen('device-screen-off', () => this.screenOff());
+                    void m.listen('device-unlocked', () => this.screenUnlocked());
+                })
                 .catch(() => undefined);
+            this.#askShell(true);
+            if (typeof window !== 'undefined') window.addEventListener('focus', () => this.#askShell());
+            if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => document.visibilityState !== 'hidden' && this.#askShell());
         }
+    }
+
+    /** How many times the screen was unlocked since the page loaded: the gate's prompt is armed again at each. */
+    get unlocks(): number {
+        return this.#unlocks;
+    }
+
+    /** Whether the screen is locked (see the header): the gate holds its prompt while it is. */
+    get screenLocked(): boolean {
+        try {
+            return sessionStorage.getItem(SCREEN_LOCKED) === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    /** The screen locked: the gate's prompt waits for the unlock. */
+    screenOff(): void {
+        if (this.screenLocked) return;
+        keepFlag(SCREEN_LOCKED);
+        this.changed();
+    }
+
+    /** The screen is unlocked: the gate's prompt comes by itself, once. Nothing where it was not locked. */
+    screenUnlocked(): void {
+        if (!this.screenLocked) return;
+        try {
+            sessionStorage.removeItem(SCREEN_LOCKED);
+        } catch {
+            // Read as unlocked already.
+        }
+        this.#unlocks++;
+        this.changed();
+    }
+
+    /**
+     * The Android shell's word on the phone (`deviceAway`), where the page
+     * thinks the screen locked and is in sight: an unlock told while the
+     * page reloaded is not missed.
+     */
+    #askPhone(): void {
+        if (!this.screenLocked || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+        const shell = androidShell();
+        if (!shell || typeof shell.deviceAway !== 'function') return;
+        let away = true;
+        try {
+            away = shell.deviceAway();
+        } catch {
+            return;
+        }
+        if (away === false) this.screenUnlocked();
+    }
+
+    /**
+     * The desktop shell's word on its screen (`device_screen_locked`, the
+     * last lock or unlock it heard), where the page thinks it locked, and
+     * at the load: an unlock whose event went out while the page reloaded
+     * is not missed, nor a lock the page never heard. A
+     * shell that cannot say counts as unlocked at a focus (the window has
+     * the person), never at the load.
+     */
+    #askShell(atLoad = false): void {
+        // At the load the shell's word holds the prompt too, where the
+        // page had not heard the lock (a reload under Win+L, or the lock's
+        // event gone out as it reloaded).
+        if (!this.screenLocked && !atLoad) return;
+        void import('@tauri-apps/api/core')
+            .then((m) => m.invoke<boolean>('device_screen_locked'))
+            .then(
+                (locked) => {
+                    if (locked === false) this.screenUnlocked();
+                    else if (locked === true && atLoad) this.screenOff();
+                },
+                () => {
+                    if (!atLoad) this.screenUnlocked();
+                },
+            );
     }
 
     /** How many times the device locked since the page loaded: the gate's prompt is armed again at each. */
@@ -72,10 +208,102 @@ export class DeviceLock extends Observable {
         return this.#locks;
     }
 
-    /** The shell said the device locked. */
-    locked(): void {
+    /**
+     * The shell said the device locked. The words being typed are
+     * published as each chat's draft first: the reload that follows the
+     * tier's close keeps nothing of the page (the audit of 2026-10-27,
+     * U12). Files in a composer's tray cannot outlive the reload.
+     */
+    locked(kind = '', seq = 0): void {
+        try {
+            attachDraftSync(this.#store, drafts(this.#store)).flushAll();
+        } catch {
+            // A store already stopped has nowhere to publish them.
+        }
+        this.#flushed(seq);
+        // The phone locked and the unlock opens the messages again: the
+        // chat on screen opens again in the reloaded page (`takeLockChat`).
+        if (kind === 'relock') keepLockChat(this.#store);
+        else forgetLockChat();
+        // The phone locked with no copy of the key for a silent reopen: the
+        // reloaded gate says why the unlock asks (`takeNoRelock`).
+        if (kind === 'fingerprint') keepFlag(NO_RELOCK);
+        // Either is the phone's lock: the reloaded gate waits for its unlock.
+        if (kind === 'relock' || kind === 'fingerprint') this.screenOff();
         this.#locks++;
         this.changed();
+    }
+
+    /**
+     * The Android shell holds its `close_main` until the drafts just
+     * published are with libtacky (the audit of 2026-10-27, finding 11): a
+     * request sent after them comes back only once libtacky has read
+     * what came before it, and then the shell is told, with the close's
+     * own number (`seq`; the delta audit of 2026-10-27, finding 6).
+     */
+    #flushed(seq: number): void {
+        const shell = androidShell();
+        if (!shell || typeof shell.deviceLockFlushed !== 'function') return;
+        const tell = () => {
+            try {
+                shell.deviceLockFlushed!(seq);
+            } catch {
+                // The shell closes after its own wait.
+            }
+        };
+        try {
+            void this.#store.api.storageStatus().then(tell, tell);
+        } catch {
+            tell();
+        }
+    }
+
+    /**
+     * "Lock now": the messages close at once. The reloaded gate waits for
+     * Unlock instead of prompting ([takeLockedNow]). Through the Android
+     * shell where it has `lockNow` (which seals the chats' notices too and
+     * tells `__anotherDeviceLocked`), else straight to libtacky.
+     */
+    async lockNow(): Promise<void> {
+        try {
+            sessionStorage.setItem(LOCKED_NOW, '1');
+        } catch {
+            // No sessionStorage: the gate prompts after the reload, as after any lock.
+        }
+        const shell = androidShell();
+        if (shell && typeof shell.lockNow === 'function') {
+            // A close held back for a call comes back as `__anotherCloseHeld`.
+            shell.lockNow();
+            return;
+        }
+        this.locked();
+        const reply = (await this.#store.api.storageCloseMain()) as { closed?: unknown; pending?: unknown } | null;
+        if (reply && (reply.closed === 0 || reply.closed === false || reply.closed === '0')) this.held(String(reply.pending ?? ''));
+    }
+
+    /**
+     * "Lock now" asked while a call or a transfer is under way: libtacky
+     * holds the close back until it ends (`close_main` answered `closed
+     * 0`). The chats go behind the gate at once (`Store.holdClose`; no
+     * reload, which would end the call), the gate's prompt held back as
+     * after any Lock now, and the person is told the close waits (the delta
+     * audit of 2026-10-27, finding 3). The close carried out later reloads
+     * the page; an unlock at the gate calls it off.
+     */
+    held(pending = ''): void {
+        // The gate drawn now is the "reloaded" one Lock now's flag is for.
+        try {
+            sessionStorage.setItem(LOCKED_NOW, '1');
+        } catch {
+            // The gate prompts at once instead.
+        }
+        this.#store.holdClose();
+        this.#store.ui.toast(
+            pending === 'transfer'
+                ? t('Your messages close when the file transfer ends. Until then they stay hidden.')
+                : t('Your messages close when the call ends. Until then they stay hidden.'),
+            6000,
+        );
     }
 
     #mainClosed(store: Store): void {
@@ -90,6 +318,133 @@ export class DeviceLock extends Observable {
             return;
         }
         this.#reload();
+    }
+}
+
+/**
+ * sessionStorage: the chat on screen as the phone locked, `{acc, jid}`,
+ * opened again by the reloaded page once the messages are open (the
+ * header). The address only, as the notices' context keeps names: no
+ * message. The chat, not its scroll position: it opens at its newest
+ * messages, as from a notice.
+ */
+export const LOCK_CHAT = 'aim-lock-chat';
+
+/** Keep the open chat for the reload; a page with the messages closed (the gate up) keeps what it was given. */
+export function keepLockChat(store: Store): void {
+    const { activeAccount: acc, openChat: jid, storageBlocked } = store.state;
+    if (storageBlocked) return;
+    try {
+        if (jid) sessionStorage.setItem(LOCK_CHAT, JSON.stringify({ acc, jid }));
+        else sessionStorage.removeItem(LOCK_CHAT);
+    } catch {
+        // No sessionStorage: the reloaded page shows the chat list.
+    }
+}
+
+/** A close the fingerprint opens again (Lock now, the task gone): no chat comes back by itself. */
+export function forgetLockChat(): void {
+    try {
+        sessionStorage.removeItem(LOCK_CHAT);
+    } catch {
+        // Nothing kept, then.
+    }
+}
+
+/** The chat kept by `keepLockChat`, taken once; null where none was. */
+export function takeLockChat(): { acc: string; jid: string } | null {
+    try {
+        const raw = sessionStorage.getItem(LOCK_CHAT);
+        sessionStorage.removeItem(LOCK_CHAT);
+        const kept = raw ? (JSON.parse(raw) as { acc?: unknown; jid?: unknown }) : null;
+        return kept && typeof kept.jid === 'string' && kept.jid ? { acc: typeof kept.acc === 'string' ? kept.acc : '', jid: kept.jid } : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * As `store` opens (the gate down), the chat kept as the phone locked
+ * opens again through `open` (the notices' tap: it waits for the chat
+ * list). The main window's (boot.ts).
+ */
+export function reopenLockChat(store: Store, open: (acc: string, jid: string) => void): () => void {
+    return onStoreOpen((s) => {
+        if (s !== store) return;
+        const kept = takeLockChat();
+        if (kept) open(kept.acc, kept.jid);
+    });
+}
+
+/**
+ * sessionStorage: the phone locked and the messages closed with no copy of
+ * their key kept for a silent reopen (DeviceLock.kt, `fingerprint`): the
+ * reloaded gate says why the unlock asks. Taken once (`takeNoRelock`).
+ */
+export const NO_RELOCK = 'aim-no-relock';
+
+function keepFlag(key: string): void {
+    try {
+        sessionStorage.setItem(key, '1');
+    } catch {
+        // No sessionStorage: the gate asks without saying why.
+    }
+}
+
+/** Whether the last lock closed the messages for the fingerprint; taken once. */
+export function takeNoRelock(): boolean {
+    try {
+        const was = sessionStorage.getItem(NO_RELOCK) === '1';
+        sessionStorage.removeItem(NO_RELOCK);
+        return was;
+    } catch {
+        return false;
+    }
+}
+
+/** sessionStorage: the screen is locked (see the header); cleared at its unlock. */
+export const SCREEN_LOCKED = 'aim-screen-locked';
+
+/** sessionStorage: the page reloads after "Lock now" (see the header). */
+export const LOCKED_NOW = 'aim-locked-now';
+
+/** Whether the tier was just closed by "Lock now"; taken once, so only the first gate after the reload holds its prompt. */
+export function takeLockedNow(): boolean {
+    try {
+        const was = sessionStorage.getItem(LOCKED_NOW) === '1';
+        sessionStorage.removeItem(LOCKED_NOW);
+        return was;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Whether "Lock now" means anything here: a split store, open, whose
+ * messages open again only with the person (the phone's fingerprint, face
+ * or screen lock; Touch ID; Windows Hello) -- the same rule as the lock
+ * line in About (views/preferences.ts lockLine).
+ */
+export function canLockNow(status: string, lockLine: string): boolean {
+    return status === 'unlocked' && lockLine !== '';
+}
+
+/**
+ * A page that keeps the messages' chats and roster in memory but is none
+ * of the main window's (the desktop's call window, call-window.ts): it
+ * reloads as the main tier closes (`storage <Locked> -reason main`, the
+ * Mac's or Windows' screen lock, Lock now), so nothing of the messages
+ * outlives the tier there either; the reloaded page finds the store in
+ * `call`, loads nothing of them, and loads them again once the main
+ * window's gate opens the tier (the delta audit of 2026-10-27, finding 7).
+ * The call itself is the main window's and the native engine's: the
+ * window draws it again from the next sync.
+ */
+export function reloadOnMainClose(store: Store, reload: () => void = () => location.reload()): void {
+    for (const name of ['Locked', '<Locked>']) {
+        store.backend.on('storage', name, (args) => {
+            if (String(args.reason ?? '') === 'main') reload();
+        });
     }
 }
 

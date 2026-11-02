@@ -12,10 +12,12 @@ import { offerNoticeSound } from '../src/state/notifications.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
- * Settings, Notifications (views/notifications-sheet.ts): what this browser
- * may do -- unsupported, blocked, off, on -- with the one button that fits;
- * in a shell, the shell's own sentence, no distributor, or the Android
- * lock-screen calls row. An account's push -- whether its messages reach a
+ * Settings, Notifications (views/notifications-sheet.ts; the user,
+ * 2026-10-27: "useful is less than half"): one card with no heading -- in a
+ * browser whether it may notify (one switch, or why it cannot), Sound where
+ * the app plays one (a picker with Off), Combine notifications, and in the
+ * Android app the lock-screen calls row while the system withholds them;
+ * no text-only cards. An account's push -- whether its messages reach a
  * closed page, Retry where there is something to retry -- is on its page
  * under Settings, Accounts (`aim-account-push`).
  */
@@ -55,7 +57,8 @@ async function sheet(over: Partial<PushEnv> = {}, accounts: Partial<Record<strin
     el.store = store;
     document.body.appendChild(el);
     await el.updateComplete;
-    const root = el.shadowRoot!;
+    // Drawn into the page's own tree (Settings' search reads its rows), no shadow root.
+    const root = el as HTMLElement;
     const text = (sel: string) => root.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
     return { store, push, el, root, text };
 }
@@ -84,25 +87,35 @@ afterEach(() => {
 });
 
 describe('the Notifications sheet in a browser', () => {
+    it('is one card with no heading and no text-only cards', async () => {
+        const { root } = await sheet({ permission: () => 'default' });
+        const cards = root.querySelectorAll('.card');
+        expect(cards).toHaveLength(1);
+        expect(cards[0]!.classList.contains('notices')).toBe(true);
+        expect(cards[0]!.getAttribute('aria-label')).toBe('Notifications');
+        expect(cards[0]!.querySelector('header')).toBeNull();
+        expect(root.querySelector('.card.browser, .card.desktop, .card.closed')).toBeNull();
+    });
+
     it('says this browser cannot, on a secure page or not, and offers nothing to press', async () => {
         const { root, text } = await sheet({ supported: () => false });
-        expect(root.querySelector('.card.browser')?.getAttribute('aria-label')).toBe('This browser');
-        expect(text('.card.browser .note')).toMatch(/This browser cannot show notifications for another\.im/);
-        expect(root.querySelector('.turn-on, .turn-off, .card.closed')).toBeNull();
+        expect(text('.notices .browser-unsupported')).toMatch(/This browser cannot show notifications for another\.im/);
+        expect(root.querySelector('.notify-push')).toBeNull();
     });
 
-    it("says how to unblock a site the reader blocked, with no button and no account rows", async () => {
+    it("says how to unblock a site the reader blocked, with no switch and no account rows", async () => {
         const { root, text } = await sheet({ permission: () => 'denied' });
-        expect(text('.card.browser .note')).toBe("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here.");
-        expect(root.querySelector('.turn-on, .turn-off')).toBeNull();
-        expect(root.querySelector('.card.closed')).toBeNull();
+        expect(text('.notices .browser-denied')).toBe("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here.");
+        expect(root.querySelector('.notify-push')).toBeNull();
+        expect(root.querySelector('.row.account')).toBeNull();
     });
 
-    it("offers to turn on when not yet allowed, which asks and registers every account", async () => {
+    it('is a switch, off while not allowed; turning it on asks and registers every account', async () => {
         const { root, push } = await sheet({ permission: () => 'default' });
-        expect(root.querySelector('.card.closed')).toBeNull();
+        const sw = root.querySelector<HTMLButtonElement>('.notify-push')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
         const enable = vi.spyOn(push, 'enable').mockResolvedValue();
-        root.querySelector<HTMLButtonElement>('.turn-on')!.click();
+        sw.click();
         expect(enable).toHaveBeenCalledWith([ANN, WORK]);
     });
 
@@ -110,15 +123,17 @@ describe('the Notifications sheet in a browser', () => {
         const { root } = await sheet({}, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
         expect(root.querySelector('.row.account, .card.closed')).toBeNull();
     });
-    it('redraws as the controller moves, and Turn off withdraws push', async () => {
+
+    it('redraws as the controller moves, and turning the switch off withdraws push', async () => {
         const { root, el, push } = await sheet({}, { [ANN]: { status: 'working', detail: '', service: '' } });
+        const sw = () => root.querySelector<HTMLButtonElement>('.notify-push')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
         const disable = vi.spyOn(push, 'disable');
-        root.querySelector<HTMLButtonElement>('.turn-off')!.click();
+        sw().click();
         expect(disable).toHaveBeenCalledOnce();
         await disable.mock.results[0]!.value;
         await el.updateComplete;
-        expect(root.querySelector('.turn-on')).not.toBeNull();
-        expect(root.querySelector('.card.closed')).toBeNull();
+        expect(sw().getAttribute('aria-checked')).toBe('false');
     });
 
     it('stops listening to the controller once closed', async () => {
@@ -140,29 +155,40 @@ describe('the Notifications sheet in a browser', () => {
 });
 
 describe('the Notifications sheet in a shell', () => {
-    it("on the desktop, says the desktop announces messages, and asks for a distributor when there is none", async () => {
+    it('on the desktop: no push switch, no sentence about the desktop, no distributor card', async () => {
         g.__TAURI_INTERNALS__ = {};
-        const { root, text } = await sheet({ supported: () => false });
-        expect(text('.card.desktop .note')).toMatch(/^New messages are announced by your desktop/);
-        expect(text('.card.closed .note')).toMatch(/install a UnifiedPush distributor/);
-        expect(root.querySelector('.card.browser')).toBeNull();
+        for (const supported of [false, true]) {
+            const { root } = await sheet({ supported: () => supported });
+            expect(root.querySelector('.notify-push, .card.desktop, .card.closed, .card.browser')).toBeNull();
+            expect(root.textContent).not.toMatch(/New messages are announced|install a UnifiedPush distributor/);
+            document.body.replaceChildren();
+        }
     });
 
-    it('on the desktop with a distributor, offers push under "This device"', async () => {
+    it('gives push its switch back only where it was turned off here before', async () => {
         g.__TAURI_INTERNALS__ = {};
-        const { root } = await sheet({ permission: () => 'granted' });
-        expect(root.querySelector('.card.browser')?.getAttribute('aria-label')).toBe('This device');
-        expect(root.querySelector('.turn-off')).not.toBeNull();
+        const on = await sheet({ supported: () => true });
+        expect(on.root.querySelector('.notify-push')).toBeNull();
+        document.body.replaceChildren();
+        const off = await sheet({ supported: () => true }, {}, (store) => void store);
+        await off.push.disable();
+        await off.el.updateComplete;
+        const sw = off.root.querySelector<HTMLButtonElement>('.notify-push')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        const enable = vi.spyOn(off.push, 'enable').mockResolvedValue();
+        sw.click();
+        expect(enable).toHaveBeenCalledWith([ANN, WORK]);
     });
 
-    it("in the Android app, says the app announces messages, and offers lock-screen calls while the system withholds them", async () => {
+    it("in the Android app, offers lock-screen calls while the system withholds them, in one row", async () => {
         g.__TAURI_INTERNALS__ = {};
         g.AndroidShell = fakeAndroidShell();
         const requestFullScreen = vi.fn(() => true);
         const { root, text } = await sheet({ supported: () => false }, {}, (store) =>
             store.feature('native-calls', () => ({ fullScreenAllowed: () => false, requestFullScreen }) as unknown as NativeCalls),
         );
-        expect(text('.card.desktop .note')).toMatch(/^New messages are announced by the app while it is open/);
+        expect(text('.full-screen-calls')).toMatch(/^Allow calls over the lock screen A ringing call can show over the lock screen/);
+        expect(root.querySelector('.note')).toBeNull();
         root.querySelector<HTMLButtonElement>('.full-screen-calls')!.click();
         expect(requestFullScreen).toHaveBeenCalledOnce();
     });
@@ -205,57 +231,18 @@ describe("an account's push, on its page under Settings, Accounts", () => {
         expect(b.root.querySelector('.retry')).not.toBeNull();
     });
 
-    it('with notifications off on this device, says where they are turned on', async () => {
-        const { root, text } = await pushCard(ANN, { permission: () => 'default' });
+    it('with notifications off on this device, draws no card at all', async () => {
+        const { root } = await pushCard(ANN, { permission: () => 'default' });
         expect(root.querySelector('.row.account')).toBeNull();
-        expect(text('.push-off .note')).toBe('Turn on notifications in Settings, Notifications, to be told while it is closed.');
+        expect(root.querySelector('.card')).toBeNull();
     });
 });
 
-// The user, 2026-10-12: "Notifications - they should contain also Sound (i.e.
-// for Linux macOS etc) ... also Notification throttling ... By default
-// throttling is off."
-describe('the Notifications sheet: Sound and Notification throttling', () => {
-    afterEach(() => offerNoticeSound(false));
-
-    it('where the app plays its sound (the desktop): Sound, on by default, and the throttle, Off by default, with its five choices', async () => {
-        g.__TAURI_INTERNALS__ = {};
-        offerNoticeSound(true);
-        const { root, store, el } = await sheet({ supported: () => false });
-        const sound = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound')!;
-        expect(sound.getAttribute('aria-checked')).toBe('true');
-        sound.click();
-        expect(store.settings.get('notify_sound')).toBe('0');
-        await el.updateComplete;
-        expect(root.querySelector('.notify-sound')!.getAttribute('aria-checked')).toBe('false');
-        const select = root.querySelector<HTMLSelectElement>('.card.notices select[data-group=notify-throttle]')!;
-        expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
-        expect(select.value).toBe('0');
-        select.value = '30';
-        select.dispatchEvent(new Event('change'));
-        expect(store.settings.get('notify_throttle')).toBe('30');
-        await el.updateComplete;
-        expect(root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!.value).toBe('30');
-    });
-
-    it('has no Sound where the app plays none (Android, whose channel sounds, a browser); the throttle in both', async () => {
-        g.__TAURI_INTERNALS__ = {};
-        g.AndroidShell = fakeAndroidShell();
-        const android = await sheet({ supported: () => false });
-        expect(android.root.querySelector('.notify-sound')).toBeNull();
-        expect(android.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
-        delete g.__TAURI_INTERNALS__;
-        delete g.AndroidShell;
-        const browser = await sheet();
-        expect(browser.root.querySelector('.notify-sound')).toBeNull();
-        expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
-    });
-});
-
-// #40, bmt: "Notifications settings have only a Sound on/off switch, and the
-// notification sound can't be changed ... a list of built-in sounds to choose
-// from, with a preview button".
-describe('the Notifications sheet: Notification sound (#40)', () => {
+// The user, 2026-10-12: "Notifications - they should contain also Sound ...
+// also Notification throttling ... By default throttling is off"; #40, bmt: a
+// list of built-in sounds with a preview button; 2026-10-27: Sound one row, a
+// picker with the sounds plus Off, and "Combine notifications".
+describe('the Notifications sheet: Sound and Combine notifications', () => {
     const played: string[] = [];
     beforeEach(() => {
         played.length = 0;
@@ -283,24 +270,25 @@ describe('the Notifications sheet: Notification sound (#40)', () => {
         return sheet({ supported: () => false });
     }
 
-    it('shows the chosen sound under Sound, the rising pair by default, and opens the six on a click', async () => {
+    it('Sound is one row saying the sound in force, the rising pair by default; a click opens Off and the six', async () => {
         const { root, el } = await desktop();
-        const row = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound-name')!;
-        expect(row.textContent).toContain('Notification sound');
+        const row = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound')!;
+        expect(row.textContent).toContain('Sound');
         expect(row.textContent).toContain('Rising pair');
-        expect(row.disabled).toBe(false);
+        expect(root.querySelector('.notify-sound-name')).toBeNull();
         expect(root.querySelector('#notify-sound-list')).toBeNull();
         row.click();
         await el.updateComplete;
         expect(row.getAttribute('aria-expanded')).toBe('true');
         const names = [...root.querySelectorAll<HTMLElement>('.sound-choice')].map((c) => c.dataset.sound);
-        expect(names).toEqual(['rising-pair', 'soft-pop', 'chime', 'bell', 'click', 'drop']);
+        expect(names).toEqual(['off', 'rising-pair', 'soft-pop', 'chime', 'bell', 'click', 'drop']);
         expect(root.querySelector('.sound-choice[data-sound=rising-pair] .pick')!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector('.sound-choice[data-sound=off] .play')).toBeNull();
     });
 
     it('picks a sound on a click and previews each through Audio with its own file', async () => {
         const { root, el, store } = await desktop();
-        root.querySelector<HTMLButtonElement>('.notify-sound-name')!.click();
+        root.querySelector<HTMLButtonElement>('.notify-sound')!.click();
         await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=bell] .play')!.click();
         expect(played).toEqual(['/sounds/bell.wav']);
@@ -314,22 +302,50 @@ describe('the Notifications sheet: Notification sound (#40)', () => {
         await el.updateComplete;
         expect(root.querySelector('.sound-choice[data-sound=chime] .pick')!.getAttribute('aria-checked')).toBe('true');
         expect(root.querySelector('.sound-choice[data-sound=rising-pair] .pick')!.getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.notify-sound-name')!.textContent).toContain('Chime');
+        expect(root.querySelector('.notify-sound')!.textContent).toContain('Chime');
     });
 
-    it('is disabled, its list closed, while Sound is off', async () => {
+    it('Off silences the notices and the quieter sound in the open chat, and a sound turns it back on', async () => {
         const { root, el, store } = await desktop();
-        root.querySelector<HTMLButtonElement>('.notify-sound-name')!.click();
-        await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.notify-sound')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=off] .pick')!.click();
         expect(store.settings.get('notify_sound', '')).toBe('0');
         await el.updateComplete;
-        expect(root.querySelector<HTMLButtonElement>('.notify-sound-name')!.disabled).toBe(true);
-        expect(root.querySelector('#notify-sound-list')).toBeNull();
+        expect(root.querySelector('.notify-sound')!.textContent).toContain('Off');
+        expect(root.querySelector('.sound-choice[data-sound=off] .pick')!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector('.sound-choice[data-sound=rising-pair] .pick')!.getAttribute('aria-checked')).toBe('false');
+        root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=drop] .pick')!.click();
+        expect(store.settings.get('notify_sound', '')).toBe('1');
+        expect(store.settings.get('notify_sound_name', '')).toBe('drop');
     });
 
-    it('is not there where the app plays no sound', async () => {
-        const { root } = await sheet();
-        expect(root.querySelector('.notify-sound-name')).toBeNull();
+    it('Combine notifications keeps the five choices, Off by default, with one line under it', async () => {
+        const { root, store, el } = await desktop();
+        const select = root.querySelector<HTMLSelectElement>('.card.notices select[data-group=notify-throttle]')!;
+        const row = select.closest('.row')!;
+        expect(row.textContent).toContain('Combine notifications');
+        expect(row.textContent).toContain('Messages within this time of a notification come as one.');
+        expect(root.textContent).not.toContain('Notification throttling');
+        expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
+        expect(select.value).toBe('0');
+        select.value = '30';
+        select.dispatchEvent(new Event('change'));
+        expect(store.settings.get('notify_throttle')).toBe('30');
+        await el.updateComplete;
+        expect(root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!.value).toBe('30');
+    });
+
+    it('has no Sound where the app plays none (Android, whose channel sounds, a browser); Combine in both', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        g.AndroidShell = fakeAndroidShell();
+        const android = await sheet({ supported: () => false });
+        expect(android.root.querySelector('.notify-sound')).toBeNull();
+        expect(android.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+        delete g.__TAURI_INTERNALS__;
+        delete g.AndroidShell;
+        const browser = await sheet();
+        expect(browser.root.querySelector('.notify-sound')).toBeNull();
+        expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
     });
 });

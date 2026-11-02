@@ -73,6 +73,8 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
         match crate::window_frame::dress_console(&app, builder).build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
+                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+                crate::app::no_native_menu(&window);
                 crate::window_frame::console_made(&window)
             }
             Err(err) => {

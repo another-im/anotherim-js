@@ -1,3 +1,5 @@
+import { cardAction, type CardAction } from '../state/content.js';
+import { selectAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -9,15 +11,15 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { QUICK_REACTIONS, react, viewXml } from './chat-actions.js';
+import { QUICK_REACTIONS, react, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
-import { carriesEncryptedFile } from '../state/forward.js';
+import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -173,6 +175,8 @@ export class AimThreadPane extends LitElement {
 
     #unsubscribe: Array<() => void> = [];
     #wasAtBottom = true;
+    /** Ctrl+Up's reply target, to bring into view once drawn. */
+    #reveal = 0;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -197,11 +201,12 @@ export class AimThreadPane extends LitElement {
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling' || key === SHOW_STICKERS || key === ENTER_MODE) this.rev++;
+                if (key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
     }
 
@@ -214,6 +219,10 @@ export class AimThreadPane extends LitElement {
     override updated() {
         const el = this.scroller;
         if (el && this.#wasAtBottom) el.scrollTop = el.scrollHeight;
+        if (el && this.#reveal) {
+            el.querySelector<HTMLElement>(`[data-ts="${this.#reveal}"]`)?.scrollIntoView({ block: 'nearest' });
+            this.#reveal = 0;
+        }
         if (this.store && this.hist?.messages.length) threads(this.store).markRead();
     }
 
@@ -247,6 +256,10 @@ export class AimThreadPane extends LitElement {
                 class="scroll"
                 @message-menu=${this.#onMessageMenu}
                 @goto-reply=${(e: CustomEvent<{ ts: number }>) => th.history.gotoReply(e.detail.ts)}
+                @card-action=${(e: CustomEvent<CardAction & { ts: number }>) => {
+                    const m = this.#find(e.detail.ts);
+                    if (m) void cardAction(store, pane.acc, pane.jid, m, e.detail);
+                }}
                 @open-occupant=${this.#onOpenOccupant}
                 @swipe-reply=${(e: CustomEvent<{ ts: number }>) => {
                     const m = this.#find(e.detail.ts);
@@ -254,6 +267,8 @@ export class AimThreadPane extends LitElement {
                 }}
                 @react=${(e: CustomEvent<{ ts: number; emoji: string }>) =>
                     react(store, pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
+                @quick-action=${(e: CustomEvent<{ ts: number; id: string }>) =>
+                    void selectAction(store, pane.acc, pane.jid, e.detail.ts, e.detail.id)}
                 @open-encryption=${() =>
                     store.ui.open(
                         'encryption-info',
@@ -275,8 +290,28 @@ export class AimThreadPane extends LitElement {
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
                 @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
                 @cancel-banner=${() => th.cancelReply()}
+                @reply-step=${this.#onReplyStep}
             ></aim-composer>
         `;
+    }
+
+    /** Ctrl+Up / Ctrl+Down in the pane's field, as the chat's own (`replyStep`). */
+    #onReplyStep(e: CustomEvent<{ older: boolean }>) {
+        if (!this.store) return;
+        const th = threads(this.store);
+        const current = th.reply?.ts ?? 0;
+        const next = replyStep(this.hist?.messages ?? [], current, e.detail.older);
+        if (next === undefined) return;
+        e.preventDefault();
+        if (next === null) return th.cancelReply();
+        if (next.timestamp === current) {
+            if (!(this.hist?.olderExhausted ?? true)) th.history.loadOlder();
+            return;
+        }
+        th.replyTo(next);
+        th.history.flash(next.timestamp);
+        this.#reveal = next.timestamp;
+        this.requestUpdate();
     }
 
     #rows(pane: ThreadPane, names: Record<string, string>) {
@@ -288,6 +323,7 @@ export class AimThreadPane extends LitElement {
         const rootTs = pane.root?.timestamp ?? 0;
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
         const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -305,6 +341,7 @@ export class AimThreadPane extends LitElement {
                 ?showAvatar=${runEnd}
                 ?plain=${plain}
                 ?noStickers=${noStickers}
+                ?noLinkPreviews=${noLinkPreviews}
                 ?highlighted=${(this.hist?.highlight ?? 0) === m.timestamp}
             ></aim-message-row>`;
         });
@@ -375,6 +412,7 @@ export class AimThreadPane extends LitElement {
                                       chat: pane.jid,
                                       timestamp: m.timestamp,
                                       encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
+                                      preview: forwardPreview(store, pane.acc, pane.jid, [m]),
                                   }),
                           },
                           { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(label(m)) },

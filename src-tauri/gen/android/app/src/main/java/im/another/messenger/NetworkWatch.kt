@@ -82,6 +82,22 @@ object NetworkWatch {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
   }
 
+  /**
+   * Whether the default network is metered right now (NetworkState.metered),
+   * for the page's auto-download. False when the manager is unavailable: a
+   * phone that cannot say is treated as the desktop is.
+   */
+  fun metered(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val active = cm.activeNetwork
+    val caps = active?.let { cm.getNetworkCapabilities(it) }
+    return NetworkState.metered(
+      hasNetwork = caps != null,
+      notMetered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true,
+      temporarilyNotMetered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED) == true,
+    )
+  }
+
   /** Register once per process; later calls do nothing. */
   @Synchronized
   fun start(context: Context) {

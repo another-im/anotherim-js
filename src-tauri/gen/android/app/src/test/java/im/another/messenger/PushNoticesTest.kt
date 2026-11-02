@@ -19,6 +19,15 @@ class PushNoticesTest {
     assertEquals("1 new message", open("jid" to "bob@example.org", "title" to "bob", "count" to 1).body)
   }
 
+  @Test fun aReadPushIsReadOnlyWithAChatAndNeverForACall() {
+    // mod_apush's read push, as push_android.rs hands it over (kind `read`)
+    assertTrue(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "read").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "", "kind" to "read").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "voip").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org", "kind" to "alert").read)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org").read)
+  }
+
   @Test fun aMentionIsReadOnlyWhenTrueAndSaysSo() {
     val room = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "team@conf.another.im", "kind" to "alert", "title" to "carol · Team", "count" to 1)
     val m = open(*room, "mention" to true)
@@ -30,6 +39,29 @@ class PushNoticesTest {
     assertEquals("1 new message", open(*room).body)
     assertFalse(open(*room, "mention" to false).mention)
     assertFalse(open(*room, "mention" to "true").mention)
+  }
+
+  @Test fun sentQuietlyIsReadOnlyWhenTrueAndNeverForACall() {
+    val chat = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "bob@example.org", "kind" to "alert", "title" to "bob", "count" to 2)
+    val q = open(*chat, "silent" to true)
+    assertTrue(q.silent)
+    // worded as any: who and how many
+    assertEquals("2 new messages", q.body)
+    assertFalse(open(*chat).silent)
+    assertFalse(open(*chat, "silent" to false).silent)
+    assertFalse(open(*chat, "silent" to "true").silent)
+    assertFalse(open(*chat, "silent" to 1).silent)
+    // a mention sent quietly is both
+    val m = open("acc" to "a", "jid" to "team@conf.another.im", "title" to "carol · Team", "count" to 1, "mention" to true, "silent" to true)
+    assertTrue(m.mention && m.silent)
+    // a call rings, whatever the flag
+    assertFalse(open("acc" to "a", "jid" to "mira@example.org", "kind" to "voip", "title" to "Call from mira", "silent" to true).silent)
+  }
+
+  @Test fun aMessageSentQuietlyGoesOnTheQuietChannel() {
+    assertEquals("messages", PushNotices.channelFor(false))
+    assertEquals("quiet_messages", PushNotices.channelFor(true))
+    assertEquals(PushNotices.QUIET_CHANNEL, PushNotices.channelFor(true))
   }
 
   @Test fun anUpperCaseAccountKeysAsTheServerAndThePageWriteIt() {
@@ -118,5 +150,47 @@ class PushNoticesTest {
     assertTrue(PushNotices.alerts(k, t0 - 1_000))
     assertFalse(PushNotices.alerts(k, t0))
     PushNotices.forgetAlert(k)
+  }
+
+  @Test fun aPushNamesItsMessagesIds() {
+    assertEquals(listOf("m1", "A1"), open("jid" to "bob@x", "ids" to org.json.JSONArray(listOf("m1", "", "A1"))).ids)
+    assertEquals(emptyList<String>(), open("jid" to "bob@x").ids)
+    assertEquals(listOf("m1", "A1"), PushNotices.idsOf("m1\n\nA1\n"))
+    assertEquals(listOf("A2"), PushNotices.idsOf(JSONObject().put("id", "").put("server_id", "A2")))
+  }
+
+  @Test fun aMessageToldOfIsKnownByChatAndByWhom() {
+    PushNotices.forgetTold()
+    val bob = "ann@x\u001fbob@x"
+    val room = "ann@x\u001froom@muc.x"
+    assertFalse(PushNotices.told(bob, listOf("m1")))
+    PushNotices.noteTold(bob, listOf("m1", "A1"), byPush = true)
+    // Either id, and the key as a push spells it (case) or the page does.
+    assertTrue(PushNotices.told("Ann@X\u001fBob@X", listOf("A1")))
+    assertTrue(PushNotices.toldByPush(bob, listOf("x", "m1")))
+    // Another chat's message with the same id is another message.
+    assertFalse(PushNotices.told(room, listOf("m1")))
+    // A room by its bookmark's `?join` is the room.
+    PushNotices.noteTold("$room?join", listOf("r1"), byPush = false)
+    assertTrue(PushNotices.told(room, listOf("r1")))
+    assertFalse(PushNotices.toldByPush(room, listOf("r1")))
+    // The live session read what a push told of: still the push's for the sound...
+    PushNotices.noteTold(bob, listOf("m1"), byPush = false)
+    assertFalse(PushNotices.toldByPush(bob, listOf("m1")))
+    // ...and a later push never takes the live one's place.
+    PushNotices.noteTold(bob, listOf("m1"), byPush = true)
+    assertFalse(PushNotices.toldByPush(bob, listOf("m1")))
+    // No ids, nothing known.
+    assertFalse(PushNotices.told(bob, emptyList()))
+    PushNotices.forgetTold()
+  }
+
+  @Test fun theToldIdsAreCapped() {
+    PushNotices.forgetTold()
+    val bob = "ann@x\u001fbob@x"
+    for (i in 0..PushNotices.TOLD_KEPT) PushNotices.noteTold(bob, listOf("m$i"), byPush = true)
+    assertFalse(PushNotices.told(bob, listOf("m0")))
+    assertTrue(PushNotices.told(bob, listOf("m${PushNotices.TOLD_KEPT}")))
+    PushNotices.forgetTold()
   }
 }

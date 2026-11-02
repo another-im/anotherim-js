@@ -1,4 +1,6 @@
+import { metered } from './metered.js';
 import type { Backend } from '../protocol/backend.js';
+import { FRONT_KEY } from './local-keys.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type {
     Attachment,
@@ -10,8 +12,8 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { messageAttachments, sameChat, storageGating } from '../protocol/model.js';
-import { TackyApi, type AlbumShare } from '../protocol/api.js';
+import { isAnimation, messageAttachments, sameChat, storageGating } from '../protocol/model.js';
+import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { t } from '../i18n/index.js';
@@ -19,10 +21,11 @@ import { Attachments } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
+import { shellStatus } from './android-shell.js';
 import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
-import { USE_THREADS } from './preferences.js';
+import { offlineHeld, preservesHistory, USE_THREADS } from './preferences.js';
 import { modules } from '../edition.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
@@ -34,6 +37,8 @@ import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
+import { errorText } from './observable.js';
+import { outbox } from './outbox.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -79,12 +84,6 @@ export interface AppState {
      * the row carries and what identifies it.
      */
     transfers: Record<string, Transfer>;
-    /**
-     * The hosts whose files are fetched without asking (`autofetch`), as
-     * the reader listed them from a file's menu: one list for every
-     * account, synced across the user's devices.
-     */
-    autofetchHosts: string[];
     /**
      * Files going up right now, which have no message row yet: the page does
      * the upload, so there is nothing for the backend to have told us about
@@ -191,8 +190,25 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  * `callable` (`CallsModel::startFailed`'s slot, drawn as the call notice).
  */
 export const CANNOT_CALL = t('This contact cannot take a call right now.');
+/** Said in the chat instead of ringing while offline mode holds the network (state/offline.ts). */
+export const OFFLINE_CALL = t('Offline mode is on: no calls until you go online.');
 
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
+/**
+ * A scheduled send the backend refused at once (`message send`, `send_file`
+ * or `send_album` with `at`): what to put back into the chat's composer.
+ */
+export interface ScheduledSend {
+    acc: string;
+    chat: string;
+    /** The words: the message, or the files' caption. */
+    body: string;
+    replyTo: number;
+    mentions: Mention[];
+    files: File[];
+    at: number;
+}
+
 export interface SignInServer {
     host?: string;
     /** 0 or absent: the default (5222, or 5223 under direct TLS). */
@@ -259,7 +275,6 @@ export class Store {
         openChat: '',
         messages: [],
         transfers: {},
-        autofetchHosts: [],
         uploads: [],
         direct: {},
         goneFiles: {},
@@ -290,18 +305,13 @@ export class Store {
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
         this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
-        this.#attachments.useHostsListener((autofetchHosts) => {
-            const was = this.#state.autofetchHosts;
-            this.#patch({ autofetchHosts });
-            // A host just listed, here or on another device: the open
-            // chat's files there that were waiting for a tap come now.
-            if (autofetchHosts.some((h) => !was.includes(h))) {
-                for (const m of this.#state.messages) this.#fetchInline(m);
-            }
-        });
-        backend.on('autofetch', 'Changed', (a) => this.#attachments.applyHosts(a.hosts));
+        this.#attachments.useMetered(metered);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
-        this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
+        // A call window's page (state/call-window.ts) shows the calls its
+        // owner tells it, never its own engine's.
+        this.#calls = new Calls(this.api, (calls) => {
+            if (!this.#mirror) this.#patch({ calls });
+        });
         // The autofetch policy follows Preferences as it is changed.
         this.settings.subscribe((key, value) => {
             this.#attachments.applySetting(key, value);
@@ -317,8 +327,45 @@ export class Store {
             onInserted: (rows) => {
                 for (const m of rows) this.#fetchInline(m);
             },
+            preserving: () => preservesHistory(this.settings),
         });
     }
+
+    /**
+     * The call window's page (state/call-window.ts): its calls are the main
+     * window's, told to it, and its call buttons act there. Set once, before
+     * `begin`; null in every other page.
+     */
+    #mirror: { act: (key: string, action: string) => void } | null = null;
+
+    /**
+     * Make this page a call window's: the backend's `calls` events go
+     * unheard and nothing is seeded (the main window's `Calls` has the
+     * calls, and its own would start nothing anyway, but only one may hold
+     * them), `setMirroredCalls` puts the calls in, and `callAction` sends
+     * every button to `relay`.
+     */
+    mirrorCalls(relay: { act: (key: string, action: string) => void }): void {
+        this.#mirror = relay;
+    }
+
+    /** Whether this page shows another window's calls (`mirrorCalls`). */
+    get callsMirrored(): boolean {
+        return this.#mirror !== null;
+    }
+
+    /** The calls as the owning window has them, and its engine. */
+    setMirroredCalls(calls: Record<string, Call>, engine: MediaEngine | ''): void {
+        if (!this.#mirror) return;
+        this.#patch(engine && engine !== this.#state.mediaEngine ? { calls, mediaEngine: engine } : { calls });
+    }
+
+    /**
+     * "Show the call" where the call is drawn in a window of its own
+     * (state/call-window.ts): brings it up and answers true; null, or false
+     * for a call it does not draw, and the sheet opens as before.
+     */
+    expandCall: ((key: string) => boolean) | null = null;
 
     /** The call engine, for the call features that act on it directly (devices). */
     get callEngine(): Calls {
@@ -402,8 +449,10 @@ export class Store {
         this.#wire();
         try {
             // A bare string, not an object -- `storage.tcl`'s `status` returns
-            // the state directly and the schema table gives it no shape.
-            const status = await this.api.storageStatus();
+            // the state directly and the schema table gives it no shape. A
+            // close the Android shell asked for and libtacky holds back for a
+            // call gates as `call` does (`shellStatus`).
+            const status = this.#gateStatus(await this.api.storageStatus());
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
@@ -430,6 +479,56 @@ export class Store {
      */
     recheckStorage(): Promise<void> {
         return this.#recheckStorage();
+    }
+
+    /**
+     * A close of the messages' tier was asked ("Lock now") and libtacky
+     * holds it back for a call or a transfer under way (`close_main`
+     * answered `closed 0`; the delta audit of 2026-10-27, finding 3): the
+     * chats go behind the gate at once, as if the tier were closed, while
+     * the call goes on over it. Not a reload: the call's media lives in
+     * this page. The gate's unlock calls the held close off
+     * (`openHeld`); the close carried out once the call ends reloads the
+     * page as any close does (`storage <Locked> -reason main`).
+     */
+    holdClose(): void {
+        this.#closeHeld = true;
+        if (this.#state.storageBlocked) return;
+        this.#hidOpen = true;
+        this.#patch({ storageStatus: 'call', storageBlocked: true });
+    }
+
+    /** Whether a close this page asked for is held back ([holdClose]): the store is `unlocked`, the page shows it closed. */
+    get closeHeld(): boolean {
+        return this.#closeHeld;
+    }
+
+    /**
+     * The person proved themselves at the gate (the presence key in hand)
+     * over a held close ([holdClose]): the close is called off, and where
+     * libtacky carried it out meanwhile, [unlock] opens the tier again. The
+     * gate goes with the status read after.
+     */
+    async openHeld(unlock: () => Promise<unknown>): Promise<void> {
+        const reply = (await this.api.storageCloseMainCancel()) as { closed?: unknown } | null;
+        const closed = reply?.closed;
+        if (closed === true || closed === 1 || closed === '1' || closed === 'true') await unlock();
+        this.#closeHeld = false;
+    }
+
+    /** The shell called the held close off itself (Android's `open-main` through the fingerprint). */
+    releaseClose(): void {
+        this.#closeHeld = false;
+    }
+
+    /** `storage status` as the page takes it: the Android shell's held close ([shellStatus]) and this page's own ([holdClose]) read as `call`. */
+    #gateStatus<S extends string>(raw: S): S | 'call' {
+        const status = shellStatus(raw);
+        if (raw !== 'unlocked') {
+            this.#closeHeld = false;
+            return status;
+        }
+        return this.#closeHeld ? 'call' : status;
     }
 
     /**
@@ -541,21 +640,64 @@ export class Store {
      * reply to that row. The composer sends through its draft (`drafts.ts`),
      * which calls this.
      */
-    send(body: string, replyTo = 0, mentions: Mention[] = []): void {
+    send(body: string, replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
+        // A scheduled one (`opts.at`) has no row in the history until its
+        // scheduler sends it: its refusal is the reader's to see
+        // (`onScheduleRefused`), and the list says it is held (`schedule
+        // <Changed>`).
         const fit = fitMentions(body, mentions);
-        detach(
-            this.api.messageSend(activeAccount, openChat, body, {
-                ...(replyTo ? { reply_to_ts: replyTo } : {}),
-                ...(fit.length ? { mentions: fit } : {}),
-            }),
-            'message.send',
-        );
+        const sent = this.api.messageSend(activeAccount, openChat, body, {
+            ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...(fit.length ? { mentions: fit } : {}),
+            ...opts,
+        });
+        if (opts.at) {
+            const what: ScheduledSend = { acc: activeAccount, chat: openChat, body, replyTo, mentions, files: [], at: opts.at };
+            detach(
+                sent.catch((err: unknown) => this.#scheduleRefused(err, what)),
+                'message.send',
+            );
+            return;
+        }
+        detach(sent, 'message.send');
         this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * Told when a scheduled send is refused at once ({SCHEDULE TOO_FAR} and
+     * the like), with what was sent: `state/schedule.ts` puts the reason in a
+     * toast, since no row exists to carry the error, and the composer gets
+     * the message back (`onScheduleRestore`, the drafts': the audit of
+     * 2026-10-26, finding 8 -- the draft, the tray and the page's rows were
+     * gone by the time the refusal came, and nothing was left to retry).
+     */
+    onScheduleRefused: ((err: unknown, sent: ScheduledSend) => void) | null = null;
+    /** Puts a refused scheduled message back into its chat's composer (state/drafts.ts). */
+    onScheduleRestore: ((sent: ScheduledSend) => void) | null = null;
+
+    #scheduleRefused(err: unknown, sent: ScheduledSend): void {
+        this.onScheduleRestore?.(sent);
+        this.onScheduleRefused?.(err, sent);
+    }
+
+    /**
+     * A scheduled file's answer: `send_file`/`send_album` with `at` is a
+     * request, and a refusal puts the files back (`#scheduleRefused`) with
+     * their caption and reply.
+     */
+    #scheduledAnswer(answer: Promise<unknown> | undefined, sent: ScheduledSend): void {
+        if (answer) detach(answer.catch((err: unknown) => this.#scheduleRefused(err, sent)), 'message.send_file');
+    }
+
+    /** What a scheduled file send was, from `#sends`/`#sendOpts`. */
+    #scheduledFile(acc: string, chat: string, file: File): ScheduledSend {
+        const s = this.#sends.get(file);
+        return { acc, chat, body: s?.caption ?? '', replyTo: s?.replyTo ?? 0, mentions: s?.mentions ?? [], files: [file], at: this.#sendOpts.get(file)?.at ?? 0 };
     }
 
     /**
@@ -620,16 +762,48 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number; mentions?: Mention[] } & SendOptions = {}): void {
+        const opts: SendOptions = { ...(extra.silent ? { silent: true } : {}), ...(extra.at ? { at: extra.at } : {}) };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat) return;
         let any = false;
         for (const file of files) {
+            if (opts.silent || opts.at) this.#sendOpts.set(file, opts);
+            // The words go under the one file as its caption (libtacky
+            // 1.1.5, `send_file -caption`), a reply with them.
+            if (!any && (extra.caption?.trim() || extra.replyTo)) {
+                const caption = extra.caption?.trim() || undefined;
+                const mentions = caption ? fitMentions(caption, extra.mentions) : [];
+                this.#sends.set(file, { caption, replyTo: extra.replyTo || undefined, ...(mentions.length ? { mentions } : {}) });
+            } else {
+                // Not this file's words: a file object sent before (put back
+                // into the tray by a refused schedule, `Drafts.restore`) must
+                // not take its old caption out again.
+                this.#sends.delete(file);
+            }
             this.#send(activeAccount, openChat, file);
             any = true;
         }
         // Our own file goes out: the feed follows it down (chat-view's rule 3).
-        if (any) this.#sentHere(activeAccount, openChat);
+        if (any && !opts.at) this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * A file's `silent` and `at` (`SendOptions`), by the file object as
+     * `#notes` keeps a recorded note's marking, so whichever way its bytes
+     * go -- and a retry of its upload -- it is sent so.
+     */
+    #sendOpts = new WeakMap<File, SendOptions>();
+
+    /**
+     * A scheduled file handed to the backend: there is no history row to
+     * take the page's place (the scheduled list has it now), so the page's
+     * row goes at once.
+     */
+    #handedScheduled(id: string, file: File): boolean {
+        if (!this.#sendOpts.get(file)?.at) return false;
+        this.#dropUpload(id);
+        return true;
     }
 
     /**
@@ -642,26 +816,34 @@ export class Store {
      * the others go without it: as an album while two are left, else as a
      * file of its own.
      */
-    sendAlbum(files: readonly File[], caption = ''): void {
+    sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length) return;
-        const ids = files.map((f) => this.#pendingRow(chat, f));
+        // The caption under the album, shown under the page's last row while
+        // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
+        for (const f of files) this.#sends.delete(f);
+        const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : ''));
+        const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
                 const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption);
-                else if (shares.length === 1) {
-                    this.api.messageSendFile(acc, chat, { url: '', ...shares[0]! });
-                    if (caption) this.send(caption);
-                } else if (caption) this.send(caption);
+                // A scheduled album the backend refuses comes back whole into
+                // the composer: every file, the caption and the reply.
+                const what: ScheduledSend = { acc, chat, body: caption, replyTo, mentions, files: [...files], at: opts.at ?? 0 };
+                if (shares.length >= 2) this.#scheduledAnswer(this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts), what);
+                else if (shares.length === 1)
+                    this.#scheduledAnswer(this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts }), what);
+                else if (caption) this.send(caption, replyTo, fit, opts);
+                for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
-                // the timer only guards against a lost event.
-                got.forEach((s, i) => s && setTimeout(() => this.#dropUpload(ids[i]!), 10_000));
+                // the timer only guards against a lost event. A scheduled
+                // album has no rows in the history to wait for.
+                got.forEach((s, i) => s && (opts.at ? this.#dropUpload(ids[i]!) : setTimeout(() => this.#dropUpload(ids[i]!), 10_000)));
             })(),
             'message.send_album',
         );
-        this.#sentHere(acc, chat);
+        if (!opts.at) this.#sentHere(acc, chat);
     }
 
     /**
@@ -671,16 +853,20 @@ export class Store {
      */
     async #albumShare(id: string, acc: string, chat: string, file: File): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
+        let held = '';
         try {
             if (this.backend.hostUploads && this.backend.files) {
                 const files = this.backend.files;
                 const bytes = new Uint8Array(await file.arrayBuffer());
                 if (!still()) return null;
                 const name = file.name || 'file';
-                const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
+                // On no backend list until send_album writes its row: held
+                // from every trim till then (the audit of 2026-10-26, finding 6).
+                const path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
                 const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                 const shot = (await this.#previews.get(id)) ?? null;
                 if (!still()) {
+                    if (held) this.#releaseKept(held);
                     await files.drop?.(path).catch(() => undefined);
                     return null;
                 }
@@ -708,6 +894,7 @@ export class Store {
                 detach(this.#attachments.adopt(up.url, file, up.sent), 'attachment.adopt');
                 return {
                     url: up.url,
+                    hash: up.hash || undefined,
                     name: file.name,
                     size: file.size,
                     mime: up.mime,
@@ -720,8 +907,9 @@ export class Store {
                 this.#uploadAborts.delete(id);
             }
         } catch (err) {
+            if (held) this.#releaseKept(held);
             if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
-            else this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+            else this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             return null;
         }
     }
@@ -734,7 +922,11 @@ export class Store {
      * an anonymous occupant is nobody we know.
      */
     #isSubscribed(from: string): boolean | Promise<boolean> {
+        // Ourselves too (another device of ours, a carbon; ourselves in a
+        // room), as libtacky's SenderIsContact has it.
+        const self = this.#state.activeAccount.toLowerCase();
         const subscribed = (jid: string) =>
+            (self !== '' && jid.toLowerCase() === self) ||
             this.#state.roster.some(
                 (r) => r.jid === jid && (r.subscription === 'to' || r.subscription === 'from' || r.subscription === 'both'),
             );
@@ -787,7 +979,9 @@ export class Store {
             this.#sendByPath(id, acc, chat, file);
             return;
         }
-        if (!this.#mayGoDirect(chat)) {
+        // A scheduled file is uploaded, never sent straight to a device:
+        // nobody is there to take it when it is due.
+        if (!this.#mayGoDirect(chat) || this.#sendOpts.get(file)?.at) {
             this.#upload(id, acc, chat, file);
             return;
         }
@@ -817,8 +1011,10 @@ export class Store {
                     thumb: thumb?.dataUrl,
                     thumbWidth: thumb?.width,
                     thumbHeight: thumb?.height,
+                    ...this.#sends.get(file),
                     ...(note ?? {}),
                     duration: note?.duration || durationMs || undefined,
+                    ...this.#sendOpts.get(file),
                 });
                 // Held until the backend's row, which quotes this path,
                 // arrives as `message <New>`; the timer only guards against a
@@ -843,13 +1039,16 @@ export class Store {
     #sendByPath(id: string, acc: string, chat: string, file: File): void {
         const files = this.backend.files!;
         const still = () => this.#state.uploads.some((u) => u.id === id);
+        let held = '';
         detach(
             (async () => {
                 try {
                     const bytes = new Uint8Array(await file.arrayBuffer());
                     if (!still()) return;
                     const name = file.name || 'file';
-                    const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
+                    // On no backend list until send_file writes its row: held
+                    // from every trim till then (the audit of 2026-10-26, finding 6).
+                    const path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
                     const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                     // Made by now: it was started with the row.
                     const shot = (await this.#previews.get(id)) ?? null;
@@ -863,7 +1062,7 @@ export class Store {
                     // backend's, which names this path, and from there to
                     // the attachment once the url lands (`#fetchOwnLanded`).
                     if (shot) this.#lendPreview(id, path, shot, file);
-                    this.api.messageSendFile(acc, chat, {
+                    const answer = this.api.messageSendFile(acc, chat, {
                         url: '',
                         path,
                         name: file.name,
@@ -876,19 +1075,34 @@ export class Store {
                         duration: note?.duration || durationMs || undefined,
                         width: note?.width,
                         height: note?.height,
+                        ...this.#sends.get(file),
+                        ...this.#sendOpts.get(file),
                     });
+                    this.#scheduledAnswer(answer, this.#scheduledFile(acc, chat, file));
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
                     // against a lost event.
-                    setTimeout(() => this.#dropUpload(id), 10_000);
+                    if (!this.#handedScheduled(id, file)) setTimeout(() => this.#dropUpload(id), 10_000);
                 } catch (err) {
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
                     this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+                } finally {
+                    if (held) this.#releaseKept(held);
                 }
             })(),
             'message.send_file',
         );
+    }
+
+    /**
+     * Its send is with the backend (or it was dropped). The backend writes
+     * the row as it takes `send_file`/`send_album`, and takes what the page
+     * sends in order, so a `message pending_uploads` asked after this names
+     * the path while it is not up.
+     */
+    #releaseKept(path: string): void {
+        outbox(this).release(path);
     }
 
     /**
@@ -1009,6 +1223,19 @@ export class Store {
     }
 
     /**
+     * Fetch a sticker's picture the client decided to show by itself, from
+     * `from`'s files (a sticker pack's previews, the catalogue's): under
+     * stickers' own auto-download choice, https only, 512 KiB at most, an
+     * image, and the hash its pack names (the audit of 2026-10-26, finding
+     * 7, kept: nothing of a stranger's pack is fetched unpoliced; the user,
+     * 2026-10-27: stickers have their own Everyone / Contacts / Never). One
+     * the policy declines stays `idle`, for a tap (`loadAttachment`).
+     */
+    autoloadSticker(url: string, from: string, mime = '', size?: number, hash = ''): void {
+        this.#attachments.want(url, { auto: true, draw: true, from, mime, size, sticker: true, hash });
+    }
+
+    /**
      * Fetch a preview the way a bubble does (`#fetchInline`): under the
      * autofetch policy for anything not our own. The media browser's grid
      * asks this for each image cell it draws, so a picture it shows is one
@@ -1018,24 +1245,6 @@ export class Store {
     fetchPreview(m: Message, a: Attachment): void {
         if (!a.url) return;
         this.#attachments.want(a.url, { auto: !m.is_outgoing, draw: true, from: m.from_jid || m.jid || '', mime: a.mime, size: a.size });
-    }
-
-    /**
-     * The host a file's menu may offer to list ("Auto-download from
-     * {host}"), or "" for none: our own server's files, a direct transfer's
-     * and a URL that is not fetched have nothing to offer.
-     */
-    autofetchHostOf(url: string): string {
-        return this.#attachments.listableHost(url);
-    }
-
-    /**
-     * List a host or take it off (`autofetch add` / `remove`). The answer is
-     * the whole list, taken at once; `autofetch <Changed>` says the same.
-     */
-    async setAutofetchHost(host: string, on: boolean): Promise<void> {
-        const hosts = on ? await this.api.autofetchAdd(host) : await this.api.autofetchRemove(host);
-        this.#attachments.applyHosts(hosts);
     }
 
     /** The full-size image behind an attachment, for opening or saving. */
@@ -1167,6 +1376,10 @@ export class Store {
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
+        if (offlineHeld(this.settings)) {
+            this.#calls.notice(acc, jid, OFFLINE_CALL);
+            return;
+        }
         if (!this.peerCallable(acc, jid)) {
             this.#calls.notice(acc, jid, CANNOT_CALL);
             return;
@@ -1198,9 +1411,17 @@ export class Store {
     callAction(sid: string, action: string): void {
         const call = this.#state.calls[sid];
         if (!call) return;
+        if (this.#mirror) {
+            this.#mirror.act(sid, action);
+            return;
+        }
         const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
             case 'again':
+                if (offlineHeld(this.settings)) {
+                    this.#calls.notice(call.acc, call.peer, OFFLINE_CALL);
+                    return;
+                }
                 // The same gate as `startCall`: the peer may have gone since
                 // the call that is over, and that is often why it is over.
                 if (!this.peerCallable(call.acc, call.peer)) {
@@ -1210,6 +1431,7 @@ export class Store {
                 detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
                 return;
             case 'expand':
+                if (this.expandCall?.(sid)) return;
                 this.ui.open('call', { sid });
                 return;
             case 'accept':
@@ -1226,11 +1448,14 @@ export class Store {
                 // disable: mute is its gain at 0, for every call at once.
                 if (this.#state.mediaEngine === 'native') callDevices(this).setMuted('capture', !call.muted);
                 else this.#calls.setMuted(sid, !call.muted);
+                // And the peer is told, for its screen's mic-off badge.
+                this.#calls.tellMuted(sid, 'audio', !call.muted);
                 return;
             case 'camera':
                 // Where the backend holds the camera it is `calls set_video`,
                 // which also tells the peer; the page's own track otherwise.
                 if (this.#state.mediaEngine === 'native') detach(this.api.callsSetVideo(call.acc, call.sid, call.cameraOff), 'calls.set_video');
+                else this.#calls.tellMuted(sid, 'video', !call.cameraOff);
                 this.#calls.setCameraOff(sid, !call.cameraOff);
                 return;
             case 'dismiss':
@@ -1277,6 +1502,9 @@ export class Store {
     /** A recorded note's marking, by the file object, so a retry sends it the same way. */
     #notes = new WeakMap<File, NoteMark>();
 
+    /** A file's caption and the message it answers, by the file object, so a retry sends them too. */
+    #sends = new WeakMap<File, { caption?: string; replyTo?: number; mentions?: Mention[] }>();
+
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
         if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
@@ -1284,7 +1512,7 @@ export class Store {
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */
-    #pendingRow(chat: string, file: File): string {
+    #pendingRow(chat: string, file: File, caption = ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
         const pending: PendingUpload = {
@@ -1300,6 +1528,7 @@ export class Store {
             loaded: 0,
             total: file.size,
             error: '',
+            ...(caption || this.#sends.get(file)?.caption ? { caption: caption || this.#sends.get(file)!.caption } : {}),
         };
         this.#patch({ uploads: [...this.#state.uploads, pending] });
         if (file.type.startsWith('image/')) this.#preview(id, file);
@@ -1358,6 +1587,8 @@ export class Store {
 
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
+            ...this.#sends.get(file),
+            ...this.#sendOpts.get(file),
             signal: abort.signal,
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the
@@ -1379,17 +1610,24 @@ export class Store {
                  * for ever.
                  */
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
-                setTimeout(() => this.#dropUpload(id), 10_000);
+                if (!this.#handedScheduled(id, file)) setTimeout(() => this.#dropUpload(id), 10_000);
             })
             .catch((err: unknown) => {
                 if (err instanceof Error && err.name === 'AbortError') {
                     this.#dropUpload(id);
                     return;
                 }
+                // A scheduled file uploaded but refused by the scheduler: the
+                // file goes back into the composer, not to a row with Retry.
+                if (this.#sendOpts.get(file)?.at && this.#state.uploads.find((u) => u.id === id)?.url) {
+                    this.#dropUpload(id);
+                    this.#scheduleRefused(err, this.#scheduledFile(acc, chat, file));
+                    return;
+                }
                 // Kept on screen rather than dropped: the file is still in the
                 // page and the reader is the only one who can decide to retry
                 // it, so the row stays until they dismiss it.
-                this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+                this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             })
             .finally(() => this.#uploadAborts.delete(id));
     }
@@ -1443,28 +1681,30 @@ export class Store {
     /**
      * Start the downloads a rendered message implies.
      *
-     * Images and video notes, and `auto` for anything not our own: our own
+     * Images, video notes and GIFs, and `auto` for anything not our own: our own
      * sends quote a public URL we just put there, so there is nothing to be
      * careful about. `ChatModel::fetchThumbs` draws the same line for
      * pictures; a video note joins them because it plays in place, muted, as
      * it scrolls into view (`<aim-video-note>`), as Telegram's circles do --
-     * under the same policy and size cap. Asked for unconditionally,
+     * under the same policy and size cap; a GIF (`isAnimation`) too, since it
+     * plays by itself, looping (#65). Asked for unconditionally,
      * because `Attachments` joins a fetch in flight and answers a finished one
      * from memory -- a second record of what we have already asked for would
      * only be a staler copy of that one.
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
-            // Pictures and video notes, under the policy; any file of
-            // someone else's on a host the reader listed (the user: "For
-            // all files which size do not exceed the client's limit").
+            // Pictures and video notes, under the policy.
             if (!a.url) continue;
             // Our own file sent by path, whatever it is: the viewer, Open
             // and "Save…" read it there, a direct one's `p2p:` url too (#47).
             if (m.is_outgoing && a.path) this.#attachments.notePath(a.url, a.path);
-            if (a.type !== 'image' && a.kind !== 'video_note' && (m.is_outgoing || !this.#attachments.listed(a.url))) continue;
+            if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
+                // A sticker's picture under stickers' own choice (Settings,
+                // Chats, "Auto-download stickers").
+                sticker: m.sticker === true && a.type === 'image',
                 // Our own picture too is drawn from its kept thumbnail, not
                 // read and decoded again on every open (`want`'s `draw`).
                 draw: true,
@@ -1494,7 +1734,7 @@ export class Store {
                 // Every file of ours, not only what is drawn in place: a
                 // video or a file opens from its path as well (#47).
                 this.#attachments.notePath(a.url, a.path);
-                if ((a.type !== 'image' && a.kind !== 'video_note') || this.#attachments.get(a.url)) continue;
+                if ((a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) || this.#attachments.get(a.url)) continue;
                 // The picture the page drew while it went up, when it did;
                 // else read from the path.
                 if (this.#settleOwn(a.url, a.path)) continue;
@@ -1547,6 +1787,10 @@ export class Store {
     #remembersFront = false;
     /** The storage gate's holds (`holdStorageGate`) still out. */
     #gateHolds = 0;
+    /** A close this page asked for is held back by libtacky (`holdClose`). */
+    #closeHeld = false;
+    /** The gate went up over a loaded store for a held close (`holdClose`): its open loads nothing again. */
+    #hidOpen = false;
 
     #keepFront(): void {
         if (this.#remembersFront && this.#state.activeAccount) writeFront(this.#state.activeAccount);
@@ -1598,7 +1842,9 @@ export class Store {
 
         // Every `calls <...>`: the state ones and, with a remote engine, the
         // four media ones. One handler, because the engine is one thing.
-        this.#backend.on('calls', null, (args, _module, name) => this.#calls.handle(name, args));
+        this.#backend.on('calls', null, (args, _module, name) => {
+            if (!this.#mirror) this.#calls.handle(name, args);
+        });
 
         this.#backend.on('account', 'Added', () => detach(this.#loadAccounts(), 'account.list'));
         this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
@@ -1662,6 +1908,10 @@ export class Store {
         this.#backend.on('file', 'Update', (args) => {
             if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
+            // A Telegram secret chat's file the backend fetches for a row.
+            if (str(args.direction) === 'download' && /^mtproto:/i.test(str(args.url))) {
+                this.#attachments.progress(str(args.url), Number(args.loaded) || 0, Number(args.total) || 0);
+            }
             // The backend's own upload could not open its file (`file
             // upload`'s words): it is gone, and a retry would fail the same.
             if (str(args.state) === 'failed' && str(args.error) === 'file not readable' && str(args.localpath)) {
@@ -1683,7 +1933,7 @@ export class Store {
 
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
-        const status = await this.api.storageStatus();
+        const status = this.#gateStatus(await this.api.storageStatus());
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.
@@ -1698,6 +1948,12 @@ export class Store {
          */
         this.#patch({ storageStatus: status, storageBlocked: this.#state.storageBlocked && gating });
         if (opening) {
+            // Hidden over a held close (`holdClose`): everything is still
+            // loaded, and the open hooks ran once already.
+            if (this.#hidOpen) {
+                this.#hidOpen = false;
+                return;
+            }
             this.#opened();
             await this.#loadAccounts();
         }
@@ -1766,6 +2022,7 @@ export class Store {
         const roster = await this.api.rosterGet(acc).catch(() => [] as RosterItem[]);
         if (acc !== this.#state.activeAccount) return;
         this.#patch({ roster });
+        if (this.#mirror) return;
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
     }
 
@@ -1844,8 +2101,8 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
     return out;
 }
 
-/** Where the account in front is kept between starts: this browser's, or this app's, storage. */
-const FRONT_KEY = 'anotherim.front';
+// Where the account in front is kept between starts (this browser's, or
+// this app's, storage) is FRONT_KEY, local-keys.ts.
 
 function readFront(): string {
     try {

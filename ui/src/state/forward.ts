@@ -1,6 +1,8 @@
 import { t, tn } from '../i18n/index.js';
 import { isAesgcmUrl } from '../protocol/media.js';
-import { messageAttachments, roomOf, type Message } from '../protocol/model.js';
+import { inlineThumb } from '../protocol/thumbs.js';
+import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
+import { authorOf, authors } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
 import type { Store } from './store.js';
 
@@ -81,4 +83,116 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
 
 function truthy(v: unknown): boolean {
     return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+/**
+ * Forward with a comment (the user, 2026-10-26: "telegram do this, after
+ * you selected contact to whom you wish to forward message - you can add
+ * some caption/comment to it. we need something similar").
+ *
+ * One chat picked: the picker closes, that chat opens, and a bar over its
+ * composer holds the forward -- Telegram Desktop's: the forward arrow, a
+ * thumbnail of the media, who wrote the original in the accent and one
+ * line of it ("Photo", the words, "3 messages"), a cross to drop it. The
+ * field's words are the comment; Send sends the comment first, then the
+ * forwarded messages, as Telegram does. Several chats picked: the picker's
+ * own comment field goes to every one of them, then the forwards.
+ *
+ * The comment is a message of its own, not a body beside <forwarded/>:
+ * libtacky's forward already spends the outer body on its XEP-0428
+ * stand-in ("↪ Forwarded from …", or a share's url for a reader of none
+ * of SIMS, XEP-0447 or XEP-0297), its row has one body (the original's),
+ * a selection is one forward per message, and a gateway (tackygram) maps
+ * a forward onto Telegram's own, which has no comment either: Telegram
+ * itself sends the comment as a message before the forwards. So does this.
+ *
+ * The pending forward is kept per chat beside the draft, in memory, until
+ * it is sent or dropped (the cross, Esc): leaving the chat and coming back
+ * finds it still up, as Telegram Desktop keeps it.
+ */
+export interface PendingForward {
+    /** The chat the messages are in, on the same account as the target. */
+    chat: string;
+    /** The messages, oldest first. */
+    timestamps: number[];
+    /** Who wrote them, as the bar's title: one name, or several joined. */
+    author: string;
+    /** One line: the words, "Photo", a file's name; "N messages" for several. */
+    body: string;
+    /** The media kind whose glyph goes ahead of `body`. */
+    kind: PreviewKind;
+    /** A picture for the bar: the thumbnail's data: URI, or an object URL of our own; '' for none. */
+    thumb: string;
+}
+
+/** What the bar shows of a forward: `PendingForward` without where it comes from. */
+export type ForwardPreview = Omit<PendingForward, 'chat' | 'timestamps'> & {
+    /** A page's drawn copy of the picture (an object URL the chat may revoke), to copy for the bar. */
+    src?: string;
+};
+
+/**
+ * Who wrote a message to be forwarded, as the bar names them: a forward's
+ * own original author, "You", the name tacky resolved for the sender
+ * (`author get`), else the chat's name for a 1:1 contact, else the nick
+ * or the address's node.
+ */
+export function forwardAuthor(store: Store, acc: string, chat: string, m: Message): string {
+    if (m.forward_author) return m.forward_author;
+    if (m.forward_from) return m.forward_from === acc ? t('You') : authorOf(authors(store).names(acc, chat), m.forward_from);
+    if (m.is_outgoing) return t('You');
+    const from = m.from_jid ?? '';
+    const names = authors(store).names(acc, chat);
+    if (names[from]) return names[from]!;
+    const row = store.state.chats.find((c) => c.jid === chat);
+    if (row && !row.groupchat && row.name) return row.name;
+    return authorOf(names, from, m.nick ?? '');
+}
+
+/**
+ * The bar's picture, title and line for the messages being forwarded
+ * (oldest first): one message reads as a reply's quote does (`quoteParts`),
+ * several as "N messages" under their authors' names. The picture is the
+ * first image's or video's: the thumbnail it carried, else the copy this
+ * page drew of it (`src`, copied by `Drafts.forward` before the chat that
+ * holds it is left).
+ */
+export function forwardPreview(store: Store, acc: string, chat: string, messages: readonly Message[]): ForwardPreview {
+    const names: string[] = [];
+    for (const m of messages) {
+        const who = forwardAuthor(store, acc, chat, m);
+        if (who && !names.includes(who)) names.push(who);
+    }
+    const author = names.join(', ');
+    let thumb = '';
+    let src = '';
+    for (const m of messages) {
+        const a = messageAttachments(m).find((x) => x.type === 'image' || x.type === 'video' || /^(?:image|video)\//.test(x.mime ?? ''));
+        if (!a) continue;
+        thumb = inlineThumb(a.thumb);
+        const tr = a.url ? store.state.transfers[a.url] : undefined;
+        if (!thumb) src = tr?.poster || (a.type === 'image' || (a.mime ?? '').startsWith('image/') ? tr?.src || '' : '');
+        break;
+    }
+    if (messages.length !== 1) {
+        return { author, body: tn('{n} message', '{n} messages', messages.length), kind: '', thumb, ...(src ? { src } : {}) };
+    }
+    const m = messages[0]!;
+    const words = m.sticker && !m.retracted ? stickerWord(m) : messageBody(m) || messageAttachments(m)[0]?.name || '';
+    const q = quoteParts(words, m);
+    return { author, body: q.words.replace(/\s+/g, ' ').trim(), kind: q.kind, thumb, ...(src ? { src } : {}) };
+}
+
+/**
+ * Forward to one chat with a comment: the comment first as a message of
+ * its own (when there are words), then one `message forward` per message,
+ * oldest first. Requests and notifies leave in the order they are made, so
+ * the comment is on the wire before the forwards.
+ */
+export function forwardWithComment(store: Store, acc: string, from: string, timestamps: readonly number[], to: string, comment: string): void {
+    const words = comment.trim();
+    if (words) {
+        store.api.messageSend(acc, to, words).catch((err: unknown) => console.warn('forward comment:', err));
+    }
+    for (const ts of timestamps) store.forward(acc, from, ts, to);
 }

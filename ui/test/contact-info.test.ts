@@ -5,8 +5,8 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { byLastInteraction, peerPresence, type PeerPresenceState } from '../src/state/peer-presence.js';
-import { deviceGlyph, occupantOf, sharingNote, type AimContactInfo } from '../src/views/contact-info.js';
+import { byLastInteraction, formIcon, peerPresence, type PeerPresenceState } from '../src/state/peer-presence.js';
+import { occupantOf, sharingNote, type AimContactInfo } from '../src/views/contact-info.js';
 import { mediaRows } from '../src/views/media-browser.js';
 import '../src/views/contacts.js';
 import '../src/views/features.js';
@@ -120,7 +120,7 @@ describe('<aim-contact-info> about a contact', () => {
     it('draws the head, the four tiles, the facts, the status switches and the last card; no keys on the page', async () => {
         const { transport, q, qa, el } = await mounted(entry({ subscription: 'from', callable: true }));
         expect(q('.head .name .name-text')!.textContent).toBe('Reed');
-        expect(q('.head .status-line')!.textContent!.trim()).toBe('Offline');
+        expect(q('.head .status-line')!.textContent!.trim()).toBe('Not available');
         expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe('reed@example.net');
         expect(q('.fact.address .caption')!.textContent).toBe('XMPP address');
@@ -150,10 +150,11 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('opens the chat from Message and calls from Call, closing the sheet; Call is greyed when nothing online takes one', async () => {
+    it('opens the chat from Open chat and calls from Call, closing the sheet; Call is greyed when nothing online takes one', async () => {
         const { store, q, el } = await mounted(entry({ callable: true }));
         store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        expect(q('.tile.message')!.textContent!.trim()).toBe('Open chat');
         q('.tile.message')!.click();
         expect(open).toHaveBeenCalledWith('reed@example.net', ACC);
         expect(store.ui.state.sheets).toHaveLength(0);
@@ -184,19 +185,21 @@ describe('<aim-contact-info> about a contact', () => {
         q('.tile.more')!.click();
         const items = () => store.ui.state.menu!.items;
         expect(items().map((i) => [i.label, i.icon])).toEqual([
+            ['Start secret chat', 'lock'],
             ['Mute…', 'notificationsOff'],
             ['Pin chat', 'pushPin'],
+            ['Share contact…', 'share'],
         ]);
-        items()[0]!.run();
+        items()[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mute-chat', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
         // The row comes back muted: the entry turns to Unmute.
         transport.event('chatlist', 'Item', { acc: ACC, item: entry({ muted: 1, muted_until: 'never' }) } as never);
         await redraw();
         store.ui.closeMenu();
         q('.tile.more')!.click();
-        expect(items()[0]!.label).toBe('Unmute');
+        expect(items()[1]!.label).toBe('Unmute');
         transport.sent = [];
-        items()[0]!.run();
+        items()[1]!.run();
         expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         el.remove();
     });
@@ -205,19 +208,19 @@ describe('<aim-contact-info> about a contact', () => {
         // The user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that".
         const { transport, store, q, el, redraw } = await mounted(entry({}));
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Mute…', 'Pin chat']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Share contact…']);
         transport.sent = [];
-        store.ui.state.menu!.items[1]!.run();
+        store.ui.state.menu!.items[2]!.run();
         expect(transport.calls('chatlist', 'pin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         transport.event('chatlist', 'Item', { acc: ACC, item: entry({ pinned: 1 }) } as never);
         await redraw();
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Mute…', 'Unpin chat']);
-        store.ui.state.menu!.items[1]!.run();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Unpin chat', 'Share contact…']);
+        store.ui.state.menu!.items[2]!.run();
         expect(transport.calls('chatlist', 'unpin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         el.remove();
-        // No chat, nothing to pin: no More tile.
-        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: null, kind: 'contact', address: 'reed@example.net' }, store)).toEqual([]);
+        // No chat, nothing to pin: Share contact… alone, beside a secret chat to start.
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: null, kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Share contact…']);
     });
 
     it('offers Commands… as a row of the last card where they advertise commands', async () => {
@@ -279,7 +282,7 @@ describe('<aim-contact-info> about a contact', () => {
 
     it('saves on leaving the field, writes nothing when unchanged, and an empty name drops ours for theirs', async () => {
         const { transport, q, el, redraw } = await mounted(entry({}));
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
+        transport.answer('vcard', 'get', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
         await redraw();
         q('.head .rename')!.click();
         await el.updateComplete;
@@ -318,7 +321,7 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('lists their online resources one per line, the device used last first', async () => {
+    it('lists their online resources under "Devices", one line each as the header\'s popover has them, the device used last first', async () => {
         const { transport, el, redraw } = await mounted(entry({ subscription: 'both' }));
         expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
         transport.answer('presence', 'resources', {
@@ -329,35 +332,40 @@ describe('<aim-contact-info> about a contact', () => {
             'zz': { show: 'away', status: '', priority: 0, idle_since: 1_700_000_000_000_000, client_form: '', client: {} },
         });
         await redraw();
-        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')];
+        // The user, 2026-11-01: "rename 'Online on' to 'Devices'".
+        expect(el.shadowRoot!.querySelector('.fact.devices .caption')!.textContent).toBe('Devices');
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.res')];
         const line = (r: HTMLElement) => ({
-            name: r.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim(),
-            show: r.querySelector('.device-show')!.textContent!.trim(),
+            cells: [...r.children].map((c) => (c.getAttribute('class') ?? '').split(' ')[0] || c.tagName.toLowerCase()),
+            name: r.querySelector('.res-name')!.textContent!.replace(/\s+/g, ' ').trim(),
+            time: r.querySelector('.res-time')?.textContent!.trim() ?? '',
         });
         expect(rows.map(line)).toEqual([
-            // The words the header's popover gives each (state/idle.ts
-            // deviceSeen): the status text, else the last seen; free to
-            // chat with no idle time is not known to be in use.
-            { name: 'another.im (Js) web.vIRz', show: 'Last seen recently' },
-            { name: 'laptop', show: 'Writing tests' },
-            { name: 'another.im xac1wFQW-x', show: 'On the bus' },
-            { name: 'Desktop.fbf0e0e2', show: 'Do not disturb' },
-            { name: 'zz', show: expect.stringMatching(/^Last seen /) },
+            // One line a device, as the header's popover draws it
+            // (views/device-rows.ts; the user, 2026-11-01: "no traffic
+            // lights, same styling"): the glyph, the name with the
+            // resource tinted after it, and when it was seen if idle; no
+            // dot, no state, no status.
+            { cells: ['icon', 'res-name'], name: 'another.im (Js) web.vIRz', time: '' },
+            { cells: ['icon', 'res-name'], name: 'laptop', time: '' },
+            { cells: ['icon', 'res-name'], name: 'another.im xac1wFQW-x', time: '' },
+            { cells: ['icon', 'res-name'], name: 'Desktop.fbf0e0e2', time: '' },
+            { cells: ['icon', 'res-name', 'res-time'], name: 'zz', time: expect.stringMatching(/^was seen /) },
         ]);
-        expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
-        expect(deviceGlyph('phone')).toBe('smartphone');
-        expect(deviceGlyph('web')).toBe('globe');
-        expect(deviceGlyph('')).toBe('desktop');
+        expect(el.shadowRoot!.querySelector('.fact.devices')!.textContent).not.toMatch(/Writing tests|On the bus|Do not disturb|Free to chat/);
+        expect(el.shadowRoot!.querySelector('.fact.devices .dot')).toBeNull();
+        expect(rows.map((r) => r.querySelector('svg')!.getAttribute('data-icon'))).toEqual(['globe', 'desktop', 'smartphone', 'desktop', 'desktop']);
+        expect(formIcon('phone')).toBe('smartphone');
         // A resource going away redraws the list.
         transport.sent = [];
         transport.event('presence', 'Changed', { acc: ACC, jid: 'reed@example.net', show: 'away', status: '' });
         transport.answer('presence', 'resources', { zz: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} } });
         await redraw();
-        expect(el.shadowRoot!.querySelectorAll('li.device')).toHaveLength(1);
+        expect(el.shadowRoot!.querySelectorAll('ul.devices > li.res')).toHaveLength(1);
         el.remove();
     });
 
-    it("draws each device's dot and last seen as the chat header's devices popover does", async () => {
+    it("draws the devices as the chat header's popover does, row for row: one line each, when seen, no dot", async () => {
         // The user, 2026-10-21: the hover said "Last seen 9 minutes ago" in
         // amber, the card a green "Online" for every device.
         const now = Date.UTC(2026, 9, 21, 12, 0, 0);
@@ -373,11 +381,8 @@ describe('<aim-contact-info> about a contact', () => {
             const { transport, el, redraw } = await mounted(entry({ subscription: 'both' }));
             transport.answer('presence', 'resources', raw as never);
             await redraw();
-            const card = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')].map((r) => ({
-                name: r.title,
-                dot: [...r.querySelector('.device-show .dot')?.classList ?? []].find((c) => c.startsWith('dot--')) ?? '',
-                text: r.querySelector('.device-show')!.textContent!.trim(),
-            }));
+            const cardRows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.res')];
+            const card = cardRows.map((r) => r.title);
 
             // The header's popover, on the same three resources.
             const view = document.createElement('aim-chat-view') as AimChatView;
@@ -390,7 +395,7 @@ describe('<aim-contact-info> about a contact', () => {
                 show: 'away',
                 status: '',
                 deviceStatus: '',
-                moodText: '',
+                oneStatus: '',
                 idleSince: us(9 * 60_000),
                 resources: Object.entries(raw)
                     .map(([resource, r]) => ({
@@ -406,19 +411,28 @@ describe('<aim-contact-info> about a contact', () => {
             };
             document.body.appendChild(view);
             await view.updateComplete;
-            const pop = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')].map((r) => ({
-                dot: [...r.querySelector('.dot')!.classList].find((c) => c.startsWith('dot--')) ?? '',
-                text: r.querySelector('.res-show')!.textContent!.trim(),
+            const popRows = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')];
+            const pop = popRows.map((r) => ({
+                dot: !!r.querySelector('.dot'),
+                show: !!r.querySelector('.res-show'),
+                time: r.querySelector('.res-time')?.textContent!.trim() ?? '',
             }));
+            const popHtml = popRows.map((r) => r.innerHTML.replace(/<!--[^>]*-->/g, ''));
             view.remove();
 
-            expect(pop.map((r) => [r.dot, r.text])).toEqual([
-                ['dot--busy', 'Last seen 9 minutes ago'],
-                ['dot--busy', 'Last seen 1 hour ago'],
-                ['dot--bad', expect.stringMatching(/^Last seen .*18/)],
+            // The card in the same order as the header (byLastInteraction).
+            expect(card).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
+            // The popover (the user, 2026-11-01): no dot, no state line, when
+            // each was seen; past a day the date and the time.
+            expect(pop.map((r) => [r.dot, r.show])).toEqual([
+                [false, false],
+                [false, false],
+                [false, false],
             ]);
-            expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
-            expect(card.map((r) => [r.dot, r.text])).toEqual(pop.map((r) => [r.dot, r.text]));
+            expect(pop.map((r) => r.time)).toEqual(['was seen 9 minutes ago', 'was seen 1 hour ago', expect.stringMatching(/^was seen .*18.* at \d{1,2}:\d{2}/)]);
+            // And the contact page's "Devices" the very same rows ("in the
+            // same style as while hovering: no traffic lights").
+            expect(cardRows.map((r) => r.innerHTML.replace(/<!--[^>]*-->/g, ''))).toEqual(popHtml);
             el.remove();
         } finally {
             vi.useRealTimers();
@@ -427,8 +441,8 @@ describe('<aim-contact-info> about a contact', () => {
 
     it('shows the vCard names that are set and not the roster name again', async () => {
         const { transport, q, el, redraw } = await mounted(entry({}));
-        expect(transport.calls('vcard', 'fetch')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '', email: [], tel: [] });
+        expect(transport.calls('vcard', 'get')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('vcard', 'get', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '', email: [], tel: [] });
         await redraw();
         expect(q('.vcard-fn .value')!.textContent).toBe('Reed Moss');
         expect(q('.vcard-fn .caption')!.textContent).toBe('Full name');
@@ -442,7 +456,7 @@ describe('<aim-contact-info> about a contact', () => {
         const { transport, q, el, redraw } = await mounted(entry({}));
         expect(transport.calls('nick', 'get').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'reed@example.net' }]);
         transport.answer('nick', 'get', 'reedy');
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
+        transport.answer('vcard', 'get', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
         await redraw();
         expect(q('.pep-nick .caption')!.textContent).toBe('Nickname');
         expect(q('.pep-nick .value')!.textContent).toBe('reedy');
@@ -536,8 +550,13 @@ describe('<aim-contact-info> about a contact', () => {
         await flush();
         expect(transport.calls('roster', 'remove')[0]![0]).toMatchObject({ acc: ACC, jid: 'reed@example.net' });
         block.click();
+        await flush();
+        // Block… asks whether the server takes spam reports (XEP-0377); this one does not: no box.
+        transport.answer('caps', 'server_features', ['urn:xmpp:blocking']);
+        await flush();
         d = store.ui.state.dialog;
         expect(d?.type === 'confirm' && d.confirm).toBe('Block');
+        expect(d?.type === 'confirm' && d.option).toBeUndefined();
         if (d?.type === 'confirm') d.resolve(true);
         await redraw();
         expect(transport.calls('blocking', 'block')).toHaveLength(1);
@@ -687,30 +706,42 @@ describe('<aim-contact-info> about a gateway peer', () => {
 });
 
 describe('<aim-contact-info> about ourselves', () => {
-    it('is My profile: our name with a pencil, Saved messages, Encryption on our keys, More; no Call, switches or Block', async () => {
+    it('is My profile: our name with a pencil, Open chat, Encryption on our keys, More; no Call, switches or Block', async () => {
         const { store, q, qa, el } = await mounted(null, ACC);
         expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('My profile');
         expect(tiles(qa)).toEqual(['message', 'encryption', 'more']);
-        expect(q('.tile.message')!.textContent!.trim()).toBe('Saved messages');
+        expect(q('.tile.message')!.textContent!.trim()).toBe('Open chat');
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe(ACC);
         expect(q('.fact.own-name .pencil')).not.toBeNull();
         expect(q('.chip-bar .set-avatar')).not.toBeNull();
         expect(q('.card.sharing')).toBeNull();
         expect(q('.card.last')).toBeNull();
-        // The account's settings are its page under Settings, Accounts.
+        // The account's settings are its page from Settings, Accounts alone.
         expect(q('aim-account-fields')).toBeNull();
         // Encryption opens the window on our own account: our devices.
         q('.tile.encryption')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ACC } });
-        // Saved messages is the chat with ourselves.
+        // Open chat opens the chat with ourselves.
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         q('.tile.message')!.click();
         expect(open).toHaveBeenCalledWith(ACC, ACC);
-        // More: our presence, an invitation, the connection; the address copies from its fact.
+        // More: our presence, an invitation, the connection (no Account settings); the address copies from its fact.
         q('.tile.more')!.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info']);
         // Our own name is the pencil's, not the head's.
         expect(q('.head .rename')).toBeNull();
+        el.remove();
+    });
+
+    it('has the Sessions card (own-sessions.ts) in place of a contact\'s "Online on"', async () => {
+        const { transport, q, el, redraw } = await mounted(null, ACC);
+        await redraw();
+        const sessions = q('aim-own-sessions') as HTMLElement & { acc: string };
+        expect(sessions).not.toBeNull();
+        expect(sessions.acc).toBe(ACC);
+        // The card reads our resources itself; the page draws no "Online on" of ours.
+        expect(q('.fact.devices')).toBeNull();
+        expect(transport.calls('clients', 'list').length + transport.calls('conn', 'bound_jid').length).toBeGreaterThan(0);
         el.remove();
     });
 
@@ -825,7 +856,7 @@ describe('<aim-contact-info> about a room member', () => {
         expect(root.querySelector('.head .name')!.textContent).toBe('mira');
         expect(root.querySelector('.chips .role')!.textContent).toBe('Participant');
         expect(root.querySelector('.chips .affiliation')!.textContent).toBe('Member');
-        expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Away · “At the pond”');
+        expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Away · At the pond');
         expect(root.querySelector('.real-jid .jid')!.textContent!.trim()).toBe('mira@example.org');
         expect(root.querySelector('.tile.call, .tile.encryption, .card.sharing, .card.last')).toBeNull();
         // No More: the real JID copies from its fact, and there is no private chat to mute yet.
@@ -834,6 +865,8 @@ describe('<aim-contact-info> about a room member', () => {
         expect(root.querySelector('.head .rename')).toBeNull();
         expect((root.querySelector('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Room member');
         store.ui.open('contact-info', { acc: ACC, room: ROOM, nick: 'mira' });
+        // Open chat: the private chat with them in that room.
+        expect(root.querySelector('.tile.message')!.textContent!.trim()).toBe('Open chat');
         root.querySelector<HTMLButtonElement>('.tile.message')!.click();
         await new Promise((r) => setTimeout(r, 20));
         expect(store.state.openChat).toBe(`${ROOM}/mira`);
@@ -905,7 +938,7 @@ describe('the chat header', () => {
         cmd.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
         // Contact info has it as a row of its own, not in a menu.
-        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Mute…', 'Pin chat']);
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Share contact…']);
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
         service.find((i) => i.label === 'Commands…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });

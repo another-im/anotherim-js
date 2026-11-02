@@ -1,9 +1,10 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { androidShell } from '../state/android-shell.js';
+import { holdLayer, trapTab } from './modal-layer.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -306,17 +307,34 @@ export class AimSheet extends LitElement {
     /** A column in its container rather than a layer over the window (see above). */
     @property({ type: Boolean, reflect: true }) inline = false;
 
+    /**
+     * The dialog's mode as state/dialogs.ts names it: `attached` is
+     * `inline`, `modal` is not. One state with two names, so a renderer
+     * may say either (`ctx.mode`) and nothing that styles `[inline]` moves.
+     */
+    @property({ type: String, reflect: true, noAccessor: true })
+    get mode(): 'modal' | 'attached' {
+        return this.inline ? 'attached' : 'modal';
+    }
+    set mode(value: 'modal' | 'attached') {
+        this.inline = value === 'attached';
+    }
+
     #hasActions = false;
     /** Text was typed into a field of the sheet: the scrim leaves it open. */
     #typed = false;
-    /** What had the focus when the sheet opened, to give it back when the sheet goes. */
-    #returnTo: Element | null = null;
+    /**
+     * A modal sheet is a layer (modal-layer.ts) while it is on the page:
+     * what lies behind it is inert, and the focus goes back where it was
+     * when it goes (UI audit 0.7.9, K1).
+     */
+    #release: ((focusBack?: boolean) => void) | null = null;
 
     override connectedCallback() {
         super.connectedCallback();
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
-        this.#returnTo = this.inline ? null : deepActiveElement();
+        if (!this.inline) this.#release = holdLayer(this);
     }
 
     override disconnectedCallback() {
@@ -326,14 +344,14 @@ export class AimSheet extends LitElement {
         // The focus was in the sheet, which is gone, so it has fallen to the
         // body; it goes back where it was, if that is still on the page --
         // and not when something else has it (a sheet opened over this one).
-        const back = this.#returnTo;
-        this.#returnTo = null;
-        const now = deepActiveElement();
-        if (!(back instanceof HTMLElement) || !back.isConnected || (now && now !== document.body)) return;
-        // Not into a field on a phone, where focusing one pops the keyboard
-        // uninvited (chat-view.ts's `phoneLayout`, the same 600px).
-        if (back.matches('input, textarea, [contenteditable]') && innerWidth < 600) return;
-        back.focus();
+        this.#release?.();
+        this.#release = null;
+    }
+
+    override willUpdate(changed: PropertyValues<this>) {
+        // `inline` changed, so has `mode`: said in this update, so the
+        // attribute follows.
+        if (changed.has('inline')) this.requestUpdate('mode', changed.get('inline') ? 'attached' : 'modal');
     }
 
     override firstUpdated() {
@@ -384,7 +402,14 @@ export class AimSheet extends LitElement {
         </button>`;
     }
 
-    override updated() {
+    override updated(changed: Map<PropertyKey, unknown>) {
+        // A sheet that became a column beside the chat is no layer any more, and one that left it is.
+        if (changed.has('inline') && this.isConnected) {
+            if (this.inline) {
+                this.#release?.(false);
+                this.#release = null;
+            } else if (!this.#release) this.#release = holdLayer(this);
+        }
         // The scrim is the host, and only a click that started on it missed
         // the card. Asked of the path rather than left to the card's
         // stopPropagation: a click on slotted content reaches the host by
@@ -412,10 +437,13 @@ export class AimSheet extends LitElement {
     };
 
     #onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !this.sticky && !this.inline) {
+        if (this.inline) return;
+        if (e.key === 'Escape' && !this.sticky) {
             e.stopPropagation();
             this.#close(true);
         }
+        // Tab goes round the sheet, never into the window behind it.
+        if (e.key === 'Tab') trapTab(e, this, this.renderRoot.querySelector<HTMLElement>('.card'));
     };
 
     /*
@@ -447,6 +475,11 @@ export function deepActiveElement(): Element | null {
     let el = document.activeElement;
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
     return el;
+}
+
+/** Whether an element takes typed text. */
+export function isField(el: Element | null): boolean {
+    return el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
 }
 
 declare global {

@@ -20,6 +20,7 @@ import './preferences.js';
 import './chat-actions.js';
 import './contacts.js';
 import './quiet-actions.js';
+import './ephemeral-actions.js';
 import './chat-keys.js';
 import './notifications-sheet.js';
 import './delivery-sheet.js';
@@ -27,5 +28,7 @@ import './media-browser.js';
 import './contacts-first.js';
 import './sso-signin.js';
 import './rooms.js';
+import './captcha-sheet.js';
+import './tag-editor-sheet.js';
 
 import 'virtual:optional-modules';

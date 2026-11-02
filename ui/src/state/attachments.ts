@@ -10,9 +10,10 @@ import {
     type MediaSecret,
 } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
-import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, KEEP_DECRYPTED } from './preferences.js';
-import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
+import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, AUTOFETCH_METERED, AUTOFETCH_STICKERS, KEEP_DECRYPTED } from './preferences.js';
+import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
+import { errorText } from './observable.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -38,6 +39,84 @@ interface Got {
 /** The defaults of the two settings taco keeps for automatic fetches (`state/preferences.ts`). */
 const AUTOFETCH_DEFAULT = 'contacts';
 const AUTOFETCH_MAX_DEFAULT = 5_242_880;
+/** Stickers' own policy (`attachment_autofetch_stickers`): everyone's by default. */
+const STICKERS_DEFAULT = 'everyone';
+/** The most an automatic sticker fetch takes, as libtacky's `http download -sticker` caps it. */
+export const STICKER_MAX = 512 * 1024;
+
+/** A sticker fetch's own checks: whether it came by itself, and the hash its pack names ('' for none). */
+interface StickerFetch {
+    auto: boolean;
+    hash: string;
+}
+
+/** What an automatic sticker fetch asks for beyond an ordinary one. */
+interface WantOpts {
+    auto?: boolean;
+    draw?: boolean;
+    from?: string;
+    mime?: string;
+    path?: string;
+    size?: number;
+    /** A sticker's picture: judged by the stickers' own policy, https only, 512 KiB, an image. */
+    sticker?: boolean;
+    /** The picture's XEP-0300 hash as a pack names it (`sha-256:BASE64`), checked once it is here. */
+    hash?: string;
+}
+
+/**
+ * The image types a sticker fetched by itself may be, by their first
+ * bytes (what libtacky's stickers module reads a picture by): PNG (APNG
+ * too), GIF, JPEG and WebP. Anything else is not drawn.
+ */
+export function stickerImage(bytes: Uint8Array): boolean {
+    const at = (i: number, ...b: number[]) => b.every((x, k) => bytes[i + k] === x);
+    return (
+        at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) ||
+        at(0, 0x47, 0x49, 0x46, 0x38) ||
+        at(0, 0xff, 0xd8, 0xff) ||
+        (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50))
+    );
+}
+
+/** Suffixes that name a local network, never a public host (RFC 6761/6762/8375, ICANN's .internal, and common router defaults). */
+const LOCAL_SUFFIXES = ['.local', '.localdomain', '.home.arpa', '.internal', '.lan', '.home', '.intranet', '.corp', '.private'];
+
+/**
+ * Whether a URL's host is one an automatic sticker fetch must not reach
+ * by its name alone: `localhost`, a name of one label or under a
+ * local-network suffix (`printer`, `nas.lan`, `router.home.arpa`), or an
+ * address literal of this device or of a private, shared, link-local or
+ * unique-local network.
+ *
+ * A name is judged where it resolves, by the backend (`http download
+ * -sticker`), in the shells. The browser edition fetches from the tab and
+ * has only this check: a public-looking name whose DNS answers with a
+ * private address still reaches the user's network there (a GET of at most
+ * 512 KiB, an image only, no cookies of that host's): no cheap check
+ * closes that in a tab (the audit of 2026-10-27 final, #20).
+ */
+export function localHost(url: string): boolean {
+    let host: string;
+    try {
+        host = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
+    } catch {
+        return true;
+    }
+    if (host === 'localhost' || host.endsWith('.localhost')) return true;
+    if (!host.startsWith('[') && !host.includes('.')) return true;
+    if (LOCAL_SUFFIXES.some((s) => host.endsWith(s))) return true;
+    const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+    if (v4) {
+        const [a, b] = [Number(v4[1]), Number(v4[2])];
+        return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168);
+    }
+    if (host.startsWith('[')) {
+        const h = host.slice(1, -1);
+        return h === '::' || h === '::1' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^ff/.test(h) || h.startsWith('::ffff:') || h.startsWith('64:ff9b:');
+    }
+    return false;
+}
 
 /** Where the ciphertext lives between visits, when the browser allows one. */
 export const CACHE = 'anotherim-attachments';
@@ -77,6 +156,30 @@ function fetchable(url: string): boolean {
  */
 export function isDirectUrl(url: string): boolean {
     return /^p2p:/i.test(url);
+}
+
+/**
+ * A Telegram secret chat's file (libtacky's mtproto.tcl): `mtproto:<id>/<chat
+ * tag>/<name>` since libtacky 1.1.3, `mtproto:<id>/<name>` before. Nothing
+ * to GET: the ciphertext stays on Telegram until the reader asks for it,
+ * when the backend fetches it through the gateway (`file download`, never
+ * automatically) and keeps it sealed at rest; the bytes are then read
+ * through `file read`, decrypted there.
+ */
+export function isMtprotoUrl(url: string): boolean {
+    return /^mtproto:/i.test(url);
+}
+
+/**
+ * The file name an `mtproto:` url ends in, either shape: the chat tag is
+ * the first 16 hex digits of the chat JID's SHA-1. '' for any other url.
+ */
+export function mtprotoFileName(url: string): string {
+    if (!isMtprotoUrl(url)) return '';
+    const parts = url.slice('mtproto:'.length).split('/');
+    if (parts.length < 2) return '';
+    const rest = parts.length > 2 && /^[0-9a-f]{16}$/i.test(parts[1]!) ? parts.slice(2) : parts.slice(1);
+    return rest.join('/');
 }
 
 /**
@@ -166,15 +269,17 @@ export class Attachments {
     #autofetch = AUTOFETCH_DEFAULT;
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
     #foreign = false;
+    /** "Auto-download on mobile data" (`attachment_autofetch_metered`), off by default. */
+    #onMetered = false;
+    /** Whether the connection is metered now (`state/metered.ts`); never, until the store says how to tell. */
+    #metered: () => boolean = () => false;
+    #stickers = STICKERS_DEFAULT;
     /**
-     * The hosts the reader listed from a file's menu ("Auto-download from
-     * {host}", the `autofetch` module): a file there is fetched without
-     * asking whoever sent it and whatever the policy above says, still
-     * under the size cap. One list for the installation, which libtacky
-     * syncs to the user's other devices; the cap stays this device's.
+     * The stickers already here by their hash (`sha-256:BASE64`): a picture
+     * two packs, or a pack and a message, name under different URLs is
+     * fetched once and drawn from the first.
      */
-    #hosts = new Set<string>();
-    #onHosts: (hosts: string[]) => void = () => undefined;
+    #byHash = new Map<string, string>();
     #keepDecrypted = false;
     #ownDomain: () => string = () => '';
     #isContact: (jid: string) => boolean | Promise<boolean> = () => false;
@@ -225,27 +330,35 @@ export class Attachments {
      * policy the backend would have applied.
      */
     async loadPolicy(): Promise<void> {
-        const [mode, max, foreign, keep] = await Promise.all([
+        const [stored, max, foreign, keep, stickers, metered] = await Promise.all([
             this.#api.settingGet(AUTOFETCH).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_FOREIGN).catch(() => ''),
             this.#api.settingGet(KEEP_DECRYPTED).catch(() => ''),
+            this.#api.settingGet(AUTOFETCH_STICKERS).catch(() => ''),
+            this.#api.settingGet(AUTOFETCH_METERED).catch(() => ''),
         ]);
-        this.applySetting(AUTOFETCH, mode);
-        this.applySetting(AUTOFETCH_MAX, max);
-        this.applySetting(AUTOFETCH_FOREIGN, foreign);
-        this.applySetting(KEEP_DECRYPTED, keep);
         /*
-         * The listed hosts are asked for and not waited on: the backend
-         * answers in order, so the list lands before the account list the
-         * store asks for next and so before any row is drawn, and a backend
-         * without the module (or a slow one) only leaves the list empty,
-         * which is the stricter policy.
+         * "Auto-download from contacts" is one switch since 0.7.5 (the user,
+         * 2026-10-27): a contact's files from any server, or nothing;
+         * strangers' never. A store that still says `everyone` (the old
+         * "Fetch images from") becomes `contacts`, and the foreign-host
+         * setting follows the switch (the old "Auto-download from other
+         * servers" row is gone), libtacky's gate included.
          */
-        void this.#api.autofetchHosts().then(
-            (hosts) => this.applyHosts(hosts),
-            () => undefined,
-        );
+        let mode = stored;
+        if (mode === 'everyone') {
+            mode = 'contacts';
+            this.#api.settingSet(AUTOFETCH, mode);
+        }
+        const follows = mode === 'never' ? '0' : '1';
+        if (foreign !== follows) this.#api.settingSet(AUTOFETCH_FOREIGN, follows);
+        this.applySetting(AUTOFETCH, mode);
+        this.applySetting(AUTOFETCH_FOREIGN, follows);
+        this.applySetting(AUTOFETCH_STICKERS, stickers);
+        this.applySetting(AUTOFETCH_MAX, max);
+        this.applySetting(KEEP_DECRYPTED, keep);
+        this.applySetting(AUTOFETCH_METERED, metered);
         // Off: a plaintext cache left by an earlier spell (or version) goes.
         if (!this.#keepDecrypted) await this.#dropPlain();
     }
@@ -265,38 +378,15 @@ export class Attachments {
             this.#maxBytes = value !== '' && Number.isFinite(n) && n >= 0 ? n : AUTOFETCH_MAX_DEFAULT;
         } else if (key === AUTOFETCH_FOREIGN) {
             this.#foreign = value === '1';
+        } else if (key === AUTOFETCH_METERED) {
+            this.#onMetered = value === '1';
+        } else if (key === AUTOFETCH_STICKERS) {
+            this.#stickers = value === 'contacts' || value === 'never' ? value : STICKERS_DEFAULT;
         } else if (key === KEEP_DECRYPTED) {
             const on = value === '1';
             if (!on && this.#keepDecrypted) void this.#dropPlain();
             this.#keepDecrypted = on;
         }
-    }
-
-    /**
-     * Take the listed hosts whole: `autofetch hosts`, the answer to an add
-     * or a remove, or `autofetch <Changed>` from here or another device.
-     */
-    applyHosts(hosts: unknown): void {
-        const now = (Array.isArray(hosts) ? hosts : []).filter((h): h is string => typeof h === 'string').map((h) => h.toLowerCase());
-        this.#hosts = new Set(now);
-        this.#onHosts([...this.#hosts]);
-    }
-
-    /** Told the listed hosts each time they change; the store draws them. */
-    useHostsListener(fn: (hosts: string[]) => void): void {
-        this.#onHosts = fn;
-    }
-
-    /**
-     * The host a reader may list for `url` ("Auto-download from {host}"),
-     * or "" when there is none to offer: a URL that is not fetched, a direct
-     * file (it has no host), a host on our own server (fetched anyway) or
-     * one libtacky would refuse as a name (an IPv6 literal).
-     */
-    listableHost(url: string): string {
-        if (!fetchable(url) || this.#ownHost(url)) return '';
-        const host = urlHost(url);
-        return HOST_NAME.test(host) && host.length <= 253 ? host : '';
     }
 
     /** Whether the plaintext of an encrypted share is kept too (`keep_attachments_decrypted`). */
@@ -317,6 +407,11 @@ export class Attachments {
      */
     useContactTest(fn: (jid: string) => boolean | Promise<boolean>): void {
         this.#isContact = fn;
+    }
+
+    /** How to tell a metered connection (the Android shell's `metered`); none elsewhere. */
+    useMetered(fn: () => boolean): void {
+        this.#metered = fn;
     }
 
     /** The account a `p2p:` file is read under (`file read` is per account). */
@@ -364,7 +459,7 @@ export class Attachments {
      * (the user, 2026-10-25: "it blinks with blue for 0.5 sec and then
      * shows again"). `auto` implies it.
      */
-    want(url: string, opts: { auto?: boolean; draw?: boolean; from?: string; mime?: string; path?: string; size?: number } = {}): void {
+    want(url: string, opts: WantOpts = {}): void {
         this.noteSize(url, opts.size);
         /*
          * Every exit below says so. Three of the four are silent by design --
@@ -373,11 +468,12 @@ export class Attachments {
          * "nothing happened and nobody said why" looks like from the outside.
          */
         const direct = isDirectUrl(url);
+        const secret = isMtprotoUrl(url);
         // A direct file of our own keeps its path too: the backend rewrites
         // the url to `p2p:` once the contact's device has it, and the sender
         // reads the file where it was sent from (#47).
         if (opts.path) this.#paths.set(url, opts.path);
-        if (!direct && !fetchable(url)) {
+        if (!direct && !secret && !fetchable(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
         }
@@ -401,10 +497,19 @@ export class Attachments {
         // refusal would otherwise begin, `#fetch` and `#refuse`.)
         const draw = opts.auto === true || opts.draw === true;
         if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
+        // A Telegram secret chat's file is never fetched by itself: drawn
+        // when this device already holds it, else it waits for a tap.
+        if (opts.auto && secret) {
+            this.#heldOrIdle(url, opts);
+            return;
+        }
+        // A sticker already here under another URL (the same hash): drawn
+        // from that one, nothing asked of anybody.
+        if (opts.sticker && opts.hash && this.#sameSticker(url, opts.hash)) return;
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct) {
-            const ok = this.#autofetchAllowed(url, opts.from ?? '');
+            const ok = opts.sticker ? this.#stickerAllowed(url, opts.from ?? '') : this.#autofetchAllowed(url, opts.from ?? '');
             if (ok instanceof Promise) {
                 if (this.#judging.has(url)) return;
                 this.#judging.add(url);
@@ -427,12 +532,13 @@ export class Attachments {
         this.#start(url, opts);
     }
 
-    #refuse(url: string, opts: { auto?: boolean; from?: string; mime?: string }): void {
+    #refuse(url: string, opts: WantOpts): void {
         trace('media', 'want: autofetch refused', {
             url: loggable(url),
             from: opts.from ?? '',
-            policy: this.#autofetch,
+            policy: opts.sticker ? `stickers ${this.#stickers}` : this.#autofetch,
             foreign: this.#foreign,
+            metered: !opts.sticker && !this.#onMetered && this.#metered(),
         });
         this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         // The policy is about requests, and bytes already in the cache (the
@@ -443,6 +549,40 @@ export class Attachments {
             if (!(await this.#isCached(url)) || this.#state.get(url)?.state !== 'idle') return;
             trace('media', 'want: refused, but the bytes are in the cache', { url: loggable(url) });
             this.#start(url, { ...opts, auto: false });
+        })();
+    }
+
+    /** Draw `url` from the sticker already here under `hash`, when there is one; true when it was. */
+    #sameSticker(url: string, hash: string): boolean {
+        const other = this.#byHash.get(hash);
+        if (!other || other === url) return false;
+        const t = this.#state.get(other);
+        if (t?.state !== 'done' || !t.src) return false;
+        trace('media', 'want: the same sticker is here already', { url: loggable(url) });
+        this.#set(url, { ...t });
+        return true;
+    }
+
+    /**
+     * A Telegram secret chat's file a row draws by itself: `idle` ("Tap to
+     * load"), then drawn from its kept thumbnail or, when the backend holds
+     * the file already (opened before), from `file read` -- which asks
+     * nobody for anything. A file not on this device stays `idle`: only a
+     * tap has the gateway asked for it (`#fetchMtproto`).
+     */
+    #heldOrIdle(url: string, opts: { mime?: string }): void {
+        trace('media', 'want: a secret chat file, never fetched by itself', { url: loggable(url) });
+        this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+        void (async () => {
+            if (opts.mime?.startsWith('image/') && (await this.#askKept(url))) return;
+            let bytes: Uint8Array;
+            try {
+                bytes = await this.#api.fileRead(this.#account(), url);
+            } catch {
+                return; // Not on this device yet.
+            }
+            if (this.#state.get(url)?.state !== 'idle') return;
+            await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(opts.mime ?? '') }), opts.mime ?? '').catch(() => undefined);
         })();
     }
 
@@ -540,10 +680,11 @@ export class Attachments {
             .catch((err: unknown) => trace('media', 'keep thumbnail: failed', { url: loggable(url), error: err }));
     }
 
-    #start(url: string, opts: { auto?: boolean; draw?: boolean; from?: string; mime?: string }): void {
-        trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '' });
+    #start(url: string, opts: WantOpts): void {
+        trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '', sticker: opts.sticker === true });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
-        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true);
+        const sticker = opts.sticker ? { auto: opts.auto === true, hash: opts.hash ?? '' } : null;
+        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true, sticker);
     }
 
     /**
@@ -662,12 +803,14 @@ export class Attachments {
      * acting on a reader's request.
      */
     async #plain(url: string): Promise<ArrayBuffer> {
+        // The account read before the first await (U11).
+        const acc = this.#account();
         const local = this.#local.get(url);
         if (local) return local.arrayBuffer();
         const own = await this.#ownBytes(url);
         if (own) return own.buffer.slice(own.byteOffset, own.byteOffset + own.byteLength) as ArrayBuffer;
-        if (isDirectUrl(url)) {
-            const bytes = await this.#api.fileRead(this.#account(), url);
+        if (isDirectUrl(url) || isMtprotoUrl(url)) {
+            const bytes = isMtprotoUrl(url) ? await this.#mtprotoBytes(url) : await this.#api.fileRead(this.#account(), url);
             return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
         }
         const secret = parseAesgcmUrl(url);
@@ -676,7 +819,7 @@ export class Attachments {
             const kept = await this.#cachedPlain(httpUrl);
             if (kept) return kept;
         }
-        const options: HttpOptions = { acc: this.#account() || undefined };
+        const options: HttpOptions = { acc: acc || undefined };
         const cached = await this.#cached(httpUrl);
         const got = cached ? { bytes: cached, response: null, cached: true } : await this.#download(httpUrl, options);
         try {
@@ -833,7 +976,33 @@ export class Attachments {
 
     // -- the fetch -----------------------------------------------------
 
-    async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto): Promise<void> {
+    async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto, sticker: StickerFetch | null = null): Promise<void> {
+        // Whose fetch this is, read before the first await (the account in
+        // front may change meanwhile), and its cancel registered before
+        // it too, so a release or a cancel meanwhile stops it (the audit
+        // of 2026-10-27, U11).
+        const acc = this.#account();
+        const abort = new AbortController();
+        this.#aborts.set(url, abort);
+        try {
+            await this.#fetchAs(url, auto, mime, from, draw, acc, abort, sticker);
+        } finally {
+            if (this.#aborts.get(url) === abort) this.#aborts.delete(url);
+        }
+    }
+
+    async #fetchAs(
+        url: string,
+        auto: boolean,
+        mime: string,
+        from: string,
+        draw: boolean,
+        acc: string,
+        abort: AbortController,
+        sticker: StickerFetch | null = null,
+    ): Promise<void> {
+        // An automatic sticker fetch has its own cap, whatever the media one says.
+        const cap = sticker?.auto ? STICKER_MAX : auto ? this.#maxBytes : 0;
         // A picture drawn in an earlier run has its thumbnail in the store:
         // the row is drawn from it, and the original waits for the viewer
         // -- our own too, before its original is read from its path.
@@ -843,6 +1012,7 @@ export class Attachments {
         // the sender's store does not hold (#47).
         const own = await this.#ownBytes(url);
         if (!own && isDirectUrl(url)) return this.#read(url, mime);
+        if (!own && isMtprotoUrl(url)) return this.#fetchMtproto(url, mime);
         if (own) {
             trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
             return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>
@@ -853,28 +1023,24 @@ export class Attachments {
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
         // under that, so two messages quoting the same file share one copy.
         const httpUrl = secret?.url ?? url;
-        const abort = new AbortController();
-        this.#aborts.set(url, abort);
         const options: HttpOptions = {
             signal: abort.signal,
             // Whose fetch this is: the account's certificate answers,
             // and for an automatic one its domain rule on every
             // redirect too, where the backend makes the request.
-            acc: this.#account() || undefined,
-            /*
-             * A listed host's file goes as the automatic fetch it is:
-             * the backend's own gate (file.tcl's and http.tcl's
-             * AutofetchRefusal) knows the list too, and its redirect
-             * rule follows a listed host but refuses a redirect from one
-             * to an unlisted foreign host.
-             */
+            acc: acc || undefined,
+            // An automatic fetch is judged again by the backend's own
+            // gate (file.tcl's and http.tcl's AutofetchRefusal), which
+            // also refuses a redirect to a foreign host; a sticker's by
+            // its own (http.tcl's StickerRefusal, the public-only dial).
             auto,
+            ...(auto && sticker ? { sticker: true } : {}),
             // The sender, which the backend's own policy check
             // judges for a host other than the account's.
             ...(auto && from ? { from } : {}),
             // The same cap, told to a transport that can act on it
             // before the first byte (the desktop shell does).
-            maxBytes: auto ? this.#maxBytes : 0,
+            maxBytes: cap,
             onProgress: ({ loaded, total }) => {
                 /*
                  * The cap is checked against `total` (Content-Length)
@@ -882,7 +1048,7 @@ export class Attachments {
                  * that understated the first, which is the only way a
                  * cap that trusted the header could be walked past.
                  */
-                if (auto && this.#maxBytes > 0 && (total > this.#maxBytes || loaded > this.#maxBytes)) {
+                if (auto && cap > 0 && (total > cap || loaded > cap)) {
                     abort.abort();
                     return;
                 }
@@ -909,7 +1075,9 @@ export class Attachments {
                 plain = await this.#reveal(url, httpUrl, secret, got, () => this.#download(httpUrl, options));
                 if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
             }
+            if (sticker) await this.#checkSticker(plain, sticker);
             await this.#finish(url, new Blob([plain], { type: safeBlobType(mime) }), mime);
+            if (sticker?.hash) this.#byHash.set(sticker.hash, url);
             trace('media', 'fetch: done', { url: httpUrl });
         } catch (err) {
             // A cancel and a cap are the same neutral end as a policy refusal:
@@ -922,7 +1090,7 @@ export class Attachments {
                 (err instanceof Error && err.name === 'AbortError') ||
                 (auto &&
                     err instanceof HttpError &&
-                    /^(too large|redirect refused|autofetch refused)/.test(err.message));
+                    /^(too large|redirect refused|autofetch refused)|has no public address|a public-only fetch/.test(err.message));
             if (aborted) {
                 trace('media', 'fetch: aborted', { url: httpUrl });
             } else if (!(err instanceof MediaDecryptError)) {
@@ -943,34 +1111,70 @@ export class Attachments {
                 height: 0,
                 error: aborted ? '' : err instanceof MediaDecryptError ? this.#decryptFailure(url, err) : message(err),
             });
-        } finally {
-            this.#aborts.delete(url);
         }
     }
 
     /**
      * Whether an automatic fetch of `url` sent by `from` is made, as
-     * libtacky's `AutofetchRefusal` has it. `never` refuses all. A file on
+     * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise,
+     * under `contacts`, the sender must be on the roster (or ourselves) --
+     * in a room, the occupant's real JID when the room gives it, which the
+     * contact test may have to ask for; an anonymous room's occupant is a
+     * stranger -- wherever the file is (the user, 2026-10-27: strangers
+     * never auto-download, not even from our own server); and the file on
      * our own server (the account's domain or a subdomain: the upload
-     * service, a gateway's media) is fetched whoever sent it: the request
-     * goes where this client already talks and tells the sender nothing it
-     * chose. Anywhere else needs both the foreign-host setting and, under
-     * `contacts`, a sender on the roster -- in a room, the occupant's real
-     * JID when the room gives it, which the contact test may have to ask
-     * for; an anonymous room's occupant is a stranger.
-     *
-     * A host the reader listed comes before all of it: the choice was made
-     * for that host by name, so it holds under `never`, without the
-     * foreign-host setting and for a stranger. The size cap still applies,
-     * as to every automatic fetch.
+     * service, a gateway's media) unless the foreign-host setting, which
+     * follows the switch, allows any. On a metered connection (the
+     * Android app on mobile data) nothing at all, unless "Auto-download on
+     * mobile data" is on: Conversations' Wi-Fi rule (the user, 2026-11-01).
+     * A sticker is not an attachment, and keeps its own rule and its
+     * 512 KiB cap.
      */
     #autofetchAllowed(url: string, from: string): boolean | Promise<boolean> {
-        if (this.#listed(url)) return true;
         if (this.#autofetch === 'never') return false;
-        if (this.#ownHost(url)) return true;
-        if (!this.#foreign) return false;
+        if (!this.#onMetered && this.#metered()) return false;
+        if (!this.#ownHost(url) && !this.#foreign) return false;
         if (this.#autofetch !== 'contacts') return true;
         return from !== '' && this.#isContact(from);
+    }
+
+    /**
+     * Whether an automatic sticker fetch of `url` sent by `from` is made, as
+     * libtacky's `StickerRefusal` has it (the user, 2026-10-27: stickers get
+     * an auto-download choice of their own, Everyone by default):
+     * `never` refuses all, `contacts` takes our own server's files and a
+     * contact's, `everyone` anyone's. Whatever it says, only over https (an
+     * encrypted share by its `https://` form), and never to `localhost` or
+     * an address literal of this device or the user's own network; a name
+     * is judged where it resolves, by the backend.
+     */
+    #stickerAllowed(url: string, from: string): boolean | Promise<boolean> {
+        if (this.#stickers === 'never') return false;
+        const https = parseAesgcmUrl(url)?.url ?? url;
+        if (!/^https:\/\//i.test(https) || localHost(https)) return false;
+        if (this.#stickers !== 'contacts' || this.#ownHost(url)) return true;
+        return from !== '' && this.#isContact(from);
+    }
+
+    /**
+     * A sticker that came by itself is a picture of one of the types a
+     * sticker may be, and, where its pack named a hash, that hash: else it
+     * is not drawn (the fetch fails, and a tap may load it as the reader's
+     * own file). An encrypted share is judged once decrypted.
+     */
+    async #checkSticker(plain: ArrayBuffer, sticker: StickerFetch): Promise<void> {
+        if (sticker.auto && !stickerImage(new Uint8Array(plain, 0, Math.min(16, plain.byteLength)))) {
+            throw new Error(t('Not a sticker picture.'));
+        }
+        // A SHA-256 as XEP-0300 gives it: 32 bytes in base64. Anything else
+        // names no function we compute, and judges nothing (as libtacky's
+        // hash_check leaves an unknown function `unknown`).
+        const m = /^sha-256:([A-Za-z0-9+/]{43}=)$/i.exec(sticker.hash);
+        if (!m || typeof crypto === 'undefined' || !crypto.subtle) return;
+        const got = new Uint8Array(await crypto.subtle.digest('SHA-256', plain));
+        let b64 = '';
+        for (const x of got) b64 += String.fromCharCode(x);
+        if (btoa(b64) !== m[1]) throw new Error(t('The sticker is not the picture its pack names.'));
     }
 
     /**
@@ -981,15 +1185,6 @@ export class Attachments {
      */
     #ownHost(url: string): boolean {
         return isOwnHost(parseAesgcmUrl(url)?.url ?? url, this.#ownDomain());
-    }
-
-    /** Whether a URL's host is listed, exactly (`autofetch`); an encrypted share by its `https://` form. */
-    listed(url: string): boolean {
-        return this.#listed(url);
-    }
-
-    #listed(url: string): boolean {
-        return this.#hosts.size > 0 && this.#hosts.has(urlHost(url));
     }
 
     // -- the browser's cache, when it has one ---------------------------
@@ -1063,6 +1258,47 @@ export class Attachments {
     }
 
     /**
+     * A Telegram secret chat's file the reader asked for: the backend has
+     * the gateway hand over the ciphertext, opens it and keeps it sealed
+     * (`#mtprotoBytes`), and the bytes go the way a fetched file's go.
+     * Progress comes as `file <Update>` (`progress`).
+     */
+    async #fetchMtproto(url: string, mime: string): Promise<void> {
+        try {
+            const bytes = await this.#mtprotoBytes(url);
+            trace('media', 'mtproto: got bytes', { url: loggable(url), bytes: bytes.byteLength });
+            await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(mime) }), mime);
+        } catch (err) {
+            trace('media', 'mtproto: failed', { url: loggable(url), error: err });
+            this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) });
+        }
+    }
+
+    /**
+     * The plain bytes of an `mtproto:` file: `file download` (the backend's
+     * own cache when it has the file, else the gateway asked for it), then
+     * `file read`. Since libtacky 1.1.3 the download answers no path -- the
+     * file is kept encrypted at rest unless the reader keeps attachments
+     * decrypted -- so the bytes always come through `file read`, which
+     * decrypts what it keeps sealed.
+     */
+    async #mtprotoBytes(url: string): Promise<Uint8Array> {
+        const acc = this.#account();
+        await this.#api.fileDownload(acc, url);
+        return this.#api.fileRead(acc, url);
+    }
+
+    /**
+     * How far the backend's own download of `url` is (`file <Update>`):
+     * only for a transfer this page is waiting on, and only while it runs.
+     */
+    progress(url: string, loaded: number, total: number): void {
+        const t = this.#state.get(url);
+        if (t?.state !== 'active') return;
+        this.#set(url, { ...t, loaded: Math.max(0, loaded) || 0, total: Math.max(0, total) || 0 });
+    }
+
+    /**
      * The bytes of our own file from the backend's disk (`file read -path`),
      * when the url is one we sent by path; null when it is not, or when the
      * file is no longer there, and the caller fetches as for anyone's.
@@ -1091,6 +1327,14 @@ export class Attachments {
      */
     async #finish(url: string, blob: Blob, mime: string): Promise<void> {
         const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
+        // A picture whose header declares more pixels than any camera makes
+        // is never handed to a decoder, here or in the row's <img> (the
+        // audit of 2026-10-27, U10).
+        if (mime.startsWith('image/') && (await tooManyPixels(typed))) {
+            trace('media', 'finish: too many pixels to decode', { url: loggable(url), bytes: typed.size });
+            this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: t('The picture is too large to show.') });
+            return;
+        }
         const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
         if (thumb) this.#keepThumb(url, thumb, typed.size);
@@ -1111,21 +1355,6 @@ export class Attachments {
         if (old?.src && old.src !== t.src) URL.revokeObjectURL(old.src);
         this.#state.set(url, t);
         this.#onChange(url, t);
-    }
-}
-
-/** What libtacky takes as a listed host: letters, digits, hyphens and dots, no empty label. */
-const HOST_NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
-
-/**
- * A URL's host as the list keeps it -- lowercase, no trailing dot, no port
- * -- or "": an `aesgcm://` share by its `https://` form.
- */
-function urlHost(url: string): string {
-    try {
-        return new URL(parseAesgcmUrl(url)?.url ?? url).hostname.toLowerCase().replace(/\.$/, '');
-    } catch {
-        return '';
     }
 }
 
@@ -1155,6 +1384,7 @@ function hostOf(url: string): string {
     }
 }
 
+/** A failure's words for the attachment's row: the backend's, without the request's name (`errorText`). */
 function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
+    return errorText(err);
 }

@@ -9,11 +9,8 @@ import type { Store } from './store.js';
  * on a selected message long after its row may have left the window. It goes
  * when the chat does.
  *
- * A message whose menu a long press opened is selected on the way ("armed");
- * taking one of that menu's actions says a selection of that one message was
- * only a means to it, so it goes again, even when an earlier long press had
- * picked it (views/drag-select.ts: the second press is the menu's). What
- * survives an action is a selection of several, or one never acted on.
+ * Opening a message's menu, by a right click or a long press, picks
+ * nothing (views/drag-select.ts); the menu's Select picks the message.
  *
  * A run of messages is picked as a file manager picks files: the last row
  * picked or unpicked one at a time is the anchor (`toggle`, `beginRange`),
@@ -25,7 +22,6 @@ import type { Store } from './store.js';
  */
 export class Selection {
     #rows = new Map<number, Message>();
-    #armed = 0;
     #chat = '';
     /** The row a run is measured from; 0 for none. */
     #anchor = 0;
@@ -77,7 +73,6 @@ export class Selection {
 
     /** Pick or unpick one message, which becomes the anchor of the next run (Ctrl-click, a tap). */
     toggle(m: Message): void {
-        this.#armed = 0;
         if (this.#rows.has(m.timestamp)) this.#rows.delete(m.timestamp);
         else this.#rows.set(m.timestamp, m);
         this.#anchorAt(m);
@@ -86,7 +81,6 @@ export class Selection {
 
     /** Pick `m`, if it is not, and make it the anchor of a run (a drag begins on it). */
     beginRange(m: Message): void {
-        this.#armed = 0;
         const added = !this.#rows.has(m.timestamp);
         this.#rows.set(m.timestamp, m);
         this.#anchorAt(m);
@@ -107,7 +101,6 @@ export class Selection {
             if (m && selectable(m)) this.beginRange(m);
             return;
         }
-        this.#armed = 0;
         const lo = Math.min(this.#anchor, ts);
         const hi = Math.max(this.#anchor, ts);
         const run = new Map<number, Message>();
@@ -124,20 +117,7 @@ export class Selection {
         this.#changed();
     }
 
-    arm(m: Message): void {
-        if (!this.#rows.has(m.timestamp)) this.toggle(m);
-        else this.#anchorAt(m);
-        this.#armed = m.timestamp;
-    }
-
-    /** A menu action was taken: an armed selection of one was only a means to it. */
-    dropArmed(): void {
-        if (this.#armed && this.#rows.size === 1 && this.#rows.has(this.#armed)) this.clear();
-        this.#armed = 0;
-    }
-
     clear(): void {
-        this.#armed = 0;
         this.#anchor = 0;
         this.#base.clear();
         this.#run.clear();
@@ -160,6 +140,13 @@ export class Selection {
     text(): string {
         const acc = this.#store.state.activeAccount;
         return this.rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${label(m)}`).join('\n\n');
+    }
+
+    /** Copy (the header's, and Ctrl+C on the picked rows): `text()` onto the clipboard, and selection mode left. */
+    copy(): Promise<void> {
+        const text = this.text();
+        this.clear();
+        return this.#store.ui.copy(text);
     }
 
     #anchorAt(m: Message): void {

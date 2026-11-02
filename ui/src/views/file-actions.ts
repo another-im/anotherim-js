@@ -1,7 +1,7 @@
 import type { Attachment } from '../protocol/model.js';
 import { saveCancelled } from '../protocol/transport.js';
 import { FileTooLarge, androidFiles } from '../state/android-files.js';
-import { UndecryptableAttachment } from '../state/attachments.js';
+import { mtprotoFileName, UndecryptableAttachment } from '../state/attachments.js';
 import type { Store } from '../state/store.js';
 import { t } from '../i18n/index.js';
 
@@ -21,7 +21,7 @@ type FileRef = Pick<Attachment, 'url' | 'name'> & { mime?: string };
  */
 export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
     try {
-        const where = await store.saveAttachment(a.url, a.name || t('file'), a.mime ?? '');
+        const where = await store.saveAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '');
         if (androidFiles()) store.ui.toast(t('Saved to Downloads'));
         else if (where) store.ui.toast(t('Saved to {path}.', { path: where }), 5000);
         else store.ui.toast(t('Saved'));
@@ -34,7 +34,7 @@ export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
 /** Share: the Android share sheet (`store.canShareFiles`). */
 export async function shareAttachment(store: Store, a: FileRef): Promise<void> {
     try {
-        await store.shareAttachment(a.url, a.name || t('file'), a.mime ?? '');
+        await store.shareAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '');
     } catch (err) {
         store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to share from here.') : failure(err, t('Could not share the file.')), 5000);
     }

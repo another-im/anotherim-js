@@ -6,6 +6,14 @@ import { certificates, type Certificates, type UntrustedCertificate } from '../s
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
+import { registerDialogMeta } from '../state/dialogs.js';
+
+/*
+ * The certificate question sits above everything and survives `closeAll`, so
+ * the shell draws it, not the overlays; a dialog all the same, and a popup
+ * always (design §1c).
+ */
+registerDialogMeta('certificate', { surfaces: ['modal'] });
 
 /**
  * The question a refused certificate asks (CERTPIN, `state/certificates.ts`):
@@ -155,7 +163,7 @@ export class AimCertificatePrompt extends LitElement {
         const c = this.#certs?.pending;
         if (!c) return nothing;
         const heading = c.changed ? t('The certificate of {host} has changed', { host: c.host }) : t('Untrusted certificate');
-        return html`<aim-sheet heading=${heading} @close=${() => this.#certs?.dismiss()}>
+        return html`<aim-sheet data-sheet="certificate" heading=${heading} @close=${() => this.#certs?.dismiss()}>
             ${c.changed ? this.#alarm(c) : nothing}
             <p class="lead">${leadText(c)} ${reasonText(c.reason)}</p>
             <dl>

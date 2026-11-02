@@ -91,9 +91,17 @@ export interface Call {
      * The short authentication string, once both DTLS fingerprints are known
      * (`<Security>`): seven emoji the two ends compare aloud, which catch a
      * fingerprint swapped in the signalling whether or not OMEMO sealed it.
-     * Empty until then.
+     * Empty until then. On a call to a gateway's user (libtacky 1.1.15,
+     * "A gateway's SAS") the gateway's network's emoji instead, Telegram's
+     * four, with no names: see `sasGateway`.
      */
     sas: SasEmoji[];
+    /**
+     * Whether `sas` is a gateway's (its network's emoji, compared with the
+     * other person's app there) rather than our seven: `<Security>` gave
+     * emoji with no indices into our table and no names.
+     */
+    sasGateway: boolean;
     /** Our DTLS fingerprint and the peer's, as `<Security>` carries them; '' until then. */
     dtlsLocal: string;
     dtlsRemote: string;
@@ -104,6 +112,16 @@ export interface Call {
      * the next `<Active>`.
      */
     reconnecting: boolean;
+    /**
+     * What the peer says of its side (`<PeerState>`, XEP-0167 session-info):
+     * it is not sending sound, not sending its camera, or has us on hold.
+     * All three clear with its `<active/>`, and with the call's end.
+     */
+    peerMuted: boolean;
+    peerCameraOff: boolean;
+    peerHeld: boolean;
+    /** Milliseconds since the epoch the call ended, once it has, for the length the ended screen says; 0 before. */
+    endedAt: number;
     /**
      * With the native engine, the frame streams the backend publishes the
      * peer's video and our own camera on (`<VideoTrack>`, `<VideoPreview>`
@@ -321,7 +339,7 @@ export class Calls {
     #endLocally(key: string): void {
         this.#close(key);
         this.#update(key, (c) =>
-            c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' },
+            c.state === 'ended' || c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended' },
         );
     }
 
@@ -337,6 +355,17 @@ export class Calls {
     setCameraOff(key: string, off: boolean): void {
         this.#update(key, (c) => ({ ...c, cameraOff: off }));
         this.#applyTracks(key);
+    }
+
+    /**
+     * Tell the peer what our mute is, so its screen can say so (it hears
+     * the silence either way). Only once the call has a session on the
+     * wire; a call still ringing is told at its `<Active>`.
+     */
+    tellMuted(key: string, media: 'audio' | 'video', on: boolean): void {
+        const c = this.#calls[key];
+        if (!c || (c.state !== 'active' && c.state !== 'connecting')) return;
+        this.api.callsSetMute(c.acc, c.sid, media, on).catch(() => undefined);
     }
 
     /**
@@ -450,7 +479,11 @@ export class Calls {
      */
     seed(acc: string, rows: CallRow[]): void {
         for (const row of rows) {
-            if (!row.sid) continue;
+            // A group call's leg (CallRow.group) is the room's call, not a
+            // one-to-one one: no card, no strip (libtacky: "Leave legs out
+            // of one-to-one call screens"). It never rings, so `list` is the
+            // one way it could come in.
+            if (!row.sid || isLeg(row)) continue;
             const key = this.#keyOf(acc, row.sid);
             if (this.#calls[key]) continue;
             const incoming = row.direction === 'incoming';
@@ -460,9 +493,13 @@ export class Calls {
                 direction: incoming ? 'incoming' : 'outgoing',
                 state: seededState(row.state ?? '', incoming, row.peer_ringing),
                 video: Boolean(row.video_local || row.video_remote),
+                peerMuted: Boolean(row.peer_audio_muted),
+                peerCameraOff: Boolean(row.peer_video_muted),
+                peerHeld: Boolean(row.peer_held),
                 encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
                 trust: row.encryption === 'omemo' ? str(row.omemo_trust) : '',
                 sas: sasOf(row.sas_emoji, row.sas_names),
+                sasGateway: sasFromGateway(row.sas, row.sas_emoji, row.sas_names),
             });
         }
     }
@@ -487,6 +524,7 @@ export class Calls {
                     peer: str(args.to),
                     direction: 'outgoing',
                     state: 'calling',
+                    video: bool(args.video),
                 });
                 return;
             case 'Incoming':
@@ -501,16 +539,20 @@ export class Calls {
             case 'Ringing':
                 this.#update(key, (c) => ({ ...c, state: 'ringing' }));
                 return;
-            case 'Active':
+            case 'Active': {
+                const first = this.#calls[key]?.state !== 'active';
                 this.#update(key, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || Date.now() }));
+                // Muted before the session existed: the peer hears of it now.
+                if (first && this.#calls[key]?.muted) this.tellMuted(key, 'audio', true);
                 return;
+            }
             case 'Ended':
                 this.#close(key);
-                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' }));
+                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended' }));
                 return;
             case 'Failed':
                 this.#close(key);
-                this.#update(key, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason), remoteVideoName: '', selfVideoName: '' }));
+                this.#update(key, (c) => ({ ...c, ...over(c), state: 'failed', endedReason: str(args.reason) }));
                 return;
             case 'Warning':
                 // The path dropping is a state the screen shows ("Reconnecting…"),
@@ -520,6 +562,14 @@ export class Calls {
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, warning: str(args.reason) }));
+                return;
+            case 'PeerState':
+                this.#update(key, (c) => ({
+                    ...c,
+                    peerMuted: bool(args.audio_muted),
+                    peerCameraOff: bool(args.video_muted),
+                    peerHeld: bool(args.held),
+                }));
                 return;
             case 'Encryption':
                 this.#update(key, (c) =>
@@ -539,6 +589,7 @@ export class Calls {
                         encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
                         trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
                         sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
+                        sasGateway: sasFromGateway(args.sas as unknown, args.sas_emoji as unknown, args.sas_names as unknown),
                         dtlsLocal,
                         dtlsRemote,
                     };
@@ -934,6 +985,11 @@ async function browserMicPermission(): Promise<PermissionState | ''> {
 }
 
 /** The backend's lifecycle word for a listed call, as a card state. */
+/** Whether a `calls list` row is one leg of a group call (its room in `group`). */
+export function isLeg(row: Pick<CallRow, 'group'>): boolean {
+    return typeof row.group === 'string' && row.group !== '';
+}
+
 function seededState(state: string, incoming: boolean, peerRinging: boolean): CallState {
     switch (state) {
         case 'proposed':
@@ -946,6 +1002,11 @@ function seededState(state: string, incoming: boolean, peerRinging: boolean): Ca
             // proceeded, new, connecting: media is being set up somewhere.
             return incoming || state ? 'connecting' : 'calling';
     }
+}
+
+/** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */
+function over(c: Call): Partial<Call> {
+    return { remoteVideoName: '', selfVideoName: '', peerMuted: false, peerCameraOff: false, peerHeld: false, endedAt: c.endedAt || Date.now() };
 }
 
 function blank(key: string, sid: string, acc: string): Call {
@@ -965,9 +1026,14 @@ function blank(key: string, sid: string, acc: string): Call {
         encryption: 'none',
         trust: '',
         sas: [],
+        sasGateway: false,
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,
+        peerMuted: false,
+        peerCameraOff: false,
+        peerHeld: false,
+        endedAt: 0,
         remoteVideoName: '',
         selfVideoName: '',
         remoteStream: null,
@@ -1008,6 +1074,17 @@ function message(err: unknown): string {
 }
 
 /** The SAS as the wire carries it (two parallel lists) into one list of emoji with names. */
+/**
+ * Whether a `<Security>`'s (or a list row's) SAS is a gateway's: emoji with
+ * no indices into our table and no names (libtacky 1.1.15, calls.tcl "A
+ * gateway's SAS"). Our own seven always come with their names.
+ */
+export function sasFromGateway(indices: unknown, emoji: unknown, names: unknown): boolean {
+    if (!Array.isArray(emoji) || emoji.length === 0) return false;
+    if (Array.isArray(indices) && indices.length > 0) return false;
+    return !Array.isArray(names) || names.every((n) => !n);
+}
+
 export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {
     if (!Array.isArray(emoji)) return [];
     const n = Array.isArray(names) ? names : [];

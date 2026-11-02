@@ -1,4 +1,5 @@
 import type { Backend } from './backend.js';
+import { OFFLINE_ERROR, httpHalted } from './http.js';
 
 /**
  * The wasm worker's own HTTP, made by the page. The worker has no sockets
@@ -27,6 +28,11 @@ export function serveWorkerHttp(backend: Pick<Backend, 'on' | 'notify'>, doFetch
             backend.notify('file', 'transfer_done', { id, status: 0, error: 'the page moves no files for the backend' });
             return;
         }
+        // Offline mode: the backend asks for nothing then, and should it, nothing goes.
+        if (httpHalted()) {
+            backend.notify('file', 'transfer_done', { id, status: 0, error: OFFLINE_ERROR });
+            return;
+        }
         const abort = new AbortController();
         running.set(id, abort);
         const headers: Record<string, string> = {};
@@ -45,9 +51,9 @@ export function serveWorkerHttp(backend: Pick<Backend, 'on' | 'notify'>, doFetch
             signal: abort.signal,
         })
             .then(async (res) => {
-                const text = await res.text();
-                const cap = Number(args.max_bytes) || 0;
-                if (cap > 0 && text.length > cap) {
+                const text = await readCapped(res, Number(args.max_bytes) || 0);
+                if (text === null) {
+                    abort.abort();
                     answer({ status: 0, error: 'too large' });
                     return;
                 }
@@ -69,4 +75,39 @@ export function serveWorkerHttp(backend: Pick<Backend, 'on' | 'notify'>, doFetch
         for (const a of running.values()) a.abort();
         running.clear();
     };
+}
+
+/**
+ * A response's text, or null once it is past `cap` bytes (0: no cap): a
+ * Content-Length above the cap is refused before anything is read, and a
+ * body is read as a stream with a running byte count, given up past the
+ * cap (the audit of 2026-10-27, U6: the whole body was read first, and its
+ * UTF-16 length compared).
+ */
+export async function readCapped(res: Response, cap: number): Promise<string | null> {
+    if (cap <= 0) return res.text();
+    const declared = Number(res.headers?.get?.('content-length') ?? '');
+    if (Number.isFinite(declared) && declared > cap) {
+        void res.body?.cancel().catch(() => undefined);
+        return null;
+    }
+    const reader = res.body?.getReader?.();
+    if (!reader) {
+        const text = await res.text();
+        return new TextEncoder().encode(text).byteLength > cap ? null : text;
+    }
+    const decoder = new TextDecoder();
+    let seen = 0;
+    let text = '';
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        seen += value.byteLength;
+        if (seen > cap) {
+            void reader.cancel().catch(() => undefined);
+            return null;
+        }
+        text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
 }

@@ -11,8 +11,11 @@ import { sharedStyles } from '../shared-styles.js';
 import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
 import { formatXml } from './message-xml.js';
-import { registerSheet } from './registry.js';
 import { windowFrame } from '../../state/window-frame.js';
+import { XML_CONSOLE_META, consoleFullScreen, xmlConsoleDock } from '../../state/xml-console-dock.js';
+import { registerDialog } from './registry.js';
+import { keyed } from 'lit/directives/keyed.js';
+import { canPopOut, popOutXmlConsole } from '../../state/xml-console-window.js';
 import '../window-controls.js';
 import { t, tn } from '../../i18n/index.js';
 import '../sheet.js';
@@ -23,14 +26,22 @@ import '../sheet.js';
  * element laid out one tag a line, each row folding away -- with a filter,
  * Pause, Clear, Save and an auto-scroll switch, and Copy per element. The bar on top
  * counts the traffic each way since the console was opened, summed from the
- * same events (state/xml-console.ts). Opening the sheet turns the backend's
- * console on, closing it turns it off.
+ * same events (state/xml-console.ts).
+ *
+ * In the main window (`capture`) it draws the docked console's capture
+ * (state/xml-console-dock.ts), which records whether this element is up or
+ * not: taken down and drawn again, the log is all there. `docked` draws it
+ * as a column beside the chat (views/attached-columns.ts), else over the whole
+ * window (a phone, the Android app, a window too narrow for the column).
+ * Its header's minimize button hides it, recording on; Stop ends the
+ * capture; Pop out, on a desktop, moves it to a window of its own
+ * (state/xml-console-window.ts).
  *
  * Save (the user, 2026-10-16: "we also need a way to save data from xml
  * console to file") writes what the list shows -- the filter and the
  * direction applied, so a reader keeps the exchange they narrowed down to,
  * or everything with neither set -- as a text file (`consoleText`): through
- * the store where the sheet has one (the desktop's save dialog, the Android
+ * the store where the console has one (the desktop's save dialog, the Android
  * app's Downloads, a browser's download), through the window's source where
  * the console is a window of its own (the shell's `file_save`, granted to
  * the console windows alone besides their attach), and as the page's own
@@ -39,9 +50,8 @@ import '../sheet.js';
  * The same element is the whole page of the console's own window
  * (`windowed`, `console-window.ts`): no sheet around it, and its traffic
  * from the `source` that window was given rather than from a store, which
- * that page has none of. The account menu opens the window where there can
- * be one and this sheet where there cannot (state/xml-console-window.ts).
- * Where that window has no system title bar (state/window-frame.ts: Linux,
+ * that page has none of; there the element makes its own capture, on while
+ * it is up. Where that window has no system title bar (state/window-frame.ts: Linux,
  * and macOS's overlay) the element draws one on top, as the main window's
  * header bars are: the window's title, the window buttons, and its empty
  * space to drag by and double-click, so the bar follows the app's theme.
@@ -105,6 +115,12 @@ export class AimXmlConsole extends LitElement {
                 --sheet-width: 1000px;
                 --sheet-height: 90%;
                 --pad: 0;
+            }
+
+            aim-sheet .head-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
             }
 
             .wrap {
@@ -179,8 +195,19 @@ export class AimXmlConsole extends LitElement {
                 padding: 4px 0;
             }
 
+            /* An element off screen is neither laid out nor painted: a
+               catch-up is 250 elements of 3.5-8 KB a page, and the list
+               laid out every one of them, a 1000 elements under the
+               auto-scroll, as each page came in -- 280-460 ms of the
+               page's thread a page in WebKitGTK and a third of a core,
+               160 ms and a fifth with this (make bench-catchup; the user,
+               2026-10-30: "the sync takes long time and took many CPU",
+               with the console open). The height an element had when last
+               drawn stands in for it, a guess until then. */
             .entry {
                 border-bottom: var(--hairline-width) solid var(--hairline);
+                content-visibility: auto;
+                contain-intrinsic-size: auto 320px;
             }
 
             .entry summary {
@@ -256,8 +283,12 @@ export class AimXmlConsole extends LitElement {
         `,
     ];
 
-    /** The main window's store: the sheet's traffic is its API's, Copy its clipboard's. */
+    /** The main window's store: Copy goes to its clipboard, Save through it. */
     @property({ attribute: false }) store?: Store;
+    /** The main window's capture, which outlives this element (state/xml-console-dock.ts). */
+    @property({ attribute: false }) capture?: XmlConsole;
+    /** A column beside the chat rather than over the window. */
+    @property({ type: Boolean, reflect: true }) docked = false;
     /** The console window's traffic, which has no store (`console-window.ts`). */
     @property({ attribute: false }) source?: ConsoleSource;
     /** Drawn as a window's whole page rather than as a sheet. */
@@ -273,12 +304,14 @@ export class AimXmlConsole extends LitElement {
     @query('.log') private log?: HTMLElement;
 
     #console: XmlConsole | null = null;
+    /** The capture is this element's own (the console's window): on while it is up. */
+    #own = false;
     #off: (() => void) | null = null;
     #frameOff: (() => void) | undefined;
     /** The laid-out XML, by entry id: formatting once per element, not per render. */
     #formatted = new Map<number, string>();
 
-    /** The console behind the sheet, for tests. */
+    /** The console behind the element, for tests. */
     get live(): XmlConsole | null {
         return this.#console;
     }
@@ -286,12 +319,16 @@ export class AimXmlConsole extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         if (this.windowed) this.#frameOff = windowFrame()?.subscribe(() => this.requestUpdate());
-        const source = this.source ?? this.store?.api;
-        if (!source) return;
-        const c = new XmlConsole(source, this.acc);
+        let c = this.capture ?? null;
+        if (!c) {
+            const source = this.source ?? this.store?.api;
+            if (!source) return;
+            c = new XmlConsole(source, this.acc);
+            this.#own = true;
+        }
         this.#console = c;
         this.#off = c.subscribe(() => this.requestUpdate());
-        void c.open();
+        if (this.#own) void c.open();
     }
 
     override disconnectedCallback() {
@@ -300,7 +337,8 @@ export class AimXmlConsole extends LitElement {
         this.#frameOff = undefined;
         this.#off?.();
         this.#off = null;
-        this.#console?.close();
+        if (this.#own) void this.#console?.close();
+        this.#own = false;
         this.#console = null;
         this.#formatted.clear();
         clearTimeout(this.#copiedTimer);
@@ -323,7 +361,7 @@ export class AimXmlConsole extends LitElement {
         if (!c) return;
         const rows = c.visible();
         if (!rows.length) return;
-        const name = consoleFileName(this.acc);
+        const name = consoleFileName(c.acc);
         const bytes = new TextEncoder().encode(consoleText(rows));
         try {
             let where: string;
@@ -418,7 +456,7 @@ export class AimXmlConsole extends LitElement {
                         >${t('Out')} <strong>${sizeText(k.bytesOut)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasOut)}</span
                     >
                     <span class="since">${t('since {time}', { time: consoleTime(k.since) })}</span>
-                    <span class="acc">${this.acc}</span>
+                    <span class="acc">${c.acc}</span>
                     ${this.#copied ? html`<span class="copied" role="status">${this.#copied}</span>` : nothing}
                 </div>
                 <div class="controls">
@@ -457,14 +495,45 @@ export class AimXmlConsole extends LitElement {
                         : html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`}
                 </div>
             </div>`;
-        return this.windowed ? body : html`<aim-sheet heading=${t('XML console')}>${body}</aim-sheet>`;
+        if (this.windowed) return body;
+        // The capture stays when the console is put away: the button is Minimize, not Close.
+        return html`<aim-sheet data-sheet="xml-console" heading=${t('XML console')} minimize ?inline=${this.docked} @close=${() => this.#hide()}>
+            ${this.#headerButtons(c)} ${body}
+        </aim-sheet>`;
+    }
+
+    /** Pop out (a desktop, not at phone width) and Stop, beside the minimize button. */
+    #headerButtons(c: XmlConsole) {
+        if (!this.store) return nothing;
+        const store = this.store;
+        return html`${canPopOut() && !consoleFullScreen()
+                ? html`<button slot="header" class="tool pop-out" title=${t('Open in a window')} @click=${() => void popOutXmlConsole(store, c.acc)}>
+                      ${icon('openInNew', 18)}<span class="sr-only">${t('Open in a window')}</span>
+                  </button>`
+                : nothing}
+            <button slot="header" class="btn btn--quiet head-btn stop" title=${t('Stop recording and close the console')} @click=${() => void xmlConsoleDock(store).stop()}>
+                ${icon('stop', 16)} ${t('Stop')}
+            </button>`;
+    }
+
+    #hide(): void {
+        if (this.store) xmlConsoleDock(this.store).hide();
     }
 }
 
-registerSheet(
-    'xml-console',
-    (props, { store }) => html`<aim-xml-console .store=${store} .acc=${String(props.acc ?? '')}></aim-xml-console>`,
-);
+/*
+ * The kind (state/dialogs.ts): the main window's capture, as the column at
+ * the edge (`attached`: `docked`) or over the whole window (`modal`). Keyed
+ * by the capture, so a console of another account is a new element and the
+ * same one keeps its scroll and its folds. Nothing is drawn without a
+ * capture: the dock's `open` makes one. Its own window is Pop out's
+ * (state/xml-console-window.ts), never this renderer's.
+ */
+registerDialog('xml-console', XML_CONSOLE_META, (_props, { store, mode }) => {
+    const c = xmlConsoleDock(store).console;
+    if (!c) return html``;
+    return html`${keyed(c, html`<aim-xml-console ?docked=${mode === 'attached'} .store=${store} .capture=${c}></aim-xml-console>`)}`;
+});
 
 declare global {
     interface HTMLElementTagNameMap {

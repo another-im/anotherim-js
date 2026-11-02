@@ -7,7 +7,7 @@ import { toMs } from '../../state/xml-console.js';
 import { sharedStyles } from '../shared-styles.js';
 import { card, infoRow, noteRow, blockRow, actionRow, settingsStyles } from '../settings-rows.js';
 import { sizeText } from '../format.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -27,7 +27,7 @@ import '../sheet.js';
  * messages reach this device while the app is closed, with the Fix) went
  * to Settings, Notifications the same day ("These Notifications stuff from
  * Connection info should go to the Settings"); an account's own push is on
- * its page under Settings, Accounts. The XML console has its own entry
+ * its page from the account menu (account-page.ts). The XML console has its own entry
  * under the account menu's More ›.
  */
 
@@ -159,7 +159,6 @@ export class AimServerInfo extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 720px;
                 --sheet-body: var(--background);
             }
 
@@ -385,7 +384,7 @@ export class AimServerInfo extends LitElement {
 
     override render() {
         const info = this.info;
-        return html`<aim-sheet heading=${t('Connection info')}>
+        return html`<aim-sheet data-sheet="server-info" heading=${t('Connection info')}>
             ${this.#body()}
             <button slot="actions" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>
             ${info
@@ -397,8 +396,9 @@ export class AimServerInfo extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'server-info',
+    { surfaces: ['modal'], width: '720px' },
     (props, { store }) =>
         html`<aim-server-info .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
 );

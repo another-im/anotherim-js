@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -115,7 +115,7 @@ export class AimMessageXml extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Message XML')}>
+        return html`<aim-sheet data-sheet="message-xml" heading=${t('Message XML')}>
             ${this.version ? html`<p class="version">${t('Encrypted with {version}', { version: this.version })}</p>` : nothing}
             <p class="note">${t("tacky's stored record, not the wire")}</p>
             ${this.xml === null
@@ -132,8 +132,9 @@ export class AimMessageXml extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'message-xml',
+    { surfaces: ['modal'] },
     (props, { store }) => html`<aim-message-xml
         .store=${store}
         .acc=${String(props.acc ?? '')}

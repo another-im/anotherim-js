@@ -28,6 +28,9 @@ class CallsShell private constructor(context: Context) {
       override fun reject(acc: String, sid: String) = send("calls", "reject", JSONObject().put("acc", acc).put("sid", sid))
       override fun hangup(acc: String, sid: String) = send("calls", "hangup", JSONObject().put("acc", acc).put("sid", sid))
       override fun poke() = send("conn", "network_changed", JSONObject())
+      override fun mute(on: Boolean) = setMicGain(on)
+      override fun hold(acc: String, sid: String, on: Boolean) =
+        send("calls", "set_hold", JSONObject().put("acc", acc).put("sid", sid).put("on", on))
     },
     { ms, run ->
       val r = Runnable { run() }
@@ -35,6 +38,33 @@ class CallsShell private constructor(context: Context) {
       ({ main.removeCallbacks(r) })
     },
   )
+
+  /** The microphone's gain before the notification's Mute set it to 0: what Unmute gives back. */
+  @Volatile
+  private var unmutedGain = 1.0
+
+  init {
+    // Another app's call took the audio or gave it back: hold or resume.
+    audio.onFocus = { lost -> coordinator.audioFocus(lost) }
+  }
+
+  /**
+   * Mute as the page's Mute is with the backend's media (state/call-devices.ts):
+   * the capture gain to 0, for every call, and back to what it was. The
+   * page hears `audio <Volume>` and its Mute follows.
+   */
+  private fun setMicGain(muted: Boolean) {
+    requests.execute {
+      if (muted) {
+        val now = runCatching { JSONObject(NativeCalls.requestOrError("audio", "get_volume", JSONObject().put("kind", "capture").toString())).optDouble("ok", 1.0) }.getOrDefault(1.0)
+        if (now > 0) unmutedGain = now
+      }
+      val reply = NativeCalls.requestOrError(
+        "audio", "set_volume", JSONObject().put("kind", "capture").put("volume", if (muted) 0.0 else unmutedGain).toString(),
+      )
+      if (reply.contains("\"error\"")) Log.w(NativeCalls.TAG, "audio set_volume: $reply")
+    }
+  }
 
   /**
    * A request to the backend, off the main thread; the answer is logged and

@@ -60,3 +60,10 @@ export function mockStartup(fn: (ctx: MockContext) => void): void {
 export function mockStartups(): ReadonlyArray<(ctx: MockContext) => void> {
     return startups;
 }
+
+/**
+ * Which world the mock is: `showcase` once showcase.ts swapped the fixtures
+ * for the README's, when the startups that knock (a contact request, the
+ * gateway's) keep still.
+ */
+export const mockWorld = { showcase: false };

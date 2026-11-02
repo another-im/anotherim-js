@@ -225,6 +225,33 @@ describe('<aim-connection-notice>', () => {
         expect(conn.trouble).toBeNull();
     });
 
+    it('asks before linking again through a server that is not the account\u2019s, naming it (the audit of 2026-10-27, U2)', async () => {
+        const { transport, store } = await setup();
+        const sheet = new AimRelinkSheet();
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.done = vi.fn();
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        const foreign = deviceLoginUri({ jid: ACC, token: 'eA==', ua: 'u', mech: 'HT-SHA-256-NONE', ws: 'wss://xmpp.evil.example/ws' });
+        const using = sheet.use(foreign);
+        await flush();
+        const d = store.ui.state.dialog;
+        expect(d?.type === 'confirm' && d.title).toBe('Link this device again through xmpp.evil.example?');
+        expect(d?.type === 'confirm' && d.text).toContain("through the server xmpp.evil.example, which is not another.im's");
+        expect(d?.type === 'confirm' && d.safeFocus).toBe(true);
+        if (d?.type === 'confirm') d.resolve(false);
+        expect(await using).toBe(false);
+        expect(transport.calls('account', 'add_from_uri')).toHaveLength(0);
+
+        // Its own server's endpoint: no question.
+        const own = deviceLoginUri({ jid: ACC, token: 'eA==', ua: 'u', mech: 'HT-SHA-256-NONE', ws: 'wss://another.im/ws' });
+        void sheet.use(own);
+        await flush();
+        expect(store.ui.state.dialog).toBeNull();
+        expect(transport.calls('account', 'add_from_uri').map(([a]) => a)).toEqual([{ uri: own }]);
+    });
+
     it("keeps the sheet open with the backend's words when the code is refused", async () => {
         const { transport, store } = await setup();
         const sheet = new AimRelinkSheet();

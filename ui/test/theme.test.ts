@@ -43,26 +43,29 @@ const OLD_OCEAN = {
     '--bubble-in': '#ffffff',
     '--bubble-out': '#d7e6fb',
     '--bubble-out-text': '#29323d',
-    '--bubble-out-dim': '#93a1b3',
+    // Ocean's slate #93a1b3 and red #d9534f, darkened to AA in 0.7.9 (T1, T3).
+    '--bubble-out-dim': '#56636f',
     '--receipt': '#2c6aa6',
     '--receipt-edge': 'transparent',
     '--text-primary': '#29323d',
-    '--text-dim': '#93a1b3',
-    '--accent': '#3b82c4',
+    '--text-dim': '#5f6d7e',
+    // Ocean's #3b82c4, darkened to AA in 0.7.9: white on it and it on white 4.5:1.
+    '--accent': '#387ab9',
     '--accent2': '#6aa6dd',
     '--accent-deep': '#2c6aa6',
     '--positive': '#2fae8f',
     '--quote': '#2c8a66',
-    '--negative': '#d9534f',
+    '--negative': '#c73a36',
     '--warning': '#dda01f',
     '--text-on-accent': '#ffffff',
+    '--text-on-negative': '#ffffff',
     '--selection': '#a9cdf2',
     '--menu-hover': '#e8f0f9',
 };
 /** Day's own ground and wallpaper, and the lighter message field, under the chat side's ocean bubbles. */
 const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--field': '#f4f7fb', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
-/** Twilight's, but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
-const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
+/** Twilight's (its accent #5b8def a shade lighter in 0.7.9, to 4.5:1 as a link on the incoming bubble, buttons filled with --accent-fill), but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
+const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#6091ef', '--wallpaper-fill': '#242424' };
 
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components
@@ -111,10 +114,13 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same twenty-nine tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same thirty-three tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(29);
+        expect(reference).toHaveLength(33);
+        expect(reference).toContain('--fingerprint-l');
+        expect(reference).toContain('--text-on-negative');
+        expect(reference).toContain('--accent-fill');
         expect(reference).toContain('--text-selection');
         expect(reference).toContain('--text-selection-text');
         expect(reference).toContain('--bubble-danger');
@@ -155,10 +161,10 @@ describe('theme', () => {
         for (const [k, v] of Object.entries(OLD_OCEAN)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
     });
 
-    it("makes Day's chat side Ocean on Day's ground, all twenty-five twins", () => {
+    it("makes Day's chat side Ocean on Day's ground, all twenty-six twins", () => {
         const day = themeValues().get('day') as Map<string, string>;
         const want = { ...OLD_OCEAN, ...DAY_GROUND };
-        expect(Object.keys(want)).toHaveLength(25);
+        expect(Object.keys(want)).toHaveLength(26);
         for (const [k, v] of Object.entries(want)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
     });
 
@@ -167,7 +173,7 @@ describe('theme', () => {
         // What follows the accent on Ocean's side: the accent family, our
         // bubble's tint and its read ticks, the selection, a menu's hover
         // and the pattern wallpaper. Everything else stays Ocean's.
-        const follows = ['--accent', '--accent2', '--accent-deep', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
+        const follows = ['--accent', '--accent2', '--accent-deep', '--accent-fill', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
         for (const hex of Object.values(ACCENT_PRESETS)) {
             const chat = Object.keys(accentTokens('day', hex)).filter((k) => k.startsWith('--chat-')).map((k) => k.replace('--chat-', '--'));
             expect(chat.sort(), hex).toEqual([...follows].sort());
@@ -249,6 +255,56 @@ describe('theme', () => {
         const own = readFileSync(join(root, 'views', 'bubble-styles.ts'), 'utf8').match(/\.row--own \.bubble \{([^}]*)\}/)?.[1] ?? '';
         expect(own).toContain('--text-selection: var(--bubble-out-text);');
         expect(own).toContain('--text-selection-text: var(--bubble-out);');
+    });
+
+    /*
+     * 0.7.9 UI audit T1-T3: Day's chat side wrote its timestamps, subtitles
+     * and hints in ocean's #93a1b3 (2.1-2.6:1), a code block's language tag
+     * at 1.5:1, and every red fill carried a literal white, 2.9:1 on Night's
+     * light red. Dim words 4.5:1 off every ground of their side, our own
+     * bubble's meta line 4.5:1 off it and 3:1 off a code block in it, and
+     * the words on red 4.5:1, in every theme and on both of Day's sides.
+     */
+    it('keeps dim words, the meta line and the words on red readable, in every theme and on both sides', async () => {
+        const { contrast, mix } = await import('../src/state/accent.js');
+        const { THEMES } = await import('../src/state/theme.js');
+        const failing: string[] = [];
+        const need = (where: string, fg: string, bg: string, ratio: number) => {
+            const got = contrast(fg, bg);
+            if (got < ratio) failing.push(`${where}: ${fg} on ${bg} is ${got.toFixed(2)}:1`);
+        };
+        for (const theme of THEMES) {
+            const v = themeValues().get(theme) as Map<string, string>;
+            for (const side of ['', 'chat-']) {
+                const token = (k: string) => v.get(`--${side}${k.slice(2)}`) ?? v.get(k)!;
+                const where = `${theme}${side ? ' chat side' : ''}`;
+                // Bubbles are drawn on the chat side only (Night's is its window's).
+                const bubbles = theme === 'night' || side ? ['--bubble-in'] : [];
+                for (const g of ['--background', '--background2', '--surface', '--field', '--menu-hover', ...bubbles]) {
+                    need(`${where} dim on ${g}`, token('--text-dim'), token(g), 4.5);
+                }
+                need(`${where} dim on the wallpaper`, token('--text-dim'), token('--wallpaper-fill'), 4.5);
+                need(`${where} words on red`, token('--text-on-negative'), token('--negative'), 4.5);
+                // Our own bubble: its meta line is the dim colour there; a
+                // code block in it is the bubble under 14% black (bubble-styles.ts).
+                const out = token('--bubble-out');
+                need(`${where} meta on our own bubble`, token('--bubble-out-dim'), out, 3);
+                need(`${where} code tag in our own bubble`, token('--bubble-out-dim'), mix('#000000', out, 0.14), 3);
+            }
+            // Day's chat side, ocean's pale bubble: its meta line 4.5:1.
+            if (theme === 'day') need('day chat side meta on our own bubble', v.get('--chat-bubble-out-dim')!, v.get('--chat-bubble-out')!, 4.5);
+        }
+        expect(failing).toEqual([]);
+    });
+
+    it('writes on a red fill in the on-red colour, never a literal white', () => {
+        for (const file of files(join(root, 'views'))) {
+            if (!file.endsWith('.ts') || /call-view|media-|video-note/.test(file)) continue;
+            const text = readFileSync(file, 'utf8');
+            for (const m of text.matchAll(/background:\s*var\(--negative\);\s*color:\s*([^;]+);/g)) {
+                expect(m[1], file.slice(root.length + 1)).toBe('var(--text-on-negative)');
+            }
+        }
     });
 
     it('declares every token a component reads', () => {

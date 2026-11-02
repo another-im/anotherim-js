@@ -8,6 +8,7 @@ import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
 import { oauthSignIn, type OAuthHost } from '../src/state/oauth-signin.js';
+import { WAIT } from './timing.js';
 
 // The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
@@ -21,9 +22,27 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The data form's input id for a field, as `data-form.ts` derives it. */
 const FIELD_ID = (name: string) => `f-${name}`;
+
+type DataFormEl = HTMLElement & { form: unknown; updateComplete: Promise<unknown> };
+
+/**
+ * The server's form in the card once it came: register connect is answered
+ * with <Form> a few hundred ms on in the mock, later on a loaded machine.
+ * `not` is a form already drawn that must have been replaced (Refresh form).
+ */
+async function formIn(el: AimSignInCard, not: unknown = null): Promise<DataFormEl> {
+    return vi.waitFor(async () => {
+        await el.updateComplete;
+        const form = el.shadowRoot!.querySelector('aim-data-form') as DataFormEl | null;
+        expect(form?.form).toBeTruthy();
+        expect(form!.form).not.toBe(not);
+        await form!.updateComplete;
+        await el.updateComplete;
+        return form!;
+    }, WAIT);
+}
 /** The card's own Repeat password field, drawn inside the server's form after `password`. */
 const REPEAT = REPEAT_VAR;
 
@@ -243,9 +262,8 @@ describe('<aim-signin-card>: the provider and the password', () => {
         expect(el.pendingAccount).toBe('owl@another.im');
         expect(root(el).querySelector<HTMLButtonElement>('.login')!.disabled).toBe(true);
         // The mock connects half a second after `account enable`.
-        await wait(650);
+        await vi.waitFor(() => expect(events).toEqual(['sign-in-pending', 'signed-in']), WAIT);
         await el.updateComplete;
-        expect(events).toEqual(['sign-in-pending', 'signed-in']);
         expect(el.pendingAccount).toBe('');
         await backend.stop();
     });
@@ -285,11 +303,7 @@ describe('<aim-signin-card>: Create an account', () => {
         await el.updateComplete;
         expect(title(el)).toBe('Create an account');
         // Asked at once; the mock's server answers a quarter of a second later.
-        await wait(400);
-        await el.updateComplete;
-        const form = root(el).querySelector('aim-data-form')!;
-        expect(form).not.toBeNull();
-        await form.updateComplete;
+        const form = await formIn(el);
         const field = (name: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`);
         expect(field('username')).not.toBeNull();
         const set = async (name: string, value: string) => {
@@ -319,9 +333,7 @@ describe('<aim-signin-card>: Create an account', () => {
         await el.updateComplete;
         expect(root(el).textContent).not.toContain('Still to answer');
         // The mock's verdict comes a moment later; the new account then signs in.
-        await wait(400);
-        await el.updateComplete;
-        expect(signIn).toHaveBeenCalled();
+        await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
         expect(signIn.mock.calls[0]![0]).toBe('newbie@another.im');
         expect(signIn.mock.calls[0]![1]).toBe('secret');
         await backend.stop();
@@ -360,11 +372,7 @@ describe('<aim-signin-card>: the Create account button', () => {
             // Create an account asks the provider at once.
             root(el).querySelector<HTMLElement>('.register')!.click();
             await el.updateComplete;
-            await wait(400);
-            await el.updateComplete;
-            const form = root(el).querySelector('aim-data-form')!;
-            await form.updateComplete;
-            await el.updateComplete;
+            const form = await formIn(el);
             const go = () => root(el).querySelector<HTMLButtonElement>('.register-go')!;
             expect(go()).not.toBeNull();
             expect(go().hidden).toBe(false);
@@ -399,12 +407,13 @@ describe('<aim-signin-card>: the Create account button', () => {
             expect(go().disabled).toBe(true);
             expect(go().textContent!.trim()).toBe('Creating…');
             if (c.pow) expect(root(el).querySelector('.pow-note')!.textContent).toContain('solving');
-            await wait(400);
+            // The verdict, then the sign-in of the new account.
+            await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
             await el.updateComplete;
             expect(root(el).querySelector('.register-error')).toBeNull();
             expect(signIn.mock.calls[0]?.[0]).toBe(`newbie@${c.host}`);
             // The mock connects half a second after enable; the event says the account is new.
-            await wait(600);
+            await vi.waitFor(() => expect(signedIn).toHaveLength(1), WAIT);
             expect(signedIn).toEqual([{ acc: `newbie@${c.host}`, signedUp: true }]);
             await backend.stop();
         });
@@ -424,11 +433,7 @@ describe('<aim-signin-card>: Repeat password inside the form', () => {
         const el = await mount(store, { sources: ['xmpp'] });
         root(el).querySelector<HTMLElement>('.register')!.click();
         await el.updateComplete;
-        await wait(400);
-        await el.updateComplete;
-        const form = root(el).querySelector('aim-data-form')!;
-        await form.updateComplete;
-        await el.updateComplete;
+        const form = await formIn(el);
         const field = (name: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`);
         const set = async (name: string, value: string) => {
             const input = field(name)!;
@@ -495,25 +500,21 @@ describe('<aim-signin-card>: Repeat password inside the form', () => {
         const values = submit.mock.calls[0]![1];
         expect(values.password).toBe('secret');
         expect(Object.keys(values)).not.toContain(REPEAT);
-        await wait(400);
-        await el.updateComplete;
+        await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
         expect(signIn.mock.calls[0]?.[0]).toBe('newbie@another.im');
         expect(signIn.mock.calls[0]?.[1]).toBe('secret');
         await backend.stop();
     });
 
     it('comes back with the other answers after Refresh form, and stays out of what the server gets', async () => {
-        const { backend, store, el, set, fill } = await openForm();
+        const { backend, store, el, form, set, fill } = await openForm();
         const submit = vi.spyOn(store.api, 'registerSubmit');
         await fill();
         await set(REPEAT, 'secret');
+        const first = form.form;
         root(el).querySelector<HTMLButtonElement>('.refresh')!.click();
         await el.updateComplete;
-        await wait(400);
-        await el.updateComplete;
-        const again = root(el).querySelector('aim-data-form')!;
-        await again.updateComplete;
-        await el.updateComplete;
+        const again = (await formIn(el, first)) as DataFormEl & { complete: boolean; shadowRoot: ShadowRoot };
         expect(again.shadowRoot!.querySelector<HTMLInputElement>('#f-password')!.value).toBe('secret');
         expect(again.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(REPEAT)}`)!.value).toBe('secret');
         // The refreshed form is a new object: the field is in it once, in its place.
@@ -575,13 +576,13 @@ describe('<aim-signin-card>: the caret on the password step (#36)', () => {
         await type(el, '#address', 'owl@nooauth.example');
         root(el).querySelector<HTMLButtonElement>('.oauth-go')!.focus();
         root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await el.updateComplete;
-        await wait(30);
-        await el.updateComplete;
-        await el.updateComplete;
-        expect(el.stage).toBe('menu');
-        expect(root(el).querySelector('.notice-line')!.textContent).toContain('nooauth.example');
-        expect(focused(el)).toBe('pw');
+        // account oauth_start's refusal comes back on the mock's timer.
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(el.stage).toBe('menu');
+            expect(root(el).querySelector('.notice-line')?.textContent).toContain('nooauth.example');
+            expect(focused(el)).toBe('pw');
+        }, WAIT);
         await backend.stop();
     });
 });

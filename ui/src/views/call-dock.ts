@@ -11,6 +11,8 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { applyPlayback, feedNative, feedSinks, mediaHome, releaseSinks } from './call-media.js';
+import { sameChat } from '../protocol/model.js';
+import { callWindowsOf } from '../state/call-window.js';
 import './avatar.js';
 
 /**
@@ -78,6 +80,29 @@ export class AimCallDock extends LitElement {
                 background: var(--surface);
                 /* The tint: a wash of the state's colour over the surface. */
                 background: color-mix(in srgb, var(--positive) 16%, var(--surface));
+            }
+
+            /* The way back to a call in its own window: a slim chip. */
+            .strip--chip {
+                min-height: 34px;
+            }
+
+            .chip-word {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                flex: 0 0 auto;
+                padding: 2px 10px 2px 8px;
+                border-radius: 999px;
+                color: #fff;
+                background: var(--positive);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                white-space: nowrap;
+            }
+
+            .strip--chip aim-avatar {
+                display: none;
             }
 
             .strip--over {
@@ -154,12 +179,25 @@ export class AimCallDock extends LitElement {
                 filter: brightness(0.92);
             }
 
+            /* A finger's size on a phone (WCAG's 44 px). */
+            @media (pointer: coarse), (max-width: 600px) {
+                .quick {
+                    gap: 8px;
+                }
+
+                .quick button {
+                    width: 44px;
+                    height: 44px;
+                }
+            }
+
             .quick .positive {
                 background: var(--positive);
             }
 
             .quick .negative {
                 background: var(--negative);
+                color: var(--text-on-negative);
             }
 
             .quick .warning {
@@ -192,6 +230,7 @@ export class AimCallDock extends LitElement {
             this.store.subscribe((s) => this.#read(s)),
             this.store.ui.subscribe((u) => (this.sheets = u.sheets)),
             devices.subscribe(() => applyPlayback(devices.playback())),
+            callWindowsOf(this.store)?.subscribe(() => this.#read(this.store.state)) ?? (() => undefined),
         ];
         this.#read(this.store.state);
     }
@@ -219,12 +258,16 @@ export class AimCallDock extends LitElement {
     #read(s: AppState) {
         this.snapshot = s;
         const live = new Set(Object.keys(s.calls));
+        const windows = callWindowsOf(this.store);
         for (const c of Object.values(s.calls)) {
+            // A call in a window of its own (state/call-window.ts) is drawn
+            // there, frames and all: this window asks for none of them.
+            const windowed = windows?.covers(c.key) ?? false;
             feedSinks(c.key, c.remoteStream, c.localStream);
-            feedNative(c.key, c.remoteVideoName, c.cameraOff ? '' : c.selfVideoName);
+            feedNative(c.key, windowed ? '' : c.remoteVideoName, windowed || c.cameraOff ? '' : c.selfVideoName);
             if (!this.#opened.has(c.key)) {
                 this.#opened.add(c.key);
-                this.store.ui.open('call', { sid: c.key });
+                if (!windowed) this.store.ui.open('call', { sid: c.key });
             }
             const over = c.state === 'ended' || c.state === 'failed';
             if (over && !this.#dismiss.has(c.key)) {
@@ -271,15 +314,21 @@ export class AimCallDock extends LitElement {
 
     #strip(c: Call) {
         const over = c.state === 'ended' || c.state === 'failed';
-        const name = shortJid(c.peer);
+        // The contact's name, as the chat list has it; the address's local part without one.
+        const name = this.snapshot.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || shortJid(c.peer);
         const word = stripStatus(c);
-        return html`<div class="strip ${over ? 'strip--over' : ''}" data-sid=${c.key}>
+        // In a window of its own on the desktop, the strip is the way back
+        // to it: "Return to call", which brings the window up (out of the
+        // floating tile too).
+        const windowed = callWindowsOf(this.store)?.covers(c.key) ?? false;
+        return html`<div class="strip ${over ? 'strip--over' : ''} ${windowed ? 'strip--chip' : ''}" data-sid=${c.key} data-windowed=${windowed ? 'true' : nothing}>
             <button
                 class="restore"
-                title=${t('Show the call')}
-                aria-label=${t('Show the call with {peer}', { peer: name })}
+                title=${windowed ? t('Return to call') : t('Show the call')}
+                aria-label=${windowed ? t('Return to the call with {peer}', { peer: name }) : t('Show the call with {peer}', { peer: name })}
                 @click=${() => this.store.callAction(c.key, 'expand')}
             >
+                ${windowed ? html`<span class="chip-word">${icon('call', 16)}${t('Return to call')}</span>` : nothing}
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.peer} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
@@ -299,15 +348,37 @@ export class AimCallDock extends LitElement {
             return html`${this.#button(c, 'accept', 'call', t('Answer'), 'positive')}
             ${this.#button(c, 'reject', 'callEnd', t('Decline'), 'negative')}`;
         }
-        return html`${this.#button(c, 'mute', c.muted ? 'micOff' : 'mic', c.muted ? t('Unmute') : t('Mute'), c.muted ? 'warning' : '')}
+        // Mute keeps its label, as on the call screen; aria-pressed says it is on.
+        return html`${this.#button(c, 'mute', c.muted ? 'micOff' : 'mic', t('Mute'), c.muted ? 'warning' : '', c.muted)}
         ${this.#button(c, 'hangup', 'callEnd', t('Hang up'), 'negative')}`;
     }
 
-    #button(c: Call, action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning') {
-        return html`<button class=${tone} data-action=${action} title=${label} @click=${() => this.store.callAction(c.key, action)}>
-            ${icon(glyph, 18)}<span class="sr-only">${label}</span>
+    #button(c: Call, action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning', pressed?: boolean) {
+        return html`<button
+            class=${tone}
+            data-action=${action}
+            title=${label}
+            aria-label=${label}
+            aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
+            @click=${() => this.store.callAction(c.key, action)}
+        >
+            ${icon(glyph, 18)}
         </button>`;
     }
+}
+
+/**
+ * Why a call failed, said for a person: the backend's reasons are the
+ * engine's ("media path failed (ICE/DTLS)", "media setup failed: ...",
+ * "remote offer rejected: ..."), which the debug overlay keeps and the
+ * line's tooltip shows; a reason the page made itself (state/media-errors.ts,
+ * the microphone refused and the like) is already in words and stays.
+ */
+export function failureText(reason: string): string {
+    if (!reason) return '';
+    if (/\bICE\b|DTLS|media path/i.test(reason)) return t('The connection could not be made. Check the network and try again.');
+    if (/^(media setup failed|remote offer rejected|malformed|session-initiate|the peer reported)/i.test(reason)) return t('The call could not be set up.');
+    return reason;
 }
 
 /** The strip's word for the state; the clock is drawn beside it, not in it. */
@@ -324,7 +395,7 @@ export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'>
         case 'ended':
             return t('Call ended');
         case 'failed':
-            return c.endedReason || t('Call failed');
+            return failureText(c.endedReason) || t('Call failed');
     }
 }
 

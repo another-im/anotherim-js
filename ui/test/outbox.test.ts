@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { accountMenuItems } from '../src/views/account-menu.js';
+import { appMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -13,6 +13,7 @@ import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { WAIT } from './timing.js';
 
 /**
  * The copies of sent files the shell keeps are bounded (the user, 2026-10-01:
@@ -29,7 +30,7 @@ const PAVEL = 'pavel@another.im';
 const file = (name: string, size: number, type = 'application/pdf') => new File([new Uint8Array(size)], name, { type });
 
 /** Spin until a condition holds, or give up rather than hang the run. */
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');
@@ -155,6 +156,82 @@ describe('the bound on the copies of sent files', () => {
         await again.stop();
     });
 
+    it('never removes a copy just kept for a send whose row is not there yet (the audit of 2026-10-26, finding 6)', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const page = await boot(transport);
+        await page.store.settings.read(SENT_FILES_CAP);
+        const ob = outbox(page.store);
+        // Another upload finishes, or the cap is changed, in the moment
+        // between the copy being kept and send_file naming it: a trim to
+        // nothing runs right there, before the page has even made the thumbnail.
+        const hold = ob.hold.bind(ob);
+        const trims: Array<Promise<unknown>> = [];
+        ob.hold = (path: string) => {
+            hold(path);
+            expect(ob.held).toContain(path);
+            expect(transport.outboxPaths).toContain(path);
+            trims.push(ob.clear());
+        };
+        // And one asked while a copy is still being written, its path unknown: it waits.
+        const files = transport.files;
+        const keep = files.keep!.bind(files);
+        files.keep = (name, bytes) => {
+            const kept = keep(name, bytes);
+            // Asked the moment after the keep went out, its answer not in.
+            trims.push(Promise.resolve().then(() => ob.clear()));
+            return kept;
+        };
+        const sent = await send(page, file('video.mp4', 600, 'video/mp4'), '');
+        expect(await Promise.all(trims)).toEqual([
+            expect.objectContaining({ removed: 0, pending: 600 }),
+            expect.objectContaining({ removed: 0, pending: 600 }),
+        ]);
+        expect(transport.outboxPaths).toEqual([pathOf(sent)]);
+        expect(sent.content!.attachments![0]!.url).toContain('/mock-upload/video.mp4');
+        // Handed over: held no more, and an ordinary copy for the bound again.
+        expect(ob.held).toEqual([]);
+        files.keep = keep;
+        await ob.trim(0);
+        expect(transport.outboxPaths).toEqual([]);
+        files.keep = (name, bytes) => {
+            const kept = keep(name, bytes);
+            // Asked the moment after the keep went out, its answer not in.
+            trims.push(Promise.resolve().then(() => ob.clear()));
+            return kept;
+        };
+
+        // An album: every file held until the album is handed over, each
+        // copy still there when it is.
+        const release = ob.release.bind(ob);
+        const atHandover: Array<[string, boolean]> = [];
+        ob.release = (path: string) => {
+            atHandover.push([path, transport.outboxPaths.includes(path)]);
+            release(path);
+        };
+        const before = fileRows(page.store.state.messages).length;
+        page.store.sendFile([file('a.png', 10, 'image/png'), file('b.png', 10, 'image/png')]);
+        await until(() => fileRows(page.store.state.messages).length > before && page.store.state.uploads.length === 0);
+        await Promise.all(trims);
+        expect(trims).toHaveLength(6);
+        expect(atHandover.map(([p, there]) => [p.replace(/^.*-/, ''), there])).toEqual([
+            ['a.png', true],
+            ['b.png', true],
+        ]);
+        expect(ob.held).toEqual([]);
+        await page.stop();
+    });
+
+    it('counts a path held twice until both let go', () => {
+        const ob = outbox(new Store(new Backend(new MockTransport({ autoScript: false }))));
+        ob.hold('/outbox/x');
+        ob.hold('/outbox/x');
+        ob.release('/outbox/x');
+        expect(ob.held).toEqual(['/outbox/x']);
+        ob.release('/outbox/x');
+        ob.release('/outbox/never');
+        expect(ob.held).toEqual([]);
+    });
+
     it('does nothing in a browser tab, which keeps no copies', async () => {
         const transport = new MockTransport({ autoScript: false });
         const page = await boot(transport);
@@ -228,7 +305,7 @@ describe('a failed upload whose copy is gone', () => {
     });
 });
 
-describe('the Sent files card in Preferences', () => {
+describe('the cache rows on Media and storage', () => {
     async function prefs(transport: MockTransport) {
         const backend = new Backend(transport, { timeoutMs: 2000 });
         await backend.start();
@@ -238,7 +315,7 @@ describe('the Sent files card in Preferences', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
-        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
+        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;
@@ -253,15 +330,23 @@ describe('the Sent files card in Preferences', () => {
         return { backend, store, el, root: el.shadowRoot!, stop: () => backend.stop() };
     }
 
-    it('shows the cap, the folder\'s size and Clear where the shell keeps copies', async () => {
+    it('shows the cache limit, and Clear cache with the folder\'s size where the shell keeps copies', async () => {
         const transport = new MockTransport({ autoScript: false, hostUploads: true });
         const page = await boot(transport);
         await send(page, file('one.pdf', 2048), '');
         await page.stop();
         const p = await prefs(transport);
-        await until(() => p.root.querySelector('.sent-files-usage')?.textContent?.trim() === '2 KB');
-        const select = p.root.querySelector<HTMLSelectElement>('select[data-group="sent-files-cap"]')!;
+        // What they take, in the row that clears them (the review of 2026-10-27).
+        const clear = () => p.root.querySelector('.attachments .clear-cache .sub')?.textContent?.trim();
+        expect(p.root.querySelector('.attachments .clear-cache .title')?.textContent?.trim()).toBe('Clear cache…');
+        await until(() => clear() === '2 KB used');
+        // Last on the Attachments card: the limit, then Clear cache.
+        const rows = [...p.root.querySelectorAll('.attachments .rows > *')];
+        expect(rows.at(-1)!.classList.contains('clear-cache')).toBe(true);
+        const select = p.root.querySelector<HTMLSelectElement>('select[data-group="cache-limit"]')!;
+        expect(rows.at(-2)!.contains(select)).toBe(true);
         expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe(String(512 * 1024 * 1024));
+        expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['128 MB', '512 MB', '2 GB', '8 GB', 'Unlimited']);
         // A smaller cap chosen: stored, and applied at once.
         select.value = String(128 * 1024 * 1024);
         select.dispatchEvent(new Event('change'));
@@ -269,15 +354,36 @@ describe('the Sent files card in Preferences', () => {
         expect(await p.store.api.settingGet(SENT_FILES_CAP)).toBe(String(128 * 1024 * 1024));
         // Clear, confirmed: the copy goes and the size says so.
         p.store.ui.confirm = async () => true;
-        p.root.querySelector<HTMLButtonElement>('.clear-sent-files')!.click();
+        p.root.querySelector<HTMLButtonElement>('.clear-cache')!.click();
         await until(() => transport.outboxPaths.length === 0);
-        await until(() => p.root.querySelector('.sent-files-usage')?.textContent?.trim() === '0 B');
+        await until(() => clear() === '0 B used');
+        await p.stop();
+    });
+
+    it('trims nothing with the limit at Unlimited, and Clear cache still clears', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const page = await boot(transport);
+        await send(page, file('one.pdf', 2048), '');
+        await send(page, file('two.pdf', 2048), '');
+        await page.stop();
+        const p = await prefs(transport);
+        const select = p.root.querySelector<HTMLSelectElement>('select[data-group="cache-limit"]')!;
+        select.value = '0';
+        select.dispatchEvent(new Event('change'));
+        await until(() => p.store.settings.get(SENT_FILES_CAP) === '0');
+        // Not a bound of nothing: every copy stays, through a run after an upload too.
+        await outbox(p.store).trim();
+        expect(transport.outboxPaths).toHaveLength(2);
+        expect(outbox(p.store).usage).toBe(4096);
+        p.store.ui.confirm = async () => true;
+        p.root.querySelector<HTMLButtonElement>('.clear-cache')!.click();
+        await until(() => transport.outboxPaths.length === 0);
         await p.stop();
     });
 
     it('is not shown in a browser tab', async () => {
         const p = await prefs(new MockTransport({ autoScript: false }));
-        expect(p.root.querySelector('.sent-files')).toBeNull();
+        expect(p.root.querySelector('.clear-cache, [data-group="cache-limit"]')).toBeNull();
         await p.stop();
     });
 });

@@ -7,12 +7,14 @@ import { MOCK_PERSON, MockBroker } from '../src/protocol/mock/sso-broker.js';
 import { defaultAuth, edition, type AuthSource } from '../src/edition.js';
 import { Store } from '../src/state/store.js';
 import { contactsFirst } from '../src/state/presence-gate.js';
+import { openSelfChat, withSelfRow } from '../src/state/self-chat.js';
 import { ssoLogin, type SsoHost } from '../src/state/sso.js';
 import { brokerLabel, type AimSignInCard } from '../src/views/signin-card.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import '../src/views/features.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimAddAccount } from '../src/views/add-account.js';
+import { WAIT } from './timing.js';
 
 /*
  * The one client (docs/one-client.md, the superproject's ONE-CLIENT.md):
@@ -37,7 +39,6 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
 
 /** The welcome screen's sign-in card in a shell, rendered. */
 async function cardOf(shell: AimAppShell): Promise<AimSignInCard> {
@@ -95,8 +96,12 @@ async function freshShell(before: (store: Store) => void = () => undefined) {
     await backend.start();
     await store.begin();
     store.api.accountRemove(ACC);
-    await settle();
-    await shell.updateComplete;
+    // The welcome screen once the list has none.
+    await vi.waitFor(async () => {
+        await shell.updateComplete;
+        expect(store.state.accounts).toEqual([]);
+        expect(shell.shadowRoot!.querySelector('aim-welcome')).not.toBeNull();
+    }, WAIT);
     return { backend, store, shell };
 }
 
@@ -147,10 +152,11 @@ describe('the organisation way in', () => {
         expect(ways(card)).toEqual(['qr']);
         expect(ssoLogin(store).configured).toBe(false);
         store.settings.set('sso_broker_url', 'https://sso.example.org');
-        await settle();
-        await card.updateComplete;
+        await vi.waitFor(async () => {
+            await card.updateComplete;
+            expect(ways(card)).toEqual(['qr', 'sso']);
+        }, WAIT);
         expect(ssoLogin(store).configured).toBe(true);
-        expect(ways(card)).toEqual(['qr', 'sso']);
         await backend.stop();
     });
 
@@ -182,8 +188,7 @@ describe('the organisation way in', () => {
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
         await card.updateComplete;
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
-        await settle();
-        expect(opened).toHaveLength(1);
+        await vi.waitFor(() => expect(opened).toHaveLength(1), WAIT);
         expect(opened[0]!.startsWith(`${edition.brokerUrl}/v1/authorize?`)).toBe(true);
         expect(store.settings.get('sso_broker_url')).toBe('');
         await card.updateComplete;
@@ -198,8 +203,7 @@ describe('the organisation way in', () => {
         expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(true);
         await typeInto(card, '#broker', 'https://sso.ptr.another.im/ ');
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
-        await settle();
-        expect(opened).toHaveLength(2);
+        await vi.waitFor(() => expect(opened).toHaveLength(2), WAIT);
         expect(opened[1]!.startsWith('https://sso.ptr.another.im/v1/authorize?')).toBe(true);
         expect(store.settings.get('sso_broker_url')).toBe('https://sso.ptr.another.im');
         // A fresh card finds "Another broker…" chosen, with that address; the build's puts it back for good.
@@ -240,7 +244,7 @@ async function strangerPage() {
     const store = new Store(backend);
     await store.begin();
     await backend.request('mock', 'stranger', {});
-    await settle();
+    await vi.waitFor(() => expect(store.state.chats.some((c) => c.jid === STRANGER)).toBe(true), WAIT);
     await store.openChat(STRANGER);
     const frames: Array<[string, string, Args]> = [];
     const notify = backend.notify.bind(backend);
@@ -281,17 +285,23 @@ describe('the contacts-first gate, a preference in every build', () => {
         expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
         await gate()!.updateComplete;
         expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toBe(
-            'Kadri Kask is not a contact yet. Ask first; messages to strangers are not delivered here.',
+            // Her name is the one her message carried: her address beside it (state/stranger-name.ts).
+            'Kadri Kask (kadri.kask@another.im) is not a contact yet. Ask first; messages to strangers are not delivered here.',
         );
         gate()!.shadowRoot!.querySelector<HTMLButtonElement>('.ask')!.click();
-        expect(frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a)).toEqual([
-            { acc: ACC, jid: STRANGER, name: 'Kadri Kask' },
-        ]);
+        // Her own name is offered, never copied unasked (state/contact-name.ts): nothing goes out before the dialog is answered.
+        const adds = () => frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a);
+        expect(adds()).toEqual([]);
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Kadri Kask', STRANGER]);
+        if (d.type === 'prompt') d.resolve('Kadri Kask');
+        await vi.waitFor(() => expect(adds()).toEqual([{ acc: ACC, jid: STRANGER, name: 'Kadri Kask' }]), WAIT);
         // The mock asks at once and is granted two seconds later.
-        await settle();
-        await view.updateComplete;
-        await gate()!.updateComplete;
-        expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toContain('Waiting for Kadri Kask');
+        await vi.waitFor(async () => {
+            await view.updateComplete;
+            await gate()!.updateComplete;
+            expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toContain('Waiting for Kadri Kask');
+        }, WAIT);
         store.settings.set('contacts_first', '0');
         await view.updateComplete;
         expect(gate()).toBeNull();
@@ -304,15 +314,60 @@ describe('the contacts-first gate, a preference in every build', () => {
         // One page per category since 2026-10-05: straight to the one this
         // looks at, Privacy and security's since 2026-10-12.
         store.ui.open('preferences', { section: 'privacy' });
-        await settle();
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
-        await overlays.updateComplete;
-        const prefs = overlays.shadowRoot!.querySelector('aim-preferences')!;
-        await prefs.updateComplete;
-        const box = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.contacts-first')!;
+        const box = await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            const prefs = overlays.shadowRoot!.querySelector('aim-preferences')!;
+            await prefs.updateComplete;
+            const b = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.contacts-first');
+            expect(b).not.toBeNull();
+            return b!;
+        }, WAIT);
         expect(box.getAttribute('aria-checked')).toBe('false');
         box.click();
         expect(store.settings.get('contacts_first')).toBe('1');
+        await backend.stop();
+    });
+    it('never stands in the chat with ourselves, which the server always delivers, and a message to it sends (the user, 2026-10-31)', async () => {
+        // "self contact 'is not a contact yet, ask first; messages to strangers not delivered here' and it's impossible to send":
+        // our own bare JID has no roster item, so it looked like a stranger's chat.
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        store.settings.set('contacts_first', '1');
+        await openSelfChat(store, ACC);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        const draw = () => {
+            const s = store.state;
+            view.acc = s.activeAccount;
+            // No row from the backend until the first message: the synthetic one stands in.
+            view.chat = withSelfRow(s.chats, s.activeAccount, s.openChat).find((c) => c.jid === s.openChat) ?? null;
+            view.messages = s.messages;
+        };
+        view.store = store;
+        draw();
+        store.subscribe(draw);
+        document.body.appendChild(view);
+        await view.updateComplete;
+        expect(store.state.openChat).toBe(ACC);
+        expect(view.shadowRoot!.querySelector('aim-presence-gate')).toBeNull();
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        expect(composer).not.toBeNull();
+        expect(composer.hasAttribute('disabled')).toBe(false);
+        composer.dispatchEvent(new CustomEvent('draft-input', { detail: { text: 'note to self' } }));
+        composer.dispatchEvent(new CustomEvent('compose', { detail: { body: 'note to self', mentions: [] } }));
+        await vi.waitFor(() => {
+            const sent = store.state.messages.filter((m) => m.is_outgoing && m.content?.body === 'note to self');
+            expect(sent).toHaveLength(1);
+            expect(sent[0]!.server_status).not.toBe('failed');
+        }, WAIT);
+        await view.updateComplete;
+        // Still no gate once the row is real.
+        expect(view.chat?.jid).toBe(ACC);
+        expect(view.shadowRoot!.querySelector('aim-presence-gate')).toBeNull();
+        expect(view.shadowRoot!.querySelector('aim-composer')).not.toBeNull();
+        view.remove();
         await backend.stop();
     });
 });
@@ -352,18 +407,18 @@ describe('a broker sign-in, end to end on the mock', () => {
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
         await card.updateComplete;
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
-        await settle();
-        expect(ssoLogin(store).stage).toBe('done');
+        await vi.waitFor(() => expect(ssoLogin(store).stage).toBe('done'), WAIT);
         // An ordinary account from here: added and enabled, as AccountsModel::add does it.
         expect(frames.filter(([m]) => m === 'account').map(([m, n, a]) => [m, n, a])).toEqual([
             ['account', 'add', { acc: MOCK_PERSON.jid, password: 'mock-secret-1' }],
             ['account', 'enable', { acc: MOCK_PERSON.jid }],
         ]);
-        await settle();
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['profile-setup', { acc: MOCK_PERSON.jid }]]);
+        await vi.waitFor(() => expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['profile-setup', { acc: MOCK_PERSON.jid }]]), WAIT);
         // And the welcome screen has made way for the account.
-        await shell.updateComplete;
-        expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
+        }, WAIT);
         await backend.stop();
     });
 
@@ -378,17 +433,16 @@ describe('a broker sign-in, end to end on the mock', () => {
         document.body.replaceChildren(shell);
         await backend.start();
         await store.begin();
-        await settle();
+        await shell.updateComplete;
         expect(store.state.activeAccount).toBe(ACC);
         const card = await sheetCardOf(shell);
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
         await card.updateComplete;
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
-        await settle();
-        expect(ssoLogin(store).stage).toBe('done');
-        await new Promise((r) => setTimeout(r, 650));
-        expect(store.state.accounts).toContain(MOCK_PERSON.jid);
-        expect(store.state.activeAccount).toBe(MOCK_PERSON.jid);
+        await vi.waitFor(() => expect(ssoLogin(store).stage).toBe('done'), WAIT);
+        await vi.waitFor(() => expect(store.state.accounts).toContain(MOCK_PERSON.jid), WAIT);
+        // In front once it connected: the mock says so half a second after it was enabled.
+        await vi.waitFor(() => expect(store.state.activeAccount).toBe(MOCK_PERSON.jid), WAIT);
         await backend.stop();
     });
 });

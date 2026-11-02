@@ -32,16 +32,32 @@ export interface RegistrationState {
 export const AUTO_ROUND_MS = 1500;
 
 /**
+ * The FORM_TYPE of a gateway's login stages over its `register` ad-hoc
+ * command (tackygram's docs/linking.md): `urn:tacky:gateway-login:1`, and
+ * the `urn:tackygram:login:1` tackygram sent before 0.3.5, still on servers.
+ */
+export const GATEWAY_LOGIN_FORMS: readonly string[] = ['urn:tacky:gateway-login:1', 'urn:tackygram:login:1'];
+
+/**
  * The form is a stage the user only waits on: tackygram's `qr` and `wait`
  * steps (its docs/linking.md, the hidden `step` of a jabber:iq:register
- * form), which the gateway holds until the login moves. Sent again by
- * itself, as the command sheet's held `next` is, so the QR code stays
- * current and the scan is noticed with no button.
+ * form, or of a login stage's form), which the gateway holds until the
+ * login moves. Sent again by itself, as the command sheet's held `next` is,
+ * so the QR code stays current and the scan is noticed with no button.
  */
 export function waitingStage(form: WireForm | null): boolean {
     if (!form) return false;
     const value = (v: string) => form.fields.find((f) => f.var === v)?.value?.[0] ?? '';
-    return value('FORM_TYPE') === REGISTER_NS && (value('step') === 'qr' || value('step') === 'wait');
+    const type = value('FORM_TYPE');
+    return (type === REGISTER_NS || GATEWAY_LOGIN_FORMS.includes(type)) && (value('step') === 'qr' || value('step') === 'wait');
+}
+
+/** The hidden `step` a gateway's login stage carries (tackygram's docs/linking.md), '' for any other form. */
+export function stageStep(form: WireForm | null): string {
+    if (!form) return '';
+    const value = (v: string) => form.fields.find((f) => f.var === v)?.value?.[0] ?? '';
+    const type = value('FORM_TYPE');
+    return type === REGISTER_NS || GATEWAY_LOGIN_FORMS.includes(type) ? value('step') : '';
 }
 
 /**
@@ -129,11 +145,36 @@ export class GatewayRegistration {
         );
     }
 
-    /** The sheet went away: nothing more is sent. */
+    /**
+     * A gateway's login may be under way: a later stage is up (a QR code to
+     * scan, a code to type), or the choice of method has gone and is not
+     * answered yet.
+     */
+    get loginUnderWay(): boolean {
+        const s = this.#state;
+        if ((s.phase !== 'form' && s.phase !== 'sending') || !s.form) return false;
+        const step = stageStep(s.form);
+        return step !== '' && (step !== 'method' || s.phase === 'sending');
+    }
+
+    /**
+     * The sheet went away (Cancel, Esc, the back gesture): nothing more is
+     * drawn. A login left half way (a QR code, a code asked for) is dropped
+     * at the gateway by a fresh get, whose answer goes nowhere: tackygram
+     * cancels the login a registration starts over from (0.3.13 either
+     * method, 0.3.6 a QR one), so the next Link starts at the choice of QR
+     * code or phone number (#55, #63).
+     */
     dispose(): void {
+        const abandoned = this.loginUnderWay;
         this.#gen++;
         this.#stopTimer();
         this.#listeners.clear();
+        if (abandoned) {
+            this.#backend.request<JsonValue>('gateway', 'registration', { acc: this.#acc, jid: this.#jid }).catch(() => {
+                // Gone already, or offline: the gateway's own timeout drops it.
+            });
+        }
     }
 
     /** A form answered (by the get, or in a refusal that carries the next one). */
@@ -152,8 +193,11 @@ export class GatewayRegistration {
             return;
         }
         const media = (r.media && typeof r.media === 'object' ? r.media : {}) as RegistrationState['media'];
-        // An error that only repeats the instructions says nothing more.
-        this.#patch({ phase: 'form', form, media, instructions, url, error: error && error !== instructions ? error : '' });
+        // An error that only repeats the instructions says nothing more; on a
+        // stage only waited on (a QR code) the error's text is the gateway's
+        // "scan the code" (XEP-0077 3.3's what-is-wanted), never a refusal.
+        const said = error && error !== instructions && !waitingStage(form) ? error : '';
+        this.#patch({ phase: 'form', form, media, instructions, url, error: said });
         if (waitingStage(form)) {
             const gen = this.#gen;
             this.#timer = setTimeout(() => {

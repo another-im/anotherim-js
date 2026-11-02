@@ -1,23 +1,29 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
-import { messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { isCard, isNotice, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
-import { carriesEncryptedFile } from '../state/forward.js';
+import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { mtprotoFileName } from '../state/attachments.js';
+import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
-import { selection } from '../state/selection.js';
+import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
 import { modules } from '../edition.js';
 import type { Store } from '../state/store.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';
 import { callText } from './call-log-row.js';
 import { contribute } from './menus.js';
+import { isMtproto } from '../state/mtproto.js';
 import { shortcut } from './shortcuts.js';
+import { listSearchOf } from './list-search.js';
+import { NARROW, deepActiveElement, isField } from './sheet.js';
 import { t } from '../i18n/index.js';
 import './chat-picker.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import './sheets/message-text.js';
 import './sheets/message-xml.js';
 import './sheets/message-history.js';
+import { isSecret } from '../state/secret-chat.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -45,20 +51,33 @@ export function canResendPlain(m: Message): boolean {
 
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
 export function canEdit(m: Message): boolean {
-    return m.is_outgoing && !m.retracted;
+    // A card (a place, a contact, a die, a poll) is no words to correct, nor
+    // a sticker; a file's words are its caption (`isCaptioned`).
+    return m.is_outgoing && !m.retracted && !isCard(m) && !isNotice(m) && !m.sticker;
 }
 
 /**
- * "Edit history": a message is never deleted (the user, 2026-10-25), so an
- * edited or retracted one keeps what it said before (`message revisions`).
+ * A row of ours whose words are a caption under its media (libtacky 1.1.5):
+ * Edit is "Edit caption" (or "Add caption" with none), sent as `message
+ * set_caption` rather than a correction of the file's own message.
+ */
+export function isCaptioned(m: Message): boolean {
+    return canEdit(m) && m.content?.type === 'media';
+}
+
+/**
+ * "Edit history": offered only on a row that has one -- an edited or
+ * retracted message whose earlier forms tacky kept (`Message.has_history`)
+ * while `preserve_history` was on, its default. Off, nothing is kept and
+ * turning it off erases what was, so the row says none.
  */
 export function hasHistory(m: Message): boolean {
-    return m.edited || m.retracted || m.has_history === true;
+    return m.has_history === true;
 }
 
 /** Hidden in a room, where deleting is moderation and a retract would be ignored. */
 export function canDelete(m: Message, chat: ChatEntry): boolean {
-    return canEdit(m) && !chat.groupchat;
+    return m.is_outgoing && !m.retracted && !isNotice(m) && !chat.groupchat;
 }
 
 /**
@@ -75,6 +94,30 @@ export function newestOwnEditable(messages: readonly Message[], atTail: boolean)
         if (canEdit(m) && m.content?.type !== 'call') return m;
     }
     return null;
+}
+
+/**
+ * Ctrl+Up and Ctrl+Down in the composer (Cmd too, for a Mac, where Mission
+ * Control has Ctrl+Up), as Telegram Desktop has them: Up starts a reply to
+ * the newest message held, any sender's, and each press again moves it one
+ * message older; Down moves it back toward the newest, and past the newest
+ * drops the reply. Only a row Reply is on the menu for counts: not a
+ * retracted one, a call, an unreadable run or a notice.
+ *
+ * The answer: the message to reply to now; null to drop the reply; undefined
+ * when the key is not this one's (Down with no reply up, or nothing to
+ * answer), so the caret moves as ever.
+ */
+export function replyStep(messages: readonly Message[], current: number, older: boolean): Message | null | undefined {
+    const rows = messages.filter((m) => !m.retracted && selectable(m));
+    const at = current ? rows.findIndex((m) => m.timestamp === current) : -1;
+    if (older) {
+        if (!rows.length) return undefined;
+        // At the oldest row held it stays there; the caller asks for more.
+        return at < 0 ? rows[rows.length - 1] : rows[Math.max(0, at - 1)];
+    }
+    if (!current) return undefined;
+    return at < 0 || at === rows.length - 1 ? null : rows[at + 1];
 }
 
 /** Our own failed upload whose file is no longer where the backend was handed it. */
@@ -118,7 +161,9 @@ export function viewXml(store: Store, acc: string, chat: string, m: Message): vo
 export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
     const ok = await store.ui.confirm({
         title: t('Delete message'),
-        text: t('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.'),
+        text: preservesHistory(store.settings)
+            ? t('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.')
+            : t('Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.'),
         confirm: t('Delete'),
         danger: true,
     });
@@ -161,10 +206,20 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
     const image = messageAttachments(m).find((a) => a.type === 'image' && !!a.url);
     return [
         live && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
-        live && {
+        // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
+        live &&
+            !isMtproto(chat) &&
+            !isSecret(chat) && {
             label: t('Forward…'),
             icon: 'send',
-            run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp, encryptedFiles: carriesEncryptedFile(m) ? 1 : 0 }),
+            run: () =>
+                store.ui.open('forward', {
+                    acc,
+                    chat: chat.jid,
+                    timestamp: m.timestamp,
+                    encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
+                    preview: forwardPreview(store, acc, chat.jid, [m]),
+                }),
         },
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
         live && {
@@ -181,11 +236,15 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
                 run: () => void copyImageOf(store, image.url, image.mime),
             },
         // The words in a block of their own for the selection handles: a
-        // finger cannot pick them in the bubble, whose long press selects
-        // the message (sheets/message-text.ts).
+        // finger cannot pick them in the bubble, whose long press opens
+        // this menu (sheets/message-text.ts). Offered only once the message
+        // is picked with Select, so the two never stand side by side (the
+        // user, 2026-10-31: "'Select text' should be available only when
+        // normal 'Select' is already applied -- otherwise confusion happens").
         live &&
             !m.sticker &&
-            !!messageBody(m) && {
+            !!messageBody(m) &&
+            selection(store).has(m.timestamp) && {
                 label: t('Select text'),
                 icon: 'contentCopy',
                 run: () => store.ui.open('message-text', { text: messageBody(m) }),
@@ -200,7 +259,14 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
 });
 
 contribute('message', 200, ({ acc, chat, message: m }, store) => [
-    canEdit(m) && { label: t('Edit'), icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
+    // A Telegram secret chat has no edits (mtproto refuses them).
+    canEdit(m) &&
+        !isMtproto(chat) && {
+            label: isCaptioned(m) ? (messageBody(m) ? t('Edit caption') : t('Add caption')) : t('Edit'),
+            icon: 'edit',
+            separator: true,
+            run: () => drafts(store).edit(acc, chat.jid, m),
+        },
     canDelete(m, chat) && {
         label: t('Delete'),
         icon: 'trash',
@@ -304,7 +370,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
  * shell keeps it saved and the toast says so (`open.rs`).
  */
 export async function openOrSave(store: Store, a: { url: string; name?: string; mime?: string }): Promise<void> {
-    const name = a.name || t('file');
+    const name = a.name || mtprotoFileName(a.url) || t('file');
     const choice = await store.ui.choose({
         title: name,
         text: t('Open it with the app your system uses for this kind of file, or save it?'),
@@ -384,32 +450,6 @@ contribute('message', 400, ({ message: m }, store) => {
     });
 });
 
-/*
- * The auto-download hosts (the user: "using right click -- we can check
- * smth like 'auto download from server.name.tld' -- and then all inbound
- * pictures from this server will be auto downloaded"): one checkable item
- * per distinct host the message's files are on, checked while it is
- * listed. Our own server's files come anyway and a direct transfer has no
- * host, so neither is offered (`autofetchHostOf`).
- */
-contribute('message', 450, ({ message: m }, store) => {
-    const hosts = [...new Set(messageAttachments(m).map((a) => (a.url ? store.autofetchHostOf(a.url) : '')))].filter(Boolean);
-    return hosts.map((host, i) => {
-        const on = store.state.autofetchHosts.includes(host);
-        return {
-            label: t('Allow media from {host}', { host }),
-            icon: 'image',
-            checked: on,
-            separator: i === 0,
-            run: () => {
-                store.setAutofetchHost(host, !on).catch((err: unknown) => {
-                    store.ui.toast(t('Could not change the auto-download list: {reason}', { reason: reason(err) }), 5000);
-                });
-            },
-        };
-    });
-});
-
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
 contribute('message', 900, ({ acc, chat, message: m }, store) => [
     // A logged call was never on the wire: there is no XML to show.
@@ -417,7 +457,7 @@ contribute('message', 900, ({ acc, chat, message: m }, store) => [
         label: t('Edit history'),
         icon: 'history',
         separator: true,
-        run: () => store.ui.open('message-history', { acc, chat: chat.jid, timestamp: m.timestamp }),
+        run: () => store.ui.open('message-history', { acc, chat: chat.jid, timestamp: m.timestamp, disappeared: !!(m.ttl || m.expires_at) }),
     },
     m.content?.type !== 'call' && {
         label: t('View XML'),
@@ -431,10 +471,49 @@ contribute('chat-header', 50, (_ctx, store) => [
     { label: t('Search this chat'), icon: 'search', run: () => chatSearch(store).open() },
 ]);
 
-/** Ctrl+F searches the open chat; with none open the key is left to the list. */
+/**
+ * Ctrl+F by where the caret is (the user, 2026-11-01: "ctrl+f should open
+ * the search bar in the chat only if it's already focused in input bar. if
+ * it is not -- should open search bar in chat list and focus to it"): from
+ * the chat's input bar (or its own search bar) the search in the chat; from
+ * anywhere else the chat list's search box, brought out with the caret in
+ * it. On a phone with a chat open the list is not on screen (app-shell.ts
+ * shows one pane below 720px), and the key searches the chat wherever the
+ * focus is rather than leave it; so it does with no list on the page.
+ */
 shortcut('Ctrl+F', (_e, store) => {
-    if (!store.state.openChat) return false;
-    chatSearch(store).open();
+    const list = listSearchOf(store);
+    if (store.state.openChat) {
+        const offScreen = typeof matchMedia === 'function' && matchMedia(NARROW).matches;
+        if (!list || offScreen || inChatField()) return void chatSearch(store).open();
+    }
+    if (!list) return false;
+    void list.findChats();
+});
+
+/** Whether the caret is in the open chat's input bar or its search bar. */
+function inChatField(): boolean {
+    const root = deepActiveElement()?.getRootNode();
+    const host = root instanceof ShadowRoot ? root.host.localName : '';
+    return host === 'aim-composer' || host === 'aim-chat-search-bar';
+}
+
+/**
+ * Ctrl+C with messages picked (the user, 2026-11-01: "ctrl+c should copy in
+ * case of selected message"): their text, as the selection header's Copy
+ * gives it. A field with the focus and words selected in the page keep the
+ * engine's own copy, and anything over the chat -- a sheet such as the
+ * media viewer, which copies its picture, a menu, a dialog -- is left the key.
+ */
+shortcut('Ctrl+C', (_e, store) => {
+    const sel = selection(store);
+    if (!sel.count) return false;
+    const ui = store.ui.state;
+    if (ui.sheets.length || ui.menu || ui.dialog || store.ui.shellModal) return false;
+    if (isField(deepActiveElement())) return false;
+    const words = typeof getSelection === 'function' ? getSelection() : null;
+    if (words && words.rangeCount > 0 && !words.isCollapsed) return false;
+    void sel.copy();
 });
 
 /** Esc leaves selection mode, when there is one to leave. */

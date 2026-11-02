@@ -4,8 +4,9 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { desktopKey } from '../src/state/desktop-key.js';
-import { StorageControl, storageControl } from '../src/state/storage.js';
+import { RELOCK_WAIT_MS, StorageControl, storageControl } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
+import { LOCKED_NOW, NO_RELOCK, SCREEN_LOCKED, deviceLock } from '../src/state/device-lock.js';
 import '../src/views/storage-gate.js';
 // Loaded before any store opens, as the app loads it.
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -38,6 +39,7 @@ function shellCommands(answers: Record<string, unknown>) {
 
 const ENCLAVE = { available: true, hardware: true, kind: 'secure-enclave' };
 const KEYRING = { available: true, hardware: false, kind: 'secret-service' };
+const HELLO = { available: true, hardware: true, kind: 'windows-hello' };
 
 async function callStore(answers: Record<string, unknown>) {
     const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
@@ -153,6 +155,9 @@ describe('the storage gate after the review', () => {
         delete androidCallbacks().__anotherDeviceUnlock;
         delete androidCallbacks().__anotherOverLockScreen;
         delete androidCallbacks().__anotherDeviceLocked;
+        delete androidCallbacks().__anotherScreenOff;
+        delete androidCallbacks().__anotherScreenUnlocked;
+        sessionStorage.removeItem(SCREEN_LOCKED);
     });
     function seen(state: DocumentVisibilityState) {
         visibility = state;
@@ -193,7 +198,7 @@ describe('the storage gate after the review', () => {
             mock.setStorageStatus('unlocked');
             await wait(10);
         }
-        return { backend, store, control };
+        return { backend, store, control, mock };
     }
 
     it('a window hidden in the tray waits in call, and prompts once it is seen', async () => {
@@ -274,6 +279,293 @@ describe('the storage gate after the review', () => {
         await backend.stop();
     });
 
+    it('after Lock now the reloaded gate waits for Unlock, once (the Kraken-style lock, 2026-10-27)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(LOCKED_NOW, '1');
+        const g = await gate(store, 'call');
+        // No prompt by itself: the person just asked for the lock.
+        expect(s.actions).toEqual([]);
+        expect(sessionStorage.getItem(LOCKED_NOW)).toBeNull();
+        seen('hidden');
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        // Unlock is theirs to tap.
+        g.shadowRoot!.querySelector<HTMLButtonElement>('.presence')!.click();
+        await wait(10);
+        expect(s.actions).toEqual(['open-main']);
+        await backend.stop();
+        // The next page (another reload) prompts as ever: the flag was taken once.
+        const again = phone();
+        const next = await androidStore('call', again);
+        await gate(next.store, 'call');
+        expect(again.actions).toEqual(['open-main']);
+        await next.backend.stop();
+    });
+
+    it('a page reloaded under the Mac’s lock screen prompts not there but at the unlock, once, and a cancel does not loop (the user, 2026-10-27, "Mac: after screen lock")', async () => {
+        const { backend, store, asked } = await callStore({ presence_key_probe: ENCLAVE, presence_key_read: new Error('cancelled') });
+        const reads = () => asked.filter((c) => c === 'presence_key_read').length;
+        // The page reloaded with the screen locked: WebKit calls it in sight.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const g = await gate(store, 'call');
+        expect(reads()).toBe(0);
+        expect(g.shadowRoot!.querySelector<HTMLButtonElement>('.presence')).not.toBeNull();
+        // The screen unlocked (`device-unlocked`): Touch ID by itself.
+        deviceLock(store).screenUnlocked();
+        await wait(20);
+        expect(reads()).toBe(1);
+        // Cancelled: the window coming and going, the focus, asks nothing more.
+        seen('hidden');
+        seen('visible');
+        window.dispatchEvent(new Event('focus'));
+        deviceLock(store).screenUnlocked();
+        await wait(20);
+        expect(reads()).toBe(1);
+        // A lock with the tier already closed: held behind it, then once more at its unlock.
+        deviceLock(store).screenOff();
+        deviceLock(store).locked();
+        await wait(20);
+        expect(reads()).toBe(1);
+        deviceLock(store).screenUnlocked();
+        await wait(20);
+        expect(reads()).toBe(2);
+        await backend.stop();
+    });
+
+    it('on the phone, a prompt the screen-off cut short comes again by itself at the unlock, once (the user, 2026-10-27)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        await gate(store, 'call');
+        expect(s.actions).toEqual(['open-main']);
+        // The power key with the prompt up: the screen off, the prompt cancelled.
+        androidCallbacks().__anotherScreenOff!();
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        seen('hidden');
+        await wait(10);
+        // Seen again within the phone's lock delay, the screen still counted locked: nothing.
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        // Unlocked with the app in front (DeviceLock.unlocked): the prompt by itself.
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual(['open-main', 'open-main']);
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        seen('hidden');
+        seen('visible');
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual(['open-main', 'open-main']);
+        await backend.stop();
+    });
+
+    it('on the phone, a page reloaded by a lock that closed the messages for the fingerprint waits for the unlock, then prompts (NO_RELOCK)', async () => {
+        const s = phone();
+        // The keyguard not locked yet (the phone's lock delay), the page reloaded in sight.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        sessionStorage.setItem(NO_RELOCK, '1');
+        const { backend, store } = await androidStore('call', s);
+        await gate(store, 'call');
+        expect(s.actions).toEqual([]);
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        await backend.stop();
+    });
+
+    it('after Lock now an unlock of the screen asks nothing either: the person taps Unlock', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(LOCKED_NOW, '1');
+        await gate(store, 'call');
+        androidCallbacks().__anotherScreenOff!();
+        androidCallbacks().__anotherScreenUnlocked!();
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        await backend.stop();
+    });
+
+    /** The phone, with the shell's word on a silent reopen at the unlock (DeviceLock.kt, Relock.kt). */
+    function relocking(locked: boolean) {
+        const s = Object.assign(phone(locked), { relock: true, deviceRelockPending: () => s.relock });
+        return s;
+    }
+
+    it('while the shell opens the messages again by itself at the unlock, the reloaded gate only waits, and goes with them (the silent reopen, 2026-10-27)', async () => {
+        const s = relocking(true);
+        const { backend, store, mock } = await androidStore('call', s);
+        // Over the lock screen (a call answered there): the locked card, no prompt.
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.textContent).toContain('Your messages are locked');
+        // Unlocked: the plain wait, no prompt and no Unlock button.
+        s.locked = false;
+        seen('visible');
+        await wait(20);
+        await g.updateComplete;
+        expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+        expect(g.shadowRoot!.querySelector('.presence')).toBeNull();
+        expect(s.actions).toEqual([]);
+        // The shell opened them (and says so a moment longer, Relock.REOPEN_GRACE_MS):
+        // libtacky's word takes the gate down, nothing was asked.
+        mock.setStorageStatus('unlocked');
+        androidCallbacks().__anotherRelock!(true);
+        await wait(20);
+        expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['unlocked', false]);
+        g.status = 'unlocked';
+        s.relock = false;
+        await g.updateComplete;
+        expect(s.actions).toEqual([]);
+        await backend.stop();
+    });
+
+    it('told the silent reopen failed, the gate asks for the fingerprint as after any close', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+        expect(s.actions).toEqual([]);
+        s.relock = false;
+        androidCallbacks().__anotherRelock!(false);
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        await backend.stop();
+    });
+
+    it('a silent reopen that never comes is waited for a while, then the gate asks for the fingerprint (the audit of 2026-10-27, finding 10)', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now + RELOCK_WAIT_MS + 1);
+        try {
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            expect(s.actions).toEqual(['open-main']);
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
+    });
+
+    it('the wait for the silent reopen starts at the unlock, not at the lock: a long lock puts up no prompt over the reopen (the user, 2026-10-27)', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        // The page reloaded behind the lock screen, the reopen pending.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const g = await gate(store, 'call');
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        // Three minutes behind the lock, then the unlock: still the wait, no prompt.
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 180_000);
+        try {
+            seen('visible');
+            await wait(20);
+            androidCallbacks().__anotherScreenUnlocked!();
+            await wait(20);
+            await g.updateComplete;
+            expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+            expect(s.actions).toEqual([]);
+            // A reopen that never comes is still given up RELOCK_WAIT_MS after the unlock.
+            clock.mockReturnValue(now + 180_000 + RELOCK_WAIT_MS + 1);
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            expect(s.actions).toEqual(['open-main']);
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
+    });
+
+    it('draws behind the lock do not start the wait either: the unlock after them puts up no prompt over the reopen (the audit of 2026-10-27)', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            const g = await gate(store, 'call');
+            // drawn again behind the lock, 10 s apart
+            clock.mockReturnValue(now + 10_000);
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            // unlocked 10 s later, drawn again 6 s after that with the reopen still under way
+            clock.mockReturnValue(now + 20_000);
+            androidCallbacks().__anotherScreenUnlocked!();
+            await wait(20);
+            clock.mockReturnValue(now + 26_000);
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+            expect(s.actions).toEqual([]);
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
+    });
+
+    it('after a lock that closed the messages for the fingerprint, the card says why, until they open (the audit of 2026-10-27, finding 3)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(NO_RELOCK, '1');
+        const g = await gate(store, 'call');
+        expect(sessionStorage.getItem(NO_RELOCK)).toBeNull();
+        expect(s.actions).toEqual(['open-main']);
+        // the person backs out of the prompt: the card, with the reason
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        await g.updateComplete;
+        expect(g.shadowRoot!.querySelector('.no-relock')!.textContent).toContain('this time they need your fingerprint');
+        await backend.stop();
+        // a gate without the flag says nothing of it
+        const again = await androidStore('call', phone());
+        const g2 = await gate(again.store, 'call');
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        await g2.updateComplete;
+        expect(g2.shadowRoot!.querySelector('.no-relock')).toBeNull();
+        await again.backend.stop();
+    });
+
+    it('an open store whose close the shell holds back for a call keeps a fresh page at the gate, and its prompt opens it (the audit of 2026-10-27, finding 4)', async () => {
+        const g0 = globalThis as { AndroidShell?: unknown };
+        let held = true;
+        const s = phone();
+        g0.AndroidShell = { pushStatus: () => '{}', deviceClosePending: (st: string) => held && st === 'unlocked' };
+        try {
+            const mock = new MockTransport({ autoScript: false, accounts: [], storageStatus: 'unlocked' });
+            const backend = new Backend(mock, { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            desktopKey(store, null);
+            store.feature('storage', (st) => new StorageControl(st, s));
+            await store.begin();
+            expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['call', true]);
+            await gate(store, 'call');
+            expect(s.actions).toEqual(['open-main']);
+            // the shell called the held close off with the person's K2
+            held = false;
+            androidCallbacks().__anotherDeviceUnlock!('');
+            await wait(20);
+            expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['unlocked', false]);
+            await backend.stop();
+        } finally {
+            delete g0.AndroidShell;
+        }
+    });
+
     it('an unsplit store held over the lock screen is not split there; a cancelled split keeps the hold', async () => {
         const s = phone(true);
         const { backend, store, control } = await androidStore('held', s);
@@ -304,6 +596,40 @@ describe('the storage gate after the review', () => {
         expect(why).toContain('no longer has the key that opens your messages');
         expect(why).not.toContain('passphrase');
         expect(g.shadowRoot!.querySelector('.start-over')!.textContent).toContain('Start over');
+        await backend.stop();
+    });
+
+    it('a presence key the platform cannot give now (Hello down, a lockout) says try again and offers no Start over', async () => {
+        const { backend, store } = await callStore({ presence_key_probe: HELLO, presence_key_read: new Error('no presence key here: the security device is locked') });
+        vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] } as never);
+        await storageControl(store).readSlots();
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('.why')!.textContent).toContain('cannot open your messages right now');
+        expect(g.shadowRoot!.querySelector('.start-over')).toBeNull();
+        expect(g.shadowRoot!.querySelector('.lost')).toBeNull();
+        // The Unlock stays, to try again.
+        expect(g.shadowRoot!.querySelector('.presence')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('on Windows the gate’s own prompt waits for the window’s focus (Hello’s dialog opens behind an unfocused window)', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        const shell = shellCommands({ presence_key_probe: HELLO, presence_key_read: new Error('cancelled') });
+        desktopKey(store, shell.load, 'windows');
+        await store.begin();
+        const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        try {
+            await gate(store, 'call');
+            expect(shell.asked).not.toContain('presence_key_read');
+            focus.mockReturnValue(true);
+            window.dispatchEvent(new Event('focus'));
+            await wait(20);
+            expect(shell.asked).toContain('presence_key_read');
+        } finally {
+            focus.mockRestore();
+        }
         await backend.stop();
     });
 

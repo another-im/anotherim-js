@@ -290,4 +290,86 @@ describe('the dots', () => {
         expect(text).toMatch(/\.typing-dots i \{[^}]*animation: typing-dot/);
         expect(text).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.typing-dots i \{ animation: none;/);
     });
+
+    // The user, 2026-10-29: "The typing notification is still sometime
+    // overlaps the status". A transform or opacity animation puts each dot
+    // on a compositing layer of its own, apart from the line's paint, and
+    // WebKitGTK sometimes kept the last frame of them over the status drawn
+    // in the line's place; the beat is the dot's offset and colour instead.
+    it('beat by offset and colour, never by transform or opacity', () => {
+        const text = typingStyles.cssText.replace(/\s+/g, ' ');
+        const frames = /@keyframes typing-dot \{(.*?\}) \}/.exec(text)?.[1] ?? '';
+        expect(frames).toMatch(/top: -0\.12em/);
+        expect(frames).toMatch(/background-color:/);
+        expect(frames).not.toMatch(/transform|opacity/);
+        expect(text).not.toMatch(/\.typing-dots i \{[^}]*(transform|opacity|will-change)/);
+    });
+
+    // The user, 2026-10-30: "sometimes the js/tauri version takes too much
+    // cpu". An offset is laid out: each frame of the beat dirtied the layout
+    // of everything around the dots -- the chat list's whole column for a
+    // row's dots, 53 % of a core in WebKitGTK (make bench-catchup
+    // BENCH_MODES=typing-list) against 6 % with the box a layout boundary
+    // of its own: sized by itself (its three dots and two gaps, one ex
+    // high) and containing its layout, never its paint (the beat rises to
+    // the box's top edge, and a clip there would cut the dot's rim).
+    it('beat inside a box of their own, whose layout stops at its edge', () => {
+        const text = typingStyles.cssText.replace(/\s+/g, ' ');
+        const box = /\.typing-dots \{([^}]*)\}/.exec(text)?.[1] ?? '';
+        expect(box).toMatch(/contain: layout size style;/);
+        expect(box).toMatch(/width: calc\(3 \* 0\.26em \+ 2 \* 0\.16em\);/);
+        expect(box).toMatch(/height: 1ex;/);
+        expect(box).not.toMatch(/contain:[^;]*(paint|strict|content)/);
+        // The same three dots and gaps the width is made of.
+        expect(text).toMatch(/\.typing-dots i \{[^}]*width: 0\.26em;/);
+        expect(box).toMatch(/gap: 0\.16em;/);
+    });
+});
+
+describe('one box under the name', () => {
+    const viewCss = () =>
+        ((customElements.get('aim-chat-view') as unknown as { elementStyles: { cssText: string }[] }).elementStyles ?? [])
+            .map((c) => c.cssText)
+            .join('\n')
+            .replace(/\s+/g, ' ');
+
+    it('is one line high and contains its paint', () => {
+        const rule = /\.under \{([^}]*)\}/.exec(viewCss())?.[1] ?? '';
+        expect(rule).toMatch(/height: calc\(var\(--font-size-small\) \* var\(--line-height/);
+        expect(rule).toMatch(/overflow: hidden/);
+        expect(rule).toMatch(/contain: paint/);
+    });
+
+    for (const [what, jid, nick] of [
+        ['a 1:1', PAVEL, ''],
+        ['a PM', PM, ''],
+        ['a room', ROOM, 'mira'],
+    ] as const) {
+        it(`in ${what}: the typing line and the status take turns in the very same box, never both`, async () => {
+            const p = await page(jid);
+            const under = () => p.view.shadowRoot!.querySelectorAll<HTMLElement>('header .who .under');
+            const box = under()[0]!;
+            expect(under()).toHaveLength(1);
+            // The status's kind (presence, pm-line, room-line); its tone may move, a
+            // contact who typed counting as online (state/idle.ts).
+            const kind = () => box.firstElementChild!.className.split(' ').slice(0, 2).join(' ');
+            const status = kind();
+            expect(box.children).toHaveLength(1);
+            for (const end of ['paused', 'gone', 'composing-then-message']) {
+                await p.state('composing', nick || undefined);
+                expect(under()).toHaveLength(1);
+                expect(under()[0], end).toBe(box);
+                expect(box.children, end).toHaveLength(1);
+                expect(box.firstElementChild!.classList.contains('typing-line'), end).toBe(true);
+                expect(p.view.shadowRoot!.querySelectorAll('header .subject'), end).toHaveLength(1);
+                if (end === 'composing-then-message') await p.arrive(nick ? { from_jid: `${ROOM}/${nick}`, nick } : {});
+                else await p.state(end, nick || undefined);
+                expect(under()[0], end).toBe(box);
+                expect(box.children, end).toHaveLength(1);
+                expect(kind(), end).toBe(status);
+                expect(p.view.shadowRoot!.querySelector('header .typing-line, header .typing-dots'), end).toBeNull();
+            }
+            await p.done();
+        });
+    }
 });

@@ -15,10 +15,11 @@ import { gatewayChats } from './gateway-chat.js';
  * Nothing is drawn until the state is known: one chat's "off" showing over
  * another's composer would misreport how the next message goes out. A change
  * is applied at once and confirmed by `omemo <ChatState>` (and `<Enabled>`),
- * which also outrank a read still in flight. Once a chat is encrypted, or
- * its peer's lists are still to come, its keys are fetched ahead
- * (`prepare_chat`), once per chat per session -- a notify, because its reply
- * is two bare words the reply layer cannot take.
+ * which also outrank a read still in flight. Once a chat a view looks at is
+ * encrypted, or its peer's lists are still to come, its keys are fetched
+ * ahead (`prepare_chat`), once per chat per session and not for a gateway's
+ * user or a domain no server answers for (`#prepare`) -- a notify, because
+ * its reply is two bare words the reply layer cannot take.
  */
 export interface OmemoChatState {
     known: boolean;
@@ -52,7 +53,8 @@ const UNKNOWN: OmemoChatState = {
 };
 
 /**
- * A chat through a gateway (state/gateway-chat.ts) as every view reads it:
+ * A chat through a gateway, or with the gateway itself (state/gateway-chat.ts
+ * `encryptionGateway`), as every view reads it:
  * not encrypted, and nothing to switch on -- the gateway is the far end,
  * and it reads what it passes on. `gateway` is its reason.
  */
@@ -96,6 +98,13 @@ export class OmemoChats {
     #reading = new Map<string, number>();
     #gen = 0;
     #prepared = new Set<string>();
+    /**
+     * The chats a view has asked about (`get`): the open chat, its contact
+     * card, its Encryption information. Only theirs are prepared; a
+     * `<ChatState>` for any other chat -- a catch-up brings them for chats
+     * nobody opened -- is kept, not acted on.
+     */
+    #wanted = new Set<string>();
     /**
      * Each chat's OMEMO mode (`omemo mode`), the padlock menu's choice
      * between the versions; a room's under its bare JID. No event carries
@@ -148,6 +157,7 @@ export class OmemoChats {
                 this.#state.delete(k);
                 this.#reading.delete(k);
                 this.#prepared.delete(k);
+                this.#wanted.delete(k);
                 this.#modes.delete(k);
                 this.#modeReading.delete(k);
             }
@@ -177,7 +187,11 @@ export class OmemoChats {
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
         const k = key(acc, jid);
-        if (!this.#rooms.has(k) && gatewayChats(this.#store).want(acc, jid)) {
+        this.#wanted.add(k);
+        // Also later: a domain down when the chat was first looked at is asked again once its mark lapses.
+        const known = this.#state.get(k);
+        if (known && !this.#prepared.has(k)) this.#prepare(acc, jid, known);
+        if (!this.#rooms.has(k) && gatewayChats(this.#store).wantEncryption(acc, jid)) {
             this.#read(acc, jid);
             return THROUGH_GATEWAY;
         }
@@ -213,7 +227,7 @@ export class OmemoChats {
      */
     setEnabled(acc: string, jid: string, on: boolean): void {
         // A gateway chat is never turned on: there is no end to encrypt to.
-        if (on && !this.#rooms.has(key(acc, jid)) && gatewayChats(this.#store).gatewayFor(acc, jid)) return;
+        if (on && !this.#rooms.has(key(acc, jid)) && gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         const s = this.#read(acc, jid);
         if (s.known && s.enabled === on && s.explicit) return;
         this.#reading.delete(key(acc, jid));
@@ -294,7 +308,7 @@ export class OmemoChats {
         const k = key(acc, jid);
         const s = this.#state.get(k);
         if (!s?.known || !s.enabled || this.#rooms.has(k) || this.#gatewayOff.has(k)) return;
-        if (!gatewayChats(this.#store).gatewayFor(acc, jid)) return;
+        if (!gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         this.#gatewayOff.add(k);
         this.setEnabled(acc, jid, false);
     }
@@ -303,11 +317,35 @@ export class OmemoChats {
         const k = key(acc, jid);
         this.#state.set(k, s);
         if (s.enabled) this.#settleGateway(acc, jid);
-        if ((s.enabled || s.peerSupports === 'unknown') && !this.#prepared.has(k) && !this.#rooms.has(k)) {
-            this.#prepared.add(k);
-            this.#store.api.omemoPrepareChat(acc, jid);
-        }
+        if (this.#wanted.has(k)) this.#prepare(acc, jid, s);
         this.#changed();
+    }
+
+    /**
+     * Fetch a looked-at chat's keys ahead, once per session, when it is
+     * encrypted or its peer's lists are still to come -- and only once its
+     * domain is known for what it is: a gateway's user has no OMEMO lists
+     * to fetch (no PEP behind tackygram), nor has anyone on a domain no
+     * server answered for. Asked before, both were fetched, failed and
+     * were fetched again, for every such chat on every connect (the
+     * user's catch-up, 2026-10-30: six contacts at a dead gateway, twice).
+     */
+    #prepare(acc: string, jid: string, s: OmemoChatState): void {
+        const k = key(acc, jid);
+        if (!(s.enabled || s.peerSupports === 'unknown') || this.#prepared.has(k) || this.#rooms.has(k)) return;
+        const gw = gatewayChats(this.#store);
+        // Down lately: left until the mark lapses (gateway-chat.ts DEAD_MS), then asked again.
+        if (gw.unreachable(acc, jid)) return;
+        this.#prepared.add(k);
+        void gw.settled(acc, jid).then((g) => {
+            // Forgotten meanwhile (a reconnect): that session's ask is its own.
+            if (!this.#prepared.has(k) || g) return;
+            if (gw.unreachable(acc, jid)) {
+                this.#prepared.delete(k);
+                return;
+            }
+            this.#store.api.omemoPrepareChat(acc, jid);
+        });
     }
 
     #changed(): void {

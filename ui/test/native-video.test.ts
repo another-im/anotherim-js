@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { HEADER_BYTES, parseFrame, useFrameSource, type FrameSource, type VideoFrame } from '../src/protocol/video-frames.js';
 import { i420ToRgba, NativeVideo } from '../src/views/native-video.js';
+import { waitUntil } from './timing.js';
 
 /*
  * The native engine's video in the page: a frame as the shell serves it
@@ -82,7 +83,7 @@ describe('the player', () => {
         });
         const p = new NativeVideo(document.createElement('canvas'));
         p.play('/tmp/tv-ab.sock');
-        for (let i = 0; i < 20 && p.name; i++) await new Promise((r) => setTimeout(r, 20));
+        await waitUntil(() => !p.name);
         expect(asked).toEqual([
             ['/tmp/tv-ab.sock', 0],
             ['/tmp/tv-ab.sock', 1],

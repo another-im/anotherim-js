@@ -19,12 +19,13 @@ import {
 } from '../state/media.js';
 import { duration, longDate } from './format.js';
 import { icon, type IconName } from './icon.js';
-import { chevron, settingsStyles } from './settings-rows.js';
+import { chevron, groupKeys, settingsStyles } from './settings-rows.js';
 import { link, linkRanges } from './linkify.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { sizeText } from './format.js';
 import { saveAttachment } from './file-actions.js';
+import { mtprotoFileName } from '../state/attachments.js';
 import './sheet.js';
 import './voice-note.js';
 import { itemAuthor, openMediaViewer, viewerItem } from './media-viewer.js';
@@ -76,14 +77,22 @@ export class AimMediaBrowser extends LitElement {
                 scrollbar-width: none;
             }
 
+            /* The tabs share the row and a long label wraps inside its tab
+               (Russian at phone width) rather than the row scrolling. */
             .tab {
-                flex: 1 0 auto;
+                flex: 1 1 auto;
+                min-width: 0;
                 padding: 8px 4px;
                 border-radius: var(--radius-control);
                 color: var(--text-dim);
+                line-height: 1.25;
+                white-space: normal;
+                overflow-wrap: anywhere;
+                hyphens: auto;
+            }
+
+            .tab .n {
                 white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
 
             .tab[aria-selected='true'] {
@@ -340,8 +349,8 @@ export class AimMediaBrowser extends LitElement {
     override render() {
         const counts = mediaCounts(this.store).get(this.acc, this.jid);
         const heading = this.name ? t('Media — {name}', { name: this.name }) : t('Media, files and links');
-        return html`<aim-sheet heading=${heading} style="--sheet-width: 680px">
-            <div class="tabs" role="tablist">
+        return html`<aim-sheet data-sheet="media-browser" heading=${heading}>
+            <div class="tabs" role="tablist" @keydown=${groupKeys}>
                 ${MEDIA_TABS.map((tab) => {
                     const n = tabCount(counts, tab);
                     return html`<button
@@ -463,7 +472,7 @@ export class AimMediaBrowser extends LitElement {
         return html`<div class="row file" data-key=${item.key}>
             <span class="kind">${icon('attachFile', 20)}</span>
             <div class="two">
-                <span class="l1">${a.name || a.url}</span>
+                <span class="l1">${a.name || mtprotoFileName(a.url) || a.url}</span>
                 <span class="l2">${a.size ? `${sizeText(a.size)} · ` : ''}${when}</span>
             </div>
             <div class="acts">${this.#saveButton(item)}${this.#showButton(item)}</div>
@@ -644,7 +653,7 @@ export class AimMediaRows extends LitElement {
     }
 }
 
-registerSheet('media-browser', (props, { store }) => {
+registerDialog('media-browser', { surfaces: ['modal'], width: '680px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-media-browser
         .store=${store}

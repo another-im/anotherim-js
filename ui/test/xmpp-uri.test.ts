@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceLoginFromUri, invitationFromUri, parseXmppUri } from '../src/protocol/xmpp-uri.js';
+import { deviceLoginFromUri, foreignLoginHost, invitationFromUri, parseXmppUri } from '../src/protocol/xmpp-uri.js';
 
 describe('parseXmppUri', () => {
     it('splits JID, action and parameters', () => {
@@ -124,5 +124,18 @@ describe('deviceLoginFromUri', () => {
         expect(deviceLoginFromUri('xmpp:ann@another.im?login;ua=u;mech=m')).toBeNull();
         expect(deviceLoginFromUri('xmpp:ann@another.im?login;token=t;mech=m')).toBeNull();
         expect(deviceLoginFromUri('xmpp:ann@another.im?roster;preauth=t')).toBeNull();
+    });
+});
+
+describe('foreignLoginHost (the audit of 2026-10-27, U2)', () => {
+    it('names an endpoint off the JID\u2019s domain, and nothing for the domain, a subdomain or no endpoint', () => {
+        const jid = 'ann@another.im/phone';
+        expect(foreignLoginHost({ jid })).toBe('');
+        expect(foreignLoginHost({ jid, ws: 'wss://another.im/ws' })).toBe('');
+        expect(foreignLoginHost({ jid, ws: 'wss://XMPP.Another.IM.:5443/ws' })).toBe('');
+        expect(foreignLoginHost({ jid, ws: 'wss://xmpp.evil.example/ws' })).toBe('xmpp.evil.example');
+        expect(foreignLoginHost({ jid, ws: 'wss://another.im.evil.example/ws' })).toBe('another.im.evil.example');
+        expect(foreignLoginHost({ jid, ws: 'wss://notanother.im/ws' })).toBe('notanother.im');
+        expect(foreignLoginHost({ jid, ws: 'not a url' })).toBe('not a url');
     });
 });

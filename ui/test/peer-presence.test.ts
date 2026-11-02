@@ -7,10 +7,12 @@ const ACC = 'ann@another.im';
 const JID = 'pavel@another.im';
 
 /*
- * The chat header's status line for a contact: their mood's text (XEP-0107
- * over PEP, one per account) before the status of the device they used
- * last. The user, 2026-10-13: "if contact uses 4 clients then statuses
- * randomly disappear as clients override each other".
+ * The chat header's status line for a contact: their one status
+ * (libtacky's status module: their mood's text, one per account, else the
+ * presence status of the device they used last that has one) before the
+ * status of the device leading the list. The user, 2026-10-13: "if
+ * contact uses 4 clients then statuses randomly disappear as clients
+ * override each other"; 2026-10-27: "there is only one status".
  */
 describe("a contact's status line (state/peer-presence.ts)", () => {
     async function tracking(jid = 'Pavel@another.im') {
@@ -21,46 +23,44 @@ describe("a contact's status line (state/peer-presence.ts)", () => {
         return { transport, peer };
     }
 
-    it("reads their mood's text over the device's status, and the device's again once the mood is taken back", async () => {
+    it("reads their one status over the device's status, with its emoji, and the device's again once it is taken back", async () => {
         const { transport, peer } = await tracking();
-        expect(transport.calls('mood', 'get')[0]![0]).toEqual({ acc: ACC, jid: JID });
+        expect(transport.calls('status', 'get')[0]![0]).toEqual({ acc: ACC, jid: JID });
         transport.answer('presence', 'get', { show: 'away', status: 'On the bus', priority: 0, idle_since: 0 });
         await flush();
         expect(peer.state.status).toBe('On the bus');
-        transport.answer('mood', 'get', { jid: JID, mood: 'undefined', text: 'Writing a book', received: 1 });
+        transport.answer('status', 'get', { jid: JID, emoji: '📖', text: 'Writing a book', source: 'pep', expires: 0 });
         await flush();
-        expect(peer.state).toMatchObject({ show: 'away', status: 'Writing a book', moodText: 'Writing a book', deviceStatus: 'On the bus' });
+        expect(peer.state).toMatchObject({ show: 'away', status: '📖 Writing a book', oneStatus: '📖 Writing a book', deviceStatus: 'On the bus' });
 
         // Another of their devices speaks up with a status of its own: the
-        // mood still leads, and the devices' popover keeps each one's.
+        // one status still leads, and the devices' popover keeps each one's.
         transport.event('presence', 'Changed', { acc: ACC, jid: JID, show: 'available', status: 'At the desk' });
-        expect(peer.state).toMatchObject({ show: 'available', status: 'Writing a book', deviceStatus: 'At the desk' });
+        expect(peer.state).toMatchObject({ show: 'available', status: '📖 Writing a book', deviceStatus: 'At the desk' });
         transport.answer('presence', 'resources', {
             phone: { show: 'away', status: 'On the bus', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
             desk: { show: 'available', status: 'At the desk', priority: 5, idle_since: 0, client_form: 'pc', client: {} },
         });
         await flush();
-        expect(peer.state.status).toBe('Writing a book');
+        expect(peer.state.status).toBe('📖 Writing a book');
         expect(peer.state.resources.map((r) => r.status)).toEqual(['At the desk', 'On the bus']);
 
-        // They changed their mood: one event for the account, whichever device set it.
-        transport.event('mood', 'Changed', { acc: ACC, jid: JID, mood: 'happy', text: 'Done with the book', received: 2 });
+        // They changed it: one event for the account, whichever device set it.
+        transport.event('status', 'Changed', { acc: ACC, jid: JID, emoji: '', text: 'Done with the book', source: 'pep' });
         expect(peer.state.status).toBe('Done with the book');
         // Someone else's is not theirs, nor is another account's.
-        transport.event('mood', 'Changed', { acc: ACC, jid: 'mira@another.im', mood: 'sad', text: 'Rain', received: 3 });
-        transport.event('mood', 'Changed', { acc: 'other@another.im', jid: JID, mood: 'sad', text: 'Rain', received: 3 });
+        transport.event('status', 'Changed', { acc: ACC, jid: 'mira@another.im', emoji: '🌧️', text: 'Rain', source: 'pep' });
+        transport.event('status', 'Changed', { acc: 'other@another.im', jid: JID, emoji: '🌧️', text: 'Rain', source: 'pep' });
         expect(peer.state.status).toBe('Done with the book');
-        // A mood with a value and no text says nothing for the line: the device does.
-        transport.event('mood', 'Changed', { acc: ACC, jid: JID, mood: 'happy', text: '', received: 4 });
-        expect(peer.state.status).toBe('At the desk');
-        transport.event('mood', 'Changed', { acc: ACC, jid: JID, mood: '', text: '', received: 0 });
-        expect(peer.state).toMatchObject({ status: 'At the desk', moodText: '' });
+        // Taken back: the device speaks again.
+        transport.event('status', 'Changed', { acc: ACC, jid: JID, emoji: '', text: '', source: '' });
+        expect(peer.state).toMatchObject({ status: 'At the desk', oneStatus: '' });
     });
 
-    it("keeps their mood over a cleared session, drops one answered for the peer tracked before, and does without the module", async () => {
+    it('keeps their status over a cleared session, drops one answered for the peer tracked before, and does without the module', async () => {
         const { transport, peer } = await tracking();
         transport.answer('presence', 'get', { show: 'available', status: 'Here', priority: 0, idle_since: 0 });
-        transport.answer('mood', 'get', { jid: JID, mood: 'undefined', text: 'Writing a book', received: 1 });
+        transport.answer('status', 'get', { jid: JID, emoji: '', text: 'Writing a book', source: 'pep', expires: 0 });
         await flush();
         expect(peer.state.status).toBe('Writing a book');
         // The session's presence is cleared (a reconnect): offline, their
@@ -68,20 +68,20 @@ describe("a contact's status line (state/peer-presence.ts)", () => {
         transport.event('presence', 'Changed', { acc: ACC, action: 'clear' });
         expect(peer.state).toMatchObject({ show: 'offline', status: 'Writing a book', deviceStatus: '', resources: [] });
 
-        // Another chat opened: the first peer's late mood answer is not the second's.
-        const first = transport.calls('mood', 'get')[0]![1]!;
+        // Another chat opened: the first peer's late answer is not the second's.
+        const first = transport.calls('status', 'get')[0]![1]!;
         peer.track(ACC, 'mira@another.im');
-        expect(peer.state).toMatchObject({ jid: 'mira@another.im', status: '', moodText: '' });
-        expect(transport.calls('mood', 'get')).toHaveLength(2);
-        transport.deliver(['result', first, { jid: JID, mood: 'happy', text: 'Still writing', received: 5 }]);
+        expect(peer.state).toMatchObject({ jid: 'mira@another.im', status: '', oneStatus: '' });
+        expect(transport.calls('status', 'get')).toHaveLength(2);
+        transport.deliver(['result', first, { jid: JID, emoji: '', text: 'Still writing', source: 'pep', expires: 0 }]);
         await flush();
         expect(peer.state.status).toBe('');
 
-        // A backend without the mood module: the device's status stands.
-        transport.fail('mood', 'get', 'unimplemented method mood.get');
+        // A backend without the status module: the device's status stands.
+        transport.fail('status', 'get', 'unimplemented method status.get');
         transport.answer('presence', 'get', { show: 'dnd', status: 'Recording', priority: 0, idle_since: 0 });
         await flush();
-        expect(peer.state).toMatchObject({ show: 'dnd', status: 'Recording', moodText: '' });
+        expect(peer.state).toMatchObject({ show: 'dnd', status: 'Recording', oneStatus: '' });
     });
 });
 

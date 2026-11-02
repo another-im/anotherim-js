@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { Registration } from '../src/state/registration.js';
-import { AccountSettings } from '../src/state/account-settings.js';
+import { AccountSettings, accountSettings } from '../src/state/account-settings.js';
 import { AccountsState, accountsState, stateText } from '../src/state/accounts.js';
 import { DIRECT, routeAddress, routeFields, routeKind, routeOf, routesByBrowser, webSocketOnly } from '../src/state/route.js';
 import { liveRouteText, type AimAccountFields } from '../src/views/account-fields.js';
@@ -15,6 +15,7 @@ import { fakeBackend, flush } from './fake-transport.js';
 import '../src/views/route-chooser.js';
 import '../src/views/account-fields.js';
 import '../src/views/signin-card.js';
+import { WAIT } from './timing.js';
 
 // The desktop and Android shells choose a route and the connection by hand; the tests run as one of them.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
@@ -349,14 +350,16 @@ describe('the account page and the route', () => {
         const { backend, store } = await mockStore();
         before?.(store);
         accountsState(store);
-        await wait(50);
         const el = document.createElement('aim-account-fields') as AimAccountFields;
         el.store = store;
         el.acc = ACCOUNT;
         document.body.append(el);
-        await el.updateComplete;
-        await wait(30);
-        await el.updateComplete;
+        // The account's row and its state read (each an answer from the mock) before the page is looked at.
+        await vi.waitFor(async () => {
+            expect(accountSettings(store, ACCOUNT).password).not.toBe('');
+            expect(accountsState(store).known(ACCOUNT)).toBe(true);
+            await el.updateComplete;
+        }, WAIT);
         const root = el.shadowRoot!;
         const route = () => root.querySelector<AimRouteChooser>('aim-route-chooser')!;
         const settle = async () => {
@@ -379,6 +382,8 @@ describe('the account page and the route', () => {
         };
         const save = async () => {
             root.querySelector<HTMLButtonElement>('button.save')!.click();
+            // A route saved is an answer away (account set_route): the status says Saving until it comes.
+            await vi.waitFor(() => expect(accountSettings(store, ACCOUNT).saving).toBe(false), WAIT);
             await settle();
         };
         return { backend, store, el, root, route, pick, type, save, settle };
@@ -540,10 +545,14 @@ describe('<aim-signin-card> and the route', () => {
         root.querySelector<HTMLElement>('.register')!.click();
         await el.updateComplete;
         expect(connect.mock.calls[0]![2]).toEqual({ proxy: 'socks5://127.0.0.1:9150', tor: true });
-        await wait(400);
-        await el.updateComplete;
-        const form = root.querySelector('aim-data-form')!;
-        await form.updateComplete;
+        // The server's <Form>, a few hundred ms on in the mock.
+        const form = await vi.waitFor(async () => {
+            await el.updateComplete;
+            const f = root.querySelector('aim-data-form') as (HTMLElement & { form: unknown; updateComplete: Promise<unknown> }) | null;
+            expect(f?.form).toBeTruthy();
+            await f!.updateComplete;
+            return f!;
+        }, WAIT);
         const set = async (name: string, value: string) => {
             const input = form.shadowRoot!.querySelector<HTMLInputElement>(`#f-${name}`)!;
             input.value = value;
@@ -557,8 +566,7 @@ describe('<aim-signin-card> and the route', () => {
         tos.dispatchEvent(new Event('change'));
         await set('password-repeat', 'secret');
         form.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await wait(400);
-        await el.updateComplete;
+        await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
         expect(signIn).toHaveBeenCalledWith('newbie@another.im', 'secret', '', { proxy: 'socks5://127.0.0.1:9150', tor: true });
         // The account the mock now holds goes by Tor.
         const row = await store.api.accountGet('newbie@another.im');

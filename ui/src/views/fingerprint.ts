@@ -26,6 +26,22 @@ export function columnsFor(available: number, groupWidth: number, gap: number, c
 
 const GAP = 10;
 
+/** The columns' gap in colour (`colored`): a little tighter, so four groups fit beside a row's trust word. */
+const COLORED_GAP = 8;
+
+/**
+ * A group's own hue, in degrees: its first byte over the colour wheel, so
+ * a key reads the same colours on every device that shows it and two keys
+ * that differ show it at a glance (the OMEMO keys window, the user's
+ * 2026-11-01 mock). Saturation and lightness are the theme's
+ * (`--fingerprint-s`, `--fingerprint-l` in theme.css), set so every hue
+ * reads at 3:1 on the surface in Night and Day.
+ */
+export function groupHue(group: string): number {
+    const byte = parseInt(group.slice(0, 2), 16);
+    return Number.isFinite(byte) ? Math.round((byte / 255) * 360) : 0;
+}
+
 /**
  * An OMEMO key, its caption, and click-to-copy: `Fingerprint.qml`. The groups
  * sit in equal columns across the width, so a key reads down as well as
@@ -41,8 +57,13 @@ export class AimFingerprint extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* As wide as its place, never wider: the columns follow
+               (#layout), so a narrow one wraps the groups instead of
+               widening what holds it. */
             :host {
                 display: block;
+                min-width: 0;
+                max-width: 100%;
             }
 
             button {
@@ -59,7 +80,7 @@ export class AimFingerprint extends LitElement {
 
             .groups {
                 display: grid;
-                grid-template-columns: repeat(var(--columns, 4), 1fr);
+                grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
                 column-gap: 10px;
                 row-gap: 2px;
                 font-family: var(--font-mono);
@@ -96,6 +117,22 @@ export class AimFingerprint extends LitElement {
             :host([compact]) button {
                 padding: 2px 0 0;
             }
+
+            /* Each group in its own colour (groupHue); a hover
+               underlines rather than recolours, the colours being the key. */
+            :host([colored]) .groups {
+                grid-template-columns: repeat(var(--columns, 4), max-content);
+                column-gap: 8px;
+            }
+
+            :host([colored]) .groups span {
+                color: hsl(var(--h, 0) var(--fingerprint-s, 55%) var(--fingerprint-l, 68%));
+            }
+
+            :host([colored]) button:hover .groups span {
+                text-decoration: underline;
+                text-underline-offset: 2px;
+            }
         `,
     ];
 
@@ -107,6 +144,9 @@ export class AimFingerprint extends LitElement {
 
     /** One line of a device row: muted, no caption (trust-list.ts). */
     @property({ type: Boolean, reflect: true }) compact = false;
+
+    /** Each group coloured by its own value (`groupHue`): the OMEMO keys window's rows. */
+    @property({ type: Boolean, reflect: true }) colored = false;
 
     @property({ attribute: false }) ui: Ui | null = null;
 
@@ -134,7 +174,7 @@ export class AimFingerprint extends LitElement {
         const span = this.renderRoot.querySelector<HTMLElement>('.groups span');
         // A group's own width, as the QML measures "00000000" in its font.
         const group = span?.getBoundingClientRect().width || 0;
-        const cols = columnsFor(this.clientWidth, group, GAP, count);
+        const cols = columnsFor(this.clientWidth, group, this.colored ? COLORED_GAP : GAP, count);
         this.style.setProperty('--columns', String(cols));
     }
 
@@ -142,7 +182,9 @@ export class AimFingerprint extends LitElement {
         const groups = fingerprintGroups(this.value);
         if (!groups.length) return nothing;
         return html`<button type="button" title=${t('Copy the fingerprint')} @click=${this.#copy}>
-            <span class="groups">${groups.map((g) => html`<span>${g}</span>`)}</span>
+            <span class="groups"
+                >${groups.map((g) => (this.colored ? html`<span style="--h:${groupHue(g)}deg">${g}</span>` : html`<span>${g}</span>`))}</span
+            >
             ${this.compact
                 ? nothing
                 : html`<span class="caption"

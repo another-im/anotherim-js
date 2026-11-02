@@ -7,6 +7,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
+import { mentionAsks } from '../src/state/mentions.js';
 import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { details } from '../src/state/details.js';
@@ -17,6 +18,7 @@ import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
 import { chooseWallpaperImage, clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { resetKeyboard, watchKeyboard } from '../src/views/soft-keyboard.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
 import { chatTrust, outgoingTrust } from '../src/views/shield.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
@@ -28,6 +30,7 @@ import '../src/views/overlays.js';
 import { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimCallLogRow } from '../src/views/call-log-row.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
@@ -132,17 +135,19 @@ describe('<aim-message-row> for the chat page', () => {
         };
         // No device named: the line starts at the trust (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'").
         expect(await mark('verified')).toEqual(['verified', 'Verified (OMEMO 2)']);
-        expect(await mark('trusted')).toEqual(['unchecked', 'Trusted without checking (OMEMO 2)']);
+        // A key the user trusted without verifying it: the check, never the "!" (the user, 2026-10-25).
+        expect(await mark('trusted')).toEqual(['trusted', 'Trusted, not verified (OMEMO 2)']);
         expect(await mark('undecided')).toEqual(['unchecked', 'Undecided (OMEMO 2)']);
         expect(await mark('untrusted')).toEqual(['refused', 'Refused (OMEMO 2)']);
         expect(await mark('compromised')).toEqual(['refused', 'Compromised (OMEMO 2)']);
         expect(await mark('')).toEqual(['unchecked', 'Trusted without checking (OMEMO 2)']);
-        // Verified in the accent, refused in the negative; unchecked plain, in the colour it sits in.
+        // Verified in the accent, refused in the negative; trusted and unchecked plain, in the colour they sit in.
         const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
             .map((x) => x.cssText)
             .join('\n');
         expect(css).toMatch(/\.shield--verified\s*\{\s*color:\s*var\(--accent\)/);
         expect(css).not.toMatch(/\.shield--unchecked\s*\{/);
+        expect(css).not.toMatch(/\.shield--trusted\s*\{/);
         expect(css).toMatch(/\.shield--refused\s*\{\s*color:\s*var\(--negative\)/);
     });
 
@@ -175,14 +180,14 @@ describe('<aim-message-row> for the chat page', () => {
         el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
         el.addEventListener('open-encryption', (e) => opened.push((e as CustomEvent<{ ts: number }>).detail.ts));
         m.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 12, clientY: 34 }));
-        expect(asked).toEqual([{ ts: 5, fingerprint: '05ab', title: 'Reed phone · Refused (OMEMO 2)', subtitle: '05ab · OMEMO 2', trustable: false, x: 12, y: 34 }]);
+        expect(asked).toEqual([{ ts: 5, outgoing: false, fingerprint: '05ab', title: 'Reed phone · Refused (OMEMO 2)', subtitle: '05ab · OMEMO 2', trustable: false, x: 12, y: 34 }]);
         expect(opened).toEqual([]);
-        // A key trusted without checking: the same, now decidable.
+        // A key trusted without verifying it: the same, still decidable (to verify it, or refuse it).
         el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['legacy'] });
         el.senderTrust = 'trusted';
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
-        expect(asked.at(-1)).toMatchObject({ title: 'Reed phone · Trusted without checking (legacy OMEMO)', subtitle: '05ab · OMEMO 0.3', trustable: true });
+        expect(asked.at(-1)).toMatchObject({ title: 'Reed phone · Trusted, not verified (legacy OMEMO)', subtitle: '05ab · OMEMO 0.3', trustable: true });
         // From the keyboard (no pointer place), under the button.
         const r = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.getBoundingClientRect();
         expect(asked.at(-1)).toMatchObject({ x: r.left, y: r.bottom });
@@ -192,11 +197,24 @@ describe('<aim-message-row> for the chat page', () => {
         el.senderTrust = 'verified';
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
-        expect(asked.at(-1)).toMatchObject({ ts: 6, title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: Ann laptop · OMEMO 2', trustable: false });
+        expect(asked.at(-1)).toMatchObject({ ts: 6, outgoing: true, title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: Ann laptop · OMEMO 2', trustable: false });
+        // Our own row a device no one decided about went to: the "!", and the line names that device.
+        el.senderTrust = 'undecided';
+        el.weakDevices = 'another.im (Qt) (you)';
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(el.shadowRoot!.querySelector('.meta button.omemo svg.shield')!.getAttribute('data-trust')).toBe('unchecked');
+        expect(asked.at(-1)).toMatchObject({ ts: 6, outgoing: true, title: 'another.im (Qt) (you) · Undecided (OMEMO 2)', trustable: false });
+        // Trusted by the user: the plain check, and the names go.
+        el.senderTrust = 'trusted';
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(el.shadowRoot!.querySelector('.meta button.omemo svg.shield')!.getAttribute('data-trust')).toBe('trusted');
+        expect(asked.at(-1)).toMatchObject({ title: 'Their devices · Trusted, not verified (OMEMO 2)' });
     });
 
     // The user, 2026-10-25: "by right clicking or tapping on shield we can set trust level in popup (trust/untrust and only for blindtrusted)".
-    it('asks for the trust menu on a right click of the shield, not the message menu; trustable only for an unchecked key', async () => {
+    it('asks for the trust menu on a right click of the shield, not the message menu; trustable only for a key neither verified nor refused', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 7, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] });
         el.senderDevice = 'Reed phone';
@@ -212,7 +230,7 @@ describe('<aim-message-row> for the chat page', () => {
             );
             return asked.at(-1)!;
         };
-        expect(await right('trusted')).toMatchObject({ fingerprint: '05ab', title: 'Reed phone · Trusted without checking (OMEMO 2)', trustable: true });
+        expect(await right('trusted')).toMatchObject({ fingerprint: '05ab', title: 'Reed phone · Trusted, not verified (OMEMO 2)', trustable: true });
         expect((await right('undecided')).trustable).toBe(true);
         expect((await right('verified')).trustable).toBe(false);
         expect((await right('untrusted')).trustable).toBe(false);
@@ -274,7 +292,9 @@ describe('<aim-message-row> for the chat page', () => {
         };
         expect(await red({ untrusted_sender: true }, 'untrusted')).toBe('Sent from a key you refused');
         expect(await red({}, 'untrusted')).toBe('Sent from a key you refused');
-        expect(await red({}, 'compromised')).toBe('Sent from a key you refused');
+        // Issue #69: a key that changed is no refusal; red, but saying the key changed.
+        expect(await red({}, 'compromised')).toBe('Sent from a device whose key changed');
+        expect(await red({ untrusted_sender: true }, 'compromised')).toBe('Sent from a device whose key changed');
         expect(await red({}, 'trusted')).toBe('');
         expect(await red({}, 'verified')).toBe('');
         expect(await red({}, 'undecided')).toBe('');
@@ -323,7 +343,27 @@ describe('<aim-message-row> for the chat page', () => {
         });
         expect(await look('verified')).toMatchObject({ red: false, shield: 'verified', label: 'Reed phone · Verified (OMEMO 2)', trustable: false });
         expect(await look('undecided')).toEqual(undecided);
-        expect(await look('compromised')).toMatchObject({ red: true, shield: 'refused', label: 'Reed phone · Compromised (OMEMO 2)' });
+        expect(await look('compromised')).toMatchObject({ red: true, line: 'Sent from a device whose key changed', shield: 'refused', label: 'Reed phone · Compromised (OMEMO 2)' });
+        el.remove();
+    });
+
+    // Issue #69, comment 601 ("also formatting issue"): a red bubble's warning and its time line share the last
+    // line, the warning first and the time line after it (at the inline end, smoke "red bubbles"); a bubble with
+    // no warning keeps its time line as the bubble's own child.
+    it("puts a red bubble's time line after its warning, on one foot line; none for a plain bubble", async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const foot = async (over: Partial<Message>, trust: string, exposed = false) => {
+            el.message = row({ encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ab', ...over });
+            el.senderTrust = trust;
+            el.exposed = exposed;
+            await el.updateComplete;
+            const f = el.shadowRoot!.querySelector('.bubble > .foot');
+            return f ? [...f.children].map((c) => c.className) : el.shadowRoot!.querySelector('.bubble > .meta') ? 'meta' : '?';
+        };
+        expect(await foot({}, 'compromised')).toEqual(['danger-line', 'meta']);
+        expect(await foot({}, 'untrusted')).toEqual(['danger-line', 'meta']);
+        expect(await foot({ encryption: '', is_outgoing: true, server_status: '' }, '', true)).toEqual(['danger-line', 'meta']);
+        expect(await foot({}, 'trusted')).toBe('meta');
         el.remove();
     });
 
@@ -536,7 +576,7 @@ async function page(jid = PAVEL) {
         view.remove();
         overlays.remove();
     };
-    return { store, view, overlays, frames, rows, rowOf, event, done };
+    return { store, view, overlays, backend, frames, rows, rowOf, event, done };
 }
 
 function rightClick(el: Element) {
@@ -605,7 +645,7 @@ describe('<aim-chat-view> with the store', () => {
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
         // "Reply in thread" only with "Use threads" on (threads.test.ts).
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select text', 'Select', 'Pin', 'View XML']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Pin', 'View XML']);
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([
@@ -620,7 +660,7 @@ describe('<aim-chat-view> with the store', () => {
         const before = store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions;
         store.ui.state.menu!.quick!.pick('+1');
         expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '+1' }]);
-        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'));
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'), WAIT);
         expect(store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions).toEqual(before);
         await done();
     });
@@ -640,8 +680,9 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('keeps an edit and a retraction as Edit history, with no setting, and shows them in its sheet', async () => {
-        // The user, 2026-10-25: "we are never deleting messages in any protocol".
+    it('keeps an edit and a retraction as Edit history with preserve_history unset (on), and shows them in its sheet', async () => {
+        // The user, 2026-10-25: "we are never deleting messages in any protocol",
+        // and preserve_history is the master switch, on by default.
         const { store, rowOf, done } = await page();
         const chat = CHATS.find((c) => c.jid === PAVEL)!;
         const plain = { ...own, edited: false, retracted: false, has_history: false };
@@ -674,7 +715,7 @@ describe('<aim-chat-view> with the store', () => {
         sheet.chat = PAVEL;
         sheet.timestamp = own.timestamp;
         document.body.append(sheet);
-        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li')).toHaveLength(3));
+        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li')).toHaveLength(3), WAIT);
         const texts = [...sheet.shadowRoot!.querySelectorAll('li .text')].map((t) => t.textContent!.trim());
         expect(texts).toEqual([before, 'changed', 'Message retracted']);
         expect(sheet.shadowRoot!.querySelector('li .head span')!.textContent).toBe('Original');
@@ -682,35 +723,103 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('offers Edit history on any edited or retracted message, even one with nothing kept', async () => {
+    it('offers Edit history only on a message that has one', async () => {
         const { store, done } = await page();
         const chat = CHATS.find((c) => c.jid === PAVEL)!;
         const retracted = HISTORY[PAVEL]!.find((m) => m.retracted)!;
-        expect(menuItems('message', { acc: ACC, chat, message: retracted }, store).map((i) => i.label)).toContain('Edit history');
-        expect(menuItems('message', { acc: ACC, chat, message: { ...theirs, edited: true } }, store).map((i) => i.label)).toContain('Edit history');
+        const labels = (message: Message) => menuItems('message', { acc: ACC, chat, message }, store).map((i) => i.label);
+        expect(labels(retracted)).not.toContain('Edit history');
+        expect(labels({ ...theirs, edited: true })).not.toContain('Edit history');
+        expect(labels({ ...retracted, has_history: true })).toContain('Edit history');
+        expect(labels({ ...theirs, edited: true, has_history: true })).toContain('Edit history');
         const sheet = document.createElement('aim-message-history');
         sheet.store = store;
         sheet.acc = ACC;
         sheet.chat = PAVEL;
         sheet.timestamp = retracted.timestamp;
         document.body.append(sheet);
-        await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'));
+        await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'), WAIT);
         sheet.remove();
+        await done();
+    });
+
+    it('with preserve_history off keeps nothing: no Edit history after an edit and a retraction, and Delete says so', async () => {
+        const { store, rowOf, done } = await page();
+        store.settings.set('preserve_history', '0');
+        await settle();
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        await settle();
+        const el = rowOf(own.timestamp);
+        rightClick(el);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Edit history');
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete')!.run();
+        await settle();
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await settle();
+        const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
+        expect(row.retracted).toBe(true);
+        expect(row.has_history).toBeFalsy();
+        expect(await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).toEqual([]);
+        await done();
+    });
+
+    it('turning preserve_history off erases what was kept: the row no longer offers Edit history', async () => {
+        const { store, done } = await page();
+        const chat = CHATS.find((c) => c.jid === PAVEL)!;
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        await settle();
+        expect((await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).length).toBe(2);
+        store.settings.set('preserve_history', '0');
+        await settle();
+        expect(await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).toEqual([]);
+        // Back on, keeping starts again from the next edit.
+        store.settings.set('preserve_history', '1');
+        await settle();
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'again');
+        await settle();
+        const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
+        expect(menuItems('message', { acc: ACC, chat, message: row }, store).map((i) => i.label)).toContain('Edit history');
         await done();
     });
 
     it('names a room reply by the name the room knows, slash and all', async () => {
         const { store, view, rowOf, event, done } = await page(ROOM);
-        const m = HISTORY[ROOM]!.find((x) => !x.is_outgoing && x.from_jid)!;
+        // The newest of theirs: drawn whichever page is up, the one the open
+        // drew or the newest the mock's connected (half a second on) reads again.
+        const m = HISTORY[ROOM]!.findLast((x) => !x.is_outgoing && x.from_jid)!;
+        // The room's map landed first: a <Changed> ahead of it has no map to
+        // go into, and the late answer would name the sender as before.
         authors(store).names(ACC, ROOM);
-        await settle();
+        await vi.waitFor(() => expect(authors(store).names(ACC, ROOM)[m.from_jid!]).toBeTruthy(), WAIT);
         event('author', 'Changed', { acc: ACC, chat: ROOM, from: m.from_jid!, name: 'AC/DC' });
+        await vi.waitFor(async () => {
+            await view.updateComplete;
+            expect(rowOf(m.timestamp)).toBeTruthy();
+        }, WAIT);
         rightClick(rowOf(m.timestamp));
         store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();
         await view.updateComplete;
         const composer = view.shadowRoot!.querySelector('aim-composer')!;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to AC/DC');
+        await done();
+    });
+
+    it("keeps a member's Mention in the field when the page is drawn again", async () => {
+        const { store, view, done } = await page(ROOM);
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        mentionAsks(store).ask({ acc: ACC, room: ROOM, nick: 'mira' });
+        const area = composer.shadowRoot!.querySelector('textarea')!;
+        await vi.waitFor(() => expect(area.value).toContain('@mira'), WAIT);
+        // The chat's draft has it too, so a redraw (anything arriving brings
+        // one) does not put the draft from before back over it.
+        expect(drafts(store).get(ACC, ROOM).text).toContain('@mira');
+        view.requestUpdate();
+        await view.updateComplete;
+        await composer.updateComplete;
+        expect(area.value).toContain('@mira');
         await done();
     });
 
@@ -787,7 +896,9 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('draws the padlock once the chat\'s state is known; a tap opens OMEMO and the window, no versions', async () => {
+    // The user, 2026-11-01: the two gestures swapped -- a tap is the OMEMO keys window, a right click or a
+    // long press the selector.
+    it('draws the padlock once the chat\'s state is known; a tap opens the OMEMO keys window, no menu', async () => {
         const { store, view, frames, done } = await page();
         await settle();
         await view.updateComplete;
@@ -799,19 +910,12 @@ describe('<aim-chat-view> with the store', () => {
         expect(lock.classList.contains('lock--off')).toBe(false);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lock');
         expect(lock.querySelector('svg.shield')).toBeNull();
+        expect(lock.getAttribute('title')).toMatch(/; tap for the OMEMO keys, hold to choose the encryption$/);
+        expect(lock.getAttribute('aria-haspopup')).toBe('dialog');
         lock.click();
-        expect(store.ui.state.sheets).toHaveLength(0);
-        const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Encrypted with OMEMO');
-        // The versions are the Encryption information window's now (the user, 2026-10-25: "in the lock
-        // icon we no more can disable/enable single omemo version"); the window's item an info glyph.
-        expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled, i.icon])).toEqual([
-            ['OMEMO', true, false, 'lock'],
-            ['Encryption information…', undefined, false, 'info'],
-        ]);
-        expect(frames('omemo', 'set_mode')).toEqual([]);
-        menu.items[1]!.run();
+        expect(store.ui.state.menu).toBeNull();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        expect(frames('omemo', 'set_mode')).toEqual([]);
         await done();
     });
 
@@ -860,18 +964,27 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('turns OMEMO off after the confirm and on again, the menu never offering a version', async () => {
+    it('switches between OMEMO and No encryption from the right-click selector, off only after the confirm', async () => {
         const { store, view, overlays, frames, done } = await page();
         await settle();
         await view.updateComplete;
         const lock = () => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         const items = () => store.ui.state.menu!.items;
-        lock().click();
-        expect(items().map((i) => i.label)).toEqual(['OMEMO', 'Encryption information…']);
-
-        // OMEMO off asks first, and closes the menu.
-        expect(items()[0]!.stay).toBe(false);
+        const hold = () => lock().dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
+        hold();
+        // Exactly two radio choices, nothing else: no title, no window, no versions.
+        expect(store.ui.state.menu!.title).toBeUndefined();
+        expect(items().map((i) => [i.label, i.checked, i.toggle, i.icon])).toEqual([
+            ['OMEMO', true, undefined, 'lock'],
+            ['No encryption', false, undefined, 'lockOpen'],
+        ]);
+        // OMEMO again: nothing sent.
         items()[0]!.run();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+
+        // No encryption asks first.
+        hold();
+        items()[1]!.run();
         await settle();
         await overlays.updateComplete;
         const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
@@ -882,20 +995,15 @@ describe('<aim-chat-view> with the store', () => {
         expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 0 }]);
         expect(lock().classList.contains('lock--off')).toBe(true);
         expect(lock().querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        // Off: OMEMO alone, unchecked, no versions under it.
-        lock().click();
+        // Off: No encryption checked; OMEMO turns it on at once, the mode left alone.
+        hold();
         expect(items().map((i) => [i.label, i.checked])).toEqual([
             ['OMEMO', false],
-            ['Encryption information…', undefined],
+            ['No encryption', true],
         ]);
-        // On again: the menu stays up, redrawn checked, with no versions under it.
         items()[0]!.run();
         await settle();
         expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: PAVEL, value: 1 });
-        expect(items().map((i) => [i.label, i.checked])).toEqual([
-            ['OMEMO', true],
-            ['Encryption information…', undefined],
-        ]);
         expect(frames('omemo', 'set_mode')).toEqual([]);
         await done();
     });
@@ -908,7 +1016,7 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Not end-to-end encrypted');
+        expect(menu.title).toBe('No end-to-end encryption');
         expect(menu.subtitle).toContain("doesn't support OMEMO");
         expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
             ['OMEMO', false, true],
@@ -918,7 +1026,7 @@ describe('<aim-chat-view> with the store', () => {
     });
 
     // The user, 2026-10-25, deciding against faking OMEMO through gateways: "yes, let's say about it".
-    it('draws a Telegram chat\'s padlock open, "Via Telegram", with no encryption switch and no red rows', async () => {
+    it('draws a Telegram chat\'s padlock open, "No end-to-end encryption", with no encryption switch and no red rows', async () => {
         const { store, view, frames, done } = await page(TELEGRAM_PEER);
         await settle();
         await settle();
@@ -928,10 +1036,10 @@ describe('<aim-chat-view> with the store', () => {
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(lock.getAttribute('title')).toBe('Via Telegram, not end-to-end encrypted');
+        expect(lock.getAttribute('title')).toBe('No end-to-end encryption');
         lock.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Via Telegram, not end-to-end encrypted');
+        expect(menu.title).toBe('No end-to-end encryption');
         expect(menu.subtitle).toBe(
             'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );
@@ -946,37 +1054,81 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('opens Encryption information directly on a right-click or a long press of the padlock', async () => {
+    // #60 (bmt: "After unlinking Telegram, all messages in the chat with the Telegram gateway are shown as red
+    // bubbles marked "Not encrypted""): the gateway's own chat is known by its disco identity, linked or not.
+    it('draws the chat with the gateway itself as no end-to-end chat, its lines never red, even with libtacky on', async () => {
+        const GW = 'telegram.another.im';
+        const saved = HISTORY[GW];
+        const peerChat = CHATS.find((c) => c.jid === TELEGRAM_PEER)!;
+        CHATS.push({ ...peerChat, jid: GW, name: 'Telegram', subscription: 'none', last_message: undefined } as (typeof CHATS)[number]);
+        HISTORY[GW] = [
+            { ...HISTORY[TELEGRAM_PEER]![0]!, timestamp: Date.now() * 1000 - 3_600_000_000, from_jid: GW, nick: '', content: { type: 'text', body: 'Telegram account unlinked.' } } as Message,
+        ];
+        try {
+            const { view, frames, event, done } = await page(GW);
+            // What libtacky says with no OMEMO list from the gateway on record: on by default.
+            event('omemo', 'ChatState', { acc: ACC, jid: GW, state: { jid: GW, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [] } });
+            await settle();
+            await settle();
+            await view.updateComplete;
+            expect(frames('disco', 'info')).toContainEqual({ acc: ACC, jid: GW });
+            const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+            expect(lock.classList.contains('lock--off')).toBe(true);
+            expect(lock.getAttribute('title')).toBe('No end-to-end encryption');
+            // libtacky switched off to match, never on.
+            expect(frames('omemo', 'set_enabled')).toContainEqual({ acc: ACC, jid: GW, value: 0 });
+            expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
+            const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
+            expect(rows.length).toBeGreaterThan(0);
+            expect(rows.some((r) => r.exposed)).toBe(false);
+            await done();
+        } finally {
+            if (saved) HISTORY[GW] = saved;
+            else delete HISTORY[GW];
+            CHATS.splice(CHATS.findIndex((c) => c.jid === GW), 1);
+        }
+    });
+
+    it('opens the selector on a long press, the click that ends it opening nothing more; a short tap is the window', async () => {
         const { store, view, done } = await page();
         await settle();
         await view.updateComplete;
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
-        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
-        expect(store.ui.state.menu).toBeNull();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
-        store.ui.closeAll();
-
         vi.useFakeTimers();
         try {
             lock.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 3, clientY: 4 }));
             vi.advanceTimersByTime(600);
-            expect(store.ui.state.sheets).toHaveLength(1);
-            expect(store.ui.state.sheets[0]).toMatchObject({ kind: 'encryption-info' });
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['OMEMO', 'No encryption']);
+            store.ui.closeMenu();
             // The engine's own context menu and the click that end the press open nothing more.
             lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));
             lock.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
             lock.click();
-            expect(store.ui.state.sheets).toHaveLength(1);
+            expect(store.ui.state.sheets).toHaveLength(0);
             expect(store.ui.state.menu).toBeNull();
-            // A short tap is the menu.
+            // A short tap is the window.
             lock.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }));
             vi.advanceTimersByTime(100);
             lock.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
             lock.click();
-            expect(store.ui.state.menu!.items[0]!.label).toBe('OMEMO');
+            expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+            expect(store.ui.state.menu).toBeNull();
         } finally {
             vi.useRealTimers();
         }
+        await done();
+    });
+
+    it('keeps a chat that cannot be encrypted as it was: a tap says why, a right click opens the window', async () => {
+        const { store, view, event, done } = await page();
+        await settle();
+        event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' } });
+        await view.updateComplete;
+        const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+        expect(lock.getAttribute('aria-haspopup')).toBe('menu');
+        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));
+        expect(store.ui.state.menu).toBeNull();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         await done();
     });
 
@@ -1058,15 +1210,16 @@ describe('<aim-chat-view> with the store', () => {
     });
 
     it('forwards from the picker to the chat ticked', async () => {
-        const { store, overlays, frames, done } = await page();
+        const { store, view, overlays, frames, done } = await page();
         store.ui.open('forward', { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp });
         await overlays.updateComplete;
         const sheet = overlays.shadowRoot!.querySelector('aim-chat-picker')!;
         await sheet.updateComplete;
         const targets = [...sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-row')];
-        // Saved messages first, then every chat but the one the message is in.
-        // The picker also lists the roster's Reed, who has no chat yet, under Contacts.
-        expect(targets).toHaveLength(CHATS.length + 1);
+        // The chat with oneself first, then every chat but the one the message is in.
+        // The picker also lists the roster's Reed, who has no chat yet, under
+        // Contacts, and not a secret chat, Telegram's or OTR's, which takes no forward.
+        expect(targets).toHaveLength(CHATS.filter((c) => c.kind !== 'mtproto' && c.kind !== 'secret').length + 1);
         expect(targets[0]!.dataset.jid).toBe(ACC);
         expect(targets.map((b) => b.dataset.jid)).not.toContain(PAVEL);
         const first = CHATS.find((c) => c.jid !== PAVEL)!.jid;
@@ -1074,8 +1227,28 @@ describe('<aim-chat-view> with the store', () => {
         await sheet.updateComplete;
         expect(frames('message', 'forward')).toEqual([]);
         sheet.shadowRoot!.querySelector<HTMLButtonElement>('.picker-action')!.click();
-        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);
+        // One chat: it opens with the forward over its composer, waiting for a comment.
+        expect(frames('message', 'forward')).toEqual([]);
         expect(store.ui.state.sheets).toHaveLength(0);
+        await settle();
+        expect(store.state.openChat).toBe(first);
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner.forward')).not.toBeNull();
+        // The cross drops it, and one held again in the open chat is drawn at once.
+        const held = drafts(store).get(ACC, first).forward!;
+        composer.shadowRoot!.querySelector<HTMLButtonElement>('.banner .x')!.click();
+        await view.updateComplete;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner')).toBeNull();
+        drafts(store).forward(ACC, first, held.chat, held.timestamps, held);
+        await view.updateComplete;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner.forward')).not.toBeNull();
+        // Send with the field empty sends the forward alone.
+        composer.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);
         await done();
     });
 
@@ -1121,6 +1294,108 @@ describe('<aim-chat-view> opening a chat', () => {
         } finally {
             (window as { innerWidth: number }).innerWidth = width;
         }
+        await done();
+    });
+
+    // The user, 2026-10-30: "keyboard popping up in scrolled chats". A touch
+    // screen with no mouse -- a tablet, a phone on its side, a foldable --
+    // is wider than the phone rule's 600px, and focusing the field there
+    // raises the keyboard just the same.
+    it('puts no caret in the field uninvited on a wide touch screen: not on opening, a feed tap, a menu closing, a reply pending, nor the window coming back', async () => {
+        const real = window.matchMedia;
+        window.matchMedia = ((q: string) =>
+            ({ matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 900;
+        try {
+            const { store, view, done } = await page();
+            await settle();
+            expect(focused(view)).toBe(false);
+            // A tap on the feed (its click) and a menu coming and going.
+            view.shadowRoot!.querySelector('.scroll')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
+            await settle();
+            expect(focused(view)).toBe(false);
+            store.ui.menu({ x: 0, y: 0, items: [{ label: 'x', run: () => undefined }] });
+            await settle();
+            store.ui.closeMenu();
+            await settle();
+            expect(focused(view)).toBe(false);
+            // The window coming back after the field had the caret (the keyboard put down by Back meanwhile).
+            const area = view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!;
+            area.focus();
+            window.dispatchEvent(new Event('blur'));
+            area.blur();
+            window.dispatchEvent(new Event('focus'));
+            await settle();
+            expect(focused(view)).toBe(false);
+            // A chat opened again with a reply pending in it.
+            const m = store.state.messages.find((x) => !x.is_outgoing && !x.retracted)!;
+            drafts(store).replyTo(ACC, PAVEL, m);
+            await settle();
+            area.blur();
+            await store.openChat(ROOM);
+            await settle();
+            await store.openChat(PAVEL);
+            await settle();
+            expect(focused(view)).toBe(false);
+            drafts(store).cancelReply(ACC, PAVEL);
+            await done();
+        } finally {
+            window.matchMedia = real;
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+    });
+
+    // The 2026-10-30 audit, M1: a tablet in a keyboard cover or a phone with
+    // a Bluetooth keyboard raises no on-screen keyboard, and its keys after
+    // a chat switch went nowhere. A key only a physical keyboard sends gives
+    // the caret rules back, at any width; an on-screen keyboard's IME key
+    // takes them away again.
+    it('puts the caret in the field on a touch screen once a physical keyboard was seen, at any width, and stops again on an on-screen keyboard', async () => {
+        const real = window.matchMedia;
+        window.matchMedia = ((q: string) =>
+            ({ matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+        const width = window.innerWidth;
+        const unwatch = watchKeyboard(window);
+        const key = (init: KeyboardEventInit & { keyCode?: number }) => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+        try {
+            for (const w of [900, 380]) {
+                (window as { innerWidth: number }).innerWidth = w;
+                resetKeyboard();
+                const { store, view, done } = await page();
+                await settle();
+                expect(focused(view)).toBe(false);
+                // A Tab from the cover's keys.
+                key({ key: 'Tab', keyCode: 9 });
+                await store.openChat(ROOM);
+                await settle();
+                await store.openChat(PAVEL);
+                await settle();
+                expect(focused(view)).toBe(true);
+                // The on-screen keyboard after all: its characters come as the IME key.
+                key({ key: 'Unidentified', keyCode: 229 });
+                (view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea') as HTMLTextAreaElement).blur();
+                await store.openChat(ROOM);
+                await settle();
+                await store.openChat(PAVEL);
+                await settle();
+                expect(focused(view)).toBe(false);
+                await done();
+            }
+        } finally {
+            unwatch();
+            resetKeyboard();
+            window.matchMedia = real;
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+    });
+
+    // The 2026-10-30 audit, M2: the empty-space rule swallows a finger's tap
+    // only where it is marked quiet, and the feed's scroller is the place.
+    it('marks the feed’s scroller as the background where a finger’s tap is no click', async () => {
+        const { view, done } = await page();
+        await settle();
+        expect(view.shadowRoot!.querySelector('.scroll')!.hasAttribute('data-quiet-taps')).toBe(true);
         await done();
     });
 
@@ -1210,6 +1485,8 @@ describe('<aim-chat-view> opening a chat', () => {
     });
 
     it('has a People button for a room only, between the padlock and search, pressed while its people are up', async () => {
+        // A window wide enough for Auto (state/dialogs.ts, 1100 px) to put them beside the chat.
+        vi.stubGlobal('innerWidth', 1280);
         const { store, view, done } = await page();
         const tools = () => [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header .tools .tool')];
         expect(view.shadowRoot!.querySelector('.tool.people')).toBeNull();
@@ -1220,7 +1497,7 @@ describe('<aim-chat-view> opening a chat', () => {
         const order = tools().map((b) => b.classList.contains('lock') ? 'lock' : b.classList.contains('people') ? 'people' : b.title);
         expect(order.indexOf('people')).toBe(order.indexOf('lock') + 1);
         expect(order.indexOf('people')).toBeLessThan(order.indexOf('Search this chat'));
-        // A room opens with its members up on a wide window (happy-dom answers no media query).
+        // A room opens with its members up on a wide window (happy-dom answers no media query; the width is stubbed).
         const d = details(store);
         expect(d.shown && d.panel).toBe('people');
         expect(people.getAttribute('aria-pressed')).toBe('true');
@@ -1235,13 +1512,14 @@ describe('<aim-chat-view> opening a chat', () => {
         await settle();
         // No count beside the icon (the user, 2026-10-25: "please remove
         // count of members in header"), even once the room has said.
-        await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6));
+        await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6), WAIT);
         await view.updateComplete;
         const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(button.querySelector('.people-count')).toBeNull();
         expect(button.textContent!.trim()).toBe('People');
         expect(button.title).toBe('People');
         await done();
+        vi.unstubAllGlobals();
     });
 
     it('lets the contact button take the whole header, with the app’s own title bar too, and leaves a strip to drag by', () => {
@@ -1351,7 +1629,7 @@ describe('the header\'s encryption button', () => {
         await view.updateComplete;
         return view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
     };
-    const tap = '; tap to choose the encryption, hold for encryption information';
+    const tap = '; tap for the OMEMO keys, hold to choose the encryption';
 
     // A lock now, not a shield (the user, 2026-10-13: "It should be lock instead of shield"); the
     // weakest trust among the chat's active devices -- the mock's Pavel has a compromised one -- and
@@ -1363,15 +1641,17 @@ describe('the header\'s encryption button', () => {
         let lock = await lockOf(view);
         expect(lock.querySelector('svg.shield')).toBeNull();
         expect(lock.querySelector('svg[data-icon=lock]')).not.toBeNull();
-        expect(lock.title).toBe(`OMEMO 2 · a key you refused${tap}`);
+        // Issue #69: his compromised device is a key that changed, not one the user refused.
+        expect(lock.title).toBe(`OMEMO 2 · a key that changed${tap}`);
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
         lock = await lockOf(view);
-        expect(lock.title).toBe(`OMEMO 2 and 0.3 · a key you refused${tap}`);
+        expect(lock.title).toBe(`OMEMO 2 and 0.3 · a key that changed${tap}`);
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg[data-icon=lockOpen]')).not.toBeNull();
-        expect(lock.title).toBe('Not end-to-end encrypted; tap to choose the encryption, hold for encryption information');
+        // Switched off by the user, it can be switched on again: the same gestures.
+        expect(lock.title).toBe('Not end-to-end encrypted; tap for the OMEMO keys, hold to choose the encryption');
         await done();
     });
 
@@ -1383,11 +1663,11 @@ describe('the header\'s encryption button', () => {
         await done();
     });
 
-    it('judges the chat by the weakest active key: refused, else unchecked, verified only when all are', () => {
+    it('judges the chat by the weakest active key: refused, else unchecked, else trusted, verified only when all are', () => {
         const d = (trust: string, verified = false, active = true): OmemoDevice => ({
             device: 1,
             trust,
-            fingerprint: '',
+            fingerprint: '05',
             active,
             label: '',
             profiles: [],
@@ -1397,12 +1677,14 @@ describe('the header\'s encryption button', () => {
         });
         expect(chatTrust([d('trusted', true), d('compromised')])).toBe('refused');
         expect(chatTrust([d('trusted', true), d('untrusted', false, false)])).toBe('verified');
-        expect(chatTrust([d('trusted', true), d('trusted')])).toBe('unchecked');
+        expect(chatTrust([d('trusted', true), d('trusted')])).toBe('trusted');
         expect(chatTrust([d('trusted', true), d('undecided')])).toBe('unchecked');
         expect(chatTrust([])).toBe('unchecked');
-        expect(outgoingTrust([d('trusted', true), d('undecided')])).toBe('verified');
-        expect(outgoingTrust([d('trusted', true), d('undecided')], true)).toBe('unchecked');
-        expect(outgoingTrust([d('untrusted')])).toBe('unchecked');
+        // Our own row: an undecided device beside a verified one gets nothing (libtacky's Usable), so it does not count.
+        expect(outgoingTrust([d('trusted', true), d('undecided')], [], true).trust).toBe('verified');
+        expect(outgoingTrust([d('trusted', true), d('undecided')], [], false).trust).toBe('verified');
+        expect(outgoingTrust([d('undecided')], [], true)).toMatchObject({ trust: 'unchecked', weak: [{ trust: 'undecided' }] });
+        expect(outgoingTrust([d('untrusted')], [], true).trust).toBe('unchecked');
     });
 
     it('marks our OMEMO 2 row by the devices it went to and says the version in its details', async () => {
@@ -1413,11 +1695,278 @@ describe('the header\'s encryption button', () => {
         await row.updateComplete;
         const mark = row.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
         expect(mark.querySelector('.omemo-v2, sup')).toBeNull();
-        // Blind trust is on in the mock, so Pavel's undecided device got it too.
-        expect(mark.getAttribute('aria-label')).toBe('Their devices · Trusted without checking (OMEMO 2)');
+        // Pavel's undecided device sits beside his verified one, so it got nothing; but blind trust is on and none
+        // of ours is verified, so our own undecided Qt device got it, and it is the one the shield names.
+        expect(mark.querySelector('svg.shield')!.getAttribute('data-trust')).toBe('unchecked');
+        expect(mark.getAttribute('aria-label')).toBe('another.im (Qt) (you) · Undecided (OMEMO 2)');
         rightClick(row);
         store.ui.state.menu!.items.find((i) => i.label === 'View XML')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { version: 'OMEMO 2' } });
+        await done();
+    });
+
+    // The user, 2026-10-25: "mine shield is with warning... all theirs device trusted. all my devices are trusted".
+    it('settles our own row\'s "!" from its menu, which names the device, and draws a key the user trusted as the check', async () => {
+        const { store, rowOf, frames, done } = await page();
+        const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.omemo_profiles?.includes('v2'))!;
+        await settle();
+        const row = rowOf(own.timestamp);
+        await row.updateComplete;
+        const button = () => row.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!;
+        const look = async () => {
+            await settle();
+            await row.updateComplete;
+            return [button().querySelector('svg.shield')!.getAttribute('data-trust'), button().getAttribute('aria-label')];
+        };
+        button().click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('another.im (Qt) (you) · Undecided (OMEMO 2)');
+        const trust = menu.items.find((i) => i.label === 'Trust another.im (Qt) (you)')!;
+        expect(trust).toBeTruthy();
+        expect(menu.items.at(-1)!.label).toBe('Encryption information…');
+        trust.run();
+        expect(frames('omemo', 'trust').at(-1)).toMatchObject({ acc: ACC, jid: ACC, device: 771001 });
+        // Every device it went to is verified now: Pavel's phone and our Qt.
+        expect(await look()).toEqual(['verified', 'Their devices · Verified (OMEMO 2)']);
+        button().click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information…']);
+        // Trusted without verifying (the new-device prompt's Trust blind): the plain check, no warning.
+        store.api.omemoTrust(ACC, ACC, 771001, 'trusted', true);
+        expect(await look()).toEqual(['trusted', 'Their devices · Trusted, not verified (OMEMO 2)']);
+        await done();
+    });
+
+    // The user, 2026-10-27: a menu of 23 "Trust Device 4826" lines on our own row's "!".
+    it("counts our own row's undecided devices once there are more than three, theirs and ours apart, and settles each side at once", async () => {
+        const { store, backend, rowOf, frames, done } = await page();
+        const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.omemo_profiles?.includes('v2'))!;
+        await settle();
+        // Fourteen more of ours, and three more of Pavel's with his verified key now only trusted, so blind trust sends to his undecided ones too.
+        backend.notify('mock', 'omemoDevices', { n: 14 });
+        backend.notify('mock', 'omemoDevices', { jid: PAVEL, n: 3, blind: true });
+        await settle();
+        const row = rowOf(own.timestamp);
+        await row.updateComplete;
+        const button = row.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!;
+        expect(button.getAttribute('aria-label')).toBe('19 devices · Undecided (OMEMO 2)');
+        button.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('19 devices · Undecided (OMEMO 2)');
+        expect(menu.subtitle).toBe('Sent to 4 devices of Pavel and 15 of yours that nobody has decided about');
+        expect(menu.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Trust my new devices', 'Encryption information…']);
+        expect(menu.items.some((i) => i.label.startsWith('Trust Device'))).toBe(false);
+        menu.items[2]!.run();
+        const ours = frames('omemo', 'trust').filter((f) => f.jid === ACC);
+        expect(ours).toHaveLength(15);
+        expect(ours.every((f) => f.state === 'trusted' && (f.blind === 1 || f.blind === true))).toBe(true);
+        await settle();
+        await row.updateComplete;
+        button.click();
+        // Ours settled: Pavel's four are left, still counted, with no Trust my new devices.
+        expect(store.ui.state.menu!.subtitle).toBe('Sent to 4 devices of Pavel that nobody has decided about');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Encryption information…']);
+        store.ui.state.menu!.items[0]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: PAVEL, review: true } });
+        await done();
+    });
+});
+
+// The user, 2026-10-31: "the status circle (colored -- online offline etc)
+// should be moved upstairs, to the nick line (now its in presence line)".
+describe('<aim-chat-view> presence dot on the name line', () => {
+    it('draws the dot after the name and none in the presence line', async () => {
+        const { store, view, event, done } = await page();
+        event('presence', 'Changed', { acc: ACC, jid: PAVEL, show: 'available', status: 'On the bus' });
+        await settle();
+        await view.updateComplete;
+        const header = view.shadowRoot!.querySelector('header')!;
+        await vi.waitFor(() => expect(header.querySelector('.subject.presence')?.getAttribute('data-line')).toBe('status'));
+        const title = header.querySelector('.who .title')!;
+        const dot = title.querySelector(':scope > .dot');
+        expect(dot).not.toBeNull();
+        expect(dot!.previousElementSibling?.classList.contains('name')).toBe(true);
+        const line = header.querySelector('.subject.presence')!;
+        // The dot keeps the tone the line is coloured by.
+        const tone = [...line.classList].find((c) => c.startsWith('presence--'))!.slice('presence--'.length);
+        expect(dot!.classList.contains(`dot--${tone}`)).toBe(true);
+        expect(line.querySelector('.dot')).toBeNull();
+        expect(line.textContent!.trim()).toBe('On the bus');
+        expect(store.state.openChat).toBe(PAVEL);
+        await done();
+    });
+
+    it('draws no dot in a room', async () => {
+        const { view, done } = await page(ROOM);
+        await settle();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('header .dot')).toBeNull();
+        await done();
+    });
+});
+
+// The user, 2026-10-31: "the call button is missing literally only when we're
+// offline and reconnecting... so if we're offline and reconnecting we may show
+// call button but inactive". While our account is not connected the presence
+// table is empty and every contact reads as not callable, so the header shows
+// the button greyed for a roster contact; connected, the old rule: shown only
+// where the list says the contact can take a call.
+describe('<aim-chat-view> call button while our account is offline', () => {
+    const NADIA = 'nadia@example.org';
+    const callButton = (view: AimChatView) => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools button.call');
+    const up = async (store: Store) => vi.waitFor(() => expect(store.state.connState[ACC]).toBe('connected'), WAIT);
+    const conn = async (view: AimChatView, event: (m: string, n: string, a: Record<string, JsonValue>) => void, state: string) => {
+        event('conn', 'State', { acc: ACC, state });
+        await settle();
+        await view.updateComplete;
+    };
+
+    it('connected: enabled for a contact who can take a call', async () => {
+        const { store, view, done } = await page();
+        await up(store);
+        await view.updateComplete;
+        const button = callButton(view);
+        expect(button).not.toBeNull();
+        expect(button!.disabled).toBe(false);
+        expect(button!.title).toBe('Call');
+        await done();
+    });
+
+    it('connected: no button for a contact the list says cannot take a call', async () => {
+        const { store, view, done } = await page(NADIA);
+        await up(store);
+        await view.updateComplete;
+        expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
+        expect(callButton(view)).toBeNull();
+        await done();
+    });
+
+    it('disconnected: shown and disabled for a roster contact, callable or not, titled Offline', async () => {
+        for (const jid of [PAVEL, NADIA]) {
+            const { store, view, event, done } = await page(jid);
+            await up(store);
+            await conn(view, event, 'disconnected');
+            const button = callButton(view);
+            expect(button).not.toBeNull();
+            expect(button!.disabled).toBe(true);
+            expect(button!.title).toBe('Offline');
+            button!.click();
+            expect(store.ui.state.menu).toBeNull();
+            await done();
+        }
+    });
+
+    it('reconnecting and connecting: disabled, the title says which', async () => {
+        const { store, view, event, done } = await page(NADIA);
+        await up(store);
+        await conn(view, event, 'waiting');
+        expect(callButton(view)?.disabled).toBe(true);
+        expect(callButton(view)?.title).toBe('Reconnecting…');
+        for (const state of ['connecting', 'authenticating', 'binding']) {
+            await conn(view, event, state);
+            expect(callButton(view)?.disabled).toBe(true);
+            expect(callButton(view)?.title).toBe('Connecting…');
+        }
+        await done();
+    });
+
+    it('follows the account back up: the old rule again', async () => {
+        const nadia = await page(NADIA);
+        await up(nadia.store);
+        await conn(nadia.view, nadia.event, 'disconnected');
+        expect(callButton(nadia.view)?.disabled).toBe(true);
+        await conn(nadia.view, nadia.event, 'connected');
+        expect(callButton(nadia.view)).toBeNull();
+        await nadia.done();
+
+        const pavel = await page();
+        await up(pavel.store);
+        await conn(pavel.view, pavel.event, 'disconnected');
+        expect(callButton(pavel.view)?.disabled).toBe(true);
+        await conn(pavel.view, pavel.event, 'connected');
+        expect(callButton(pavel.view)?.disabled).toBe(false);
+        expect(callButton(pavel.view)?.title).toBe('Call');
+        await pavel.done();
+    });
+
+    it('offline too: none in a room, a private message or a stranger\'s chat', async () => {
+        for (const jid of [ROOM, 'tacky@conference.another.im/Kalev']) {
+            const { store, view, event, done } = await page(jid);
+            await up(store);
+            await conn(view, event, 'disconnected');
+            expect(callButton(view)).toBeNull();
+            await done();
+        }
+    });
+});
+
+describe('<aim-chat-view> on a Telegram-style secret chat (experimental)', () => {
+    it("heads it as the contact's with the kind and the badge, gives the bar, and keeps the composer to text", async () => {
+        const { store, view, done } = await page('mira@example.org');
+        await settle();
+        const { mtproto } = await import('../src/state/mtproto.js');
+        const chat = await mtproto(store).start(ACC, 'mira@example.org/desk', true);
+        expect(chat).toMatch(/^mira@example\.org\/mtproto-\d+$/);
+        store.backend.notify('mock', 'mtprotoPeerAccepts', { chat });
+        await vi.waitFor(() => expect(store.state.chats.find((c) => c.jid === chat)?.mtproto_state).toBe('ready'));
+        await settle();
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        expect(store.state.openChat).toBe(chat);
+        expect(root.querySelector('.secret-line--direct')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Telegram-style secret chat Experimental');
+        expect(root.querySelector('aim-e2e-bar')).not.toBeNull();
+        expect(root.querySelector('aim-request-bar')).toBeNull();
+        const composer = root.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
+        expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
+        await done();
+    });
+});
+
+describe('<aim-chat-view> on an OTR secret chat', () => {
+    const SECRET = 'mira@example.org/desk';
+
+    it("heads it as the contact's, the lock after the name in the trust's colour, its state and device under it; no search, calls or OMEMO lock", async () => {
+        const { view, event, done } = await page(SECRET);
+        await settle();
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        const title = root.querySelector('.who-button.secret .title')!;
+        expect(title.querySelector('.name')!.textContent).toBe('Mira');
+        const lock = title.querySelector('.secret-lock')!;
+        expect(lock.previousElementSibling!.classList.contains('name')).toBe(true);
+        expect(lock.classList.contains('secret-lock--unverified')).toBe(true);
+        expect(root.querySelector('.secret-line')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Encrypted, not verified · desk');
+        expect((root.querySelector('.who-button.secret aim-avatar') as HTMLElement & { jid: string }).jid).toBe('mira@example.org');
+        expect(root.querySelector('.tools [title="Search this chat"]')).toBeNull();
+        expect(root.querySelector('.tool.call')).toBeNull();
+        expect(root.querySelector('.tool.secret-verify')).not.toBeNull();
+        expect(root.querySelector('aim-secret-bar')).not.toBeNull();
+        expect(root.querySelector('aim-request-bar')).toBeNull();
+        expect(root.querySelector('aim-key-review-bar')).toBeNull();
+        // Text only: no paperclip, no stickers, no voice note.
+        const composer = root.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
+        expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
+        // SMP verified: the lock turns blue.
+        event('otr', 'State', { acc: ACC, jid: SECRET, state: 'encrypted', trust: 'smp', fingerprint: 'AAAAAAAA BBBBBBBB CCCCCCCC DDDDDDDD EEEEEEEE', emoji: '', ssid: '', ssid_bold: '', by: '', fingerprint_changed: false });
+        await view.updateComplete;
+        expect(root.querySelector('.who-button.secret .secret-lock')!.classList.contains('secret-lock--smp')).toBe(true);
+        expect(root.querySelector('.secret-line')!.textContent).toContain('Encrypted, verified with a secret');
+        await done();
+    });
+
+    it('gives the composer way to the gate once the peer ends it', async () => {
+        const { view, event, done } = await page(SECRET);
+        await settle();
+        event('otr', 'State', { acc: ACC, jid: SECRET, state: 'finished', trust: 'untrusted', fingerprint: '', emoji: '', ssid: '', ssid_bold: '', by: 'peer', fingerprint_changed: false });
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        expect(root.querySelector('aim-composer')).toBeNull();
+        const gate = root.querySelector('aim-secret-gate')!;
+        await gate.updateComplete;
+        expect(gate.shadowRoot!.querySelector('.restart')).not.toBeNull();
         await done();
     });
 });

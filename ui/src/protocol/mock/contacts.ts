@@ -1,9 +1,11 @@
+import { BOT_CARD, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import type { VcardCard } from '../generated/api.js';
 import type { ChatEntry, RosterItem } from '../model.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
+import { mockAskCaptcha, mockCaptchaRoom } from './captcha.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -111,7 +113,11 @@ mockHandler('roster.add', (args, ctx) => {
         ctx.chats.push(chat);
     }
     chat.source = 'roster';
-    if (args.name) chat.name = String(args.name);
+    // The user's own name for them, as libtacky 1.1.3 says it (`name_source`).
+    if (args.name) {
+        chat.name = String(args.name);
+        chat.name_source = 'roster';
+    }
     // The subscription goes out with the item; it stays asked until the
     // other side answers, which in this world is two seconds later.
     chat.subscription = chat.subscription === 'from' ? 'from' : 'none';
@@ -153,6 +159,7 @@ mockHandler('roster.item', (args, ctx) => {
     const chat = ctx.chats.find((c) => c.jid === jid);
     if (!chat || !('name' in args)) return;
     chat.name = String(args.name ?? '');
+    if (chat.name) chat.name_source = 'roster';
     publish(ctx, chat);
 });
 
@@ -185,7 +192,9 @@ mockHandler('bookmarks.item', (args, ctx) => {
         room.room_state = 'joining';
         room.room_reason = '';
         const joined = room;
-        ctx.later(() => {
+        // A room that asks a CAPTCHA first (mock/captcha.ts) lets us in on the answer.
+        if (mockCaptchaRoom(room.jid)) mockAskCaptcha(ctx, room);
+        else ctx.later(() => {
             joined.room_state = 'joined';
             publish(ctx, joined);
             ctx.emit('muc', 'Joined', { acc: ctx.acc, jid: joined.jid.replace(/\?join$/, '') });
@@ -284,6 +293,7 @@ const VCARDS: Record<string, VcardCard> = {
 };
 
 mockStartup((ctx) => {
+    if (mockWorld.showcase) return;
     ctx.later(() => {
         ctx.emit('roster', 'Subscribe', {
             acc: ctx.acc,
@@ -296,9 +306,10 @@ mockStartup((ctx) => {
     }, 800);
 });
 
-mockHandler('vcard.fetch', (args) => {
+mockHandler('vcard.fetch', (args, ctx) => {
     // Nobody published anything is an empty answer, not an error (vcard.tcl).
-    return { ...EMPTY_CARD, ...VCARDS[String(args.jid ?? '')] } as unknown as JsonValue;
+    const jid = String(args.jid ?? '');
+    return { ...EMPTY_CARD, ...VCARDS[jid], ...(mockBot(ctx, jid) ? BOT_CARD : {}) } as unknown as JsonValue;
 });
 
 /*

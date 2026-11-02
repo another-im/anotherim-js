@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
+import { oggOpusToWebm } from '../state/ogg-opus.js';
 
 /**
  * A voice note in a bubble: play/pause, a bar that seeks, and m:ss --
@@ -13,6 +14,11 @@ import { t } from '../i18n/index.js';
  * so pressing play on a note not yet fetched asks for it and starts when it
  * lands. Nothing is fetched until the reader asks: a note is not an image,
  * and the autofetch policy is about images.
+ *
+ * An engine that plays no Ogg -- WKWebView before macOS 15.4 -- refuses an
+ * Ogg Opus note, ours or Conversations'; the same Opus packets are then
+ * handed to it as WebM (`oggOpusToWebm`), which it plays, before the note
+ * says it failed.
  */
 @customElement('aim-voice-note')
 export class AimVoiceNote extends LitElement {
@@ -32,7 +38,7 @@ export class AimVoiceNote extends LitElement {
                 width: 36px;
                 height: 36px;
                 border-radius: 50%;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 display: grid;
                 place-items: center;
@@ -104,7 +110,60 @@ export class AimVoiceNote extends LitElement {
 
     #wantPlay = false;
 
+    /** The note rewritten as WebM for this engine, a blob: URL, or ''. */
+    @state() private rewritten = '';
+    /** The src a rewrite was tried for (once each), and how it went. */
+    #rewriteOf = '';
+    #rewriting: Promise<boolean> = Promise.resolve(false);
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#dropRewrite();
+        this.#rewriteOf = '';
+    }
+
+    #dropRewrite() {
+        if (this.rewritten) URL.revokeObjectURL(this.rewritten);
+        this.rewritten = '';
+    }
+
+    /**
+     * Whether the engine's refusal was of an Ogg Opus note it can have as
+     * WebM instead; when it was, the audio element has the WebM by the time
+     * this resolves. Tried once a src: the element's error and a refused
+     * play() both ask, and share the one answer.
+     */
+    #rewrite(): Promise<boolean> {
+        const src = this.src;
+        if (!src) return Promise.resolve(false);
+        if (this.#rewriteOf === src) return this.#rewriting;
+        this.#rewriteOf = src;
+        this.#rewriting = (async () => {
+            try {
+                const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
+                const webm = oggOpusToWebm(bytes);
+                if (!webm || this.src !== src) return false;
+                this.#dropRewrite();
+                this.rewritten = URL.createObjectURL(new Blob([webm], { type: 'audio/webm' }));
+                await this.updateComplete;
+                return true;
+            } catch {
+                return false;
+            }
+        })();
+        return this.#rewriting;
+    }
+
+    async #refused() {
+        if (await this.#rewrite()) {
+            this.failed = false;
+            return;
+        }
+        if (this.src) this.failed = true;
+    }
+
     override updated(changed: Map<string, unknown>) {
+        if (changed.has('src') && this.rewritten && this.#rewriteOf !== this.src) this.#dropRewrite();
         if (changed.has('src') && this.src && this.#wantPlay) {
             this.#wantPlay = false;
             void this.#play();
@@ -136,7 +195,7 @@ export class AimVoiceNote extends LitElement {
                 : clock(this.playing || this.position ? this.position : total)}</span>
             <audio
                 preload="metadata"
-                .src=${this.src}
+                .src=${this.rewritten || this.src}
                 @timeupdate=${() => (this.position = (this.audio?.currentTime ?? 0) * 1000)}
                 @ended=${() => {
                     this.playing = false;
@@ -145,7 +204,8 @@ export class AimVoiceNote extends LitElement {
                 @pause=${() => (this.playing = false)}
                 @play=${() => (this.playing = true)}
                 @error=${() => {
-                    if (this.src) this.failed = true;
+                    if (this.rewritten) this.failed = true;
+                    else void this.#refused();
                 }}
             ></audio>
         `;
@@ -176,7 +236,17 @@ export class AimVoiceNote extends LitElement {
             await this.audio?.play();
         } catch {
             // WKWebView and WebKitGTK refuse what they cannot decode (an Ogg
-            // note on macOS); say so rather than sitting on a dead button.
+            // note on an older macOS): the same note as WebM, else say so
+            // rather than sitting on a dead button.
+            if (await this.#rewrite()) {
+                try {
+                    await this.audio?.play();
+                    this.failed = false;
+                    return;
+                } catch {
+                    // Refused as WebM too.
+                }
+            }
             this.failed = true;
         }
     }

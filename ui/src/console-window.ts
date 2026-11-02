@@ -3,9 +3,11 @@ import type { AimXmlConsole } from './views/sheets/xml-console.js';
 import type { ConsoleSource } from './state/xml-console.js';
 import { BridgeSource, TauriConsoleSource, channelName, consoleTitle, keepSize } from './state/xml-console-window.js';
 import { THEME_KEY, reloadTheme } from './state/theme.js';
-import { ACCENT_AUTO_KEY, ACCENT_KEY, reloadAccent } from './state/accent.js';
+import { ACCENT_AUTO_KEY, ACCENT_CUSTOM_KEY, ACCENT_KEY, reloadAccent } from './state/accent.js';
 import { tauriConsoleWindowShell, useWindowShell } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
+import { installEmptySpace } from './views/empty-space.js';
+import { androidShell } from './state/android-shell.js';
 
 /**
  * The XML console's own window (`?view=xml-console&acc=...`, opened by
@@ -67,7 +69,7 @@ export function mountConsoleWindow(acc: string, source: ConsoleSource, win: Wind
     });
     win.addEventListener('storage', (e: StorageEvent) => {
         if (e.key === THEME_KEY) reloadTheme();
-        if (e.key === ACCENT_KEY || e.key === ACCENT_AUTO_KEY) reloadAccent();
+        if (e.key === ACCENT_KEY || e.key === ACCENT_AUTO_KEY || e.key === ACCENT_CUSTOM_KEY) reloadAccent();
     });
     return el;
 }
@@ -77,5 +79,7 @@ export function startConsoleWindow(): void {
     if (!params) return;
     const tauri = '__TAURI_INTERNALS__' in globalThis;
     if (tauri) useWindowShell(() => tauriConsoleWindowShell());
+    // No webview menu outside a text field here either (views/empty-space.ts).
+    installEmptySpace(document, { shell: tauri, desktop: tauri && !androidShell(), dev: import.meta.env.DEV });
     mountConsoleWindow(params.acc, consoleSource(params, tauri));
 }

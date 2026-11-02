@@ -114,14 +114,13 @@ describe('mute (NOTIFY.md §2)', () => {
             await setLanguage('en');
             expect(muteEntry(ACC, muted, store).label).toBe('Unmute');
             const seen: Record<string, [string, string]> = {};
-            for (const lang of ['et', 'fi', 'lt', 'lv', 'ru', 'uk'] as const) {
+            for (const lang of ['es', 'et', 'ru', 'uk'] as const) {
                 await setLanguage(lang);
                 seen[lang] = [muteEntry(ACC, muted, store).label, t('Unmute')];
                 expect(seen[lang][0]).not.toBe('Unmute');
             }
-            // Lithuanian's call Unmute is "allow to speak"; the chat's turns notifications back on.
-            expect(seen.lt).toEqual(['Įjungti pranešimus', 'Leisti kalbėti']);
-            expect(seen.lt[0]).not.toBe(seen.lt[1]);
+            // Russian's call Unmute turns the microphone on; the chat's turns notifications back on.
+            expect(seen.ru).toEqual(['Включить уведомления', 'Включить микрофон']);
         } finally {
             await setLanguage('en');
         }
@@ -526,7 +525,7 @@ describe('blocking (NOTIFY.md §4)', () => {
         expect(menuItems('chat-row', { acc: ACC, chat: reed }, store).map((i) => i.label)).toContain('Block…');
         expect(menuItems('chat-header', { acc: ACC, chat: mole }, store).map((i) => i.label)).toContain('Unblock');
         // Contact info's More has neither: its Mute tile mutes, Block is its own last row (contact-info.test.ts).
-        expect(menuItems('contact-info', { acc: ACC, jid: MOLE, chat: mole, kind: 'contact', address: MOLE }, store).map((i) => i.label)).toEqual(['Mute…', 'Pin chat']);
+        expect(menuItems('contact-info', { acc: ACC, jid: MOLE, chat: mole, kind: 'contact', address: MOLE }, store).map((i) => i.label)).toEqual(['Mute…', 'Pin chat', 'Share contact…']);
         menuItems('chat-row', { acc: ACC, chat: mole }, store).find((i) => i.label === 'Unblock')!.run();
         expect(transport.calls('blocking', 'unblock')[0]![0]).toEqual({ acc: ACC, jid: [MOLE] });
         expect(b.isBlocked(ACC, MOLE)).toBe(false);
@@ -539,6 +538,9 @@ describe('blocking (NOTIFY.md §4)', () => {
         vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         const reed = store.state.chats.find((c) => c.jid === REED)!;
         menuItems('chat-row', { acc: ACC, chat: reed }, store).find((i) => i.label === 'Block…')!.run();
+        await flush();
+        // Block… asks whether the server takes spam reports (XEP-0377); this one does not, so a plain confirm.
+        transport.answer('caps', 'server_features', ['urn:xmpp:blocking']);
         await flush();
         expect(transport.calls('blocking', 'block')[0]![0]).toEqual({ acc: ACC, jid: [REED] });
     });

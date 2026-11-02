@@ -1,0 +1,14 @@
+# The allow-list of `make audit` (tools/cargo-audit.sh): RustSec advisories
+# the audit lets through. Empty by default. Every entry names the advisory,
+# says why it does not reach the app or why it waits, and the day it was
+# let through, so a stale one is easy to find:
+#
+#   ignore = [
+#     { id = "RUSTSEC-2099-0001", reason = "the affected API is never called: ...", date = "2026-10-27" },
+#   ]
+#
+# An entry without an id, a reason or a date fails the audit.
+ignore = [
+  # crypto-bigint 0.5.5 via elliptic-curve 0.13 / p256 0.13 (fixed in 0.7.6, which only the 0.14 line of the RustCrypto curves takes; web-push-native 0.5, the latest, pins p256 ^0.13).
+  { id = "RUSTSEC-2026-0387", reason = "transitive via p256 0.13 (our UnifiedPush key, src-tauri/src/push_crypto.rs) and web-push-native 0.5's RFC 8291 decrypt; p256 0.13 takes from crypto-bigint only the scalar's U256 add_mod/sub_mod, sbb, ct_lt and conditional_select (its field and scalar multiplication are its own code), and 0.5.5's sbb is the older WideWord form, before the branch #1029 brought into the 0.7 line; the Montgomery multiplication, division, UintRef and BoxedMontyForm::invert fixed in 0.7.6 are not reached. Not BINSEC-verified for 0.5.5. Follow-up: p256 0.14 once web-push-native moves to it", date = "2026-10-27" },
+]

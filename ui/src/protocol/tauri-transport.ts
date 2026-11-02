@@ -115,6 +115,7 @@ export class TauriTransport implements Transport {
         open: async (path) => {
             await this.#call<null>('file_open', { path });
         },
+        stickerWebp: async (bytes) => new Uint8Array(await this.#call<ArrayBuffer>('sticker_webp', bytes, bodyHeaders('sticker', bytes))),
     };
 
     /** libtacky runs with `-transfer builtin` here (`args.rs`): it uploads from a path itself. */
@@ -131,7 +132,12 @@ export class TauriTransport implements Transport {
             import('@tauri-apps/api/event'),
         ]);
         this.#invoke = invoke;
-        this.#unlisten = await listen<unknown>('tacky://frames', (ev) => takeRun(ev.payload, onFrame));
+        // This window's frames alone: the shell sends each window its share
+        // by its label (app.rs `send_frames`), and a listener for any target
+        // would hear every other window's share as well -- each event twice
+        // with a second window up, three times beside a call's window.
+        const label = ownLabel();
+        this.#unlisten = await listen<unknown>('tacky://frames', (ev) => takeRun(ev.payload, onFrame), label ? { target: { kind: 'AnyLabel', label } } : undefined);
         // The backend boots asynchronously; the shell started it before the
         // window existed, so there is nothing further to wait for here.
         await invoke('tacky_ready');
@@ -153,4 +159,11 @@ export class TauriTransport implements Transport {
         this.#unlisten = null;
         this.#invoke = null;
     }
+}
+
+/** This webview's label, as the shell gave it (`main`, `main-N`, `call-N`); '' where there is none. */
+export function ownLabel(): string {
+    const internals = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: unknown } } } }).__TAURI_INTERNALS__;
+    const label = internals?.metadata?.currentWebview?.label;
+    return typeof label === 'string' ? label : '';
 }

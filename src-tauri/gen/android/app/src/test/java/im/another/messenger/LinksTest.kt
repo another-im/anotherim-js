@@ -27,6 +27,22 @@ class LinksTest {
     )) assertFalse(url, Links.openable(url))
   }
 
+  @Test fun aPlaceIsOpenedByItsCoordinatesAlone() {
+    assertTrue(Links.openable("geo:52.5163,13.3777?q=52.5163,13.3777"))
+    assertTrue(Links.openable("geo:-33.86,151.2"))
+    for (url in listOf("geo:", "geo:52.5,13.3?q=Berlin", "geo:52.5,13.3;u=20", "geo:abc,def", "geo:52.5,13.3?q=52.5,13.3&x=1")) {
+      assertFalse(url, Links.openable(url))
+    }
+  }
+
+  @Test fun aPhoneIsOpenedByItsDigitsAlone() {
+    assertTrue(Links.openable("tel:+37255550101"))
+    assertTrue(Links.openable("tel:112"))
+    for (url in listOf("tel:", "tel:+", "tel:+372 5555", "tel:+372-5555", "tel:*123#", "tel:1;phone-context=x", "tel:++1", "tel:" + "1".repeat(33))) {
+      assertFalse(url, Links.openable(url))
+    }
+  }
+
   @Test fun noHostWhitespaceOrGreatLengthIsRefused() {
     for (url in listOf("https://", "http:///etc/passwd", "mailto:", "https://example.com/a b", "https://example.com/\n", "")) {
       assertFalse(url, Links.openable(url))

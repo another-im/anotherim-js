@@ -8,7 +8,7 @@
 [package]
 name = "anotherim-tauri"
 description = "The Tauri desktop shell for anotherim-js: a host of Tacky's JSON protocol over libtacky.a"
-version = "0.7.1-dev"
+version = "0.7.21"
 edition = "2024"
 rust-version = "1.85"
 license = "MPL-2.0"
@@ -33,7 +33,12 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:image"]
+## The tests' stand-in for libtacky.a: the binding's four C functions in
+## Rust (src/fake_tacky.rs), so the binding and the Tauri glue over it build
+## and run under `make coverage-shell-all` with no backend archive. build.rs
+## links nothing under it. Never for a build anyone runs.
+fake-tacky = ["dep:serde_json"]
 
 [dependencies]
 # tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;
@@ -59,6 +64,11 @@ sha2 = { version = "0.10", optional = true }
 aes-gcm = { version = "0.10", optional = true }
 rand = { version = "0.8", optional = true }
 base64 = { version = "0.22", optional = true }
+# A picture made into a sticker (src/sticker_webp.rs): PNG, JPEG (zune-jpeg),
+# GIF and WebP decoded, fitted into 512 px and written as lossless WebP
+# (image-webp), all pure Rust; no libpng, libjpeg or libwebp. The version
+# tauri already links (with image-png); no default formats, no rayon.
+image = { version = "0.25.9", optional = true, default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
 [target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))'.dependencies]
 # Desktop notifications (src/notify.rs). The webview grants no Notification
@@ -98,7 +108,7 @@ tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] 
 # already link.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
 # The screen's lock and unlock (src/device_lock_watch.rs): the distributed
 # notification centre, a block per name.
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }
@@ -120,13 +130,23 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # copy's registration under HKCU, through System.Registry. The session's
 # lock and unlock (src/device_lock_watch.rs): System.RemoteDesktop's session
 # notifications to the main window, its procedure subclassed through UI.Shell.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell"] }
+# The title bar and border in the page's colours (src/window_frame.rs,
+# window_caption): Graphics.Dwm's window attributes.
+# The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
+# ITaskbarList3 made through System.Com, its overlay icon drawn with
+# UI.WindowsAndMessaging's CreateIcon.
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The push entries Kotlin calls (src/push_android.rs).
 jni = { version = "0.21", optional = true }
+
+[dev-dependencies]
+# The sticker conversion's property tests (src/sticker_webp_tests.rs): any
+# bytes, and the fixtures mutated, never panic. No fuzz setup in this crate.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

@@ -5,7 +5,8 @@
 //! anotherim-desktop (links `libtacky.a` in process), anotherim-gtk (spawns
 //! `tackyd-json`) and the browser worker (Tacky under Emscripten, planned).
 //! None of them reimplements Tacky's ~230 methods of business logic; they
-//! exchange the frames of README.md §4.5 and nothing else.
+//! exchange the frames of libtacky's docs/using.md ("Requests, replies,
+//! events") and nothing else.
 //!
 //! # The threading contract, and what this type does about it
 //!
@@ -37,6 +38,9 @@ mod clipboard;
 mod clipboard_pick;
 #[cfg(feature = "desktop")]
 mod files;
+// A picture added as a sticker, made lossless WebP of at most 512 px.
+#[cfg(feature = "desktop")]
+mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
 #[cfg(feature = "desktop")]
@@ -59,6 +63,10 @@ mod console_window;
 // events, over `page_windows` below.
 #[cfg(feature = "desktop")]
 mod page_window;
+// The call's own window (`call_window_open` and the rest) and its window
+// events, over `call_windows` below.
+#[cfg(feature = "desktop")]
+mod call_window;
 // Which window a console event goes to, and the console windows' labels and
 // pages: plain `std`, tested under `make test-shell`.
 pub mod console_windows;
@@ -66,6 +74,9 @@ pub mod console_windows;
 // that says which desktop IDs it goes to (`make test-shell`).
 #[cfg(feature = "desktop")]
 mod badge;
+// The Windows taskbar overlay's words and pixels (`badge.rs`, #52): plain
+// std (`make test-shell`).
+pub mod overlay_badge;
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod launcher;
 // The old app ID's directories moved to the new one's at start: plain std
@@ -97,6 +108,9 @@ pub mod call_events;
 // Which pages may open the microphone and the camera (the voice and video
 // messages the page records): plain `std`, tested under `make test-shell`.
 pub mod media_permission;
+// When the webview's own context menu is shown (only in a text field):
+// plain `std`, tested under `make test-shell`.
+pub mod context_menu;
 // The shell's own requests to the backend (the Android call controls, whose
 // page may be asleep): plain `std`, tested under `make test-shell`.
 pub mod shell_frames;
@@ -136,6 +150,10 @@ pub mod config_file;
 // plain `std`, tested alone under `make test-shell`.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub mod nvidia_wayland;
+// WebKitGTK's damage propagation off on every page window, so no frame
+// keeps a stale corner: plain `std` (`make test-shell`), applied in app.rs.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub mod webkit_damage;
 #[cfg(feature = "desktop")]
 mod sso;
 // The message store's device key in the platform's credential store: its
@@ -150,6 +168,11 @@ mod device_keyring;
 pub mod presence_key;
 #[cfg(feature = "desktop")]
 mod presence_keyring;
+// The credential store's entries read once per process (the user on
+// 0.7.11: the Mac's keychain asked ten times at a start), and the lock's
+// own log: plain `std` (`make test-shell`).
+pub mod kept_cache;
+pub mod lock_log;
 // The messages lock with the device (2026-10-25): what macOS and Windows
 // say of the session's lock and what the shell sends libtacky for it,
 // plain `std` (`make test-shell`); the hooks in device_lock_watch.rs.
@@ -178,6 +201,10 @@ pub mod frame_batch;
 // The page windows, and which of the backend's frames each one gets
 // (`app.rs`): plain `std` (`make test-shell`).
 pub mod page_windows;
+// The call windows: labels, registry, places on the screen and the tile's
+// corners, and what is kept between calls (`call_window.rs`): plain `std`
+// (`make test-shell`).
+pub mod call_windows;
 // `--profile NAME`: a store of its own and several instances, its flag,
 // directories and names (`app.rs`): plain `std` (`make test-shell`).
 pub mod profile;
@@ -196,12 +223,24 @@ struct CTacky {
 
 type EmitFn = unsafe extern "C" fn(ud: *mut c_void, json: *const c_char, len: usize);
 
+#[cfg(not(feature = "fake-tacky"))]
 unsafe extern "C" {
     fn tacky_create(backend_args: *const *const c_char, emit: EmitFn, ud: *mut c_void) -> *mut CTacky;
     fn tacky_send(t: *mut CTacky, json: *const c_char, len: usize);
     fn tacky_destroy(t: *mut CTacky);
     fn tacky_destroy_wait(t: *mut CTacky, max_ms: std::ffi::c_uint);
 }
+
+// The four functions in Rust, for the tests of the binding and the glue
+// over it without libtacky.a (`make coverage-shell-all`): build.rs links no
+// archive under this feature. Never in a build anyone runs.
+#[cfg(feature = "fake-tacky")]
+pub mod fake_tacky;
+// The Tauri glue's tests, on the real app under a display of their own.
+#[cfg(all(test, feature = "fake-tacky", feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod app_tests;
+#[cfg(feature = "fake-tacky")]
+use fake_tacky::{tacky_create, tacky_destroy, tacky_destroy_wait, tacky_send};
 
 /// What went wrong before the backend was ever running.
 #[derive(Debug)]
@@ -371,4 +410,141 @@ unsafe extern "C" fn on_emit(ud: *mut c_void, json: *const c_char, len: usize) {
     // Unwinding through a C frame is undefined behaviour, so a panicking sink
     // is swallowed here rather than taking the process down from inside Tcl.
     let _ = catch_unwind(AssertUnwindSafe(|| sink(&owned)));
+}
+
+/// The binding against the fake backend (`fake_tacky.rs`), as the header
+/// says it behaves: the callback on the backend thread, copied bytes, no
+/// callback after destroy.
+#[cfg(all(test, feature = "fake-tacky"))]
+mod binding_tests {
+    use super::fake_tacky::{Event, log};
+    use super::{StartError, Tacky};
+    use std::sync::mpsc::{Receiver, channel};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    /// Every test's sink is of this one type, so `Tacky::new` is
+    /// instantiated once for them all.
+    type Sink = Box<dyn Fn(&str) + Send + 'static>;
+
+    fn sink(f: impl Fn(&str) + Send + 'static) -> Sink {
+        Box::new(f)
+    }
+
+    fn start(id: &str, extra: &[&str]) -> (Tacky, Receiver<(String, std::thread::ThreadId)>) {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let mut args = vec!["--fake-id", id];
+        args.extend_from_slice(extra);
+        let t = Tacky::new(
+            &args,
+            sink(move |f| {
+                let _ = tx.lock().unwrap().send((f.to_owned(), std::thread::current().id()));
+            }),
+        )
+        .expect("started");
+        (t, rx)
+    }
+
+    fn next(rx: &Receiver<(String, std::thread::ThreadId)>) -> (String, std::thread::ThreadId) {
+        rx.recv_timeout(Duration::from_secs(5)).expect("a frame")
+    }
+
+    #[test]
+    fn the_arguments_reach_the_backend_in_order_and_frames_come_back_on_its_thread() {
+        let (t, rx) = start("b-args", &["--transient", "1"]);
+        assert_eq!(log("b-args"), vec![Event::Created(vec!["--fake-id".into(), "b-args".into(), "--transient".into(), "1".into()])]);
+        assert!(t.send(r#"["roster","list",{},1]"#));
+        let (frame, thread) = next(&rx);
+        assert_eq!(frame, r#"["roster","list",{},1]"#);
+        assert_ne!(thread, std::thread::current().id(), "the sink runs on the backend thread");
+        assert_eq!(format!("{t:?}"), "Tacky { .. }");
+        drop(t);
+        assert_eq!(log("b-args").last(), Some(&Event::Destroyed));
+    }
+
+    #[test]
+    fn a_frame_holding_a_nul_is_refused_and_never_sent() {
+        let (t, rx) = start("b-nul", &[]);
+        assert!(!t.send("[\"a\0\"]"));
+        assert!(t.send("[]"));
+        assert_eq!(next(&rx).0, "[]");
+        assert_eq!(log("b-nul"), vec![Event::Created(vec!["--fake-id".into(), "b-nul".into()]), Event::Sent("[]".into())]);
+    }
+
+    #[test]
+    fn an_argument_holding_a_nul_is_refused_before_c_sees_anything() {
+        let err = Tacky::new(&["--fake-id", "b-badarg", "a\0b"], sink(|_| {})).unwrap_err();
+        assert!(matches!(&err, StartError::BadArgument(a) if a == "a\0b"));
+        assert_eq!(err.to_string(), "backend argument holds a NUL byte: \"a\\0b\"");
+        assert!(log("b-badarg").is_empty(), "nothing was created");
+    }
+
+    #[test]
+    fn a_backend_that_cannot_be_made_is_an_error() {
+        let err = Tacky::new(&["--fake-fail", "1"], sink(|_| {})).unwrap_err();
+        assert!(matches!(err, StartError::Create));
+        assert_eq!(err.to_string(), "tacky_create failed (allocation or thread spawn)");
+        let _: &dyn std::error::Error = &err;
+    }
+
+    #[test]
+    fn a_frame_emitted_while_the_backend_is_made_is_not_lost() {
+        let (_t, rx) = start("b-hello", &["--fake-hello", r#"["event","ready"]"#]);
+        assert_eq!(next(&rx).0, r#"["event","ready"]"#);
+    }
+
+    #[test]
+    fn a_frame_that_is_not_utf8_reaches_the_sink_as_an_error_event() {
+        let (t, rx) = start("b-bytes", &[]);
+        assert!(t.send("!bytes"));
+        let frame = next(&rx).0;
+        assert!(frame.starts_with(r#"["event","error","Background",{"message":"the backend sent a frame that was not UTF-8 (3 bytes)"#), "{frame}");
+    }
+
+    #[test]
+    fn a_panicking_sink_is_caught_and_the_next_frame_still_arrives() {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let t = Tacky::new(
+            &["--fake-id", "b-panic"],
+            sink(move |f| {
+                if f == "boom" {
+                    panic!("the sink panicked");
+                }
+                let _ = tx.lock().unwrap().send(f.to_owned());
+            }),
+        )
+        .unwrap();
+        assert!(t.send("boom"));
+        assert!(t.send("after"));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "after");
+    }
+
+    #[test]
+    fn destroy_waiting_names_its_bound_and_no_frame_comes_after_it() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let s = seen.clone();
+        let t = Tacky::new(&["--fake-id", "b-wait"], sink(move |f| s.lock().unwrap().push(f.to_owned()))).unwrap();
+        for n in 0..50 {
+            assert!(t.send(&format!("[{n}]")));
+        }
+        t.destroy_waiting(1234);
+        let after = seen.lock().unwrap().len();
+        assert_eq!(log("b-wait").last(), Some(&Event::DestroyedWaiting(1234)));
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(seen.lock().unwrap().len(), after);
+    }
+
+    #[test]
+    fn the_callback_ignores_a_null_user_data_or_frame() {
+        // SAFETY: both nulls are what the callback must refuse to read.
+        unsafe {
+            super::on_emit(std::ptr::null_mut(), c"x".as_ptr(), 1);
+            let sink: Box<Box<dyn Fn(&str) + Send>> = Box::new(Box::new(|_| panic!("called")));
+            let ud = Box::into_raw(sink);
+            super::on_emit(ud.cast(), std::ptr::null(), 0);
+            drop(Box::from_raw(ud));
+        }
+    }
 }

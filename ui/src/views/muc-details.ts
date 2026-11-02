@@ -7,7 +7,7 @@ import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { matrixChats } from '../state/matrix.js';
-import { matrixRoomLine } from '../state/gateway-chat.js';
+import { gatewayLine, matrixRoomLine } from '../state/gateway-chat.js';
 import {
     MucRoom,
     canModerate,
@@ -22,7 +22,8 @@ import {
 } from '../state/muc-room.js';
 import { blocking } from '../state/blocking.js';
 import { mentionAsks } from '../state/mentions.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
+import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
 import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -30,6 +31,7 @@ import { icon } from './icon.js';
 import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import { openPm } from '../state/muc-pm.js';
+import { statusText } from '../state/one-status.js';
 import { tintOfNick, unwatchTints, watchTints } from './tint.js';
 import type { IconName } from './icon.js';
 import './avatar.js';
@@ -247,6 +249,23 @@ export class AimMucDetails extends LitElement {
                 gap: 14px;
                 align-items: flex-start;
                 --size: 60px;
+            }
+
+            /* The card's one column no wider than the card: else it takes
+               the room line's min-content (the whole address) at phone width. */
+            .room-card {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            /* The words beside the picture take what is left and no more:
+               a long address ellipsises, its copy button stays in the card. */
+            .room .two {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
+            .jidline .head-button {
+                flex: 0 0 auto;
             }
 
             .room .two .l1 {
@@ -621,7 +640,7 @@ export class AimMucDetails extends LitElement {
         const muc = this.#muc!;
         const r = this.room;
         if (this.people) return this.#peoplePage(muc, r);
-        return html`<aim-sheet heading=${t('Room details')} ?inline=${this.inline}>
+        return html`<aim-sheet data-sheet="room-details" heading=${t('Room details')} ?inline=${this.inline}>
             <button slot="header" class="head-button room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
                 ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
             </button>
@@ -638,7 +657,7 @@ export class AimMucDetails extends LitElement {
         // has no count: the user, 2026-10-25); the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
         const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
-        return html`<aim-sheet class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
+        return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
             <div class="filter">
                 ${icon('search', 15)}
                 <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
@@ -692,7 +711,7 @@ export class AimMucDetails extends LitElement {
                     <span class="l1 room-name">${title}</span>
                     <div class="jidline">
                         <span>${muc.room}</span>
-                        <button class="head-button copy" title=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
+                        <button class="head-button copy" title=${t('Copy room address')} aria-label=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
                             ${icon('contentCopy', 15)}
                         </button>
                     </div>
@@ -797,7 +816,7 @@ export class AimMucDetails extends LitElement {
         const self = !!this.room.myNick && o.nick === this.room.myNick;
         // Who they really are where the room says so, else what they said
         // about themselves, quoted because it is theirs and not ours.
-        const second = (o.jid ? bareJid(o.jid) : '') || (o.status ? `“${o.status}”` : '');
+        const second = (o.jid ? bareJid(o.jid) : '') || statusText(o.status ?? '');
         const tone = showTone(o.show);
         const mark = rankMark(o);
         const tint = tintOfNick(o.nick);
@@ -818,7 +837,7 @@ export class AimMucDetails extends LitElement {
             }}
         >
             <span class="pic">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .via=${o.jid ? bareJid(o.jid) : ''} .nick=${o.nick} .name=${o.nick}></aim-avatar>
                 ${showStatusDots(this.store)
                     ? html`<span
                           class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
@@ -845,6 +864,7 @@ export class AimMucDetails extends LitElement {
                 ? html`<button
                       class="head-button occupant-menu"
                       title=${t('Actions for this person')}
+                      aria-label=${t('Actions for this person')}
                       @click=${(e: MouseEvent) => {
                           e.stopPropagation();
                           this.#occupantMenu(o, below(e.currentTarget as Element), self);
@@ -880,13 +900,16 @@ export class AimMucDetails extends LitElement {
             </button>`;
         }
         const st = omemoRooms(this.store).get(this.acc, this.jid);
-        const word = !st.known
-            ? t('Checking…')
-            : st.enabled
-              ? t('Encrypted with OMEMO')
-              : st.eligible
-                ? t('Not end-to-end encrypted')
-                : t('Not end-to-end encrypted: this room cannot use OMEMO');
+        // A gateway's room (omemo-room.ts reads it as off) says so in the padlock's words.
+        const word = st.reasons.includes('gateway')
+            ? gatewayLine()
+            : !st.known
+              ? t('Checking…')
+              : st.enabled
+                ? t('Encrypted with OMEMO')
+                : st.eligible
+                  ? t('No end-to-end encryption')
+                  : t('Not end-to-end encrypted: this room cannot use OMEMO');
         const off = st.known && !st.enabled;
         return html`<button
             type="button"
@@ -1098,15 +1121,18 @@ export class AimMucDetails extends LitElement {
     }
 }
 
-registerSheet('muc-details', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-muc-details .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-muc-details>`;
+// A sheet, or the details column's page for the open room (state/details.ts, views/attached-columns.ts).
+registerDialog('muc-details', MUC_DETAILS_META, (props, { store, mode, subject }) => {
+    const acc = subject?.acc ?? String(props.acc ?? store.state.activeAccount);
+    const jid = subject?.jid ?? String(props.jid ?? '');
+    return html`<aim-muc-details ?inline=${mode === 'attached'} .store=${store} .acc=${acc} .jid=${jid}></aim-muc-details>`;
 });
 
-/** The room's people as a sheet: the People button where there is no room beside the chat (a phone). */
-registerSheet('muc-people', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-muc-details people .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-muc-details>`;
+/** The room's people: the members column beside the room, else (a phone, no room beside the chat) a sheet. */
+registerDialog('muc-people', MUC_PEOPLE_META, (props, { store, mode, subject }) => {
+    const acc = subject?.acc ?? String(props.acc ?? store.state.activeAccount);
+    const jid = subject?.jid ?? String(props.jid ?? '');
+    return html`<aim-muc-details ?inline=${mode === 'attached'} people .store=${store} .acc=${acc} .jid=${jid}></aim-muc-details>`;
 });
 
 declare global {

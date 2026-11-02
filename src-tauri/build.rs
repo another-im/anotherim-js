@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "file_dropped",
     "clipboard_image",
     "clipboard_put_image",
+    "sticker_webp",
     "notify_show",
     "notify_withdraw",
     "unifiedpush_status",
@@ -49,10 +50,20 @@ const COMMANDS: &[&str] = &[
     "presence_key_read",
     "presence_key_delete",
     "screen_protect",
+    "device_screen_locked",
     "xml_console_window",
     "xml_console_attach",
     "xml_console_detach",
     "xml_console_close_all",
+    "call_window_open",
+    "call_window_raise",
+    "call_window_close",
+    "call_window_attach",
+    "call_window_done",
+    "call_window_mini",
+    "call_window_pin",
+    "call_window_fullscreen",
+    "call_window_snap",
     "tray_status",
     "tray_set",
     "tray_unread",
@@ -65,6 +76,7 @@ const COMMANDS: &[&str] = &[
     "window_frame",
     "window_frame_set",
     "window_frame_desktop",
+    "window_caption",
     "window_open",
     "window_touch_move",
 ];
@@ -76,7 +88,8 @@ fn main() {
     // The app's own commands are named, so each is a permission
     // (`allow-tacky-send`, ...) a capability must grant: the main window's
     // (capabilities/default.json) grants them all, an XML console window's
-    // (capabilities/xml-console.json) the few it needs and nothing else. Without the
+    // (capabilities/xml-console.json) and a call window's (capabilities/call.json)
+    // the few they need and nothing else. Without the
     // list every window could call every command. A command added to
     // `generate_handler!` in src/app.rs goes here and into default.json.
     #[cfg(feature = "desktop")]
@@ -84,6 +97,11 @@ fn main() {
         .expect("tauri-build");
 
     println!("cargo:rerun-if-env-changed=TACKY_ROOT");
+
+    // The tests' stand-in (src/fake_tacky.rs): no archive to find or link.
+    if std::env::var_os("CARGO_FEATURE_FAKE_TACKY").is_some() {
+        return;
+    }
 
     let root = tacky_root().unwrap_or_else(|| {
         panic!(

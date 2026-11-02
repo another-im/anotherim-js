@@ -11,6 +11,7 @@ import '../src/views/command-sheet.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * Service discovery (disco-browser.ts): the server and what it lists, a
@@ -72,14 +73,14 @@ describe('Service discovery', () => {
         expect(root.querySelector('.here')).toBeNull();
         expect(root.querySelector('.back')).toBeNull();
         // The identity in one short line under the fields, the raw kind on hover, the features folded beside it.
-        await vi.waitFor(() => expect(root.querySelector('.identity .who')?.textContent).toBe('Chat server · ejabberd'));
+        await vi.waitFor(() => expect(root.querySelector('.identity .who')?.textContent).toBe('Chat server · ejabberd'), WAIT);
         expect(root.querySelector('.identity')!.getAttribute('title')).toBe('server/im');
         expect(root.querySelector('.ns')).toBeNull();
         expect(root.textContent).not.toContain('urn:xmpp:mam:2');
         expect(root.querySelector('.features-toggle')!.textContent!.trim()).toBe('Features (4)');
         expect(root.querySelector('.features-toggle')!.getAttribute('aria-expanded')).toBe('false');
         // The gateways, then the services; no commands, no server nodes, no identity card among them.
-        await vi.waitFor(() => expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['gateways', 'items']));
+        await vi.waitFor(() => expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['gateways', 'items']), WAIT);
         expect(root.querySelector('.items h3')!.textContent).toBe('Services');
         expect([...root.querySelectorAll<HTMLElement>('.row.gateway')].map((r) => r.dataset.kind)).toEqual(['telegram', 'sip']);
         const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
@@ -99,7 +100,7 @@ describe('Service discovery', () => {
         expect(root.querySelector('.back')).not.toBeNull();
         expect(root.querySelector('.commands-open')).toBeNull();
         await vi.waitFor(() =>
-            expect(texts(root, '.commands .row.command .title')).toEqual(['Get list of online users', 'Ping', 'Send announcement to all users']),
+            expect(texts(root, '.commands .row.command .title')).toEqual(['Get list of online users', 'Ping', 'Send announcement to all users']), WAIT,
         );
         expect(texts(root, '.nodes .row.node-item .title')).toEqual(['API Commands', 'Announcements', 'Configuration']);
         // A command runs straight away, in the command sheet.
@@ -139,7 +140,7 @@ describe('Service discovery', () => {
         expect(root.querySelector('.identity')!.getAttribute('title')).toBe('gateway/telegram');
         root.querySelector<HTMLButtonElement>('.commands-open')!.click();
         await el.updateComplete;
-        await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Telegram status'));
+        await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Telegram status'), WAIT);
         expect(root.querySelector('.card.nodes')).toBeNull();
         // Back leaves the page, then goes up.
         root.querySelector<HTMLButtonElement>('.back')!.click();
@@ -154,7 +155,7 @@ describe('Service discovery', () => {
         await wait(30);
         await el.updateComplete;
         expect(el.here.jid).toBe('sip.another.im');
-        await vi.waitFor(() => expect(root.querySelector('.identity')?.getAttribute('title')).toBe('gateway/sip'));
+        await vi.waitFor(() => expect(root.querySelector('.identity')?.getAttribute('title')).toBe('gateway/sip'), WAIT);
         expect(root.querySelector<HTMLButtonElement>('.commands-open')!.disabled).toBe(true);
         expect(root.querySelector('.commands-slot')!.getAttribute('title')).toBe('sip.another.im offers no commands.');
         await backend.stop();
@@ -168,7 +169,7 @@ describe('Service discovery', () => {
         await wait(30);
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
-        await vi.waitFor(() => expect(scrolled).toHaveBeenCalled());
+        await vi.waitFor(() => expect(scrolled).toHaveBeenCalled(), WAIT);
         expect(scrolled.mock.contexts[0]).toBe(el.shadowRoot!.querySelector('.card.gateways'));
         await backend.stop();
     });

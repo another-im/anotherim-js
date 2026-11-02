@@ -4,13 +4,15 @@
     <string name="call_answer">Відповісти</string>
     <string name="call_decline">Відхилити</string>
     <string name="call_connecting">З’єднання…</string>
-    <string name="call_ongoing">Триває дзвінок</string>
-    <string name="call_ongoing_video">Триває відеодзвінок</string>
+    <string name="call_ongoing">Дзвінок триває</string>
+    <string name="call_ongoing_video">Відеодзвінок триває</string>
     <string name="call_missed">Пропущений дзвінок</string>
     <string name="call_unknown">Невідомий абонент</string>
+    <string name="call_mute">Вимк. мікрофон</string>
+    <string name="call_unmute">Увімк. мікрофон</string>
     <string name="channel_calls">Вхідні дзвінки</string>
-    <string name="channel_calls_description">Дзвінок, що лунає: мелодія та вібрація</string>
-    <string name="channel_call">Поточний дзвінок</string>
+    <string name="channel_calls_description">Вхідний дзвінок: мелодія й вібрація</string>
+    <string name="channel_call">Дзвінок триває</string>
     <string name="channel_call_description">Дзвінок, що триває зараз</string>
     <string name="channel_missed">Пропущені дзвінки</string>
 </resources>

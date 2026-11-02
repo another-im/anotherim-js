@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import type { Store } from '../state/store.js';
 import type { DialogSpec, MenuSpec, UiState } from '../state/ui.js';
 import { sharedStyles } from './shared-styles.js';
@@ -9,6 +10,8 @@ import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
+import { holdLayer, letGo, trapTab } from './modal-layer.js';
+import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
 import './features.js';
 
@@ -203,7 +206,7 @@ export class AimOverlays extends LitElement {
                 height: 18px;
                 padding: 0 5px;
                 border-radius: 999px;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 font-size: var(--font-size-tiny);
                 font-weight: 700;
@@ -268,6 +271,9 @@ export class AimOverlays extends LitElement {
             .dialog {
                 width: 100%;
                 max-width: 380px;
+                /* A long warning on a phone scrolls inside the panel. */
+                max-height: 100%;
+                overflow-y: auto;
                 padding: 18px var(--gutter) 12px;
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
@@ -300,6 +306,58 @@ export class AimOverlays extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            .dialog ul {
+                margin: 0;
+                padding-left: 20px;
+                color: var(--text-dim);
+                display: grid;
+                gap: 4px;
+            }
+
+            /* Items to tick (Ui.confirmChecks): a scrolling list when long. */
+            .dialog .checks {
+                display: grid;
+                gap: 2px;
+                max-height: min(50vh, 360px);
+                overflow-y: auto;
+            }
+
+            .dialog .check-row {
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
+                padding: 6px 2px;
+                cursor: pointer;
+            }
+
+            .dialog .check-row input {
+                width: auto;
+                flex: none;
+                margin: 2px 0 0;
+                padding: 0;
+                accent-color: var(--accent);
+            }
+
+            .dialog .check-text {
+                display: grid;
+                min-width: 0;
+            }
+
+            .dialog .check-label {
+                color: var(--text-primary);
+                overflow-wrap: anywhere;
+            }
+
+            .dialog .check-sub {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .dialog .phrase-label {
+                color: var(--text-primary);
+                overflow-wrap: anywhere;
+            }
+
             .dialog input {
                 width: 100%;
                 padding: 9px 10px;
@@ -310,8 +368,35 @@ export class AimOverlays extends LitElement {
                 font: inherit;
             }
 
+            /* A contact's name being given (state/contact-name.ts): the
+               field under its label, their address read-only under it. */
+            .dialog .named {
+                display: grid;
+                gap: 4px;
+                min-width: 0;
+            }
+
+            .dialog .field-label {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .dialog .named input + .field-label {
+                margin-top: 6px;
+            }
+
+            .dialog .dlg-address {
+                display: block;
+                color: var(--text-primary);
+                overflow-wrap: anywhere;
+                unicode-bidi: isolate;
+                user-select: text;
+                -webkit-user-select: text;
+            }
+
             .dialog .buttons {
                 display: flex;
+                flex-wrap: wrap;
                 justify-content: flex-end;
                 gap: 8px;
             }
@@ -352,7 +437,10 @@ export class AimOverlays extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.ui = this.store.ui.state;
-        this.#unsubscribe = this.store.ui.subscribe((s) => (this.ui = s));
+        this.#unsubscribe = this.store.ui.subscribe((s) => {
+            this.#letGo(s);
+            this.ui = s;
+        });
         window.addEventListener('keydown', this.#onMediaEscape, true);
         document.addEventListener('keydown', this.#onEscape);
         this.#width = innerWidth;
@@ -365,6 +453,39 @@ export class AimOverlays extends LitElement {
         window.removeEventListener('keydown', this.#onMediaEscape, true);
         document.removeEventListener('keydown', this.#onEscape);
         window.removeEventListener('resize', this.#onResize);
+        this.#menuLayer?.release(false);
+        this.#dialogLayer?.release(false);
+        this.#menuLayer = this.#dialogLayer = null;
+    }
+
+    /*
+     * The popup menu and the confirm/prompt dialog are layers while they
+     * are drawn (modal-layer.ts): the window behind them inert, Tab kept in
+     * them, and the focus back on what had it -- the button that opened the
+     * menu -- when they go (UI audit 0.7.9, K2).
+     */
+    #menuLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
+    #dialogLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
+
+    /** What closed in this change wakes the window behind it now (modal-layer.ts `letGo`), before the next draw removes it. */
+    #letGo(next: UiState) {
+        const prev = this.#drawn;
+        if (!prev || prev === next) return;
+        const root = this.renderRoot;
+        if (prev.menu && !next.menu) root.querySelectorAll('.menu-scrim').forEach(letGo);
+        if (prev.dialog && !next.dialog) root.querySelectorAll('.dialog-scrim').forEach(letGo);
+        const ids = new Set(next.sheets.map((s) => s.id));
+        if (prev.sheets.every((s) => ids.has(s.id))) return;
+        // The slots as last drawn, one per sheet of `prev` in its order.
+        const slots = [...root.querySelectorAll('.sheet-slot')];
+        if (slots.length !== prev.sheets.length) return;
+        prev.sheets.forEach((s, i) => !ids.has(s.id) && letGo(slots[i]!));
+    }
+
+    #layer(held: { el: Element; release: (focusBack?: boolean) => void } | null, el: HTMLElement | null) {
+        if (held?.el === el) return held;
+        held?.release();
+        return el ? { el, release: holdLayer(el) } : null;
     }
 
     /** The window's width at the last resize, to tell a keyboard's coming and going from a resize. */
@@ -435,8 +556,10 @@ export class AimOverlays extends LitElement {
                     }
                     // Esc is a step back (`detail.back`): a page of the sheet's own first.
                     const onClose = (e: Event) => ((e as CustomEvent<{ back?: boolean } | null>).detail?.back ? this.store.ui.back(s.id) : close());
-                    return html`<div class="sheet-slot" data-kind=${s.kind} @close=${onClose}>
-                        ${render(s.props, { store: this.store, close, id: s.id })}
+                    // The kind's card size (state/dialogs.ts `DialogMeta`) on the slot, inherited by
+                    // the sheet's card; a size set on the kind's own <aim-sheet> still wins.
+                    return html`<div class="sheet-slot" data-kind=${s.kind} style=${ifDefined(slotSize(s.kind))} @close=${onClose}>
+                        ${render(s.props, { store: this.store, close, id: s.id, mode: 'modal' })}
                     </div>`;
                 },
             )}
@@ -445,7 +568,14 @@ export class AimOverlays extends LitElement {
         `;
     }
 
+    /** The state as last drawn. */
+    #drawn: UiState | null = null;
+
     override updated() {
+        this.#drawn = this.ui;
+        // Held before the menu takes the focus, so the layer knows what had it.
+        this.#dialogLayer = this.#layer(this.#dialogLayer, this.renderRoot.querySelector<HTMLElement>('.dialog-scrim'));
+        this.#menuLayer = this.#layer(this.#menuLayer, this.renderRoot.querySelector<HTMLElement>('.menu-scrim'));
         this.#placeMenu();
         // Focus the dialog's field, else its default button, once it is
         // drawn: Cancel when the confirm is destructive (or asks for it with
@@ -540,7 +670,7 @@ export class AimOverlays extends LitElement {
                                       ><aim-avatar style="--size:28px" .acc=${i.avatar.acc} .jid=${i.avatar.jid} .name=${i.avatar.name}></aim-avatar
                                       >${i.dot !== undefined ? html`<span class="dot dot--${i.dot || 'idle'}"></span>` : nothing}</span
                                   >`
-                                : html`<span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>`}
+                                : html`<span class="icon-slot">${i.back ? icon('chevronLeft', 18) : i.icon ? icon(i.icon, 18) : nothing}</span>`}
                             ${i.subtitle
                                 ? html`<span class="label two"
                                       ><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span
@@ -555,37 +685,116 @@ export class AimOverlays extends LitElement {
         </div>`;
     }
 
+    /*
+     * The keys of a menu, as a desktop's: Up and Down walk the enabled
+     * items round the ends, Home and End go to the first and the last,
+     * Right (Left in a right-to-left page) opens an item that opens a menu
+     * of its own (More ›), Left goes back where the menu has a Back entry, a letter goes to the next item starting with
+     * what was typed in the last half second, Tab closes the menu (the
+     * focus back on what opened it, as Esc), UI audit 0.7.9 K3.
+     */
+    #typeahead = { text: '', at: 0 };
+
     #menuKey(e: KeyboardEvent) {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' || e.key === 'Tab') {
             e.stopPropagation();
+            e.preventDefault();
             this.store.ui.closeMenu();
             return;
         }
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        e.preventDefault();
         const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button:not(:disabled)')];
-        const at = items.indexOf(this.renderRoot.querySelector(':focus') as HTMLButtonElement);
-        const next = items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
-        next?.focus();
+        const at = items.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLButtonElement);
+        const go = (i: number) => {
+            e.preventDefault();
+            items[(i + items.length) % items.length]?.focus();
+        };
+        if (!items.length) return;
+        if (e.key === 'ArrowDown') return go(at + 1);
+        if (e.key === 'ArrowUp') return go(at < 0 ? -1 : at - 1);
+        if (e.key === 'Home') return go(0);
+        if (e.key === 'End') return go(-1);
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) {
+            const item = items[at];
+            const spec = item && this.#itemSpec(item);
+            if (spec?.more) {
+                e.preventDefault();
+                item.click();
+            }
+            return;
+        }
+        // Left goes back to the menu this one replaced, wherever the focus is
+        // (the user, 2026-11-01: "account menu -> change account -> no way back").
+        if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) {
+            const back = items.find((b) => this.#itemSpec(b)?.back);
+            if (back) {
+                e.preventDefault();
+                back.click();
+            }
+            return;
+        }
+        if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const now = Date.now();
+            const text = (now - this.#typeahead.at < 500 ? this.#typeahead.text : '') + e.key.toLocaleLowerCase();
+            this.#typeahead = { text, at: now };
+            const label = (b: HTMLButtonElement) => (b.querySelector('.label .line1, .label')?.textContent ?? '').trim().toLocaleLowerCase();
+            // A repeated letter steps on through the items starting with it; more letters narrow from where the focus is.
+            const one = [...text].every((c) => c === text[0]);
+            const from = one ? at + 1 : Math.max(at, 0);
+            for (let k = 0; k < items.length; k++) {
+                const i = (from + k) % items.length;
+                if (label(items[i]!).startsWith(one ? text[0]! : text)) return go(i);
+            }
+        }
+    }
+
+    /** The menu item a button draws (its place among the items' buttons). */
+    #itemSpec(button: HTMLButtonElement) {
+        const all = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button.item')];
+        return this.ui.menu?.items[all.indexOf(button)];
     }
 
     /*
      * Every dialog has a way out that does nothing: Cancel beside the
      * confirm button, the ✕ in its head, Esc, the Android back gesture
      * (state/shell.ts), and a tap on the scrim -- except on a prompt whose
-     * text was changed, which only Cancel, ✕ and Esc drop.
+     * text was changed, which only Cancel, ✕ and Esc drop. A confirm with a
+     * `typePhrase` keeps its button disabled, and Enter does nothing, until
+     * the phrase is typed as shown.
      */
+    /** What was typed into a confirm's phrase field, per dialog. */
+    #typed = new WeakMap<DialogSpec, string>();
+
+    /** A box to tick in a confirm (`checks`, `option`): the dialog flips its `on`. */
+    #checkRow(c: { label: string; sub?: string; on: boolean }) {
+        return html`<label class="check-row">
+            <input
+                type="checkbox"
+                .checked=${c.on}
+                @change=${(e: Event) => {
+                    c.on = (e.target as HTMLInputElement).checked;
+                    this.requestUpdate();
+                }}
+            />
+            <span class="check-text"><span class="check-label">${c.label}</span>${c.sub ? html`<span class="check-sub">${c.sub}</span>` : nothing}</span>
+        </label>`;
+    }
+
     #dialog(d: DialogSpec) {
         const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
+        const phrase = d.type === 'confirm' ? d.typePhrase : undefined;
+        const checks = d.type === 'confirm' ? d.checks : undefined;
+        const locked = (phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase) || (!!checks && !checks.some((c) => c.on));
         const scrim = () => {
-            const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog input');
+            const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in');
             if (d.type === 'prompt' && typed && typed.value !== d.value) return;
             cancel();
         };
         const submit = (e: Event) => {
             e.preventDefault();
+            if (locked) return;
             if (d.type === 'confirm') d.resolve(true);
-            else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog input')?.value ?? '');
+            else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in')?.value ?? '');
         };
         return html`<div
             class="dialog-scrim"
@@ -595,6 +804,8 @@ export class AimOverlays extends LitElement {
                     e.stopPropagation();
                     cancel();
                 }
+                // Tab goes round the dialog, never into the window behind it.
+                if (e.key === 'Tab') trapTab(e, e.currentTarget as HTMLElement);
             }}
         >
             <form class="dialog" role="alertdialog" aria-label=${d.title} @click=${(e: Event) => e.stopPropagation()} @submit=${submit}>
@@ -605,10 +816,40 @@ export class AimOverlays extends LitElement {
                     </button>
                 </div>
                 ${d.text ? html`<p>${d.text}</p>` : nothing}
-                ${d.type === 'prompt'
-                    ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
-                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
+                ${d.type === 'confirm' && d.list?.length ? html`<ul>${d.list.map((i) => html`<li>${i}</li>`)}</ul>` : nothing}
+                ${checks?.length
+                    ? html`<div class="checks">
+                          ${checks.map((c) => this.#checkRow(c))}
+                      </div>`
                     : nothing}
+                ${d.type === 'confirm' && d.option ? html`<div class="option">${this.#checkRow(d.option)}</div>` : nothing}
+                ${d.type === 'confirm' && d.note ? html`<p>${d.note}</p>` : nothing}
+                ${phrase !== undefined
+                    ? html`<label class="phrase-label" for="dlg-phrase">${t('To confirm, type “{phrase}”:', { phrase })}</label>
+                          <input
+                              id="dlg-phrase"
+                              class="type-phrase"
+                              autocomplete="off"
+                              autocapitalize="off"
+                              spellcheck="false"
+                              .value=${this.#typed.get(d) ?? ''}
+                              @input=${(e: Event) => {
+                                  this.#typed.set(d, (e.target as HTMLInputElement).value);
+                                  this.requestUpdate();
+                              }}
+                          />`
+                    : nothing}
+                ${d.type === 'prompt' && d.address
+                    ? html`<div class="named">
+                          <label class="field-label" for="dlg-in">${d.label}</label>
+                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />
+                          <span class="field-label">${t('Address')}</span>
+                          <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${d.address}</bdi>
+                      </div>`
+                    : d.type === 'prompt'
+                      ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
+                            <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
+                      : nothing}
                 <div class="buttons">
                     <button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>
                     ${d.type === 'confirm' && d.alternate
@@ -616,7 +857,7 @@ export class AimOverlays extends LitElement {
                               ${d.alternate}
                           </button>`
                         : nothing}
-                    <button type="submit" class="btn ${d.danger ? 'btn--danger' : ''}">
+                    <button type="submit" class="btn ${d.danger ? 'btn--danger' : ''}" ?disabled=${locked}>
                         ${d.confirm}
                     </button>
                 </div>
@@ -629,4 +870,16 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-overlays': AimOverlays;
     }
+}
+
+/**
+ * The modal card's size a kind registered (`registerDialog`'s `width` and
+ * `height`), as the custom properties `<aim-sheet>`'s card reads, for the
+ * slot it is drawn in; undefined for a kind that registered none, whose
+ * card keeps the sheet's defaults or its own inline style.
+ */
+export function slotSize(kind: string): string | undefined {
+    const { width, height } = dialogMeta(kind);
+    const parts = [width ? `--sheet-width: ${width}` : '', height ? `--sheet-height: ${height}` : ''].filter(Boolean);
+    return parts.length ? parts.join('; ') : undefined;
 }

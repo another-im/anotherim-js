@@ -28,7 +28,34 @@
  * properties on <html>, the accent family and the tokens drawn from it on
  * both sides; with the theme's own accent nothing is written.
  *
- * Do not add a token to one theme only: every view reads all twenty-nine.
+ * Do not add a token to one theme only: every view reads all thirty-one.
+ *
+ * `--accent-fill` is the accent as a fill under `--text-on-accent` (a
+ * button, the unread badge, a picked check), apart from `--accent`, the
+ * accent as words, a link or a ring: white words stand 4.5:1 off the fill
+ * and the accent 4.5:1 off the grounds and the incoming bubble it is
+ * written on (WCAG AA, 0.7.9). Night's #5b8def gave white words 3.23:1 and
+ * links on its #2c2c2c bubble 4.32:1, so its fill is a deeper and its
+ * accent a slightly lighter shade of it, hue and saturation kept. Day's
+ * are one colour, which meets both. A chosen accent (`state/accent.ts`)
+ * writes the same colour to both.
+ *
+ * Day's green (`--positive`: "Online", "Linked") and its dim words are a
+ * shade darker (0.7.9), the green to 4.5:1 off white, the dim words to
+ * 4.5:1 off a picked row's #e9e9e9; its chat side's accent too, so white
+ * words on it and it as a link on white both reach 4.5:1.
+ *
+ * `--text-on-negative` is the words on a red fill (a destructive button,
+ * the mention count, the app's red banner), as `--text-on-accent` is on the
+ * accent: white where white stands 4.5:1 off the theme's red, near-black
+ * where it does not (Night's light #f26d6d, which white reaches only 2.9:1).
+ *
+ * Day's chat-side dim words and our own bubble's meta line are ocean's
+ * slate, darkened (0.7.9) to 4.5:1 off every light ground they are drawn on
+ * -- the white ground and bubble, the message field, the wallpaper, our
+ * own pale blue bubble -- and 3:1 off a code block inside that bubble;
+ * ocean's #93a1b3 was 2.1-2.6:1. Its red is darkened too, so white words
+ * on it and the red words on white both reach 4.5:1.
  *
  * `--text-selection` and `--text-selection-text` are selected text (the
  * `::selection` rules in styles/app.css and views/shared-styles.ts), apart
@@ -85,11 +112,13 @@
     --chat-accent: var(--accent);
     --chat-accent2: var(--accent2);
     --chat-accent-deep: var(--accent-deep);
+    --chat-accent-fill: var(--accent-fill);
     --chat-positive: var(--positive);
     --chat-quote: var(--quote);
     --chat-negative: var(--negative);
     --chat-warning: var(--warning);
     --chat-text-on-accent: var(--text-on-accent);
+    --chat-text-on-negative: var(--text-on-negative);
     --chat-selection: var(--selection);
     --chat-text-selection: var(--text-selection);
     --chat-text-selection-text: var(--text-selection-text);
@@ -98,6 +127,8 @@
     --chat-wallpaper-ink: var(--wallpaper-ink);
     --chat-bubble-danger: var(--bubble-danger);
     --chat-bubble-danger-text: var(--bubble-danger-text);
+    --chat-fingerprint-s: var(--fingerprint-s);
+    --chat-fingerprint-l: var(--fingerprint-l);
 }
 
 /* Night: Signal Desktop's dark palette (it was `twilight`, and `night` before that): near-black, a grey incoming bubble, ultramarine for our own. The default, and the system's dark. */
@@ -117,14 +148,16 @@
     --receipt-edge: #1d4fc4;
     --text-primary: #e9e9e9;
     --text-dim: #a3a3a3;
-    --accent: #5b8def;
+    --accent: #6091ef;
     --accent2: #7fa6f5;
     --accent-deep: #3a76f0;
+    --accent-fill: #3270eb;
     --positive: #4ec27b;
     --quote: #7fa6f5;
     --negative: #f26d6d;
     --warning: #f0b04b;
     --text-on-accent: #ffffff;
+    --text-on-negative: #121212;
     --selection: #2e2e2e;
     --text-selection: #8ab4f8;
     --text-selection-text: #121212;
@@ -133,6 +166,9 @@
     --wallpaper-ink: #ffffff;
     --bubble-danger: #5a1f22;
     --bubble-danger-text: #ffe1e1;
+    /* A fingerprint group's colour, its hue its own (fingerprint.ts groupHue): every hue at 3:1 on the surface. */
+    --fingerprint-s: 55%;
+    --fingerprint-l: 68%;
 }
 
 /* Day, the window: Signal Desktop's light palette -- white, a grey incoming bubble, ultramarine for our own with white words on it. The system's light. */
@@ -151,15 +187,17 @@
     --receipt: #ffffff;
     --receipt-edge: #1d4fc4;
     --text-primary: #1b1b1b;
-    --text-dim: #6b6b6b;
+    --text-dim: #696969;
     --accent: #2c6bed;
     --accent2: #5b8def;
     --accent-deep: #1d4fc4;
-    --positive: #2e9d5b;
+    --accent-fill: #2c6bed;
+    --positive: #28874e;
     --quote: #1d4fc4;
     --negative: #d93025;
     --warning: #d98c00;
     --text-on-accent: #ffffff;
+    --text-on-negative: #ffffff;
     --selection: #e9e9e9;
     --text-selection: #1d4fc4;
     --text-selection-text: #ffffff;
@@ -168,6 +206,9 @@
     --wallpaper-ink: #2c6bed;
     --bubble-danger: #fbe0de;
     --bubble-danger-text: #6e1410;
+    /* A fingerprint group's colour, its hue its own (fingerprint.ts groupHue): every hue at 3:1 on the surface. */
+    --fingerprint-s: 60%;
+    --fingerprint-l: 35%;
 }
 
 /* Day, the chat side: Theme.qml's ocean -- white incoming bubbles, a pale blue tint for our own with dark words -- on Day's own very light ground and wallpaper, not ocean's blue, and a lighter message field (the user, 2026-10-12). */
@@ -180,19 +221,21 @@
     --chat-bubble-in: #ffffff;
     --chat-bubble-out: #d7e6fb;
     --chat-bubble-out-text: #29323d;
-    --chat-bubble-out-dim: #93a1b3;
+    --chat-bubble-out-dim: #56636f;
     --chat-receipt: #2c6aa6;
     --chat-receipt-edge: transparent;
     --chat-text-primary: #29323d;
-    --chat-text-dim: #93a1b3;
-    --chat-accent: #3b82c4;
+    --chat-text-dim: #5f6d7e;
+    --chat-accent: #387ab9;
     --chat-accent2: #6aa6dd;
     --chat-accent-deep: #2c6aa6;
+    --chat-accent-fill: #387ab9;
     --chat-positive: #2fae8f;
     --chat-quote: #2c8a66;
-    --chat-negative: #d9534f;
+    --chat-negative: #c73a36;
     --chat-warning: #dda01f;
     --chat-text-on-accent: #ffffff;
+    --chat-text-on-negative: #ffffff;
     --chat-selection: #a9cdf2;
     --chat-text-selection: #2c6aa6;
     --chat-text-selection-text: #ffffff;
@@ -201,6 +244,8 @@
     --chat-wallpaper-ink: #2c6bed;
     --chat-bubble-danger: #fde2e0;
     --chat-bubble-danger-text: #6b1813;
+    --chat-fingerprint-s: 60%;
+    --chat-fingerprint-l: 35%;
 }
 
 /* Day's shields (views/shield.ts) outlined in a darker shade of each one's
@@ -209,6 +254,25 @@
    A rule drawn from the palette, not a colour of it, so it stands apart. */
 html[data-theme="day"] {
     --shield-edge: color-mix(in srgb, currentColor 58%, #000);
+}
+
+/* An OTR secret chat's lock, where a room shows its group glyph
+   (views/secret-lock.ts): yellow while the peer's key is not verified, blue
+   once verified by an SMP question, green once the user compared the
+   fingerprint (the user, 2026-10-01). Not palette tokens: the hues are the
+   same whatever the accent, each shade 3.2:1 or more against the theme's
+   backgrounds, a row's hover and its selection (WCAG 1.4.11 asks 3:1 of a
+   graphic that carries meaning), which is why Day's yellow is an amber. */
+html[data-theme="night"] {
+    --lock-unverified: #f9b806;
+    --lock-smp: #4290f0;
+    --lock-manual: #22c365;
+}
+
+html[data-theme="day"] {
+    --lock-unverified: #8b6704;
+    --lock-smp: #1167d0;
+    --lock-manual: #15793f;
 }
 
 /* Sizes and shapes, which no palette changes. */

@@ -5,8 +5,11 @@ import { CHATLIST_DIALOGS, CHATLIST_OFFLINE, CHATLIST_ROOMS, CHATLIST_SORT } fro
 import { isPm } from './muc-pm.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
-import { isSelfChat } from './self-chat.js';
+import { isSelfChat, selfName } from './self-chat.js';
+import { tagMatches, tags } from './tags.js';
 import { roomMirror } from './room-mirror.js';
+import { gateways } from './gateways.js';
+import { linkedTelegram } from './add-contact.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -29,10 +32,26 @@ export type ChatSort = 'activity' | 'name';
  * state/preferences.ts) since 2026-10-12, read from the settings each time
  * so a write from elsewhere moves the list too.
  */
+/** A Telegram @username as typed into the search box (tackygram's jabber:iq:gateway takes it without the @). */
+const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
+
+/** The pause before the Telegram gateway is asked who an @username in the search box is. */
+export const USERNAME_ASK_MS = 400;
+
 export class ChatActions {
     #store: Store;
     #filter = '';
     #listeners = new Set<() => void>();
+    /**
+     * Usernames the list's search finds a contact by (#61), bare JID (lower
+     * case) to `@name` (lower case): a gateway contact's Telegram @username,
+     * from their vCard's NICKNAME (contact-info) or from the gateway's own
+     * answer to an @username typed into the search box.
+     */
+    #usernames = new Map<string, string>();
+    #askTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Waiting for the gateways to say Telegram is linked, for the @username typed. */
+    #offWait: (() => void) | undefined;
 
     constructor(store: Store) {
         this.#store = store;
@@ -75,7 +94,73 @@ export class ChatActions {
     setFilter(text: string): void {
         if (text === this.#filter) return;
         this.#filter = text;
+        this.#askUsername(text.trim());
         for (const fn of [...this.#listeners]) fn();
+    }
+
+    /**
+     * Remember that `jid` goes by `username` on its network (an `@name`), so
+     * the search box finds them by it (#61). Anything not shaped like one is
+     * ignored.
+     */
+    rememberUsername(jid: string, username: string): void {
+        const name = username.trim().toLowerCase();
+        if (!jid || !TELEGRAM_NAME.test(name)) return;
+        const key = jid.toLowerCase();
+        if (this.#usernames.get(key) === name) return;
+        this.#usernames.set(key, name);
+        if (this.#filter.trim()) for (const fn of [...this.#listeners]) fn();
+    }
+
+    /** The @username `jid` is known by, '' when none. */
+    usernameOf(jid: string): string {
+        return this.#usernames.get(jid.toLowerCase()) ?? '';
+    }
+
+    /**
+     * An @username typed into the search box: once the typing pauses, the
+     * linked Telegram gateway is asked whose it is (jabber:iq:gateway, as
+     * Add contact does), and the answer is remembered, so a contact or chat
+     * at that address is found by it. Nothing is asked for anything else,
+     * or with no Telegram linked.
+     */
+    #askUsername(q: string): void {
+        clearTimeout(this.#askTimer);
+        this.#askTimer = undefined;
+        this.#offWait?.();
+        this.#offWait = undefined;
+        const acc = this.#store.state.activeAccount;
+        if (!acc || !TELEGRAM_NAME.test(q) || [...this.#usernames.values()].includes(q.toLowerCase())) return;
+        // The domain's gateways, listed once if nothing has listed them yet.
+        const list = gateways(this.#store);
+        list.ensure(acc);
+        const ask = (): boolean => {
+            const g = linkedTelegram(list.list(acc));
+            if (!g) return false;
+            this.#store.backend.request<unknown>('gateway', 'translate', { acc, jid: g.jid, address: q.slice(1) }).then(
+                (v) => {
+                    const jid = typeof v === 'string' ? v : '';
+                    if (jid) this.rememberUsername(jid, q);
+                },
+                () => {
+                    // No such user, or the gateway is away: nothing more is found.
+                },
+            );
+            return true;
+        };
+        this.#askTimer = setTimeout(() => {
+            this.#askTimer = undefined;
+            if (ask()) return;
+            // Telegram not known to be linked yet (its registration or presence
+            // still being read): asked once it is, while the same words stand.
+            const off = list.subscribe(() => {
+                if (ask()) {
+                    off();
+                    if (this.#offWait === off) this.#offWait = undefined;
+                }
+            });
+            this.#offWait = off;
+        }, USERNAME_ASK_MS);
     }
 
     subscribe(fn: () => void): () => void {
@@ -205,7 +290,7 @@ export class ChatActions {
 
     /**
      * The close verb as the menus and Ctrl+W offer it: "Leave and close…"
-     * for a room we are in, "Close chat" for anything else. Saved messages
+     * for a room we are in, "Close chat" for anything else. The self chat
      * is never closed: it is the one row every account keeps.
      */
     closeEntry(acc: string, chat: ChatEntry): MenuItem | null {
@@ -229,7 +314,7 @@ export class ChatActions {
     }
 
     /**
-     * `rows` in the order the list draws them: Saved messages first once it
+     * `rows` in the order the list draws them: the self chat first once it
      * is pinned, above the other pins, whatever the sort (unpinned it is any
      * chat, in its place); then the pinned run, in pin order, under either
      * sort -- a pin is
@@ -267,12 +352,23 @@ export class ChatActions {
         return this.#filter.trim() ? [...chats, ...this.contacts(rows, acc)] : chats;
     }
 
-    /** `visible`'s conversations alone: the list's "Chats" section while the search box holds words. */
+    /**
+     * `visible`'s conversations alone: the list's "Chats" section while the
+     * search box holds words. Otherwise narrowed by the tag in front while
+     * the tag bar is out (state/tags.ts); a search looks past the tag.
+     */
     chats(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
+        const mine = this.untagged(rows, acc);
+        if (q) return mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
+        const filter = tags(this.#store).filter;
+        return Object.keys(filter).length ? mine.filter((c) => tagMatches(filter, c, chatAcc(c, acc))) : mine;
+    }
+
+    /** The account in front's conversations as the sort button's switches leave them, before any tag or search: what the tag bar counts. */
+    untagged(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const shown = this.shown;
-        const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
-        return q ? mine.filter((c) => matchesFilter(c, q, acc)) : mine;
+        return this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
     }
 
     /**
@@ -289,7 +385,7 @@ export class ChatActions {
         const q = this.#filter.trim().toLowerCase();
         if (!q) return [];
         const mine = rows.filter((c) => chatAcc(c, acc) === acc);
-        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc));
+        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
         const known = new Set(mine.map((c) => c.jid));
         for (const r of this.#store.state.roster) {
             if (known.has(r.jid)) continue;
@@ -308,9 +404,14 @@ export class ChatActions {
                 ...(r.subscription ? { subscription: r.subscription } : {}),
                 acc,
             };
-            if (matchesFilter(c, q, acc)) out.push(c);
+            if (matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc))) out.push(c);
         }
         return out.sort(byName);
+    }
+
+    /** Our name for the chat with ourselves, which the search finds it by; '' for any other row (and nothing asked for it). */
+    #selfName(c: ChatEntry, acc: string): string {
+        return isSelfChat(c, chatAcc(c, acc)) ? selfName(this.#store, chatAcc(c, acc)) : '';
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {
@@ -324,7 +425,7 @@ export class ChatActions {
  * message either way -- `last_message`, or the `last_activity` stamp a
  * backend from before it sends -- a room we are in or meant to be (joined,
  * joining, or set to autojoin; a bookmark we left is the address book), a
- * chat with a draft, or Saved messages (a row that exists to be opened).
+ * chat with a draft, or the self chat (a row that exists to be opened).
  */
 /** What the list shows, from the sort button's menu. */
 export interface ChatShown {
@@ -352,6 +453,9 @@ export function shownBy(c: ChatEntry, shown: ChatShown, acc: string): boolean {
 
 export function isActive(c: ChatEntry): boolean {
     if (c.last_activity > 0 || c.last_message) return true;
+    // A secret chat is listed from its first moment, a request or a start
+    // with nothing said yet: it exists to be answered or written in.
+    if (c.kind === 'secret') return true;
     if (c.groupchat) {
         if (c.room_state === 'joined' || c.room_state === 'joining') return true;
         if (c.autojoin === true || (c.autojoin as unknown) === 1) return true;
@@ -415,7 +519,7 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
 }
 
 /**
- * Saved messages -- any account's, each row judged by its own account --
+ * The self chat -- any account's, each row judged by its own account --
  * once pinned, before every other row, above the other pins whatever its
  * place among them; unpinned it is an ordinary chat, 0 here, in its place
  * by activity or name (the user, 2026-10-12: "Saved messages - not pinned
@@ -433,12 +537,17 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
 
 /**
  * Whether the search box's `q` (trimmed, lower case) finds `c`: in its name
- * or its JID, and for Saved messages also in the name the row shows. `acc`
- * stands in for a row with no account of its own.
+ * or its JID, in the @username it is known by (`username`, a gateway
+ * contact's, #61), and for the chat with oneself also in the name the row
+ * shows, ours (`self`, state/self-chat.ts selfName). `acc` stands in for a
+ * row with no account of its own.
  */
-export function matchesFilter(c: ChatEntry, q: string, acc: string): boolean {
+export function matchesFilter(c: ChatEntry, q: string, acc: string, username = '', self = ''): boolean {
     if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
-    return isSelfChat(c, chatAcc(c, acc)) && t('Saved messages').toLowerCase().includes(q);
+    if (username && username.toLowerCase().includes(q)) return true;
+    // A secret chat is found by its contact as the ordinary chat is.
+    if (c.kind === 'secret' && (c.peer ?? '').toLowerCase().includes(q)) return true;
+    return !!self && isSelfChat(c, chatAcc(c, acc)) && self.toLowerCase().includes(q);
 }
 
 /** Pinned before unpinned, and within the run by place; 0 for two chats neither pinned. */
@@ -458,8 +567,10 @@ export function chatActions(store: Store): ChatActions {
  * What the row menu says under a room's title (`ChatRowMenu.qml`
  * `statusLine`). States nobody can do anything about say nothing.
  */
-export function roomStatusLine(chat: ChatEntry): string {
+export function roomStatusLine(chat: ChatEntry, verifying = false): string {
     if (!chat.groupchat) return '';
+    // The room holds our join for its CAPTCHA (state/captcha.ts).
+    if (verifying && chat.room_state !== 'joined') return t('Waiting for verification…');
     switch (chat.room_state) {
         case 'error': {
             const reason = joinFailure(chat);
@@ -521,10 +632,16 @@ export interface RoomGate {
     failed: boolean;
     /** The nickname was in use: another can be picked. */
     nick: boolean;
+    /** The room asks a CAPTCHA before it lets us in: "Verify…" brings its dialog back. */
+    verify?: boolean;
 }
 
-export function roomGate(chat: ChatEntry, connected: boolean): RoomGate | null {
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false): RoomGate | null {
     if (!chat.groupchat || !connected) return null;
+    // The join waits for our answer (state/captcha.ts): nothing goes to the room till then.
+    if (verifying && chat.room_state !== 'joined') {
+        return { why: t('This room asks you to verify before it lets you in.'), failed: false, nick: false, verify: true };
+    }
     switch (chat.room_state) {
         case 'error':
             return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: chat.room_error === 'conflict' };

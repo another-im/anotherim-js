@@ -5,11 +5,12 @@ import type { GatewayResolution } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { startResolved } from '../state/gateways.js';
 import { PeopleFinder, type PeopleState, type PersonHit } from '../state/people.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './avatar.js';
 import './sheet.js';
+import { askContactName } from '../state/contact-name.js';
 
 /**
  * "Find people", from the Contacts window and the pencil's menu: the server's
@@ -41,7 +42,6 @@ export class AimFindPeopleSheet extends LitElement {
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
                 display: contents;
-                --sheet-width: 440px;
             }
 
             .intro {
@@ -98,7 +98,7 @@ export class AimFindPeopleSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Find people')}>${this.#body()}</aim-sheet>`;
+        return html`<aim-sheet data-sheet="find-people" heading=${t('Find people')}>${this.#body()}</aim-sheet>`;
     }
 
     #body() {
@@ -168,8 +168,8 @@ export class AimFindPeopleSheet extends LitElement {
                 <span class="l1">${title}</span>
                 ${title !== h.jid ? html`<span class="l2">${h.jid}</span>` : nothing}
             </span>
-            <button class="btn btn--quiet open-chat" @click=${() => this.#start(h, false)}>${t('Open chat')}</button>
-            <button class="btn add" @click=${() => this.#start(h, true)}>${t('Add')}</button>
+            <button class="btn btn--quiet open-chat" @click=${() => void this.#start(h, false)}>${t('Open chat')}</button>
+            <button class="btn add" @click=${() => void this.#start(h, true)}>${t('Add')}</button>
         </li>`;
     }
 
@@ -179,9 +179,14 @@ export class AimFindPeopleSheet extends LitElement {
     };
 
     /** A chat to open; with `add`, a contact first, named as the directory names them. */
-    #start(h: PersonHit, add: boolean) {
+    async #start(h: PersonHit, add: boolean) {
         const r: GatewayResolution = { kind: 'xmpp', jid: h.jid, gateway: '', label: h.name || h.jid, ok: true, error: '' };
-        void startResolved(this.store, this.acc, r, { name: h.name, add }).catch(() => {
+        // The directory's name is the one they listed themselves under:
+        // offered, never copied unasked (state/contact-name.ts); a cancel
+        // leaves the sheet as it was.
+        const name = add && h.name.trim() ? await askContactName(this.store, { acc: this.acc, jid: h.jid, name: h.name }) : '';
+        if (name === null) return;
+        void startResolved(this.store, this.acc, r, { name, add }).catch(() => {
             // The chat is open; a roster refusal shows up on its row.
         });
         this.#close();
@@ -198,7 +203,7 @@ function domainOf(acc: string): string {
     return at < 0 ? acc : acc.slice(at + 1);
 }
 
-registerSheet('find-people', (props, { store }) => {
+registerDialog('find-people', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-find-people-sheet .store=${store} .acc=${acc}></aim-find-people-sheet>`;
 });

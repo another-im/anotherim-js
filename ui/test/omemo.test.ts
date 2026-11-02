@@ -174,46 +174,118 @@ describe('<aim-trust-list>', () => {
         return { transport, store, el };
     }
 
-    it('draws a picker per device, "Compromised" for a pinned one, and "Set all" from two', async () => {
+    it('draws a trust button per device, "Compromised" for a pinned one, "Set all keys…" from two, the inactive under a fold', async () => {
         const { transport, el } = await mounted(PEER, false);
         transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
-        // The device no list names is behind "Show inactive devices".
+        // The device no list names is under "Inactive keys", folded.
         expect(root.querySelectorAll('.device')).toHaveLength(3);
-        expect(root.querySelectorAll('.device aim-trust-picker')).toHaveLength(2);
-        expect(root.querySelector('.compromised')?.textContent).toContain('Compromised - key changed');
-        expect(root.querySelector('.set-all-picker')).toBeTruthy();
+        expect(root.querySelectorAll('.device button.trust')).toHaveLength(2);
+        expect(root.querySelector('aim-trust-picker')).toBeNull();
+        expect(root.querySelector('.trust.compromised')?.textContent).toContain('Compromised - key changed');
+        expect(root.querySelector('.device[data-device="13"] button.trust')).toBeNull();
+        expect(root.querySelector('.foot .set-all')?.textContent?.trim()).toBe('Set all keys…');
+        expect(root.querySelector('.foot .clear-inactive')?.textContent?.trim()).toBe('Remove unused keys…');
         expect(root.querySelector('.own')).toBeFalsy();
-        expect(root.querySelector('.clear-inactive')).toBeNull();
-        const show = root.querySelector<HTMLButtonElement>('.show-inactive')!;
-        expect(show.textContent).toContain('Show 1 inactive device');
-        expect(show.getAttribute('aria-expanded')).toBe('false');
-        show.click();
+        const fold = root.querySelector<HTMLButtonElement>('.fold')!;
+        expect(fold.textContent?.trim()).toBe('Inactive keys');
+        expect(fold.getAttribute('aria-expanded')).toBe('false');
+        fold.click();
         await el.updateComplete;
-        expect(show.getAttribute('aria-expanded')).toBe('true');
-        // "(inactive)" beside a device that has gone quiet, after the active ones.
-        const fps = [...root.querySelectorAll('aim-fingerprint')];
-        expect(fps.map((f) => (f as HTMLElement & { note: string }).note)).toEqual(['', '', '', '(inactive)']);
+        expect(fold.getAttribute('aria-expanded')).toBe('true');
+        // Dimmed, its trust a plain word with no menu: a trusted key gone quiet is "Unused".
+        const gone = root.querySelector<HTMLElement>('.inactive-devices .device[data-device="12"]')!;
+        expect(gone.classList.contains('inactive')).toBe(true);
+        expect(gone.querySelector('button.trust')).toBeNull();
+        expect(gone.querySelector('.trust.plain')?.textContent?.trim()).toBe('Unused');
+        expect(gone.querySelector('.shield svg[data-icon=schedule]')).not.toBeNull();
         el.remove();
     });
 
-    it('sends the pick for its device', async () => {
+    it('a refused key gone quiet says "Not trusted", plainly', async () => {
         const { transport, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trust_list', [{ device: 7, active: false, trust: 'untrusted', fingerprint: FP }]);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.fold')!.click();
+        await el.updateComplete;
+        const row = root.querySelector<HTMLElement>('.device[data-device="7"]')!;
+        expect(row.querySelector('.trust.plain.refused')?.textContent?.trim()).toBe('Not trusted');
+        expect(row.querySelector('button.trust')).toBeNull();
+        // One inactive key and no active: no Set all keys…, but Remove unused keys….
+        expect(root.querySelector('.set-all')).toBeNull();
+        expect(root.querySelector('.clear-inactive')).not.toBeNull();
+    });
+
+    it('the trust menu has Verified, Accepted and Not trusted, and each sends its trust', async () => {
+        const { transport, store, el } = await mounted(PEER, false);
         transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         await el.updateComplete;
-        // The first active row with a picker: 11 (13 is compromised, 4242 comes after).
-        const picker = el.shadowRoot!.querySelectorAll('.device aim-trust-picker')[0]!;
-        await (picker as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
-        picker.shadowRoot!.querySelector<HTMLButtonElement>('button[data-value="untrusted"]')!.click();
-        expect(transport.calls('omemo', 'trust').at(-1)![0]).toEqual({
-            acc: ACC,
-            jid: PEER,
-            device: 11,
-            state: 'untrusted',
-        });
+        // The first active row with a menu: 11 (13 is compromised, 4242 comes after).
+        const button = el.shadowRoot!.querySelector<HTMLButtonElement>('.device[data-device="11"] button.trust')!;
+        expect(button.textContent?.trim()).toBe('Undecided');
+        expect(button.classList.contains('undecided')).toBe(true);
+        const pick = (label: string) => {
+            button.click();
+            const menu = store.ui.state.menu!;
+            expect(menu.items.map((i) => [i.label, i.subtitle ?? ''])).toEqual([
+                ['Verified', 'checked by you'],
+                ['Accepted', 'trusted, not checked'],
+                ['Not trusted', ''],
+            ]);
+            // Undecided ticks none: there is no "Undecided" to pick.
+            expect(menu.items.map((i) => i.checked)).toEqual([false, false, false]);
+            menu.items.find((i) => i.label === label)!.run();
+            return transport.calls('omemo', 'trust').at(-1)![0];
+        };
+        expect(pick('Verified')).toEqual({ acc: ACC, jid: PEER, device: 11, state: 'trusted' });
+        expect(pick('Accepted')).toEqual({ acc: ACC, jid: PEER, device: 11, state: 'trusted', blind: 1 });
+        expect(pick('Not trusted')).toEqual({ acc: ACC, jid: PEER, device: 11, state: 'untrusted' });
+        el.remove();
+    });
+
+    it('the menu ticks where a key stands and sends nothing for it', async () => {
+        const { transport, store, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trust_list', [
+            { device: 1, active: true, trust: 'trusted', fingerprint: FP, verified: true },
+            { device: 2, active: true, trust: 'trusted', fingerprint: FP, verified: false },
+        ]);
+        await flush();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.device[data-device="2"] button.trust')!.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.checked)).toEqual([false, true, false]);
+        menu.items[1]!.run();
+        expect(transport.calls('omemo', 'trust')).toHaveLength(0);
+        el.remove();
+    });
+
+    it('"Set all keys…" sets every active key not already there, through the same three entries', async () => {
+        const { transport, store, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trust_list', [
+            { device: 1, active: true, trust: 'trusted', fingerprint: FP, verified: true },
+            { device: 2, active: true, trust: 'undecided', fingerprint: FP },
+            { device: 3, active: false, trust: 'undecided', fingerprint: FP },
+            { device: 4, active: true, trust: 'compromised', fingerprint: FP },
+        ]);
+        await flush();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.set-all')!.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['Verified', 'Accepted', 'Not trusted']);
+        // The keys disagree: nothing ticked.
+        expect(menu.items.map((i) => i.checked)).toEqual([false, false, false]);
+        menu.items[0]!.run();
+        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER, device: 2, state: 'trusted' }]);
+        menu.items[1]!.run();
+        expect(transport.calls('omemo', 'trust').slice(1).map(([a]) => a)).toEqual([
+            { acc: ACC, jid: PEER, device: 1, state: 'trusted', blind: 1 },
+            { acc: ACC, jid: PEER, device: 2, state: 'trusted', blind: 1 },
+        ]);
         el.remove();
     });
 
@@ -228,9 +300,9 @@ describe('<aim-trust-list>', () => {
         const root = el.shadowRoot!;
         const mine = root.querySelector<HTMLElement & { note: string }>('.own aim-fingerprint')!;
         expect(mine.note).toBe('this device');
-        // Our inactive device is not drawn: Clear inactive devices stands for it.
+        // Our inactive device under the fold; Remove unused keys… for it.
         expect(root.querySelectorAll('.device')).toHaveLength(2);
-        expect(root.querySelector('.show-inactive')).toBeNull();
+        expect(root.querySelector('.fold')).not.toBeNull();
         expect(root.querySelector('.clear-inactive')).toBeTruthy();
         const box = root.querySelector<HTMLInputElement>('.blind-trust')!;
         expect(box.checked).toBe(false);
@@ -268,8 +340,10 @@ describe('<aim-trust-list>', () => {
         ]);
         await flush();
         await el.updateComplete;
-        const states = [...el.shadowRoot!.querySelectorAll('.device .state')].map((n) => n.textContent?.trim());
-        expect(states).toEqual(['Verified', 'Trusted, not verified']);
+        const states = [...el.shadowRoot!.querySelectorAll('.device .trust')].map((n) => n.textContent?.trim());
+        expect(states).toEqual(['Verified', 'Accepted']);
+        expect(el.shadowRoot!.querySelector('.device[data-device="1"] .trust.verified svg[data-icon=shieldCheck]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.device[data-device="2"] .trust.accepted svg[data-icon=shield]')).not.toBeNull();
         expect(el.shadowRoot!.querySelectorAll('.device.blind')).toHaveLength(1);
         el.remove();
     });
@@ -388,10 +462,11 @@ describe('a device whose key has not arrived', () => {
         const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.device')];
         const keyless = rows.find((r) => r.textContent!.includes('#5'))!;
         expect(keyless.querySelector('aim-fingerprint')).toBeNull();
-        expect(keyless.querySelector('aim-trust-picker')).toBeNull();
+        expect(keyless.querySelector('button.trust')).toBeNull();
+        expect(keyless.querySelector('.trust.plain')).not.toBeNull();
         expect(keyless.querySelector('.no-key')?.textContent).toContain('Its key has not arrived yet');
         // A row with its key is drawn as ever.
-        expect(rows.find((r) => r.textContent!.includes('#21'))!.querySelector('aim-trust-picker')).not.toBeNull();
+        expect(rows.find((r) => r.textContent!.includes('#21'))!.querySelector('button.trust')).not.toBeNull();
         el.remove();
     });
 });

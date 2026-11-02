@@ -20,9 +20,15 @@ pub const WANTED: [&str; 5] = ["Incoming", "Outgoing", "Active", "Ended", "Faile
 /// backend writes none. A name is a plain identifier, so one with an escape
 /// in it is not a name.
 pub fn call_event(frame: &str) -> Option<(&str, &str)> {
+    module_event(frame, "calls")
+}
+
+/// `["event","<module>","<Name>",{...}]` as (name, the argument object's
+/// JSON) for that module, None for every other frame.
+fn module_event<'a>(frame: &'a str, module: &str) -> Option<(&'a str, &'a str)> {
     let rest = frame.trim_start().strip_prefix('[')?.trim_start();
     let rest = rest.strip_prefix("\"event\"")?.trim_start().strip_prefix(',')?.trim_start();
-    let rest = rest.strip_prefix("\"calls\"")?.trim_start().strip_prefix(',')?.trim_start();
+    let rest = rest.strip_prefix('"')?.strip_prefix(module)?.strip_prefix('"')?.trim_start().strip_prefix(',')?.trim_start();
     let rest = rest.strip_prefix('"')?;
     let end = rest.find('"')?;
     let name = &rest[..end];
@@ -40,6 +46,38 @@ pub fn call_event(frame: &str) -> Option<(&str, &str)> {
 /// The frames `call_event` reads that Kotlin is told about.
 pub fn wanted_call_event(frame: &str) -> Option<(&str, &str)> {
     call_event(frame).filter(|(name, _)| WANTED.contains(name))
+}
+
+/// The name Kotlin hears a `notify <Sealed>` by (`NativeCalls.onCallEvent`).
+pub const SEALED: &str = "notify.Sealed";
+
+/// libtacky's `notify <Sealed>`, the argument object's JSON: a message the
+/// call tier kept sealed while the messages were locked with the phone,
+/// who and never what. The page tells it when it runs; in the background
+/// it is paused, and the call tier's session is up, so the server pushes
+/// nothing either: the shell tells it (`SealedNotices.kt`).
+pub fn sealed_event(frame: &str) -> Option<&str> {
+    module_event(frame, "notify").filter(|(name, _)| *name == "Sealed").map(|(_, object)| object)
+}
+
+/// The name Kotlin hears a `notify <SealedRead>` by.
+pub const SEALED_READ: &str = "notify.SealedRead";
+
+/// The name Kotlin hears a `message <OwnRead>` by.
+pub const OWN_READ: &str = "message.OwnRead";
+
+/// A chat read or written on another device, for the shell to withdraw its
+/// notice while the page is paused (the user, 2026-11-01: "739 new
+/// notifications" from a chat answered on the desktop): libtacky's call
+/// tier says `notify <SealedRead>` (a sent carbon, a `<displayed/>`
+/// marker's, a XEP-0490 read position, with the messages locked), a full
+/// client `message <OwnRead>` (the read watermark moved, here or on another
+/// device). As (the name Kotlin hears, the argument object's JSON).
+pub fn read_event(frame: &str) -> Option<(&'static str, &str)> {
+    if let Some((name, object)) = module_event(frame, "notify") {
+        return (name == "SealedRead").then_some((SEALED_READ, object));
+    }
+    module_event(frame, "message").filter(|(name, _)| *name == "OwnRead").map(|(_, object)| (OWN_READ, object))
 }
 
 #[cfg(test)]
@@ -66,6 +104,38 @@ mod tests {
         assert_eq!(call_event(r#"["event","calls","Incoming","not an object"]"#), None);
         assert_eq!(call_event(r#"["event","calls","Incoming",{}"#), None);
         assert_eq!(call_event("not a frame"), None);
+    }
+
+    #[test]
+    fn a_sealed_notice_is_its_object_and_nothing_else_is() {
+        assert_eq!(
+            sealed_event(r#"["event","notify","Sealed",{"acc":"a@x","chat":"b@x","kind":"chat"}]"#),
+            Some(r#"{"acc":"a@x","chat":"b@x","kind":"chat"}"#)
+        );
+        assert_eq!(sealed_event(r#"["event","notify","Notify",{"acc":"a@x"}]"#), None);
+        assert_eq!(sealed_event(r#"["event","calls","Sealed",{}]"#), None);
+        assert_eq!(sealed_event(r#"["event","notifyx","Sealed",{}]"#), None);
+        assert_eq!(sealed_event(r#"["result","t",{}]"#), None);
+        assert_eq!(call_event(r#"["event","notify","Incoming",{}]"#), None);
+    }
+
+    #[test]
+    fn a_chat_read_elsewhere_is_its_name_and_its_object() {
+        assert_eq!(
+            read_event(r#"["event","notify","SealedRead",{"acc":"a@x","chat":"b@x","timestamp":1}]"#),
+            Some((SEALED_READ, r#"{"acc":"a@x","chat":"b@x","timestamp":1}"#))
+        );
+        assert_eq!(
+            read_event(r#"["event","message","OwnRead",{"acc":"a@x","jid":"b@x","timestamp":1}]"#),
+            Some((OWN_READ, r#"{"acc":"a@x","jid":"b@x","timestamp":1}"#))
+        );
+        assert_eq!(read_event(r#"["event","notify","Sealed",{"acc":"a@x"}]"#), None);
+        assert_eq!(read_event(r#"["event","message","New",{"acc":"a@x"}]"#), None);
+        assert_eq!(read_event(r#"["event","calls","OwnRead",{}]"#), None);
+        assert_eq!(read_event(r#"["event","chatlist","SealedRead",{}]"#), None);
+        assert_eq!(read_event(r#"["result","t",{}]"#), None);
+        // the sealed message's own reading is untouched
+        assert_eq!(sealed_event(r#"["event","notify","SealedRead",{}]"#), None);
     }
 
     #[test]

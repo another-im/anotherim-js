@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { BackupFormat } from '../protocol/model.js';
 import { backupControl, defaultBackupName, type BackupControl } from '../state/backup.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { t } from '../i18n/index.js';
@@ -95,7 +95,7 @@ export class AimBackupSheet extends LitElement {
         const pick = (format: BackupFormat) => () => {
             if (!b.busy) this.format = format;
         };
-        return html`<aim-sheet heading=${t('Back up')}>
+        return html`<aim-sheet data-sheet="backup" heading=${t('Back up')}>
             <form id="backup" @submit=${this.#run}>
                 <fieldset class="field format">
                     <legend class="top">${t('What to write')}</legend>
@@ -184,7 +184,7 @@ export class AimBackupSheet extends LitElement {
         const b = this.#backup!;
         const r = b.result!;
         const where = b.savedTo ? t('Saved to {path}.', { path: b.savedTo }) : t('Saved to your downloads.');
-        return html`<aim-sheet heading=${t('Backed up')}>
+        return html`<aim-sheet data-sheet="backup" heading=${t('Backed up')}>
             <p class="result" role="status">
                 <strong>${b.savedAs || defaultBackupName(new Date(), this.format)}</strong>, ${sizeText(r.bytes)}. ${where}
                 ${r.accounts.length
@@ -211,7 +211,7 @@ export class AimBackupSheet extends LitElement {
     };
 }
 
-registerSheet('backup', (_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`);
+registerDialog('backup', { surfaces: ['modal'] }, (_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`);
 
 declare global {
     interface HTMLElementTagNameMap {

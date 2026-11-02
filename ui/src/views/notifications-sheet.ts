@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { Push, type PushState, type PushStatus } from '../state/push.js';
+import { Push, SERVER_MUTE_LISTS, serverMuteLists, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon } from './icon.js';
@@ -11,12 +11,15 @@ import { NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE, NOTIFY_THROTTLE_CHOIC
 import { NOTICE_SOUNDS, noticeSound, noticeSoundLabel, noticeSoundName, noticeSoundOffered, noticeSoundUrl } from '../state/notifications.js';
 import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
+import { trayOf } from '../state/tray.js';
+import { deliveryOf } from '../state/delivery.js';
+import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
 
 /**
  * Notifications, per device: whether this browser (or the desktop, or the
  * phone) may show notices, on Settings' Notifications page; and whether one
  * account's messages reach it while no tab is open, on that account's page
- * under Settings, Accounts (`aim-account-push`). The user, 2026-10-12: "in
+ * from the account menu (`aim-account-push`, account-page.ts). The user, 2026-10-12: "in
  * the Settings menu, as for Notifications, we may configure here
  * notification settings itself, not the push state - pushes go into
  * accounts and connection info".
@@ -43,251 +46,373 @@ const STATUS: Record<PushStatus, string> = {
     error: t('Failed'),
 };
 
+/** An account's push row on its page (`aim-account-push`): the address and what push does for it, the state at the right, Retry beside it. */
+const accountPushStyles = css`
+    :host {
+        display: block;
+    }
+
+    .settings {
+        max-width: none;
+    }
+
+    .row.account {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .row.account .text {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .row.account .acc {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .row.account .detail {
+        display: block;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    .status {
+        flex: 0 0 auto;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    .status--on {
+        color: var(--positive);
+    }
+
+    .status--error,
+    .status--denied {
+        color: var(--negative);
+    }
+`;
+
+/**
+ * The Notifications page's rows, its sound list among them (#40): each
+ * sound a choice on the left, its play button on the right. In the
+ * Preferences' own styles, since `aim-notification-settings` draws into
+ * their tree.
+ */
+export const notificationStyles = css`
+    aim-notification-settings {
+        display: contents;
+    }
+
+    .row.block.sound-list {
+        gap: 0;
+        padding-top: 0;
+        padding-bottom: 6px;
+    }
+
+    .sound-choice {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .sound-choice .pick {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 40px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: var(--radius-control);
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .sound-choice .pick:hover {
+        background: var(--menu-hover);
+    }
+
+    .sound-choice .mark {
+        width: 20px;
+        display: grid;
+        place-items: center;
+        color: var(--accent);
+    }
+`;
+
+/**
+ * Settings, Notifications (the user, 2026-10-27: the page was "cringe --
+ * useful is less than half"): one card, no headings, of what is worth
+ * choosing --
+ *
+ * - in a browser tab, whether this browser may notify at all (the
+ *   permission is asked from that switch's click, never at start);
+ * - on Android, "Allow calls over the lock screen" while the system
+ *   withholds it;
+ * - Sound, where the app plays its own: a picker with Off first, the
+ *   sounds each with a play button; Off silences the quieter sound in the
+ *   open chat too, which follows the same switch;
+ * - Combine notifications, the throttle's window;
+ * - on the desktop, "Stay connected when closed", the one delivery control
+ *   there, with the UnifiedPush hint as its line only while it is off and
+ *   no distributor answers;
+ * - on Android, Delivery with its Fix… only while something needs fixing
+ *   (battery optimisation, no distributor, notifications not allowed).
+ *
+ * Drawn into the Preferences' own tree (no shadow root), so Settings'
+ * search finds its rows as any other; `notificationStyles` is in theirs.
+ */
 @customElement('aim-notification-settings')
 export class AimNotificationSettings extends LitElement {
-    static override styles = [
-        sharedStyles,
-        settingsStyles,
-        css`
-            :host {
-                display: block;
-            }
-
-            .settings {
-                max-width: none;
-            }
-
-            /* An account's row: the address and what push does for it, the
-               state at the right, Retry beside it when there is something
-               to retry. */
-            .row.account {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-            }
-
-            .row.account .text {
-                flex: 1;
-                min-width: 0;
-            }
-
-            .row.account .acc {
-                display: block;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .row.account .detail {
-                display: block;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
-            .status {
-                flex: 0 0 auto;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
-            .status--on {
-                color: var(--positive);
-            }
-
-            .status--error,
-            .status--denied {
-                color: var(--negative);
-            }
-
-            /* Notification sound's picker (#40): each sound a choice on the
-               left, its play button on the right. */
-            .row.block.sound-list {
-                gap: 0;
-                padding-top: 0;
-                padding-bottom: 6px;
-            }
-
-            .sound-choice {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-            }
-
-            .sound-choice .pick {
-                flex: 1 1 auto;
-                min-width: 0;
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                min-height: 40px;
-                padding: 0 8px;
-                border: 0;
-                border-radius: var(--radius-control);
-                background: none;
-                color: inherit;
-                font: inherit;
-                text-align: left;
-                cursor: pointer;
-            }
-
-            .sound-choice .pick:hover {
-                background: var(--menu-hover);
-            }
-
-            .sound-choice .mark {
-                width: 20px;
-                display: grid;
-                place-items: center;
-                color: var(--accent);
-            }
-        `,
-    ];
-
     @property({ attribute: false }) store!: Store;
-
-    /** In the desktop preferences dialog: its pane's section look (`.settings.paned`). */
-    @property({ type: Boolean }) paned = false;
-
     @state() private push!: PushState;
-    /** Notification sound's list is open under its row. */
+    /** The sound list is open under its row. */
     @state() private soundsOpen = false;
-
+    @state() private rev = 0;
     /** The picker's preview: the notice's own player, on the sound asked for. */
     #previewName = NOTICE_SOUNDS[0]!.name;
     #preview = noticeSound(() => noticeSoundUrl(this.#previewName));
+    #off: Array<() => void> = [];
 
-    #off: (() => void) | undefined;
-    #offSettings: (() => void) | undefined;
+    protected override createRenderRoot() {
+        return this;
+    }
 
     override connectedCallback() {
         super.connectedCallback();
         const push = pushOf(this.store);
         this.push = push.state;
-        this.#off = push.subscribe((s) => (this.push = s));
-        this.#offSettings = this.store.settings.subscribe((key) => {
-            if (key === NOTIFY_SOUND || key === NOTIFY_SOUND_NAME || key === NOTIFY_THROTTLE) this.requestUpdate();
-        });
+        const bump = () => this.rev++;
+        this.#off.push(
+            push.subscribe((s) => (this.push = s)),
+            this.store.settings.subscribe((key) => {
+                if (key === NOTIFY_SOUND || key === NOTIFY_SOUND_NAME || key === NOTIFY_THROTTLE || key === SERVER_MUTE_LISTS) bump();
+            }),
+            trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
+            deliveryOf(this.store).subscribe(bump),
+        );
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        this.#off?.();
-        this.#offSettings?.();
+        for (const off of this.#off.splice(0)) off();
     }
 
     override render() {
-        const desktop = TauriTransport.available();
-        return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${desktop ? this.#desktop() : nothing}
-            ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
-            ${this.#alerts(noticeSoundOffered())}
-        </div>`;
-    }
-
-    #desktop() {
-        // The Android app's notices are the shell's own (AndroidNotifier),
-        // not a desktop's, and the sentence says so there.
-        return card({ title: t('This device'), cls: 'desktop' }, [
-            noteRow(
-                androidShell()
-                    ? t(
-                          'New messages are announced by the app while it is open, one notice per conversation, and withdrawn once you have read them here or on another device.',
-                      )
-                    : t(
-                          'New messages are announced by your desktop while another.im is running, one notice per conversation, and withdrawn once you have read them here or on another device.',
-                      ),
-            ),
+        const shell = TauriTransport.available();
+        const android = !!androidShell();
+        const sound = noticeSoundOffered();
+        return card({ title: t('Notifications'), cls: 'notices', bare: true }, [
+            ...(shell ? this.#shellPushRow() : this.#browserRows()),
             ...this.#lockScreenCalls(),
+            ...(sound ? this.#soundRows() : []),
+            this.#combineRow(),
+            this.#serverMutesRow(),
+            android ? nothing : this.#trayIconRow(),
+            android ? nothing : this.#stayRow(),
+            this.#deliveryRow(),
         ]);
     }
 
+    /** A browser tab: whether it may notify, the permission asked from the switch's click. */
+    #browserRows() {
+        const p = this.push;
+        if (p.permission === 'unsupported') {
+            return [
+                noteRow(
+                    window.isSecureContext
+                        ? t('This browser cannot show notifications for another.im.')
+                        : t('This browser cannot show notifications for another.im on a page that is not served over https.'),
+                    { cls: 'browser-unsupported' },
+                ),
+            ];
+        }
+        if (p.permission === 'denied') {
+            return [noteRow(t("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here."), { cls: 'browser-denied' })];
+        }
+        const on = p.enabled && p.permission === 'granted';
+        return [
+            toggleRow({
+                title: t('Notifications'),
+                subtitle: t('New messages, also while this page is closed.'),
+                checked: on,
+                cls: 'notify-push',
+                onChange: (yes) => void (yes ? pushOf(this.store).enable(this.store.state.accounts) : pushOf(this.store).disable()),
+            }),
+        ];
+    }
+
     /**
-     * How the notices come (state/notifications.ts; the user, 2026-10-12:
-     * "Notifications - they should contain also Sound (i.e. for Linux macOS
-     * etc) ... also Notification throttling ... By default throttling is
-     * off."): the app's soft sound with each one, on the desktop (Android's
-     * sound is its notification channel's, a browser's the system's), and
-     * the throttle's window, after which one summary says what it held back.
+     * The desktop and Android apps push by themselves once there is a way
+     * to (a distributor, Google's) and notices are allowed: no switch for
+     * it. Only push turned off here earlier (the old Turn off) has its
+     * switch back, off, so it is not off for good.
      */
-    #alerts(sound: boolean) {
+    #shellPushRow() {
+        const p = this.push;
+        if (p.permission !== 'granted' || p.enabled) return [];
+        return [
+            toggleRow({
+                title: t('Notifications'),
+                subtitle: t('New messages, also while another.im is closed.'),
+                checked: false,
+                cls: 'notify-push',
+                onChange: (yes) => void (yes ? pushOf(this.store).enable(this.store.state.accounts) : undefined),
+            }),
+        ];
+    }
+
+    /**
+     * Sound (the user, 2026-10-27: one row, a picker with the sounds plus
+     * Off): the sound in force, or Off, under its title; a click opens the
+     * list in place, Off first, each sound picked on a click and played on
+     * its play button through the player the notices use. Off is
+     * `notify_sound` 0, which also silences the quieter sound of a message
+     * in the open chat; a sound turns it back on.
+     */
+    #soundRows() {
+        const store = this.store;
+        const p = preferences(store);
+        const on = p.get(NOTIFY_SOUND) !== '0';
+        const chosen = noticeSoundName(store);
+        const pick = (name: string) => {
+            if (name) p.set(NOTIFY_SOUND_NAME, name);
+            p.set(NOTIFY_SOUND, name ? '1' : '0');
+        };
+        const choice = (name: string, label: string, checked: boolean) => html`<div class="sound-choice" data-sound=${name || 'off'}>
+            <button type="button" class="pick" role="radio" aria-checked=${checked ? 'true' : 'false'} @click=${() => pick(name)}>
+                <span class="mark">${checked ? icon('check') : nothing}</span>
+                <span>${label}</span>
+            </button>
+            ${name
+                ? html`<button
+                      type="button"
+                      class="icon-btn play"
+                      aria-label=${t('Play {name}', { name: label })}
+                      title=${t('Play {name}', { name: label })}
+                      @click=${() => {
+                          this.#previewName = name;
+                          this.#preview();
+                      }}
+                  >
+                      ${icon('playArrow')}
+                  </button>`
+                : nothing}
+        </div>`;
+        return [
+            actionRow({
+                title: t('Sound'),
+                subtitle: on ? noticeSoundLabel(chosen) : t('Off'),
+                cls: 'notify-sound',
+                expanded: this.soundsOpen,
+                controls: 'notify-sound-list',
+                onClick: () => (this.soundsOpen = !this.soundsOpen),
+            }),
+            this.soundsOpen
+                ? html`<div class="row block sound-list" id="notify-sound-list" role="radiogroup" aria-label=${t('Sound')}>
+                      ${choice('', t('Off'), !on)} ${NOTICE_SOUNDS.map(({ name }) => choice(name, noticeSoundLabel(name), on && name === chosen))}
+                  </div>`
+                : nothing,
+        ];
+    }
+
+    /** Combine notifications: the throttle's window, after which one notification says how many came. */
+    #combineRow() {
         const p = preferences(this.store);
         const throttle = Number(p.get(NOTIFY_THROTTLE)) || 0;
         const label = (s: number) =>
             s === 0 ? t('Off') : s < 60 ? tn('{n} second', '{n} seconds', s) : tn('{n} minute', '{n} minutes', s / 60);
-        return card({ title: t('Alerts'), cls: 'notices' }, [
-            sound
-                ? toggleRow({
-                      title: t('Sound'),
-                      subtitle: t('A soft sound with each notification, and a quieter one for a message in the chat you have open.'),
-                      checked: p.get(NOTIFY_SOUND) !== '0',
-                      cls: 'notify-sound',
-                      onChange: (on) => p.set(NOTIFY_SOUND, on ? '1' : '0'),
-                  })
-                : nothing,
-            ...(sound ? this.#soundChoice(p.get(NOTIFY_SOUND) !== '0') : []),
-            choiceRow({
-                title: t('Notification throttling'),
-                subtitle: t('After a notification, the messages that come within this time raise none, and one notification then says how many came.'),
-                name: 'notify-throttle',
-                control: 'select',
-                options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
-                value: NOTIFY_THROTTLE_CHOICES.includes(throttle) ? throttle : 0,
-                onPick: (s) => p.set(NOTIFY_THROTTLE, String(s)),
-            }),
-        ]);
+        return choiceRow({
+            title: t('Combine notifications'),
+            subtitle: t('Messages within this time of a notification come as one.'),
+            name: 'notify-throttle',
+            control: 'select',
+            options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
+            value: NOTIFY_THROTTLE_CHOICES.includes(throttle) ? throttle : 0,
+            onPick: (s) => p.set(NOTIFY_THROTTLE, String(s)),
+        });
+    }
+
+    /*
+     * Whether push registrations carry the mute lists (`state/push.ts`
+     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
+     * device keeps a muted chat's push quiet; on, the server drops it, and
+     * learns whom you muted. A flip registers every account again. A push
+     * setting, so on this page since 2026-10-27 (it was on Privacy); its
+     * line still says what the server learns.
+     */
+    #serverMutesRow() {
+        return toggleRow({
+            title: t('Filter muted chats on the server'),
+            subtitle: t(
+                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
+            ),
+            checked: serverMuteLists(this.store),
+            cls: 'server-mute-lists',
+            onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
+        });
+    }
+
+    /*
+     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
+     * "Show icon in the tray", on by default, drawn only where the system
+     * can show an icon -- Windows, macOS, and a Linux desktop with a
+     * StatusNotifier host (not GNOME without the AppIndicator extension).
+     * A flip shows or hides the icon at once. Right above "Stay connected
+     * when closed", which needs it (the review of 2026-10-27; it was on
+     * Appearance).
+     */
+    #trayIconRow() {
+        const tray = trayOf(this.store);
+        if (!tray?.supported) return nothing;
+        return toggleRow({
+            title: t('Show icon in the tray'),
+            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
+            checked: tray.showIcon,
+            cls: 'tray-icon',
+            onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
+        });
     }
 
     /**
-     * Notification sound (#40, bmt: "a list of built-in sounds to choose
-     * from, with a preview button"): the chosen one under its row, which
-     * opens the list in place; each sound picks on a click and plays on its
-     * play button, through the player the notices use. Off with Sound.
+     * "Stay connected when closed" (`state/tray.ts`), the desktop's one
+     * delivery control: on, closing the window hides it in the tray and the
+     * app goes on connected; off, closing quits. Only while the tray icon is
+     * shown, and says why not otherwise. Off with no UnifiedPush distributor
+     * on the session bus, its line is the hint that one would wake it.
      */
-    #soundChoice(on: boolean) {
-        const store = this.store;
-        const chosen = noticeSoundName(store);
-        const open = on && this.soundsOpen;
-        return [
-            actionRow({
-                title: t('Notification sound'),
-                subtitle: noticeSoundLabel(chosen),
-                cls: 'notify-sound-name',
-                disabled: !on,
-                expanded: open,
-                controls: 'notify-sound-list',
-                onClick: () => (this.soundsOpen = !this.soundsOpen),
-            }),
-            open
-                ? html`<div class="row block sound-list" id="notify-sound-list" role="radiogroup" aria-label=${t('Notification sound')}>
-                      ${NOTICE_SOUNDS.map(
-                          ({ name }) => html`<div class="sound-choice" data-sound=${name}>
-                              <button
-                                  type="button"
-                                  class="pick"
-                                  role="radio"
-                                  aria-checked=${name === chosen ? 'true' : 'false'}
-                                  @click=${() => preferences(store).set(NOTIFY_SOUND_NAME, name)}
-                              >
-                                  <span class="mark">${name === chosen ? icon('check') : nothing}</span>
-                                  <span>${noticeSoundLabel(name)}</span>
-                              </button>
-                              <button
-                                  type="button"
-                                  class="icon-btn play"
-                                  aria-label=${t('Play {name}', { name: noticeSoundLabel(name) })}
-                                  title=${t('Play {name}', { name: noticeSoundLabel(name) })}
-                                  @click=${() => {
-                                      this.#previewName = name;
-                                      this.#preview();
-                                  }}
-                              >
-                                  ${icon('playArrow')}
-                              </button>
-                          </div>`,
-                      )}
-                  </div>`
-                : nothing,
-        ];
+    #stayRow() {
+        const tray = trayOf(this.store);
+        if (!tray?.known) return nothing;
+        const hint = !tray.staysConnected && this.push.permission === 'unsupported';
+        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++), hint);
+    }
+
+    /**
+     * Android: Delivery and its Fix… (the delivery sheet), only while
+     * something needs fixing -- the battery optimisation, no distributor,
+     * notifications not allowed (the user, 2026-10-27); nothing while all
+     * is well, and nothing elsewhere (the desktop's control is Stay
+     * connected when closed, a browser's the switch above).
+     */
+    #deliveryRow() {
+        const a = deliveryOf(this.store).assessment;
+        if (a.platform !== 'android' || !a.warn) return nothing;
+        return actionRow({
+            title: t('Delivery'),
+            subtitle: deliveryLine(a),
+            cls: 'delivery delivery--warn',
+            trailing: { button: t('Fix…') },
+            onClick: () => this.store.ui.open('delivery'),
+        });
     }
 
     /**
@@ -301,82 +426,35 @@ export class AimNotificationSettings extends LitElement {
         const native = nativeCalls(this.store);
         if (native.fullScreenAllowed() !== false) return [];
         return [
-            noteRow(t('A ringing call can show over the lock screen once another.im may use full-screen notifications. Until then it rings as a notification.')),
             actionRow({
                 title: t('Allow calls over the lock screen'),
+                subtitle: t('A ringing call can show over the lock screen once another.im may use full-screen notifications. Until then it rings as a notification.'),
                 cls: 'full-screen-calls',
                 trailing: 'none',
                 onClick: () => void native.requestFullScreen(),
             }),
         ];
     }
-
-    /** The desktop without a UnifiedPush distributor: nothing wakes a closed app. */
-    #noDistributor() {
-        return card({ title: t('While another.im is closed'), cls: 'closed' }, [
-            noteRow(
-                t(
-                    'To hear about messages while the app is closed, install a UnifiedPush distributor — KUnifiedPush on KDE, or ntfy — and open this again.',
-                ),
-            ),
-        ]);
-    }
-
-    #browser() {
-        const p = this.push;
-        const accounts = this.store.state.accounts;
-        const here = TauriTransport.available() ? t('This device') : t('This browser');
-        if (p.permission === 'unsupported') {
-            return card({ title: here, cls: 'browser' }, [
-                noteRow(
-                    window.isSecureContext
-                        ? t('This browser cannot show notifications for another.im.')
-                        : t('This browser cannot show notifications for another.im on a page that is not served over https.'),
-                ),
-            ]);
-        }
-        const on = p.enabled && p.permission === 'granted';
-        const browser = card({ title: here, cls: 'browser' }, [
-            p.permission === 'denied'
-                ? noteRow(
-                      t("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here."),
-                  )
-                : on
-                  ? noteRow(
-                        t(
-                            "New messages are announced while this page is open, and — where the server offers it — while it is closed. Summaries are sealed to this browser: neither the push service nor the browser's vendor can read them.",
-                        ),
-                    )
-                  : noteRow(t('Be told about new messages, including while this page is closed.')),
-            p.permission === 'denied'
-                ? nothing
-                : on
-                  ? actionRow({
-                        title: t('Turn off'),
-                        cls: 'turn-off',
-                        trailing: 'none',
-                        onClick: () => void pushOf(this.store).disable(),
-                    })
-                  : actionRow({
-                        title: t('Turn on notifications'),
-                        cls: 'turn-on',
-                        trailing: 'none',
-                        onClick: () => void pushOf(this.store).enable(accounts),
-                    }),
-        ]);
-        return browser;
-    }
 }
 
 /**
- * One account's push, on its page under Settings, Accounts: whether its
+ * One account's push, on its page from the account menu: whether its
  * messages reach this device while no page is open -- through which
  * service, the state, and Retry when there is something to retry; or, with
  * notifications off on this device, where they are turned on.
  */
 @customElement('aim-account-push')
 export class AimAccountPush extends LitElement {
-    static override styles = AimNotificationSettings.styles;
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        accountPushStyles,
+        css`
+            :host([hidden]) {
+                display: none;
+            }
+        `,
+    ];
 
     @property({ attribute: false }) store!: Store;
 
@@ -404,11 +482,12 @@ export class AimAccountPush extends LitElement {
         const p = this.push;
         const acc = this.acc;
         const title = TauriTransport.available() ? t('While another.im is closed') : t('While this page is closed');
-        if (!p.enabled || p.permission !== 'granted') {
-            return html`<div class="settings ${this.paned ? 'paned' : ''}">
-                ${card({ title, cls: 'closed push-off' }, [noteRow(t('Turn on notifications in Settings, Notifications, to be told while it is closed.'))])}
-            </div>`;
-        }
+        // Nothing to show while notifications are off (the review of
+        // 2026-10-27): the card was only a line pointing at Settings. The
+        // element itself is hidden then, so it takes no place on the page.
+        const off = !p.enabled || p.permission !== 'granted';
+        this.hidden = off;
+        if (off) return nothing;
         const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
         const through = a.service ? t('Push through {service}', { service: a.service }) : '';
         const retry = a.status === 'error' || a.status === 'no-service' || a.status === 'off';

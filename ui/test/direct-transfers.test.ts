@@ -471,6 +471,47 @@ describe('our own direct file, its url now `p2p:` (#47)', () => {
             expect(reads).toContainEqual({ url: 'p2p:cafe/clip.mp4', path: '/outbox/clip.mp4' });
             expect(reads.filter((r) => !r.path)).toEqual([]);
         });
+
+        it('a picture sent directly opens from its path as soon as the backend patches the row with its p2p: url (#47)', async () => {
+            const reads: Array<{ url: string; path: string }> = [];
+            mockHandler('file.read', (args) => {
+                reads.push({ url: String(args.url), path: String(args.path ?? '') });
+                if (!args.path) throw new Error('file is not on disk');
+                return toBase64(new Uint8Array([1, 2]));
+            });
+            vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:own', revokeObjectURL: () => undefined }));
+            const ts = nowUs() - 500_000;
+            HISTORY[PAVEL] = [
+                ...saved,
+                {
+                    ...saved[0]!,
+                    timestamp: ts,
+                    is_outgoing: true,
+                    from_jid: '',
+                    server_status: 'uploading',
+                    content: { type: 'media', caption: '', attachments: [attachment({ url: '', path: '/outbox/sent.png', type: 'image', name: 'sent.png', mime: 'image/png', p2p: true })] },
+                } as Message,
+            ];
+            // libtacky's SendAnnouncement once the peer has the file: the
+            // row again, whole, under its p2p: url (<Edited>), then <Status>.
+            mockHandler('test.direct_done', (_args, ctx) => {
+                const row = ctx.history[PAVEL]!.find((m) => m.timestamp === ts)!;
+                row.content!.attachments![0]!.url = 'p2p:f00d/sent.png';
+                row.server_status = 'pending';
+                ctx.emit('message', 'Edited', { acc: ctx.acc, jid: PAVEL, timestamp: ts, message: row as unknown as JsonValue });
+                ctx.emit('message', 'Status', { acc: ctx.acc, jid: PAVEL, timestamp: ts, server_status: 'pending' });
+                return null;
+            });
+            const { backend, store } = await opened();
+            await store.openChat(PAVEL);
+            await wait(20);
+            await backend.request('test', 'direct_done', {});
+            await wait(40);
+            expect(store.state.messages.find((m) => m.timestamp === ts)?.content?.attachments?.[0]?.url).toBe('p2p:f00d/sent.png');
+            expect(store.state.transfers['p2p:f00d/sent.png']?.state).toBe('done');
+            expect(reads).toContainEqual({ url: 'p2p:f00d/sent.png', path: '/outbox/sent.png' });
+            expect(reads.filter((r) => !r.path)).toEqual([]);
+        });
     });
 });
 
@@ -518,6 +559,27 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
             ['accept', 4242],
             ['decline', 4242],
         ]);
+    });
+
+    it('marks a name nothing authenticates as unconfirmed, offered or done, and no other (the audit of 2026-10-27, U14)', async () => {
+        const file = { url: '', path: '', type: 'file', name: 'report.pdf', size: 123456, mime: 'application/pdf', thumb: '', thumb_width: 0, thumb_height: 0, p2p: true };
+        const unconfirmed = (over: Partial<Attachment>) => fileRow({ content: { type: 'media', attachments: [{ ...file, ...over }] } } as Partial<Message>);
+        const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
+        el.message = unconfirmed({ name: 'invoice.pdf', name_unauthenticated: true });
+        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
+        await el.updateComplete;
+        const mark = () => el.shadowRoot!.querySelector<HTMLElement>('.unconfirmed');
+        expect(text(el)).toContain('invoice.pdf (name unconfirmed)');
+        expect(mark()!.title).toBe("Nothing confirms this name: it is the sender's word.");
+        // Done, as a file to open: still marked (a Tcl 1 is the flag too).
+        el.direct = null;
+        el.message = unconfirmed({ url: 'p2p:4242', name: 'invoice.pdf', name_unauthenticated: 1 });
+        el.transfers = { 'p2p:4242': { state: 'done', loaded: 1, total: 1, src: 'blob:x', width: 0, height: 0, error: '' } };
+        await el.updateComplete;
+        expect(mark()).not.toBeNull();
+        el.message = unconfirmed({ url: 'p2p:4242', name: 'invoice.pdf' });
+        await el.updateComplete;
+        expect(mark()).toBeNull();
     });
 
     it('shows the progress with the transport named, and a cancel', async () => {

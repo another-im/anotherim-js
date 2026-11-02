@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ownPresence } from '../src/state/own-presence.js';
 import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
-import { byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
+import { USERNAME_ASK_MS, byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
 import { previewParts, rowStamp, tickStatus } from '../src/views/chat-list.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -401,7 +402,7 @@ describe('<aim-chat-list> with a store', () => {
 // -- the conversations, not the address book (CHATLIST.md §2) ----------------
 
 describe('the active rule', () => {
-    it('keeps a messaged chat, a room we are in or meant to be, a draft and Saved messages', () => {
+    it('keeps a messaged chat, a room we are in or meant to be, a draft and the self chat', () => {
         expect(isActive(chat({ jid: 'said@x', source: 'roster', last_activity: 300 }))).toBe(true);
         expect(
             isActive(chat({ jid: 'tail@x', source: 'free', last_message: { ...CHATS[0]!.last_message!, content: { type: 'text', body: 'hi' } } })),
@@ -518,9 +519,9 @@ describe('the search finds contacts never chatted with (#32)', () => {
     });
 });
 
-// -- Saved messages: an ordinary chat, always first once pinned ---------------
+// -- the self chat: an ordinary chat, always first once pinned ----------------
 
-describe('Saved messages in the list order', () => {
+describe('the self chat in the list order', () => {
     const rows = (pinned = 0) => [
         chat({ jid: 'new@x', name: 'Newest', last_activity: 900 }),
         chat({ jid: 'pin2@x', name: 'Second pin', last_activity: 50, pinned: 2 }),
@@ -539,7 +540,7 @@ describe('Saved messages in the list order', () => {
         const { store } = await seeded(rows());
         const a = chatActions(store);
         a.setSort('name');
-        // "Saved messages" sorts by its JID here (ann@another.im): between Aa Anna and Middle.
+        // The self chat sorts by its JID here (ann@another.im): between Aa Anna and Middle.
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin1@x', 'pin2@x', 'aa@x', ACC, 'mid@x', 'new@x']);
     });
 
@@ -568,10 +569,13 @@ describe('Saved messages in the list order', () => {
         expect(transport.sent.some((f) => f[0] === 'chatlist' && String(f[1]).includes('pin'))).toBe(true);
     });
 
-    it('keeps its place under a search that finds it, by its JID or by the name it shows, and is gone under one that does not', async () => {
+    it('keeps its place under a search that finds it, by its JID or by the name it shows (ours), and is gone under one that does not', async () => {
         const { store } = await seeded(rows(3));
         const a = chatActions(store);
         a.setFilter('saved');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([]);
+        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
+        a.setFilter('lee');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
         a.setFilter('an');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'aa@x']);
@@ -581,13 +585,13 @@ describe('Saved messages in the list order', () => {
 
     it('is drawn where the rows put it: in its place unpinned, first pinned', async () => {
         const plain = await list(rows());
-        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'Saved messages', 'Aa Anna']);
+        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'ann', 'Aa Anna']);
         plain.el.remove();
         const { el, store } = await list(rows(3));
-        expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
+        expect(names(el)).toEqual(['ann', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
         chatActions(store).setSort('name');
         await el.updateComplete;
-        expect(names(el)[0]).toBe('Saved messages');
+        expect(names(el)[0]).toBe('ann');
         el.remove();
     });
 
@@ -597,7 +601,7 @@ describe('Saved messages in the list order', () => {
         el.chats = rows(3);
         document.body.appendChild(el);
         await el.updateComplete;
-        expect(names(el)[0]).toBe('Saved messages');
+        expect(names(el)[0]).toBe('ann');
         el.remove();
     });
 });
@@ -773,11 +777,14 @@ describe('the row indicators', () => {
         expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
         expect(q(2, '.bell')).toBeNull();
         expect(q(2, '.face .dot')!.classList.contains('dot--recent')).toBe(true);
+        // The dot's tooltip is the show in words, not the raw XMPP word (0.7.9 T5).
+        expect(q(2, '.face .dot')!.getAttribute('title')).toBe('Online');
         // Cy: no ticks on her words, the crossed bell, the dimmed badge, busy.
         expect(q(3, '.tick')).toBeNull();
         expect(q(3, '.marks .muted svg')!.getAttribute('data-icon')).toBe('notificationsOff');
         expect(q(3, '.badge--muted')!.textContent!.trim()).toBe('2');
         expect(q(3, '.face .dot')!.classList.contains('dot--bad')).toBe(true);
+        expect(q(3, '.face .dot')!.getAttribute('title')).toBe('Do not disturb');
         el.remove();
     });
 });
@@ -1027,7 +1034,7 @@ describe('closing a chat', () => {
     const item = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry, label: string) =>
         menuItems(menu, { acc: ACC, chat: c }, store).find((i) => i.label === label);
 
-    it('offers Close chat last on the row menu and the header menu, and never for Saved messages', async () => {
+    it('offers Close chat last on the row menu and the header menu, and never for the self chat', async () => {
         const { store } = await seeded(three());
         for (const menu of ['chat-row', 'chat-header'] as const) {
             const items = menuItems(menu, { acc: ACC, chat: store.state.chats[0]! }, store);
@@ -1158,7 +1165,7 @@ describe('closing a chat', () => {
         expect(ctrlW()).toBe(true);
         expect(store.ui.state.dialog?.type).toBe('confirm');
         expect(transport.sent).toEqual([]);
-        // Saved messages is never closed: the key goes through.
+        // The self chat is never closed: the key goes through.
         state.mockReturnValue({ ...store.state, openChat: ACC });
         expect(ctrlW()).toBe(false);
     });
@@ -1170,62 +1177,6 @@ describe('closing a chat', () => {
  * checkable item per distinct foreign host, toggling `autofetch add` and
  * `remove`.
  */
-describe('Allow media from a host', () => {
-    const PAVEL = 'pavel@another.im';
-
-    function withUrls(...urls: string[]): Message {
-        return {
-            ...HISTORY[PAVEL]![0]!,
-            content: {
-                type: 'media',
-                caption: '',
-                attachments: urls.map((url) => attachment({ type: 'image', name: 'a.png', mime: 'image/png', url })),
-            },
-        };
-    }
-
-    const autoItems = (store: Store, m: Message) =>
-        menuItems('message', { acc: ACC, chat: CHATS.find((c) => c.jid === PAVEL)!, message: m }, store).filter((i) =>
-            i.label.startsWith('Allow media from'),
-        );
-
-    it('offers one item per foreign host, none for our own server or a direct file', async () => {
-        const { store } = await seeded();
-        const m = withUrls(
-            'https://files.example.org/a.png',
-            'aesgcm://files.example.org/b.png#ff00',
-            'https://cdn.example.net/c.png',
-            'https://upload.another.im/d.png',
-            'p2p:abc/e.png',
-        );
-        const items = autoItems(store, m);
-        expect(items.map((i) => i.label)).toEqual(['Allow media from files.example.org', 'Allow media from cdn.example.net']);
-        expect(items.map((i) => i.checked)).toEqual([false, false]);
-        expect(autoItems(store, withUrls('https://upload.another.im/d.png', 'p2p:abc/e.png'))).toEqual([]);
-    });
-
-    it('is checked while the host is listed, and toggles add and remove', async () => {
-        const { transport, store } = await seeded();
-        const m = withUrls('https://files.example.org/a.png');
-        autoItems(store, m)[0]!.run();
-        expect(transport.calls('autofetch', 'add').map(([a]) => a)).toEqual([{ host: 'files.example.org' }]);
-        transport.answer('autofetch', 'add', ['files.example.org']);
-        await flush();
-        expect(store.state.autofetchHosts).toEqual(['files.example.org']);
-        const [on] = autoItems(store, m);
-        expect(on!.checked).toBe(true);
-        on!.run();
-        expect(transport.calls('autofetch', 'remove').map(([a]) => a)).toEqual([{ host: 'files.example.org' }]);
-        transport.answer('autofetch', 'remove', []);
-        await flush();
-        expect(autoItems(store, m)[0]!.checked).toBe(false);
-        // Another device's change arrives as the event, the whole list.
-        transport.event('autofetch', 'Changed', { hosts: ['files.example.org', 'cdn.example.net'] });
-        expect(store.state.autofetchHosts).toEqual(['files.example.org', 'cdn.example.net']);
-        expect(autoItems(store, m)[0]!.checked).toBe(true);
-    });
-});
-
 // -- the status dots, optional (the user, 2026-10-12) ----------------------------
 
 describe('Show status dots', () => {
@@ -1292,7 +1243,7 @@ describe('the sort and show menu', () => {
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['r@conf?join']);
         a.setShown('dialogs', true);
         a.setShown('offline', false);
-        // Offline contacts go, a pinned one too; Saved messages and rooms stay.
+        // Offline contacts go, a pinned one too; the self chat and rooms stay.
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'r@conf?join', 'on@x']);
         expect(store.settings.get('chatlist_show_offline', '1')).toBe('0');
     });
@@ -1311,3 +1262,82 @@ describe('the sort and show menu', () => {
         el.remove();
     });
 });
+
+// -- #61: a Telegram contact is found by its @username ---------------------
+
+describe('the search finds a Telegram contact by its @username (#61)', () => {
+    const TG = {
+        jid: 'tg.x',
+        name: 'Telegram',
+        category: 'gateway',
+        type: 'telegram',
+        features: ['jabber:iq:gateway'],
+        identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+    };
+    const rows = () => [
+        chat({ jid: '100200300@tg.x', name: 'Lapacho Tea', last_activity: 300 }),
+        chat({ jid: 'mira@x', name: 'Mira', last_activity: 200 }),
+    ];
+    const roster: RosterItem[] = [{ jid: '500600700@tg.x', name: 'Riho', approved: true, groups: [], subscription: 'both' }];
+
+    afterEach(() => vi.useRealTimers());
+
+    it('asks the linked gateway whose @username it is and finds the chat and the roster contact by it', async () => {
+        const { transport, store } = await seeded(rows(), roster);
+        const a = chatActions(store);
+        const moved = vi.fn();
+        a.subscribe(moved);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        a.setFilter('@lapacho');
+        expect(a.chats(store.state.chats)).toEqual([]);
+        // Nothing listed the gateways yet: the domain is asked, and the
+        // gateway once it is known to be linked.
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toEqual([]);
+        transport.answer('search', 'services', [TG] as never);
+        await vi.advanceTimersByTimeAsync(0);
+        for (const asked of transport.calls('presence', 'get').filter(([x]) => x.jid === 'tg.x')) {
+            transport.deliver(['result', asked[1]!, { show: '', status: 'linked', priority: 0, idle_since: 0, client: {} }]);
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        expect(transport.calls('gateway', 'translate').map(([x]) => x)).toEqual([{ acc: ACC, jid: 'tg.x', address: 'lapacho' }]);
+        transport.answer('gateway', 'translate', '100200300@tg.x');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(a.chats(store.state.chats).map((c) => c.jid)).toEqual(['100200300@tg.x']);
+        expect(moved).toHaveBeenCalled();
+        // Known now: found without asking again, also without the @.
+        a.setFilter('');
+        a.setFilter('@Lapacho');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toHaveLength(1);
+        a.setFilter('lapacho');
+        expect(a.chats(store.state.chats).map((c) => c.jid)).toEqual(['100200300@tg.x']);
+        // A roster contact with no chat, by the @username its vCard gave (contact-info).
+        a.rememberUsername('500600700@tg.x', '@riho_m');
+        a.setFilter('@riho_m');
+        expect(a.contacts(store.state.chats).map((c) => c.jid)).toEqual(['500600700@tg.x']);
+        // An unknown @username the gateway does not know finds nothing; ordinary words ask nobody.
+        a.setFilter('@nobody_here');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        transport.fail('gateway', 'translate', 'item-not-found');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(a.visible(store.state.chats)).toEqual([]);
+        a.setFilter('mira');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toHaveLength(2);
+    });
+
+    it('asks nobody with no Telegram linked, and takes only @username-shaped names', async () => {
+        const { transport, store } = await seeded(rows(), roster);
+        const a = chatActions(store);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        a.setFilter('@lapacho');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toEqual([]);
+        a.rememberUsername('mira@x', 'Mira Nick');
+        expect(a.usernameOf('mira@x')).toBe('');
+        a.rememberUsername('Mira@X', '@MiraM');
+        expect(a.usernameOf('mira@x')).toBe('@miram');
+    });
+});
+

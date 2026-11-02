@@ -1,0 +1,81 @@
+import { html, nothing } from 'lit';
+import { t } from '../i18n/index.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { ephemeral, ephemeralLabel, timerJid } from '../state/ephemeral.js';
+import { isMtproto, ttlShort } from '../state/mtproto.js';
+import { isPm } from '../state/muc-pm.js';
+import type { Store } from '../state/store.js';
+import type { MenuItem } from '../state/ui.js';
+import { icon } from './icon.js';
+import { contribute } from './menus.js';
+
+/*
+ * Disappearing messages (XEP-0466, state/ephemeral.ts) from the chat's menu:
+ * "Disappearing messages: Off" opens the timers, the one in force ticked;
+ * the header carries a small timer mark beside the name while one runs, a
+ * click on it opening the same menu. A 1:1 chat with a contact, and a
+ * room we moderate: libtacky takes a room's timer only from the room or a
+ * moderator (the 2026-10-27 final audit, H2), so a moderator gets the
+ * timers, Off among them, and anyone else the plain mark. A PM shows the
+ * mark only, and a Telegram secret chat has its own self-destruct timer
+ * (e2e-bar.ts).
+ */
+
+/** Whether the chat takes a timer from us whatever our role: a 1:1 chat with a contact. */
+export function ephemeralChat(chat: ChatEntry): boolean {
+    return !chat.groupchat && !isPm(chat) && !isMtproto(chat);
+}
+
+/** Whether we may set this chat's timer now: a contact's, or a room's we moderate. */
+export function ephemeralSettable(store: Store, acc: string, chat: ChatEntry): boolean {
+    if (ephemeralChat(chat)) return true;
+    return !!chat.groupchat && ephemeral(store).moderates(acc, timerJid(chat));
+}
+
+function entry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    // A menu only reads what is there (the header asked when it drew).
+    const ctl = ephemeral(store);
+    if (!ctl.supported(acc) || !ephemeralSettable(store, acc, chat)) return false;
+    const jid = timerJid(chat);
+    return {
+        label: t('Disappearing messages: {time}', { time: ephemeralLabel(ctl.timer(acc, jid)) }),
+        icon: 'timer',
+        run: () => ctl.menu(acc, jid, { x: innerWidth - 260, y: 64 }),
+    };
+}
+
+contribute('chat-header', 130, ({ acc, chat }, store) => [entry(acc, chat, store)]);
+
+/**
+ * The header's mark while the chat's timer runs: the timer glyph and its
+ * length ("1d"), a button to the timers where we may set them, a plain mark
+ * in a room we do not moderate and in a PM. Nothing while it is off.
+ */
+export function ephemeralMark(store: Store | null | undefined, acc: string, chat: ChatEntry) {
+    if (!store) return nothing;
+    const ctl = ephemeral(store);
+    const jid = timerJid(chat);
+    if (!isMtproto(chat)) ctl.ensure(acc, jid);
+    const seconds = ctl.timer(acc, jid);
+    if (!seconds) return nothing;
+    const title = t('Disappearing messages: {time}', { time: ephemeralLabel(seconds) });
+    if (isMtproto(chat) || !ephemeralSettable(store, acc, chat)) {
+        return html`<span class="ephemeral-mark" role="img" title=${title} aria-label=${title}>${icon('timer', 13)}${ttlShort(seconds)}</span>`;
+    }
+    const open = (e: Event) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        ctl.menu(acc, jid, { x: r.left, y: r.bottom + 4 });
+    };
+    return html`<span
+        class="ephemeral-mark"
+        role="button"
+        tabindex="0"
+        title=${title}
+        aria-label=${title}
+        @click=${open}
+        @keydown=${(e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && open(e)}
+        >${icon('timer', 13)}${ttlShort(seconds)}</span
+    >`;
+}

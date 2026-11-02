@@ -23,6 +23,7 @@ import { Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound
 import { Store } from '../src/state/store.js';
 import { answerLists, chatRow, seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * Notices from the live session (state/notifications.ts): which `<Notify>`
@@ -80,6 +81,14 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(n.shown.map(([, a]) => [a.title, a.body, a.icon])).toEqual([['Mira Kask', 'tea?', 'data:image/png;base64,iVBORw==']]);
     });
 
+    it("carries the message's ids where libtacky names them, for the Android shell to match a push against", async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, id: 'm1', server_id: 'A1' });
+        transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: 'two', unread: 1, id: '', server_id: 'R2' });
+        transport.event('notify', 'Notify', { acc: ANN, jid: `${MIRA}x`, nick: 'X', body: 'three', unread: 1 });
+        expect(n.shown.map(([, a]) => a.ids)).toEqual([['m1', 'A1'], ['R2'], undefined]);
+    });
+
     it('leaves the picture out while none is loaded', async () => {
         const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })], [WORK]: [] });
         transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
@@ -115,6 +124,14 @@ describe('Notifications: which notice, for which account', () => {
         expect(n.withdrawn).toEqual([keyFor(WORK, MIRA)]);
     });
 
+    it("withdraws the chat's notice when the call tier says it was read on another device (notify <SealedRead>)", async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'SealedRead', { acc: WORK, chat: MIRA, timestamp: 1 });
+        transport.event('notify', '<SealedRead>', { acc: ANN, chat: MIRA, timestamp: 2 });
+        transport.event('notify', 'SealedRead', { acc: ANN });
+        expect(n.withdrawn).toEqual([keyFor(WORK, MIRA), keyFor(ANN, MIRA)]);
+    });
+
     it('ignores a notify or a read that names no account or no chat', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Notify', { jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
@@ -141,7 +158,8 @@ describe('Notifications: which notice, for which account', () => {
             transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: String(mention), mention });
         }
         expect(n.shown.map(([, a]) => a.mention)).toEqual([true, true, true, false, false, false]);
-        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === 'Mira')).toBe(true);
+        // No row for Mira: the nick is the one her message carried, so her address stands beside it (state/stranger-name.ts).
+        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === `Mira (${MIRA})`)).toBe(true);
     });
 
     it("keeps a muted chat quiet on the account not in front, and lets the other account's same chat through", async () => {
@@ -358,6 +376,21 @@ describe('WebNotifier', () => {
         expect(opened).toEqual([[ANN, MIRA]]);
     });
 
+    it('shows a message sent quietly, or a quiet notice, with the browser\'s silent and no renotify', async () => {
+        const { reg, shown } = fakeRegistration();
+        withWorker(async () => reg);
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(ANN, MIRA), alert({ silent: true }));
+        web.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
+        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        await flush();
+        expect(shown.map((n) => [n.options.tag, n.options.silent, (n.options as { renotify?: boolean }).renotify])).toEqual([
+            [keyFor(ANN, MIRA), true, false],
+            [keyFor(ANN, ROOM), true, false],
+            [keyFor(WORK, MIRA), false, true],
+        ]);
+    });
+
     it("with a worker, shows through the registration, whose click the worker handles", async () => {
         const { reg, shown } = fakeRegistration();
         withWorker(async () => reg);
@@ -425,7 +458,19 @@ describe('TauriNotifier', () => {
             expect(asked()).toEqual([
                 ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }],
                 ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
-            ]),
+            ]), WAIT,
+        );
+    });
+
+    it('asks the shell for a silent notice for a message sent quietly, or a quiet one', async () => {
+        const tauri = new TauriNotifier(() => undefined);
+        tauri.show(keyFor(ANN, MIRA), alert({ silent: true }));
+        tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
+        await vi.waitFor(() =>
+            expect(asked('notify_show')).toEqual([
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, silent: true }],
+                ['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true }],
+            ]), WAIT,
         );
     });
 
@@ -448,7 +493,7 @@ describe('TauriNotifier', () => {
         const tauri = new TauriNotifier(() => undefined);
         invoke.mockRejectedValueOnce(new Error('no bus'));
         tauri.show(keyFor(ANN, MIRA), alert());
-        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error)));
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error)), WAIT);
         warn.mockRestore();
     });
 });

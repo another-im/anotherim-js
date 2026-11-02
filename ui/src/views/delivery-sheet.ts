@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { DISTRIBUTORS_URL, deliveryOf, type Assessment, type Delivery } from '../state/delivery.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
@@ -23,15 +23,19 @@ import { trayOf } from '../state/tray.js';
  * "Stay connected when closed", shared by Preferences and the delivery
  * sheet: on only while the tray icon is shown (`available`), greyed with
  * the reason otherwise -- no tray on this desktop (`supported` false), or
- * the icon turned off.
+ * the icon turned off. `hint`: it is off and no UnifiedPush distributor
+ * answers, so its line says what one would do instead (Settings,
+ * Notifications; the user, 2026-10-27).
  */
-export function stayConnectedRow(available: boolean, supported: boolean, checked: boolean, onChange: (on: boolean) => void) {
+export function stayConnectedRow(available: boolean, supported: boolean, checked: boolean, onChange: (on: boolean) => void, hint = false) {
     return toggleRow({
         title: t('Stay connected when closed'),
         subtitle: available
-            ? t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
+            ? hint && !checked
+                ? t('Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.')
+                : t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
             : supported
-              ? t('Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.')
+              ? t('Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.')
               : t('Needs a tray icon, which this desktop cannot show. Closing the window quits.'),
         checked: available && checked,
         disabled: !available,
@@ -72,7 +76,6 @@ export class AimDeliverySheet extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 560px;
                 --sheet-body: var(--background);
             }
 
@@ -149,7 +152,7 @@ export class AimDeliverySheet extends LitElement {
         const d = this.#delivery;
         if (!d) return nothing;
         const a = d.assessment;
-        return html`<aim-sheet heading=${t('Will messages reach you?')}>
+        return html`<aim-sheet data-sheet="delivery" heading=${t('Will messages reach you?')}>
             <div class="settings">
                 ${card({ title: t('Right now'), cls: 'verdict-card' }, [
                     html`<div class="verdict" data-path=${a.path} data-warn=${a.warn ? 'true' : 'false'}>
@@ -410,7 +413,7 @@ export class AimDeliverySheet extends LitElement {
     }
 }
 
-registerSheet('delivery', (props, { store }) => html`<aim-delivery-sheet .store=${store} ?firstRun=${props.firstRun === true}></aim-delivery-sheet>`);
+registerDialog('delivery', { surfaces: ['modal'], width: '560px' }, (props, { store }) => html`<aim-delivery-sheet .store=${store} ?firstRun=${props.firstRun === true}></aim-delivery-sheet>`);
 
 declare global {
     interface HTMLElementTagNameMap {

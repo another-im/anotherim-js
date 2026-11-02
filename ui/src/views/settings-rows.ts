@@ -67,8 +67,12 @@ export const settingsStyles = css`
         color: var(--negative);
     }
 
+    /* One column no wider than the card: without it the column takes the
+       widest row's min-content (a segmented control with long labels) and
+       the rows' switches end up past the card's edge at phone width. */
     .rows {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .rows > * + * {
@@ -95,6 +99,7 @@ export const settingsStyles = css`
 
     .row.block {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 10px;
     }
 
@@ -248,10 +253,13 @@ export const settingsStyles = css`
         padding: 6px 8px;
         border-radius: var(--radius-control);
         font-size: var(--font-size-small);
+        line-height: 1.25;
         color: var(--text-dim);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        /* A label longer than its segment wraps inside it rather than being
+           cut (Russian, Estonian at phone width). */
+        white-space: normal;
+        overflow-wrap: anywhere;
+        hyphens: auto;
     }
 
     .seg button:hover:not([aria-checked='true']) {
@@ -439,14 +447,17 @@ export interface CardOptions {
     onSubmit?: (e: Event) => void;
     /** Drawn after the rows, outside them (a hidden submit button). */
     tail?: TemplateResult;
+    /** No heading drawn (the page's own title says it); `title` still names the card to a screen reader. */
+    bare?: boolean;
 }
 
 /** A card: title, description, rows. `rows` may hold `nothing` for rows left out. */
 export function card(o: CardOptions, rows: unknown[]): TemplateResult {
-    const body = html`<header>
-            <h3>${o.title}</h3>
-            ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
-        </header>
+    const body = html`${o.bare && !o.desc
+            ? nothing
+            : html`<header>
+                  ${o.bare ? nothing : html`<h3>${o.title}</h3>`} ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
+              </header>`}
         <div class="rows">${rows}</div>
         ${o.tail ?? nothing}`;
     const cls = `card ${o.cls ?? ''}`;
@@ -519,7 +530,7 @@ export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateR
     }
     return html`<div class="row choice stack">
         ${text(o.title, o.subtitle)}
-        <div class="seg" role="radiogroup" data-group=${o.name} aria-label=${typeof o.title === 'string' ? o.title : nothing}>
+        <div class="seg" role="radiogroup" data-group=${o.name} aria-label=${typeof o.title === 'string' ? o.title : nothing} @keydown=${groupKeys}>
             ${o.options.map(
                 (x) => html`<button
                     type="button"
@@ -624,4 +635,43 @@ export function noteRow(body: Text, o: { cls?: string; error?: boolean } = {}): 
 /** Anything else, padded like a row. */
 export function blockRow(body: unknown, cls = ''): TemplateResult {
     return html`<div class="row block ${cls}">${body}</div>`;
+}
+
+/**
+ * Arrow keys in a radiogroup or a tablist (WAI-ARIA's pattern): Right/Down
+ * move to the next choice, Left/Up to the one before, round the ends, and
+ * Home/End to the first and last, each picking it as a click would. Put on
+ * the group as `@keydown=${groupKeys}`; its own `[role=radio]` and
+ * `[role=tab]` children are the choices.
+ */
+export function groupKeys(e: KeyboardEvent): void {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const box = e.currentTarget as HTMLElement;
+    const items = [...box.querySelectorAll<HTMLButtonElement>(':scope > [role="radio"], :scope > [role="tab"]')].filter((x) => !x.disabled);
+    if (!items.length) return;
+    const at = items.findIndex((x) => x === e.target || x.contains(e.target as Node));
+    const last = items.length - 1;
+    let next: number;
+    switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+            next = at < 0 ? 0 : at === last ? 0 : at + 1;
+            break;
+        case 'ArrowLeft':
+        case 'ArrowUp':
+            next = at <= 0 ? last : at - 1;
+            break;
+        case 'Home':
+            next = 0;
+            break;
+        case 'End':
+            next = last;
+            break;
+        default:
+            return;
+    }
+    e.preventDefault();
+    const to = items[next]!;
+    to.focus();
+    if (next !== at) to.click();
 }

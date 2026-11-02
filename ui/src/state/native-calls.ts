@@ -13,7 +13,11 @@ import type { Store } from './store.js';
  * - **to the shell**: that this page answered a call itself (the sheet's or
  *   the strip's Answer), so
  *   the ringing notification goes and the ongoing one comes; which way the
- *   sound should go (the speaker switch); and a request for the microphone
+ *   sound should go (the speaker switch, or a route picked: the earpiece,
+ *   the speaker, a wired or a Bluetooth headset); that our microphone was
+ *   muted or unmuted here, so the ongoing notification's Mute says the
+ *   same (its own Mute is the backend's gain, which this page hears as
+ *   `audio <Volume>` like any other); and a request for the microphone
  *   before a call is answered, so the system's permission dialog shows
  *   while the call still rings rather than after it connected to silence;
  *
@@ -21,8 +25,8 @@ import type { Store } from './store.js';
  *   notification or the lock-screen activity, which the page shows as it
  *   shows its own answer (the `call` sheet) -- now, or once the backend's
  *   list has brought the call after a fresh start; and
- *   `__anotherCallAudioRoute(route)`, where the sound goes, for the call
- *   view's speaker button.
+ *   `__anotherCallAudioRoute(route, routes)`, where the sound goes and where
+ *   it could, for the call view's speaker button and its route picker.
  *
  * Everywhere but the Android app there is no shell and this is a null
  * object: `available` is false, every method a no-op, and the web and
@@ -34,6 +38,9 @@ export class NativeCalls {
     readonly #shell: AndroidCallShell | null;
     readonly #store: Store;
     #route: AudioRoute = '';
+    #routes: AudioRoute[] = [];
+    /** Whether a call of ours is muted, as last told to the shell. */
+    #muted = false;
     readonly #onRoute = new Set<(route: AudioRoute) => void>();
     /** A sid the shell asked to show before the store had the call. */
     #pendingOpen = '';
@@ -46,7 +53,7 @@ export class NativeCalls {
         if (!shell) return;
         const cb = androidCallbacks();
         cb.__anotherCallOpen = (sid: string) => this.#open(sid);
-        cb.__anotherCallAudioRoute = (route: string) => this.#setRoute(route);
+        cb.__anotherCallAudioRoute = (route: string, routes?: string[]) => this.#setRoute(route, routes);
         cb.__anotherCallPermission = (granted: boolean) => {
             const waiting = this.#permission;
             this.#permission = null;
@@ -56,6 +63,7 @@ export class NativeCalls {
         store.subscribe((s) => this.#changed(s.calls));
         try {
             this.#route = asRoute(shell.callAudioRoute());
+            this.#routes = routesOf(shell.callAudioRoutes?.());
             const first = shell.takeCallOpen();
             if (first) this.#open(first);
         } catch (err) {
@@ -73,6 +81,15 @@ export class NativeCalls {
         return this.#route;
     }
 
+    /**
+     * The routes there are to pick now, in the picker's order: the earpiece,
+     * the speaker, a wired headset, a Bluetooth one. Empty without a shell
+     * or with one older than 0.7.9, which only has the speaker switch.
+     */
+    get routes(): AudioRoute[] {
+        return this.#routes;
+    }
+
     onRoute(fn: (route: AudioRoute) => void): () => void {
         this.#onRoute.add(fn);
         return () => void this.#onRoute.delete(fn);
@@ -82,6 +99,14 @@ export class NativeCalls {
     setSpeaker(on: boolean): void {
         if (!this.#shell) return;
         this.#setRoute(this.#shell.callSpeaker(on));
+    }
+
+    /** Send the sound to `route`; a shell without the picker gets the speaker switch. */
+    setRoute(route: AudioRoute): void {
+        const shell = this.#shell;
+        if (!shell) return;
+        if (shell.callSetRoute) this.#setRoute(shell.callSetRoute(route));
+        else this.#setRoute(shell.callSpeaker(route === 'speaker'));
     }
 
     /** Ask for the microphone (and the camera): true once granted, false when refused or without a shell. */
@@ -115,10 +140,18 @@ export class NativeCalls {
         }
     }
 
-    #setRoute(route: string): void {
+    #setRoute(route: string, routes?: unknown): void {
         const r = asRoute(route);
-        if (r === this.#route) return;
+        let changed = r !== this.#route;
+        if (routes !== undefined || this.#shell?.callAudioRoutes) {
+            const list = routes !== undefined ? routesOf(routes) : routesOf(this.#shell?.callAudioRoutes?.());
+            if (list.join() !== this.#routes.join()) {
+                this.#routes = list;
+                changed = true;
+            }
+        }
         this.#route = r;
+        if (!changed) return;
         for (const fn of this.#onRoute) fn(r);
     }
 
@@ -161,11 +194,34 @@ export class NativeCalls {
             }
         }
         if (this.#pendingOpen && calls[this.#pendingOpen]) this.#open(this.#pendingOpen);
+        // Our mute (one gain for every call with the backend's media): the
+        // ongoing notification's Mute says the same.
+        const live = Object.values(calls).filter((c) => c.state !== 'ended' && c.state !== 'failed');
+        const muted = live.length > 0 && live.every((c) => c.muted);
+        if (muted !== this.#muted && (live.length > 0 || this.#muted)) {
+            this.#muted = muted;
+            try {
+                shell.callMuted?.(muted);
+            } catch (err) {
+                console.warn('anotherim: callMuted failed', err);
+            }
+        }
     }
 }
 
-function asRoute(v: string): AudioRoute {
+function asRoute(v: unknown): AudioRoute {
     return v === 'earpiece' || v === 'speaker' || v === 'wired' || v === 'bluetooth' ? v : '';
+}
+
+/** The shell's routes, as a list or comma-separated, known ones only, each once. */
+export function routesOf(v: unknown): AudioRoute[] {
+    const items = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [];
+    const out: AudioRoute[] = [];
+    for (const item of items) {
+        const r = asRoute(typeof item === 'string' ? item.trim() : item);
+        if (r && !out.includes(r)) out.push(r);
+    }
+    return out;
 }
 
 /** The page's one instance, made at boot; a null object outside the Android app. */

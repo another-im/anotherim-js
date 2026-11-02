@@ -4,6 +4,8 @@ import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
+import type { RoomMirror } from './room-mirror.js';
+import { forgetLocal } from './local-keys.js';
 
 /**
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
@@ -18,6 +20,9 @@ import { t } from '../i18n/index.js';
  * cancelled prompt included, or why not). A shell from before it keeps the
  * passphrase path and the "Unlock with this device" switch.
  */
+/** How long the gate waits for the shell's silent reopen before it offers the fingerprint (`relockPending`). */
+export const RELOCK_WAIT_MS = 15_000;
+
 export type DeviceUnlockShell = Pick<
     AndroidShell,
     | 'deviceUnlockSaved'
@@ -26,6 +31,7 @@ export type DeviceUnlockShell = Pick<
     | 'deviceUnlockPrompt'
     | 'deviceUnlockHardware'
     | 'deviceLocked'
+    | 'deviceRelockPending'
     | 'deviceUnlockEncrypt'
     | 'deviceUnlockStrongBox'
 >;
@@ -45,9 +51,13 @@ export function cancelled(error: string): boolean {
 /**
  * Why the presence key did not open the messages, as a word the gate words
  * (`mainFailureText`): `failed` (refused, broken), `gone` (no key kept
- * here any more), or '' (it did, or the person cancelled).
+ * here any more), `unavailable` (the platform could not ask now: Windows
+ * Hello over a remote session or while its PIN is reset, the TPM locked
+ * out after too many tries, Touch ID locked out -- the gate says try again
+ * and never offers to start over for it), or '' (it did, or the person
+ * cancelled).
  */
-export type MainFailure = '' | 'failed' | 'gone';
+export type MainFailure = '' | 'failed' | 'gone' | 'unavailable';
 
 /**
  * The gate's hold over the store: '' none; `migrate` an unsplit store this
@@ -131,6 +141,8 @@ export class StorageControl extends Observable {
     #overLockSeen = false;
     /** The store was started over (`startOver`) and is being made again. */
     #startingOver = false;
+    /** The shell said the silent reopen opened the messages; the status is being read again. */
+    #reopened = false;
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -143,6 +155,83 @@ export class StorageControl extends Observable {
             this.#total = Number(args.total) || 0;
             this.changed();
         });
+        // The shell tried the silent reopen at the phone's unlock: the gate
+        // looks again (opened, `storage <Unlocked>` brings the app; not,
+        // it asks for the fingerprint as after any close).
+        if (device) androidCallbacks().__anotherRelock = (opened) => this.#relocked(!!opened);
+    }
+
+    /**
+     * The shell's word on the silent reopen. Opened: the gate keeps waiting
+     * until the store's status is read again, since the shell's word may
+     * come before libtacky's `<Unlocked>` and the gate would otherwise
+     * prompt for a tier already open.
+     */
+    #relocked(opened: boolean): void {
+        if (!opened) {
+            this.changed();
+            return;
+        }
+        this.#reopened = true;
+        this.changed();
+        void this.#store
+            .recheckStorage()
+            .catch(() => undefined)
+            .finally(() => {
+                this.#reopened = false;
+                this.changed();
+            });
+    }
+
+    /**
+     * The messages were closed because the phone locked, and the shell
+     * opens them again by itself at the unlock, with no prompt
+     * (DeviceLock.kt, Relock.kt): the gate shows "Opening…" and puts no
+     * prompt up meanwhile. False on a shell without it.
+     */
+    get relockPending(): boolean {
+        if (this.#reopened) return true;
+        const d = this.#device;
+        if (!d || typeof d.deviceRelockPending !== 'function') return false;
+        let pending = false;
+        try {
+            pending = !!d.deviceRelockPending();
+        } catch {
+            pending = false;
+        }
+        if (!pending) {
+            this.#relockSince = 0;
+            return false;
+        }
+        if (this.#relockHold) return true;
+        // A reopen that never comes (the shell's worker stuck, a keyguard
+        // that never reads unlocked) is waited for RELOCK_WAIT_MS, then the
+        // gate offers the fingerprint (the audit of 2026-10-27, finding 10).
+        const now = Date.now();
+        if (!this.#relockSince) {
+            this.#relockSince = now;
+            setTimeout(() => this.changed(), RELOCK_WAIT_MS + 50);
+        }
+        return now - this.#relockSince < RELOCK_WAIT_MS;
+    }
+
+    /** When `relockPending` first read true in this wait; 0 for none. */
+    #relockSince = 0;
+
+    /**
+     * Whether the screen is still locked: the wait for the silent reopen
+     * has not begun. The reopen can only come at the unlock, so
+     * RELOCK_WAIT_MS counts from there, not from the lock (the user,
+     * 2026-10-27: locked three minutes, the unlock put the fingerprint
+     * prompt up while the reopen opened the messages under it, and a
+     * cancel showed the chats). A state, not a reset: every read while it
+     * holds would start the clock again.
+     */
+    #relockHold = false;
+
+    holdRelockWait(hold: boolean): void {
+        this.#relockHold = hold;
+        if (hold) this.#relockSince = 0;
     }
 
     get busy(): boolean {
@@ -354,6 +443,7 @@ export class StorageControl extends Observable {
     mainFailureText(failure: MainFailure): string {
         if (!failure) return '';
         if (!this.mainHasPassphrase) {
+            if (failure === 'unavailable') return t('This device cannot open your messages right now. Try again in a moment.');
             return failure === 'gone'
                 ? t('This device no longer has the key that opens your messages.')
                 : t('This device could not open your messages. Try again.');
@@ -546,6 +636,9 @@ export class StorageControl extends Observable {
         try {
             await this.#store.api.storageDestroy();
             await desktopKey(this.#store).forget();
+            // The page's own entries naming accounts and chats go too (U13).
+            this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
+            forgetLocal();
             this.#slots = null;
             this.#info = null;
             this.#mainFailure = '';
@@ -620,6 +713,9 @@ export class StorageControl extends Observable {
         this.setDevicePrompt();
         try {
             await this.#askDevice('open-main');
+            // The shell called a held close off with the fingerprint's K2
+            // (DeviceUnlock.callOff); this page's own mark of it goes too.
+            if (this.#store.closeHeld) this.#store.releaseClose();
         } catch (err) {
             this.#mainTrying = false;
             const why = errorText(err);
@@ -782,6 +878,31 @@ export class StorageControl extends Observable {
             this.changed();
         });
     }
+}
+
+/**
+ * The plain warning where the store's only key is this device's (the user,
+ * 2026-10-26, on the audit's finding 5: "Warn and explain"): no passphrase
+ * and no recovery key since 2026-10-25, so a key the platform loses is every
+ * message lost. `desktop` the computer's keyring (Secret Service, the
+ * Keychain, the Credential Manager or Windows Hello); `phone-lock` a phone
+ * whose messages' key is bound to the screen lock, which Android erases
+ * when the lock is turned off; `phone` the Keystore's key otherwise.
+ */
+export function keyLossText(where: 'desktop' | 'phone-lock' | 'phone'): string {
+    if (where === 'desktop') {
+        return t(
+            'Only the key this computer keeps opens your messages: there is no passphrase and no recovery key. If the system keyring is reset or lost (a reset login password, Windows Hello set up again, a new Mac), your messages on this computer cannot be opened again. Keep a backup.',
+        );
+    }
+    if (where === 'phone-lock') {
+        return t(
+            "Only the key this phone keeps opens your messages: there is no passphrase and no recovery key. Turning off the screen lock, or resetting the phone's security settings, erases that key, and your messages on this phone cannot be opened again. Keep a backup.",
+        );
+    }
+    return t(
+        'Only the key this phone keeps opens your messages: there is no passphrase and no recovery key. If that key is lost (the phone reset, or its data moved to another phone), your messages cannot be opened again. Keep a backup.',
+    );
 }
 
 export function storageControl(store: Store): StorageControl {

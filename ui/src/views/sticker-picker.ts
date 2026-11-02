@@ -5,12 +5,13 @@ import type { Store } from '../state/store.js';
 import type { Sticker, StickerPack } from '../protocol/generated/api.js';
 import { matchesSticker, stickers, type PackSticker } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
 import './sticker-packs-sheet.js';
 import './sheet.js';
+import { groupKeys } from './settings-rows.js';
 
 /** The clock tab's key among the packs' ids. */
 const RECENT = '\nrecent';
@@ -242,7 +243,7 @@ export class AimStickerPicker extends LitElement {
                     @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
                 />
             </div>
-            <div class="tabs" role="tablist" aria-label=${t('Sticker packs')}>
+            <div class="tabs" role="tablist" aria-label=${t('Sticker packs')} @keydown=${groupKeys}>
                 ${recents.length
                     ? html`<button role="tab" class="recent" aria-selected=${!this.query && tab === RECENT ? 'true' : 'false'} title=${t('Recently sent')} @click=${() => this.#pick(RECENT)}>
                           ${icon('schedule', 20)}<span class="sr-only">${t('Recently sent')}</span>
@@ -289,6 +290,7 @@ export class AimStickerPicker extends LitElement {
         return html`<button
             class="sticker"
             title=${name}
+            aria-label=${name || t('Sticker')}
             @click=${() => this.#send(pack, st.id)}
             @contextmenu=${(e: MouseEvent) => {
                 e.preventDefault();
@@ -374,9 +376,9 @@ export class AimStickerPicker extends LitElement {
     };
 }
 
-registerSheet('stickers', (props, { store, close }) => {
+registerDialog('stickers', { surfaces: ['modal'], height: '70%' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-sheet heading=${t('Stickers')} style="--sheet-height: 70%; --pad: 0">
+    return html`<aim-sheet data-sheet="stickers" heading=${t('Stickers')} style="--pad: 0">
         <aim-sticker-picker .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} @dismiss=${close}></aim-sticker-picker>
     </aim-sheet>`;
 });

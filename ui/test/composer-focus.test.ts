@@ -304,12 +304,17 @@ describe('the caret after a send, on the chat page', () => {
         a.focus();
         type(c, 'first');
         await settle();
-        // Enter twice: the page's default is double Enter (ENTER_MODE).
-        expect(c.doubleEnter).toBe(true);
-        enter(a);
+        // A desktop's default (the user, 2026-11-01): Enter sends, Shift+Enter
+        // is the field's own line break and sends nothing.
+        expect(c.newlineEnter).toBe(false);
+        expect(c.doubleEnter).toBe(false);
+        const shift = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true, composed: true });
+        a.dispatchEvent(shift);
         await settle();
-        expect(a.value).toBe('first\n');
-        enter(a);
+        expect(shift.defaultPrevented).toBe(false);
+        expect(a.value).toBe('first');
+        expect(view.messages.some((m) => m.is_outgoing && (m.content as { body?: string }).body === 'first')).toBe(false);
+        a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, composed: true }));
         await settle();
         const c2 = await composer();
         expect(c2).toBe(c);

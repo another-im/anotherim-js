@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
-import { roomOf, sameChat } from '../protocol/model.js';
+import { isNotice, roomOf, sameChat } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -8,6 +8,8 @@ import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
 import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
 import { t, tn } from '../i18n/index.js';
+import { addressText, plainName, withAddress } from './stranger-name.js';
+import { gatewayFor } from './gateway-chat.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -59,6 +61,14 @@ import { t, tn } from '../i18n/index.js';
  *   reading the chat withdraws it; under "New messages" when they were in
  *   several), and starts the next W. A chat read meanwhile drops out of the
  *   count. Nothing held back, nothing more is shown.
+ *
+ * A message sent quietly (urn:tacky:silent:0; `notify <Notify>` and
+ * `<Sealed>` say `silent`, the user, 2026-10-26: "tell my friend at night
+ * ... so I'll send silently") is shown all the same, but quietly
+ * (`Alert.silent`): no notice sound, and the notifier's quiet form -- the
+ * desktop's low urgency without sound, the browser's `silent`, Android's
+ * "Quiet messages" channel. Nor does it play the open chat's pop. A throttle
+ * summary is quiet only when everything it holds back was.
  */
 
 /** The clock the throttle runs on: the page's, or a test's. */
@@ -187,6 +197,9 @@ export const CHAT_SOUND_FRESH_MS = 60_000;
 /** The least time between two sounds for the chat on screen. */
 export const CHAT_SOUND_GAP_MS = 1_000;
 
+/** How old a `notify <Sealed>` may be and still be the page's to tell where the shell tells the rest (`sealedOutOfSight`). */
+export const SEALED_FRESH_MS = 5_000;
+
 export interface Alert {
     acc: string;
     jid: string;
@@ -206,6 +219,20 @@ export interface Alert {
      * the lock, and there is no text to show.
      */
     sealed?: boolean;
+    /** Sent quietly (`notify <Notify>`/`<Sealed>` `silent`): shown without sound, vibration or banner. */
+    silent?: boolean;
+    /**
+     * The message's id and archive id (`notify <Notify>`/`<Sealed>` `id`,
+     * `server_id`), where libtacky names them: the Android shell matches a
+     * push's summary against them, so one message is told of once
+     * (PushNotices.told).
+     */
+    ids?: string[];
+}
+
+/** The message's ids an event of `notify` names, "" ones left out. */
+function idsOf(args: Record<string, unknown>): string[] {
+    return [str(args.id), str(args.server_id)].filter((x) => x !== '');
 }
 
 /** Whether the page's window is in front and has the keyboard. */
@@ -227,6 +254,14 @@ export interface Notifier {
      * notice that is no chat's and that reading a chat never withdraws.
      */
     readonly grouped?: boolean;
+    /**
+     * Whether the shell tells `notify <Sealed>` itself while the page is out
+     * of sight, as Android's does from the backend's own frame
+     * (SealedNotices.kt; the page's WebView is paused in the background):
+     * the page then tells only what it hears in sight and fresh, never what
+     * waited for it in the paused WebView, which the shell told already.
+     */
+    readonly sealedOutOfSight?: boolean;
 }
 
 /**
@@ -249,7 +284,7 @@ export class Notifications {
     #until = 0;
     #timer: unknown;
     /** The notices held back in the window: per chat, how many and the newest. */
-    #held = new Map<string, { n: number; alert: Alert }>();
+    #held = new Map<string, { n: number; alert: Alert; loud: boolean }>();
     /** Per chat, how many messages came sealed while the messages were locked (`onSealed`). */
     #sealed = new Map<string, number>();
 
@@ -290,7 +325,7 @@ export class Notifications {
             // on screen, tacky alerts for it, and its notice goes up even
             // with the window in front.
             if (focused() && !this.#underMedia(acc, jid)) return;
-            const mention = args.mention === true || args.mention === 1 || args.mention === '1';
+            const mention = flag(args.mention);
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
             // no notice -- but a mention in a chat muted "mentions only" (a
             // room's default) is what tacky alerted for, and is shown.
@@ -301,8 +336,24 @@ export class Notifications {
             // a contact's name, or the room's with the sender's nick leading
             // the words -- and the chat's picture beside them.
             const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
+            // A secret chat's notice names neither the message nor its
+            // sender, nor shows their picture: "Secret message" under
+            // "Secret chat", as libtacky's own body says (OTR, this device
+            // only; a lock screen is no place for it).
+            if (row?.kind === 'secret') {
+                this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Secret message'), unread, mention: false });
+                return;
+            }
             const room = !!row?.groupchat;
-            const chatName = row?.name || (room ? '' : nick) || jid;
+            // A name its person chose and nobody vouched for comes with the
+            // address: "Alice (alice@evil.example)" (state/stranger-name.ts)
+            // -- the row's, else, with no row yet, the nick a 1:1 message
+            // carried, which nobody vouched for either.
+            const chatName = row?.name
+                ? plainName(this.#store, acc, row)
+                : !room && nick
+                  ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
+                  : jid;
             const body = str(args.body);
             this.#deliver(keyFor(acc, jid), {
                 acc,
@@ -315,6 +366,8 @@ export class Notifications {
                 unread,
                 mention,
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
+                ...(flag(args.silent) ? { silent: true } : {}),
+                ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
             });
         };
         const onRead = (args: Record<string, unknown>) => {
@@ -335,13 +388,15 @@ export class Notifications {
             // the notice's sound, says so instead (`onNotify`).
             if (mediaOver(this.#store.ui)) return;
             const m = args.message as
-                | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; content?: { type?: string } }
+                | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; silent?: unknown; content?: { type?: string } }
                 | undefined;
             const acc = str(args.acc);
             const jid = str(args.jid ?? args.chat);
             // A day's run of unreadable messages is nobody's message, nor is
             // a notice libtacky wrote (an OMEMO 0.3 session begun).
-            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || m.content?.type === 'omemo_session') return;
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m)) return;
+            // Sent quietly: no pop either.
+            if (flag(m.silent)) return;
             const st = this.#store.state;
             // A room's message names it bare; the open chat may be the list's `room?join`.
             if (acc !== st.activeAccount || !st.openChat || roomOf(jid) !== roomOf(st.openChat)) return;
@@ -365,6 +420,7 @@ export class Notifications {
             const acc = str(args.acc);
             const chat = str(args.chat ?? args.jid);
             if (!acc || !chat || !this.#notifier.ready()) return;
+            if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
             const kind = str(args.kind) || 'chat';
             const nick = str(args.nick);
             const bare = kind === 'pm' ? roomOf(chat.split('/')[0] ?? chat) : chat;
@@ -380,12 +436,78 @@ export class Notifications {
             const local = (j: string) => j.split('@')[0] || j;
             const roomName = known?.name || local(bare);
             const title = kind === 'chat' ? known?.name || local(chat) : nick ? `${nick} · ${roomName}` : roomName;
-            this.#deliver(key, { acc, jid: chat, title, body: tn('{n} new message', '{n} new messages', n), unread: n, mention: false, sealed: true });
+            this.#deliver(key, {
+                acc,
+                jid: chat,
+                title,
+                body: tn('{n} new message', '{n} new messages', n),
+                unread: n,
+                mention: false,
+                sealed: true,
+                ...(flag(args.silent) ? { silent: true } : {}),
+                ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+            });
         };
+        // A Telegram secret chat's message waiting at the gateway for the
+        // device that owns it (`mtproto <Nudge>`, the gateway's offline
+        // nudge): no text, ever -- the message is sealed to that device --
+        // only that there is one, under the chat's key when the chat is
+        // here, else the contact's, which a tap opens.
+        const onNudge = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const chat = str(args.chat);
+            if (!acc || !chat || !this.#notifier.ready()) return;
+            const st = this.#store.state;
+            const here = st.chats.find((c) => sameChat(c, acc, chat));
+            const peer = here?.peer || chat.split('/')[0] || chat;
+            if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer)) return;
+            const jid = here ? chat : peer;
+            if (mutes(this.#store).silences(acc, jid, false)) return;
+            const contact = st.chats.find((c) => sameChat(c, acc, peer));
+            const named = here?.name ? here : contact?.name ? contact : null;
+            const name = named ? plainName(this.#store, acc, named) : peer;
+            this.#deliver(keyFor(acc, jid), {
+                acc,
+                jid,
+                title: name,
+                body: t('New message in your Telegram secret chat with {name}', { name }),
+                unread: 1,
+                mention: false,
+                icon: this.#store.avatars?.src(acc, peer) || undefined,
+            });
+        };
+        // A contact asking for a secret chat: told while the window is away,
+        // never answered from the notice (the chat's bar asks first).
+        const onSecretRequest = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const jid = str(args.jid);
+            if (!acc || !jid || !this.#notifier.ready() || focused()) return;
+            this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Someone asks for a secret chat'), unread: 0, mention: false });
+        };
+        for (const name of ['Request', '<Request>']) store.backend.on('otr', name, onSecretRequest);
         store.backend.on('message', 'New', onNew);
+        for (const name of ['Nudge', '<Nudge>']) store.backend.on('mtproto', name, onNudge);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
+        // The call tier's word that the chat was read or written on another
+        // device while the messages are locked (`notify <SealedRead>`): what
+        // `onSealed` told of it goes, as `<OwnRead>` withdraws a notice.
+        for (const name of ['SealedRead', '<SealedRead>'])
+            store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid }));
+    }
+
+    /**
+     * A `notify <Sealed>` heard with the page in sight and as it came (its
+     * `timestamp`, microseconds, within SEALED_FRESH_MS): one the paused
+     * WebView held until the activity came back was the shell's to tell.
+     */
+    #sealedInSight(args: Record<string, unknown>): boolean {
+        const doc = globalThis.document;
+        if (doc && doc.visibilityState !== 'visible') return false;
+        const at = Number(args.timestamp);
+        if (!Number.isFinite(at) || at <= 0) return true;
+        return this.#clock.now() - at / 1000 < SEALED_FRESH_MS;
     }
 
     /** Whether a message of `jid` is for the open chat while a media viewer lies over it. */
@@ -401,7 +523,7 @@ export class Notifications {
         const span = throttleMs(this.#store);
         if (span && this.#until > this.#clock.now()) {
             const was = this.#held.get(key);
-            this.#held.set(key, { n: (was?.n ?? 0) + 1, alert });
+            this.#held.set(key, { n: (was?.n ?? 0) + 1, alert, loud: !!was?.loud || !alert.silent });
             return;
         }
         this.#show(key, alert);
@@ -409,6 +531,11 @@ export class Notifications {
     }
 
     #show(key: string, alert: Alert): void {
+        // Sent quietly: the notifier's quiet form, and no sound of ours.
+        if (alert.silent) {
+            this.#notifier.show(key, alert, true);
+            return;
+        }
         this.#notifier.show(key, alert);
         if (this.#sound && soundOn(this.#store)) this.#sound();
     }
@@ -430,9 +557,12 @@ export class Notifications {
         if (this.#notifier.grouped) {
             // Each chat's newest message, its count as held, and one sound
             // for them all: the shell's group summary counts them together.
-            held.forEach(([key, { n, alert }], i) => {
-                const a = { ...alert, unread: Math.max(alert.unread, n) };
-                if (i === 0) this.#show(key, a);
+            // The one sound is the first loud chat's; a chat whose held
+            // messages were all sent quietly stays quiet.
+            const first = held.findIndex(([, h]) => h.loud);
+            held.forEach(([key, { n, alert, loud }], i) => {
+                const a = quietUnless(loud, { ...alert, unread: Math.max(alert.unread, n) });
+                if (i === first) this.#show(key, a);
                 else this.#notifier.show(key, a, true);
             });
             const span = throttleMs(this.#store);
@@ -442,10 +572,11 @@ export class Notifications {
         const n = held.reduce((sum, [, h]) => sum + h.n, 0);
         const body = tn('{n} new message', '{n} new messages', n);
         if (held.length === 1) {
-            const [key, { alert }] = held[0]!;
-            this.#show(key, { ...alert, body, unread: Math.max(alert.unread, n) });
+            const [key, { alert, loud }] = held[0]!;
+            this.#show(key, quietUnless(loud, { ...alert, body, unread: Math.max(alert.unread, n) }));
         } else {
-            this.#show(SUMMARY_KEY, { acc: '', jid: '', title: t('New messages'), body, unread: n, mention: held.some(([, h]) => h.alert.mention) });
+            const summary = { acc: '', jid: '', title: t('New messages'), body, unread: n, mention: held.some(([, h]) => h.alert.mention) };
+            this.#show(SUMMARY_KEY, quietUnless(held.some(([, h]) => h.loud), summary));
         }
         const span = throttleMs(this.#store);
         if (span) this.#open(span);
@@ -532,11 +663,14 @@ export class WebNotifier implements Notifier {
         return typeof Notification !== 'undefined' && Notification.permission === 'granted';
     }
 
-    show(key: string, a: Alert): void {
+    /** `quiet`, or a message sent quietly: the browser's `silent`, no sound or vibration. */
+    show(key: string, a: Alert, quiet = false): void {
+        const silent = quiet || !!a.silent;
         const options: NotificationOptions & { renotify?: boolean } = {
             body: a.body,
             tag: key,
-            renotify: true,
+            renotify: !silent,
+            silent,
             icon: a.icon || './icons/icon-192.png',
             badge: './icons/badge-96.png',
             data: { acc: a.acc, jid: a.jid },
@@ -594,9 +728,11 @@ export class TauriNotifier implements Notifier {
         return true;
     }
 
-    show(key: string, a: Alert): void {
+    /** `quiet`, or a message sent quietly: low urgency and no sound (notify.rs). */
+    show(key: string, a: Alert, quiet = false): void {
         this.#alerts.set(key, a);
-        void invoke('notify_show', { key, title: a.title, body: a.body, icon: a.icon ?? null });
+        const silent = quiet || !!a.silent;
+        void invoke('notify_show', { key, title: a.title, body: a.body, icon: a.icon ?? null, ...(silent ? { silent: true } : {}) });
     }
 
     withdraw(key: string): void {
@@ -616,6 +752,7 @@ export class TauriNotifier implements Notifier {
 export class AndroidNotifier implements Notifier {
     #shell: AndroidShell;
     readonly grouped = true;
+    readonly sealedOutOfSight = true;
 
     constructor(shell: AndroidShell, onClick: (acc: string, jid: string) => void) {
         this.#shell = shell;
@@ -645,10 +782,13 @@ export class AndroidNotifier implements Notifier {
         // Who and how many, never what (ShellNotifications.showLocked): on
         // top of the chat's messages read before the lock, as their count.
         if (a.sealed && this.#shell.notifyLocked) {
-            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet);
+            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet, !!a.silent, (a.ids ?? []).join('\n'));
             return;
         }
-        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet);
+        // Sent quietly: the shell's "Quiet messages" channel, not only this
+        // post's silence. The ids one a line: a push for the same message is
+        // not shown again (PushNotices.told).
+        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'));
     }
 
     withdraw(key: string): void {
@@ -663,6 +803,18 @@ async function invoke(cmd: string, args: Record<string, unknown>): Promise<void>
     } catch (err) {
         console.warn(`anotherim: ${cmd} failed`, err);
     }
+}
+
+/** A bool of tacky's JSON wire: `true`, or 1 / "1" as an older backend wrote it. */
+function flag(v: unknown): boolean {
+    return v === true || v === 1 || v === '1';
+}
+
+/** `a` marked sent quietly unless something it stands for was loud. */
+function quietUnless(loud: boolean, a: Alert): Alert {
+    const rest = { ...a };
+    delete rest.silent;
+    return loud ? rest : { ...rest, silent: true };
 }
 
 function str(v: unknown): string {

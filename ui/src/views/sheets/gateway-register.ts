@@ -6,7 +6,7 @@ import { gateways, networkName } from '../../state/gateways.js';
 import { GatewayRegistration, waitingStage, type RegistrationState } from '../../state/gateway-register.js';
 import { displayFormCache, formComplete } from '../../state/forms.js';
 import type { AimDataForm } from '../data-form.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
 import '../data-form.js';
@@ -20,8 +20,10 @@ import '../sheet.js';
  * (its images inline: a QR code), Next to send it; a gateway that needs
  * more (a login code, a password) answers with the next form, its words
  * on the last answer above it ("wrong code"); a stage only waited on (a
- * QR code to scan) goes again by itself. Linked: a line saying so and
- * Close; the gateway's row moves with its registration.
+ * QR code to scan) goes again by itself. Cancel ends a login half way, so
+ * the next Link starts at the gateway's first form again (#63; there is no
+ * Back). Linked: a line saying so and Close; the gateway's row moves with
+ * its registration.
  */
 @customElement('aim-gateway-register')
 export class AimGatewayRegister extends LitElement {
@@ -31,7 +33,6 @@ export class AimGatewayRegister extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 420px;
             }
 
             .instructions {
@@ -101,8 +102,10 @@ export class AimGatewayRegister extends LitElement {
         const showForm = !!form && (r.phase === 'form' || r.phase === 'sending');
         const waiting = waitingStage(r.form);
         const over = r.phase === 'done' || r.phase === 'already' || r.phase === 'failed';
-        return html`<aim-sheet heading=${t('Link {network}', { network })}>
-            ${showForm && r.instructions ? html`<p class="instructions caption">${r.instructions}</p>` : nothing}
+        return html`<aim-sheet data-sheet="gateway-register" heading=${t('Link {network}', { network })}>
+            ${showForm && r.instructions && r.instructions.trim() !== (form?.instructions ?? '').trim()
+                ? html`<p class="instructions caption">${r.instructions}</p>`
+                : nothing}
             ${r.error && r.phase !== 'failed' ? html`<p class="note note--error refused">${r.error}</p>` : nothing}
             ${showForm
                 ? html`<aim-data-form
@@ -151,7 +154,7 @@ export class AimGatewayRegister extends LitElement {
     };
 }
 
-registerSheet('gateway-register', (props, { store }) => {
+registerDialog('gateway-register', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
     const jid = String(props.jid ?? '');
     const acc = String(props.acc ?? store.state.activeAccount);
     const g = gateways(store).find(acc, jid);

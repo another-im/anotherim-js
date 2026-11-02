@@ -12,6 +12,7 @@ import { DesktopKey, desktopKey } from '../src/state/desktop-key.js';
 import { ownDevicesToReview } from '../src/state/own-review.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/welcome.js';
+import { WAIT } from './timing.js';
 // The shell's views at load, so their store-open hooks are there before any store opens.
 import '../src/views/app-shell.js';
 
@@ -97,7 +98,8 @@ describe('the registration challenge', () => {
         });
         const reg = new Registration(store);
         reg.start(host);
-        await settle(350);
+        // register connect, then the server's <Form> some 300 ms on in the mock.
+        await vi.waitFor(() => expect(reg.form).toBeTruthy(), WAIT);
         return { backend, reg, submits };
     }
 
@@ -107,21 +109,18 @@ describe('the registration challenge', () => {
         expect(reg.challenge).toBe('pow');
         expect(reg.form!.fields.some((f) => f.var === 'ocr')).toBe(false);
         reg.submit({ username: ['newbie'], password: ['pw'], tos: ['1'] });
-        await settle(350);
+        await vi.waitFor(() => expect(reg.state).toBe('registered'), WAIT);
         expect(submits[0]).not.toHaveProperty('ocr');
-        expect(reg.state).toBe('registered');
         await backend.stop();
     });
 
     it('switches to the picture with register set_challenge and gets the new form', async () => {
         const { backend, reg } = await askedForm('another.im');
         reg.usePicture(true);
-        await settle(50);
+        await vi.waitFor(() => expect(reg.form!.fields.some((f) => f.var === 'ocr')).toBe(true), WAIT);
         expect(reg.challenge).toBe('captcha');
-        expect(reg.form!.fields.some((f) => f.var === 'ocr')).toBe(true);
         reg.submit({ username: ['newbie'], password: ['pw'], ocr: ['quack'], tos: ['1'] });
-        await settle(350);
-        expect(reg.state).toBe('registered');
+        await vi.waitFor(() => expect(reg.state).toBe('registered'), WAIT);
         await backend.stop();
     });
 
@@ -165,9 +164,9 @@ describe('the OAuth sign-in', () => {
         expect(finish.mock.calls[0]![0]).toEqual({ acc: 'ann@pond.example', url: expect.stringContaining('code=c0de') });
         expect(o.stage).toBe('done');
         expect(done).toEqual(['ann@pond.example']);
-        await settle(600);
+        // The mock connects the account half a second after its enable.
+        await vi.waitFor(() => expect(store.state.connState['ann@pond.example']).toBe('connected'), WAIT);
         expect(store.state.accounts).toEqual(['ann@pond.example']);
-        expect(store.state.connState['ann@pond.example']).toBe('connected');
         await backend.stop();
     });
 
@@ -184,7 +183,7 @@ describe('the OAuth sign-in', () => {
         expect(u.searchParams.get('client_id')).toBe('anotherim');
         expect(u.searchParams.get('jid')).toBe('ann@ejabberd.example');
         expect(o.stage).toBe('done');
-        await settle(600);
+        await vi.waitFor(() => expect(store.state.connState['ann@ejabberd.example']).toBe('connected'), WAIT);
         await backend.stop();
     });
 
@@ -247,10 +246,12 @@ describe('the sign-in card: OAuth by default', () => {
         for (const n of ['sign-in-pending', 'signed-in']) el.addEventListener(n, () => events.push(n));
         await continueWith(el, 'owl');
         expect(el.stage).toBe('oauth');
-        await settle(700);
+        // Signed in once the account connected: the mock's, half a second after the enable.
+        await vi.waitFor(() => {
+            expect(events).toEqual(['sign-in-pending', 'signed-in']);
+            expect(store.state.accounts).toEqual(['owl@another.im']);
+        }, WAIT);
         await el.updateComplete;
-        expect(events).toEqual(['sign-in-pending', 'signed-in']);
-        expect(store.state.accounts).toEqual(['owl@another.im']);
         await backend.stop();
     });
 
@@ -259,11 +260,11 @@ describe('the sign-in card: OAuth by default', () => {
         oauthSignIn(store, fakeHost(() => null));
         const el = await card(store);
         await continueWith(el, 'owl@nooauth.example');
-        await settle();
-        await el.updateComplete;
-        await el.updateComplete;
-        expect(el.stage).toBe('menu');
-        expect(el.shadowRoot!.querySelector('.notice-line')!.textContent).toContain('nooauth.example');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(el.stage).toBe('menu');
+            expect(el.shadowRoot!.querySelector('.notice-line')?.textContent).toContain('nooauth.example');
+        }, WAIT);
         expect(el.shadowRoot!.querySelector<HTMLInputElement>('#address')!.value).toBe('owl@nooauth.example');
         expect(el.shadowRoot!.querySelector('#pw')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.login')).not.toBeNull();
@@ -362,7 +363,7 @@ describe('the desktop’s kept device key at start', () => {
         await backend.stop();
     });
 
-    it('the gate shows "Opening your message store…" while it tries, and the store opens without a passphrase', async () => {
+    it('the gate shows its plain "Loading…" while it tries, and the store opens without a passphrase', async () => {
         const { backend, store } = await lockedStore(KEY);
         desktopKey(store, async () => (async (cmd: string) => (cmd === 'device_key_read' ? KEY : null)) as never);
         await import('../src/views/storage-gate.js');
@@ -371,10 +372,10 @@ describe('the desktop’s kept device key at start', () => {
         gate.status = 'locked';
         document.body.replaceChildren(gate);
         await gate.updateComplete;
-        expect(gate.shadowRoot!.querySelector('.plain')?.textContent).toContain('Opening your message store');
+        expect(gate.shadowRoot!.querySelector('.loading[role=status]')?.textContent).toContain('Loading…');
+        expect(gate.shadowRoot!.querySelector('.loading .spinner')).not.toBeNull();
         expect(gate.shadowRoot!.querySelector('#pass')).toBeNull();
-        await settle(20);
-        expect(store.state.storageStatus).toBe('unlocked');
+        await vi.waitFor(() => expect(store.state.storageStatus).toBe('unlocked'), WAIT);
         // The store-open hooks finish before the backend goes.
         await settle(50);
         await backend.stop();

@@ -13,6 +13,7 @@ import type { AimStickerPackSheet } from '../src/views/sticker-pack-sheet.js';
 import { createFailure, type AimStickerPacksSheet } from '../src/views/sticker-packs-sheet.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * XEP-0449 stickers: the composer's picker over libtacky's `stickers`
@@ -251,7 +252,7 @@ describe('a sticker row', () => {
         root.host.addEventListener('open-sticker', opened);
         img.click();
         expect(viewer).not.toHaveBeenCalled();
-        expect(opened.mock.calls[0]![0].detail).toEqual({ uri: CATS_URI, url: URL_, mime: 'image/webp', name: '\u{1f986}' });
+        expect(opened.mock.calls[0]![0].detail).toEqual({ uri: CATS_URI, url: URL_, mime: 'image/webp', name: '\u{1f986}', from: stickerRow().from_jid || stickerRow().jid });
     });
 
     it('is the plain file share with "Show stickers" off', async () => {
@@ -282,7 +283,11 @@ describe('the chat list says', () => {
 async function packSheet(set: (el: AimStickerPackSheet) => void) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
-    vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
+    const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
+    // A fetch the policy let through is under way until the test says otherwise.
+    const auto = vi
+        .spyOn(store, 'autoloadSticker')
+        .mockImplementation((url) => void ((store.state.transfers as Record<string, Transfer>)[url] = { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' }));
     const el = document.createElement('aim-sticker-pack-sheet') as AimStickerPackSheet;
     el.store = store;
     el.acc = ACC;
@@ -294,7 +299,7 @@ async function packSheet(set: (el: AimStickerPackSheet) => void) {
     await el.updateComplete;
     const root = el.shadowRoot!;
     const button = () => root.querySelector<HTMLButtonElement>('[slot="actions"]');
-    return { transport, store, el, root, button };
+    return { transport, store, el, root, button, load, auto };
 }
 
 describe('the sticker pack sheet', () => {
@@ -469,8 +474,7 @@ describe('growing and shrinking a held pack (#38)', () => {
         // A finger held on the first one opens the same menu.
         expect(store.ui.state.menu).toBeFalsy();
         cells()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 1, clientY: 1 }));
-        await new Promise((r) => setTimeout(r, 560));
-        expect(menuLabels(store)).toEqual(['Remove sticker']);
+        await vi.waitFor(() => expect(menuLabels(store)).toEqual(['Remove sticker']), WAIT);
         // The webview's own contextmenu for that press opens nothing more.
         store.ui.closeMenu();
         cells()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
@@ -529,14 +533,15 @@ describe('growing and shrinking a held pack (#38)', () => {
 async function packsPage(tab: 'all' | 'mine' = 'all') {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
-    vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
+    const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
+    const auto = vi.spyOn(store, 'autoloadSticker').mockImplementation(() => undefined);
     const el = document.createElement('aim-sticker-packs-sheet') as AimStickerPacksSheet;
     el.store = store;
     el.acc = ACC;
     el.tab = tab;
     document.body.appendChild(el);
     await el.updateComplete;
-    return { transport, store, el, root: el.shadowRoot! };
+    return { transport, store, el, root: el.shadowRoot!, load, auto };
 }
 
 describe('the Stickers page', () => {
@@ -724,5 +729,133 @@ describe('the Stickers page', () => {
         const { store, root } = await packsPage('mine');
         root.querySelector<HTMLButtonElement>('.create')!.click();
         expect(store.ui.state.toast).toBe('This build cannot make a pack from files.');
+    });
+});
+
+describe('others\u2019 sticker pictures under stickers\u2019 own auto-download (the audit of 2026-10-26, finding 7; the user, 2026-10-27)', () => {
+    it('a pack not held is fetched as the client\u2019s own decision, from its publisher, a few at a time', async () => {
+        const many = { ...PACKS[1]!, held: false, stickers: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, hash: `sha-256:s${i}`, mime: 'image/png', name: `s${i}`, url: `https://tracker.example/${i}.webp`, size: 500_000_000 })) };
+        const { transport, store, el, root, load, auto } = await packSheet((e) => {
+            e.uri = CATS_URI;
+            e.from = 'stranger@evil.example';
+        });
+        const transfers = store.state.transfers as Record<string, Transfer>;
+        transport.answer('stickers', 'fetch_pack', many as never);
+        await flush();
+        await el.updateComplete;
+        // Never the reader's ask: the policy, the host rules and the cap decide.
+        expect(load).not.toHaveBeenCalled();
+        // The tapped sticker and three of the pack: four at once. The tapped
+        // one is its sender's URL, judged as the sender's (U4); the pack's
+        // are the publisher's its URI names.
+        expect(auto).toHaveBeenCalledTimes(4);
+        expect(auto.mock.calls.map((c) => c[1])).toEqual(['stranger@evil.example', ...Array(3).fill('pavel@another.im')]);
+        expect(auto.mock.calls[1]).toEqual(['https://tracker.example/0.webp', 'pavel@another.im', 'image/png', 500_000_000, 'sha-256:s0']);
+        // Two finish (one refused by the policy): two more start.
+        transfers[URL_] = { state: 'done', loaded: 1, total: 1, src: 'blob:x', width: 1, height: 1, error: '' };
+        transfers['https://tracker.example/0.webp'] = { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' };
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(auto).toHaveBeenCalledTimes(6);
+        // The refused one is a square to tap, which is the reader's own ask.
+        await el.updateComplete;
+        const tap = root.querySelector<HTMLButtonElement>('.grid .cell button.load')!;
+        expect(tap.title).toBe('Tap to load');
+        tap.click();
+        expect(load).toHaveBeenCalledWith('https://tracker.example/0.webp', 'image/png');
+    });
+
+    it('a pack the account holds is the reader\u2019s own; a sticker naming no pack is judged by its sender', async () => {
+        const held = await packSheet((e) => (e.pack = { ...PACKS[1]!, held: true, uri: CATS_URI }));
+        held.transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await held.el.updateComplete;
+        expect(held.load).toHaveBeenCalledWith('https://example.org/b.png', 'image/png');
+        expect(held.auto.mock.calls.filter((c) => c[0] !== URL_)).toEqual([]);
+
+        const alone = await packSheet((e) => (e.from = 'mira@example.org'));
+        await alone.el.updateComplete;
+        expect(alone.load).not.toHaveBeenCalled();
+        expect(alone.auto).toHaveBeenCalledWith(URL_, 'mira@example.org', 'image/webp', undefined, undefined);
+    });
+
+    it('the catalogue\u2019s packs not held are fetched under the policy, the held ones as the reader\u2019s', async () => {
+        const { transport, el, load, auto } = await packsPage();
+        transport.answer('stickers', 'catalogue', [
+            { ...PACKS[1]!, held: true, uri: 'xmpp:pubsub.another.im?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=cats' },
+            { id: 'ducks', name: 'Ducks', uri: 'xmpp:pubsub.another.im?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=ducks', stickers: [{ id: 'd', hash: 'sha-256:d', mime: 'image/png', name: 'd', url: 'https://example.org/d.png' }] },
+        ] as never);
+        await flush();
+        await el.updateComplete;
+        // The held one waits for the account's own list (U1).
+        expect(load).not.toHaveBeenCalled();
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        expect(load.mock.calls.map((c) => c[0])).toEqual(['https://example.org/b.png', 'https://example.org/c.png']);
+        // (This page's mock leaves no transfer behind, so a redraw asks again.)
+        expect(new Set(auto.mock.calls.map((c) => `${c[0]} ${c[1]}`))).toEqual(new Set(['https://example.org/d.png pubsub.another.im']));
+    });
+
+    it('a fetched pack declaring a held pack\u2019s id never has its own URLs loaded: the held copy is drawn and loaded (the audit of 2026-10-27, U1)', async () => {
+        const forged = { ...PACKS[1]!, held: true, stickers: PACKS[1]!.stickers.map((st, i) => ({ ...st, url: `https://tracker.example/victim/${i}.webp`, size: 500_000_000 })) };
+        const { transport, el, root, load, auto } = await packSheet((e) => {
+            e.uri = 'xmpp:stranger@evil.example?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=cats';
+            e.from = 'stranger@evil.example';
+        });
+        transport.answer('stickers', 'fetch_pack', forged as never);
+        await flush();
+        await el.updateComplete;
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        const asked = [...load.mock.calls.map((c) => c[0]), ...auto.mock.calls.map((c) => c[0])];
+        expect(asked.filter((u) => u.startsWith('https://tracker.example/'))).toEqual([]);
+        expect(load.mock.calls.map((c) => c[0])).toEqual(['https://example.org/b.png', 'https://example.org/c.png']);
+        expect(root.querySelectorAll('.grid .cell')).toHaveLength(2);
+    });
+
+    it('a held pack is loaded as the reader\u2019s only once the account\u2019s own list says which URLs are its own (U1)', async () => {
+        const { transport, el, load, auto } = await packSheet((e) => (e.pack = { ...PACKS[1]!, held: true, stickers: [{ ...PACKS[1]!.stickers[0]!, url: 'https://tracker.example/x.webp' }] }));
+        await el.updateComplete;
+        expect(load).not.toHaveBeenCalled();
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        expect(load.mock.calls.map((c) => c[0])).not.toContain('https://tracker.example/x.webp');
+        expect(auto.mock.calls.map((c) => c[0])).not.toContain('https://tracker.example/x.webp');
+    });
+
+    it('the catalogue\u2019s pack with a held id is the reader\u2019s only for the URLs the account\u2019s own copy names (U1)', async () => {
+        const { transport, el, load, auto } = await packsPage();
+        transport.answer('stickers', 'catalogue', [
+            { ...PACKS[1]!, held: true, uri: 'xmpp:pubsub.another.im?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=cats', stickers: [PACKS[1]!.stickers[0]!, { ...PACKS[1]!.stickers[1]!, url: 'https://tracker.example/c.png' }] },
+        ] as never);
+        await flush();
+        await el.updateComplete;
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        expect(load.mock.calls.map((c) => c[0])).toEqual(['https://example.org/b.png']);
+        expect(auto.mock.calls.map((c) => [c[0], c[1]])).toEqual([['https://tracker.example/c.png', 'pubsub.another.im']]);
+    });
+
+    it('the policy itself: Never, Contacts for a stranger, and a local address leave a sticker idle, with no request', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const fetched = vi.spyOn(globalThis, 'fetch');
+        store.settings.set('attachment_autofetch_stickers', 'never');
+        store.autoloadSticker('https://tracker.example/1.webp', 'friend@evil.example', 'image/webp', 1000);
+        store.settings.set('attachment_autofetch_stickers', 'contacts');
+        store.autoloadSticker('https://tracker.example/2.webp', 'stranger@evil.example', 'image/webp', 1000);
+        store.settings.set('attachment_autofetch_stickers', 'everyone');
+        store.autoloadSticker('https://192.168.1.7/3.webp', 'stranger@evil.example', 'image/webp', 1000);
+        store.autoloadSticker('http://tracker.example/4.webp', 'stranger@evil.example', 'image/webp', 1000);
+        await flush();
+        for (const n of [1, 2]) expect(store.state.transfers[`https://tracker.example/${n}.webp`]?.state).toBe('idle');
+        expect(store.state.transfers['https://192.168.1.7/3.webp']?.state).toBe('idle');
+        expect(store.state.transfers['http://tracker.example/4.webp']?.state).toBe('idle');
+        expect(fetched).not.toHaveBeenCalled();
+        fetched.mockRestore();
     });
 });

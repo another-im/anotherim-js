@@ -30,6 +30,8 @@ const longDay = () => dateFormat('long-day', { weekday: 'long', day: 'numeric', 
 const monthYear = () => dateFormat('month-year', { month: 'long', year: 'numeric' });
 const fullDate = () => dateFormat('full-date', { day: 'numeric', month: 'long', year: 'numeric' });
 const dayTime = () => dateFormat('day-time', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const weekdayDate = () => dateFormat('weekday-date', { weekday: 'short', day: 'numeric', month: 'short' });
+const weekdayDateYear = () => dateFormat('weekday-date-year', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Tacky counts time in microseconds; `Date` counts in milliseconds.
@@ -165,6 +167,32 @@ export function lastSeen(secs: number, now = Date.now()): string {
 }
 
 /**
+ * How one of our own OMEMO devices stands by its last activity, for the
+ * Encryption information window on our own account: "Used today" for one
+ * heard from in the last day, "Silent for 12 days" past that, "Not seen
+ * yet" for one no message of has decrypted here (`last_active` 0). `now`
+ * (milliseconds) is for the tests.
+ */
+export function deviceActivity(secs: number, now = Date.now()): string {
+    if (!secs || secs <= 0) return t('Not seen yet');
+    const days = Math.floor(Math.max(0, now / 1000 - secs) / 86_400);
+    if (days < 1) return t('Used today');
+    return tn('Silent for {n} day', 'Silent for {n} days', days);
+}
+
+/**
+ * Whether one of our other devices is unused, for "Remove unused devices…":
+ * heard from `days` or more days ago; or never heard from here and first
+ * listed (`firstSeen`) at least that long ago. One never heard from whose
+ * first sighting is not known, or recent, is not judged yet.
+ */
+export function unusedFor(d: { lastActive: number; firstSeen?: number }, days: number, now = Date.now()): boolean {
+    const age = (secs: number) => (now / 1000 - secs) / 86_400;
+    if (d.lastActive > 0) return age(d.lastActive) >= days;
+    return !!d.firstSeen && d.firstSeen > 0 && age(d.firstSeen) >= days;
+}
+
+/**
  * How long ago a contact went away, under a day (`state/idle.ts`): "Last
  * seen 12 minutes ago", "Last seen 3 hours ago" -- we know the time now, so
  * the reader need not work it out from a clock time (the user, 2026-10-06).
@@ -196,4 +224,51 @@ export function lastReply(ts: number, now = Date.now()): string {
     const days = Math.floor(age / 86_400);
     if (days < 31) return tn('Last reply {n} day ago', 'Last reply {n} days ago', days);
     return t('Last reply on {date}', { date: fullDate().format(asDate(ts)) });
+}
+
+/**
+ * When something is to happen, said for a scheduled message: `Today at
+ * 21:00`, `Tomorrow at 09:00`, else `Mon 27 Oct at 09:00` (with the year
+ * when it is not this one). `now` (ms) is for the tests.
+ */
+export function laterLabel(ts: number, now = Date.now()): string {
+    const d = asDate(ts);
+    const at = time().format(d);
+    const ref = new Date(now);
+    if (d.toDateString() === ref.toDateString()) return t('Today at {time}', { time: at });
+    ref.setDate(ref.getDate() + 1);
+    if (d.toDateString() === ref.toDateString()) return t('Tomorrow at {time}', { time: at });
+    const day = d.getFullYear() === new Date(now).getFullYear() ? weekdayDate().format(d) : weekdayDateYear().format(d);
+    return t('{day} at {time}', { day, time: at });
+}
+
+/** A scheduled message's day heading: `Today`, `Tomorrow`, else `Monday, 27 October`. */
+export function laterDay(ts: number, now = Date.now()): string {
+    const d = asDate(ts);
+    const ref = new Date(now);
+    if (d.toDateString() === ref.toDateString()) return t('Today');
+    ref.setDate(ref.getDate() + 1);
+    if (d.toDateString() === ref.toDateString()) return t('Tomorrow');
+    return longDay().format(d);
+}
+
+const dayMonthLong = () => dateFormat('day-month-long', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const dayMonthYearLong = () => dateFormat('day-month-year-long', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * A vCard's BDAY in words: "12 March" for `--03-12` (no year, as a gateway
+ * gives Telegram's birthday without one), "12 March 1990" for a full date;
+ * the card's own text for anything else.
+ */
+export function birthday(bday: string): string {
+    const s = bday.trim();
+    const m = /^(?:(\d{4})|--)-?(\d{2})-(\d{2})(?:[T ].*)?$/.exec(s);
+    if (!m) return s;
+    const year = m[1] ? Number(m[1]) : 2000;
+    const month = Number(m[2]);
+    const dayOf = Number(m[3]);
+    if (month < 1 || month > 12 || dayOf < 1 || dayOf > 31) return s;
+    const d = new Date(Date.UTC(year, month - 1, dayOf));
+    if (d.getUTCMonth() !== month - 1) return s;
+    return (m[1] ? dayMonthYearLong() : dayMonthLong()).format(d);
 }

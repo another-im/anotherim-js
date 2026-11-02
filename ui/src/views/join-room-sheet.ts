@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { RoomDiscovery, probeRoom, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -35,7 +35,6 @@ export class AimJoinRoomSheet extends LitElement {
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
                 display: contents;
-                --sheet-width: 440px;
             }
 
             .found {
@@ -139,7 +138,7 @@ export class AimJoinRoomSheet extends LitElement {
         const probed = this.probed?.jid === target ? this.probed : null;
         const ok = plausibleJid(target) && this.nick.trim() !== '';
         const f = this.found;
-        return html`<aim-sheet heading=${t('Join room')}>
+        return html`<aim-sheet data-sheet="join-room" heading=${t('Join room')}>
             <form id="join-room" @submit=${this.#join}>
                 <label class="field">
                     <span>${t('Room')}</span>
@@ -249,7 +248,7 @@ export class AimJoinRoomSheet extends LitElement {
     };
 }
 
-registerSheet('join-room', (props, { store }) => {
+registerDialog('join-room', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-join-room-sheet .store=${store} .acc=${acc}></aim-join-room-sheet>`;
 });

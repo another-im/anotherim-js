@@ -89,11 +89,94 @@ export function fitWithin(width: number, height: number, max: number): [number, 
 export async function isAnimated(blob: Blob): Promise<boolean> {
     if (blob.type === 'image/gif' || blob.type === 'image/apng') return true;
     if (blob.type !== 'image/webp') return false;
-    // RIFF....WEBPVP8X then chunks; an animated file carries an `ANIM` one,
-    // always within the first few dozen bytes.
+    // RIFF....WEBPVP8X then chunks; an animated file says so in the VP8X
+    // flags (bit 1 of byte 20) and carries an `ANIM` chunk, which an ICC
+    // profile (`ICCP`, before it) can push past the first few dozen bytes:
+    // read by the flag, the chunk only for a header too short to have one.
     const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
     const text = String.fromCharCode(...head);
-    return text.startsWith('RIFF') && text.includes('WEBP') && text.includes('ANIM');
+    if (!text.startsWith('RIFF') || text.slice(8, 12) !== 'WEBP') return false;
+    if (text.slice(12, 16) === 'VP8X' && head.length > 20) return (head[20]! & 0x02) !== 0 || text.includes('ANIM');
+    return text.includes('ANIM');
+}
+
+/**
+ * The most pixels a picture may have to be decoded at all: a small file
+ * can declare a huge canvas (a decompression bomb) whose decode the
+ * engine pays in full before anything is scaled (the audit of 2026-10-27,
+ * U10). 50 megapixels is past any camera a phone carries.
+ */
+export const MAX_PIXELS = 50_000_000;
+
+/** How much of a file is read for a JPEG's frame header (its EXIF and other segments come first). */
+const HEADER_BYTES = 1 << 20;
+
+/**
+ * A picture's size from its header alone, or null when the format is not
+ * one read here (PNG, JPEG, WebP, GIF) or the header is not found.
+ */
+export async function imageSize(blob: Blob): Promise<{ width: number; height: number } | null> {
+    return imageSizeOf(new Uint8Array(await blob.slice(0, HEADER_BYTES).arrayBuffer()));
+}
+
+/** `imageSize` over bytes already at hand (a `data:` URI's, decoded). */
+export function imageSizeOf(b: Uint8Array): { width: number; height: number } | null {
+    const at = (i: number) => b[i] ?? 0;
+    const be16 = (i: number) => (at(i) << 8) | at(i + 1);
+    const le16 = (i: number) => at(i) | (at(i + 1) << 8);
+    const le24 = (i: number) => at(i) | (at(i + 1) << 8) | (at(i + 2) << 16);
+    const be32 = (i: number) => ((at(i) << 24) >>> 0) + (at(i + 1) << 16) + (at(i + 2) << 8) + at(i + 3);
+    const ascii = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
+    // PNG: the signature, then IHDR first.
+    if (at(0) === 0x89 && ascii(1, 3) === 'PNG' && ascii(12, 4) === 'IHDR') return { width: be32(16), height: be32(20) };
+    // GIF: the logical screen.
+    if (ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a') return { width: le16(6), height: le16(8) };
+    // WebP: the first chunk.
+    if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
+        const chunk = ascii(12, 4);
+        if (chunk === 'VP8X') return { width: le24(24) + 1, height: le24(27) + 1 };
+        if (chunk === 'VP8L' && at(20) === 0x2f) {
+            return { width: 1 + (((at(22) & 0x3f) << 8) | at(21)), height: 1 + (((at(24) & 0x0f) << 10) | (at(23) << 2) | ((at(22) & 0xc0) >> 6)) };
+        }
+        if (chunk === 'VP8 ' && at(23) === 0x9d && at(24) === 0x01 && at(25) === 0x2a) return { width: le16(26) & 0x3fff, height: le16(28) & 0x3fff };
+        return null;
+    }
+    // JPEG: the segments up to the first start of frame.
+    if (at(0) === 0xff && at(1) === 0xd8) {
+        let i = 2;
+        while (i + 3 < b.length) {
+            if (at(i) !== 0xff) return null;
+            const m = at(i + 1);
+            if (m === 0xff) {
+                i += 1;
+                continue;
+            }
+            // Markers without a length: TEM, RST0-7.
+            if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
+                i += 2;
+                continue;
+            }
+            if (m === 0xd9 || m === 0xda) return null;
+            // SOF0-15 but DHT (C4), JPG (C8) and DAC (CC).
+            if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+                if (i + 8 >= b.length) return null;
+                return { width: be16(i + 7), height: be16(i + 5) };
+            }
+            i += 2 + be16(i + 2);
+        }
+        return null;
+    }
+    return null;
+}
+
+/** Whether a picture's header declares more than `MAX_PIXELS`; an unread header is not refused here. */
+export async function tooManyPixels(blob: Blob, max = MAX_PIXELS): Promise<boolean> {
+    try {
+        const size = await imageSize(blob);
+        return !!size && size.width * size.height > max;
+    } catch {
+        return false;
+    }
 }
 
 interface Scaled {
@@ -117,6 +200,8 @@ interface Scaled {
  */
 async function scaleImage(blob: Blob, max: number, keepOriginal: boolean): Promise<Scaled | null> {
     if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
+    // Never decoded past the pixel budget (U10).
+    if (await tooManyPixels(blob)) return null;
     let bitmap: ImageBitmap;
     try {
         bitmap = await createImageBitmap(blob);

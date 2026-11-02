@@ -295,3 +295,39 @@ mockHandler('omemo.set_mode', (args, ctx) => {
     modes(ctx).set(ctx.jid.replace(/\?join$/, ''), mode);
     return '';
 });
+
+/*
+ * Not a backend method: a list grown with every reinstall, for the WebKit
+ * smoke's screens of our own row's shield menu and the own devices page
+ * (the user, 2026-10-27: a menu of 23 "Trust Device …" lines).
+ *
+ *     anotherim.backend.notify('mock', 'omemoDevices', { n: 14 })
+ *
+ * Adds `n` undecided devices to the list of `jid` (our own account's by
+ * default), every third not seen yet and the rest silent for 1, 4, 7, …
+ * days, all first listed 60 days ago but the first not seen yet, yesterday; with `blind`, the list's verified keys become trusted without
+ * checking, so blind trust sends to its undecided ones too.
+ */
+mockHandler('mock.omemoDevices', (args, ctx) => {
+    const jid = typeof args.jid === 'string' && args.jid ? args.jid : ctx.acc;
+    const n = Math.max(0, Number(args.n) || 0);
+    const rows = listFor(ctx, jid);
+    if (args.blind === true || args.blind === 1) for (const r of rows) r.verified = false;
+    const base = jid === ctx.acc ? 880000 : 990000;
+    for (let i = 0; i < n; i++) {
+        const device = base + rows.length + i;
+        rows.push({
+            device,
+            active: true,
+            trust: 'undecided',
+            fingerprint: `05${device.toString(16).padStart(8, '0')}`.padEnd(66, 'a'),
+            label: i % 2 ? 'another.im (Js)' : '',
+            last_active: i % 3 === 2 ? 0 : ago((1 + 3 * i) * 86_400),
+            // Listed two months ago, but the first not seen yet only yesterday: not unused yet.
+            first_seen: i === 2 ? ago(86_400) : ago(60 * 86_400),
+            profiles: ['v2'],
+        });
+    }
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    return rows.length;
+});

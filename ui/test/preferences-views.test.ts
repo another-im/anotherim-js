@@ -1,26 +1,27 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { accountMenuItems } from '../src/views/account-menu.js';
+import { appMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { preferences } from '../src/state/preferences.js';
+import { Preferences, preferences } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
-import { ACCENT_AUTO_KEY, ACCENT_KEY, accentPick, chooseAccent, setPixelSampler, startAccent } from '../src/state/accent.js';
+import { ACCENT_AUTO_KEY, ACCENT_CUSTOM_KEY, ACCENT_KEY, accentPick, chooseAccent, contrast, setPixelSampler, startAccent } from '../src/state/accent.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
 import { chooseScale, currentScale } from '../src/state/scale.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, aboutText, buildKindOf, describeLabel, deviceKeyStatus, sectionId } from '../src/views/preferences.js';
+import { SECTION_ALIASES, appVersionLine, buildKindOf, deviceKeyStatus, sectionId, tackyVersionLine } from '../src/views/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
+import { WAIT } from './timing.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened() {
@@ -43,7 +44,19 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
     return el;
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Until the mock has answered everything asked of it, seen so on a few looks
+ * in a row: what the page reads as it opens (the preferences, the storage
+ * status, the account's own settings) is in. In place of a 20-30 ms sleep,
+ * which a loaded machine outran.
+ */
+async function quiet(store: Store) {
+    let calm = 0;
+    await vi.waitFor(() => {
+        calm = store.backend.pendingCount === 0 ? calm + 1 : 0;
+        if (calm < 3) throw new Error('the backend is still answering');
+    }, WAIT);
+}
 
 /**
  * A phone-width window, where the sheet is the list of categories with Back
@@ -69,6 +82,9 @@ async function go(el: Prefs, id: string) {
     await el.updateComplete;
     root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId(id)}"]`)!.click();
     await el.updateComplete;
+    // The Notifications page's rows are drawn a render later, into this tree.
+    const late = root.querySelector('aim-notification-settings') as unknown as { updateComplete?: Promise<unknown> } | null;
+    if (late?.updateComplete) await late.updateComplete;
 }
 
 describe('the preferences sheet', () => {
@@ -76,201 +92,213 @@ describe('the preferences sheet', () => {
 
     it('opens from the app menu, and each option writes its setting at once', async () => {
         const { backend, store, overlays } = await opened();
-        await wait(30);
-        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
+        await quiet(store);
+        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'storage');
         // A segmented control for the short lists, a select for the log's six levels.
         const checked = (group: string) =>
             root.querySelector(`.seg[data-group="${group}"] [aria-checked="true"]`)?.getAttribute('data-value');
-        expect(checked('autofetch')).toBe('contacts');
+        // "Auto-download from contacts", one switch, on by default (the
+        // user, 2026-10-27): off is `never` and no foreign hosts, on is
+        // `contacts` and a contact's files from any server.
+        const auto = () => root.querySelector<HTMLButtonElement>('.attachments .autofetch')!;
+        expect(auto().getAttribute('role')).toBe('switch');
+        expect(auto().getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector('[data-group="autofetch"], .autofetch-foreign')).toBeNull();
         expect(checked('autofetch-max')).toBe('5242880');
 
-        root.querySelector<HTMLButtonElement>('[data-group="autofetch"] [data-value="never"]')!.click();
+        auto().click();
         root.querySelector<HTMLButtonElement>('[data-group="autofetch-max"] [data-value="0"]')!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(checked('autofetch')).toBe('never');
-        expect(await store.api.settingGet('attachment_autofetch')).toBe('never');
-        expect(await store.api.settingGet('attachment_autofetch_max')).toBe('0');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(auto().getAttribute('aria-checked')).toBe('false');
+            expect(await store.api.settingGet('attachment_autofetch')).toBe('never');
+            expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('0');
+            expect(await store.api.settingGet('attachment_autofetch_max')).toBe('0');
+        }, WAIT);
+        auto().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(auto().getAttribute('aria-checked')).toBe('true');
+            expect(await store.api.settingGet('attachment_autofetch')).toBe('contacts');
+            expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
+        }, WAIT);
 
         await go(el, 'chats');
         const avatars = () => root.querySelector<HTMLButtonElement>('.chat-avatars')!;
         expect(avatars().getAttribute('role')).toBe('switch');
         expect(avatars().getAttribute('aria-checked')).toBe('true');
         avatars().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('chat_avatars')).toBe('0');
-        expect(avatars().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('chat_avatars')).toBe('0');
+            expect(avatars().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
 
-        // MEDIA.md §0.2, §5.3 and §5.4: the three switches, each at its
-        // default -- the foreign-server one and keeping attachments
-        // decrypted (off) in Data and storage's Media card, strangers on the
-        // Privacy and security page.
+        // MEDIA.md §0.2 and §5.4: Attachments encryption (on) on Media and
+        // storage's Database card, strangers on the Privacy and security page.
         await go(el, 'storage');
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
-        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('false');
-        sw('autofetch-foreign').click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
-        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
 
         // Files go through the server unless direct transfer is chosen (the user, 2026-10-23).
-        const p2p = () => root.querySelector<HTMLButtonElement>('.media .file-transfer-p2p')!;
+        const p2p = () => root.querySelector<HTMLButtonElement>('.attachments .file-transfer-p2p')!;
         expect(p2p().getAttribute('role')).toBe('switch');
         expect(p2p().getAttribute('aria-checked')).toBe('false');
         p2p().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('file_transfer_p2p')).toBe('1');
-        expect(p2p().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('file_transfer_p2p')).toBe('1');
+            expect(p2p().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
 
-        const keep = () => root.querySelector<HTMLButtonElement>('.media .keep-attachments-decrypted')!;
-        expect(keep().getAttribute('role')).toBe('switch');
-        expect(keep().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.media')!.textContent).toContain('Keep attachments decrypted on disk');
-        keep().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
-        expect(keep().getAttribute('aria-checked')).toBe('true');
-        keep().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
-        expect(keep().getAttribute('aria-checked')).toBe('false');
+        // "Keep attachments decrypted on disk" read inverted (the user,
+        // 2026-11-01): on by default, off writes `1`, on again `0`.
+        expect(root.querySelector('.keep-attachments-decrypted')).toBeNull();
+        const enc = () => root.querySelector<HTMLButtonElement>('.database .attachments-encryption')!;
+        expect(enc().getAttribute('role')).toBe('switch');
+        expect(enc().getAttribute('aria-checked')).toBe('true');
+        expect(enc().closest('.row')!.textContent).toContain('Attachments encryption');
+        enc().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
+            expect(enc().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        enc().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
+            expect(enc().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
 
         await go(el, 'privacy');
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
         sw('messages-from-strangers').click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
-        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
+            expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
 
-        await go(el, 'advanced');
+        // The log level, on Database since Advanced went (2026-11-01).
+        await go(el, 'storage');
         // happy-dom's select.value does not follow the options' selectedness; the attribute does.
         expect(root.querySelector('select[data-group="log-level"] option[selected]')?.getAttribute('value')).toBe('warning');
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
         level.value = 'debug';
         level.dispatchEvent(new Event('change'));
-        await wait(20);
-        expect(await store.api.settingGet('log_level')).toBe('debug');
+        await vi.waitFor(async () => {
+            expect(await store.api.settingGet('log_level')).toBe('debug');
+        }, WAIT);
         await backend.stop();
     });
 
-    it('offers the conversation details beside the chat as a switch, off (over the chat) by default, before the room members', async () => {
+    it('offers where dialogs open, Auto by default, in the details row\'s place, and no room members row', async () => {
         const { store, overlays } = await opened();
-        await wait(30);
-        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
+        await quiet(store);
+        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
-        const sw = () => root.querySelector<HTMLButtonElement>('.chats .switch.details-pane')!;
-        expect(sw().getAttribute('aria-label')).toBe('Conversation details beside the chat');
-        expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('[data-group="details-pane"]')).toBeNull();
-        // Right before "Room members beside the chat".
-        expect(sw().closest('.row')!.nextElementSibling!.querySelector('.switch.room-members')).not.toBeNull();
-        sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(sw().getAttribute('aria-checked')).toBe('true');
-        expect(await store.api.settingGet('details_pane')).toBe('sidebar');
-        sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(await store.api.settingGet('details_pane')).toBe('modal');
+        const group = () => root.querySelector<HTMLElement>('.chats [data-group="dialog-mode"]')!;
+        const pick = (v: string) => group().querySelector<HTMLButtonElement>(`[data-value="${v}"]`)!;
+        expect(group().getAttribute('aria-label')).toBe('Where dialogs open');
+        expect([...group().querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Auto', 'Popups', 'Beside the chat']);
+        expect(pick('auto').getAttribute('aria-checked')).toBe('true');
+        // 0.7's switch is gone; the members' panel is its own button's to remember (the review of 2026-10-27).
+        expect(root.querySelector('.switch.details-pane')).toBeNull();
+        expect(root.querySelector('.switch.room-members')).toBeNull();
+        for (const v of ['modal', 'attached', 'auto']) {
+            pick(v).click();
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(pick(v).getAttribute('aria-checked')).toBe('true');
+                expect(await store.api.settingGet('dialog_mode')).toBe(v);
+            }, WAIT);
+        }
     });
 
-    it('offers three Enter keys, New line and send by default, as the last row of its group', async () => {
+    it('offers Send with a double Enter as one switch, off by default, as the last row of its group', async () => {
         const { store, overlays } = await opened();
-        await wait(30);
-        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
+        await quiet(store);
+        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
-        const seg = () => root.querySelector('.chats .seg[data-group="enter-mode"]')!;
-        const opts = [...seg().querySelectorAll('[data-value]')];
-        expect(opts.map((o) => [o.getAttribute('data-value'), o.textContent!.trim()])).toEqual([
-            ['0', 'Send message'],
-            ['2', 'New line'],
-            ['1', 'New line and send'],
-        ]);
-        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
-        const row = seg().closest('.row')!;
+        expect(root.querySelector('[data-group="enter-mode"]')).toBeNull();
+        const sw = () => root.querySelector<HTMLButtonElement>('.chats .switch.double-enter')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        const row = sw().closest('.row')!;
         expect(row.nextElementSibling).toBeNull();
-        expect(row.textContent).toContain('Ctrl+Enter');
-        seg().querySelector<HTMLButtonElement>('[data-value="2"]')!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('2');
-        expect(await store.api.settingGet('enter_mode')).toBe('2');
+        expect(row.textContent).toContain('Send with a double Enter');
+        // A desktop's words: off, Enter sends and Shift+Enter adds a line.
+        expect(row.textContent).toContain('Off, Enter sends and Shift+Enter adds a line.');
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+            expect(await store.api.settingGet('enter_mode')).toBe('1');
+        }, WAIT);
     });
 
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
         narrowWindow();
         const { backend, store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'advanced');
+        await go(el, 'storage');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
+        expect(root.querySelector('.database select[data-group="log-level"]')).toBeTruthy();
         // The mock's get_native_level errors, which is what says there are none.
         expect(preferences(store).nativeLogs).toBe(false);
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
-        // Not a choice, so information on About (it was a Calls page of one
-        // row): the shell is built for libwebrtc (ROBOTS.md §10.80).
-        await go(el, 'about');
-        expect(root.querySelector('.about .media-fixed')?.textContent).toContain('libwebrtc');
-        expect(root.querySelector('.media-running')).toBeFalsy();
-        expect(root.querySelectorAll('.about .seg, .about select').length).toBe(0);
-        // The categories, in the list's order (most wanted first), each page
-        // its cards: the app's certificates (CERTPIN) under Advanced beside
-        // the log, encryption with the privacy rules.
+        // Not a choice, so a line at the foot of the list, and drawn there
+        // only when it is unavailable (the review of 2026-10-27).
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
+        expect(root.querySelector('.version-lines .media-fixed')).toBeNull();
+        expect(root.querySelector('.media-running')).toBeFalsy();
+        // The categories, in the list's order (most wanted first), each page
+        // its cards; no Advanced since 2026-11-01.
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
             'Accounts',
             'Appearance',
+            'Chats',
             'Calls',
             'Notifications',
             'Privacy and security',
-            'Data and storage',
-            'Advanced',
-            'About',
+            'Media and storage',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
+        await go(el, 'notifications');
+        // One card of the notices' own rows (<aim-notification-settings>,
+        // drawn into this tree); no Delivery card, no push state here.
+        await (root.querySelector('aim-notification-settings') as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(labels()).toEqual(['Notifications']);
+        expect(root.querySelector('.row.delivery')).toBeNull();
+        expect(root.querySelector('.row.notifications')).toBeNull();
+        await go(el, 'appearance');
+        expect(labels()).toEqual(['Appearance']);
+        await go(el, 'chats');
+        expect(labels()).toEqual(['Chats']);
+        await go(el, 'calls');
+        expect(labels()).toEqual(['Devices']);
+        await go(el, 'privacy');
+        expect(labels()).toEqual(['Privacy']);
+        await go(el, 'storage');
+        expect(labels()).toEqual(['Attachments', 'Database']);
+        // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
-        await go(el, 'notifications');
-        // The notices' own cards are drawn by <aim-notification-settings>, then the delivery check; no push state here.
-        expect(labels()).toEqual(['Delivery']);
-        expect(root.querySelector('aim-notification-settings')).not.toBeNull();
-        expect(root.querySelector('.row.delivery')).not.toBeNull();
-        expect(root.querySelector('.row.notifications')).toBeNull();
-        await go(el, 'chats');
-        expect(labels()).toEqual(['Appearance', 'Chats']);
-        await go(el, 'calls');
-        expect(labels()).toEqual(['Devices', 'Test your devices']);
-        await go(el, 'privacy');
-        expect(labels()).toEqual(['Privacy', 'Encryption']);
-        await go(el, 'storage');
-        expect(labels()).toEqual(['Media', 'Auto-download from these servers', 'Backup']);
-        await go(el, 'advanced');
-        expect(labels()).toEqual(['Diagnostics', 'Certificates']);
-        await go(el, 'about');
-        expect(root.querySelector('.about .version .value')?.textContent?.trim()).toMatch(/^\d+\.\d+/);
         await backend.stop();
     });
 
@@ -283,7 +311,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(8);
+        expect(rows).toHaveLength(7);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -299,12 +327,13 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(8);
+        expect(root.querySelectorAll('.category')).toHaveLength(7);
+        // About's version is the list's foot now: an old link to it opens the list.
         store.ui.closeAll();
         store.ui.open('preferences', { section: 'about' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
-        expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('About');
-        expect(again.shadowRoot!.querySelector('.card.about')).toBeTruthy();
+        expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Preferences');
+        expect(again.shadowRoot!.querySelector('.version-lines .app-version')).toBeTruthy();
         await backend.stop();
     });
 
@@ -316,76 +345,192 @@ describe('the preferences sheet', () => {
         const frame = root.querySelector('aim-sheet')!;
         expect(frame.hasAttribute('bare')).toBe(true);
         expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
-        const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item')];
+        const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item.category')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
             'Accounts',
             'Appearance',
+            'Chats',
             'Calls',
             'Notifications',
             'Privacy and security',
-            'Data and storage',
-            'Advanced',
-            'About',
+            'Media and storage',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
-        // The first category is in front, marked, titled: Accounts, each account with its picture.
+        // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account page.
         const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
         expect(current()).toEqual(['accounts']);
         expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts');
-        expect(root.querySelector('.settings.paned .card.accounts aim-avatar')).toBeTruthy();
+        expect(root.querySelector('.settings.paned .card.accounts .account-row')).toBeTruthy();
+        expect(root.querySelector('aim-account-fields')).toBeNull();
         nav.find((b) => b.dataset.section === 'chats')!.click();
-        await wait(0);
-        await el.updateComplete;
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Appearance');
-        expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
-        expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
-        expect(root.querySelector('.back')).toBeNull();
-        expect(root.querySelector('.categories')).toBeNull();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Chats');
+            expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
+            expect(root.querySelector('.settings.paned .card.appearance')).toBeNull();
+            expect(root.querySelector('.back')).toBeNull();
+            expect(root.querySelector('.categories')).toBeNull();
+        }, WAIT);
         // Another category: marked, titled; the pane starts at its top.
         const pane = root.querySelector<HTMLElement>('.pane')!;
         pane.scrollTop = 200;
         nav.find((b) => b.dataset.section === 'privacy')!.click();
-        await wait(0);
-        await el.updateComplete;
-        expect(current()).toEqual(['privacy']);
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Privacy and security');
-        expect(root.querySelector('.card.privacy .contacts-first')).toBeTruthy();
-        expect(root.querySelector<HTMLElement>('.pane')!.scrollTop).toBe(0);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(current()).toEqual(['privacy']);
+            expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Privacy and security');
+            expect(root.querySelector('.card.privacy .contacts-first')).toBeTruthy();
+            expect(root.querySelector<HTMLElement>('.pane')!.scrollTop).toBe(0);
+        }, WAIT);
         // The step back (Esc, the back gesture) closes the dialog: there is no list behind it.
         expect(store.ui.back()).toBe(true);
         expect(store.ui.state.sheets).toEqual([]);
         // An old page id opens the dialog on the page that holds its rows.
-        store.ui.open('preferences', { section: 'appearance' });
+        store.ui.open('preferences', { section: 'security' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
-        expect(again.shadowRoot!.querySelector('.nav-item[aria-current="page"]')?.getAttribute('data-section')).toBe('chats');
+        expect(again.shadowRoot!.querySelector('.nav-item[aria-current="page"]')?.getAttribute('data-section')).toBe('privacy');
         await backend.stop();
     });
 
-    it('offers "Filter muted chats on the server" on the Privacy page, off by default, a flip registering push again', async () => {
+    it('offers "Preserve complete history" on the Privacy page, on by default, and asks for a typed phrase before turning it off', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'privacy' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
-        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .server-mute-lists')!;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .preserve-history')!;
+        const dlg = () => overlays.shadowRoot!.querySelector<HTMLFormElement>('.dialog');
+        const yes = () => dlg()!.querySelector<HTMLButtonElement>('button[type=submit]')!;
+        const field = () => dlg()!.querySelector<HTMLInputElement>('input.type-phrase')!;
+        const type = async (text: string) => {
+            field().value = text;
+            field().dispatchEvent(new Event('input', { bubbles: true }));
+            await overlays.updateComplete;
+        };
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        // Off erases what was kept, which the dialog says in full.
+        sw().click();
+        await vi.waitFor(() => expect(store.ui.state.dialog).toBeTruthy(), WAIT);
+        await overlays.updateComplete;
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.type === 'confirm' && dialog.title).toBe('Stop preserving history?');
+        expect(dialog.type === 'confirm' && dialog.typePhrase).toBe('Yes, I understand');
+        const said = dlg()!.textContent!;
+        for (const part of [
+            'for every account',
+            'earlier versions of edited messages',
+            'what retracted messages said, and their downloaded files',
+            'the cleared (archived) history of chats',
+            'an edit overwrites the message',
+            'a retraction wipes it',
+            'clearing a chat deletes its history',
+            'This cannot be undone.',
+            'To confirm, type “Yes, I understand”:',
+        ])
+            expect(said).toContain(part);
+        expect(dlg()!.querySelectorAll('li')).toHaveLength(3);
+        // The field has the focus, and Delete waits for the phrase.
+        expect(overlays.shadowRoot!.activeElement).toBe(field());
+        expect(yes().disabled).toBe(true);
+        // A wrong phrase, or the right one in another case, leaves it disabled,
+        // and Enter in the field does nothing.
+        await type('Yes I understand');
+        expect(yes().disabled).toBe(true);
+        await type('yes, i understand');
+        expect(yes().disabled).toBe(true);
+        dlg()!.requestSubmit();
+        await vi.waitFor(async () => {
+            expect(store.ui.state.dialog).toBeTruthy();
+            expect(store.settings.get('preserve_history', '1')).toBe('1');
+        }, WAIT);
+        // Cancel leaves the switch on.
+        dlg()!.querySelector<HTMLButtonElement>('.cancel')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(store.settings.get('preserve_history', '1')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
+        // So does Esc, even with the phrase typed; a new dialog starts empty.
+        sw().click();
+        await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            expect(field().value).toBe('');
+        }, WAIT);
+        await type('Yes, I understand');
+        expect(yes().disabled).toBe(false);
+        field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(store.settings.get('preserve_history', '1')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
+        // The phrase as shown (spaces around it trimmed) lets Delete turn it off.
+        sw().click();
+        await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            expect(yes().disabled).toBe(true);
+        }, WAIT);
+        await type('  Yes, I understand ');
+        expect(yes().disabled).toBe(false);
+        yes().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.settings.get('preserve_history')).toBe('0');
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        // On again asks nothing.
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(store.settings.get('preserve_history')).toBe('1');
+        }, WAIT);
+        await backend.stop();
+    });
+
+    it('a confirm without a typed phrase has no field and its button is enabled at once', async () => {
+        const { backend, store, overlays } = await opened();
+        const answer = store.ui.confirm({ title: 'Remove it?', text: 'Gone for good.', confirm: 'Remove', danger: true });
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLFormElement>('.dialog')!;
+        expect(dlg.querySelector('input')).toBeNull();
+        expect(dlg.querySelector('ul')).toBeNull();
+        const yes = dlg.querySelector<HTMLButtonElement>('button[type=submit]')!;
+        expect(yes.disabled).toBe(false);
+        yes.click();
+        expect(await answer).toBe(true);
+        await backend.stop();
+    });
+
+    it('offers "Filter muted chats on the server" on the Notifications page, off by default, a flip registering push again', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'notifications' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        // A push setting (the review of 2026-10-27), its privacy wording kept.
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.notices .server-mute-lists')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(el.shadowRoot!.querySelector('.privacy')!.textContent).toContain('sent to your own server');
+        expect(sw().closest('.row')!.textContent).toContain('sent to your own server');
         const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
         sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(flip).toHaveBeenCalledWith(true);
-        expect(store.settings.get('push_server_mute_lists')).toBe('1');
-        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(flip).toHaveBeenCalledWith(true);
+            expect(store.settings.get('push_server_mute_lists')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
         await backend.stop();
     });
 
     it('offers the call devices with a check of each on the Calls page, a pick going to every call', async () => {
         const { backend, store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         store.ui.open('preferences', { section: 'calls' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
         const card = root.querySelector('.card.call-devices')!;
@@ -403,8 +548,9 @@ describe('the preferences sheet', () => {
             mic.dispatchEvent(new Event('change'));
             expect(pick).toHaveBeenCalledWith('capture', options[1]!.getAttribute('value'));
         }
-        // The two checks, each closed until Start.
-        const tests = [...root.querySelectorAll('aim-device-test')] as Array<HTMLElement & { kind: string; updateComplete: Promise<unknown> }>;
+        // The two checks, in the devices' own card, each closed until Start.
+        expect(root.querySelectorAll('.card').length).toBe(1);
+        const tests = [...card.querySelectorAll('aim-device-test')] as Array<HTMLElement & { kind: string; updateComplete: Promise<unknown> }>;
         expect(tests.map((x) => x.kind)).toEqual(['microphone', 'camera']);
         await tests[0]!.updateComplete;
         expect(tests[0]!.shadowRoot!.querySelector('.start')?.textContent?.trim()).toBe('Start');
@@ -413,61 +559,55 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('sets the theme with two switches: Follow the system on at first and Night mode greyed under it; off, Night mode picks Night or Day', async () => {
+    it('sets the theme with one choice, System, Day or Night: System at first, a pick by hand kept, System again following', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'chats');
-        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
-        const night = () => root.querySelector<HTMLButtonElement>('.night-mode')!;
-        // No theme cards any more: the picker is the accents and the preview.
-        const picker = root.querySelector<AimThemePicker>('aim-theme-picker')!;
-        await picker.updateComplete;
-        expect(picker.shadowRoot!.querySelector('.theme')).toBeNull();
-        expect(picker.shadowRoot!.querySelector('.preview-frame')).toBeTruthy();
-        // Nothing picked: the system is followed, and Night mode shows what it says, greyed.
-        expect(followsSystem()).toBe(true);
-        expect(follow().getAttribute('aria-checked')).toBe('true');
-        expect(night().disabled).toBe(true);
-        expect(night().closest('.row')?.classList.contains('disabled')).toBe(true);
-        expect(night().getAttribute('aria-checked')).toBe(systemTheme() === 'night' ? 'true' : 'false');
-
-        // Following off keeps the theme in force, by hand, and Night mode can be flipped.
-        follow().click();
-        await el.updateComplete;
-        expect(followsSystem()).toBe(false);
-        expect(currentTheme()).toBe(systemTheme());
-        expect(night().disabled).toBe(false);
-        expect(follow().closest('.row')?.textContent).toContain('Night mode below decides.');
-        if (currentTheme() === 'night') {
-            night().click();
+        await go(el, 'appearance');
+        // One choice (the user, 2026-10-27), no switches.
+        expect(root.querySelector('.follow-system, .night-mode')).toBeNull();
+        const seg = () => root.querySelector('.appearance .seg[data-group="theme"]')!;
+        const checked = () => seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value');
+        const pick = async (v: string) => {
+            seg().querySelector<HTMLButtonElement>(`[data-value="${v}"]`)!.click();
             await el.updateComplete;
-        }
-        expect(currentTheme()).toBe('day');
-        night().click();
-        await el.updateComplete;
+        };
+        expect([...seg().querySelectorAll('[data-value]')].map((o) => [o.getAttribute('data-value'), o.textContent!.trim()])).toEqual([
+            ['system', 'System'],
+            ['day', 'Day'],
+            ['night', 'Night'],
+        ]);
+        // The first row of Appearance, whose card has no heading of its own.
+        expect(root.querySelector('.appearance > .rows > .row')?.querySelector('[data-group="theme"]')).not.toBeNull();
+        expect(root.querySelector('.appearance > header h3')).toBeNull();
+        // Nothing picked: the system is followed.
+        expect(followsSystem()).toBe(true);
+        expect(checked()).toBe('system');
+
+        await pick('night');
+        expect(followsSystem()).toBe(false);
         expect(document.documentElement.dataset.theme).toBe('night');
         expect(localStorage.getItem('anotherim.theme')).toBe('night');
-        expect(night().getAttribute('aria-checked')).toBe('true');
-        expect(picker.shadowRoot!.querySelector('.preview-frame')?.getAttribute('data-theme')).toBe('night');
-        night().click();
-        await el.updateComplete;
+        expect(checked()).toBe('night');
+        await pick('day');
         expect(currentTheme()).toBe('day');
         expect(localStorage.getItem('anotherim.theme')).toBe('day');
+        expect(checked()).toBe('day');
 
-        // And following on again: the system's theme, Night mode greyed.
-        follow().click();
-        await el.updateComplete;
+        // System again: the system's theme, following its changes.
+        await pick('system');
         expect(followsSystem()).toBe(true);
+        expect(currentTheme()).toBe(systemTheme());
         expect(localStorage.getItem('anotherim.theme')).toBe('system');
-        expect(night().disabled).toBe(true);
+        expect(checked()).toBe('system');
         await backend.stop();
     });
 
-    it('picks an accent: the theme default pressed at first, a preset written on <html> and kept, Auto explained', async () => {
+    it('picks an accent: the theme default pressed at first, a preset written on <html> and kept, Auto explained, a custom colour of the reader\'s', async () => {
         localStorage.removeItem(ACCENT_KEY);
         localStorage.removeItem(ACCENT_AUTO_KEY);
+        localStorage.removeItem(ACCENT_CUSTOM_KEY);
         clearWallpaperImage();
         startAccent();
         chooseAccent('theme');
@@ -481,11 +621,13 @@ describe('the preferences sheet', () => {
         const pressed = () => [...pr.querySelectorAll('.accent[aria-pressed="true"]')].map((b) => b.getAttribute('data-accent'));
         const html = document.documentElement;
         try {
-            // Auto, the theme's own, seven presets (no red); a labelled group of buttons.
+            // Auto, the theme's own, seven presets (no red), Custom… last; a labelled group of buttons.
             const swatches = [...pr.querySelectorAll<HTMLButtonElement>('.accent')];
             expect(swatches.map((b) => b.getAttribute('data-accent'))).toEqual([
-                'auto', 'theme', 'blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple',
+                'auto', 'theme', 'blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'custom',
             ]);
+            expect(pr.querySelector('.accent[data-accent="custom"]')?.getAttribute('aria-label')).toBe('Custom…');
+            expect(pr.querySelector('.accent[data-accent="custom"]')?.classList.contains('has-colour')).toBe(false);
             expect(pr.querySelector('.accents')?.getAttribute('role')).toBe('group');
             expect(pr.querySelector('.accent[data-accent="pink"]')?.getAttribute('aria-label')).toBe('Pink');
             expect(pressed()).toEqual(['theme']);
@@ -500,8 +642,6 @@ describe('the preferences sheet', () => {
             const accent = html.style.getPropertyValue('--accent');
             expect(accent).toMatch(/^#[0-9a-f]{6}$/);
             expect(html.style.getPropertyValue('--chat-accent')).toBe(accent);
-            // The preview is drawn in it too.
-            expect((pr.querySelector('.preview-frame') as HTMLElement).style.getPropertyValue('--accent')).toBe(accent);
             expect(pr.querySelector('.note')?.textContent).toContain('Purple');
 
             // Auto with no picture: the theme's own colour, and words saying so.
@@ -511,6 +651,40 @@ describe('the preferences sheet', () => {
             expect(html.style.getPropertyValue('--accent')).toBe('');
             expect(pr.querySelector('.note')?.textContent).toContain('Auto takes its colour from a picture');
             expect(pr.querySelector('.accent[data-accent="auto"]')?.classList.contains('has-colour')).toBe(false);
+
+            // Custom…: the system's chooser opened (no colour of the reader's
+            // yet, so nothing changes until one is picked); a colour picked
+            // is in force at once, kept beside the pick, its words readable.
+            const input = pr.querySelector<HTMLInputElement>('input.accent-input')!;
+            expect(input.type).toBe('color');
+            const opened = vi.spyOn(input, 'click').mockImplementation(() => {});
+            (input as { showPicker?: unknown }).showPicker = undefined;
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="custom"]')!.click();
+            expect(opened).toHaveBeenCalledOnce();
+            expect(pressed()).toEqual(['auto']);
+            input.value = '#ffee00';
+            input.dispatchEvent(new Event('input'));
+            await picker.updateComplete;
+            expect(accentPick()).toBe('custom');
+            expect(localStorage.getItem(ACCENT_KEY)).toBe('custom');
+            expect(localStorage.getItem(ACCENT_CUSTOM_KEY)).toBe('#ffee00');
+            expect(pressed()).toEqual(['custom']);
+            const custom = html.style.getPropertyValue('--accent');
+            expect(custom).toMatch(/^#[0-9a-f]{6}$/);
+            // Made readable as every accent is: its words white or near-black,
+            // whichever stands 4.5:1 off it.
+            const on = html.style.getPropertyValue('--text-on-accent');
+            expect(['#ffffff', '#111111']).toContain(on);
+            expect(contrast(custom, on)).toBeGreaterThanOrEqual(4.5);
+            expect(pr.querySelector('.accent[data-accent="custom"]')?.classList.contains('has-colour')).toBe(true);
+            expect(pr.querySelector('.note')?.textContent).toContain('#ffee00');
+            // Another accent, then Custom… again: the reader's colour back at once.
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="teal"]')!.click();
+            await picker.updateComplete;
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="custom"]')!.click();
+            await picker.updateComplete;
+            expect(pressed()).toEqual(['custom']);
+            expect(html.style.getPropertyValue('--accent')).toBe(custom);
 
             // Back to the theme's own: nothing written, the pick forgotten.
             pr.querySelector<HTMLButtonElement>('.accent[data-accent="theme"]')!.click();
@@ -544,7 +718,7 @@ describe('the preferences sheet', () => {
         const pr = picker.shadowRoot!;
         try {
             pr.querySelector<HTMLButtonElement>('.accent[data-accent="auto"]')!.click();
-            await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue('--accent')).not.toBe(''));
+            await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue('--accent')).not.toBe(''), WAIT);
             await picker.updateComplete;
             const auto = pr.querySelector<HTMLElement>('.accent[data-accent="auto"]')!;
             expect(auto.classList.contains('has-colour')).toBe(true);
@@ -582,7 +756,7 @@ describe('the preferences sheet', () => {
         }
     });
 
-    it('offers the chat wallpaper: three kinds, the picture through the file chooser, and a way to forget it', async () => {
+    it('offers the chat wallpaper: three kinds, the picture through the file chooser, Choose and Forget only on Picture', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         type Prefs = HTMLElement & { updateComplete: Promise<unknown>; takeWallpaper(file: Blob, encode?: (f: Blob) => Promise<string>): Promise<void> };
@@ -597,7 +771,8 @@ describe('the preferences sheet', () => {
         try {
             expect(['pattern', 'plain', 'image'].map((v) => seg(v).textContent?.trim())).toEqual(['Pattern', 'Plain', 'Picture']);
             expect(checked()).toBe('pattern');
-            expect(picture().querySelector('.title')?.textContent).toBe('Choose a picture…');
+            // No picture rows while the pattern is the wallpaper (the review of 2026-10-27).
+            expect(picture()).toBeNull();
             expect(forget()).toBeNull();
 
             seg('plain').click();
@@ -610,13 +785,15 @@ describe('the preferences sheet', () => {
             await el.updateComplete;
             expect(clicks).toHaveBeenCalledTimes(1);
             expect(wallpaperKind()).toBe('plain');
-            picture().click();
-            expect(clicks).toHaveBeenCalledTimes(2);
+            expect(picture()).toBeNull();
 
-            // A picture the chooser handed over, refused first, then taken.
+            // A picture the chooser handed over, refused first (the row is
+            // there to say why), then taken.
             await el.takeWallpaper(new Blob(['x']), async () => 'nope');
             await el.updateComplete;
             expect(picture().classList.contains('refused')).toBe(true);
+            picture().click();
+            expect(clicks).toHaveBeenCalledTimes(2);
             expect(picture().querySelector('.sub')?.textContent).toBe('That picture could not be read.');
             expect(wallpaperKind()).toBe('plain');
 
@@ -630,10 +807,13 @@ describe('the preferences sheet', () => {
             expect(picture().querySelector('.title')?.textContent).toBe('Change the picture…');
             expect(forget()).not.toBeNull();
 
-            // Now "Picture" is a switch like the others, and forgetting drops to the pattern.
+            // Now "Picture" is a switch like the others, its rows gone off it,
+            // and forgetting drops to the pattern.
             seg('pattern').click();
             await el.updateComplete;
             expect(checked()).toBe('pattern');
+            expect(picture()).toBeNull();
+            expect(forget()).toBeNull();
             seg('image').click();
             await el.updateComplete;
             expect(checked()).toBe('image');
@@ -651,18 +831,23 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('draws encryption in its own card with no app lock, the privacy rules and the backup apart', async () => {
+    it('draws encryption on the Database card with no app lock, the privacy rules apart, the backup last', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'privacy');
+        await go(el, 'storage');
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
         expect(passphrase.textContent).toContain('Encrypt with a passphrase');
         const card = passphrase.closest('.card')!;
-        expect(card.getAttribute('aria-label')).toBe('Encryption');
+        // On Media and storage's Database card since 2026-11-01 (the user:
+        // "second section is 'Database': Database encryption ...; Attachments
+        // encryption ...; Write log file (from Advanced); Backup"), its
+        // status row named Database encryption.
+        expect(card.getAttribute('aria-label')).toBe('Database');
+        expect(root.querySelector('.storage-status')!.closest('.row')!.querySelector('.title')?.textContent?.trim()).toBe('Database encryption');
         // The old classes still name it, for whatever selects by them.
         expect(card.matches('.lock.storage')).toBe(true);
         // No help line under the heading (the user, 2026-10-25): the rows say it.
@@ -670,10 +855,14 @@ describe('the preferences sheet', () => {
         // No app lock anywhere (the user, 2026-10-25): the messages lock with the device.
         expect(root.querySelector('.app-lock, .lock-status, [data-group="lock-timeout"]')).toBeNull();
         expect(root.textContent).not.toContain('Lock application');
+        await go(el, 'privacy');
+        expect(root.querySelector('.lock.storage, .storage-status, .key-loss')).toBeNull();
         expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
-        expect(root.querySelector('.blocked-contacts')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
+        // Blocked contacts is each account's, on its page (the review of 2026-10-27).
+        expect(root.querySelector('.blocked-contacts')).toBeNull();
         await go(el, 'storage');
-        expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Backup');
+        expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Database');
+        expect([...root.querySelectorAll('.database .rows > *')].at(-1)!.classList.contains('backup')).toBe(true);
         await backend.stop();
     });
 
@@ -682,21 +871,23 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'privacy');
+        await go(el, 'storage');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
         expect(action().textContent).toContain('Encrypt with a passphrase');
         action().click();
         const d = store.ui.state.dialog!;
         expect(d.type === 'confirm' && d.text).toContain('no way to recover');
         if (d.type === 'confirm') d.resolve(true);
-        await wait(50);
-        await el.updateComplete;
-        expect(store.state.storageStatus).toBe('pending-encrypt');
-        expect(store.state.storageBlocked).toBe(false);
-        expect(action().textContent).toContain('Cancel pending encryption');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.state.storageStatus).toBe('pending-encrypt');
+            expect(store.state.storageBlocked).toBe(false);
+            expect(action().textContent).toContain('Cancel pending encryption');
+        }, WAIT);
         action().click();
-        await wait(50);
-        expect(store.state.storageStatus).toBe('plaintext');
+        await vi.waitFor(async () => {
+            expect(store.state.storageStatus).toBe('plaintext');
+        }, WAIT);
         await backend.stop();
     });
 });
@@ -729,7 +920,7 @@ describe('Encryption, encrypted by default', () => {
         const store = new Store(backend);
         before?.(store);
         await store.begin();
-        await wait(30);
+        await quiet(store);
         afterBegin?.(store);
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
@@ -737,8 +928,8 @@ describe('Encryption, encrypted by default', () => {
         await overlays.updateComplete;
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'privacy');
-        await wait(30);
+        await go(el, 'storage');
+        await quiet(store);
         await el.updateComplete;
         return { backend, store, el, root: el.shadowRoot! };
     }
@@ -767,7 +958,12 @@ describe('Encryption, encrypted by default', () => {
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.querySelector('.device-unlock')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
-        expect(root.textContent).not.toMatch(/recovery key/i);
+        // Nothing offers one; the warning says plainly there is none, and
+        // what loses the key (the audit of 2026-10-26, finding 5).
+        const warning = root.querySelector('.key-loss')!;
+        expect(warning.textContent).toContain('there is no passphrase and no recovery key');
+        expect(warning.textContent).toContain('If the system keyring is reset or lost');
+        expect(root.textContent!.replace(warning.textContent!, '')).not.toMatch(/recovery key/i);
         await backend.stop();
     });
 
@@ -780,13 +976,14 @@ describe('Encryption, encrypted by default', () => {
         expect(now.textContent).toContain('Encrypt now');
         expect(status(root)).toContain('This device can keep the key.');
         now.click();
-        await wait(60);
-        await el.updateComplete;
-        expect(store.ui.state.dialog).toBeFalsy();
-        expect(asked).toContain('device_key_create');
-        expect(store.state.storageStatus).toBe('unlocked');
-        expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
-        expect(root.querySelector('.storage-action')).toBeNull();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(asked).toContain('device_key_create');
+            expect(store.state.storageStatus).toBe('unlocked');
+            expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
+            expect(root.querySelector('.storage-action')).toBeNull();
+        }, WAIT);
         await backend.stop();
     });
 
@@ -813,6 +1010,108 @@ describe('Encryption, encrypted by default', () => {
  * eight old pages had still on one of them, and the old page ids landing on
  * the page that holds their rows.
  */
+describe('the store-open read of the preferences', () => {
+    // A backend stopped while the read was on its way (a window closing, a
+    // test ending): said in the console, never an unhandled rejection.
+    it('says a read the backend cut short, and throws nothing', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const refresh = vi.spyOn(Preferences.prototype, 'refresh');
+        refresh.mockRejectedValue(new Error('log.set_enabled: backend not started'));
+        const { backend } = await opened();
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: the preferences could not be read:', 'log.set_enabled: backend not started'), WAIT);
+        refresh.mockRestore();
+        warn.mockRestore();
+        await backend.stop();
+    });
+});
+
+/*
+ * Media and storage (the user, 2026-11-01): Attachments -- auto-download,
+ * largest image, on mobile data (Android), send directly, then the cache --
+ * and Database -- its encryption, the attachments', the log, the backup.
+ */
+describe('Media and storage', () => {
+    const g = globalThis as { AndroidShell?: unknown; __TAURI_INTERNALS__?: unknown };
+    afterEach(() => {
+        delete g.AndroidShell;
+        delete g.__TAURI_INTERNALS__;
+    });
+
+    async function page(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
+        narrowWindow();
+        const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        await overlays.updateComplete;
+        store.ui.open('preferences', { section: 'storage' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const rows = (card: string) =>
+            [...root.querySelectorAll(`.card.${card} .rows > *`)].map(
+                (r) => r.querySelector('.title')?.textContent?.trim() ?? (r.classList.contains('note') ? 'note' : r.className),
+            );
+        return { backend, store, el, root, rows };
+    }
+
+    it('in the desktop app: the Attachments rows with the cache last, the Database rows with the log under its switch', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        const { backend, store, el, root, rows } = await page({ hostUploads: true });
+        expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Media and storage');
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Attachments', 'Database']);
+        // No mobile data on a desktop, and no compression row.
+        expect(rows('attachments')).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Send files directly', 'Cache limit', 'Clear cache…']);
+        expect(rows('database').slice(0, 3)).toEqual(['Database encryption', 'Encrypt with a passphrase…', 'Attachments encryption']);
+        // The log off: its switch alone, then the backup.
+        expect(rows('database').slice(3)).toEqual(['Write a log file', 'Back up…']);
+        root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.settings.get('log_to_file')).toBe('1');
+            expect(rows('database').slice(3, 6)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(rows('database').at(-1)).toBe('Back up…');
+            expect(root.querySelector('.database .log-warning')).toBeTruthy();
+        }, WAIT);
+        await backend.stop();
+    });
+
+    it('on Android: Auto-download on mobile data, off, after the largest image, and what it writes', async () => {
+        g.AndroidShell = fakeAndroidShell({ metered: () => true });
+        const { backend, store, el, root, rows } = await page();
+        expect(rows('attachments').slice(0, 4)).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Auto-download on mobile data', 'Send files directly']);
+        const sw = () => root.querySelector<HTMLButtonElement>('.attachments .switch.autofetch-metered')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('attachment_autofetch_metered')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
+        sw().click();
+        await vi.waitFor(async () => {
+            expect(await store.api.settingGet('attachment_autofetch_metered')).toBe('0');
+        }, WAIT);
+        await backend.stop();
+    });
+
+    it('reads a store that kept attachments decrypted as Attachments encryption off', async () => {
+        const { backend, store, el, root } = await page();
+        const sw = () => root.querySelector<HTMLButtonElement>('.attachments-encryption')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        store.settings.set('keep_attachments_decrypted', '1');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        await backend.stop();
+    });
+});
+
 describe('the settings categories', () => {
     afterEach(() => forgetTheme());
 
@@ -842,59 +1141,60 @@ describe('the settings categories', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['accounts', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
+        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage']);
         // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
         for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
-            'follow-system': 'chats',
-            theme: 'chats',
-            '[data-group="scale"]': 'chats',
-            '[data-group="wallpaper"]': 'chats',
-            'wallpaper-picture': 'chats',
-            '[data-group="language"]': 'chats',
+            '[data-group="theme"]': 'appearance',
+            theme: 'appearance',
+            '[data-group="scale"]': 'appearance',
+            '[data-group="wallpaper"]': 'appearance',
+            '[data-group="language"]': 'appearance',
             'message-styling': 'chats',
+            'show-stickers': 'chats',
+            '[data-group="autofetch-stickers"]': 'chats',
             'chat-avatars': 'chats',
             'status-dots': 'chats',
+            'network-badges': 'chats',
             'use-threads': 'chats',
-            'details-pane': 'chats',
-            '[data-group="enter-mode"]': 'chats',
+            '[data-group="dialog-mode"]': 'chats',
+            'double-enter': 'chats',
             'contacts-first': 'privacy',
-            'server-mute-lists': 'privacy',
+            'server-mute-lists': 'notifications',
+            'preserve-history': 'privacy',
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
             'camera-test': 'calls',
-            'account-row': 'accounts',
-            'add-account': 'accounts',
-            '[data-group="autofetch"]': 'storage',
+            autofetch: 'storage',
             '[data-group="autofetch-max"]': 'storage',
-            'autofetch-foreign': 'storage',
-            'keep-attachments-decrypted': 'storage',
+            'attachments-encryption': 'storage',
+            'file-transfer-p2p': 'storage',
             backup: 'storage',
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',
+            'send-chat-markers': 'privacy',
             'send-idle': 'privacy',
-            'blocked-contacts': 'privacy',
-            'storage-action': 'privacy',
-            '[data-group="log-level"]': 'advanced',
-            'certs-browser': 'advanced',
-            version: 'about',
-            'runs-in': 'about',
-            'media-fixed': 'about',
+            'storage-action': 'storage',
+            'notify-throttle': 'notifications',
+            '[data-group="log-level"]': 'storage',
         };
+        // Each page drawn once, every row looked for on it: one page turn per
+        // page, where one per row and page (some 300 renders) outran the
+        // test's time on a loaded machine.
         const root = el.shadowRoot!;
-        for (const [what, page] of Object.entries(where)) {
-            const sel = what.startsWith('[') ? what : `.${what}`;
-            const found: string[] = [];
-            for (const p of all) {
-                await go(el, p.id);
-                if (root.querySelector(`.card ${sel}`)) found.push(p.id);
+        const found: Record<string, string[]> = Object.fromEntries(Object.keys(where).map((w) => [w, []]));
+        for (const p of all) {
+            await go(el, p.id);
+            for (const what of Object.keys(where)) {
+                const sel = what.startsWith('[') ? what : what === 'notify-throttle' ? '[data-group="notify-throttle"]' : `.${what}`;
+                if (root.querySelector(`.card ${sel}`)) found[what]!.push(p.id);
             }
-            expect(found, what).toEqual([page]);
         }
+        for (const [what, page] of Object.entries(where)) expect(found[what], what).toEqual([page]);
         await backend.stop();
     });
 
@@ -903,40 +1203,38 @@ describe('the settings categories', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
-        expect(sub('chats')).toBe('Theme, scale, wallpaper, language, avatars, message styling, details');
-        expect(sub('accounts')).toBe('Add, edit or remove accounts; push');
-        expect(sub('notifications')).toBe('Alerts, delivery');
+        expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, language');
+        expect(sub('chats')).toBe('Double Enter, avatars, stickers, text formatting');
+        expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
-        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked, encryption');
-        expect(sub('storage')).toBe('Auto-download, media on disk, backup');
-        expect(sub('advanced')).toBe('Log, certificates');
-        // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.
-        expect(sub('about')).toBe('Version, libtacky, build, media engine');
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, history');
+        expect(sub('storage')).toBe('Auto-download, encryption, log, backup');
+        expect(sub('advanced')).toBeUndefined();
         await backend.stop();
     });
 
     it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
-        expect(SECTION_ALIASES).toEqual({ security: 'privacy', appearance: 'chats' });
+        expect(SECTION_ALIASES).toEqual({ security: 'privacy', advanced: 'storage', about: '' });
         expect(sectionId('security')).toBe('privacy');
-        expect(sectionId('appearance')).toBe('chats');
-        for (const id of ['accounts', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage']) expect(sectionId(id)).toBe(id);
+        expect(sectionId('advanced')).toBe('storage');
+        expect(sectionId('about')).toBe('');
         narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
         const cases: Array<[string, string, string]> = [
-            ['security', 'Privacy and security', '.lock.storage'],
+            ['security', 'Privacy and security', '.contacts-first'],
             ['calls', 'Calls', '.call-devices'],
-            ['chats', 'Appearance', '.chat-avatars'],
-            ['appearance', 'Appearance', '.follow-system'],
-            ['storage', 'Data and storage', '.backup'],
-            ['advanced', 'Advanced', '.app-certificates'],
-            ['about', 'About', '.version'],
-            ['privacy', 'Privacy and security', '.blocked-contacts'],
+            ['chats', 'Chats', '.chat-avatars'],
+            ['appearance', 'Appearance', '[data-group="theme"]'],
+            ['storage', 'Media and storage', '.backup'],
+            ['advanced', 'Media and storage', '[data-group="log-level"]'],
+            ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications', 'aim-notification-settings'],
         ];
         for (const [id, title, marker] of cases) {
@@ -959,72 +1257,72 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
-    it('words a long git describe as tag, commits since and hash, so a tagged build names its commit', () => {
-        expect(describeLabel('v1.0.0-beta4-0-g7cf64163')).toBe('v1.0.0-beta4 · 7cf64163');
-        expect(describeLabel('v0.4.4-3-g1a2b3c4-dirty')).toBe('v0.4.4 +3 · 1a2b3c4-dirty');
-        expect(describeLabel('v1.0.0-beta4-0-g7cf64163-dirty')).toBe('v1.0.0-beta4 · 7cf64163-dirty');
-        expect(describeLabel('1a2b3c4d')).toBe('1a2b3c4d');
-        expect(describeLabel('unknown')).toBe('unknown');
+    it('words the version lines: the app with its system and build, libtacky with its commit alone in brackets', () => {
+        // The user, 2026-11-01: "'anotherim-js 0.7.20 (Linux, flatpak)' and 'libtacky 1.2.11 (commit id)'".
+        expect(appVersionLine('0.7.20', 'desktop', 'flatpak')).toBe('anotherim-js 0.7.20 (Linux, flatpak)');
+        expect(appVersionLine('0.7.20', 'desktop', 'appimage')).toBe('anotherim-js 0.7.20 (Linux, appimage)');
+        expect(appVersionLine('0.7.20', 'desktop', 'linux')).toBe('anotherim-js 0.7.20 (Linux, linux)');
+        expect(appVersionLine('0.7.20', 'desktop', 'windows')).toBe('anotherim-js 0.7.20 (Windows, windows)');
+        expect(appVersionLine('0.7.20', 'desktop', 'macos')).toBe('anotherim-js 0.7.20 (macOS, macos)');
+        // The build kind not known (yet): the webview's system alone.
+        expect(appVersionLine('0.7.20', 'desktop', '', 'macos')).toBe('anotherim-js 0.7.20 (macOS)');
+        expect(appVersionLine('0.7.20', 'android', 'free')).toBe('anotherim-js 0.7.20 (Android, free)');
+        expect(appVersionLine('0.7.20', 'android', 'gms')).toBe('anotherim-js 0.7.20 (Android, gms)');
+        expect(appVersionLine('0.7.20', 'android', '')).toBe('anotherim-js 0.7.20 (Android)');
+        expect(appVersionLine('0.7.20', 'browser', '')).toBe('anotherim-js 0.7.20 (browser)');
+        expect(tackyVersionLine('v1.1.18-0-g3d7e9f3a')).toBe('libtacky 1.1.18 (3d7e9f3a)');
+        expect(tackyVersionLine('v1.2.11-3-g1a2b3c4-dirty')).toBe('libtacky 1.2.11+3 (1a2b3c4-dirty)');
+        expect(tackyVersionLine('v1.0.0-beta4-0-g7cf64163')).toBe('libtacky 1.0.0-beta4 (7cf64163)');
+        expect(tackyVersionLine('1a2b3c4d')).toBe('libtacky (1a2b3c4d)');
+        expect(tackyVersionLine('unknown')).toBe('libtacky unknown');
     });
 
-    it("shows what this build is on About, each line copied with a tap, and all of them as one text", async () => {
-        const { backend, store, overlays } = await opened();
-        store.ui.open('preferences', { section: 'about' });
-        const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
-        await el.updateComplete;
-        const root = el.shadowRoot!;
-        const value = (cls: string) => root.querySelector(`.about .${cls} .value`)?.textContent?.trim();
-        const rows = [...root.querySelectorAll('.about .row.info')];
-        expect(rows.map((r) => r.querySelector('.title')?.textContent?.trim())).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in']);
-        expect(rows.every((r) => r.querySelector('.value.mono'))).toBe(true);
-        expect(value('version')).toMatch(/^\d+\.\d+/);
-        // A long git describe as describeLabel shows it -- the tag, the
-        // commits since and the hash, or a bare hash -- or "unknown" where the
-        // build could not say. Every form names the commit, a build on a tag too.
-        expect(value('commit')).toMatch(/^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/);
-        expect(value('tacky-version')).toMatch(/^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/);
-        expect(value('build-date')).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\dZ$/);
-        // The mock answers `media status` as the desktop shell does.
-        expect(value('media-fixed')).toBe('webrtc (libwebrtc)');
-        expect(value('runs-in')).toBe('This browser');
+    for (const wide of [false, true]) {
+        it(`draws the two version lines at the foot of the ${wide ? "dialog's side" : 'list'}, each copied with a tap, and no About`, async () => {
+            if (!wide) narrowWindow();
+            const { backend, store, overlays } = await opened();
+            store.ui.open('preferences');
+            const el = await sheet<Prefs>(overlays, 'aim-preferences');
+            await quiet(store);
+            await el.updateComplete;
+            const root = el.shadowRoot!;
+            expect(root.querySelector('.card.about, .copy-about, .category[data-section="advanced"]')).toBeNull();
+            const foot = root.querySelector(wide ? '.side .version-lines' : '.settings > .version-lines')!;
+            expect(foot).toBeTruthy();
+            // After the categories, last of all.
+            expect(foot.parentElement!.lastElementChild).toBe(foot);
+            const lines = [...foot.querySelectorAll<HTMLButtonElement>('.version-line')];
+            expect(lines.map((l) => l.classList.contains('app-version') ? 'app' : l.classList.contains('tacky-version') ? 'tacky' : '?')).toEqual(['app', 'tacky']);
+            expect(lines[0]!.textContent!.trim()).toBe(`anotherim-js ${__APP_VERSION__} (browser)`);
+            expect(lines[1]!.textContent!.trim()).toMatch(/^libtacky (\S+ )?(\([0-9a-f]{7,}(-dirty)?\)|unknown)$/);
+            expect(lines.every((l) => l.title === 'Copy')).toBe(true);
+            const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
+            lines[1]!.click();
+            expect(copy).toHaveBeenLastCalledWith(lines[1]!.textContent!.trim());
+            lines[0]!.click();
+            expect(copy).toHaveBeenLastCalledWith(`anotherim-js ${__APP_VERSION__} (browser)`);
+            await backend.stop();
+        });
+    }
 
-        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-        root.querySelector<HTMLButtonElement>('.about .commit')!.click();
-        expect(copy).toHaveBeenLastCalledWith(value('commit'));
-        root.querySelector<HTMLButtonElement>('.copy-about')!.click();
-        const text = copy.mock.lastCall![0];
-        expect(text.split('\n')).toEqual([
-            `another.im ${value('version')}`,
-            `Commit: ${value('commit')}`,
-            `libtacky: ${value('tacky-version')}`,
-            `Built: ${value('build-date')}`,
-            'Media engine: webrtc (libwebrtc)',
-            'Runs in: browser',
-        ]);
-        await backend.stop();
-    });
-
-    it("names the Android app's build on About, free or with Google Play services", async () => {
+    it("names the Android app's build in the version line, free or with Google Play services", async () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');
         try {
-            for (const [kind, shown, plain] of [
-                ['gms', 'The Android app (with Google Play services)', 'Android app (gms)'],
-                ['free', 'The Android app (free build)', 'Android app (free)'],
-                ['', 'The Android app', 'Android app'],
+            for (const [kind, words] of [
+                ['gms', '(Android, gms)'],
+                ['free', '(Android, free)'],
+                ['', '(Android)'],
             ]) {
                 const { backend, store, overlays } = await opened();
                 g.AndroidShell = fakeAndroidShell({ buildKind: () => kind });
                 await expect(buildKindOf()).resolves.toBe(kind);
-                store.ui.open('preferences', { section: 'about' });
+                store.ui.open('preferences');
                 const el = await sheet<Prefs>(overlays, 'aim-preferences');
-                await wait(30);
-                await el.updateComplete;
-                expect(el.shadowRoot!.querySelector('.about .runs-in .value')?.textContent?.trim()).toBe(shown);
-                const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-                el.shadowRoot!.querySelector<HTMLButtonElement>('.copy-about')!.click();
-                expect(copy.mock.lastCall![0].split('\n').at(-1)).toBe(`Runs in: ${plain}`);
+                await vi.waitFor(async () => {
+                    await el.updateComplete;
+                    expect(el.shadowRoot!.querySelector('.version-lines .app-version')!.textContent!.trim()).toBe(`anotherim-js ${__APP_VERSION__} ${words}`);
+                }, WAIT);
                 delete g.AndroidShell;
                 await backend.stop();
             }
@@ -1033,7 +1331,7 @@ describe('the settings categories', () => {
         }
     });
 
-    it("names the reason on About when the build's media backend would not open", async () => {
+    it("names the reason in a third line when the build's media backend would not open", async () => {
         const { backend, store, overlays } = await opened();
         vi.spyOn(store.api.wire.media, 'status').mockResolvedValue({
             backend: '',
@@ -1041,36 +1339,15 @@ describe('the settings categories', () => {
             reason: 'media backend webrtc would not open: its native binding is not in this build',
             fallback: false,
         } as never);
-        store.ui.open('preferences', { section: 'about' });
+        store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.about .media-fixed .value')?.textContent?.trim()).toBe(
-            'unavailable: media backend webrtc would not open: its native binding is not in this build',
-        );
+        const lines = [...el.shadowRoot!.querySelectorAll('.version-lines .version-line')];
+        expect(lines).toHaveLength(3);
+        expect(lines[2]!.classList.contains('media-fixed')).toBe(true);
+        expect(lines[2]!.textContent?.trim()).toBe('Media engine unavailable: media backend webrtc would not open: its native binding is not in this build');
         await backend.stop();
-    });
-
-    it('says why there is no media engine when none would open, and words the copy text in English', () => {
-        expect(
-            aboutText([
-                { key: 'version', label: 'Versioon', value: '0.3.7' },
-                { key: 'commit', label: 'Commit', value: '9cfca05-dirty' },
-                { key: 'tacky', label: 'libtacky', value: 'v1.0.0-alpha10-4-gb23ac55c' },
-                { key: 'built', label: 'Ehitatud', value: '2026-10-10 08:12Z' },
-                { key: 'engine', label: 'Meediamootor', value: 'pole saadaval: x', plain: 'unavailable: media backend webrtc would not open' },
-                { key: 'runs-in', label: 'Töötab', value: 'Androidi rakendus', plain: 'Android app' },
-            ]),
-        ).toBe(
-            [
-                'another.im 0.3.7',
-                'Commit: 9cfca05-dirty',
-                'libtacky: v1.0.0-alpha10-4-gb23ac55c',
-                'Built: 2026-10-10 08:12Z',
-                'Media engine: unavailable: media backend webrtc would not open',
-                'Runs in: Android app',
-            ].join('\n'),
-        );
     });
 
     it('draws a stroked outline glyph for each category', async () => {
@@ -1078,7 +1355,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'shield', 'hardDrive']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');
@@ -1090,7 +1367,7 @@ describe('the settings categories', () => {
 describe('the language row', () => {
     afterEach(() => localStorage.removeItem(LANGUAGE_KEY));
 
-    it('offers System default and the seven languages named in themselves; a pick is kept in this browser and reloads the page', async () => {
+    it('offers System default and the five languages named in themselves; a pick is kept in this browser and reloads the page', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
@@ -1101,11 +1378,9 @@ describe('the language row', () => {
             'System default',
             'English',
             'Eesti',
-            'Latviešu',
-            'Lietuvių',
             'Українська',
             'Русский',
-            'Suomi',
+            'Español',
         ]);
         expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe('');
         expect(root.querySelector('.appearance label.choice .sub')?.textContent).toContain('System default is English');
@@ -1155,39 +1430,6 @@ describe('the list divider', () => {
 });
 
 /*
- * The auto-download hosts, listed from a file's menu: Data and storage
- * shows them, each with Remove, and says None. without one.
- */
-describe('the auto-download hosts', () => {
-    it('lists the hosts with Remove each, and an empty state', async () => {
-        const { backend, store, overlays } = await opened();
-        store.ui.open('preferences', { section: 'storage' });
-        const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
-        await el.updateComplete;
-        const root = el.shadowRoot!;
-        const card = () => root.querySelector('.card.autofetch-hosts')!;
-        const rows = () => [...card().querySelectorAll<HTMLButtonElement>('.autofetch-host')];
-        expect(card().textContent).toContain('Auto-download from these servers');
-        expect(rows()).toEqual([]);
-        expect(card().querySelector('.autofetch-hosts-none')!.textContent).toBe('None.');
-
-        await store.setAutofetchHost('files.example.org', true);
-        await store.setAutofetchHost('cdn.example.net', true);
-        await el.updateComplete;
-        expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['files.example.org', 'cdn.example.net']);
-        expect(card().querySelector('.autofetch-hosts-none')).toBeNull();
-
-        rows()[0]!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.autofetchHosts()).toEqual(['cdn.example.net']);
-        expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['cdn.example.net']);
-        await backend.stop();
-    });
-});
-
-/*
  * "Unlock with this device" in the encryption rows: the Android app only,
  * and only on an encrypted store with nothing pending; the switch asks the
  * shell, which keeps the key.
@@ -1211,8 +1453,8 @@ describe('unlock with this device', () => {
         await overlays.updateComplete;
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'privacy');
-        await wait(20);
+        await go(el, 'storage');
+        await quiet(store);
         await el.updateComplete;
         return { backend, el, root: el.shadowRoot! };
     }
@@ -1234,15 +1476,18 @@ describe('unlock with this device', () => {
         expect(sw.getAttribute('role')).toBe('switch');
         expect(sw.getAttribute('aria-checked')).toBe('false');
         const rows = [...root.querySelectorAll('.lock.storage .row')];
-        expect(rows.indexOf(sw.closest('.row')!)).toBeGreaterThan(rows.indexOf(root.querySelector('.storage-action')!.closest('.row')!));
+        // After the status row; no action on an encrypted store (the review of 2026-10-27).
+        expect(root.querySelector('.storage-action')).toBeNull();
+        expect(rows.indexOf(sw.closest('.row')!)).toBeGreaterThan(rows.indexOf(root.querySelector('.storage-status')!.closest('.row')!));
         sw.click();
         expect(s.actions).toEqual(['on']);
         await el.updateComplete;
         expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(true);
         g.__anotherDeviceUnlock!('');
-        await wait(30);
-        await el.updateComplete;
-        expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(false);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(false);
+        }, WAIT);
         await backend.stop();
     });
 
@@ -1308,11 +1553,39 @@ describe('unlock with this device', () => {
             expect(root.querySelector('.device-unlock')).toBeNull();
             expect(root.querySelector('.presence-kind')).toBeNull();
             expect(!!root.querySelector('.presence-note')).toBe(o.hardware === false);
-            expect(root.textContent).not.toMatch(/recovery key|Remove encryption/i);
+            // The warning: the screen lock where it guards the key, else the key lost (finding 5).
+            const warning = root.querySelector('.key-loss')!;
+            expect(warning.textContent).toContain(split && o.hardware !== false ? 'Turning off the screen lock' : 'If that key is lost');
+            expect(root.textContent!.replace(warning.textContent!, '')).not.toMatch(/recovery key|Remove encryption/i);
             expect(s.actions).toEqual([]);
             await backend.stop();
         });
     }
+
+    it('Privacy offers Lock now where the messages open again with the person, and it asks the shell (the Kraken-style lock, 2026-10-27)', async () => {
+        const s = keystoreShell();
+        let locks = 0;
+        (s as { lockNow?: () => void }).lockNow = () => void locks++;
+        const { backend, el, root } = await page('unlocked', keyOnly(true));
+        expect(root.textContent).toContain('Your messages close when the phone locks and reopen when you unlock it.');
+        await go(el, 'privacy');
+        await el.updateComplete;
+        const row = root.querySelector('.lock-now')!;
+        expect(row.textContent).toContain('Lock now');
+        (row.querySelector('button') ?? (row as HTMLElement)).click();
+        await vi.waitFor(() => expect(locks).toBe(1), WAIT);
+        sessionStorage.clear();
+        await backend.stop();
+        // Not on a phone with no secure lock screen, nor on a store not split.
+        for (const [o, split] of [[{ hardware: false }, true], [{}, false]] as const) {
+            keystoreShell(o);
+            const other = await page('unlocked', keyOnly(split));
+            await go(other.el, 'privacy');
+            await other.el.updateComplete;
+            expect(other.root.querySelector('.lock-now')).toBeNull();
+            await other.backend.stop();
+        }
+    });
 
     it('on a phone that keeps the key, a plaintext store offers Encrypt now, which asks the shell', async () => {
         const s = keystoreShell();
@@ -1320,8 +1593,9 @@ describe('unlock with this device', () => {
         const now = root.querySelector<HTMLButtonElement>('.storage-action.encrypt-now')!;
         expect(now.textContent).toContain('Encrypt now');
         now.click();
-        await wait(20);
-        expect(s.actions).toEqual(['encrypt']);
+        await vi.waitFor(async () => {
+            expect(s.actions).toEqual(['encrypt']);
+        }, WAIT);
         g.__anotherDeviceUnlock?.('');
         await backend.stop();
     });
@@ -1332,6 +1606,8 @@ describe('unlock with this device', () => {
             vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: false } as never),
         );
         expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('With your passphrase.');
+        // A passphrase still opens it: no warning that nothing else does.
+        expect(root.querySelector('.key-loss')).toBeNull();
         expect(root.querySelector('.device-unlock')).not.toBeNull();
         expect(root.querySelector('.storage-action')).toBeNull();
         await backend.stop();
@@ -1345,7 +1621,7 @@ describe('unlock with this device', () => {
 
         delete g.AndroidShell;
         const desktop = await page('unlocked');
-        expect(desktop.root.querySelector('.storage-action')).not.toBeNull();
+        expect(desktop.root.querySelector('.storage-status')).not.toBeNull();
         expect(desktop.root.querySelector('.device-unlock')).toBeNull();
         await desktop.backend.stop();
     });

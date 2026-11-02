@@ -31,10 +31,20 @@
 //! - Android keeps K2 in the Keystore behind BiometricPrompt
 //!   (PresenceUnlock.kt): here the commands answer none.
 //!
-//! Under `--profile NAME` (profile.rs) every name above -- the entries, the
-//! enclave key's label, the Hello credential -- is the profile's own,
-//! `<name>.profile.NAME`, so two profiles never share or replace a K2; the
-//! default profile's are the names above, unchanged.
+//! Every name above -- the entries, the enclave key's label, the Hello
+//! credential -- is the store's own since the audit of 2026-10-26 (finding
+//! 1): `<name>.store.TAG`, TAG naming the data directory (profile.rs,
+//! `store_scoped`), so two installs with stores of their own (the Flatpak
+//! beside the AppImage, a profile, a directory given by hand) never share or
+//! replace a K2; since the audit of 2026-10-27 (S1) TAG is over the
+//! directory normalised, with a config directory given by hand folded in.
+//! The names from before -- [`Names::Rc1`], the ones 0.7.5-rc1 gave the
+//! store (its directory as spelled), then [`Names::Legacy`], the names above
+//! or `<name>.profile.NAME` under `--profile` -- are read in that order when
+//! the store's own keep nothing, so a store split before still opens; they
+//! are never written or removed again. `presence_key_create` hands back a K2 that is kept
+//! rather than writing a new one over it, unless the page says it replaces
+//! it (presence_key.rs, `create_kept`).
 //!
 //! Every command runs off the runtime's threads, as device_keyring.rs's do:
 //! a prompt may wait for as long as the person takes.
@@ -59,13 +69,71 @@ const PRESENCE_ENTRY: &str = "message-store-presence-key";
 #[cfg(target_os = "windows")]
 const CHALLENGE_ENTRY: &str = "message-store-presence-challenge";
 
+/// Which names a K2 is kept under: the store's own, or, read only, the
+/// ones 0.7.5-rc1 gave the store (its directory as spelled) and the ones
+/// from before the scoping by store.
 #[cfg(not(target_os = "android"))]
-struct Entry(keyring::Entry);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Names {
+    Own,
+    Rc1,
+    Legacy,
+}
 
 #[cfg(not(target_os = "android"))]
-fn entry(name: &str) -> Result<Entry, PresenceError> {
-    // The profile's own under `--profile NAME` (profile.rs), `name` itself otherwise.
-    keyring::Entry::new(SERVICE, &crate::profile::scoped(name)).map(Entry).map_err(map_error)
+impl Names {
+    fn of(self, base: &str) -> String {
+        match self {
+            Names::Own => crate::profile::store_scoped(base),
+            Names::Rc1 => crate::profile::rc1_scoped(base),
+            Names::Legacy => crate::profile::legacy_scoped(base),
+        }
+    }
+}
+
+/// A credential store entry and its name, read through this process's
+/// cache (kept_cache.rs): its sealed blob or marker is asked of the
+/// keychain once per process; K2 itself, where the entry is K2 (the plain
+/// fallback), only its length is kept, and K2 is read again at each unlock.
+#[cfg(not(target_os = "android"))]
+struct Entry {
+    entry: keyring::Entry,
+    name: String,
+}
+
+#[cfg(not(target_os = "android"))]
+fn entry(names: Names, name: &str) -> Result<Entry, PresenceError> {
+    let name = names.of(name);
+    keyring::Entry::new(SERVICE, &name).map(|entry| Entry { entry, name }).map_err(map_error)
+}
+
+/// The bytes an entry keeps that are K2 itself: never held in the cache.
+#[cfg(not(target_os = "android"))]
+fn secret(bytes: &[u8]) -> bool {
+    bytes.len() == KEY_LEN
+}
+
+#[cfg(not(target_os = "android"))]
+impl Entry {
+    fn fetch(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+        crate::lock_log::note(&format!("keychain read {}", self.name));
+        let got = match self.entry.get_secret() {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(map_error(e)),
+        };
+        if let Err(e) = &got {
+            crate::lock_log::note(&format!("keychain read {} failed: {e}", self.name));
+        }
+        got
+    }
+
+    /// What the entry keeps, K2 measured and wiped: no second read for the
+    /// kind of key ([crate::kept_cache::Cache::shape]).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn shape(&self) -> Result<crate::kept_cache::Shape, PresenceError> {
+        crate::kept_cache::global().shape(&self.name, secret, || self.fetch())
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -79,18 +147,21 @@ fn map_error(e: keyring::Error) -> PresenceError {
 #[cfg(not(target_os = "android"))]
 impl Kept for Entry {
     fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
-        match self.0.get_secret() {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(map_error(e)),
-        }
+        crate::kept_cache::global().read(&self.name, secret, || self.fetch())
     }
     fn set(&self, bytes: &[u8]) -> Result<(), PresenceError> {
-        self.0.set_secret(bytes).map_err(map_error)
+        crate::kept_cache::global().written(&self.name);
+        crate::lock_log::note(&format!("keychain write {}", self.name));
+        self.entry.set_secret(bytes).map_err(map_error)
     }
     fn delete(&self) -> Result<(), PresenceError> {
-        match self.0.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        crate::kept_cache::global().written(&self.name);
+        crate::lock_log::note(&format!("keychain remove {}", self.name));
+        match self.entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {
+                crate::kept_cache::global().removed(&self.name);
+                Ok(())
+            }
             Err(e) => Err(map_error(e)),
         }
     }
@@ -111,30 +182,32 @@ fn no_gate(_: &str) -> Result<(), PresenceError> {
 // -- Linux (and any other unix desktop) ----------------------------------------------
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn platform() -> Result<Box<dyn Presence>, PresenceError> {
+fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
     // No prompt in front of it: the page does not take it as the person's.
-    Ok(Box::new(presence_key::Plain { kept: entry(PRESENCE_ENTRY)?, kind: presence_key::Kind::SecretService, gate: no_gate, prompts: false }))
+    Ok(Box::new(presence_key::Plain {
+        kept: entry(names, PRESENCE_ENTRY)?,
+        kind: presence_key::Kind::SecretService,
+        gate: no_gate,
+        prompts: false,
+    }))
 }
 
 // -- Windows -------------------------------------------------------------------------
 
 #[cfg(target_os = "windows")]
-fn platform() -> Result<Box<dyn Presence>, PresenceError> {
+fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
     use presence_key::Signer;
-    let plain = entry(PRESENCE_ENTRY)?;
-    let challenge = entry(CHALLENGE_ENTRY)?;
-    // What holds a K2 already decides; with none, Hello where it is set up.
-    let hello = if let Some(mut k2) = plain.get()? {
-        // K2 itself, looked at only to know it is there.
-        presence_key::wipe(&mut k2);
-        false
-    } else if challenge.get()?.is_some() {
-        true
-    } else {
-        hello::Hello.supported().unwrap_or(false)
-    };
-    if hello {
-        Ok(Box::new(presence_key::Signed { kept: challenge, signer: hello::Hello }))
+    let plain = entry(names, PRESENCE_ENTRY)?;
+    let challenge = entry(names, CHALLENGE_ENTRY)?;
+    // What holds a K2 already decides; with none, Hello where it is set up,
+    // asked again where its answer fails (presence_key::windows_keep).
+    let plain_kept = plain.get()?.map(|mut k2| presence_key::wipe(&mut k2)).is_some();
+    let challenge_kept = !plain_kept && challenge.get()?.is_some();
+    let keep = presence_key::windows_keep(plain_kept, challenge_kept, &mut || hello::Hello(names).supported(), &|| {
+        std::thread::sleep(std::time::Duration::from_millis(300))
+    })?;
+    if keep == presence_key::WindowsKeep::Hello {
+        Ok(Box::new(presence_key::Signed { kept: challenge, signer: hello::Hello(names) }))
     } else {
         Ok(Box::new(presence_key::Plain { kept: plain, kind: presence_key::Kind::SecretService, gate: no_gate, prompts: false }))
     }
@@ -142,6 +215,7 @@ fn platform() -> Result<Box<dyn Presence>, PresenceError> {
 
 #[cfg(target_os = "windows")]
 mod hello {
+    use super::Names;
     use crate::presence_key::{PresenceError, Signer};
     use windows::Security::Credentials::{KeyCredentialCreationOption, KeyCredentialManager, KeyCredentialStatus};
     use windows::Storage::Streams::{DataReader, DataWriter};
@@ -151,9 +225,9 @@ mod hello {
     /// other app's under the same Hello.
     const NAME: &str = "im.another.desktop.presence";
 
-    /// [`NAME`], the profile's own under `--profile NAME` (profile.rs).
-    fn name() -> HSTRING {
-        HSTRING::from(crate::profile::scoped(NAME).as_str())
+    /// [`NAME`] under `names` (the store's own, or the one from before).
+    fn name(names: Names) -> HSTRING {
+        HSTRING::from(names.of(NAME).as_str())
     }
 
     fn failed(e: windows::core::Error) -> PresenceError {
@@ -166,15 +240,16 @@ mod hello {
         } else if s == KeyCredentialStatus::UserCanceled || s == KeyCredentialStatus::UserPrefersPassword {
             Err(PresenceError::Cancelled)
         } else if s == KeyCredentialStatus::NotFound {
-            Err(PresenceError::Unavailable("the Windows Hello key is gone".into()))
+            Err(PresenceError::Gone("the Windows Hello key is gone".into()))
         } else if s == KeyCredentialStatus::SecurityDeviceLocked {
-            Err(PresenceError::Failed("the security device is locked".into()))
+            // Too many tries: the TPM's lockout passes; not a lost key.
+            Err(PresenceError::Unavailable("the security device is locked".into()))
         } else {
             Err(PresenceError::Failed(format!("Windows Hello answered {}", s.0)))
         }
     }
 
-    pub struct Hello;
+    pub struct Hello(pub Names);
 
     impl Signer for Hello {
         fn supported(&self) -> Result<bool, PresenceError> {
@@ -187,17 +262,15 @@ mod hello {
         /// that finds none answers `None` and makes nothing (the review of
         /// 2026-10-20, finding 6: a credential made by a read signs to
         /// another K2, which the store refuses as if it were a wrong key,
-        /// when the truth is that the key is gone and the recovery key is
-        /// the way in).
+        /// when the truth is that the key is gone).
         fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
-            let name = name();
+            let name = name(self.0);
             let mut found = KeyCredentialManager::OpenAsync(&name).and_then(|op| op.get()).map_err(failed)?;
             if found.Status().map_err(failed)? == KeyCredentialStatus::NotFound {
                 if !create {
                     return Ok(None);
                 }
-                found = KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists)
-                    .and_then(|op| op.get())
+                found = forward(|| KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists).and_then(|op| op.get()))
                     .map_err(failed)?;
             }
             status(found.Status().map_err(failed)?)?;
@@ -205,7 +278,7 @@ mod hello {
             let writer = DataWriter::new().map_err(failed)?;
             writer.WriteBytes(challenge).map_err(failed)?;
             let data = writer.DetachBuffer().map_err(failed)?;
-            let signed = credential.RequestSignAsync(&data).and_then(|op| op.get()).map_err(failed)?;
+            let signed = forward(|| credential.RequestSignAsync(&data).and_then(|op| op.get())).map_err(failed)?;
             let answered = signed.Status().map_err(failed)?;
             if answered == KeyCredentialStatus::NotFound && !create {
                 return Ok(None);
@@ -219,22 +292,66 @@ mod hello {
 
         fn forget(&self) -> Result<(), PresenceError> {
             // None there is not an error.
-            let _ = KeyCredentialManager::DeleteAsync(&name()).and_then(|op| op.get());
+            let _ = KeyCredentialManager::DeleteAsync(&name(self.0)).and_then(|op| op.get());
             Ok(())
         }
+
+        /// Hello keeps its keys in the TPM where there is one; whether
+        /// this computer has one is not asked yet.
+        fn hardware(&self) -> bool {
+            true
+        }
+    }
+
+    /// The class of the window Windows Hello's dialog is drawn in.
+    const DIALOG_CLASS: windows::core::PCWSTR = windows::core::w!("Credential Dialog Xaml Host");
+    /// AllowSetForegroundWindow's "any process".
+    const ASFW_ANY: u32 = u32::MAX;
+
+    /// Run a Hello request whose dialog would otherwise open behind the
+    /// app's window (a desktop app's KeyCredentialManager call names no
+    /// window): while it waits, the dialog's window is looked for and
+    /// brought to the front once, as KeePassXC and Bitwarden do.
+    fn forward<T>(request: impl FnOnce() -> T) -> T {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, FindWindowW, SetForegroundWindow};
+        // SAFETY: plain calls with no pointers of ours.
+        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+        let done = Arc::new(AtomicBool::new(false));
+        let looking = done.clone();
+        std::thread::spawn(move || {
+            for _ in 0..50 {
+                if looking.load(Ordering::SeqCst) {
+                    return;
+                }
+                // SAFETY: a constant class name, no window name.
+                if let Ok(dialog) = unsafe { FindWindowW(DIALOG_CLASS, windows::core::PCWSTR::null()) } {
+                    if !dialog.is_invalid() {
+                        // SAFETY: a window handle FindWindowW just gave.
+                        let _ = unsafe { SetForegroundWindow(dialog) };
+                        return;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let out = request();
+        done.store(true, Ordering::SeqCst);
+        out
     }
 }
 
 // -- macOS ---------------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
-fn platform() -> Result<Box<dyn Presence>, PresenceError> {
-    Ok(Box::new(mac::Mac))
+fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
+    Ok(Box::new(mac::Mac(names)))
 }
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use super::{Entry, fresh, no_gate};
+    use super::{Entry, Names, fresh, no_gate};
     use crate::presence_key::{self, KEY_LEN, Kept, Kind, Presence, PresenceError, Probe, Sealer, wipe};
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::item::{ItemClass, ItemSearchOptions, KeyClass, Location, Reference, SearchResult};
@@ -246,9 +363,9 @@ mod mac {
     /// The enclave key's label, and the ACL'd item's service.
     const LABEL: &str = "im.another.desktop.presence";
 
-    /// [`LABEL`], the profile's own under `--profile NAME` (profile.rs).
-    fn label() -> String {
-        crate::profile::scoped(LABEL)
+    /// [`LABEL`] under `names` (the store's own, or the one from before).
+    fn label(names: Names) -> String {
+        names.of(LABEL)
     }
     /// What the credential store entry says when the ACL'd item holds K2.
     const ACL_MARKER: &[u8] = b"keychain-acl";
@@ -285,22 +402,22 @@ mod mac {
             .map_err(|e| PresenceError::Failed(e.to_string()))
     }
 
-    fn enclave_keys() -> ItemSearchOptions {
+    fn enclave_keys(names: Names) -> ItemSearchOptions {
         let mut o = ItemSearchOptions::new();
-        o.class(ItemClass::key()).key_class(KeyClass::private()).label(&label()).ignore_legacy_keychains();
+        o.class(ItemClass::key()).key_class(KeyClass::private()).label(&label(names)).ignore_legacy_keychains();
         o
     }
 
-    /// The enclave as presence_key's [`Sealer`].
-    pub struct Enclave;
+    /// The enclave as presence_key's [`Sealer`], its key under `.0`'s names.
+    pub struct Enclave(pub Names);
 
     impl Enclave {
         fn key(&self) -> Result<SecKey, PresenceError> {
-            let mut o = enclave_keys();
+            let mut o = enclave_keys(self.0);
             o.load_refs(true);
             let found = o.search().map_err(|e| {
                 if e.code() == ERR_SEC_ITEM_NOT_FOUND {
-                    PresenceError::Unavailable("the Secure Enclave key is gone".into())
+                    PresenceError::Gone("the Secure Enclave key is gone".into())
                 } else {
                     PresenceError::Failed(e.to_string())
                 }
@@ -311,7 +428,7 @@ mod mac {
                     SearchResult::Ref(Reference::Key(k)) => Some(k),
                     _ => None,
                 })
-                .ok_or_else(|| PresenceError::Unavailable("the Secure Enclave key is gone".into()))
+                .ok_or_else(|| PresenceError::Gone("the Secure Enclave key is gone".into()))
         }
     }
 
@@ -328,7 +445,7 @@ mod mac {
             o.set_key_type(KeyType::ec())
                 .set_size_in_bits(256)
                 .set_token(Token::SecureEnclave)
-                .set_label(label())
+                .set_label(label(self.0))
                 .set_location(Location::DataProtectionKeychain)
                 .set_access_control(access(AccessControlOptions::PRIVATE_KEY_USAGE | AccessControlOptions::USER_PRESENCE)?);
             SecKey::new(&o).map(drop).map_err(|e| PresenceError::Unavailable(format!("{} ({})", e.description(), e.code())))
@@ -344,7 +461,7 @@ mod mac {
         }
 
         fn forget(&self) -> Result<(), PresenceError> {
-            match enclave_keys().delete() {
+            match enclave_keys(self.0).delete() {
                 Ok(()) => Ok(()),
                 Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
                 Err(e) => Err(PresenceError::Failed(e.to_string())),
@@ -354,17 +471,18 @@ mod mac {
 
     /// The data-protection keychain item whose access control asks for the
     /// user's presence: reading it is the prompt.
-    pub struct AclItem;
+    pub struct AclItem(pub Names);
 
-    fn acl_options() -> PasswordOptions {
-        let mut o = PasswordOptions::new_generic_password(&label(), super::PRESENCE_ENTRY);
+    fn acl_options(names: Names) -> PasswordOptions {
+        // The service is the label, the store's own; the account as it always was.
+        let mut o = PasswordOptions::new_generic_password(&label(names), super::PRESENCE_ENTRY);
         o.use_protected_keychain();
         o
     }
 
     impl Kept for AclItem {
         fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
-            match generic_password(acl_options()) {
+            match generic_password(acl_options(self.0)) {
                 Ok(bytes) => Ok(Some(bytes)),
                 Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
                 // Only the person's own cancel is one (finding 13); a failed
@@ -377,13 +495,13 @@ mod mac {
         fn set(&self, bytes: &[u8]) -> Result<(), PresenceError> {
             // An access control is set when the item is made, so it is made afresh.
             self.delete()?;
-            let mut o = acl_options();
+            let mut o = acl_options(self.0);
             o.set_access_control(access(AccessControlOptions::USER_PRESENCE)?);
             set_generic_password_options(bytes, o).map_err(|e| PresenceError::Unavailable(e.to_string()))
         }
 
         fn delete(&self) -> Result<(), PresenceError> {
-            match delete_generic_password_options(acl_options()) {
+            match delete_generic_password_options(acl_options(self.0)) {
                 Ok(()) => Ok(()),
                 Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
                 Err(e) => Err(PresenceError::Failed(e.to_string())),
@@ -433,48 +551,48 @@ mod mac {
 
     /// The credential store entry beside K1: the sealed blob, the ACL
     /// marker, or K2 itself.
-    fn kept() -> Result<Entry, PresenceError> {
-        super::entry(super::PRESENCE_ENTRY)
+    fn kept(names: Names) -> Result<Entry, PresenceError> {
+        super::entry(names, super::PRESENCE_ENTRY)
     }
 
-    pub struct Mac;
+    /// K2 on a Mac, under `.0`'s names.
+    pub struct Mac(pub Names);
 
     impl Mac {
+        /// Read once per process (kept_cache.rs): K2 itself is measured,
+        /// never kept; the marker and the sealed blob are no secret.
         fn held(&self) -> Result<Held, PresenceError> {
-            Ok(match kept()?.get()? {
-                None => Held::Nothing,
-                Some(b) if b == ACL_MARKER => Held::Acl,
-                Some(mut b) if b.len() == KEY_LEN => {
-                    // K2 itself: looked at for its length only.
-                    wipe(&mut b);
-                    Held::Plain
-                }
-                Some(_) => Held::Sealed,
+            use crate::kept_cache::Seen;
+            Ok(match kept(self.0)?.shape()? {
+                Seen::Absent => Held::Nothing,
+                Seen::Kept(b) if b == ACL_MARKER => Held::Acl,
+                Seen::Secret(_) => Held::Plain,
+                Seen::Kept(_) => Held::Sealed,
             })
         }
 
         /// The fallback chain behind `create`, for the one fresh K2.
         fn create_from(&self, reason: &str, k: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], PresenceError> {
-            match (presence_key::Sealed { kept: kept()?, sealer: Enclave }).create_with(reason, k) {
+            match (presence_key::Sealed { kept: kept(self.0)?, sealer: Enclave(self.0) }).create_with(reason, k) {
                 Ok(k) => {
-                    let _ = AclItem.delete();
+                    let _ = AclItem(self.0).delete();
                     return Ok(k);
                 }
                 Err(PresenceError::Cancelled) => return Err(PresenceError::Cancelled),
                 Err(e) => eprintln!("anotherim: no Secure Enclave key ({e}); trying the keychain's access control"),
             }
-            let _ = Enclave.forget();
-            match presence_key::create_plain(&AclItem, k) {
+            let _ = Enclave(self.0).forget();
+            match presence_key::create_plain(&AclItem(self.0), k) {
                 Ok(k) => {
-                    kept()?.set(ACL_MARKER)?;
+                    kept(self.0)?.set(ACL_MARKER)?;
                     return Ok(k);
                 }
                 Err(PresenceError::Cancelled) => return Err(PresenceError::Cancelled),
                 Err(e) => eprintln!("anotherim: no keychain access control ({e}); keeping the key behind the system prompt"),
             }
-            let _ = AclItem.delete();
+            let _ = AclItem(self.0).delete();
             la_gate(reason)?;
-            presence_key::create_plain(&kept()?, k)
+            presence_key::create_plain(&kept(self.0)?, k)
         }
     }
 
@@ -515,16 +633,20 @@ mod mac {
         fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
             match self.held()? {
                 Held::Nothing => Ok(None),
-                Held::Sealed => (presence_key::Sealed { kept: kept()?, sealer: Enclave }).read(reason),
-                Held::Acl => (presence_key::Plain { kept: AclItem, kind: Kind::KeychainAcl, gate: no_gate, prompts: true }).read(reason),
-                Held::Plain => (presence_key::Plain { kept: kept()?, kind: Kind::SecretService, gate: la_gate, prompts: true }).read(reason),
+                Held::Sealed => (presence_key::Sealed { kept: kept(self.0)?, sealer: Enclave(self.0) }).read(reason),
+                Held::Acl => (presence_key::Plain { kept: AclItem(self.0), kind: Kind::KeychainAcl, gate: no_gate, prompts: true }).read(reason),
+                Held::Plain => (presence_key::Plain { kept: kept(self.0)?, kind: Kind::SecretService, gate: la_gate, prompts: true }).read(reason),
             }
         }
 
+        fn holds(&self) -> Result<bool, PresenceError> {
+            Ok(!matches!(self.held()?, Held::Nothing))
+        }
+
         fn delete(&self) -> Result<(), PresenceError> {
-            let _ = AclItem.delete();
-            let _ = Enclave.forget();
-            kept()?.delete()
+            let _ = AclItem(self.0).delete();
+            let _ = Enclave(self.0).forget();
+            kept(self.0)?.delete()
         }
     }
 
@@ -543,8 +665,8 @@ mod mac {
 // -- Android: none here --------------------------------------------------------------
 
 #[cfg(target_os = "android")]
-fn platform() -> Result<Box<dyn Presence>, PresenceError> {
-    Err(PresenceError::Unavailable("none on Android (PresenceUnlock.kt)".into()))
+fn presence() -> Result<Scoped, String> {
+    Err(PresenceError::Unavailable("none on Android (PresenceUnlock.kt)".into()).to_string())
 }
 
 // -- the commands --------------------------------------------------------------------
@@ -554,10 +676,25 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-fn presence() -> Result<Box<dyn Presence>, String> {
-    #[cfg(not(target_os = "android"))]
+/// This store's K2 under its own names, and the ones under the names from
+/// before (rc1's, then the ones from before the scoping by store, in the
+/// order they are tried), those that can be asked at all.
+struct Scoped {
+    own: Box<dyn Presence>,
+    older: Vec<Box<dyn Presence>>,
+}
+
+impl Scoped {
+    fn older(&self) -> Vec<&dyn Presence> {
+        self.older.iter().map(|o| o.as_ref()).collect()
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn presence() -> Result<Scoped, String> {
     presence_key::set_fresh(fresh);
-    platform().map_err(|e| e.to_string())
+    let own = platform(Names::Own).map_err(|e| e.to_string())?;
+    Ok(Scoped { own, older: [Names::Rc1, Names::Legacy].into_iter().filter_map(|n| platform(n).ok()).collect() })
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -580,10 +717,21 @@ impl From<Probe> for ProbeReply {
 /// `{available, hardware, kind}`; none where nothing answers. Never prompts.
 #[tauri::command]
 pub async fn presence_key_probe() -> ProbeReply {
-    blocking(|| Ok(presence().map(|p| p.probe()).unwrap_or(Probe::NONE)))
+    let p = blocking(|| Ok(presence().map(|p| presence_key::probe_scoped(p.own.as_ref(), &p.older())).unwrap_or(Probe::NONE)))
         .await
-        .unwrap_or(Probe::NONE)
-        .into()
+        .unwrap_or(Probe::NONE);
+    crate::lock_log::note(&format!("presence key probe: available {}, {}", p.available, p.kind.as_str()));
+    p.into()
+}
+
+/// A presence key command's end in the lock's log (lock_log.rs): never the key.
+fn noted<T>(what: &str, out: &Result<Option<T>, String>) {
+    let said = match out {
+        Ok(Some(_)) => "opened".to_owned(),
+        Ok(None) => "none kept".to_owned(),
+        Err(e) => format!("failed: {e}"),
+    };
+    crate::lock_log::note(&format!("presence key {what}: {said}"));
 }
 
 /// K2 for the page, with whether a prompt stood in front of it (the review
@@ -607,32 +755,58 @@ fn reply(mut k: [u8; KEY_LEN], prompted: bool) -> KeyReply {
     KeyReply { key, prompted }
 }
 
-/// A new K2 after the person's proof, kept (replacing any), `{key, prompted}`
-/// with the key in base64 for `storage split -mainKey` / `set_device_key
-/// -mainKey`. Exactly `cancelled` when the person backed out.
+/// This store's K2 after the person's proof, `{key, prompted}` with the key
+/// in base64 for `storage split -mainKey` / `set_device_key -mainKey`: the
+/// one kept, else a new one (presence_key.rs, `create_kept`); `replace`
+/// true makes a new one over a kept one (the gate's repair after the old one
+/// was gone or refused). Exactly `cancelled` when the person backed out.
 #[tauri::command]
-pub async fn presence_key_create(reason: String) -> Result<KeyReply, String> {
-    blocking(move || {
-        let p = presence()?;
-        p.create(&reason).map(|k| reply(k, p.prompts())).map_err(|e| e.to_string())
+pub async fn presence_key_create(reason: String, replace: Option<bool>) -> Result<KeyReply, String> {
+    crate::lock_log::note(&format!("presence key create (replace {})", replace.unwrap_or(false)));
+    let out = blocking(move || {
+        let p = presence()?.own;
+        presence_key::create_kept(p.as_ref(), &reason, replace.unwrap_or(false)).map(|k| reply(k, p.prompts())).map_err(|e| e.to_string())
     })
-    .await
+    .await;
+    noted("create", &out.as_ref().map(Some).map_err(|e| e.clone()));
+    out
 }
+
+/// What `presence_key_read` answers, exactly, for a prompt the gate put up
+/// by itself while the shell knows the screen locked or the computer
+/// asleep or just woken (device_lock.rs): a prompt there could only fail
+/// behind the lock screen (Win+L pressed as the gate drew). The gate holds
+/// it to the unlock.
+pub const SCREEN_LOCKED: &str = "screen-locked";
 
 /// The kept K2 after the person's proof, `{key, prompted}`, or null when
 /// none is kept (a Hello key gone included: nothing is made on a read).
+/// `auto`: the gate's own prompt, not a tap, refused with [SCREEN_LOCKED]
+/// while the screen is locked (a tap cannot come from behind the lock).
 #[tauri::command]
-pub async fn presence_key_read(reason: String) -> Result<Option<KeyReply>, String> {
-    blocking(move || {
+pub async fn presence_key_read(reason: String, auto: Option<bool>) -> Result<Option<KeyReply>, String> {
+    if auto.unwrap_or(false) && crate::device_lock::screen_locked() {
+        crate::lock_log::note("presence key read: held, the screen is locked");
+        return Err(SCREEN_LOCKED.into());
+    }
+    crate::lock_log::note(&format!("presence key read ({})", if auto.unwrap_or(false) { "the gate's own" } else { "a tap" }));
+    let out = blocking(move || {
         let p = presence()?;
-        p.read(&reason).map(|k| k.map(|k| reply(k, p.prompts()))).map_err(|e| e.to_string())
+        let older = p.older();
+        let prompts = if p.own.holds().unwrap_or(true) { p.own.prompts() } else { presence_key::held(&older).map_or(p.own.prompts(), |l| l.prompts()) };
+        presence_key::read_scoped(p.own.as_ref(), &older, &reason).map(|k| k.map(|k| reply(k, prompts))).map_err(|e| e.to_string())
     })
-    .await
+    .await;
+    noted("read", &out);
+    out
 }
 
+/// Forget this store's own K2; the ones under the names from before (rc1's
+/// too) are left, as they may be another install's.
 #[tauri::command]
 pub async fn presence_key_delete() -> Result<(), String> {
-    blocking(|| presence()?.delete().map_err(|e| e.to_string())).await
+    crate::lock_log::note("presence key delete");
+    blocking(|| presence()?.own.delete().map_err(|e| e.to_string())).await
 }
 
 #[cfg(test)]
@@ -646,5 +820,38 @@ mod tests {
         let mut expect = [0u8; 32];
         hkdf::Hkdf::<sha2::Sha256>::new(Some(crate::presence_key::SALT), &sig).expand(&challenge, &mut expect).unwrap();
         assert_eq!(crate::presence_key::derive_k2(&sig, &challenge), expect);
+    }
+
+    /// On a Mac with a default keychain (the user on 0.7.11: "it asks 10
+    /// times"): a start as the page makes it -- the device key's probe and
+    /// read, the presence key's probe, its read, and the probe again of a
+    /// page reloaded -- asks the keychain three times over two entries,
+    /// where it asked eight times. K2 kept as an ad hoc build keeps it,
+    /// the plain entry behind LocalAuthentication, whose prompt cannot be
+    /// answered over ssh: the read stops there, after its one keychain read.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "needs a default keychain the test may write to; cargo test -- --ignored"]
+    fn a_start_on_a_mac_asks_the_keychain_once_per_entry() {
+        use crate::presence_key::Kept;
+        use tauri::async_runtime::block_on;
+        let cache = crate::kept_cache::global();
+        block_on(crate::device_keyring::device_key_create()).expect("K1 kept");
+        super::entry(super::Names::Own, super::PRESENCE_ENTRY).unwrap().set(&[7u8; 32]).expect("K2 kept");
+        cache.forget_all();
+        let before = cache.fetches();
+        assert!(block_on(crate::device_keyring::device_key_probe()));
+        assert!(block_on(crate::device_keyring::device_key_read()).unwrap().is_some());
+        let probe = block_on(super::presence_key_probe());
+        assert!(probe.available);
+        assert_eq!(probe.kind, "secret-service");
+        let read = block_on(super::presence_key_read("test".into(), None));
+        eprintln!("the read over ssh: {:?}", read.as_ref().map(|r| r.is_some()));
+        let _ = block_on(super::presence_key_probe());
+        let _ = block_on(crate::device_keyring::device_key_read());
+        assert_eq!(cache.fetches() - before, 3, "K1 once, the K2 entry for its kind once, K2 itself at the read");
+        block_on(crate::device_keyring::device_key_delete()).unwrap();
+        block_on(super::presence_key_delete()).unwrap();
+        assert!(block_on(crate::device_keyring::device_key_read()).unwrap().is_none());
     }
 }

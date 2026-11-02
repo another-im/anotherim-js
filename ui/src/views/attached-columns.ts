@@ -1,0 +1,327 @@
+import { css, html, nothing, type CSSResult, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
+import { sameChat, type ChatEntry } from '../protocol/model.js';
+import type { Store } from '../state/store.js';
+import type { AttachedSpec } from '../state/ui.js';
+import { columnTaken, dialogMeta, type DialogMode } from '../state/dialogs.js';
+import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../state/details.js';
+import { CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
+import { onDismissLayer } from '../state/shell.js';
+import { DIALOG_MODE } from '../state/preferences.js';
+import { dialogRenderer } from './sheets/registry.js';
+import { slotSize } from './overlays.js';
+import { t } from '../i18n/index.js';
+import './column-divider.js';
+
+/*
+ * The dialogs drawn beside the chat (the user, 2026-10-27: "all of these
+ * dialogs - can be in two modes -- default (modal popups) or attached (like
+ * the muc members or so on)"): the columns of `Ui.state.attached`
+ * (state/ui.ts), in slot order -- the right column (the open chat's page,
+ * a room's people, or another companion: contacts, service discovery and
+ * the like, 0.8), then the XML console at the window's edge
+ * with its edge to drag -- each drawn by its kind's renderer with
+ * `mode: 'attached'` (views/sheets/registry.ts), the details column's
+ * page for the open chat on the account in front (`follow: 'open-chat'`).
+ *
+ * It measures the room a column has (the panes less the list, its divider
+ * and the narrowest chat, MIN_CHAT_BESIDE_COLUMN) and tells the dialogs
+ * (`Ui.setRoom`), which say what is on screen (`Ui.visible`,
+ * state/dialogs.ts `slotVisible`, which also asks Preferences'
+ * `dialog_mode`): the console takes its share first; the details column
+ * steps aside before it and waits out of sight; the console, and any other
+ * companion in the right column, with no room (or Popups chosen, or a
+ * phone, or the Android app) is drawn over the whole window instead, the
+ * same kind as a sheet, and back beside the chat when there is room again.
+ *
+ * A controller of the shell's rather than an element of its own: the
+ * columns are the panes' own children (`.panes > aside`), laid out in the
+ * panes' row beside the chat, and the console over the window sits in the
+ * shell's tree where it always did, under the sheets. The shell places
+ * `columns()` in its panes and `over()` after them, and takes
+ * `attachedColumnsStyles` (the hairline, the widths, the phone rule).
+ *
+ * Esc and the Android back gesture put them away as a lower layer
+ * (state/shell.ts `onDismissLayer`), after the shell's add-account sheet
+ * and before anything below: the console first (put away, recording on),
+ * then the right column (a companion's own page back first, `Ui.back`),
+ * as the shell did.
+ */
+
+/**
+ * The columns' CSS, for the shell's styles: the panes' children are styled
+ * from the shell's shadow root. The details column's chat-side colours stay
+ * the shell's own rule (`chatSide('.details')`), before this.
+ */
+export const attachedColumnsStyles: CSSResult = css`
+    /* The conversation's details beside the chat (details_pane
+       sidebar): a fixed column with a hairline between, the sheet
+       inside drawn inline rather than over a scrim. */
+    aside.details {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 auto;
+        width: var(--details-width, 340px);
+        min-height: 0;
+        min-width: 0;
+        border-left: var(--hairline-width) solid var(--hairline);
+        background: var(--surface);
+    }
+
+    /* A companion over the window for want of a column: the sheet inside
+       is the card, the box is only where the kind's size is said. */
+    .attached-over {
+        display: contents;
+    }
+
+    /* A room's members: a narrower list, flush against the chat (the
+       user, 2026-10-20, after Fluux's 256px pane). The room measured
+       for it is still the wider page's (MUC_PEOPLE_META). */
+    aside.details.members {
+        width: var(--members-width, 264px);
+    }
+
+    /* The XML console docked at the right edge (state/xml-console-dock.ts),
+       its width the reader's (--console-width, within the room). */
+    aside.console {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 auto;
+        width: var(--console-width, 380px);
+        min-height: 0;
+        min-width: 0;
+        border-left: var(--hairline-width) solid var(--hairline);
+        background: var(--surface);
+    }
+
+    /* One pane at phone width: no column beside it; the details are a
+       sheet there and the console is over the window. */
+    @media (max-width: 720px) {
+        aim-column-divider,
+        aside.console,
+        aside.details {
+            display: none;
+        }
+    }
+`;
+
+/** What the controller needs of its host: the shell, whose render root holds the panes and the list. */
+type Host = ReactiveControllerHost & HTMLElement & { readonly renderRoot: HTMLElement | DocumentFragment };
+
+export class AttachedColumns implements ReactiveController {
+    #host: Host;
+    #store: () => Store;
+    #offs: (() => void)[] = [];
+    /** What the shell last drew from: the columns, their widths, what is on screen, the room. */
+    #drawn = '';
+    /** Watches the panes and the list (its divider) for the room a column has. */
+    #roomWatch: ResizeObserver | undefined;
+    /** The panes element the watch is on. */
+    #roomWatched: HTMLElement | undefined;
+
+    constructor(host: Host, store: () => Store) {
+        this.#host = host;
+        this.#store = store;
+        host.addController(this);
+    }
+
+    hostConnected(): void {
+        const store = this.#store();
+        const ui = store.ui;
+        // The policy is told this window's open chat and preferences.
+        ui.useEnv(() => storeEnv(store));
+        this.#drawn = this.#key();
+        this.#offs = [
+            ui.subscribe(() => {
+                const now = this.#key();
+                if (now === this.#drawn) return;
+                this.#drawn = now;
+                this.#host.requestUpdate();
+            }),
+            // The column's controller made now, so a room opened brings its people up.
+            details(store).subscribe(() => this.#host.requestUpdate()),
+            // The console's capture made, or stopped.
+            xmlConsoleDock(store).subscribe(() => this.#host.requestUpdate()),
+            onDismissLayer(() => this.#dismiss()),
+            // Popups, Auto or Beside the chat picked: the columns move now.
+            store.settings.subscribe((key) => {
+                if (key === DIALOG_MODE) ui.envChanged();
+            }),
+        ];
+    }
+
+    hostDisconnected(): void {
+        for (const off of this.#offs) off();
+        this.#offs = [];
+        this.#store().ui.useEnv(null);
+        this.#roomWatch?.disconnect();
+        this.#roomWatch = undefined;
+        this.#roomWatched = undefined;
+    }
+
+    hostUpdated(): void {
+        this.#watchRoom();
+    }
+
+    #key(): string {
+        const ui = this.#store().ui;
+        const cols = ui.state.attached.map((a) => `${a.id}:${a.columnWidth ?? ''}`).join(',');
+        return `${cols} ${ui.visible('details')} ${ui.visible('console')} ${ui.room}`;
+    }
+
+    /**
+     * A step back: the XML console put away, recording on -- the rightmost
+     * column, or the whole window over everything -- then the details
+     * column, while it draws a page.
+     */
+    #dismiss(): boolean {
+        const store = this.#store();
+        const dock = xmlConsoleDock(store);
+        if (dock.shown) {
+            dock.hide();
+            return true;
+        }
+        const a = store.ui.attached('details');
+        if (a && !DETAILS_KINDS.has(a.kind)) return store.ui.back(a.id);
+        const d = details(store);
+        if (!d.visible || !this.#detailsDrawn()) return false;
+        d.close();
+        return true;
+    }
+
+    /** Whether the details column draws a page: a room's people are only drawn beside a room. */
+    #detailsDrawn(): boolean {
+        const s = this.#store().state;
+        const chat = s.chats.find((c) => sameChat(c, s.activeAccount, s.openChat));
+        return details(this.#store()).panel !== 'people' || !!chat?.groupchat;
+    }
+
+    /** The columns, for the panes beside the chat: `chat` is the open chat's row as the shell drew it. */
+    columns(chat: ChatEntry | null): TemplateResult {
+        return html`${this.#details(chat)} ${this.#console()}`;
+    }
+
+    /**
+     * The open chat's details beside it, while the column is up and has room
+     * (state/details.ts): the contact's page or the room's, or the room's
+     * people. Keyed by the chat and the page, since either page reads its
+     * subject once, when it connects; the column follows the open chat.
+     */
+    #details(chat: ChatEntry | null) {
+        const store = this.#store();
+        const a = store.ui.attached('details');
+        if (!a || !store.ui.visible('details')) return nothing;
+        if (!DETAILS_KINDS.has(a.kind)) return this.#companion(a);
+        if (!chat) return nothing;
+        const acc = store.state.activeAccount;
+        // A room's people: no page for a chat that is not a room.
+        const people = a.kind === 'muc-people';
+        if (people && !chat.groupchat) return nothing;
+        // The column follows the open chat: its own page by its kind, whichever was opened.
+        const kind = people ? 'muc-people' : chat.groupchat ? 'muc-details' : 'contact-info';
+        const page = this.#render(kind, a, 'attached', { acc, jid: chat.jid });
+        if (!page) return nothing;
+        return html`<aside class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
+            ${keyed(`${acc} ${chat.jid} ${people ? 'people' : 'info'}`, page)}
+        </aside>`;
+    }
+
+    /**
+     * Another companion in the right column, drawn from its own props at
+     * its meta's width (`columnWidth`); its close puts the column away.
+     */
+    #companion(a: AttachedSpec) {
+        const store = this.#store();
+        const page = this.#render(a.kind, a, 'attached');
+        if (!page) return nothing;
+        const width = dialogMeta(a.kind).columnWidth;
+        return html`<aside
+            class="details companion"
+            data-kind=${a.kind}
+            style=${width ? `--details-width: ${width}px` : ''}
+            @close=${() => store.ui.detach(a.id)}
+        >
+            ${page}
+        </aside>`;
+    }
+
+    /** The XML console as a column at the right edge, with its edge to drag. */
+    #console() {
+        const store = this.#store();
+        const ui = store.ui;
+        const dock = xmlConsoleDock(store);
+        const a = ui.attached('console');
+        if (!a || !dock.console || !ui.visible('console')) return nothing;
+        const room = ui.room;
+        // The reader's width, within the room the window leaves.
+        const width = columnTaken(dialogMeta(a.kind), room, dock.width);
+        return html`<aim-column-divider
+                .width=${width}
+                .min=${CONSOLE_MIN_WIDTH}
+                .max=${Number.isFinite(room) ? room : Infinity}
+                label=${t('Resize the XML console')}
+                @resize-column=${(e: CustomEvent<{ width: number }>) => dock.setWidth(e.detail.width)}
+            ></aim-column-divider>
+            <aside class="console" style="--console-width: ${width}px">${this.#render(a.kind, a, 'attached') ?? nothing}</aside>`;
+    }
+
+    /**
+     * What is up but has no column now and is drawn over the window
+     * instead (`noRoom: 'modal'`): a companion of the right column as its
+     * sheet, sized as its kind's card, Esc a step back (`Ui.back`); and
+     * the XML console, where it does not dock.
+     */
+    over() {
+        const store = this.#store();
+        const ui = store.ui;
+        const d = ui.attached('details');
+        const sheet =
+            d && !DETAILS_KINDS.has(d.kind) && dialogMeta(d.kind).noRoom === 'modal' && !ui.visible('details')
+                ? this.#render(d.kind, d, 'modal')
+                : undefined;
+        const onClose = (e: Event) => (d ? ((e as CustomEvent<{ back?: boolean } | null>).detail?.back ? ui.back(d.id) : ui.detach(d.id)) : undefined);
+        const a = ui.attached('console');
+        const console = a && xmlConsoleDock(store).console && !ui.visible('console') ? this.#render(a.kind, a, 'modal') : undefined;
+        return html`${sheet && d
+            ? html`<div class="attached-over" data-kind=${d.kind} style=${slotSize(d.kind) ?? ''} @close=${onClose}>${sheet}</div>`
+            : nothing}${console ?? nothing}`;
+    }
+
+    #render(kind: string, a: AttachedSpec, mode: DialogMode, subject?: { acc: string; jid: string }): TemplateResult | undefined {
+        const store = this.#store();
+        const render = dialogRenderer(kind);
+        if (!render) return undefined;
+        return render(a.props, { store, id: a.id, mode, subject, close: () => store.ui.detach(a.id) });
+    }
+
+    /**
+     * The room a column has: read as the window or the list's divider
+     * moves, so the columns step out of the way and back.
+     */
+    #watchRoom(): void {
+        if (typeof ResizeObserver !== 'function') return;
+        const root = this.#host.renderRoot;
+        const panes = root.querySelector<HTMLElement>('.panes');
+        const list = root.querySelector<HTMLElement>('aim-chat-list');
+        if (!panes || !list) return;
+        // The panes drawn anew (the storage gate or the welcome in their
+        // place meanwhile) are new elements: the watch moves to them.
+        if (this.#roomWatched === panes) return;
+        this.#roomWatch?.disconnect();
+        this.#roomWatch = new ResizeObserver(() => this.#measureRoom());
+        this.#roomWatch.observe(panes);
+        this.#roomWatch.observe(list);
+        this.#roomWatched = panes;
+        this.#measureRoom();
+    }
+
+    /** What a column at the right edge may take with the chat kept at its narrowest. */
+    #measureRoom(): void {
+        const root = this.#host.renderRoot;
+        const panes = root.querySelector<HTMLElement>('.panes');
+        const list = root.querySelector<HTMLElement>('aim-chat-list');
+        if (!panes || !list) return;
+        const divider = root.querySelector<HTMLElement>('aim-pane-divider')?.offsetWidth ?? 0;
+        this.#store().ui.setRoom(panes.clientWidth - list.offsetWidth - divider - MIN_CHAT_BESIDE_COLUMN);
+    }
+}

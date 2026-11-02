@@ -2,27 +2,57 @@ package im.another.messenger
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Log
 
 /**
- * A call's audio, for the time [CallService] lives: audio focus for voice
- * communication (music pauses, the ringtone of a message notice ducks), the
- * communication mode (the earpiece and the mic's voice path, which
- * libwebrtc's Java audio device leaves to the app), and the speaker switch
- * the page asks for (the bridge's callSpeaker). The route is reported to the
- * page as `__anotherCallAudioRoute(route)` whenever it is set or asked for:
- * `earpiece`, `speaker`, `wired` or `bluetooth`.
+ * A call's audio, for the time a call is up (CallNotifier.showOngoing to
+ * hideOngoing, [CallService]'s life where the service runs): audio focus
+ * for voice communication (music pauses, the ringtone of a message notice
+ * ducks), the communication mode (the earpiece and the mic's voice path,
+ * which libwebrtc's Java audio device leaves to the app), the route the
+ * page picks (the bridge's callSpeaker and callSetRoute), and the proximity
+ * sensor's screen-off while the sound is on the earpiece.
  *
- * Bluetooth is only reported, not driven: choosing a headset and following
- * the system's audio routing as cellular calls do is Telecom's work, the
- * follow-up docs/android-calls.md describes.
+ * - **Route**: `earpiece`, `speaker`, `wired` or `bluetooth`, reported to
+ *   the page as `__anotherCallAudioRoute(route, routes)` whenever it is set,
+ *   asked for or changes (a headset plugged in or paired), `routes` being
+ *   the ones it can pick now ([routes]). From Android 12 a route is the
+ *   communication device; before, the speakerphone and Bluetooth SCO flags.
+ *   A route not set by the page follows the system: a headset when one is
+ *   there, else the earpiece.
+ *
+ * - **Focus**: lost to another app's call (a GSM call ringing or answered),
+ *   [onFocus] hears `true` and the coordinator puts the call on hold; given
+ *   back, `false` and it resumes. A transient loss that may duck is a
+ *   notification sound and changes nothing.
+ *
+ * - **Proximity**: a PROXIMITY_SCREEN_OFF wake lock while the sound goes to
+ *   the earpiece of a voice call, as a phone call has it, so a cheek does
+ *   not press buttons; released on the speaker, a headset, the camera on,
+ *   and at the end (waiting for the face to move away first).
  */
 class CallAudio(private val context: Context) {
   private val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  private val main = Handler(Looper.getMainLooper())
   private var focus: AudioFocusRequest? = null
+  private var proximity: PowerManager.WakeLock? = null
+  private var video = false
+  private var lostFocus = false
+  private var watching: AudioDeviceCallback? = null
+
+  /** Told `true` when another app's call took the audio, `false` when it gave it back; on the main thread. */
+  var onFocus: (Boolean) -> Unit = {}
+
+  /** Whether a call's audio is set up now. */
+  val active: Boolean get() = focus != null
 
   fun begin() {
     if (focus != null) return
@@ -33,51 +63,75 @@ class CallAudio(private val context: Context) {
           .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
           .build()
       )
-      .setOnAudioFocusChangeListener { }
+      .setOnAudioFocusChangeListener({ change -> focusChanged(change) }, main)
       .build()
     am.requestAudioFocus(request)
     focus = request
+    lostFocus = false
     am.mode = AudioManager.MODE_IN_COMMUNICATION
+    watchDevices()
     report()
   }
 
   fun end() {
-    focus?.let { am.abandonAudioFocusRequest(it) }
+    val f = focus ?: return
+    am.abandonAudioFocusRequest(f)
     focus = null
-    route(false)
+    watching?.let { runCatching { am.unregisterAudioDeviceCallback(it) } }
+    watching = null
+    lostFocus = false
+    video = false
+    route("")
     am.mode = AudioManager.MODE_NORMAL
+    proximity(false)
   }
 
-  /** The speaker on or off; the route that resulted. */
-  fun setSpeaker(on: Boolean): String {
-    route(on)
+  /** The call shows video (ours or theirs): the screen is looked at, so no proximity screen-off. */
+  fun setVideo(on: Boolean) {
+    if (video == on) return
+    video = on
+    proximity(wantsProximity())
+  }
+
+  /** The speaker on or off; the route that resulted. Off is the system's choice: a headset, else the earpiece. */
+  fun setSpeaker(on: Boolean): String = setRoute(if (on) "speaker" else "")
+
+  /**
+   * Send the sound to `route` (`earpiece`, `speaker`, `wired`, `bluetooth`;
+   * "" for the system's own choice), where it is one of [routes]; the route
+   * that resulted.
+   */
+  fun setRoute(route: String): String {
+    route(route)
     return report()
   }
 
   @Suppress("DEPRECATION")
-  private fun route(speaker: Boolean) {
+  private fun route(to: String) {
     if (Build.VERSION.SDK_INT >= 31) {
-      if (speaker) {
-        am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { am.setCommunicationDevice(it) }
-      } else {
-        am.clearCommunicationDevice()
-      }
-    } else {
-      am.isSpeakerphoneOn = speaker
+      val device = deviceFor(to)
+      if (device != null) am.setCommunicationDevice(device) else am.clearCommunicationDevice()
+      return
     }
+    am.isSpeakerphoneOn = to == "speaker"
+    if (to == "bluetooth") {
+      runCatching { am.startBluetoothSco() }
+      am.isBluetoothScoOn = true
+    } else if (am.isBluetoothScoOn) {
+      am.isBluetoothScoOn = false
+      runCatching { am.stopBluetoothSco() }
+    }
+  }
+
+  private fun deviceFor(route: String): AudioDeviceInfo? {
+    if (Build.VERSION.SDK_INT < 31 || route.isEmpty()) return null
+    return am.availableCommunicationDevices.firstOrNull { routeOf(it.type) == route }
   }
 
   /** Where the call's sound goes right now. */
   @Suppress("DEPRECATION")
   fun route(): String {
-    if (Build.VERSION.SDK_INT >= 31) {
-      return when (am.communicationDevice?.type) {
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID -> "bluetooth"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "wired"
-        else -> "earpiece"
-      }
-    }
+    if (Build.VERSION.SDK_INT >= 31) return am.communicationDevice?.let { routeOf(it.type).ifEmpty { null } } ?: "earpiece"
     return when {
       am.isSpeakerphoneOn -> "speaker"
       am.isBluetoothScoOn -> "bluetooth"
@@ -86,10 +140,108 @@ class CallAudio(private val context: Context) {
     }
   }
 
-  /** Tell the page the route, if it is there; the route. */
+  /**
+   * The routes there are to pick now, in the order a picker shows them:
+   * the earpiece (where the phone has one), the speaker, a wired headset, a
+   * Bluetooth one.
+   */
+  @Suppress("DEPRECATION")
+  fun routes(): List<String> {
+    val there = HashSet<String>()
+    if (Build.VERSION.SDK_INT >= 31) {
+      for (d in am.availableCommunicationDevices) there.add(routeOf(d.type))
+    } else {
+      there.add("speaker")
+      if (context.packageManager.hasSystemFeature("android.hardware.telephony")) there.add("earpiece")
+      if (am.isWiredHeadsetOn) there.add("wired")
+      if (am.isBluetoothScoAvailableOffCall && am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { routeOf(it.type) == "bluetooth" }) there.add("bluetooth")
+    }
+    there.add(route())
+    there.remove("")
+    return ROUTES.filter { it in there }
+  }
+
+  /** Tell the page the route and the choices, if it is there; the route. */
   fun report(): String {
     val r = route()
-    MainActivity.page?.audioRoute(r)
+    MainActivity.page?.audioRoute(r, routes())
+    proximity(wantsProximity())
     return r
+  }
+
+  // -- inside ------------------------------------------------------------------
+
+  private fun focusChanged(change: Int) {
+    when (change) {
+      AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        if (focus == null || lostFocus) return
+        lostFocus = true
+        onFocus(true)
+      }
+      AudioManager.AUDIOFOCUS_GAIN -> {
+        if (!lostFocus) return
+        lostFocus = false
+        // The other call left the mode as it had it.
+        if (focus != null) am.mode = AudioManager.MODE_IN_COMMUNICATION
+        onFocus(false)
+      }
+    }
+  }
+
+  private fun watchDevices() {
+    if (watching != null) return
+    val cb = object : AudioDeviceCallback() {
+      override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) {
+        if (focus != null) report()
+      }
+
+      override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) {
+        if (focus != null) report()
+      }
+    }
+    runCatching { am.registerAudioDeviceCallback(cb, main) }.onSuccess { watching = cb }
+  }
+
+  private fun wantsProximity(): Boolean = focus != null && !video && route() == "earpiece"
+
+  private fun proximity(on: Boolean) {
+    val held = proximity?.isHeld == true
+    if (on == held) return
+    if (on) {
+      val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+      if (!pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+      val lock = proximity ?: pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "anotherim:call-proximity").also {
+        it.setReferenceCounted(false)
+        proximity = it
+      }
+      try {
+        lock.acquire(PROXIMITY_MAX_MS)
+      } catch (e: Exception) {
+        Log.w(NativeCalls.TAG, "the proximity lock was refused: ${e.message}")
+      }
+    } else {
+      runCatching { proximity?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }
+    }
+  }
+
+  /** Whether the proximity lock is held (tests). */
+  internal val proximityHeld: Boolean get() = proximity?.isHeld == true
+
+  companion object {
+    /** Every route, in the picker's order. */
+    val ROUTES = listOf("earpiece", "speaker", "wired", "bluetooth")
+
+    /** A bound on the proximity lock, should an end never come: a long call's worth. */
+    const val PROXIMITY_MAX_MS = 6 * 60 * 60 * 1000L
+
+    fun routeOf(type: Int): String = when (type) {
+      AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
+      AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+      AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+      AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID -> "bluetooth"
+      AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+      AudioDeviceInfo.TYPE_USB_DEVICE -> "wired"
+      else -> ""
+    }
   }
 }

@@ -3,29 +3,12 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { omemoDevices, profileNames, settable, type OmemoDevice, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
-import { lastSeen } from './format.js';
+import type { MenuItem } from '../state/ui.js';
+import { omemoDevices, settable, trustLevel, type OmemoDevice, type OmemoDevices, type TrustLevel } from '../state/omemo.js';
+import { deviceActivity, lastSeen, unusedFor } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
-
-/**
- * One segment of the picker. `tone` colours it when picked where its value
- * is not one of OMEMO's three (a Matrix picker's `verified`, `unverified`,
- * `blocked`: encryption-info.ts).
- */
-export interface TrustOption {
-    value: string;
-    label: string;
-    glyph: IconName;
-    tone?: 'positive' | 'warning' | 'negative';
-}
-
-const OPTIONS: ReadonlyArray<{ value: TrustChoice; label: string; glyph: IconName }> = [
-    { value: 'trusted', label: t('Trust'), glyph: 'check' },
-    { value: 'undecided', label: t('Undecided'), glyph: 'questionMark' },
-    { value: 'untrusted', label: t("Don't trust"), glyph: 'close' },
-];
 
 /**
  * The shield a device wears for its trust: the ticked one for a key the user
@@ -47,11 +30,11 @@ export function shieldFor(trust: string, verified = true): IconName {
     }
 }
 
-/** The word under a device's name; a trusted key the user did not verify says so. */
+/** The trust word at a key's row's end: Verified, Accepted (trusted, not checked), Undecided, Not trusted, Compromised. */
 export function trustWord(trust: string, verified = true): string {
     switch (trust) {
         case 'trusted':
-            return verified ? t('Verified') : t('Trusted, not verified');
+            return verified ? t('Verified') : t('Accepted');
         case 'undecided':
             return t('Undecided');
         case 'untrusted':
@@ -64,126 +47,52 @@ export function trustWord(trust: string, verified = true): string {
 }
 
 /**
- * OMEMO trust as one segmented control: `TrustPicker.qml`. Trust is
- * three-way, so a switch would have to lie about "undecided"; an empty
- * `trust` picks no segment, which is what "Set all" shows when the devices
- * disagree. The segments are one width, so pickers in a column line up.
- *
- * `pick` carries the new value; the control does not move on its own, since
- * the trust that comes back (`<TrustList>`) is what says where it is.
+ * The versions a key speaks, as the row's third word: "Both" for OMEMO 2
+ * and 0.3, "OMEMO 0.9" for OMEMO 2 alone (XEP-0384 0.9), "OMEMO 0.3
+ * (axolotl)" for the old one alone, "" when not known.
  */
-@customElement('aim-trust-picker')
-export class AimTrustPicker extends LitElement {
-    static override styles = [
-        sharedStyles,
-        css`
-            :host {
-                display: inline-flex;
-                max-width: 100%;
-            }
-
-            /* Three glyphs in one pill -- tick, question, cross -- rather
-               than three words: the row beside it says the word. */
-            .track {
-                display: flex;
-                padding: 2px;
-                border-radius: var(--radius-card);
-                background: var(--field);
-                border: var(--hairline-width) solid var(--hairline);
-            }
-
-            button {
-                display: grid;
-                place-items: center;
-                width: 30px;
-                height: 24px;
-                border-radius: var(--radius-control);
-                border: 1px solid transparent;
-                color: var(--text-dim);
-            }
-
-            /* Tinted by border and text rather than filled, so the label
-               stays readable in every palette. */
-            button[aria-checked='true'] {
-                font-weight: 600;
-                background: var(--surface);
-            }
-
-            button[aria-checked='true'][data-value='trusted'] {
-                color: var(--positive);
-                border-color: var(--positive);
-            }
-
-            button[aria-checked='true'][data-value='undecided'] {
-                color: var(--warning);
-                border-color: var(--warning);
-            }
-
-            button[aria-checked='true'][data-value='untrusted'] {
-                color: var(--negative);
-                border-color: var(--negative);
-            }
-
-            button[aria-checked='true'][data-tone='positive'] {
-                color: var(--positive);
-                border-color: var(--positive);
-            }
-
-            button[aria-checked='true'][data-tone='warning'] {
-                color: var(--warning);
-                border-color: var(--warning);
-            }
-
-            button[aria-checked='true'][data-tone='negative'] {
-                color: var(--negative);
-                border-color: var(--negative);
-            }
-
-            button:hover:not([aria-checked='true']) {
-                color: var(--text-primary);
-            }
-        `,
-    ];
-
-    @property({ type: String }) trust = '';
-
-    @property({ type: String }) label = t('Trust');
-
-    /** The segments: OMEMO's three unless a caller gives its own (`TrustOption`). */
-    @property({ attribute: false }) options: ReadonlyArray<TrustOption> = OPTIONS;
-
-    override render() {
-        return html`<div class="track" role="radiogroup" aria-label=${this.label}>
-            ${this.options.map(
-                (o: TrustOption) => html`<button
-                    type="button"
-                    role="radio"
-                    data-value=${o.value}
-                    data-tone=${o.tone ?? nothing}
-                    title=${o.label}
-                    aria-checked=${this.trust === o.value ? 'true' : 'false'}
-                    @click=${() => this.#pick(o.value)}
-                >
-                    ${icon(o.glyph, 16)}<span class="sr-only">${o.label}</span>
-                </button>`,
-            )}
-        </div>`;
-    }
-
-    #pick(value: string) {
-        if (value === this.trust) return;
-        this.dispatchEvent(new CustomEvent('pick', { detail: { trust: value }, bubbles: true, composed: true }));
-    }
+export function modeWord(profiles: readonly string[]): string {
+    const v2 = profiles.includes('v2');
+    const legacy = profiles.includes('legacy');
+    if (v2 && legacy) return t('Both');
+    if (v2) return t('OMEMO 0.9');
+    if (legacy) return t('OMEMO 0.3 (axolotl)');
+    return '';
 }
 
 /**
- * A set of OMEMO devices and what we make of each: `TrustList.qml`, with the
- * controller `OmemoDevicesModel` behind it (`state/omemo.ts`). One
- * fingerprint and picker per device, each under the device's published
- * name (OMEMO 2's label, "Unnamed device" when it has none) and its id, and
- * "Set all" above them once there is more than one to set. The account's own
- * row is a name field with Rename: `omemo set_device_label`. A compromised device -- its key changed under us --
- * says so and has no picker: the backend pins it.
+ * The trust menu's three entries (the user, 2026-11-01: no "Undecided",
+ * "we are deciding right now"): Verified, Accepted, Not trusted, the one
+ * `current` ticked. `pick` gets the level chosen.
+ */
+export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLevel) => void): MenuItem[] {
+    return [
+        { label: t('Verified'), subtitle: t('checked by you'), icon: 'shieldCheck', checked: current === 'verified', run: () => pick('verified') },
+        { label: t('Accepted'), subtitle: t('trusted, not checked'), icon: 'shield', checked: current === 'accepted', run: () => pick('accepted') },
+        { label: t('Not trusted'), icon: 'shieldCross', checked: current === 'untrusted', run: () => pick('untrusted') },
+    ];
+}
+
+/** Days of silence after which "Remove unused devices…" offers one of our devices. */
+export const UNUSED_DAYS = 7;
+
+/** Our own devices, the most recently heard from first and the never seen last; ties by id, so the order holds still. */
+export function byActivity(rows: readonly OmemoDevice[]): OmemoDevice[] {
+    return [...rows].sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0) || a.device - b.device);
+}
+
+/**
+ * A set of OMEMO keys and what we make of each, the OMEMO keys window's
+ * list (the user's 2026-11-01 mock after Gajim's): `TrustList.qml`, with
+ * the controller `OmemoDevicesModel` behind it (`state/omemo.ts`). One row
+ * per key: its published name (OMEMO 2's label, "Unnamed device" when it
+ * has none), its id and the versions it speaks; when it was last seen; its
+ * fingerprint, each group in its own colour, copied on a tap; and at the
+ * end its trust word, a button opening the trust menu (Verified, Accepted,
+ * Not trusted). The inactive keys sit under a fold; "Set all keys…" and
+ * "Remove unused keys…" at the foot. The account's own row is a name
+ * field with Rename: `omemo set_device_label`. A compromised device -- its
+ * key changed under us -- says so and has no menu: the backend pins it.
  *
  * The interface other pages use: `.store`, `.acc` and `.jid` name the
  * subject; `own` says the subject is the account itself, and then this
@@ -198,34 +107,42 @@ export class AimTrustList extends LitElement {
         css`
             :host {
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                min-width: 0;
                 gap: 10px;
+                /* The rows follow the list's own width, not the window's:
+                   at a phone's, the trust word goes under the key. */
+                container-type: inline-size;
+                container-name: keys;
             }
 
-            /* The devices as one grouped list, as the settings' rows are
-               (the user, 2026-10-05: "make OMEMO list more elegant"): one
-               surface, hairlines between the rows, no box per device. */
+            /* The keys as one list (the OMEMO keys window, the user's
+               2026-11-01 mock after Gajim's): hairlines between the rows,
+               on the card's own surface. */
             .devices {
                 display: grid;
-                border-radius: var(--radius-card);
-                background: var(--surface);
-                border: var(--hairline-width) solid var(--hairline);
-                overflow: hidden;
+                grid-template-columns: minmax(0, 1fr);
             }
 
-            /* A device: its shield, its name and id with the trust picker at
-               the end, its state and when it was last heard from under the
-               name, and the key under that, small and muted. */
+            /* A key: its shield; its name, id and versions, when it was last
+               seen and its fingerprint, one under the other; the trust word
+               at the end, over all three. */
             .device {
                 display: grid;
-                grid-template-columns: auto 1fr auto;
+                grid-template-columns: 24px minmax(0, 1fr) auto;
                 grid-template-areas:
-                    'shield name name'
-                    'shield text picker'
-                    'shield key key';
-                column-gap: 12px;
-                row-gap: 2px;
+                    'shield name controls'
+                    'shield seen controls'
+                    'shield key controls'
+                    'shield extra extra';
+                column-gap: 8px;
+                row-gap: 3px;
                 align-items: center;
-                padding: 10px 12px;
+                padding: 9px 2px;
+            }
+
+            .device > * {
+                min-width: 0;
             }
 
             .device + .device {
@@ -234,47 +151,117 @@ export class AimTrustList extends LitElement {
 
             .shield {
                 grid-area: shield;
-                align-self: start;
                 display: grid;
                 place-items: center;
-                width: 24px;
-                height: 24px;
-                margin-top: 1px;
+                align-self: center;
                 color: var(--text-dim);
             }
 
-            /* The shield is monochrome whatever the trust, as every icon is
-               (the user, 2026-10-05: "The pin icon, the shield icon, they
-               are colored. We need it to be monochrome"): its shape -- the
-               tick, the question, the cross -- and the state's words say
-               which. Trusted blindly, the words are dim too. */
-            .trust--trusted.blind .state {
-                color: var(--text-dim);
+            /* An inactive key, under the fold: dimmed, its trust a plain word. */
+            .device.inactive > * {
+                opacity: 0.55;
             }
 
-            .device.inactive {
-                opacity: 0.6;
-            }
-
-            .text {
-                grid-area: text;
+            .name {
+                grid-area: name;
+                display: flex;
+                flex-wrap: wrap;
+                column-gap: 4px;
+                align-items: baseline;
                 min-width: 0;
+            }
+
+            .name .label {
+                min-width: 0;
+                max-width: 100%;
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .name .id,
+            .name .mode {
+                flex: 0 0 auto;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                white-space: nowrap;
+            }
+
+            .device > .seen {
+                grid-area: seen;
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
             }
 
-            .state {
+            .device aim-fingerprint {
+                grid-area: key;
+                min-width: 0;
+                --fingerprint-size: var(--font-size-small);
+            }
+
+            /* In the fingerprint's place while the key has not arrived. */
+            .device .no-key {
+                grid-area: key;
+                margin: 0;
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
             }
 
-            .trust--trusted .state {
+            /* The trust word and, for one of our other devices, the bin. */
+            .controls {
+                grid-area: controls;
+                display: flex;
+                align-items: center;
+                gap: 2px;
+                justify-self: end;
+            }
+
+            .trust {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                height: 30px;
+                padding: 0 2px 0 4px;
+                border-radius: var(--radius-control);
+                font-weight: 600;
+                color: var(--text-primary);
+                white-space: nowrap;
+            }
+
+            .trust svg {
+                color: var(--text-dim);
+            }
+
+            button.trust:hover {
+                background: var(--menu-hover);
+            }
+
+            .trust.verified {
                 color: var(--positive);
             }
 
+            .trust.undecided {
+                color: var(--warning);
+            }
+
+            .trust.untrusted,
+            .trust.compromised {
+                color: var(--negative);
+            }
+
+
+            .trust.plain {
+                font-weight: 400;
+                color: var(--text-dim);
+            }
+
+            .device .remove {
+                color: var(--negative);
+            }
 
             .new-key {
-                grid-column: 1 / -1;
+                grid-area: extra;
                 display: flex;
                 flex-direction: column;
                 align-items: flex-start;
@@ -290,43 +277,37 @@ export class AimTrustList extends LitElement {
                 color: var(--text-primary);
             }
 
-            .device aim-fingerprint {
-                grid-area: key;
-                --fingerprint-size: var(--font-size-tiny);
+            /* A changed key: its long red word under the key, where the
+               phone has every row's, and the key keeps its width. */
+            .device.trust--compromised {
+                grid-template-columns: 24px minmax(0, 1fr);
+                grid-template-areas:
+                    'shield name'
+                    'shield seen'
+                    'shield key'
+                    'shield controls'
+                    'shield extra';
             }
 
-            /* In the fingerprint's place while the key has not arrived. */
-            .device .no-key {
-                grid-area: key;
-                margin: 0;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
+            .device.trust--compromised .controls {
+                justify-self: start;
             }
 
-            .seen {
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
+            @container keys (max-width: 360px) {
+                .device {
+                    grid-template-columns: 24px minmax(0, 1fr);
+                    grid-template-areas:
+                        'shield name'
+                        'shield seen'
+                        'shield key'
+                        'shield controls'
+                        'shield extra';
+                }
 
-            /* The row's controls at its end, on one line: the trust picker
-               and, for one of our other devices, the bin -- a glyph, not a
-               labelled button, so the row never wraps at phone width. */
-            .controls {
-                grid-area: picker;
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                flex-wrap: nowrap;
-                justify-self: end;
-            }
-
-            .device .remove {
-                color: var(--negative);
-            }
-
-            .device .remove:hover,
-            .device .remove:focus-visible {
-                color: var(--negative);
+                .controls {
+                    justify-self: start;
+                    margin-top: 2px;
+                }
             }
 
             .this-device-name {
@@ -342,57 +323,28 @@ export class AimTrustList extends LitElement {
                 color: var(--accent-deep);
             }
 
-            /* One line over the list: the words, and the picker at the end
-               where each row has its own. */
-            .set-all {
-                display: flex;
-                align-items: center;
-                justify-content: flex-end;
-                gap: 10px;
-                padding: 0 12px;
-            }
-
-            .set-all span {
+            .this-device-name .id,
+            form.own-name .id {
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
             }
 
-            .name {
-                grid-area: name;
-                display: flex;
-                gap: 6px;
-                align-items: baseline;
-                min-width: 0;
-                max-width: 100%;
-            }
-
-            .name .label {
-                font-weight: 600;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .name .label.unnamed {
-                font-weight: 400;
-                color: var(--text-dim);
-            }
-
-            .name .id,
-            .name .versions {
-                flex: 0 0 auto;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
+            /* The rename field takes what Rename and the id leave of a
+               phone's width; the three wrap rather than run off its edge. */
             form.own-name {
                 display: flex;
+                flex-wrap: wrap;
                 gap: 8px;
                 align-items: center;
+                min-width: 0;
+            }
+
+            form.own-name .rename {
+                flex: 0 0 auto;
             }
 
             form.own-name input {
-                flex: 1 1 auto;
+                flex: 1 1 8em;
                 min-width: 0;
                 padding: 7px 10px;
                 border: var(--hairline-width) solid var(--hairline);
@@ -407,35 +359,26 @@ export class AimTrustList extends LitElement {
                 outline: none;
             }
 
-            /* The inactive devices' switch: a quiet line with a chevron
-               under the list, not a form's checkbox. */
-            .show-inactive {
+            /* The inactive keys' fold: a quiet line with a triangle. */
+            .fold {
                 display: inline-flex;
                 align-items: center;
-                gap: 4px;
+                gap: 6px;
                 justify-self: start;
-                padding: 4px 6px;
-                border-radius: var(--radius-control);
+                padding: 6px 2px 2px;
                 font-size: var(--font-size-small);
-                color: var(--accent-deep);
+                font-weight: 600;
+                color: var(--text-dim);
             }
 
-            .show-inactive:hover {
-                background: var(--field);
-            }
-
-            .show-inactive[aria-expanded='true'] .chevron {
-                transform: rotate(180deg);
-            }
-
-            .show-inactive .chevron {
+            .fold .chevron {
                 display: inline-flex;
                 transition: transform 0.15s;
+                transform: rotate(-90deg);
             }
 
-            .state.compromised {
-                color: var(--negative);
-                font-weight: 600;
+            .fold[aria-expanded='true'] .chevron {
+                transform: none;
             }
 
             .note {
@@ -446,6 +389,7 @@ export class AimTrustList extends LitElement {
 
             .own {
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
                 gap: 6px;
                 padding-bottom: 12px;
                 border-bottom: var(--hairline-width) solid var(--hairline);
@@ -468,14 +412,43 @@ export class AimTrustList extends LitElement {
                 font-size: var(--font-size-large);
             }
 
-            /* After the active devices: the inactive ones behind a switch, or
-               for our own, the way to delete their keys. */
-            .inactive-toggle {
-                align-self: start;
+            /* Under the keys: "Remove unused keys…" quiet, "Set all keys…". */
+            .foot {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                justify-content: flex-end;
             }
 
-            .clear-inactive {
+            /* Plain, not the accent's: the trust words are the row's colour. */
+            .foot .btn {
+                display: inline-flex;
+                align-items: center;
+                min-height: 32px;
+                padding: 0 12px;
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
+                color: var(--text-primary);
+                font-size: var(--font-size-small);
+                font-weight: 400;
+            }
+
+            .foot .btn:hover {
+                background: var(--menu-hover);
+            }
+
+            .foot .btn--quiet {
+                border-color: transparent;
+                background: transparent;
+                color: var(--text-dim);
+            }
+
+            .remove-unused {
                 justify-self: start;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--negative);
             }
         `,
     ];
@@ -492,7 +465,7 @@ export class AimTrustList extends LitElement {
     /**
      * With `own`: this device's rename field and the account's blind-trust
      * switch (the account page's). Off, this device is shown by name, id and
-     * key alone, marked as this one -- the Encryption information window's
+     * key alone, marked as this one -- the OMEMO keys window's
      * "Your devices", where the account's settings do not belong.
      */
     @property({ type: Boolean, attribute: 'own-controls' }) ownControls = true;
@@ -502,7 +475,7 @@ export class AimTrustList extends LitElement {
 
     @state() private rev = 0;
 
-    /** A contact's devices no list names any more, shown on the user's word. */
+    /** The keys no list names any more, shown on the user's word. */
     @state() private showInactive = false;
 
     #devices: OmemoDevices | null = null;
@@ -536,20 +509,18 @@ export class AimTrustList extends LitElement {
     override render() {
         const d = this.#devices;
         if (!d) return nothing;
-        const active = d.rows.filter((r) => r.active);
+        // Our own: the live ones first, the longest silent last (the user,
+        // 2026-10-27, a list grown with every reinstall).
+        const active = this.own ? byActivity(d.rows.filter((r) => r.active)) : d.rows.filter((r) => r.active);
         const inactive = d.rows.filter((r) => !r.active);
+        const unused = this.own && this.removable ? active.filter((r) => unusedFor(r, UNUSED_DAYS)) : [];
+        const setAll = d.activeSettableCount >= 2;
         return html`
             ${this.own ? this.#own(d) : nothing}
-            ${d.settableCount >= 2
-                ? html`<div class="set-all">
-                      <span>${t('Set all')}</span>
-                      <aim-trust-picker
-                          class="set-all-picker"
-                          label=${t('Set all')}
-                          .trust=${d.commonTrust}
-                          @pick=${(e: CustomEvent<{ trust: TrustChoice }>) => d.setAllTrust(e.detail.trust)}
-                      ></aim-trust-picker>
-                  </div>`
+            ${unused.length
+                ? html`<button type="button" class="btn btn--quiet remove-unused" @click=${() => void this.#removeUnused(d, unused)}>
+                      ${icon('trash', 18)}${t('Remove unused devices…')}
+                  </button>`
                 : nothing}
             ${active.length
                 ? html`<div class="devices">
@@ -564,31 +535,36 @@ export class AimTrustList extends LitElement {
                 ? html`<p class="note">${this.own ? t('No other devices yet.') : t('No keys seen for this contact yet.')}</p>`
                 : nothing}
             ${inactive.length ? this.#inactive(d, inactive) : nothing}
+            ${setAll || inactive.length
+                ? html`<div class="foot">
+                      ${inactive.length
+                          ? html`<button type="button" class="btn btn--quiet clear-inactive" @click=${() => void this.#clear(d, inactive.length)}>
+                                ${t('Remove unused keys…')}
+                            </button>`
+                          : nothing}
+                      ${setAll
+                          ? html`<button type="button" class="btn set-all" aria-haspopup="menu" @click=${(e: Event) => this.#setAllMenu(d, e.currentTarget as HTMLElement)}>
+                                ${t('Set all keys…')}
+                            </button>`
+                          : nothing}
+                  </div>`
+                : nothing}
         `;
     }
 
     /**
-     * The devices no list names any more (the user, 2026-10-05: "by default
-     * hide all inactive devices ... show toggle 'Show inactive devices'.
-     * In my devices list, instead of Show inactive devices there should be
-     * red Clear inactive devices"). A contact's are behind a switch; ours
-     * are not shown at all, and Clear inactive devices deletes their keys
-     * after a confirm (`omemo forget_inactive`).
+     * The keys no device list names any more, under a fold, collapsed each
+     * time the window opens (the user, 2026-11-01: "▼ Inactive keys"):
+     * dimmed, their trust a plain word, nothing to choose.
      */
     #inactive(d: OmemoDevices, rows: readonly OmemoDevice[]) {
-        if (this.own) {
-            return html`<button type="button" class="btn btn--danger clear-inactive" @click=${() => void this.#clear(d, rows.length)}>
-                ${t('Clear inactive devices')}
-            </button>`;
-        }
         return html`<button
                 type="button"
-                class="show-inactive"
+                class="fold show-inactive"
                 aria-expanded=${this.showInactive ? 'true' : 'false'}
                 @click=${() => (this.showInactive = !this.showInactive)}
             >
-                ${tn('Show {n} inactive device', 'Show {n} inactive devices', rows.length)}
-                <span class="chevron">${icon('keyboardArrowDown', 18)}</span>
+                <span class="chevron">${icon('keyboardArrowDown', 16)}</span>${t('Inactive keys')}
             </button>
             ${this.showInactive
                 ? html`<div class="devices inactive-devices">
@@ -601,15 +577,25 @@ export class AimTrustList extends LitElement {
                 : nothing}`;
     }
 
+    /**
+     * "Remove unused keys…": the keys of every device no list names any
+     * more deleted from this device after a confirm (`omemo forget_inactive`).
+     */
     async #clear(d: OmemoDevices, n: number) {
         const ok = await this.store.ui.confirm({
-            title: t('Clear inactive devices?'),
-            text: tn(
-                'The keys of {n} device that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.',
-                'The keys of {n} devices that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.',
-                n,
-            ),
-            confirm: t('Clear inactive devices'),
+            title: t('Remove unused keys?'),
+            text: this.own
+                ? tn(
+                      'The keys of {n} device that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.',
+                      'The keys of {n} devices that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.',
+                      n,
+                  )
+                : tn(
+                      'The keys of {n} device that no device list names any more are deleted from this device. A device still in use adds itself back the next time it connects.',
+                      'The keys of {n} devices that no device list names any more are deleted from this device. A device still in use adds itself back the next time it connects.',
+                      n,
+                  ),
+            confirm: t('Remove'),
             danger: true,
             safeFocus: true,
         });
@@ -621,30 +607,76 @@ export class AimTrustList extends LitElement {
         }
     }
 
+    /** "Set all keys…": the trust menu, for every active key that can be set. */
+    #setAllMenu(d: OmemoDevices, from: HTMLElement) {
+        const levels = new Set(d.rows.filter((r) => r.active && settable(r)).map((r) => trustLevel(r)));
+        const [only] = levels;
+        const current = levels.size === 1 && only ? only : '';
+        this.#openMenu(from, trustMenuItems(current, (level) => d.setAllLevel(level)));
+    }
+
+    /** A key's trust menu, the trust picked going out unless it is the key's already. */
+    #trustMenu(d: OmemoDevices, row: OmemoDevice, from: HTMLElement) {
+        const current = trustLevel(row);
+        this.#openMenu(
+            from,
+            trustMenuItems(current, (level) => {
+                if (level !== current) d.setLevel(row.device, level);
+            }),
+        );
+    }
+
+    /** The app's menu, under `from` and its right edge at `from`'s (the overlays keep it on screen). */
+    #openMenu(from: HTMLElement, items: MenuItem[]) {
+        const r = from.getBoundingClientRect();
+        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, items });
+    }
+
+    /**
+     * The trust at a row's end: on an active key that can be set, the word
+     * and its shield as a button opening the trust menu; a compromised key,
+     * one whose key has not arrived and an inactive one show it plainly --
+     * an inactive one as "Unused" unless it was refused.
+     */
+    #trust(d: OmemoDevices, row: OmemoDevice) {
+        if (!row.active) {
+            const refused = row.trust === 'untrusted' || row.trust === 'compromised';
+            const word = row.trust === 'untrusted' ? t('Not trusted') : refused ? trustWord(row.trust) : t('Unused');
+            return html`<span class="trust plain ${refused ? 'refused' : 'unused'}">${word}${icon(refused ? 'shieldCross' : 'schedule', 18)}</span>`;
+        }
+        const level = trustLevel(row);
+        const word = trustWord(row.trust, row.verified);
+        const glyph = icon(shieldFor(row.trust, row.verified), 18);
+        const tone = level || row.trust;
+        if (!settable(row)) return html`<span class="trust ${tone} ${row.fingerprint ? '' : 'plain'}">${word}${glyph}</span>`;
+        return html`<button
+            type="button"
+            class="trust ${tone}"
+            aria-haspopup="menu"
+            aria-label=${t('Trust for device {device}: {trust}', { device: row.device, trust: word })}
+            @click=${(e: Event) => this.#trustMenu(d, row, e.currentTarget as HTMLElement)}
+        >
+            ${word}${glyph}
+        </button>`;
+    }
+
     #row(d: OmemoDevices, row: OmemoDevice) {
         const blind = row.trust === 'trusted' && !row.verified;
+        const mode = modeWord(row.profiles);
+        const glyph: IconName = row.active ? shieldFor(row.trust, row.verified) : row.trust === 'untrusted' || row.trust === 'compromised' ? 'shieldCross' : 'schedule';
         return html`<div class="device trust--${row.trust} ${blind ? 'blind' : ''} ${row.active ? '' : 'inactive'}" data-device=${row.device}>
-            <span class="shield" title=${trustWord(row.trust, row.verified)}>${icon(shieldFor(row.trust, row.verified), 22)}</span>
+            <span class="shield">${icon(glyph, 22)}</span>
             <div class="name">
                 <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
                 <span class="id">#${row.device}</span>
-                ${row.profiles.length
-                    ? html`<span class="versions" title=${t('Encryption versions')}>${profileNames(row.profiles).join(' · ')}</span>`
-                    : nothing}
+                ${mode ? html`<span class="mode">· ${mode}</span>` : nothing}
             </div>
-            <div class="text">
-                <span class="state ${row.trust === 'compromised' ? 'compromised' : ''}"
-                    >${trustWord(row.trust, row.verified)}${row.active ? '' : ` · ${t('inactive')}`}</span
-                ><span class="seen"> · ${lastSeen(row.lastActive)}</span>
-            </div>
+            <div class="seen">${this.own ? deviceActivity(row.lastActive) : lastSeen(row.lastActive)}</div>
+            ${row.fingerprint
+                ? html`<aim-fingerprint compact colored .value=${row.fingerprint} .ui=${this.store.ui}></aim-fingerprint>`
+                : html`<p class="no-key">${t('Its key has not arrived yet, so there is nothing to decide.')}</p>`}
             <div class="controls">
-                ${settable(row)
-                    ? html`<aim-trust-picker
-                          .trust=${row.trust}
-                          label=${t('Trust for device {device}', { device: row.device })}
-                          @pick=${(e: CustomEvent<{ trust: TrustChoice }>) => d.setTrust(row.device, e.detail.trust)}
-                      ></aim-trust-picker>`
-                    : nothing}
+                ${this.#trust(d, row)}
                 ${this.own && this.removable
                     ? html`<button
                           type="button"
@@ -657,9 +689,6 @@ export class AimTrustList extends LitElement {
                       </button>`
                     : nothing}
             </div>
-            ${row.fingerprint
-                ? html`<aim-fingerprint compact .value=${row.fingerprint} .note=${row.active ? '' : t('(inactive)')} .ui=${this.store.ui}></aim-fingerprint>`
-                : html`<p class="no-key">${t('Its key has not arrived yet, so there is nothing to decide.')}</p>`}
             ${row.newFingerprint ? this.#newKey(d, row) : nothing}
         </div>`;
     }
@@ -726,6 +755,39 @@ export class AimTrustList extends LitElement {
         }
     }
 
+    /**
+     * "Remove unused devices…": every other device of ours silent for
+     * UNUSED_DAYS or more, or not seen yet though listed that long
+     * (`unusedFor`), listed with a tick each, all ticked; this device is
+     * never among them (the rows leave it out). The
+     * ticked ones go one by one through Remove's own call
+     * (`omemo wipe_own_device`). A device still in use adds itself back
+     * when it next connects, as Remove says.
+     */
+    async #removeUnused(d: OmemoDevices, rows: readonly OmemoDevice[]) {
+        const picked = await this.store.ui.confirmChecks({
+            title: t('Remove unused devices?'),
+            text: t(
+                'These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.',
+            ),
+            items: rows.map((r) => ({ label: `${r.label || t('Unnamed device')} #${r.device}`, sub: deviceActivity(r.lastActive) })),
+            confirm: t('Remove'),
+            danger: true,
+        });
+        if (!picked?.length) return;
+        let failed = 0;
+        for (const i of picked) {
+            const row = rows[i];
+            if (!row) continue;
+            try {
+                if (!(await d.removeOwnDevice(row.device))) failed++;
+            } catch {
+                failed++;
+            }
+        }
+        if (failed) this.store.ui.toast(tn('{n} device could not be removed.', '{n} devices could not be removed.', failed));
+    }
+
     #own(d: OmemoDevices) {
         // The name row: plain, or a field to rename this device in where the
         // list holds the account's own controls.
@@ -783,6 +845,5 @@ export class AimTrustList extends LitElement {
 declare global {
     interface HTMLElementTagNameMap {
         'aim-trust-list': AimTrustList;
-        'aim-trust-picker': AimTrustPicker;
     }
 }

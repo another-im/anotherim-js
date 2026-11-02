@@ -18,7 +18,11 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 export interface MenuContexts {
     /** The list header's pencil (chat-list.ts): New chat, then the ways to find or make one. */
     compose: Record<string, never>;
-    /** What the app adds at the end of the account menu (account-menu.ts): Install app. */
+    /**
+     * What the app adds at the end of its own items (account-menu.ts
+     * `appMenuItems`: the aux account menu's),
+     * after New window: Offline mode (order 100), Install app (900).
+     */
     settings: Record<string, never>;
     /** A row of the chat list. */
     'chat-row': { acc: string; chat: ChatEntry };
@@ -26,6 +30,12 @@ export interface MenuContexts {
     'chat-header': { acc: string; chat: ChatEntry };
     /** A message bubble. */
     message: { acc: string; chat: ChatEntry; message: Message };
+    /**
+     * The composer's paperclip (attach-menu.ts): File, and what a chat can
+     * carry besides (a place, a contact); `pickFiles` opens
+     * the file picker.
+     */
+    attach: { acc: string; chat: ChatEntry; pickFiles: () => void };
     /**
      * Contact info's More tile: `kind` says whom it is about (contact-info.ts
      * ContactKind), `chat` their chat row if there is one, `address` the

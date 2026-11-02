@@ -261,6 +261,52 @@ pub fn respond(streams: &Streams, path: &str, query: Option<&str>, wait: Duratio
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_header_of_version_0_or_shorter_than_40_bytes_is_refused() {
+        let f = frame(4, 2, 0, 40);
+        let mut v0 = f.clone();
+        v0[4] = 0;
+        assert_eq!(parse_header(&v0).unwrap_err(), "bad version");
+        let mut short = f.clone();
+        short[6] = 39;
+        assert_eq!(parse_header(&short).unwrap_err(), "header too short");
+        assert_eq!(respond(&Streams::default(), "/%zz", None, WAIT).0, 404, "a path that does not decode");
+    }
+
+    #[test]
+    fn a_reader_nobody_asks_for_stops_after_the_frame_it_has() {
+        let mut two = frame(4, 2, 1, 48);
+        two.extend(frame(4, 2, 2, 40));
+        let shared: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
+        shared.0.lock().unwrap().asked = Instant::now().checked_sub(IDLE + Duration::from_secs(1));
+        read_loop(std::io::Cursor::new(two), shared.clone());
+        let slot = shared.0.lock().unwrap();
+        assert!(slot.closed);
+        assert_eq!(slot.latest.as_ref().map(|f| f.seq), Some(1), "the second frame was never read");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stream_that_ends_while_a_request_waits_answers_404() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("tackyvideo-end-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("tv-0e0d.sock");
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let writer = std::thread::spawn(move || {
+            let (conn, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            drop(conn);
+        });
+        let encoded = path.to_str().unwrap().replace('/', "%2F");
+        let started = Instant::now();
+        assert_eq!(respond(&Streams::default(), &format!("/{encoded}"), None, Duration::from_secs(5)).0, 404);
+        assert!(started.elapsed() < Duration::from_secs(4), "answered as the stream ended, not at the wait's end");
+        writer.join().unwrap();
+        let _ = std::fs::remove_file(&path);
+    }
+
     fn frame(w: u32, h: u32, fill: u8, header_len: u16) -> Vec<u8> {
         let payload = i420_len(w, h) as u32;
         let mut b = Vec::new();

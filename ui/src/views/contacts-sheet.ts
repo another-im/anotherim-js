@@ -11,7 +11,8 @@ import { showStatusDots } from '../state/preferences.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
-import { registerSheet } from './sheets/registry.js';
+import { statusText } from '../state/one-status.js';
+import { registerDialog } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -22,6 +23,7 @@ import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav
 import { rename, remove } from './contact-edits.js';
 import './sheet.js';
 import './avatar.js';
+import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
 
@@ -141,6 +143,11 @@ interface Pick {
  * heading, a back arrow before it; Esc and the Android back gesture go back
  * to the list first (`Ui.onBack` under `sheetId`), and the ✕ closes the
  * sheet from either. `start` opens the element on the editor.
+ *
+ * Bookmarks, the account menu's own entry (the user, 2026-11-01: "status,
+ * profile, saved, contacts, bookmarks, stickers, ..."), is this sheet with
+ * `only` set to `rooms`: headed Bookmarks, the search and Rooms alone, and
+ * on the bar Add bookmark… in place of Add contact… and Find people….
  */
 @customElement('aim-contacts-sheet')
 export class AimContactsSheet extends LitElement {
@@ -246,8 +253,8 @@ export class AimContactsSheet extends LitElement {
 
             .row-check[aria-pressed='true'] .picker-check {
                 opacity: 1;
-                background: var(--accent);
-                border-color: var(--accent);
+                background: var(--accent-fill);
+                border-color: var(--accent-fill);
             }
 
             .row-check[aria-pressed='true'] .picker-check svg {
@@ -332,6 +339,8 @@ export class AimContactsSheet extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
+    /** `rooms`: the bookmarks alone (the account menu's Bookmarks); '' the whole sheet. */
+    @property({ type: String }) only: '' | 'rooms' = '';
     /** The sheet's id in the stack, under which a step back comes here first (`Ui.onBack`). */
     @property({ type: Number }) sheetId = 0;
     /** The pages to open on, over the list, the last in front. */
@@ -422,6 +431,25 @@ export class AimContactsSheet extends LitElement {
         return false;
     }
 
+    /**
+     * Another account listed (the account selector in the header, the user,
+     * 2026-10-31: "the 'Contacts' window ... is looking just great (but still
+     * missing account)"): its roster, bookmarks and people directory, the
+     * selection and the changes in flight left behind with the old one.
+     */
+    switchAccount(acc: string): void {
+        if (!acc || acc === this.acc) return;
+        this.acc = acc;
+        this.#leave();
+        this.#pending.clear();
+        this.#fresh = [];
+        this.error = '';
+        this.roster = acc === this.store.state.activeAccount ? this.store.state.roster : [];
+        void bookmarks(this.store).refresh(acc);
+        directories(this.store).ensure(acc);
+        void this.#read();
+    }
+
     #page(spec: ContactsPageSpec): ContactsPage {
         return new BookmarkEditor(this.#nav, spec.jid);
     }
@@ -448,7 +476,14 @@ export class AimContactsSheet extends LitElement {
         this.#reading = true;
         do {
             this.#again = false;
-            this.roster = await this.store.api.rosterGet(this.acc).catch(() => this.roster);
+            const acc = this.acc;
+            const roster = await this.store.api.rosterGet(acc).catch(() => null);
+            // The account switched meanwhile: its roster is read instead.
+            if (acc !== this.acc) {
+                this.#again = true;
+                continue;
+            }
+            if (roster) this.roster = roster;
         } while (this.#again);
         this.#reading = false;
         for (const [jid, p] of this.#pending) {
@@ -547,6 +582,9 @@ export class AimContactsSheet extends LitElement {
             this.#close();
             this.store.ui.open(kind, { acc });
         };
+        if (this.only === 'rooms') {
+            return [{ id: 'add-bookmark', label: t('Add bookmark…'), icon: 'add', run: () => this.push({ kind: 'bookmark', jid: '' }) }];
+        }
         const directory = directories(this.store).has(acc);
         return [
             { id: 'add-contact', label: t('Add contact…'), icon: 'personAdd', run: open('add-contact') },
@@ -571,11 +609,20 @@ export class AimContactsSheet extends LitElement {
         void this.rev;
         const top = this.pages.at(-1);
         return html`<aim-sheet
-            heading=${top ? top.heading() : t('Contacts')}
+            data-sheet="contacts"
+            heading=${top ? top.heading() : this.only === 'rooms' ? t('Bookmarks') : t('Contacts')}
             data-page=${top ? top.kind : 'contacts'}
             ?close-first=${!top}
-            style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
+            style="--pad: 12px; --sheet-body: var(--background)"
         >
+            ${top
+                ? nothing
+                : html`<aim-account-select
+                      slot="header"
+                      .store=${this.store}
+                      .value=${this.acc}
+                      @change=${(e: CustomEvent<string>) => this.switchAccount(e.detail)}
+                  ></aim-account-select>`}
             ${top
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.back()}>
                       ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
@@ -604,14 +651,34 @@ export class AimContactsSheet extends LitElement {
                     autocomplete="off"
                     autocapitalize="off"
                     spellcheck="false"
-                    placeholder=${t('Search contacts and rooms')}
+                    placeholder=${this.only === 'rooms' ? t('Search rooms') : t('Search contacts and rooms')}
                     .value=${this.query}
                     @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
                 />
             </div>
             ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
             <ul class="picker-list contact-list">
-                ${groups.map((g) => {
+                ${this.only === 'rooms'
+                    ? nothing
+                    : html`${this.#people(q, rows, all, groups, ungrouped, chats)}`}
+                ${rooms.length || !q
+                    ? this.#section(
+                          ROOMS,
+                          t('Rooms'),
+                          'rooms',
+                          rooms.length,
+                          rooms.length ? '' : marks === undefined ? t('Loading…') : t('No bookmarks yet.'),
+                          () => rooms.map((b) => this.#room(b)),
+                          { set: this.#pickedRooms, jids: rooms.map((b) => b.jid) },
+                      )
+                    : nothing}
+                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
+            </ul>`;
+    }
+
+    /** The roster's sections: the groups, then No group (Contacts while there are none). */
+    #people(q: string, rows: RosterItem[], all: readonly unknown[], groups: string[], ungrouped: RosterItem[], chats: Map<string, ChatEntry>) {
+        return html`${groups.map((g) => {
                     const members = rows.filter((r) => r.groups?.includes(g));
                     // A search shows only the groups it found someone in.
                     if (q && !members.length) return nothing;
@@ -636,20 +703,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#picked, jids: ungrouped.map((r) => r.jid) },
                       )
                     : nothing}
-                ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}
-                ${rooms.length || !q
-                    ? this.#section(
-                          ROOMS,
-                          t('Rooms'),
-                          'rooms',
-                          rooms.length,
-                          rooms.length ? '' : marks === undefined ? t('Loading…') : t('No bookmarks yet.'),
-                          () => rooms.map((b) => this.#room(b)),
-                          { set: this.#pickedRooms, jids: rooms.map((b) => b.jid) },
-                      )
-                    : nothing}
-                ${q && !rows.length && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
-            </ul>`;
+            ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}`;
     }
 
     /*
@@ -758,7 +812,7 @@ export class AimContactsSheet extends LitElement {
                 </span>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="sub">${r.jid}</span>
+                    <span class="sub" title=${r.jid}>${statusText(chat?.status ?? '') || r.jid}</span>
                 </span>
                 ${hint ? html`<span class="state">${hint}</span>` : nothing}
             </button>
@@ -1136,9 +1190,10 @@ function navOf(sheet: AimContactsSheet): ContactsNav {
 // The roster manager, Manage bookmarks and the bookmark editor were sheet
 // kinds of their own (roster, bookmarks, bookmark), then pages of this sheet;
 // the roster and the bookmarks are its list now, and the editor its one page.
-registerSheet('contacts', (props, { store, id }) => {
+registerDialog('contacts', { surfaces: ['modal'], width: '560px', height: '80%' }, (props, { store, id }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-contacts-sheet .store=${store} .acc=${acc} .sheetId=${id}></aim-contacts-sheet>`;
+    const only = props.only === 'rooms' ? 'rooms' : '';
+    return html`<aim-contacts-sheet .store=${store} .acc=${acc} .only=${only} .sheetId=${id}></aim-contacts-sheet>`;
 });
 
 declare global {

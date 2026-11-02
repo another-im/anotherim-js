@@ -9,6 +9,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import { WAIT } from './timing.js';
 
 /*
  * A file dropped on the window (the user, 2026-10-16, a PDF from the GNOME
@@ -47,7 +48,7 @@ function dragEvent(type: 'dragover' | 'drop', types: string[]) {
     return { e, dataTransfer };
 }
 
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

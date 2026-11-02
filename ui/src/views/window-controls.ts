@@ -385,8 +385,9 @@ export function installWindowFrame(doc: Document = document): void {
  * Preferences, Appearance: "Use the system title bar", on Linux and macOS.
  * Off (the default) the app draws its own (Linux) or has the overlay title
  * bar (macOS); on, the window manager's frame comes back at once (Linux), or
- * macOS's standard title bar from the next start. `rerender` redraws the
- * page after the switch.
+ * from the next start where nothing could draw it now (GNOME on Wayland,
+ * `nextStart`), and macOS's standard title bar from the next start.
+ * `rerender` redraws the page after the switch.
  */
 export function windowFrameRows(rerender: () => void): unknown[] {
     const frame = windowFrame();
@@ -397,7 +398,9 @@ export function windowFrameRows(rerender: () => void): unknown[] {
             subtitle:
                 frame.platform === 'macos'
                     ? t('The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.')
-                    : t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.'),
+                    : frame.nextStart
+                      ? t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.')
+                      : t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.'),
             checked: frame.systemTitleBar,
             cls: 'system-title-bar',
             onChange: (on) => void frame.setSystemTitleBar(on).then(rerender, rerender),

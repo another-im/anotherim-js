@@ -92,6 +92,9 @@ export function inDesktopApp(): boolean {
     return '__TAURI_INTERNALS__' in globalThis && !androidShell();
 }
 
+/** The shell's answer to the gate's own prompt while the screen is locked (presence_keyring.rs SCREEN_LOCKED). */
+export const SCREEN_LOCKED_ANSWER = 'screen-locked';
+
 export class DesktopKey extends Observable {
     #store: Store;
     #load: (() => Promise<Invoke>) | null;
@@ -103,6 +106,7 @@ export class DesktopKey extends Observable {
     #presence: PresenceProbe | null = null;
     #mainTrying = false;
     #mainFailure: MainFailure = '';
+    #mainHeld = false;
     #migrating = false;
     #os: DesktopOs;
 
@@ -145,9 +149,14 @@ export class DesktopKey extends Observable {
         return storageControl(this.#store).mainFailureText(this.#mainFailure);
     }
 
-    /** The same as a word: `failed`, `gone`, or '' (storage.ts words it). */
+    /** The same as a word: `failed`, `gone`, `unavailable`, or '' (storage.ts words it). */
     get mainFailure(): MainFailure {
         return this.#mainFailure;
+    }
+
+    /** The gate's own prompt was refused by the shell because the screen is locked: it waits for the unlock. */
+    get mainHeld(): boolean {
+        return this.#mainHeld;
     }
 
     /** The split of a store from before it is running (a staged re-encryption of every account's store). */
@@ -177,10 +186,15 @@ export class DesktopKey extends Observable {
      * (the review of 2026-10-20, finding 10): on a Mac the throwaway key of
      * the first probe may have said the enclave while `create` fell back to
      * the keychain, and the gate and Preferences must name the kind kept.
+     *
+     * The shell hands back the presence key this store keeps already rather
+     * than making a new one over it (the audit of 2026-10-26, finding 1);
+     * `replace` makes a new one in its place, for the repair after the old
+     * one was gone or refused (`healPresence`).
      */
-    async createPresence(reason: string): Promise<PresenceKey> {
+    async createPresence(reason: string, replace = false): Promise<PresenceKey> {
         try {
-            const made = presenceKey(await this.#call<unknown>('presence_key_create', { reason }));
+            const made = presenceKey(await this.#call<unknown>('presence_key_create', replace ? { reason, replace } : { reason }));
             if (!made) throw new Error('the presence key failed: no key answered');
             return made;
         } finally {
@@ -232,7 +246,11 @@ export class DesktopKey extends Observable {
         return on;
     }
 
-    /** A new key, kept in the credential store and answered (base64). */
+    /**
+     * This store's key from the credential store (base64): the one kept, else
+     * a new one, kept. The shell never writes a new key over a kept one (the
+     * audit of 2026-10-26, finding 1); replacing it is `forget` first.
+     */
     create(): Promise<string> {
         return this.#call<string>('device_key_create');
     }
@@ -304,10 +322,11 @@ export class DesktopKey extends Observable {
      * the gate asks for the passphrase where the messages have one, or
      * offers to start over where they do not.
      */
-    async unlockMainOnce(reason: string): Promise<boolean> {
+    async unlockMainOnce(reason: string, auto = false): Promise<boolean> {
         if (!this.#load || this.#mainTrying) return false;
         this.#mainTrying = true;
         this.#mainFailure = '';
+        this.#mainHeld = false;
         this.changed();
         const fail = (failure: MainFailure, why: unknown) => {
             console.warn('anotherim: the presence key did not open the messages', errorText(why));
@@ -318,14 +337,19 @@ export class DesktopKey extends Observable {
         };
         let main: PresenceKey | null;
         try {
-            main = presenceKey(await this.#call<unknown>('presence_key_read', { reason }));
+            main = presenceKey(await this.#call<unknown>('presence_key_read', auto ? { reason, auto } : { reason }));
         } catch (err) {
-            if (cancelled(errorText(err))) {
+            const why = errorText(err);
+            if (cancelled(why) || why === SCREEN_LOCKED_ANSWER) {
+                // Refused behind the lock screen: held to the unlock (`mainHeld`).
+                this.#mainHeld = why === SCREEN_LOCKED_ANSWER;
                 this.#mainTrying = false;
                 this.changed();
                 return false;
             }
-            return fail('failed', err);
+            // The platform could not ask (Hello down for now, a lockout):
+            // try again, never start over; a key that is gone reads as null.
+            return fail('unavailable', err);
         }
         if (!main) return fail('gone', 'none kept');
         try {
@@ -333,6 +357,11 @@ export class DesktopKey extends Observable {
                 const key = await this.#call<string | null>('device_key_read').catch(() => null);
                 if (!key) return fail('failed', 'no device key');
                 await this.#store.api.storageUnlockWithKey(key, main.key);
+            } else if (this.#store.closeHeld) {
+                // Lock now held back for a call: the key in hand calls it off,
+                // or opens the tier again where it closed meanwhile.
+                const k2 = main.key;
+                await this.#store.openHeld(() => this.#store.api.storageUnlockMain({ mainKey: k2 }));
             } else {
                 await this.#store.api.storageUnlockMain({ mainKey: main.key });
             }
@@ -360,7 +389,7 @@ export class DesktopKey extends Observable {
             if (!(await this.probePresence()).available) return false;
             const key = await this.#call<string | null>('device_key_read').catch(() => null);
             if (!key) return false;
-            const main = await this.createPresence(t('Protect your messages'));
+            const main = await this.createPresence(t('Protect your messages'), true);
             await this.#store.api.storageSetDeviceKey(key, main.key);
             return true;
         } catch (err) {
@@ -503,13 +532,14 @@ export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>
     const prompted = presence.hardware || presence.kind === 'keychain-acl';
     const kept: Record<string, string | null> = { k1: null, k2: null };
     const fresh = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
-    const invoke = async (cmd: string): Promise<unknown> => {
+    const invoke = async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
         switch (cmd) {
             case 'device_key_probe':
                 return keyring;
             case 'device_key_create':
                 if (!keyring) throw new Error('no credential store: no Secret Service');
-                return (kept.k1 = fresh());
+                // As the shell: a kept key is handed back, never written over.
+                return (kept.k1 ??= fresh());
             case 'device_key_read':
                 if (!keyring) throw new Error('no credential store: no Secret Service');
                 return kept.k1;
@@ -520,7 +550,7 @@ export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>
                 return presence;
             case 'presence_key_create':
                 if (!presence.available) throw new Error('no presence key here');
-                return { key: (kept.k2 = fresh()), prompted };
+                return { key: (kept.k2 = args?.replace === true ? fresh() : (kept.k2 ?? fresh())), prompted };
             case 'presence_key_read':
                 return kept.k2 ? { key: kept.k2, prompted } : null;
             case 'presence_key_delete':

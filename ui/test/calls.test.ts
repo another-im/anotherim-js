@@ -562,6 +562,15 @@ describe('after a reload', () => {
         ]);
     });
 
+    it('leaves a group call\'s legs out: they are the room\'s call, not a one-to-one card', async () => {
+        const { eng, calls } = await engine();
+        eng.seed(ACC, [
+            { sid: 'leg', peer: 'mira@x', direction: 'outgoing', state: 'active', peer_ringing: false, video_local: false, video_remote: false, group: 'call-1@muc.x' },
+            { sid: 'one', peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, group: '' },
+        ]);
+        expect(Object.values(calls()).map((c) => c.sid)).toEqual(['one']);
+    });
+
     it('seeds the verification verdict a live call already has', async () => {
         const { eng, calls } = await engine();
         eng.seed(ACC, [
@@ -625,6 +634,20 @@ describe('the verification verdict', () => {
             { sid: 'r', peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'none', omemo_trust: '', sas: [2], sas_emoji: ['y'], sas_names: ['Lion'] },
         ]);
         expect(calls()['r']!.sas).toEqual([{ emoji: 'y', name: 'Lion' }]);
+    });
+
+    it('marks a gateway\'s SAS (no indices, no names) apart from our seven, from <Security> and from a list row', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]!.sasGateway).toBe(false);
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', sas: [], sas_emoji: ['a', 'b', 'c', 'd'], sas_names: ['', '', '', ''] });
+        expect(calls()[sid]).toMatchObject({ sasGateway: true, sas: [{ emoji: 'a', name: '' }, { emoji: 'b', name: '' }, { emoji: 'c', name: '' }, { emoji: 'd', name: '' }] });
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', sas: [0, 63], sas_emoji: ['x', 'y'], sas_names: ['Dog', 'Pin'] });
+        expect(calls()[sid]!.sasGateway).toBe(false);
+        eng.seed(ACC, [
+            { sid: 'g', peer: '1@tg.x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'none', omemo_trust: '', sas: [], sas_emoji: ['a', 'b', 'c', 'd'], sas_names: ['', '', '', ''] },
+        ]);
+        expect(calls()['g']!.sasGateway).toBe(true);
     });
 
     it('survives the state changes that follow it', async () => {

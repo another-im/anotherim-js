@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import { omemoDevices, type OmemoDevice } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { fingerprintGroups } from './fingerprint.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './sheet.js';
@@ -132,9 +132,9 @@ export class AimOwnReview extends LitElement {
 }
 
 /** The one-time notice after a QR link verified this device, when other own devices are left out. */
-registerSheet('own-review', (props, { store }) => {
+registerDialog('own-review', { surfaces: ['modal'] }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-sheet heading=${t('Your other devices')}>
+    return html`<aim-sheet data-sheet="own-review" heading=${t('Your other devices')}>
         <p class="caption">
             ${t('Your devices verified each other through the QR code. From now on only verified or trusted devices of yours receive encrypted messages.')}
         </p>

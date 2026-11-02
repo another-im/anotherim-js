@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
-import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayOf, gatewayTitle } from '../src/state/gateway-chat.js';
+import { encryptionGateway, gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, gatewayOf } from '../src/state/gateway-chat.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
 import '../src/views/contact-info.js';
@@ -50,24 +50,25 @@ describe('gatewayFor', () => {
         gateways(store).apply(ACC, LISTED);
         const tg = gatewayFor(store, ACC, TG)!;
         expect(tg).toEqual({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' });
-        expect(gatewayTitle(tg)).toBe('Via Telegram');
-        expect(gatewayLine(tg)).toBe('Via Telegram, not end-to-end encrypted');
+        expect(gatewayName(tg)).toBe('Telegram');
+        // The padlock's words name no network (the user, 2026-10-26); the why does.
+        expect(gatewayLine()).toBe('No end-to-end encryption');
         expect(gatewayCardText(tg)).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         expect(gatewayExplanation(tg)).toBe(
             'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );
         const mx = gatewayFor(store, ACC, MX)!;
-        expect(gatewayTitle(mx)).toBe('Via Matrix');
+        expect(gatewayName(mx)).toBe('Matrix');
         expect(gatewayExplanation(mx)).toContain('the Matrix gateway at matrix.another.im');
         expect(gatewayExplanation(mx)).toContain('between the gateway and Matrix');
         expect(gatewayCardText(mx)).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
         const irc = gatewayFor(store, ACC, 'nick@irc.another.im')!;
-        expect(gatewayTitle(irc)).toBe('Via IRC');
+        expect(gatewayName(irc)).toBe('IRC');
         expect(gatewayCardText(irc)).toBe('Messages go through the gateway at irc.another.im and are not end-to-end encrypted');
         expect(gatewayExplanation(irc)).toBe(
             'This chat goes through the gateway at irc.another.im. Messages are protected between your device and your server, and between the gateway and the other network, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );
-        expect(gatewayTitle(gatewayFor(store, ACC, 'someone@xyz.another.im')!)).toBe('Via xyz.another.im');
+        expect(gatewayName(gatewayFor(store, ACC, 'someone@xyz.another.im')!)).toBe('xyz.another.im');
     });
 
     it('is nobody for a plain contact, ourselves, our server, a room member or the gateway itself', async () => {
@@ -93,7 +94,7 @@ describe('gatewayFor', () => {
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
         await flush();
         expect(told).toBe(1);
-        expect(gatewayTitle(gatewayFor(store, ACC, peer)!)).toBe('Via Telegram');
+        expect(gatewayName(gatewayFor(store, ACC, peer)!)).toBe('Telegram');
         // Another of its users: no second question.
         expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram' });
         expect(transport.calls('disco', 'info')).toHaveLength(1);
@@ -121,6 +122,62 @@ describe('OmemoChats for a gateway chat', () => {
         chats.setEnabled(ACC, TG, true);
         expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
         expect(chats.get(ACC, TG).reason).toBe('gateway');
+    });
+});
+
+// The chat with the gateway itself (#60, bmt: "After unlinking Telegram, all messages in the chat with the Telegram
+// gateway are shown as red bubbles marked "Not encrypted""): known by its listing or its disco identity, not by a
+// registration, so it reads as no end-to-end chat linked or not.
+describe('the chat with the gateway itself (#60)', () => {
+    const GW = 'telegram.another.im';
+
+    it('is a gateway for what is said of encryption, by its listing, linked or not; nobody else is', async () => {
+        const { store } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        const tg = { jid: GW, kind: 'telegram', name: 'Telegram' };
+        expect(encryptionGateway(store, ACC, GW)).toEqual(tg);
+        // Unlinked: its registration says no, and it is the same gateway.
+        gateways(store).setRegistered(ACC, GW, false);
+        expect(encryptionGateway(store, ACC, GW)).toEqual(tg);
+        // Its users as before; the rest of the app's "behind a gateway" is unchanged for the gateway itself.
+        expect(encryptionGateway(store, ACC, TG)).toEqual(tg);
+        expect(gatewayFor(store, ACC, GW)).toBeNull();
+        // Our server, a plain contact, ourselves and a room's occupant are none.
+        expect(encryptionGateway(store, ACC, 'another.im')).toBeNull();
+        expect(encryptionGateway(store, ACC, 'pavel@another.im')).toBeNull();
+        expect(encryptionGateway(store, ACC, ACC)).toBeNull();
+        expect(encryptionGateway(store, ACC, 'room@telegram.another.im/nick')).toBeNull();
+    });
+
+    it('reads as off whatever libtacky says once unlinked, switches libtacky off once, and never turns it on', async () => {
+        const { store, transport } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        gateways(store).setRegistered(ACC, GW, false);
+        const chats = omemoChats(store);
+        expect(chats.get(ACC, GW)).toMatchObject({ known: true, enabled: false, reason: 'gateway', peerSupports: 'no' });
+        // libtacky's default, with no OMEMO list from the gateway on record: on.
+        transport.answer('omemo', 'chat_state', { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        await flush();
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: GW, value: 0 }]);
+        expect(chats.get(ACC, GW).enabled).toBe(false);
+        chats.setEnabled(ACC, GW, true);
+        expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
+    });
+
+    it('finds a gateway on another server by its own disco info, and a plain server stays plain', async () => {
+        const { store, transport } = await bare();
+        const chats = omemoChats(store);
+        expect(chats.get(ACC, 'tg.example.net').reason).toBe('');
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'tg.example.net' }]);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
+        await flush();
+        expect(chats.get(ACC, 'tg.example.net')).toMatchObject({ enabled: false, reason: 'gateway' });
+        expect(gatewayName(encryptionGateway(store, ACC, 'tg.example.net')!)).toBe('Telegram');
+        chats.get(ACC, 'example.org');
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: 'ejabberd' }], features: [] });
+        await flush();
+        expect(encryptionGateway(store, ACC, 'example.org')).toBeNull();
+        expect(transport.calls('disco', 'info')).toHaveLength(2);
     });
 });
 
@@ -186,28 +243,31 @@ async function encryptionWindow(store: Store, jid: string) {
 }
 
 describe('<aim-contact-info> for someone behind a gateway', () => {
-    it('says "Via Telegram" on the Encryption tile, and its window explains instead of listing devices', async () => {
+    it('says "No end-to-end encryption" on the Encryption tile, naming Telegram in its hover, and its window explains instead of listing devices', async () => {
         const { store, el, q } = await mounted(entry(TG, '911323'));
         const tile = q('.tiles .tile.encryption')!;
         expect(tile.classList.contains('gateway')).toBe(true);
-        expect(tile.querySelector('.word')!.textContent).toBe('Via Telegram');
+        expect(tile.querySelector('.word')!.textContent).toBe('No end-to-end encryption');
+        // On its lines from the start, shrinking no other tile's word.
+        expect(tile.querySelector('.word')!.classList.contains('long')).toBe(true);
         expect(tile.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(tile.getAttribute('title')).toBe('Via Telegram, not end-to-end encrypted');
+        expect(tile.getAttribute('title')).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         tile.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: TG } });
         el.remove();
 
         const w = await encryptionWindow(store, TG);
         const root = w.shadowRoot!;
-        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('Via Telegram, not end-to-end encrypted');
+        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('No end-to-end encryption');
         expect(root.querySelector('.status.gateway .why')!.textContent).toContain('the Telegram gateway at telegram.another.im');
         expect(root.querySelector('aim-trust-list')).toBeNull();
         w.remove();
     });
 
-    it('says "Via Matrix" for a Matrix user', async () => {
+    it('says the same for a Matrix user, naming Matrix in its hover', async () => {
         const { el, q } = await mounted(entry(MX, 'alice'));
-        expect(q('.tile.encryption .word')!.textContent).toBe('Via Matrix');
+        expect(q('.tile.encryption .word')!.textContent).toBe('No end-to-end encryption');
+        expect(q('.tile.encryption')!.getAttribute('title')).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
         el.remove();
     });
 
@@ -219,7 +279,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.example.net' }]);
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
         await redraw();
-        expect(q('.tile.encryption .word')!.textContent).toBe('Via Telegram');
+        expect(q('.tile.encryption .word')!.textContent).toBe('No end-to-end encryption');
         el.remove();
     });
 

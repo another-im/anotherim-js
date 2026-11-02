@@ -79,7 +79,7 @@ export const sharedStyles = css`
     .btn {
         padding: 8px 14px;
         border-radius: var(--radius-control);
-        background: var(--accent);
+        background: var(--accent-fill);
         color: var(--text-on-accent);
         font-weight: 600;
     }
@@ -163,7 +163,7 @@ export const sharedStyles = css`
     /* The destructive button, one definition for every dialog and sheet. */
     .btn--danger {
         background: var(--negative);
-        color: #fff;
+        color: var(--text-on-negative);
     }
 
     .btn--danger:hover {

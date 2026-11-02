@@ -1,16 +1,15 @@
-import { LitElement, css, html, nothing, unsafeCSS } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
-import themeCss from '../styles/theme.css?inline';
 import { currentTheme, onThemeChange, type Theme } from '../state/theme.js';
 import {
     ACCENT_PRESETS,
-    accentColour,
     accentPick,
-    accentTokens,
     autoAccent,
     autoHasPicture,
     chooseAccent,
+    chooseCustomAccent,
+    customAccent,
     onAccentChange,
     readableAccent,
     type AccentPick,
@@ -18,7 +17,6 @@ import {
 } from '../state/accent.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
 import { sharedStyles } from './shared-styles.js';
-import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 
@@ -32,6 +30,7 @@ export function accentName(p: AccentPick): string {
     const names: Record<AccentPick, () => string> = {
         theme: () => t('Theme default'),
         auto: () => t('Auto'),
+        custom: () => t('Custom…'),
         blue: () => t('Blue'),
         teal: () => t('Teal'),
         green: () => t('Green'),
@@ -49,26 +48,24 @@ export function accentName(p: AccentPick): string {
  * that day, "Follow the system" and "Night mode").
  *
  * The accents: Auto first, the theme's own, the pastel presets (no red
- * since 2026-10-12, so nine fit a phone's row, the user's Pixel 10), each a round
- * swatch of the colour it would give in the theme in force (after
- * `readableAccent`), Auto's the colour taken from the wallpaper's picture
- * or, with none, a ring; and a preview of a chat in the theme and accent
- * in force. Every swatch is a real button: reachable by Tab, `aria-label`
+ * since 2026-10-12, so they fit a phone's row, the user's Pixel 10), and
+ * Custom… last (the user, 2026-10-27: "remove theme preview, add custom
+ * accent colour"), each a round swatch of the colour it would give in the
+ * theme in force (after `readableAccent`), Auto's the colour taken from the
+ * wallpaper's picture or, with none, a ring, Custom's the reader's own
+ * colour or, before one, a ring of every hue. Custom… opens the system's
+ * colour chooser (`<input type=color>`); a colour picked there is in force
+ * at once, in light and dark alike, its words white or near-black by
+ * contrast. Every swatch is a real button: reachable by Tab, `aria-label`
  * its name, `aria-pressed` where it is.
  */
 @customElement('aim-theme-picker')
 export class AimThemePicker extends LitElement {
     static override styles = [
         sharedStyles,
-        // The themes, so the preview can be drawn in its own colours: the
-        // document's stylesheet does not reach a shadow root.
-        unsafeCSS(themeCss),
-        // The preview in the chat side's colours (Day: ocean's). Never on an
-        // element that carries data-theme itself, whose twins are read from
-        // its own tokens.
-        chatSide('.chat'),
         css`
             :host {
+                position: relative;
                 display: grid;
                 gap: 12px;
             }
@@ -91,13 +88,13 @@ export class AimThemePicker extends LitElement {
                 font-weight: 600;
             }
 
-            /* One row of nine on a phone (the user's Pixel 10, 2026-10-12):
+            /* One row of ten on a phone (the user's Pixel 10, 2026-10-12):
                the gaps narrow first, then the swatches a little, never a
                second row. */
             .accents {
                 display: grid;
-                grid-template-columns: repeat(9, minmax(0, 32px));
-                gap: min(10px, 2vw);
+                grid-template-columns: repeat(10, minmax(0, 32px));
+                gap: min(10px, 1.6vw);
             }
 
             .accent {
@@ -116,6 +113,21 @@ export class AimThemePicker extends LitElement {
                 background: transparent;
                 border: 2px dashed var(--text-dim);
                 color: var(--text-dim);
+            }
+
+            /* Custom with no colour of the reader's yet: every hue, round. */
+            .accent.custom:not(.has-colour) {
+                background: conic-gradient(#f28b82, #fbbc04, #a5d6a7, #80cbc4, #8ab4f8, #c5aef5, #f5a9d0, #f28b82);
+                color: #111111;
+            }
+
+            /* The system's colour chooser, opened from the swatch. */
+            .accent-input {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                pointer-events: none;
             }
 
             .accent .letter {
@@ -140,43 +152,6 @@ export class AimThemePicker extends LitElement {
                 outline: 2px solid var(--swatch, var(--accent));
                 outline-offset: 2px;
             }
-
-            /* The preview: a chat's corner in the theme and accent in force. */
-            .preview {
-                display: grid;
-                gap: 8px;
-                padding: 12px;
-                border-radius: var(--radius-card);
-                background: var(--background);
-                border: var(--hairline-width) solid var(--hairline);
-                color: var(--text-primary);
-                font-size: var(--font-size-small);
-            }
-
-            .bubble {
-                max-width: 70%;
-                padding: 6px 10px;
-                border-radius: var(--radius-bubble);
-                line-height: 1.35;
-            }
-
-            .bubble.in {
-                justify-self: start;
-                background: var(--bubble-in);
-            }
-
-            .bubble.out {
-                justify-self: end;
-                background: var(--bubble-out);
-                color: var(--bubble-out-text);
-            }
-
-            .preview .btn {
-                justify-self: end;
-                padding: 6px 12px;
-                font-size: var(--font-size-small);
-                pointer-events: none;
-            }
         `,
     ];
 
@@ -196,22 +171,29 @@ export class AimThemePicker extends LitElement {
         this.#off = [];
     }
 
-    /** The custom properties the accent in force writes, for a theme other than the page's. */
-    #tokens(theme: Theme) {
-        const hex = accentColour();
-        return hex ? accentTokens(theme, hex) : {};
+    override render() {
+        return this.#accents(currentTheme());
     }
 
-    override render() {
-        const current = currentTheme();
-        return html`${this.#accents(current)}
-            <div class="preview-frame" data-theme=${current} style=${styleMap(this.#tokens(current))} aria-hidden="true">
-                <div class="preview chat">
-                    <span class="bubble in">${t('Are you coming tonight?')}</span>
-                    <span class="bubble out">${t('On my way. Save me a seat.')}</span>
-                    <span class="btn">${t('Send')}</span>
-                </div>
-            </div>`;
+    /**
+     * Custom…: its own colour back in force when there is one, then the
+     * system's chooser opened on it; a colour picked there is taken as it
+     * moves (`input`) and once chosen (`change`).
+     */
+    #custom() {
+        if (customAccent()) chooseAccent('custom');
+        const input = this.renderRoot.querySelector<HTMLInputElement>('input.accent-input');
+        if (!input) return;
+        input.value = customAccent() ?? '#8ab4f8';
+        try {
+            if (typeof input.showPicker === 'function') {
+                input.showPicker();
+                return;
+            }
+        } catch {
+            // Not allowed here (no user gesture reached it): a click does it.
+        }
+        input.click();
     }
 
     #accents(theme: Theme) {
@@ -228,22 +210,31 @@ export class AimThemePicker extends LitElement {
                 aria-label=${accentName(p)}
                 aria-pressed=${p === picked ? 'true' : 'false'}
                 title=${accentName(p)}
-                @click=${() => chooseAccent(p)}
+                @click=${() => (p === 'custom' ? this.#custom() : chooseAccent(p))}
             >
-                ${p === 'auto' ? html`<span class="letter" aria-hidden="true">A</span>` : nothing}${icon('check', 16)}
+                ${p === 'auto' ? html`<span class="letter" aria-hidden="true">A</span>` : nothing}${p === 'custom' && !colour
+                    ? html`<span class="letter" aria-hidden="true">+</span>`
+                    : nothing}${icon('check', 16)}
             </button>`;
         };
         const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
+        const pickColour = (e: Event) => chooseCustomAccent((e.target as HTMLInputElement).value);
         return html`<p class="heading" id="accent-heading">${t('Accent colour')}</p>
             <div class="accents" role="group" aria-labelledby="accent-heading">
-                ${swatch('auto', autoAccent(), 'auto')}${swatch('theme', null)}${presets.map(([p, hex]) => swatch(p, hex))}
+                ${swatch('auto', autoAccent(), 'auto')}${swatch('theme', null)}${presets.map(([p, hex]) => swatch(p, hex))}${swatch(
+                    'custom',
+                    customAccent(),
+                    'custom',
+                )}
             </div>
+            <input class="accent-input" type="color" tabindex="-1" aria-hidden="true" @input=${pickColour} @change=${pickColour} />
             <p class="note">${this.#note(picked)}</p>`;
     }
 
     /** What the accent picked is, in words; for Auto, where its colour comes from. */
     #note(picked: AccentPick) {
         const name = html`<b>${accentName(picked)}</b>`;
+        if (picked === 'custom') return html`<b>${t('Custom')}</b> · ${customAccent() ?? ''}`;
         if (picked !== 'auto') return name;
         let why: string;
         if (!autoHasPicture()) why = t("Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.");

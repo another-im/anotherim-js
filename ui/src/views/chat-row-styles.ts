@@ -178,6 +178,9 @@ export const chatRowStyles = css`
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        /* Who is typing and the preview take turns in it (typing-dots.ts):
+           repainted whole on each turn, nothing of the outgoing one left. */
+        contain: paint;
     }
 
     /* The run a search matched: bold alone is easy to lose in a dimmed line,
@@ -223,7 +226,7 @@ export const chatRowStyles = css`
         height: 18px;
         padding: 0 5px;
         border-radius: 999px;
-        background: var(--accent);
+        background: var(--accent-fill);
         color: var(--text-on-accent);
         font-size: var(--font-size-tiny);
         font-weight: 700;
@@ -234,6 +237,7 @@ export const chatRowStyles = css`
 
     .badge--mention {
         background: var(--negative);
+        color: var(--text-on-negative);
     }
 
     /* A muted row (NOTIFY.md §2): the count is quiet too. */

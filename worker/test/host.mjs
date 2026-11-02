@@ -9,7 +9,9 @@
  * cannot fake: lenpipe reassembly in C, the pulled queue, dispatch from a Tcl
  * event, and the emit sink coming back out framed.
  */
-import createTacky from '../build/tacky.mjs';
+// The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
+const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
+const { default: createTacky } = await import(new URL('tacky.mjs', BUILD).href);
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -63,7 +65,7 @@ async function until(want, ms = 10_000) {
 }
 
 const Module = await createTacky({
-    locateFile: (file) => new URL(`../build/${file}`, import.meta.url).pathname,
+    locateFile: (file) => new URL(file, BUILD).pathname,
 });
 const call = (fn, types = [], args = []) => Module.ccall(fn, 'number', types, args);
 
@@ -123,7 +125,7 @@ check(
 
 /*
  * Every token must be answered, including one the backend cannot serve
- * (README.md §4.5). A browser tab is not a Qt process: an unanswered token is
+ * (libtacky's docs/using.md, "Requests, replies, events"). A browser tab is not a Qt process: an unanswered token is
  * a promise that never settles, and the UI's Backend times out and calls it a
  * backend bug. So an error has to come back as a frame.
  */

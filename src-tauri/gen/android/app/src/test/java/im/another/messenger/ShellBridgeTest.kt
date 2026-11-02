@@ -1,0 +1,425 @@
+package im.another.messenger
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.WindowManager
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.security.KeyStoreException
+import java.util.Base64
+
+/*
+ * What the page asks of the shell through `AndroidShell` (MainActivity's
+ * ShellBridge), each answered as the page (ui/src/state) expects: notices, push,
+ * calls, screenshots, the two keys, the background path, the log, Save,
+ * Share and Open of files, links. The backend behind the requests is
+ * NativeFake; the Keystore the fake one.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ShellBridgeTest {
+  private val app get() = Robo.app
+  private lateinit var s: Shell
+  private val bridge get() = s.bridge
+
+  @Before fun setUp() {
+    Robo.reset()
+    Robo.grantNotifications()
+    FakeAndroidKeyStore.install()
+    // No secure lock screen: K2 is a plain key and no prompt is shown.
+    FakeAndroidKeyStore.canBind = false
+    DeviceUnlock.sealer = DeviceUnlock.KeystoreSealer
+    PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
+    s = Shell()
+  }
+
+  @After fun tearDown() {
+    DeviceUnlock.forget(app)
+    PresenceUnlock.forget(app)
+    FakeAndroidKeyStore.uninstall()
+  }
+
+  private fun answers(name: String) = s.page.calls(name).map { it.substringAfter("$name(").removeSuffix(")") }
+
+  // -- notices ------------------------------------------------------------------
+
+  @Test fun theNoticesThePagePostsAndWithdraws() {
+    assertTrue(bridge.notificationsAllowed())
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "")
+    val n = Robo.notices().values.single()
+    assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
+    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "")
+    assertEquals(3, Robo.notices().size) // two chats and their summary
+    bridge.withdraw("ann@x\u001fbob@x")
+    bridge.withdraw("ann@x\u001fcid@x")
+    assertTrue(Robo.notices().isEmpty())
+  }
+
+  @Test fun askingForNoticesIsTheSystemsDialogAnsweredToThePage() {
+    Robo.denyNotifications()
+    bridge.requestNotifications()
+    Shell.idle()
+    val asked = shadowOf(s.activity).lastRequestedPermission
+    assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), asked.requestedPermissions.toList())
+    s.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
+    assertEquals(listOf("true"), answers("__anotherNotificationPermission"))
+  }
+
+  @Config(sdk = [32])
+  @Test fun beforeAndroid13NoticesNeedNoDialog() {
+    bridge.requestNotifications()
+    assertEquals(listOf("true"), answers("__anotherNotificationPermission"))
+  }
+
+  // -- push -----------------------------------------------------------------------
+
+  @Test fun pushWithNoDistributorSaysSoAndTheKeysMapAndMutesReachTheirPlaces() {
+    // `free` or `gms`: the flavor these tests were built in.
+    assertEquals(BuildConfig.FLAVOR_push, bridge.buildKind())
+    assertTrue(bridge.buildKind() in setOf("free", "gms"))
+    val status = JSONObject(bridge.pushStatus())
+    assertFalse(status.getBoolean("available"))
+    assertEquals("ENVELOPE", status.getString("envelope_key"))
+    bridge.pushRegister("VAPID")
+    Shell.waitFor("the registration's answer") { answers("__anotherPushEndpoint").isNotEmpty() }
+    assertEquals("no UnifiedPush distributor is installed", JSONObject(answers("__anotherPushEndpoint")[0]).getString("error"))
+    bridge.pushMap("tag1", "ann@x")
+    assertEquals(listOf("tag1=ann@x"), NativeFake.maps)
+    // A chat muted outright loses its notice; one muted with mentions on keeps it.
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "")
+    bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "")
+    bridge.pushMutes("ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
+    assertEquals(PushMutes.Decision.DROP, PushMutes.decide(app, "ann@x", "bob@x", false))
+    assertEquals(setOf(ChatNotices.key("ann@x\u001froom@muc.x").hashCode()), Robo.notices().keys)
+    bridge.pushUnregister()
+    Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }
+  }
+
+  // -- calls, screenshots ---------------------------------------------------------
+
+  @Test fun screenshotProtectionIsTheWindowsSecureFlag() {
+    bridge.setSecure(true)
+    assertTrue(s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+    bridge.setSecure(false)
+    assertEquals(0, s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+  }
+
+  @Test fun fullScreenCallsAreAskedOfTheSystem() {
+    assertEquals(Robo.nm.canUseFullScreenIntent(), bridge.callsFullScreenAllowed())
+    assertTrue(bridge.requestFullScreenCalls())
+    assertEquals(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, shadowOf(app).nextStartedActivity.action)
+  }
+
+  // -- the two keys ------------------------------------------------------------------
+
+  /** The backend: `storage info` says how the store is, `status` its state; the rest succeed. */
+  private fun backend(info: String = """{"status":"unlocked","split":false,"slots":[]}""", status: String = "\"locked\"") {
+    NativeFake.reply = { module, method, _ ->
+      when ("$module $method") {
+        "storage info" -> """{"ok":$info}"""
+        "storage status" -> """{"ok":$status}"""
+        else -> """{"ok":null}"""
+      }
+    }
+  }
+
+  private fun unlockAnswers(n: Int): List<String> {
+    Shell.waitFor("$n answers") { answers("__anotherDeviceUnlock").size >= n }
+    return answers("__anotherDeviceUnlock").map { JSONObject("{\"e\":$it}").getString("e") }
+  }
+
+  private fun sent(method: String) = NativeFake.requests.filter { it.startsWith("storage $method ") }.map { JSONObject(it.substringAfter("storage $method ")) }
+
+  @Test fun theDeviceKeyTurnedOnOpensTheStoreAndTurnedOffForgetsBoth() {
+    backend()
+    assertFalse(bridge.deviceUnlockSaved())
+    bridge.deviceUnlock("on")
+    assertEquals(listOf(""), unlockAnswers(1))
+    assertTrue(bridge.deviceUnlockSaved())
+    val k1 = sent("set_device_key").single().getString("key")
+    assertTrue(bridge.deviceUnlockStrongBox())
+    // `open`: the same key goes to the store.
+    bridge.deviceUnlock("open")
+    assertEquals("", unlockAnswers(2)[1])
+    assertEquals(k1, sent("unlock").single().getString("key"))
+    // `open-main` from locked: K1 and K2 together; K2 is the plain key here, no prompt.
+    bridge.deviceUnlockPrompt("", "")
+    bridge.deviceUnlock("open-main")
+    assertEquals(PresenceUnlock.NO_KEY, unlockAnswers(3)[2])
+    bridge.deviceUnlock("off")
+    assertEquals("", unlockAnswers(4)[3])
+    assertFalse(bridge.deviceUnlockSaved())
+    assertEquals(1, sent("clear_device_key").size)
+    bridge.deviceUnlock("open")
+    assertEquals(DeviceUnlock.NO_KEY, unlockAnswers(5)[4])
+    bridge.deviceUnlock("nonsense")
+    assertEquals("unknown action nonsense", unlockAnswers(6)[5])
+  }
+
+  @Test fun aSplitStoreTakesK2ThroughThePromptsTextsAndOpensTheMainTier() {
+    backend(info = """{"status":"unlocked","split":true}""")
+    assertFalse(bridge.deviceUnlockHardware())
+    bridge.deviceUnlockPrompt("Unlock", "your messages")
+    bridge.deviceUnlock("on")
+    assertEquals("", unlockAnswers(1)[0])
+    val on = sent("set_device_key").single()
+    assertTrue(on.has("mainKey"))
+    assertTrue(PresenceUnlock.saved(app))
+    // `split` and deviceUnlockSplit: the passphrase as the escrow when given.
+    bridge.deviceUnlock("split")
+    bridge.deviceUnlockSplit("secret")
+    assertEquals(listOf("", "", ""), unlockAnswers(3))
+    val splits = sent("split")
+    assertFalse(splits[0].has("passphrase"))
+    assertEquals("secret", splits[1].getString("passphrase"))
+    assertEquals(on.getString("mainKey"), splits[1].getString("mainKey"))
+    // From `call`, `open-main` sends K2 alone.
+    backend(status = "\"call\"")
+    bridge.deviceUnlock("open-main")
+    assertEquals("", unlockAnswers(4)[3])
+    val unlock = sent("unlock").last()
+    assertFalse(unlock.has("key"))
+    assertEquals(on.getString("mainKey"), unlock.getString("mainKey"))
+  }
+
+  @Test fun encryptionByDefaultEncryptsThenSplitsUnlessOverTheLockScreen() {
+    backend(info = """{"status":"plaintext"}""")
+    bridge.deviceUnlockEncrypt()
+    assertEquals("", unlockAnswers(1)[0])
+    assertEquals(1, sent("encrypt").size)
+    assertEquals(1, sent("split").size)
+    // Over the lock screen: one tier only, the split later.
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+    assertTrue(bridge.deviceLocked())
+    bridge.deviceUnlockEncrypt()
+    assertEquals("", unlockAnswers(2)[1])
+    assertEquals(2, sent("encrypt").size)
+    assertEquals(1, sent("split").size)
+  }
+
+  @Test fun aBackendThatRefusesOrSpeaksNonsenseIsSaidAsIs() {
+    NativeFake.reply = { _, _, _ -> """{"error":"no such slot"}""" }
+    bridge.deviceUnlock("on")
+    assertEquals("no such slot", unlockAnswers(1)[0])
+    assertFalse(bridge.deviceUnlockSaved())
+    NativeFake.reply = { _, _, _ -> "garbage" }
+    bridge.deviceUnlock("open-main")
+    assertEquals("the backend's reply was not understood", unlockAnswers(2)[1])
+    // A device key the Keystore will not seal: nothing kept.
+    backend()
+    FakeAndroidKeyStore.failLoads = KeyStoreException("Keystore down")
+    bridge.deviceUnlock("on")
+    assertEquals("Keystore down", unlockAnswers(3)[2])
+    assertFalse(bridge.deviceUnlockSaved())
+    assertFalse(bridge.deviceUnlockStrongBox())
+  }
+
+  @Test fun aDeviceKeyTheStoreTookButThatCannotBeRenamedIntoPlaceStaysUnderItsNewName() {
+    // The audit of 2026-10-26, finding 2: the store has it, so it is kept and read.
+    backend()
+    val f = File(app.noBackupFilesDir, "store-key.sealed")
+    f.mkdirs()
+    File(f, "x").writeText("x")
+    bridge.deviceUnlock("on")
+    assertEquals("", unlockAnswers(1)[0])
+    assertTrue(File(app.noBackupFilesDir, "store-key.sealed.new").isFile)
+    assertTrue(bridge.deviceUnlockSaved())
+    f.deleteRecursively()
+  }
+
+  // -- the background path ---------------------------------------------------------
+
+  @Test fun theBatteryExemptionIsTheSystemsDialogOrItsSettings() {
+    assertFalse(JSONObject(bridge.backgroundStatus()).getBoolean("exempt"))
+    bridge.requestBatteryExemption()
+    val ask = shadowOf(app).nextStartedActivity
+    assertEquals(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, ask.action)
+    assertEquals("package:" + app.packageName, ask.dataString)
+    // A vendor's build without the dialog: the battery settings page.
+    shadowOf(app).checkActivities(true)
+    shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName("com.android.settings", "Battery"))
+    shadowOf(app.packageManager).addIntentFilterForActivity(
+      ComponentName("com.android.settings", "Battery"),
+      IntentFilter(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+    )
+    bridge.requestBatteryExemption()
+    assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, shadowOf(app).nextStartedActivity.action)
+    // Neither: nothing opens, nothing throws.
+    shadowOf(app.packageManager).removeActivity(ComponentName("com.android.settings", "Battery"))
+    bridge.requestBatteryExemption()
+    assertNull(shadowOf(app).nextStartedActivity)
+    // Exempt already: no dialog.
+    shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
+    bridge.requestBatteryExemption()
+    assertNull(shadowOf(app).nextStartedActivity)
+    assertTrue(JSONObject(bridge.backgroundStatus()).getBoolean("exempt"))
+  }
+
+  @Test fun theConnectedServiceIsTheUsersChoiceKeptAcrossStarts() {
+    bridge.setConnectedService(true)
+    assertTrue(ConnectedService.wanted(app))
+    assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    bridge.setConnectedService(false)
+    assertFalse(ConnectedService.wanted(app))
+    assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
+  }
+
+  // -- the log, files, links --------------------------------------------------------
+
+  @Test fun theLogOpensAsATextFileOrIsSharedWhereNothingViewsText() {
+    assertEquals("share", bridge.openLog("the log", "Share the log"))
+    val chooser = shadowOf(app).nextStartedActivity
+    assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+    assertEquals("text/plain", send.type)
+    val uri = send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
+    assertEquals(app.packageName + ".logs", uri.authority)
+    // Something views text: it is opened there.
+    shadowOf(app.packageManager).addResolveInfoForIntent(
+      Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/plain"),
+      android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "viewer"; name = "V" } },
+    )
+    assertEquals("view", bridge.openLog("again", "Share"))
+    assertEquals(Intent.ACTION_VIEW, shadowOf(app).nextStartedActivity.action)
+  }
+
+  private fun stage(name: String, mime: String, bytes: ByteArray): String {
+    val id = bridge.fileBegin(name, mime)
+    assertFalse(id.startsWith("error:"))
+    assertEquals("", bridge.fileAppend(id, Base64.getEncoder().encodeToString(bytes)))
+    return id
+  }
+
+  @Test fun aFileIsSharedOrOpenedThroughItsContentUri() {
+    val id = stage("photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+    assertEquals("share", bridge.shareFile(id, "Share with"))
+    val chooser = shadowOf(app).nextStartedActivity
+    val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+    assertEquals("image/jpeg", send.type)
+    assertEquals(app.packageName + ".shared", send.clipData!!.getItemAt(0).uri.authority)
+    // Open: viewed by whatever views the type.
+    val id2 = stage("photo.jpg", "image/jpeg", byteArrayOf(4))
+    assertEquals("view", bridge.openFile(id2, "Open with"))
+    val view = shadowOf(app).nextStartedActivity
+    assertEquals(Intent.ACTION_VIEW, view.action)
+    assertTrue(view.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    // Nothing views it: the share sheet instead.
+    shadowOf(app).checkActivities(true)
+    val id3 = stage("x.bin", "application/x-thing", byteArrayOf(5))
+    shadowOf(app.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_CHOOSER), android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "android"; name = "Chooser" } })
+    assertEquals("share", bridge.openFile(id3, "Open with"))
+    assertEquals(Intent.ACTION_CHOOSER, shadowOf(app).nextStartedActivity.action)
+  }
+
+  @Test fun aPackageIsNeverHandedToTheInstallerOnlyShared() {
+    val id = stage("app.apk", "application/vnd.android.package-archive", byteArrayOf(1))
+    assertEquals("share", bridge.openFile(id, "Open with"))
+    assertEquals(Intent.ACTION_CHOOSER, shadowOf(app).nextStartedActivity.action)
+  }
+
+  @Test fun theHandOutsErrorsAreAnswersNotExceptions() {
+    assertTrue(bridge.shareFile("nope", "t").startsWith("error:"))
+    assertTrue(bridge.saveFile("nope", "t").startsWith("error:"))
+    assertTrue(bridge.fileAppend("nope", "AAAA").startsWith("error:"))
+    val id = stage("a.txt", "text/plain", byteArrayOf(1))
+    assertTrue(bridge.fileAppend(id, "*not base64*").startsWith("error:"))
+    bridge.fileAbort(id)
+    assertTrue(bridge.shareFile(id, "t").startsWith("error:"))
+  }
+
+  @Test fun saveGoesToDownloadsUnderAFreeNameAndIsAnnouncedByANoticeThatOpensIt() {
+    val downloads = FakeDownloads.install()
+    assertEquals("saved:report.pdf", bridge.saveFile(stage("report.pdf", "application/pdf", "one".toByteArray()), "Saved to Downloads"))
+    // The same name again: " (1)" before the extension.
+    assertEquals("saved:report (1).pdf", bridge.saveFile(stage("report.pdf", "application/pdf", "two".toByteArray()), "Saved to Downloads"))
+    assertEquals(mapOf("report.pdf" to "one", "report (1).pdf" to "two"), downloads.saved())
+    val row = downloads.rows.values.first().values
+    assertEquals("Download/", row.getAsString(android.provider.MediaStore.MediaColumns.RELATIVE_PATH))
+    assertEquals("application/pdf", row.getAsString(android.provider.MediaStore.MediaColumns.MIME_TYPE))
+    assertEquals(0, row.getAsInteger(android.provider.MediaStore.MediaColumns.IS_PENDING))
+    // The notice: opens the file with whatever views its type.
+    val n = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }
+    assertEquals("Saved to Downloads", n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+    val tap = shadowOf(n.contentIntent).savedIntent
+    assertEquals(Intent.ACTION_VIEW, tap.action)
+    assertEquals("application/pdf", tap.type)
+    assertEquals(NotificationManager.IMPORTANCE_LOW, Robo.nm.getNotificationChannel(SavedFiles.CHANNEL).importance)
+  }
+
+  @Test fun theSavedNoticeKeepsTheSendersFileNameOffTheLockScreen() {
+    // The audit of 2026-10-27, finding 5: the name is the sender's words.
+    FakeDownloads.install()
+    bridge.saveFile(stage("the plan for tuesday.pdf", "application/pdf", "one".toByteArray()), "Saved to Downloads")
+    val n = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }
+    assertEquals("the plan for tuesday.pdf", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+    assertEquals(android.app.Notification.VISIBILITY_PRIVATE, n.visibility)
+    val pub = n.publicVersion!!
+    assertEquals("Saved to Downloads", pub.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+    assertNull(pub.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+    // the phone locks: posted again without the name, still opening the file
+    ShellNotifications.sealAll(app)
+    val sealed = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }
+    assertNull(sealed.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+    assertEquals("Saved to Downloads", sealed.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+    assertEquals(Intent.ACTION_VIEW, shadowOf(sealed.contentIntent).savedIntent.action)
+  }
+
+  @Test fun aSavedPackageOpensTheDownloadsListAndMediaProvidersOwnNameIsTheOneSaid() {
+    val downloads = FakeDownloads.install()
+    downloads.renameTo = "app (2).apk"
+    assertEquals("saved:app (2).apk", bridge.saveFile(stage("app.apk", "application/vnd.android.package-archive", byteArrayOf(1)), "Saved"))
+    val n = Robo.notices().values.first { it.channelId == SavedFiles.CHANNEL }
+    assertEquals(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS, shadowOf(n.contentIntent).savedIntent.action)
+  }
+
+  @Test fun aSaveDownloadsRefusesLeavesNothingBehindAndNoNotice() {
+    val downloads = FakeDownloads.install()
+    downloads.refuseWrites = true
+    assertTrue(bridge.saveFile(stage("a.txt", "text/plain", byteArrayOf(1)), "Saved").startsWith("error:"))
+    assertTrue(downloads.rows.isEmpty())
+    downloads.refuseWrites = false
+    downloads.refuseInserts = true
+    assertEquals("error:Downloads refused the file", bridge.saveFile(stage("a.txt", "text/plain", byteArrayOf(1)), "Saved"))
+    // Saved with notices off: no notice, the page's toast says it.
+    downloads.refuseInserts = false
+    Robo.denyNotifications()
+    assertEquals("saved:a.txt", bridge.saveFile(stage("a.txt", "text/plain", byteArrayOf(1)), "Saved"))
+    assertTrue(Robo.notices().isEmpty())
+  }
+
+  @Test fun linksGoToTheBrowserAndNeverIntoThePage() {
+    assertEquals("error:not a link", bridge.openLink("javascript:alert(1)"))
+    assertEquals("view", bridge.openLink("https://example.org/"))
+    val view = shadowOf(app).nextStartedActivity
+    assertEquals(Intent.ACTION_VIEW, view.action)
+    assertTrue(view.hasCategory(Intent.CATEGORY_BROWSABLE))
+    assertTrue(view.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    shadowOf(app).checkActivities(true)
+    assertEquals("error:no-app", bridge.openLink("mailto:bob@example.org"))
+  }
+
+  @Test fun locateFromThePageRunsOnTheUiThread() {
+    bridge.locate()
+    Shell.idle()
+    assertNotNull(shadowOf(s.activity).lastRequestedPermission)
+  }
+}

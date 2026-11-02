@@ -1,11 +1,15 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
-import type { PreviewKind } from '../protocol/model.js';
+import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
+import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
+import { safeImage } from './rows/link-card.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
+import { onDismissLayer } from '../state/shell.js';
+import { utf8Length } from '../state/long-message.js';
 import {
     applyPick,
     everyoneMatches,
@@ -43,16 +47,25 @@ export interface ComposerBanner {
     kind?: PreviewKind;
     /** What the cancel button says to a screen reader. */
     cancel: string;
+    /**
+     * A forward waiting for its comment (state/forward.ts): Telegram's
+     * forward arrow in place of the accent bar, and `thumb`, the picture
+     * of the media forwarded, ahead of the words.
+     */
+    forward?: boolean;
+    thumb?: string;
 }
 
 /**
  * The message input. Enter sends, Shift+Enter breaks a line, and the box grows
  * with the text up to a cap -- the same bargain every chat client makes and the
- * one Converse's `message-form` makes too. With `doubleEnter` (the
- * preference's default, `ENTER_MODE`) Enter breaks the line instead and arms
- * the send, and a second Enter straight after sends, as anotherim-tui's
- * compose mode does. With `newlineEnter` (`ENTER_MODE` 2) Enter only ever
- * breaks the line, and Ctrl+Enter (Cmd+Enter) or the Send button sends.
+ * one Converse's `message-form` makes too, and a desktop's way. With
+ * `newlineEnter` (a phone or a tablet, state/preferences.ts `mobileEnter`)
+ * it is the other way round: Enter only ever breaks the line, and
+ * Shift+Enter, Ctrl+Enter (Cmd+Enter) or the Send button sends. With
+ * `doubleEnter` (`ENTER_MODE` 1, "Send with a double Enter") Enter breaks
+ * the line instead and arms the send, and a second Enter straight after
+ * sends, as anotherim-tui's compose mode does.
  *
  * It sends a `compose` event and clears; it never talks to the backend, so a
  * send that fails is reported on the message row where the failure is, not
@@ -76,6 +89,20 @@ export interface ComposerBanner {
  */
 /** A tap shorter than this switches the record button's mode; held longer, it records. */
 const HOLD_MS = 250;
+/** Send held this long opens its menu (Send without sound, Schedule message…), as a message row's long press does. */
+export const LONG_PRESS_MS = 500;
+
+/**
+ * What the Send button's menu was opened with (`send-menu`): where, and the
+ * send itself with its options, which the host calls with what was picked.
+ * `send` sends what the field and the tray hold then, its mentions
+ * included, exactly as Send would.
+ */
+export interface SendMenuDetail {
+    x: number;
+    y: number;
+    send: (opts: { silent?: boolean; at?: number }) => void;
+}
 /** How far up a held press slides to lock the recording, and how far left to throw it away. */
 const LOCK_PX = 56;
 const CANCEL_PX = 96;
@@ -222,9 +249,41 @@ export class AimComposer extends LitElement {
                 display: none;
             }
 
+            /* One line, cut with an ellipsis where the field is narrower
+               than the words: WebKit lays a placeholder out unwrapped, and
+               it was clipped mid-letter in a narrow field. */
             textarea::placeholder {
                 color: var(--text-dim);
                 opacity: 1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* A phone under a large interface scale (360px at 125 %, Android's
+               default, is a 288px page): the four 40px buttons left the
+               words 104px (the UI audit of 2026-10-27, C4). Measured in the
+               bar's own pixels, the zoom's: narrow, the buttons are 34px
+               and the field's own padding less, which gives the words
+               about a third more. The strip is the container: WebKitGTK
+               does not let a shadow tree query its own host. */
+            form {
+                container: composer / inline-size;
+            }
+
+            @container composer (max-width: 300px) {
+                form > .attach,
+                form > .stickers,
+                form > .send,
+                form > .mic {
+                    width: 34px;
+                    height: 34px;
+                    margin: 3px 0;
+                }
+
+                textarea {
+                    padding-inline: 4px;
+                }
             }
 
             textarea:focus,
@@ -295,7 +354,7 @@ export class AimComposer extends LitElement {
             .mic--on,
             .mic--on:hover {
                 background: var(--negative);
-                color: var(--text-on-accent);
+                color: var(--text-on-negative);
             }
 
             /* Over the held button: slide up to here to lock. */
@@ -464,6 +523,55 @@ export class AimComposer extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* A forward waiting for its comment: Telegram Desktop's bar, the
+               arrow in the accent where a reply has its stripe, the
+               media's picture, the author in the accent over one line. */
+            .banner.forward .arrow {
+                display: grid;
+                place-items: center;
+                width: 28px;
+                color: var(--accent);
+                flex: 0 0 auto;
+            }
+
+            .banner.forward .thumb {
+                width: 36px;
+                height: 36px;
+                border-radius: var(--radius-control);
+                object-fit: cover;
+                flex: 0 0 auto;
+            }
+
+            .banner.link-chip .show {
+                flex: 0 0 auto;
+                align-self: center;
+                padding: 4px 8px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: var(--accent);
+                font: inherit;
+                font-size: var(--font-size-small);
+                cursor: pointer;
+            }
+
+            .banner.link-chip .show:disabled {
+                color: var(--text-dim);
+                cursor: default;
+            }
+
+            .banner.link-chip .thumb {
+                width: 36px;
+                height: 36px;
+                border-radius: var(--radius-control);
+                object-fit: cover;
+                flex: 0 0 auto;
+            }
+
+            .banner.forward strong {
+                color: var(--accent);
+            }
+
             /* A file's kind ahead of its words, as in the chat list. */
             .banner .glyph {
                 display: inline-flex;
@@ -585,7 +693,7 @@ export class AimComposer extends LitElement {
                 border-radius: 50%;
                 display: grid;
                 place-items: center;
-                background: var(--accent);
+                background: var(--accent-fill);
                 color: var(--text-on-accent);
                 flex: 0 0 auto;
             }
@@ -627,10 +735,41 @@ export class AimComposer extends LitElement {
      */
     @property({ type: String }) value = '';
 
+    /**
+     * Past this many bytes of UTF-8 the words are long (state/long-message.ts):
+     * Send leaves them in the field and fires `long-compose` (a
+     * `MentionsDetail`), so the host can ask how they are to go, and a
+     * Cancel there loses nothing. 0, the default, never asks. An edit is
+     * never asked about: a correction cannot be split or made a file.
+     */
+    @property({ type: Number }) longAt = 0;
+
     @property({ attribute: false }) banner: ComposerBanner | null = null;
 
     /** An edit is up: the tray does not go with it, so only words can send. */
     @property({ type: Boolean }) editing = false;
+
+    /** The field may be sent empty: a caption being edited, which empty is removed. */
+    @property({ type: Boolean }) emptySends = false;
+
+    /**
+     * A click or a tap on the paperclip opens the file picker, as it always
+     * did; a right click (the menu key too) or a press held on it asks for
+     * the attach menu (File, Location, Contact; views/attach-menu.ts)
+     * through `attach-menu`, where the owner opens the picker with
+     * `pickFiles`. Without it the paperclip is the picker alone.
+     */
+    @property({ type: Boolean }) attachMenu = false;
+
+    /**
+     * A bot's commands (state/bot-commands.ts): a "/" button beside the
+     * field, and "/" typed at the start of the field, offer them; a pick
+     * types "/command " for the words to follow.
+     */
+    @property({ attribute: false }) commands: SlashCommand[] = [];
+
+    /** The command list while it is up: the lines shown and the one under the keys. */
+    @state() private cmdPicker: { entries: SlashCommand[]; active: number } | null = null;
 
     /** The sticker button, which fires `stickers` for the owner to open its picker (the chat view's; a thread pane has none). */
     @property({ type: Boolean }) stickers = false;
@@ -639,14 +778,28 @@ export class AimComposer extends LitElement {
     @property({ attribute: false }) tray: QueuedFile[] = [];
 
     /**
+     * The preview the message will carry (Send and show, state/link-previews.ts):
+     * a chip over the field, its cross firing `link-preview-dismiss`.
+     */
+    @property({ attribute: false }) linkPreview: LinkMetadata | null = null;
+
+    /**
+     * A link the message may carry a preview of, before any is read (Send and
+     * show): a chip with "Show preview" (`link-preview-show`, the one fetch
+     * before Send) and the cross. Nothing is fetched while typing.
+     */
+    @property({ attribute: false }) linkOffer: { url: string; loading: boolean } | null = null;
+
+    /**
      * Enter adds a line and arms the send; the next Enter sends (ENTER_MODE,
      * which the host reads). Off, Enter sends at once.
      */
     @property({ type: Boolean }) doubleEnter = false;
 
     /**
-     * Enter only adds a line; Ctrl+Enter (Cmd+Enter on a Mac) and the Send
-     * button send (ENTER_MODE 2, which the host reads). Wins over `doubleEnter`.
+     * Enter only adds a line; Shift+Enter, Ctrl+Enter (Cmd+Enter on a Mac)
+     * and the Send button send (a phone's or a tablet's way, which the host
+     * reads). Wins over `doubleEnter`.
      */
     @property({ type: Boolean }) newlineEnter = false;
 
@@ -660,8 +813,22 @@ export class AimComposer extends LitElement {
     #shiftBreak = false;
 
 
+    /**
+     * A press held on Send, or a right click on it (the menu key too),
+     * asks for its menu (`send-menu`, `SendMenuDetail`): the chat's composer
+     * offers sending without sound and scheduling there. Never in an edit.
+     */
+    @property({ type: Boolean }) sendMenu = false;
+
     /** Offer the mic when there is nothing to send and a recorder exists. */
     @property({ type: Boolean }) voice = false;
+
+    /**
+     * Words only: no Attach button, and a file pasted or dropped is not
+     * taken. A secret chat's (OTR carries text alone, and libtacky refuses
+     * the rest rather than send it in the clear).
+     */
+    @property({ type: Boolean }) textOnly = false;
 
     /**
      * Where to ask for the clipboard's picture when a paste arrives with
@@ -772,6 +939,70 @@ export class AimComposer extends LitElement {
         e.preventDefault();
     };
 
+    // -- the Send button's menu ------------------------------------------
+
+    #sendHold: ReturnType<typeof setTimeout> | undefined;
+    /**
+     * When the menu opened from a held press (ms), so the click its release
+     * makes is not a send; 0 when none. A release the menu's overlay took
+     * never clicks here, so the mark goes stale rather than eating a later
+     * Send.
+     */
+    #sendHeldAt = 0;
+
+    #menuAllowed(): boolean {
+        if (!this.sendMenu || this.editing || this.disabled) return false;
+        return !!this.draft.trim() || this.tray.length > 0;
+    }
+
+    #onSendDown = (e: PointerEvent) => {
+        this.#keepCaret(e);
+        this.#sendHeldAt = 0;
+        clearTimeout(this.#sendHold);
+        // A mouse's right button is the context menu's, not a hold.
+        if (e.button !== 0 || !this.#menuAllowed()) return;
+        const x = e.clientX;
+        const y = e.clientY;
+        this.#sendHold = setTimeout(() => {
+            this.#sendHold = undefined;
+            this.#sendHeldAt = Date.now();
+            this.#openSendMenu(x, y);
+        }, LONG_PRESS_MS);
+    };
+
+    #onSendUp = () => {
+        clearTimeout(this.#sendHold);
+        this.#sendHold = undefined;
+    };
+
+    /** The release after a hold that opened the menu sends nothing. */
+    #onSendClick = (e: Event) => {
+        const held = this.#sendHeldAt && Date.now() - this.#sendHeldAt < 3000;
+        this.#sendHeldAt = 0;
+        if (held) e.preventDefault();
+    };
+
+    #onSendContext = (e: MouseEvent) => {
+        e.preventDefault();
+        clearTimeout(this.#sendHold);
+        this.#sendHold = undefined;
+        // A touch's long press brings the context menu too: once is enough.
+        if ((this.#sendHeldAt && Date.now() - this.#sendHeldAt < 3000) || !this.#menuAllowed()) return;
+        let { clientX: x, clientY: y } = e;
+        if (!x && !y) {
+            // The menu key: under the button.
+            const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+            x = r ? r.left + r.width / 2 : 0;
+            y = r ? r.top : 0;
+        }
+        this.#openSendMenu(x, y);
+    };
+
+    #openSendMenu(x: number, y: number) {
+        const detail: SendMenuDetail = { x, y, send: (opts) => this.#send(opts) };
+        this.#fire('send-menu', detail);
+    }
+
     /**
      * What in the composer holds the focus -- the field, a button reached
      * by Tab, or nothing -- from `focusin` and `focusout` on the form, so a
@@ -814,19 +1045,19 @@ export class AimComposer extends LitElement {
     }
 
     override render() {
-        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing);
-        const mic = composerAction({
+        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
+        const mic = !this.emptySends && !this.textOnly && composerAction({
             draft: this.draft,
             tray: this.tray.length,
             editing: this.editing,
             recorder: this.voice,
             disabled: this.disabled,
         }) === 'record';
-        return html`${this.#banner()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
+        return html`${this.#banner()} ${this.#linkChip()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
             ${this.armed ? html`<p class="record-hint enter-hint" role="status">${t('Enter again to send')}</p>` : nothing}
-            ${this.#pickerList()}
+            ${this.#pickerList()} ${this.#commandList()}
             <slot name="popover"></slot>
             <form
             @submit=${this.#onSubmit}
@@ -840,17 +1071,24 @@ export class AimComposer extends LitElement {
         >
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
-            <button
-                class="attach"
-                type="button"
-                ?disabled=${this.disabled}
-                title=${t('Attach a file')}
-                @pointerdown=${this.#keepCaret}
-                @mousedown=${this.#keepCaret}
-                @click=${this.#pick}
-            >
-                ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
-            </button>
+            ${this.textOnly
+                ? nothing
+                : html`<button
+                      class="attach"
+                      type="button"
+                      ?disabled=${this.disabled}
+                      title=${t('Attach a file')}
+                      aria-haspopup=${this.attachMenu ? 'menu' : nothing}
+                      @pointerdown=${this.#onAttachDown}
+                      @pointerup=${this.#onAttachUp}
+                      @pointerleave=${this.#onAttachUp}
+                      @pointercancel=${this.#onAttachUp}
+                      @mousedown=${this.#keepCaret}
+                      @click=${this.#onAttach}
+                      @contextmenu=${this.#onAttachContext}
+                  >
+                      ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
+                  </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
                 ?hidden=${!!this.rec}
@@ -871,6 +1109,20 @@ export class AimComposer extends LitElement {
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
+            ${this.commands.length && !this.rec
+                ? html`<button
+                      class="stickers commands"
+                      type="button"
+                      ?disabled=${this.disabled}
+                      title=${t('Bot commands')}
+                      aria-haspopup="listbox"
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${this.#toggleCommands}
+                  >
+                      ${icon('slashCommand', 22)}<span class="sr-only">${t('Bot commands')}</span>
+                  </button>`
+                : nothing}
             ${this.stickers && !this.rec
                 ? html`<button
                       class="stickers"
@@ -891,16 +1143,70 @@ export class AimComposer extends LitElement {
                       type="submit"
                       ?disabled=${this.disabled || !canSend}
                       title=${t('Send')}
-                      @pointerdown=${this.#keepCaret}
+                      @pointerdown=${this.#onSendDown}
+                      @pointerup=${this.#onSendUp}
+                      @pointerleave=${this.#onSendUp}
+                      @pointercancel=${this.#onSendUp}
                       @mousedown=${this.#keepCaret}
+                      @click=${this.#onSendClick}
+                      @contextmenu=${this.#onSendContext}
                   >
                       ${icon('send', 22)}<span class="sr-only">${t('Send')}</span>
                   </button>`}
         </form>`;
     }
 
+    /** The Android back gesture's and the document's Esc's step into the layers below (`#dismissLayer`). */
+    #offLayer: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#offLayer ??= onDismissLayer(this.#dismissLayer);
+    }
+
+    /**
+     * One step back out of the composer's own layers, innermost first, the
+     * way Esc in the field takes them: a recording (thrown away, as Esc on
+     * the button does), the bot commands, the mention list, the reply or
+     * edit banner, the attachment tray. The Android back gesture
+     * (state/shell.ts) asked the sheets, the menu and the dialog first,
+     * then these, and only then closes the chat at a phone's width: before,
+     * it skipped them and the chat closed with the reply or the recording
+     * in it (the UI audit of 2026-10-27, C6). The shell's add-account sheet
+     * over everything goes first; it registered before this did. False when
+     * none was up.
+     */
+    #dismissLayer = (): boolean => {
+        if (!this.isConnected) return false;
+        const shell = document.querySelector('aim-app-shell');
+        if (shell?.shadowRoot?.querySelector('aim-add-account')) return false;
+        if (this.rec) {
+            void this.#stopVoice(false);
+            return true;
+        }
+        if (this.cmdPicker) {
+            this.cmdPicker = null;
+            return true;
+        }
+        if (this.mentionPicker) {
+            this.#closePicker();
+            return true;
+        }
+        if (this.banner) {
+            this.#fire('cancel-banner', {});
+            return true;
+        }
+        if (this.tray.length) {
+            for (const f of this.tray) this.#fire('unattach', { id: f.id });
+            return true;
+        }
+        return false;
+    };
+
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offLayer?.();
+        this.#offLayer = null;
         this.#closePicker();
         this.#recorder?.cancel();
         // The recording bar goes with the recorder, should the field come back.
@@ -1181,8 +1487,9 @@ export class AimComposer extends LitElement {
     #banner() {
         const b = this.banner;
         if (!b) return nothing;
-        return html`<div class="banner" role="status">
-            <span class="bar"></span>
+        return html`<div class="banner ${b.forward ? 'forward' : ''}" role="status">
+            ${b.forward ? html`<span class="arrow">${icon('forward', 22)}</span>` : html`<span class="bar"></span>`}
+            ${b.thumb ? html`<img class="thumb" src=${b.thumb} alt="" />` : nothing}
             <span class="text">
                 <strong>${b.title}</strong>
                 ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}
@@ -1196,6 +1503,80 @@ export class AimComposer extends LitElement {
                 @click=${() => this.#fire('cancel-banner', {})}
             >
                 ${icon('close', 16)}<span class="sr-only">${b.cancel}</span>
+            </button>
+        </div>`;
+    }
+
+    /** The link preview going with the words: the picture, the site and the title, and a cross. */
+    #linkChip() {
+        const p = this.linkPreview;
+        if (!p) return this.#linkOfferChip();
+        const image = safeImage(p.image);
+        let site = p.site ?? '';
+        if (!site) {
+            try {
+                site = new URL(p.url).hostname.replace(/^www\./, '');
+            } catch {
+                site = p.url;
+            }
+        }
+        const label = t('Remove link preview');
+        return html`<div class="banner link-chip" role="status">
+            <span class="bar"></span>
+            ${image ? html`<img class="thumb" src=${image} alt="" />` : nothing}
+            <span class="text">
+                <strong dir="auto">${site}</strong>
+                <span dir="auto">${p.title || p.description || p.url}</span>
+            </span>
+            <button
+                class="x"
+                type="button"
+                title=${label}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('link-preview-dismiss', {})}
+            >
+                ${icon('close', 16)}<span class="sr-only">${label}</span>
+            </button>
+        </div>`;
+    }
+
+    /** A link not yet previewed: its host, "Show preview" and the cross. */
+    #linkOfferChip() {
+        const o = this.linkOffer;
+        if (!o) return nothing;
+        let host = o.url;
+        try {
+            host = new URL(o.url).hostname.replace(/^www\./, '');
+        } catch {
+            /* the address as typed */
+        }
+        const label = t('Remove link preview');
+        return html`<div class="banner link-chip offer" role="status">
+            <span class="bar"></span>
+            <span class="text">
+                <strong dir="auto">${host}</strong>
+                <span>${t('A preview goes with the link when you send it')}</span>
+            </span>
+            <button
+                class="show"
+                type="button"
+                ?disabled=${o.loading}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('link-preview-show', {})}
+            >
+                ${o.loading ? t('Loading…') : t('Show preview')}
+            </button>
+            <button
+                class="x"
+                type="button"
+                title=${label}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('link-preview-dismiss', {})}
+            >
+                ${icon('close', 16)}<span class="sr-only">${label}</span>
             </button>
         </div>`;
     }
@@ -1247,6 +1628,93 @@ export class AimComposer extends LitElement {
         this.#fit();
         this.#fire('draft-input', { text: el.value });
         this.#syncPicker();
+        this.#syncCommands();
+    }
+
+    // -- a bot's commands ----------------------------------------------------
+
+    /** "/" and a word, alone in the field: the commands it begins. */
+    #syncCommands() {
+        const text = this.area?.value ?? this.draft;
+        const m = /^\/(\S*)$/u.exec(text);
+        if (!this.commands.length || !m) {
+            this.cmdPicker = null;
+            return;
+        }
+        const entries = matchCommands(this.commands, m[1]!);
+        this.cmdPicker = entries.length ? { entries, active: Math.min(this.cmdPicker?.active ?? 0, entries.length - 1) } : null;
+    }
+
+    /** The "/" button: every command, or the list put away. */
+    #toggleCommands = () => {
+        this.cmdPicker = this.cmdPicker ? null : { entries: [...this.commands], active: 0 };
+        this.area?.focus();
+    };
+
+    /** A command picked: "/command " in the field, in place of a "/word" begun there. */
+    #pickCommand(c: SlashCommand) {
+        const el = this.area;
+        const now = el?.value ?? this.draft;
+        const rest = now.replace(/^\/\S*\s?/u, '');
+        const next = `${c.command} ${rest}`;
+        this.cmdPicker = null;
+        if (el) {
+            el.value = next;
+            el.setSelectionRange(next.length, next.length);
+            el.focus();
+        }
+        this.draft = next;
+        this.value = next;
+        this.#fit();
+        this.#fire('draft-input', { text: next });
+    }
+
+    /** The command list's own keys while it is up: true when the key was its. */
+    #commandKey(e: KeyboardEvent): boolean {
+        const p = this.cmdPicker;
+        if (!p) return false;
+        const n = p.entries.length;
+        switch (e.key) {
+            case 'ArrowDown':
+                this.cmdPicker = { ...p, active: (p.active + 1) % n };
+                break;
+            case 'ArrowUp':
+                this.cmdPicker = { ...p, active: (p.active - 1 + n) % n };
+                break;
+            case 'Enter':
+            case 'Tab':
+                if (e.shiftKey) return false;
+                this.#pickCommand(p.entries[p.active]!);
+                break;
+            case 'Escape':
+                e.stopPropagation();
+                this.cmdPicker = null;
+                break;
+            default:
+                return false;
+        }
+        e.preventDefault();
+        return true;
+    }
+
+    #commandList() {
+        const p = this.cmdPicker;
+        if (!p || !p.entries.length) return nothing;
+        return html`<ul id="command-picker" class="picker commands" role="listbox" aria-label=${t('Bot commands')}>
+            ${p.entries.map(
+                (c, i) => html`<li
+                    id=${`command-${i}`}
+                    role="option"
+                    aria-selected=${i === p.active ? 'true' : 'false'}
+                    @pointerdown=${this.#keepCaret}
+                    @mousedown=${this.#keepCaret}
+                    @click=${() => this.#pickCommand(c)}
+                >
+                    <span class="all">${icon('slashCommand', 18)}</span
+                    ><span class="nick"><strong>${c.command}</strong>${c.description ? html` <span class="hint">${c.description}</span>` : nothing}</span>
+                </li>`,
+            )}
+        </ul>`;
     }
 
     // -- the @-picker ------------------------------------------------------
@@ -1318,6 +1786,10 @@ export class AimComposer extends LitElement {
         this.draft = next;
         this.value = next;
         this.#fit();
+        // The chat's draft too, as a typed word goes there: the page binds
+        // the field to that draft (live), and its next redraw put the old
+        // text back over the mention.
+        this.#fire('draft-input', { text: next });
     }
 
     /** A line picked: `@prefix` becomes `@Nick `, and whom it names is kept for the send. */
@@ -1417,14 +1889,30 @@ export class AimComposer extends LitElement {
      * border out), and the same rule holds for an empty box, so the box
      * does not move when the first character lands in it. The field becomes
      * a scroller (`.scrolls`) only once max-height holds the words back.
+     *
+     * The composer's own box is held at its height while the field is
+     * released and measured (the user, 2026-10-27: "when i press a key - the
+     * scroll is going slightly up"): released, a field of several lines
+     * drops to one for a moment, the chat's list grows into the room, the
+     * engine clamps the list's scrollTop down, and the scroll event that
+     * follows, after the field's height is back, reads as the reader moving
+     * up and lets go of the bottom.
      */
     #fit() {
         const el = this.area;
         if (!el) return;
-        el.style.height = 'auto';
-        const border = el.offsetHeight - el.clientHeight;
-        el.style.height = `${el.scrollHeight + border}px`;
-        el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
+        const hold = { height: this.style.height, boxSizing: this.style.boxSizing };
+        this.style.boxSizing = 'border-box';
+        this.style.height = `${this.offsetHeight}px`;
+        try {
+            el.style.height = 'auto';
+            const border = el.offsetHeight - el.clientHeight;
+            el.style.height = `${el.scrollHeight + border}px`;
+            el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
+        } finally {
+            this.style.height = hold.height;
+            this.style.boxSizing = hold.boxSizing;
+        }
     }
 
     #fire(name: string, detail: unknown) {
@@ -1442,6 +1930,11 @@ export class AimComposer extends LitElement {
      * the page had no use for: `edit-newest` is cancelable, and only a
      * listener that took it stops the caret moving.
      *
+     * Ctrl+Up (or Cmd+Up: a Mac's Mission Control keeps Ctrl+Up) asks to
+     * reply to the newest message, then each older one, Ctrl+Down to step
+     * back toward the newest and past it out of the reply (`reply-step`,
+     * cancelable as `edit-newest` is; not during an edit).
+     *
      * Tab types a tab into the message instead of moving the focus on to
      * the mic or Send (the user, 2026-10-16: "TAB is not working in chat");
      * Shift+Tab still leaves the field, so the keyboard is never trapped in
@@ -1453,6 +1946,7 @@ export class AimComposer extends LitElement {
         // Any other key disarms a first Enter; a bare modifier, or the
         // unnamed key a soft keyboard sends before its input, does not.
         if (!/^(Enter|Shift|Control|Alt|Meta|Unidentified|Process)$/.test(e.key)) this.armed = false;
+        if (this.#commandKey(e)) return;
         if (this.#pickerKey(e)) return;
         if (this.newlineEnter) {
             if (this.#newlineEnterKey(e)) return;
@@ -1460,6 +1954,18 @@ export class AimComposer extends LitElement {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             this.#send();
+            return;
+        }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            if (this.editing) return;
+            const asked = new CustomEvent('reply-step', {
+                detail: { older: e.key === 'ArrowUp' },
+                bubbles: true,
+                composed: true,
+                cancelable: true,
+            });
+            this.dispatchEvent(asked);
+            if (asked.defaultPrevented) e.preventDefault();
             return;
         }
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -1520,13 +2026,13 @@ export class AimComposer extends LitElement {
     }
 
     /**
-     * Enter in new-line mode: Ctrl+Enter or Cmd+Enter sends, any other Enter
-     * is the field's own line break and never arms. True when the key was
-     * taken here.
+     * Enter in new-line mode, a desktop's the other way round: Shift+Enter,
+     * Ctrl+Enter or Cmd+Enter sends, any other Enter is the field's own line
+     * break and never arms. True when the key was taken here.
      */
     #newlineEnterKey(e: KeyboardEvent): boolean {
         if (e.key !== 'Enter') return false;
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        if ((e.ctrlKey || e.metaKey || e.shiftKey) && !e.altKey) {
             e.preventDefault();
             this.#send();
         }
@@ -1596,27 +2102,95 @@ export class AimComposer extends LitElement {
         if (this.#focused && this.#focused !== this.area) this.area?.focus();
     }
 
-    #send() {
+    #send(opts: { silent?: boolean; at?: number } = {}) {
         this.armed = false;
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
         const body = this.draft.trim();
-        if (!body && (!this.tray.length || this.editing)) return;
+        if (!body && !this.emptySends && (!this.tray.length || this.editing)) return;
+        if (this.longAt > 0 && !this.editing && utf8Length(body) > this.longAt) {
+            const mentions = mentionsIn(body, this.#pending);
+            this.#closePicker();
+            this.cmdPicker = null;
+            this.#fire('long-compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
+            return;
+        }
         this.draft = '';
         this.value = '';
         if (this.area) this.area.style.height = 'auto';
         // Each pick whose `@Nick` is still in the words is a mention; an
         // edit (a correction) carries none.
-        const mentions = this.editing ? [] : mentionsIn(body, this.#pending);
+        // A caption being edited (emptySends) is words a new caption message may carry mentions in.
+        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending);
         this.#pending = [];
         this.#closePicker();
-        this.#fire('compose', { body, mentions });
+        this.cmdPicker = null;
+        this.#fire('compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
     }
 
     // -- files ---------------------------------------------------------
 
     #pick() {
         this.picker?.click();
+    }
+
+    // -- the paperclip ----------------------------------------------------
+
+    #attachHold: ReturnType<typeof setTimeout> | undefined;
+    /** When a held press opened the attach menu (ms), so its release picks no file; 0 when none. */
+    #attachHeldAt = 0;
+
+    #onAttachDown = (e: PointerEvent) => {
+        this.#keepCaret(e);
+        this.#attachHeldAt = 0;
+        clearTimeout(this.#attachHold);
+        // A mouse's right button is the context menu's, not a hold.
+        if (e.button !== 0 || !this.attachMenu) return;
+        const button = e.currentTarget as HTMLElement;
+        this.#attachHold = setTimeout(() => {
+            this.#attachHold = undefined;
+            this.#attachHeldAt = Date.now();
+            this.#openAttachMenu(button);
+        }, LONG_PRESS_MS);
+    };
+
+    #onAttachUp = () => {
+        clearTimeout(this.#attachHold);
+        this.#attachHold = undefined;
+    };
+
+    #attachHeld(): boolean {
+        return !!this.#attachHeldAt && Date.now() - this.#attachHeldAt < 3000;
+    }
+
+    /** The paperclip clicked or tapped: the file picker, unless the press was held into the menu. */
+    #onAttach = (e: MouseEvent) => {
+        const held = this.#attachHeld();
+        this.#attachHeldAt = 0;
+        if (held) return e.preventDefault();
+        this.#pick();
+    };
+
+    /** A right click, the menu key or the engine's own long-press event: the attach menu. */
+    #onAttachContext = (e: MouseEvent) => {
+        e.preventDefault();
+        clearTimeout(this.#attachHold);
+        this.#attachHold = undefined;
+        // A touch's long press brings the context menu too: once is enough.
+        if (!this.attachMenu || this.#attachHeld()) return;
+        // Should the engine's menu event beat the hold, the release's click still picks nothing.
+        this.#attachHeldAt = Date.now();
+        this.#openAttachMenu(e.currentTarget as HTMLElement);
+    };
+
+    #openAttachMenu(button: HTMLElement) {
+        const r = button.getBoundingClientRect();
+        this.#fire('attach-menu', { x: r.left, y: r.top, bottom: r.bottom });
+    }
+
+    /** Open the file picker: the attach menu's File. */
+    pickFiles(): void {
+        this.#pick();
     }
 
     #onPicked(e: Event) {
@@ -1637,6 +2211,8 @@ export class AimComposer extends LitElement {
     #onPaste(e: ClipboardEvent) {
         const data = e.clipboardData;
         if (!data) return;
+        // A paste of text goes on as one; a file is not taken here.
+        if (this.textOnly) return;
         const files = pastedFiles(data);
         // A picture copied from the page itself (the media viewer's "Copy
         // Image") puts its address beside it as the text: a `blob:` URL
@@ -1676,7 +2252,7 @@ export class AimComposer extends LitElement {
     }
 
     #onDragOver(e: DragEvent) {
-        if (!e.dataTransfer?.types.includes('Files')) return;
+        if (this.textOnly || !e.dataTransfer?.types.includes('Files')) return;
         e.preventDefault();
         this.toggleAttribute('dragging', true);
     }
@@ -1695,14 +2271,14 @@ export class AimComposer extends LitElement {
         const files = e.dataTransfer?.files;
         // A disabled field takes nothing: the drop goes on to the chat page,
         // which keeps the files in the chat's draft.
-        if (!files?.length || this.disabled) return;
+        if (!files?.length || this.disabled || this.textOnly) return;
         e.preventDefault();
         this.#attach(files);
     }
 
     #attach(files: FileList | File[] | null) {
         const list = [...(files ?? [])];
-        if (!list.length || this.disabled) return;
+        if (!list.length || this.disabled || this.textOnly) return;
         this.dispatchEvent(new CustomEvent('attach', { detail: { files: list }, bubbles: true, composed: true }));
     }
 }

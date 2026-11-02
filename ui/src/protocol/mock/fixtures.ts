@@ -43,7 +43,7 @@ function text(body: string, extra: Partial<MessageContent> = {}): MessageContent
     return { type: 'text', body, ...extra };
 }
 
-function media(caption: string, attachments: Attachment[]): MessageContent {
+export function media(caption: string, attachments: Attachment[]): MessageContent {
     return { type: 'media', caption, attachments };
 }
 
@@ -81,9 +81,18 @@ function line(...runs: Array<StyledRun | StyledRun[]>): StyledBlock {
     return { kind: 'plain', runs: runs.flat() };
 }
 
-/** Microseconds, which is the only unit any timestamp here is in. */
+/**
+ * Microseconds, which is the only unit any timestamp here is in. Never the
+ * same twice: a row's timestamp is unique within its chat in libtacky (the
+ * store's key), and two sends in one millisecond shared one here.
+ */
+let lastUs = 0;
 export function nowUs(): number {
-    return Date.now() * US;
+    const t = Date.now() * US;
+    // Within the millisecond of the last one: the next microsecond. A clock
+    // set back (a test's fake time) is taken as it is.
+    lastUs = t <= lastUs && t > lastUs - US ? lastUs + 1 : t;
+    return lastUs;
 }
 
 /**
@@ -340,10 +349,12 @@ export const HISTORY: Record<string, Message[]> = {
                 body: "358 encrypted messages can't be read on this device",
             },
         }),
+        // Sent quietly (urn:tacky:silent:0): the bell-off by its time.
         msg({
             timestamp: NOW - 26 * HOUR,
             is_outgoing: false,
             nick: 'Mira',
+            silent: true,
             content: media('Photo from the pond', [
                 attachment({
                     url: 'https://example.org/upload/pond.jpg',
@@ -442,6 +453,25 @@ export const HISTORY: Record<string, Message[]> = {
             from_jid: 'tacky@conference.another.im/mira',
             content: text('The notifier is the whole problem. A browser thread cannot block.'),
         }),
+        // mira's group call in the room (XEP-0482 with Muji), still on: the
+        // invite row's Join (rows/call-invite-row.ts, mock/group-calls.ts).
+        msg({
+            timestamp: NOW - 30 * MINUTE,
+            is_outgoing: false,
+            nick: 'mira',
+            from_jid: 'tacky@conference.another.im/mira',
+            content: {
+                type: 'call_invite',
+                room: 'call-7f3a@muc.another.im',
+                id: 'inv-7f3a',
+                inviter: 'mira@example.org',
+                video: false,
+                state: 'pending',
+                active: false,
+                live: true,
+                body: 'mira invites you to a group call',
+            } as unknown as MessageContent,
+        }),
         msg({
             timestamp: NOW - 20 * MINUTE,
             is_outgoing: false,
@@ -458,6 +488,30 @@ export const HISTORY: Record<string, Message[]> = {
             nick: 'Mari Kask',
             from_jid: TELEGRAM_PEER,
             content: text('Tere! Writing from Telegram.'),
+        }),
+        /*
+         * A Telegram GIF through the gateway (#65): a silent MP4 the share
+         * marks urn:tacky:animation:0, which libtacky reads as kind
+         * `animation`: it plays in place, muted and looping, no name.
+         */
+        msg({
+            timestamp: NOW - 50 * HOUR + 2 * MINUTE,
+            is_outgoing: false,
+            nick: 'Mari Kask',
+            from_jid: TELEGRAM_PEER,
+            content: media('', [
+                attachment({
+                    url: 'https://example.org/upload/tg/IMG_5649.MOV',
+                    type: 'file',
+                    name: 'IMG_5649.MOV',
+                    size: 183_402,
+                    mime: 'video/mp4',
+                    kind: 'animation',
+                    width: 480,
+                    height: 270,
+                    duration: 2400,
+                }),
+            ]),
         }),
         msg({
             timestamp: NOW - 49 * HOUR,
@@ -531,6 +585,9 @@ export const CHATS: ChatEntry[] = [
         groups: ['Duck pond'],
         pinned: 0,
         callable: true,
+        // Their one status (libtacky's status module): no mood, so the
+        // phone's own <status/> (people.ts presence.resources).
+        status: 'On the bus',
     },
     {
         jid: 'tacky@conference.another.im',

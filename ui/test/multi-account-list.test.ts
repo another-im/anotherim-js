@@ -223,7 +223,8 @@ describe('the list of every account', () => {
         expect(el.shadowRoot!.querySelector('.acct')).toBeNull();
         expect(unreadTotal(store).of(WORK)).toBe(3);
         expect(el.shadowRoot!.querySelector('.me .others')?.textContent?.trim()).toBe('3');
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        // The accounts are the aux menu's: a right-click on the row (2026-10-27).
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
         const accounts = store.ui.state.menu!.items.filter((i) => i.avatar);
         expect(accounts.map((i) => [i.avatar!.jid, i.checked, i.badge])).toEqual([
             [ANN, true, 0],

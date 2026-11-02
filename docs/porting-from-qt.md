@@ -351,7 +351,7 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt behaviour:** "Delete" on your own non-retracted messages, 1:1 chats only (hidden in rooms). A confirm dialog: "Delete this message? This cannot be undone." The tombstone reads "This message was deleted".
 - **Frames:** `message retract {acc, chat, timestamp}` → `message Retracted`.
 - **JS:** partial. It renders the tombstone but has no action.
-- **Status:** done: own, non-retracted, 1:1 only, on the bubble menu and the selection bar; `store.ui.confirm`. Since 2026-10-25 a message is never deleted (the user: "we are never deleting messages in any protocol. Any retracting is just editing to 'Message retracted', but we keeping its history and can view if we wish"): the row reads "Message retracted" (also as a chat list preview), the confirm says it is retracted for everyone and kept here, and every edited or retracted row's menu has "Edit history" (`views/sheets/message-history.ts`, `message revisions`: the original, each edit, the retraction). No setting: libtacky keeps every form and ignores `preserve_history`.
+- **Status:** done: own, non-retracted, 1:1 only, on the bubble menu and the selection bar; `store.ui.confirm`. Since 2026-10-25 a message is never deleted (the user: "we are never deleting messages in any protocol. Any retracting is just editing to 'Message retracted', but we keeping its history and can view if we wish"): the row reads "Message retracted" (also as a chat list preview), the confirm says it is retracted for everyone and kept here, and an edited or retracted row with kept forms (`has_history`) has "Edit history" in its menu (`views/sheets/message-history.ts`, `message revisions`: the original, each edit, the retraction). All of it is libtacky's `preserve_history`, the master switch (the user, 2026-10-25: "default is on, preserve"), shown as "Preserve complete history" in Privacy and security: off, nothing is kept, Delete's confirm says so, and turning it off asks first and erases what was kept.
 
 ### C5. Reactions — size S
 - **Qt behaviour:** a quick bar (👍 ❤️ 😂 😮 😢 🙏) opens with the context menu. Chips show counts with your own reactions outlined, and tapping a chip toggles it.
@@ -688,7 +688,7 @@ What the client does with them:
   - `omemo set_blind_trust {acc, value:0|1}` — notify
   - Events: `omemo TrustList {acc, jid, trustList}`, `omemo BlindTrust {acc, value}`; re-read on connected.
 - **JS:** missing. `omemoTrustList` and `omemoTrust` exist but are unused; `blind_trust`, `own_fingerprint` and `device_id` are absent.
-- **Status:** done. `state/omemo.ts` (`omemoDevices(store, acc, jid)`, one controller per pair) and `views/trust-list.ts`: `<aim-trust-list .store .acc .jid ?own>`, with `<aim-trust-picker>` inside; `views/fingerprint.ts`: `<aim-fingerprint .value .note .ui>` (8-hex groups in Qt's `columnsFor` columns, click copies with spaces, and fires `copy-fingerprint`). With `own`, this device's fingerprint, the blind-trust switch and "Other devices" head the list. The picker is tap-only (no drag).
+- **Status:** done, then reshaped (2026-11-01, the OMEMO keys window after Gajim's key list): the three-way picker gave way to the trust word as a button opening a menu of Verified (`trusted`), Accepted (`trusted`, `blind: 1`) and Not trusted, with no Undecided; "Set all" became "Set all keys…" at the foot (`setAllLevel`, active keys only). `state/omemo.ts` (`omemoDevices(store, acc, jid)`, one controller per pair) and `views/trust-list.ts`: `<aim-trust-list .store .acc .jid ?own>`; `views/fingerprint.ts`: `<aim-fingerprint .value .note .ui ?colored>` (8-hex groups, in colour each by its first byte with `colored` in Qt's `columnsFor` columns, click copies with spaces, and fires `copy-fingerprint`). With `own`, this device's fingerprint, the blind-trust switch and "Other devices" head the list. The picker is tap-only (no drag).
 
 ### F2. Per-chat encryption switch — size S
 - **Qt behaviour:** a padlock in the composer, 1:1 only. It is drawn only once the state is known. Tap toggles; long-press or right-click opens a menu with "OMEMO keys…" (the contact page). When encryption is on, keys are fetched in advance once per chat per session.
@@ -699,7 +699,7 @@ What the client does with them:
   - `omemo prepare_chat {acc, jid}` — **notify only**: its reply shape blocks a request
   - Event `omemo Enabled {acc, jid, value}`; re-read on connected.
 - **JS:** missing. It only draws a 🔒 on rows with `encryption=="omemo"`.
-- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's).
+- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's). Since 2026-11-01 the padlock is in the chat header and its gestures are the other way round: a tap opens the OMEMO keys window (`encryption-info`), a right click, a long press or the context-menu key a two-entry selector, OMEMO or No encryption (chat-view.ts `#lockSelector`); a chat that cannot be encrypted keeps the tap menu that says why.
 
 ---
 
@@ -838,7 +838,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 | Ctrl+V (composer) | Paste files or image | `ChatPage.qml` |
 | Digits, Backspace | PIN pad | `PinPad.qml` |
 
-**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), and Esc where Qt has it -- the call sheet (minimizes; it never hangs up or declines), chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab.
+**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), and Esc where Qt has it -- the call sheet (minimizes; it never hangs up or declines), chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab. Beyond Qt, in the composer (as Telegram Desktop): Ctrl+Up (Cmd+Up too, since a Mac's Mission Control takes Ctrl+Up) replies to the newest message, again to each older one; Ctrl+Down steps back and past the newest drops the reply (`replyStep` in `views/chat-actions.ts`, the composer's `reply-step` event, in the chat and the thread pane).
 
 ---
 

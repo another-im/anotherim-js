@@ -53,6 +53,8 @@ async function search(el: Prefs, text: string) {
     field.value = text;
     field.dispatchEvent(new Event('input'));
     await el.updateComplete;
+    // The Notifications page's rows come a render later and are thinned then.
+    await wait(5);
 }
 
 /** The titles of the rows a search left showing, and the pages they are on. */
@@ -75,11 +77,14 @@ describe('the settings search', () => {
         expect(root.querySelector('.categories')).not.toBeNull();
         await search(el, 'enter');
         expect(root.querySelector('.categories')).toBeNull();
-        expect(shown(root).rows).toContain('Enter key');
-        expect(shown(root).pages).toEqual(['Appearance']);
+        expect(shown(root).rows).toContain('Send with a double Enter');
+        expect(shown(root).pages).toEqual(['Chats']);
         // A choice's own label finds its row; case and extra spaces do not matter.
-        await search(el, '  NEW   line ');
-        expect(shown(root).rows).toContain('Enter key');
+        await search(el, '  NIGHT   ');
+        expect(shown(root).pages).toContain('Appearance');
+        // A subtitle's words find its row too.
+        await search(el, '  ENTER   again sends ');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         // Every word has to be somewhere about the row: its page's title counts.
         await search(el, 'calls camera');
         expect(shown(root).pages).toEqual(['Calls']);
@@ -89,10 +94,10 @@ describe('the settings search', () => {
 
     it('works the rows it found where they are, and says when nothing matches', async () => {
         const { backend, store, root, el } = await prefsOf(true);
-        await search(el, 'enter key');
-        root.querySelector<HTMLButtonElement>('[data-group="enter-mode"] [data-value="0"]')!.click();
+        await search(el, 'double enter');
+        root.querySelector<HTMLButtonElement>('.switch.double-enter')!.click();
         await wait(20);
-        expect(preferences(store).get(ENTER_MODE)).toBe('0');
+        expect(preferences(store).get(ENTER_MODE)).toBe('1');
         await search(el, 'zzzz no such setting');
         expect(shown(root).rows).toEqual([]);
         expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(false);
@@ -100,10 +105,113 @@ describe('the settings search', () => {
         await backend.stop();
     });
 
+    it('still finds the sticker packs, which moved to the account menu, and opens them for the account in front', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, store, root, el } = await prefsOf(narrow);
+            // Not in Settings any more; Show stickers (how a sticker is drawn)
+            // and Auto-download stickers stay, on Chats.
+            expect(root.querySelector('.sticker-packs')).toBeNull();
+            await search(el, 'stickers');
+            expect(shown(root).pages).toEqual(['Chats', 'Account settings']);
+            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers…']);
+            root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
+            expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
+            // Back returns to the search.
+            expect(store.ui.back()).toBe(true);
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+            await el.updateComplete;
+            expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('stickers');
+            // A search for something else leaves the group out.
+            await search(el, 'enter key');
+            expect(shown(root).pages).not.toContain('Account settings');
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('finds Add an account, and opens the sign-in sheet from it', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, store, root, el } = await prefsOf(narrow);
+            await search(el, 'add account');
+            expect(shown(root).rows).toEqual(['Add an account…']);
+            let asked = 0;
+            el.addEventListener('add-account', () => asked++);
+            root.querySelector<HTMLButtonElement>('.results .add-account')!.click();
+            expect(asked).toBe(1);
+            expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('preferences');
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("finds what moved from Settings, Accounts to the account menu, and opens it on the account page of the one in front, at its card", async () => {
+        for (const narrow of [true, false]) {
+            const { backend, store, root, el } = await prefsOf(narrow);
+            for (const [words, row, card] of [
+                ['password', 'Account', 'account'],
+                ['push', 'Push', 'push'],
+                ['blocked', 'Blocked contacts…', 'blocked'],
+                ['link a device', 'Link a device', 'link-device'],
+                ['disable account', 'Disable account', 'danger'],
+                ['log out', 'Log out…', 'danger'],
+            ] as const) {
+                await search(el, words);
+                expect(shown(root).pages).toContain('Account settings');
+                expect(shown(root).rows).toContain(row);
+                const link = [...root.querySelectorAll<HTMLButtonElement>('.account-results .account-link')].find(
+                    (b) => !b.classList.contains('search-miss') && b.querySelector('.title')?.textContent?.trim() === row,
+                )!;
+                link.click();
+                expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: store.state.activeAccount, card } });
+                expect(store.ui.back()).toBe(true);
+                expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+            }
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('finds what moved under its new place: database encryption on Media and storage, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, root, el } = await prefsOf(narrow);
+            await search(el, 'database encryption');
+            expect(shown(root).pages).toEqual(['Media and storage']);
+            expect(shown(root).rows).toContain('Database encryption');
+            // Media and storage's rows of 2026-11-01, and none of what went.
+            await search(el, 'attachments encryption');
+            expect(shown(root).rows).toEqual(['Attachments encryption']);
+            await search(el, 'back up');
+            expect(shown(root).rows).toEqual(['Back up…']);
+            await search(el, 'log level');
+            expect(shown(root).pages).toEqual(['Media and storage']);
+            for (const gone of ['keep attachments decrypted', 'advanced', 'diagnostics', 'copy all', 'sent-file']) {
+                await search(el, gone);
+                expect(shown(root).rows, gone).toEqual([]);
+            }
+            await search(el, 'combine');
+            expect(shown(root).pages).toEqual(['Notifications']);
+            expect(shown(root).rows).toEqual(['Combine notifications']);
+            await search(el, 'auto-download');
+            expect(shown(root).pages).toEqual(['Chats', 'Media and storage']);
+            expect(shown(root).rows).toEqual(['Auto-download stickers', 'Auto-download from contacts']);
+            await search(el, 'other servers');
+            expect(shown(root).rows).toEqual([]);
+            await search(el, 'accent');
+            expect(shown(root).pages).toEqual(['Appearance']);
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('ignores diacritics, so a plain letter finds an accented one', async () => {
         const { backend, root, el } = await prefsOf(true);
         await search(el, 'Énter');
-        expect(shown(root).rows).toContain('Enter key');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         await backend.stop();
     });
 
@@ -123,7 +231,7 @@ describe('the settings search', () => {
         expect(root.querySelector('.side input.search')).not.toBeNull();
         await search(el, 'enter');
         expect(root.querySelector('.pane .page-title')!.textContent).toBe('Search results');
-        expect(shown(root).rows).toContain('Enter key');
+        expect(shown(root).rows).toContain('Send with a double Enter');
         expect(root.querySelector('.nav-item[aria-current]')).toBeNull();
         root.querySelector<HTMLButtonElement>('.nav-item[data-section="calls"]')!.click();
         await el.updateComplete;

@@ -13,6 +13,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
 import '../src/views/muc-details.js';
+import { WAIT, waitUntil } from './timing.js';
 
 /*
  * A room we cannot write to (the user, 2026-10-18: a friend's join failed,
@@ -112,7 +113,7 @@ async function page() {
     store.subscribe(draw);
     document.body.appendChild(view);
     // Connected, as the mock says after its start-up.
-    for (let i = 0; i < 50 && store.state.connState[store.state.activeAccount] !== 'connected'; i++) await settle();
+    await waitUntil(() => store.state.connState[store.state.activeAccount] === 'connected');
     const acc = store.state.activeAccount;
     const redraw = async () => {
         await settle(60);
@@ -240,7 +241,7 @@ describe("a room's header", () => {
         const p = await page();
         const line = () => p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim();
         // The mock's room has a subject once it is in.
-        await vi.waitFor(() => expect(line()).toBe('Tacky in the browser -- stage 5 is the crux'));
+        await vi.waitFor(() => expect(line()).toBe('Tacky in the browser -- stage 5 is the crux'), WAIT);
         expect(p.view.shadowRoot!.querySelector('header .subject')!.classList.contains('room-line')).toBe(true);
         p.event('muc', 'RoomInfo', { acc: p.acc, jid: ROOM, info: { jid: ROOM, fetched: true, description: 'Where the tacky folk talk', occupants: 6 } });
         await p.redraw();

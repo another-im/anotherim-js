@@ -14,7 +14,8 @@ Preferences: [docs/delivery.md](delivery.md).
 
 Whatever shows a notice, it is one per chat, replaced as messages arrive,
 withdrawn on `message <OwnRead>` (read here, in another tab, or on another
-device), and a click opens the chat -- `NotificationController.cpp` and
+device; on Android also `notify <SealedRead>` and a read push, "Read
+elsewhere" below), and a click opens the chat -- `NotificationController.cpp` and
 `FdoNotifier.cpp`'s behaviour. tacky decides *whether* a message alerts (the
 read watermark and a short delay; `taco_notify`), so the UI shows every
 `<Notify>`.
@@ -213,6 +214,38 @@ the pushes:
   expedited job may start there, has the network while it runs, and is
   run again if the process dies. On API 30 WorkManager runs it as a
   foreground service with a quiet "Checking for new messages" notice.
+- **Read elsewhere.** The user, 2026-11-01: "739 new notifications" on
+  the phone for alice's chat, answered all along on the desktop, where
+  Conversations and Monal withdraw a chat's notices once it is read or
+  answered anywhere. The page withdraws on `message <OwnRead>`, but in the
+  background its WebView is paused, and with the messages locked (the
+  screen off over a secure lock, which is most of a phone's day) the
+  backend runs the call tier, whose session stays up and tells every
+  message as `notify <Sealed>`: `SealedNotices.kt` counted them from the
+  first the process heard, and nothing ever said the chat was read. The
+  shell now hears it itself: `native_calls.rs` hands Kotlin
+  `message <OwnRead>` (a full session, the page paused) and libtacky's
+  `notify <SealedRead>` (since its fix/call-tier-sealed-read: the call
+  tier saw our own send's carbon, a `<displayed/>` marker's carbon, or a
+  XEP-0490 read position of ours, for that chat) as `message.OwnRead` and
+  `notify.SealedRead` (`call_events.rs` `read_event`), and
+  `ShellNotifications.readElsewhere` withdraws the chat's notice, whoever
+  put it up, drops a summary a push job kept for it (`PushConnect.forget`)
+  and starts the chat's count from one again. The page does the same for
+  `<SealedRead>` while it is in front. A phone whose session is gone (the
+  process killed, the socket cut by Doze) hears neither; for it the
+  server has to say so with a push, which mod_apush does not do yet: it
+  clears the chat's count and holds the other devices' pushes for the
+  grace period when the user reads or writes, and sends nothing. The app
+  is ready for one: a sealed summary of `kind: "read"` (or an explicit
+  `count: 0`) naming the chat (`push_crypto.rs` `summary_of`, `read`) goes
+  to Kotlin as `kind: read` (`push_android.rs`), and
+  `PushServiceImpl.deliver` withdraws the chat's notice with it, wakes
+  nothing and shows nothing. The Android page asks for these pushes with
+  `apushRead: "1"` on its registrations (`ShellPush.reads`, `state/push.ts`),
+  which a server that does not know the field keeps and ignores; a
+  desktop or a browser does not ask, since they would show it as a
+  message. What mod_apush needs for it is under "Left to do".
 - **Unlocked by this device.** An encrypted store may also be opened by
   keys this phone keeps: Preferences, Lock and encryption, "Unlock with
   this device" (Android only, on an encrypted store). Since the split
@@ -271,20 +304,75 @@ the pushes:
   still breaks the run). So while the app is not open, a
   message push is a summary ("who and how many"), never the fetched
   message: the messages need the person, who is not there for a push.
-  Full notices come while the app is open and the phone unlocked: since
-  2026-10-25 the messages lock with the phone (`DeviceLock.kt`,
-  `ui/src/state/device-lock.ts`). As the screen goes off over a secure
-  keyguard, no call up, the shell sends `storage close_main` itself (the
-  page is asleep): libtacky shuts the main tier and drops K2, the
-  sessions go on in the call tier, and what arrives is kept sealed for
-  the main tier and filed when it opens. The page reloads on `storage
+  Full notices come while the messages are open. Since 2026-10-27 they
+  need the fingerprint again only once the app's task is gone,
+  Kraken-style (`DeviceLock.kt`, `ui/src/state/device-lock.ts`), and
+  behind a secure lock screen they close as the phone locks (the screen
+  going off over the keyguard, which also seals the notices' words) and
+  open again by themselves as it is unlocked (`ACTION_USER_PRESENT`, the
+  screen on with no keyguard locked, the activity in front with none):
+  `Relock.kt` holds a copy of K2, wrapped under a Keystore key of its own
+  made with `setUnlockedDeviceRequired(true)` and no per-use
+  authentication, in the process's memory only, made whenever K2 last
+  opened the tier through Kotlin (the fingerprint's `open-main`, `on`,
+  `split`, and each reopen) and used once; behind the lock screen the
+  Keystore refuses that key to the app itself. At the unlock the
+  biometrics are looked at first, then `unlock {mainKey}` from `call`
+  with no prompt, and the page reloads into the messages, the chat that
+  was on screen opened again (its newest messages, not the scroll
+  position); the reloaded gate shows only "Loading…" meanwhile
+  (`deviceRelockPending()`, `__anotherRelock(opened)`; after 15 s with no
+  word the gate offers the fingerprint). A split store open at the lock
+  closes even with no copy held (the Keystore would not make one, the
+  phone locked while K2 was opening the tier): the page is told
+  `__anotherDeviceLocked('fingerprint')` and the gate says the unlock
+  asks for the fingerprint this time. Locks, reopens and closes run in
+  order on one worker, so a screen-off heard during a reopen closes the
+  tier again, and an open that ends with the phone locked is closed at
+  once. Before each close the page publishes its drafts
+  (`deviceLockFlushed(seq)`, at most a second; `seq` is the number
+  `__anotherDeviceLocked(kind, seq)` gave, so a late answer to an earlier
+  close releases no later one). A close libtacky holds back
+  for a call or a transfer leaves the store `unlocked`; meanwhile the
+  page takes that as `call` (`deviceClosePending(status)`), so a fresh
+  window asks for the fingerprint, which calls the held close off. After
+  "Lock now" the live page is told too (`__anotherCloseHeld(pending)`):
+  it puts the chats behind the gate without a reload (the call's media
+  lives in the page) and says the close waits for the call; the close
+  carried out later reloads it. A silent reopen over a held close goes
+  through the same call-off, which opens the tier with the copy's K2
+  where the close went through meanwhile. A lock heard between the
+  fingerprint's open and the copy made after it drops that copy. Any
+  time in the background closes nothing. The shell sends `storage close_main` for
+  good, the copy dropped, when the task goes (a swipe from Recents:
+  `onTaskRemoved` of ConnectedService or CallService, the activity
+  finishing for good, or a fresh window in a process whose earlier one
+  is gone), when the phone's biometrics change (`EnrolmentProbe.kt`, a
+  Keystore key with `setInvalidatedByBiometricEnrollment(true)`), at
+  "Lock now" (Settings, Privacy), and, on a phone with no secure lock
+  screen, whenever the activity stops (not for a picker the app opened
+  itself; no copy is ever made there, `setUnlockedDeviceRequired` meaning
+  nothing without a secure lock). A process that dies takes K2 and the
+  copy with it. On a close libtacky
+  shuts the main tier and drops K2, the sessions go on in the call tier,
+  what arrives is kept sealed for the main tier and filed when it opens,
+  and the call tier walks the archive for what the server kept meanwhile.
+  K2's Keystore key needs a fresh prompt for every use and
+  `setUnlockedDeviceRequired(true)`, and the copy's key the latter, so
+  behind the lock screen not even the live process can unwrap the copy
+  (K2 reaches libtacky as base64 in JVM strings, released, not zeroed,
+  so earlier copies may linger in freed memory of the process);
+  the open tier's keys in libtacky's memory are guarded by the phone's
+  own screen lock while it is in use. The page reloads on `storage
   <Locked> -reason main`, keeping only each chat's name and mute state
   (sessionStorage) for the notices of the locked time: libtacky's
   `notify <Sealed>` names the chat and nothing of the message, so they
   read as a push's ("Mira", "2 new messages"; a room only where it is set
   to every message). The gate asks for K2 again when the app is next in
-  front with the phone unlocked; `ACTION_USER_PRESENT` calls off a close
-  libtacky held back for a transfer. Calls are unaffected: a call
+  front with the phone unlocked, unless the shell's reopen is coming or
+  just opened the tier (after "Lock now" it waits for Unlock);
+  coming back in front calls off a close libtacky held back for a
+  transfer on a phone with no secure lock. Calls are unaffected: a call
   push rings from its summary on the native surface, and when the person
   answers, the backend comes up with K1 in the call tier, where the
   propose arrives and the call connects (docs/android-calls.md). An
@@ -406,8 +494,13 @@ one `<Item>` per contact that changed, each delivered in its own task.
 
   Outside a Flatpak every candidate is sent; a dock ignores the IDs it has
   no launcher for. macOS puts N on the Dock icon (Tauri's badge label).
-  Windows shows no count (the taskbar has only an overlay icon); Android's
-  launcher counts the app's notices by itself.
+  On Windows the count is the taskbar button's overlay icon
+  (`ITaskbarList3::SetOverlayIcon`): a red disc with N drawn in white
+  (`src-tauri/src/overlay_badge.rs`, "99+" past 99), cleared at 0, put back
+  when the taskbar makes the button again (`TaskbarButtonCreated`: the
+  window shown from the tray, Explorer restarted); Tauri's
+  `setBadgeCount` does nothing there. Android's launcher counts the app's
+  notices by itself.
 
 ## The installable app
 
@@ -459,3 +552,23 @@ scheme no workers); in `make dev` only with `?sw`.
   matched to a chat at all.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.
+- **A read push from mod_apush** (anotherim-server), for a phone whose
+  session is gone ("Read elsewhere" above). Today (master 3a0b477)
+  `note_activity` only deletes the chat's count, cancels the chat's
+  window and starts the grace period; nothing reaches the other devices.
+  What it should send: when a stanza from one of the account's resources
+  reads or writes a chat (`read_or_written`: a chat or groupchat message
+  with content, a XEP-0333 `<displayed/>`, a XEP-0490 publish), and the
+  chat had a count (something was pushed for it since the last read), one
+  push to each of the account's apush registrations that carries
+  `apushRead` and whose `apushResource` is not the resource that read --
+  at least those the chat was pushed to. The summary, sealed as any:
+  `{"v":2,"kind":"read","account":<account>,"chat":<chat as in the
+  message summaries>}`, nothing else (no name, no count, no id);
+  `apushCollapse` the chat's tag, as a message push of that chat has; in
+  the clear `apushKind: "read"`, so that apushd sends it at FCM's normal
+  priority (a high-priority message that shows nothing is the kind FCM
+  deprioritises) and, for APNs, as nothing the app does not ask for.
+  Never held by the window or the grace period. apushd's FCM module then
+  needs `read` among its kinds (`PushRoute.fcmBody` passes any kind but
+  `wake` through to the summary, which decides).

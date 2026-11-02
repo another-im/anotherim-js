@@ -118,6 +118,12 @@ pub fn count_props(count: i64) -> (i64, bool) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn with_no_home_only_the_system_directories_are_looked_in() {
+        assert_eq!(data_dirs(None, None, None), vec![PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
+        assert_eq!(data_dirs(Some(""), Some(""), Some("")), vec![PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
+    }
+
     fn scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("anotherim-launcher-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

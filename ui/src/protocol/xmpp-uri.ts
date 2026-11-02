@@ -116,6 +116,34 @@ export function deviceLoginFromUri(text: string): DeviceLoginUri | null {
 }
 
 /**
+ * The host a device link's `ws` endpoint names when it is neither the
+ * JID's own domain nor a subdomain of it; '' when it is, or when the link
+ * names no endpoint. libtacky connects a linked account to that endpoint,
+ * so a question about a link from elsewhere must name it (the audit of
+ * 2026-10-27, U2). An endpoint that is no URL is named as written.
+ */
+export function foreignLoginHost(login: Pick<DeviceLoginUri, 'jid' | 'ws'>): string {
+    if (!login.ws) return '';
+    const domain = jidDomain(login.jid);
+    let host: string;
+    try {
+        host = new URL(login.ws).hostname.toLowerCase().replace(/\.$/, '');
+    } catch {
+        return login.ws;
+    }
+    if (!host) return login.ws;
+    if (domain && (host === domain || host.endsWith(`.${domain}`))) return '';
+    return host;
+}
+
+/** The domain of a JID, lower case, without a resource or a trailing dot. */
+export function jidDomain(jid: string): string {
+    const bare = jid.split('/')[0]!;
+    const at = bare.lastIndexOf('@');
+    return (at < 0 ? bare : bare.slice(at + 1)).toLowerCase().replace(/\.$/, '');
+}
+
+/**
  * The device-link URI for a sign-in, the shape `deviceLoginFromUri` reads
  * and the backend's `LoginUri build` writes: every value percent-encoded,
  * since a token is base64 and carries `+`, `/` and `=`; `ws` left out when

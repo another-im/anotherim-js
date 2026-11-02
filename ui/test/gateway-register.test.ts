@@ -156,6 +156,12 @@ describe('registering with a gateway (GatewayRegistration)', () => {
         expect(waitingStage(QR)).toBe(true);
         expect(waitingStage(CODE)).toBe(false);
         expect(waitingStage({ fields: [{ var: 'step', type: 'hidden', value: ['qr'] }] })).toBe(false);
+        // A login stage's form, under the new FORM_TYPE and the one tackygram sent before 0.3.5.
+        const login = (type: string, step: string) => ({ fields: [{ var: 'FORM_TYPE', type: 'hidden', value: [type] }, { var: 'step', type: 'hidden', value: [step] }] });
+        expect(waitingStage(login('urn:tacky:gateway-login:1', 'qr'))).toBe(true);
+        expect(waitingStage(login('urn:tackygram:login:1', 'wait'))).toBe(true);
+        expect(waitingStage(login('urn:tacky:gateway-login:1', 'code'))).toBe(false);
+        expect(waitingStage(login('urn:example:other', 'qr'))).toBe(false);
         reg.start();
         transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
         await vi.advanceTimersByTimeAsync(0);
@@ -172,6 +178,114 @@ describe('registering with a gateway (GatewayRegistration)', () => {
         reg.dispose();
         await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS * 2);
         expect(transport.calls('gateway', 'register')).toHaveLength(2);
+    });
+});
+
+describe('no Back; Cancel drops the login and the next Link starts at the choice (#55, #63)', () => {
+    async function linkSheet() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        store.ui.open('gateway-register', { acc: ACC, jid: 'tg.x', name: 'Telegram' });
+        const id = store.ui.state.sheets.at(-1)!.id;
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { transport, store, el, id, root: el.shadowRoot! };
+    }
+
+    it('shows no Back at any stage; Cancel on the QR code closes the sheet and asks afresh, which drops the login at the gateway', async () => {
+        vi.useFakeTimers();
+        const { transport, el, root } = await linkSheet();
+        transport.answer('gateway', 'registration', { registered: false, instructions: 'Link your Telegram account.', form: PHONE as unknown as JsonValue });
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        expect(root.querySelector('.back')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.next')!.click();
+        transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue, media: { qr: { type: 'image/png', data: 'AAAA' } } });
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        expect(el.registration!.state.form).toEqual(QR);
+        expect(root.querySelector('.back')).toBeNull();
+        // The QR code goes again by itself; Cancel while that round is held.
+        await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS);
+        expect(transport.calls('gateway', 'register')).toHaveLength(2);
+        const asked = transport.calls('gateway', 'registration').length;
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        const cancel = root.querySelector<HTMLButtonElement>('.dismiss')!;
+        expect(cancel.textContent!.trim()).toBe('Cancel');
+        cancel.click();
+        expect(closed).toHaveBeenCalledTimes(1);
+        el.remove();
+        // The sheet gone: a fresh get, which tackygram answers by cancelling the login.
+        expect(transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
+        // The held round's answer goes nowhere, and no round follows.
+        transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue });
+        await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS * 2);
+        expect(transport.calls('gateway', 'register')).toHaveLength(2);
+    });
+
+    it('Esc on a later stage closes the sheet rather than going back a step', async () => {
+        const { transport, store, el, id } = await linkSheet();
+        transport.answer('gateway', 'registration', { registered: false, form: CODE as unknown as JsonValue });
+        await flush();
+        await el.updateComplete;
+        expect(store.ui.back(id)).toBe(true);
+        expect(store.ui.state.sheets.some((s) => s.id === id)).toBe(false);
+        el.remove();
+    });
+
+    it('Link again after a Cancel draws what the gateway answers, the choice of method', async () => {
+        const first = await linkSheet();
+        first.transport.answer('gateway', 'registration', { registered: false, form: QR as unknown as JsonValue });
+        await flush();
+        const asked = first.transport.calls('gateway', 'registration').length;
+        first.el.remove();
+        expect(first.transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
+        const again = await linkSheet();
+        again.transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        await again.el.updateComplete;
+        expect(again.el.registration!.state).toMatchObject({ phase: 'form', form: PHONE });
+        expect(again.root.querySelector('.back')).toBeNull();
+        again.el.remove();
+    });
+
+    it('closed half way through a login (or with the choice sent and unanswered), asks afresh; closed on the method or linked, asks nothing', async () => {
+        const { transport, backend } = await fakeBackend();
+        const reg = new GatewayRegistration(backend, ACC, 'tg.x');
+        reg.start();
+        transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        reg.submit({});
+        transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue });
+        await flush();
+        expect(reg.loginUnderWay).toBe(true);
+        reg.dispose();
+        expect(transport.calls('gateway', 'registration')).toHaveLength(2);
+        // The phone number sent, the code not asked yet: under way too.
+        const sent = await fakeBackend();
+        const mid = new GatewayRegistration(sent.backend, ACC, 'tg.x');
+        mid.start();
+        sent.transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        expect(mid.loginUnderWay).toBe(false);
+        mid.submit({ phone: ['+3725551234'] });
+        expect(mid.loginUnderWay).toBe(true);
+        mid.dispose();
+        expect(sent.transport.calls('gateway', 'registration')).toHaveLength(2);
+        const other = await fakeBackend();
+        const quiet = new GatewayRegistration(other.backend, ACC, 'tg.x');
+        quiet.start();
+        other.transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        quiet.dispose();
+        expect(other.transport.calls('gateway', 'registration')).toHaveLength(1);
     });
 });
 
@@ -237,6 +351,39 @@ describe('the Link sheet and Unlink in Service discovery', () => {
         await el.updateComplete;
         expect(store.ui.state.toast).toBe('Could not unlink WhatsApp: not-allowed');
         expect(root.querySelector<HTMLElement>('.row.gateway[data-jid="wa.x"]')!.dataset.standing).toBe('linked');
+    });
+
+    it('draws the QR code centred and sized to the sheet, and the gateway\'s instructions once (#56)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        // tackygram's <instructions/> are the form's own: said once, by the form.
+        transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        el.registration!.submit({});
+        // XEP-0077 3.3's text on a QR stage is "scan the code", not a refusal: no red line.
+        transport.answer('gateway', 'register', { registered: false, instructions: 'the qr stage', error: 'Scan the code.', form: QR as unknown as JsonValue, media: { qr: { type: 'image/png', data: 'iVBORw0K' } } });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.instructions')).toBeNull();
+        expect(root.querySelector('.refused')).toBeNull();
+        el.registration!.dispose();
+        const form = root.querySelector('aim-data-form')!;
+        await form.updateComplete;
+        expect(form.shadowRoot!.querySelector('.instructions')!.textContent).toBe('the qr stage');
+        const img = form.shadowRoot!.querySelector<HTMLImageElement>('img.media')!;
+        expect(img.classList.contains('code')).toBe(true);
+        const css = String((form.constructor as typeof HTMLElement & { styles: unknown[] }).styles.map(String).join('\n'));
+        expect(css).toMatch(/\.media\.code \{[^}]*margin: 4px auto 10px[^}]*\}/);
+        expect(css).toMatch(/\.media\.code \{[^}]*min-width: min\(100%, 240px\)[^}]*\}/);
     });
 
     it('the sheet draws the form, sends it with Next, shows the refusal\'s words, and says linked at the end', async () => {

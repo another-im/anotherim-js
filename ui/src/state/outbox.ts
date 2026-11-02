@@ -26,6 +26,13 @@ import type { OutboxTrim } from '../protocol/transport.js';
  * changed, and by "Clear sent-file copies now" (`clear`). Runs are
  * serialised: one at a time, and a request made during one runs once more
  * after it, so the last cap asked for is the one in force.
+ *
+ * A copy just kept is on no backend list until `send_file`/`send_album`
+ * has written its row: the page makes the thumbnail first, and an album
+ * waits for all its files. The page holds those paths here (`hold`, until
+ * `release`) and every run keeps them too, and the shell leaves a copy
+ * kept in the last minutes alone besides (the audit of 2026-10-26,
+ * finding 6: a trim in that moment removed the copy the send then named).
  */
 export class Outbox extends Observable {
     #store: Store;
@@ -34,6 +41,8 @@ export class Outbox extends Observable {
     #running: Promise<void> | null = null;
     #again = false;
     #off: Array<() => void> = [];
+    /** Paths kept for a send whose row the backend has not written yet, and how many sends hold each. */
+    #held = new Map<string, number>();
 
     constructor(store: Store) {
         super();
@@ -80,9 +89,16 @@ export class Outbox extends Observable {
         for (const off of this.#off.splice(0)) off();
     }
 
-    /** Bring the folder under the cap (the stored one, or `cap`); resolves when done. */
-    trim(cap = this.cap): Promise<void> {
+    /**
+     * Bring the folder under the cap (the stored one, or `cap`); resolves
+     * when done. A stored `0` is Unlimited (the cache limit's last choice,
+     * 2026-11-01): nothing is trimmed, the size is read again for the
+     * Clear cache row. A `cap` given is that bound, `0` none left.
+     */
+    trim(cap?: number): Promise<void> {
         if (!this.available) return Promise.resolve();
+        if (cap === undefined && this.cap === 0) return this.refreshUsage();
+        cap ??= this.cap;
         if (this.#running) {
             this.#again = true;
             return this.#running;
@@ -105,6 +121,48 @@ export class Outbox extends Observable {
         this.#usage = r.left;
         this.changed();
         return r;
+    }
+
+    /** Keeps (`files.keep`) not answered yet: a run waits for them, since their paths are not known. */
+    #keeping = 0;
+    #kept: Array<() => void> = [];
+
+    /**
+     * A copy being kept: `keep` is `files.keep(...)`; its path is held as
+     * soon as it is answered (until `release`), and a run asked meanwhile
+     * waits for it rather than trimming a folder that holds a copy whose
+     * path it cannot name yet.
+     */
+    async keeping(keep: Promise<string>): Promise<string> {
+        this.#keeping++;
+        try {
+            const path = await keep;
+            this.hold(path);
+            return path;
+        } finally {
+            if (--this.#keeping === 0) for (const done of this.#kept.splice(0)) done();
+        }
+    }
+
+    #settled(): Promise<void> {
+        return this.#keeping ? new Promise((r) => this.#kept.push(r)) : Promise.resolve();
+    }
+
+    /** Keep `path` out of every run until `release`: a copy on its way to the backend's row. */
+    hold(path: string): void {
+        this.#held.set(path, (this.#held.get(path) ?? 0) + 1);
+    }
+
+    /** The send that held `path` is with the backend now (or was dropped). */
+    release(path: string): void {
+        const n = (this.#held.get(path) ?? 0) - 1;
+        if (n > 0) this.#held.set(path, n);
+        else this.#held.delete(path);
+    }
+
+    /** The paths held now. */
+    get held(): string[] {
+        return [...this.#held.keys()];
     }
 
     /** Read the folder's size again, for Preferences. */
@@ -143,10 +201,15 @@ export class Outbox extends Observable {
      */
     async #pending(): Promise<string[]> {
         const { api, state } = this.#store;
+        const held = [...this.#held.keys()];
         const accounts = state.accounts.length ? state.accounts : await api.accountList();
         const lists = await Promise.all(accounts.map((acc) => api.messagePendingUploads(acc)));
-        const keep = new Set<string>();
+        // Held before the answers and after them: a path released meanwhile
+        // may have its row only after the backend answered.
+        const keep = new Set<string>(held);
         for (const list of lists) for (const p of list) if (p.path) keep.add(p.path);
+        await this.#settled();
+        for (const p of this.#held.keys()) keep.add(p);
         return [...keep];
     }
 }

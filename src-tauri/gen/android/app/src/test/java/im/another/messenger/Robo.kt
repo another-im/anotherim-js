@@ -1,0 +1,100 @@
+package im.another.messenger
+
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNotificationManager
+
+/*
+ * What the Robolectric tests share: the app, its notification manager, and
+ * the shell's process-wide state put back between tests (one sandbox runs
+ * many tests, and the shell keeps singletons for the life of a process).
+ * Not a test itself.
+ */
+object Robo {
+  val app: Application get() = ApplicationProvider.getApplicationContext()
+
+  val nm: NotificationManager get() = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+  val shadowNm: ShadowNotificationManager get() = shadowOf(nm)
+
+  /** The notices posted and showing, by id. */
+  fun notices(): Map<Int, Notification> = nm.activeNotifications.associate { it.id to it.notification }
+
+  fun grantNotifications() = shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+  fun denyNotifications() = shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+  /** A private static field of `cls` (a Kotlin object's or companion's property) set to `value`. */
+  fun setStatic(cls: Class<*>, name: String, value: Any?) {
+    val f = cls.getDeclaredField(name)
+    f.isAccessible = true
+    f.set(null, value)
+  }
+
+  fun getStatic(cls: Class<*>, name: String): Any? {
+    val f = cls.getDeclaredField(name)
+    f.isAccessible = true
+    return f.get(null)
+  }
+
+  /** Every singleton of the shell as a new process has it. */
+  fun reset() {
+    // A lock or close a test before left on DeviceLock's worker runs now, not into this test.
+    DeviceLock.drain()
+    NativeFake.reset()
+    setStatic(CallsShell::class.java, "instance", null)
+    setStatic(MainActivity::class.java, "current", null)
+    MainActivity.inFront = false
+    (getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
+    setStatic(ShellNotifications::class.java, "sealing", false)
+    (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
+    PushNotices.forgetTold()
+    SealedNotices.forget()
+    PushWake.holdMs = PushWake.HOLD_MS
+    setStatic(PushServiceImpl::class.java, "cache", null)
+    setStatic(PushServiceImpl::class.java, "registeredHere", null)
+    CallService.running = false
+    // The lock-screen activity's picture comes from the backend on a thread
+    // of its own; a test that wants one puts its loader in.
+    IncomingCallActivity.loadAvatar = { _, _ -> null }
+    ConnectedService.running = false
+    setStatic(DeviceLock::class.java, "watching", false)
+    setStatic(DeviceLock::class.java, "closedAway", false)
+    setStatic(DeviceLock::class.java, "hadActivity", false)
+    DeviceLock.launchedOwn = false
+    DeviceLock.closeHeld = false
+    // No page answers `deviceLockFlushed` here: a close waits a moment only.
+    DeviceLock.flushWaitMs = 20L
+    setStatic(DeviceLock::class.java, "flushSeq", 0)
+    EnrolmentProbe.keys = EnrolmentProbe.KeystoreKeys
+    Relock.drop()
+    Relock.keys = Relock.KeystoreKeys
+    Relock.retryMs = 0L
+    Relock.clock = { android.os.SystemClock.elapsedRealtime() }
+    EnrolmentProbe.KeystoreKeys.hasBiometric = EnrolmentProbe.KeystoreKeys.SYSTEM_BIOMETRIC
+    EnrolmentProbe.KeystoreKeys.sensorBusy = { false }
+    setStatic(NetworkWatch::class.java, "watching", false)
+    setStatic(NetworkWatch::class.java, "retrying", false)
+    setStatic(MediaLibrary::class.java, "loaded", false)
+    // NetworkWatch's word on the network, as a new process starts with it.
+    val state = getStatic(NetworkWatch::class.java, "state")!!
+    val fresh = NetworkState()
+    for (f in NetworkState::class.java.declaredFields) {
+      if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+      f.isAccessible = true
+      f.set(state, f.get(fresh))
+    }
+    // FileProvider keeps each authority's roots for the process: a test's
+    // cache directory is not the last one's.
+    (getStatic(androidx.core.content.FileProvider::class.java, "sCache") as MutableMap<*, *>).clear()
+    // The renderer deaths MainActivity has recovered from, across its recreations.
+    val renderers = getStatic(MainActivity::class.java, "renderers")!!
+    val deaths = renderers.javaClass.getDeclaredField("deaths").apply { isAccessible = true }
+    (deaths.get(renderers) as MutableCollection<*>).clear()
+  }
+}

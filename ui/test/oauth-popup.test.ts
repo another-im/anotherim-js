@@ -10,6 +10,7 @@ import { edition } from '../src/edition.js';
 import { OAuthSignIn, POPUP_CALLBACK_PATH, oauthSignIn, popupHost, type PopupWindow } from '../src/state/oauth-signin.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
+import { WAIT } from './timing.js';
 
 /*
  * The web version signs in on the provider's page too (0.6.1: "in the web
@@ -70,7 +71,7 @@ function fakeTab(popup: FakePopup | null) {
 
 const stateOf = (url: string) => new URL(url).searchParams.get('state') ?? '';
 
-async function until(cond: () => boolean, ms = 1000) {
+async function until(cond: () => boolean, ms = WAIT.timeout) {
     const end = Date.now() + ms;
     while (!cond() && Date.now() < end) await settle(5);
 }
@@ -106,8 +107,8 @@ describe('the browser tab’s popup sign-in', () => {
         expect(finish.mock.calls[0]![0]).toEqual({ acc: 'ann@pond.example', url: good });
         expect(o.stage).toBe('done');
         expect(popup.closed).toBe(true);
-        await settle(600);
-        expect(store.state.accounts).toEqual(['ann@pond.example']);
+        // Added, then enabled: the account list once the mock has said so.
+        await vi.waitFor(() => expect(store.state.accounts).toEqual(['ann@pond.example']), WAIT);
         await backend.stop();
     });
 
@@ -195,19 +196,22 @@ describe('the sign-in card in a browser tab', () => {
         expect(el.stage).toBe('oauth');
         await until(() => popup.sent.length > 0);
         popup.closed = true;
-        await settle(60);
-        await el.updateComplete;
-        expect(el.stage).toBe('menu');
+        // The host looks for a closed popup every 10 ms.
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(el.stage).toBe('menu');
+        }, WAIT);
         await backend.stop();
 
         const second = await freshStore();
         oauthSignIn(second.store, popupHost(fakeTab(null).win, 10));
         const el2 = await card(second.store);
         await continueWith(el2, 'owl');
-        await settle();
-        await el2.updateComplete;
+        await vi.waitFor(async () => {
+            await el2.updateComplete;
+            expect(el2.shadowRoot!.querySelector('.banner')?.textContent).toContain('blocked the sign-in window');
+        }, WAIT);
         expect(el2.stage).toBe('oauth');
-        expect(el2.shadowRoot!.querySelector('.banner')!.textContent).toContain('blocked the sign-in window');
         el2.shadowRoot!.querySelector<HTMLButtonElement>('.to-password')!.click();
         await el2.updateComplete;
         expect(el2.stage).toBe('menu');

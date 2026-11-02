@@ -12,6 +12,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import { WAIT } from './timing.js';
 
 /*
  * The user, 2026-10-15, on the 0.5.1 builds: "cached pictures after
@@ -38,7 +39,7 @@ const SECRET = 'aesgcm://example.org/upload/secret.jpg#' + '00'.repeat(12) + '11
 /** A PNG's signature and a little after it: what a kept thumbnail is. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 1, 2, 3]);
 
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

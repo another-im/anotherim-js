@@ -1,8 +1,8 @@
 import type { Args, JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
-import { ACCOUNT } from './fixtures.js';
+import { ACCOUNT, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
-import { mockSecurity } from './call-security.js';
+import { mockGatewaySecurity, mockSecurity } from './call-security.js';
 import { mockFrames } from './video-frames.js';
 import { useFrameSource } from '../video-frames.js';
 
@@ -81,11 +81,19 @@ mockHandler('mock.incomingCall', (args: Args, ctx: MockContext) => {
  * no microphone to connect one with.
  *
  *     anotherim.backend.notify('mock', 'callActive', { sid })
+ *
+ * With `gateway: 1`, a call to a gateway's user: no OMEMO verdict, and the
+ * gateway's SAS (Telegram's four emoji) in place of our seven.
  */
 mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
     const sid = String(args.sid ?? '');
     const acc = String(args.acc ?? ACCOUNT);
     if (!sid) throw new Error('mock.callActive: sid missing');
+    if (args.gateway) {
+        ctx.emit('calls', 'Security', mockGatewaySecurity(acc, sid));
+        ctx.emit('calls', 'Active', { acc, sid, since: nowUs() });
+        return sid;
+    }
     ctx.emit('calls', 'Encryption', {
         acc,
         sid,
@@ -95,7 +103,34 @@ mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
         trust: 'undecided',
     });
     ctx.emit('calls', 'Security', mockSecurity(acc, sid));
-    ctx.emit('calls', 'Active', { acc, sid });
+    ctx.emit('calls', 'Active', { acc, sid, since: nowUs() });
+    return sid;
+});
+
+/*
+ * `calls set_mute`: accepted and forgotten; the mock has no peer to tell.
+ */
+mockHandler('calls.set_mute', () => '');
+
+/*
+ * Not a backend method either: any `calls <Name>` for a call, as the
+ * backend would emit it -- the far side's own hold and mute (`PeerState`),
+ * the path dropping (`Warning` "media path interrupted"), an end or a
+ * failure -- for the screen's badge, veils and last words.
+ *
+ *     anotherim.backend.notify('mock', 'callEvent', { name: 'PeerState', sid, audio_muted: 1, video_muted: 0, held: 0 })
+ */
+mockHandler('mock.callEvent', (args: Args, ctx: MockContext) => {
+    const { name, ...rest } = args;
+    const sid = String(rest.sid ?? '');
+    if (!sid || !name) throw new Error('mock.callEvent: name and sid wanted');
+    const on = (v: unknown) => v === 1 || v === '1' || v === true;
+    const fields: Record<string, JsonValue> = { acc: String(rest.acc ?? ACCOUNT), sid };
+    for (const [k, v] of Object.entries(rest)) {
+        if (k === 'acc' || k === 'sid' || v === undefined) continue;
+        fields[k] = ['audio_muted', 'video_muted', 'held'].includes(k) ? on(v) : (v as JsonValue);
+    }
+    ctx.emit('calls', String(name), fields);
     return sid;
 });
 

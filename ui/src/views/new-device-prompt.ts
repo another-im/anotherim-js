@@ -10,6 +10,13 @@ import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
 import './sheet.js';
+import { registerDialogMeta } from '../state/dialogs.js';
+
+/*
+ * The new-device question is drawn by the shell, not the overlays; a dialog
+ * all the same, and a popup always (design §1c).
+ */
+registerDialogMeta('new-device', { surfaces: ['modal'] });
 
 // The queue listens from the start, so a <NewDevice> told before the sheet
 // is drawn is not lost.
@@ -110,7 +117,7 @@ export class AimNewDevicePrompt extends LitElement {
         const heading = d.own ? t('A new device signed in to your account') : t('New device for {name}', { name: this.#name(d) });
         const versions = profileNames(d.profiles);
         const more = p.waiting - 1;
-        return html`<aim-sheet heading=${heading} @close=${() => p.later()}>
+        return html`<aim-sheet data-sheet="new-device" heading=${heading} @close=${() => p.later()}>
             <p class="lead">
                 <span class="glyph">${icon('shieldQuestion', 20)}</span>
                 ${d.own

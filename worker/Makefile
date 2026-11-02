@@ -179,7 +179,7 @@ INCLUDES := -I$(BACKEND_WASM)/include -Isrc
 JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
 .PHONY: help all backend boot host rust deps toolchain test test-boot \
-        test-omemo test-host test-store test-page clean distclean fs
+        test-omemo test-host test-store test-page clean distclean fs coverage
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -267,6 +267,38 @@ test-host: $(BUILD)/tacky.mjs
 test-page: $(BUILD)/tacky.mjs
 	$(NODE) $(NODE_FLAGS) test/page.mjs
 
+## coverage: the five suites again under NODE_V8_COVERAGE, and the line
+##   coverage of web/*.js and js/*.js from it (test/coverage.mjs);
+##   COVERAGE_MIN=<percent> fails below that total, COVERAGE_LINES=1 lists
+##   the lines not run
+# Against a link of their own, in build/cov: the same objects linked with
+# -g1, which keeps the generated JavaScript's whitespace and comments so
+# that js/*.js can be found in it line by line (the shipped -O2 link puts
+# it all on one line). TACKY_BUILD points the suites at it.
+COV      := $(BUILD)/cov
+COV_DATA := $(abspath $(COV))/v8
+COVERAGE_MIN ?=
+coverage: backend
+	+$(MAKE) $(COV)/tacky.mjs $(COV)/tclboot.mjs
+	rm -rf $(COV_DATA)
+	status=0; for t in boot omemo host store page; do \
+	    TACKY_BUILD=$(abspath $(COV))/ NODE_V8_COVERAGE=$(COV_DATA) $(NODE) $(NODE_FLAGS) test/$$t.mjs || status=1; \
+	done; \
+	$(NODE) test/coverage.mjs $(COV_DATA) $(if $(COVERAGE_MIN),--min $(COVERAGE_MIN)) $(if $(COVERAGE_LINES),--lines) || status=1; \
+	exit $$status
+
+$(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
+	mkdir -p $(COV)
+	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(INCLUDES) \
+	    --preload-file $(FS)@/ \
+	    src/tacky.c $(BW_LIBS) -o $@
+
+$(COV)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
+	mkdir -p $(COV)
+	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createBoot $(INCLUDES) \
+	    --preload-file $(FS)@/ \
+	    src/tclboot.c $(BW_LIBS) -o $@
+
 ## fs: assemble the interpreter's filesystem under build/fs
 fs: backend
 	+$(MAKE) $(FS)/.stamp
@@ -303,7 +335,7 @@ $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stam
 clean:
 	rm -f $(BUILD)/tclboot.mjs $(BUILD)/tclboot.wasm $(BUILD)/tclboot.data
 	rm -f $(BUILD)/tacky.mjs $(BUILD)/tacky.wasm $(BUILD)/tacky.data
-	rm -rf $(FS)
+	rm -rf $(FS) $(COV)
 
 ## distclean: drop the whole build tree, the backend's wasm build included
 distclean:

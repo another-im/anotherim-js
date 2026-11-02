@@ -1,0 +1,232 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { callInvite, roomOf, type CallInvite, type Message } from '../../protocol/model.js';
+import { t } from '../../i18n/index.js';
+import { declineGroupCall, inviteActions, joinGroupCall, leaveGroupCall } from '../../state/group-calls.js';
+import type { Store } from '../../state/store.js';
+import { sharedStyles } from '../shared-styles.js';
+import { icon } from '../icon.js';
+
+/**
+ * A group-call invitation in a chat (libtacky's `call_invite` row, XEP-0482
+ * with XEP-0272 Muji): one centred card, as Signal and Telegram draw a
+ * group call in the chat -- "Group call" (or "Video group call"), who
+ * started it or how it stands, and Join, Decline or Leave as it allows
+ * (state/group-calls.ts inviteActions). The row comes again as `message
+ * <Edited>` whenever its state, `active` or `live` changes, so a press
+ * only asks and the buttons follow the row. The call's grid is 0.8's; this
+ * is the way in and out of the call until then. A call held in a room of
+ * its own (a hosted call, not the group chat's) names the room's server on
+ * the card, and Join asks first: the inviter chose that room, and joining
+ * shows our address there and sends our microphone to it (the 2026-10-27
+ * final audit, #6; libtacky refuses a server the chat would not use).
+ */
+@customElement('aim-call-invite-row')
+export class AimCallInviteRow extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: flex;
+                justify-content: center;
+                padding: 4px var(--gutter);
+            }
+
+            .card {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: center;
+                gap: 8px 12px;
+                min-width: 0;
+                max-width: min(100%, 420px);
+                padding: 8px 12px;
+                border: var(--hairline-width, 1px) solid var(--hairline);
+                border-radius: var(--radius-bubble, 12px);
+                background: var(--surface);
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+            }
+
+            .glyph {
+                flex: none;
+                display: grid;
+                place-items: center;
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                color: var(--accent);
+            }
+
+            .glyph--over {
+                background: color-mix(in srgb, var(--text-dim) 14%, transparent);
+                color: var(--text-dim);
+            }
+
+            .words {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+                flex: 1 1 140px;
+            }
+
+            .title {
+                color: var(--text-primary);
+                font-weight: 600;
+                overflow-wrap: anywhere;
+            }
+
+            .status {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
+            }
+
+            .where {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
+            }
+
+            .actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                flex: none;
+            }
+
+            .actions .btn {
+                min-height: 36px;
+            }
+
+            @media (pointer: coarse) {
+                .actions .btn {
+                    min-height: 44px;
+                }
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) message: Message | null = null;
+    @property({ attribute: false }) store: Store | null = null;
+    @property() acc = '';
+    /** The chat the row sits in: the room, or the contact whose direct invite it is. */
+    @property() chat = '';
+    /** Who invites, as the chat names them; '' falls back to the JID. */
+    @property() inviter = '';
+
+    /** A request on its way: the buttons wait for it. */
+    @state() private busy = false;
+
+    override render() {
+        const m = this.message;
+        const inv = m ? callInvite(m) : null;
+        if (!m || !inv) return nothing;
+        const own = m.is_outgoing;
+        const can = inviteActions(inv, own);
+        const over = !can.join && !can.leave && !can.decline;
+        const title = own
+            ? inv.video
+                ? t('You started a video group call')
+                : t('You started a group call')
+            : inv.video
+              ? t('Video group call')
+              : t('Group call');
+        return html`<div class="card" role="group" aria-label=${title}>
+            <span class="glyph ${over ? 'glyph--over' : ''}">${icon(inv.video ? 'videoCam' : 'call', 18)}</span>
+            <span class="words">
+                <span class="title">${title}</span>
+                <span class="status">${this.#status(inv, own)}</span>
+                ${this.#elsewhere(inv) ? html`<span class="where">${t('Call room on {host}', { host: hostOf(inv.room) })}</span>` : nothing}
+            </span>
+            ${over
+                ? nothing
+                : html`<span class="actions">
+                      ${can.decline
+                          ? html`<button class="btn btn--quiet" data-action="decline" ?disabled=${this.busy} @click=${this.#decline}>${t('Decline')}</button>`
+                          : nothing}
+                      ${can.join ? html`<button class="btn" data-action="join" ?disabled=${this.busy} @click=${this.#join}>${t('Join')}</button>` : nothing}
+                      ${can.leave ? html`<button class="btn btn--quiet" data-action="leave" ?disabled=${this.busy} @click=${this.#leave}>${t('Leave')}</button>` : nothing}
+                  </span>`}
+        </div>`;
+    }
+
+    /** How the invite stands, in a few words. */
+    #status(inv: CallInvite, own: boolean): string {
+        if (inv.active) return t('You are in this call');
+        switch (inv.state) {
+            case 'joined':
+                return inv.live === false ? t('Call ended') : t('You joined');
+            case 'declined':
+                return t('Declined');
+            case 'missed':
+                return t('The call was called off');
+            case 'elsewhere':
+                return t('Answered on another device');
+            case 'ended':
+                return t('Call ended');
+            default:
+                if (inv.live === false) return t('Call ended');
+                if (own) return inv.live ? t('In progress') : t('Waiting for others');
+                return this.inviter || inv.inviter ? t('{name} invites you', { name: this.inviter || inv.inviter }) : t('You are invited');
+        }
+    }
+
+    async #act(fn: (store: Store) => Promise<void>) {
+        const store = this.store;
+        if (!store || this.busy) return;
+        this.busy = true;
+        try {
+            await fn(store);
+        } finally {
+            this.busy = false;
+        }
+    }
+
+    /** Whether the call is held in a room other than this chat's own: one we are not in. */
+    #elsewhere(inv: CallInvite): boolean {
+        return !!inv.room && roomOf(inv.room).toLowerCase() !== roomOf(this.chat).toLowerCase();
+    }
+
+    #join = () => {
+        const m = this.message;
+        const inv = m ? callInvite(m) : null;
+        if (!m || !inv) return;
+        void this.#act(async (s) => {
+            if (this.#elsewhere(inv) && !inv.active) {
+                const ok = await s.ui.confirm({
+                    title: t('Join this call?'),
+                    text: t('The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.', {
+                        host: hostOf(inv.room),
+                    }),
+                    confirm: t('Join'),
+                    safeFocus: true,
+                });
+                if (!ok) return;
+            }
+            await joinGroupCall(s, this.acc, this.chat, m.timestamp);
+        });
+    };
+
+    #decline = () => {
+        const m = this.message;
+        if (m) void this.#act((s) => declineGroupCall(s, this.acc, this.chat, m.timestamp));
+    };
+
+    #leave = () => {
+        const inv = this.message ? callInvite(this.message) : null;
+        if (inv?.room) void this.#act((s) => leaveGroupCall(s, this.acc, inv.room));
+    };
+}
+
+/** The server part of a room's JID. */
+function hostOf(room: string): string {
+    const bare = roomOf(room).split('/')[0]!;
+    return bare.slice(bare.indexOf('@') + 1);
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-call-invite-row': AimCallInviteRow;
+    }
+}

@@ -13,7 +13,7 @@ import { modules } from '../../edition.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
 import { icon } from '../icon.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../command-sheet.js';
 import './gateway-register.js';
@@ -176,7 +176,6 @@ export class AimDiscoBrowser extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 640px;
                 --sheet-body: var(--background);
             }
 
@@ -533,7 +532,7 @@ export class AimDiscoBrowser extends LitElement {
 
     override render() {
         const page = this.commandsPage;
-        return html`<aim-sheet heading=${page ? t('Commands') : t('Service discovery')}>
+        return html`<aim-sheet data-sheet="disco" heading=${page ? t('Commands') : t('Service discovery')}>
             ${page || this.path.length > 1
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
                       ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
@@ -766,8 +765,9 @@ export class AimDiscoBrowser extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'disco',
+    { surfaces: ['modal'], width: '640px' },
     (props, { store, id }) =>
         html`<aim-disco-browser
             .store=${store}

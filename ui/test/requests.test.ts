@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { subscriptionRequests, withRequestRows } from '../src/state/requests.js';
+import { gateways } from '../src/state/gateways.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import type { AimChatList } from '../src/views/chat-list.js';
@@ -50,6 +51,23 @@ describe('SubscriptionRequests', () => {
         transport.answer('vcard', 'fetch', { fn: 'Bee', given: 'B', family: 'X' });
         await flush();
         expect(requests.rows(ACC)[1]!.name).toBe('Bee');
+    });
+
+    it('approves and adds a linked gateway\'s contact without a row; an unlinked gateway\'s asks (#54)', async () => {
+        const { transport, store, requests } = await setup();
+        const TG = { jid: 'tg.x', name: 'Telegram', category: 'gateway', type: 'telegram', features: ['jabber:iq:register'], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] };
+        gateways(store).apply(ACC, [TG] as never);
+        gateways(store).setRegistered(ACC, 'tg.x', true);
+        transport.sent = [];
+        transport.event('roster', 'Subscribe', knock({ jid: '100200300@tg.x', nick: 'Mari' }));
+        expect(requests.rows(ACC)).toEqual([]);
+        expect(transport.calls('roster', 'approve').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x' }]);
+        // No roster name of ours from their nick: "Mom" is theirs to claim, not ours to give.
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x' }]);
+        gateways(store).setRegistered(ACC, 'tg.x', false);
+        transport.event('roster', 'Subscribe', knock({ jid: '500600700@tg.x', nick: 'Riho' }));
+        expect(requests.rows(ACC).map((r) => r.jid)).toEqual(['500600700@tg.x']);
+        expect(transport.calls('roster', 'approve')).toHaveLength(1);
     });
 
     it('ignores a preauthenticated subscribe, and drops a withdrawn one', async () => {

@@ -113,7 +113,7 @@ describe('the Contacts window', () => {
     it('is what the account menu opens as Contacts, with no Find people of its own there', async () => {
         const { accountMenuItems } = await import('../src/views/account-menu.js');
         const { store } = await contactsSheet();
-        const items = accountMenuItems(store, ACC, () => {}, { x: 0, y: 0 });
+        const items = accountMenuItems(store, ACC);
         expect(items.map((i) => i.label)).not.toContain('Find people');
         const open = vi.mocked(store.ui.open);
         open.mockClear();
@@ -585,5 +585,43 @@ describe("the pencil's Find people", () => {
         directories(store).apply(ACC, [{ ...PEOPLE }]);
         expect(find().disabled).toBe(false);
         expect(find().subtitle).toBeUndefined();
+    });
+});
+
+describe('Bookmarks, the Contacts window on its rooms alone', () => {
+    it('is headed Bookmarks, lists the rooms and no roster, searches rooms, and has Add bookmark… on its bar', async () => {
+        const { el, root, ids, action, sections, answerBookmarks, heading, store } = await contactsSheet();
+        el.only = 'rooms';
+        await settle(el);
+        await answerBookmarks([TACKY, POND]);
+        expect(heading()).toBe('Bookmarks');
+        expect(sections()).toEqual(['Rooms']);
+        expect(root.querySelectorAll('.contact-list li.contact').length).toBe(0);
+        expect(root.querySelector<HTMLInputElement>('#contacts-search')!.placeholder).toBe('Search rooms');
+        expect(ids()).toEqual(['add-bookmark']);
+        // A search that finds no room says so, even though a contact matches.
+        const input = root.querySelector<HTMLInputElement>('#contacts-search')!;
+        input.value = 'carol';
+        input.dispatchEvent(new Event('input'));
+        await settle(el);
+        expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
+        // Add bookmark… opens the editor, a page of the sheet.
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        action('add-bookmark').click();
+        await settle(el);
+        expect(el.page).toBe('bookmark');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts' });
+    });
+
+    it('is what the dialog draws for `only: rooms`', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const tpl = sheetRenderer('contacts')!({ acc: ACC, only: 'rooms' }, { store, id: 1 } as never);
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const { render } = await import('lit');
+        render(tpl, host);
+        expect(host.querySelector<AimContactsSheet>('aim-contacts-sheet')!.only).toBe('rooms');
     });
 });

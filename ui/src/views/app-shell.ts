@@ -1,10 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { keyed } from 'lit/directives/keyed.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
-import { chatSide } from './chat-side.js';
 import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
@@ -17,21 +15,26 @@ import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows } from '../state/requests.js';
 import { withPmRow } from '../state/muc-pm.js';
-import { sameChat, type ChatEntry } from '../protocol/model.js';
-import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
+import { withGatewayRow } from '../state/gateway-contacts.js';
+import { sameChat } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
-import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
 import './backend-notice.js';
+import './captcha-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
 import './matrix-sas.js';
 import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
 import './pane-divider.js';
+import { AttachedColumns, attachedColumnsStyles } from './attached-columns.js';
+import { chatSide } from './chat-side.js';
+import './xml-console-chip.js';
+import './sheets/xml-console.js';
 import './storage-gate.js';
 import './sticker-pack-sheet.js';
 import './call-dock.js';
@@ -48,6 +51,7 @@ import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
+import { addContactNamed } from '../state/contact-name.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -61,6 +65,16 @@ import { windowFrame } from '../state/window-frame.js';
  * branch feat/chat-tags (the user, 2026-10-05: "revert the sidebar tabs
  * and move it to separate branch. For later").
  *
+ * The XML console docks at the right edge, as a column of its own beside
+ * the details column (state/xml-console-dock.ts), its width dragged by its
+ * left edge. Both up and the window too narrow for both, the details column
+ * steps aside first, as it does for a narrow window anyway; with no room
+ * even for the console alone (and on a phone, and in the Android app) the
+ * console is drawn over the whole window instead. Hidden while it records,
+ * a chip in the corner says so and brings it back. The columns, the room
+ * they have and the console over the window are the attached dialogs'
+ * (views/attached-columns.ts).
+ *
  * Everything the user does leaves here as a call on the store; nothing below
  * this element knows a backend exists.
  */
@@ -71,6 +85,8 @@ export class AimAppShell extends LitElement {
         // The details panel belongs to the open chat: drawn in the chat
         // side's colours, as the conversation is (views/chat-side.ts).
         chatSide('.details'),
+        // The columns beside the chat: the details, the docked console.
+        attachedColumnsStyles,
         css`
             /*
              * The window, as a fixed box with no inset: 100dvh was a quarter
@@ -103,7 +119,7 @@ export class AimAppShell extends LitElement {
                 right: 0;
                 padding: 6px var(--gutter);
                 background: var(--negative);
-                color: #fff;
+                color: var(--text-on-negative);
                 font-size: var(--font-size-small);
                 text-align: center;
                 z-index: 5;
@@ -122,27 +138,6 @@ export class AimAppShell extends LitElement {
                own at phone width (below). */
             .list-column {
                 display: contents;
-            }
-
-            /* The conversation's details beside the chat (details_pane
-               sidebar): a fixed column with a hairline between, the sheet
-               inside drawn inline rather than over a scrim. */
-            aside.details {
-                display: flex;
-                flex-direction: column;
-                flex: 0 0 auto;
-                width: var(--details-width, 340px);
-                min-height: 0;
-                min-width: 0;
-                border-left: var(--hairline-width) solid var(--hairline);
-                background: var(--surface);
-            }
-
-            /* A room's members: a narrower list, flush against the chat (the
-               user, 2026-10-20, after Fluux's 256px pane). The room the
-               shell measures for (#measureRoom) is still the wider page's. */
-            aside.details.members {
-                width: var(--members-width, 264px);
             }
 
             /* One pane at phone width: the list, or the chat
@@ -165,8 +160,7 @@ export class AimAppShell extends LitElement {
                 :host([data-pane='chat']) .list-column,
                 :host([data-pane='chat']) aim-chat-list,
                 :host(:not([data-pane='chat'])) aim-chat-view,
-                aim-pane-divider,
-                aside.details {
+                aim-pane-divider {
                     display: none;
                 }
             }
@@ -219,19 +213,20 @@ export class AimAppShell extends LitElement {
     };
 
     #offLayer: (() => void) | undefined;
-    #offDetails: (() => void) | undefined;
-    /** Watches the panes and the list (its divider) for the room the details column needs. */
-    #roomWatch: ResizeObserver | undefined;
-    /** The panes element the watch is on. */
-    #roomWatched: HTMLElement | undefined;
+    /**
+     * The details column and the docked console (views/attached-columns.ts).
+     * Made with the shell, so its step back is registered before the
+     * shell's own and taken after it: the add-account sheet first.
+     */
+    #columns = new AttachedColumns(this, () => this.store);
     #offRequests: (() => void) | undefined;
     #offLinkVerified: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         window.addEventListener('keydown', this.#onKey);
-        // Esc takes the details panel down before it would close the
-        // add-account sheet: the panel is the topmost layer of the window.
+        // Esc closes the add-account sheet before it takes the columns
+        // down (views/attached-columns.ts, a layer below this one).
         this.#offLayer = onDismissLayer(() => {
             if (this.sheet !== 'none') {
                 // A way in's screen goes back to the menu first.
@@ -239,13 +234,8 @@ export class AimAppShell extends LitElement {
                 return true;
             }
             // The welcome screen's way in goes back to its first screen.
-            if (this.renderRoot.querySelector('aim-welcome')?.back()) return true;
-            const d = details(this.store);
-            if (!d.visible || !this.#columnDrawn()) return false;
-            d.close();
-            return true;
+            return !!this.renderRoot.querySelector('aim-welcome')?.back();
         });
-        this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
         this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
@@ -285,10 +275,6 @@ export class AimAppShell extends LitElement {
         super.disconnectedCallback();
         window.removeEventListener('keydown', this.#onKey);
         this.#offLayer?.();
-        this.#offDetails?.();
-        this.#roomWatch?.disconnect();
-        this.#roomWatch = undefined;
-        this.#roomWatched = undefined;
         this.#offRequests?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
@@ -362,13 +348,14 @@ export class AimAppShell extends LitElement {
         // A refused sign-in, across the top: the one connection trouble the
         // user has to act on. Everything else is the corner bubble's.
         const error = s.connError[s.activeAccount];
-        // Saved messages, or a room's private message, before its first
+        // The self chat, or a room's private message, before its first
         // message: a row the backend has not made yet (state/self-chat.ts,
         // state/muc-pm.ts).
         // A contact request is a row too, the asker's chat (state/requests.ts).
         const requests = subscriptionRequests(this.store);
         const chats = withRequestRows(
-            withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat),
+            // A gateway's listed chat opened before its first message: drawn by the gateway's name (state/gateway-contacts.ts).
+            withGatewayRow(this.store, withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat), s.activeAccount, s.openChat),
             s.activeAccount,
             requests.rows(s.activeAccount),
             requests.accepted(s.activeAccount),
@@ -422,8 +409,10 @@ export class AimAppShell extends LitElement {
                     @open-sticker=${(e: CustomEvent<Record<string, string>>) =>
                         this.store.ui.open('sticker-pack', { acc: s.activeAccount, ...e.detail })}
                 ></aim-chat-view>
-                ${this.#detailsPane(s, chat)}
+                ${this.#columns.columns(chat)}
             </div>
+            ${this.#columns.over()}
+            <aim-xml-console-chip .store=${this.store}></aim-xml-console-chip>
             ${this.#welcome(s)}
             ${this.sheet === 'account'
                 ? html`<aim-add-account
@@ -435,45 +424,12 @@ export class AimAppShell extends LitElement {
                 : nothing}
             <aim-overlays .store=${this.store} @add-account=${() => this.#openSheet()}></aim-overlays>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
+            <aim-captcha-notice .store=${this.store}></aim-captcha-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
         `;
-    }
-
-    /**
-     * The open chat's details beside it, while the panel is up
-     * (`details(store).open`, under the `details_pane` preference): the
-     * contact's page or the room's, or the room's people, drawn inline.
-     * Keyed by the chat and the page, since
-     * either page reads its subject once, when it connects; the panel
-     * follows the open chat and goes with it.
-     */
-    /** Whether the column draws a page: a room's people are only drawn beside a room. */
-    #columnDrawn(): boolean {
-        const s = this.store.state;
-        const chat = s.chats.find((c) => sameChat(c, s.activeAccount, s.openChat));
-        return details(this.store).panel !== 'people' || !!chat?.groupchat;
-    }
-
-    #detailsPane(s: AppState, chat: ChatEntry | null) {
-        const d = details(this.store);
-        if (!d.visible || !chat) return nothing;
-        const acc = s.activeAccount;
-        // A room's people: no page for a chat that is not a room.
-        const people = d.panel === 'people';
-        if (people && !chat.groupchat) return nothing;
-        return html`<aside class="details ${people ? 'members' : ''}" @close=${() => d.close()}>
-            ${keyed(
-                `${acc} ${chat.jid} ${d.panel}`,
-                people
-                    ? html`<aim-muc-details inline people .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
-                    : chat.groupchat
-                    ? html`<aim-muc-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
-                    : html`<aim-contact-info inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-info>`,
-            )}
-        </aside>`;
     }
 
     /** A row picked; the open chat's own row gives the caret back to its field. */
@@ -508,41 +464,9 @@ export class AimAppShell extends LitElement {
     }
 
     override updated() {
-        this.#watchRoom();
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
         if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
-    }
-
-    /**
-     * Whether the details column fits beside the chat: the panes' width
-     * less the list's, the divider's and the column's own leaves the chat
-     * MIN_CHAT_BESIDE_COLUMN. Read as the window or the list's divider moves,
-     * so the column steps out of the way and back (state/details.ts).
-     */
-    #watchRoom(): void {
-        if (typeof ResizeObserver !== 'function') return;
-        const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
-        const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
-        if (!panes || !list) return;
-        // The panes drawn anew (the storage gate or the welcome in their
-        // place meanwhile) are new elements: the watch moves to them.
-        if (this.#roomWatched === panes) return;
-        this.#roomWatch?.disconnect();
-        this.#roomWatch = new ResizeObserver(() => this.#measureRoom());
-        this.#roomWatch.observe(panes);
-        this.#roomWatch.observe(list);
-        this.#roomWatched = panes;
-        this.#measureRoom();
-    }
-
-    #measureRoom(): void {
-        const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
-        const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
-        if (!panes || !list) return;
-        const divider = this.renderRoot.querySelector<HTMLElement>('aim-pane-divider')?.offsetWidth ?? 0;
-        const column = parseFloat(getComputedStyle(this).getPropertyValue('--details-width')) || 340;
-        details(this.store).setRoom(panes.clientWidth - list.offsetWidth - divider - column >= MIN_CHAT_BESIDE_COLUMN);
     }
 
     #welcome(s: AppState) {
@@ -682,8 +606,12 @@ export class AimAppShell extends LitElement {
                 chatActions(this.store).joinRoom(acc, link.jid, '', link.password ?? '');
                 void this.store.openChat(link.jid, acc);
             } else if (link.kind === 'contact') {
-                chatActions(this.store).addContact(acc, link.jid, link.name ?? '');
-                void this.store.openChat(link.jid, acc);
+                // A name the link carries is its author's choice: offered in
+                // the name dialog, with the link's warning, never copied
+                // unasked (state/contact-name.ts); asked there, not twice.
+                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText(link.jid) }).then((added) => {
+                    if (added) void this.store.openChat(link.jid, acc);
+                });
             } else if (link.kind === 'room-invite') {
                 // `muc invite` is a notify (the room page sends it so too):
                 // nothing answers it, so a request would only time out.
@@ -713,12 +641,11 @@ export class AimAppShell extends LitElement {
             });
         }
         if (link.kind === 'contact') {
+            // One with a name is asked in the name dialog instead.
+            if (link.name?.trim()) return Promise.resolve(true);
             return this.store.ui.confirm({
                 title: t('Add {jid} as a contact?', { jid: link.jid }),
-                text: t(
-                    'A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.',
-                    { jid: link.jid },
-                ),
+                text: contactLinkText(link.jid),
                 confirm: t('Add contact'),
             });
         }
@@ -746,6 +673,20 @@ export class AimAppShell extends LitElement {
         }
         if (link.kind === 'login') {
             const jid = link.login.jid.split('/')[0]!;
+            // The link's own endpoint, when it is not the account's server's:
+            // named, Cancel first (the audit of 2026-10-27, U2).
+            const host = foreignLoginHost(link.login);
+            if (host) {
+                return this.store.ui.confirm({
+                    title: t('Sign in as {jid}?', { jid }),
+                    text: t(
+                        "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.",
+                        { jid, host, domain: jidDomain(jid) },
+                    ),
+                    confirm: t('Sign in'),
+                    safeFocus: true,
+                });
+            }
             return this.store.ui.confirm({
                 title: t('Sign in as {jid}?', { jid }),
                 text: t(
@@ -821,4 +762,12 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-app-shell': AimAppShell;
     }
+}
+
+/** What an xmpp: link that adds a contact is warned with. */
+function contactLinkText(jid: string): string {
+    return t(
+        'A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.',
+        { jid },
+    );
 }

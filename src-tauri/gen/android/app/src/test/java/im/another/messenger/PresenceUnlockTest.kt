@@ -305,4 +305,84 @@ class PresenceUnlockTest {
     assertFalse(PresenceUnlock.saved(ctx))
     assertNull(sealer.key)
   }
+
+  /*
+   * The audit of 2026-10-26, finding 2: a split (or set_device_key) that
+   * answers an error after the store took the new K2 must not cost the
+   * key; one the store refused before writing anything is still dropped.
+   */
+  @Test fun aNewKeyTheStoreMayHaveTakenIsKeptAndBecomesTheKeptOne() {
+    var given: ByteArray? = null
+    val late = "storage migration could not finish (rename refused); restart to complete it"
+    assertEquals(late, PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> given = k.copyOf(); late })
+    assertTrue(PresenceUnlock.saved(ctx))
+    assertEquals(listOf(PresenceUnlock.FILE + ".new"), ctx.dir.list()!!.toList())
+
+    // the next look puts it in place and opens it
+    val (key, err) = opened()
+    assertEquals("", err)
+    assertArrayEquals(given, key)
+    assertEquals(listOf(PresenceUnlock.FILE), ctx.dir.list()!!.toList())
+
+    // on again: the same key, not a new one
+    var again: ByteArray? = null
+    assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> again = k.copyOf(); "" })
+    assertArrayEquals(given, again)
+  }
+
+  @Test fun aKeyLeftByADeadProcessIsTakenOverAKeptOneTheKeystoreNoLongerOpens() {
+    var first: ByteArray? = null
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> first = k.copyOf(); "" }
+    sealer.key = null
+    var second: ByteArray? = null
+    // the store took the new key; the process "died" before the rename
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k ->
+      second = k.copyOf()
+      throw IllegalStateException("killed")
+    }
+    assertEquals(setOf(PresenceUnlock.FILE, PresenceUnlock.FILE + ".new"), ctx.dir.list()!!.toSet())
+    assertArrayEquals(second, opened().first)
+    assertFalse(first!!.contentEquals(second!!))
+    assertEquals(listOf(PresenceUnlock.FILE), ctx.dir.list()!!.toList())
+  }
+
+  /*
+   * The audit of 2026-10-27, finding 2: a K2 the store took but that cannot
+   * be renamed into place is still the key: opened from its new name, and
+   * never made over.
+   */
+  @Test fun aKeyThatCannotBeRenamedIntoPlaceStillOpensAndIsNeverMadeOver() {
+    // A directory where the file goes: every rename fails.
+    val f = sealed()
+    f.mkdirs()
+    File(f, "x").writeText("x")
+    try {
+      var given: ByteArray? = null
+      assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> given = k.copyOf(); "" })
+      assertTrue(File(ctx.dir, PresenceUnlock.FILE + ".new").isFile)
+      // open-main: the key, from its new name
+      var got: ByteArray? = null
+      assertEquals("", PresenceUnlock.withKey(ctx, prompt, "t", "s") { k -> got = k.copyOf(); "" })
+      assertArrayEquals(given, got)
+      // on / split: the same key, no new one made over it
+      var again: ByteArray? = null
+      assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> again = k.copyOf(); "" })
+      assertArrayEquals(given, again)
+      assertArrayEquals(given, opened().first)
+    } finally {
+      f.deleteRecursively()
+    }
+  }
+
+  @Test fun theSealedKeyIsOnTheDiskBeforeTheStoreGetsItAndItsRenameIsSyncedAfter() {
+    // The audit of 2026-10-27, finding 4.
+    val order = ArrayList<String>()
+    Durable.seen = { order.add(it) }
+    try {
+      assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { order.add("give"); "" })
+      assertEquals(listOf("file:${PresenceUnlock.FILE}.new", "give", "dir:${ctx.dir.name}"), order)
+    } finally {
+      Durable.seen = null
+    }
+  }
 }

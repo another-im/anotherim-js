@@ -2,16 +2,22 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
+import { serverHistory } from '../state/server-history.js';
 import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
+    AUTOFETCH_STICKERS,
     FILE_TRANSFER_P2P,
     AUTOFETCH_MAX,
+    AUTOFETCH_METERED,
     KEEP_DECRYPTED,
+    LINK_PREVIEWS,
+    linkPreviewMode,
+    PRESERVE_HISTORY,
+    preservesHistory,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
-    DETAILS_PANE,
-    ROOM_MEMBERS,
+    DIALOG_MODE,
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
@@ -19,15 +25,18 @@ import {
     SHOW_STICKERS,
     USE_THREADS,
     ENTER_MODE,
+    mobileEnter,
     STATUS_DOTS,
+    NETWORK_BADGES,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
-import { storageControl, type StorageControl } from '../state/storage.js';
+import { dialogModeSetting } from '../state/dialogs.js';
+import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
-import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange, type Theme } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import {
     WallpaperError,
@@ -40,13 +49,11 @@ import {
     type Wallpaper,
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
-import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
-import { deliveryOf } from '../state/delivery.js';
 import { accountsState } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
+import { accountCards } from './account-page.js';
 import './sticker-packs-sheet.js';
-import './account-fields.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
@@ -54,14 +61,15 @@ import { trayOf } from '../state/tray.js';
 import { closeThisWindow } from '../state/windows.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
+import { SEND_CHAT_MARKERS } from '../state/readers.js';
 import { SEND_IDLE } from '../state/idle.js';
-import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
+import { SERVER_MUTE_LISTS } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
-import { pushOf } from './notifications-sheet.js';
+import { notificationStyles } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
@@ -75,6 +83,8 @@ import './device-test.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import './sheets/log-view.js';
+import { errorText } from '../state/observable.js';
+import { canLockNow, deviceLock } from '../state/device-lock.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 interface Section {
@@ -86,8 +96,15 @@ interface Section {
 }
 
 // Stored rather than announced, so asked for each time the store opens; the
-// log switches are pushed to the backend from there too.
-onStoreOpen((store) => void preferences(store).refresh());
+// log switches are pushed to the backend from there too. A backend stopped
+// while the read is on its way (a window closing) refuses the rest: said,
+// not left an unhandled rejection.
+onStoreOpen(
+    (store) =>
+        void preferences(store)
+            .refresh()
+            .catch((err: unknown) => console.warn('anotherim: the preferences could not be read:', err instanceof Error ? err.message : String(err))),
+);
 // The bound on the kept copies of sent files (`state/outbox.ts`), applied
 // at start and after each upload that succeeds; a no-op in a browser tab.
 onStoreOpen((store) => outbox(store).start());
@@ -120,11 +137,27 @@ contribute('settings', 900, () => {
 
 // Built at import time, which is fine: main.ts has the catalogue in force
 // before any view module is evaluated, and a new pick reloads the page.
-const AUTOFETCH_OPTIONS = [
+// Stickers' own auto-download (the user, 2026-10-27), Everyone by default.
+const STICKER_OPTIONS = [
     { label: t('Everyone'), value: 'everyone' },
     { label: t('Contacts'), value: 'contacts' },
     { label: t('Never'), value: 'never' },
 ];
+
+// The theme (`state/theme.ts`): the system's light or dark, or one by hand.
+const THEME_OPTIONS: ReadonlyArray<{ label: string; value: 'system' | Theme }> = [
+    { label: t('System'), value: 'system' },
+    { label: t('Day'), value: 'day' },
+    { label: t('Night'), value: 'night' },
+];
+
+/**
+ * A page in a browser tab rather than in the desktop or Android app: where
+ * what the page keeps is the browser's, and says so.
+ */
+function browserTab(): boolean {
+    return !TauriTransport.available() && !androidShell();
+}
 
 // The interface scale's four steps (`state/scale.ts`), labelled in per cent; a number is no one's word to translate.
 const SCALE_OPTIONS = SCALES.map((value) => ({ label: `${value}%`, value }));
@@ -143,12 +176,16 @@ const MAX_OPTIONS = [
     { label: t('Unlimited'), value: '0' },
 ];
 
-/** The bound on the kept copies of sent files, in bytes (`SENT_FILES_CAP`). */
-const SENT_FILES_CAP_OPTIONS = [
+/**
+ * The cache limit: the bound on the kept copies of sent files, in bytes
+ * (`SENT_FILES_CAP`), Unlimited (`0`) last (the user, 2026-11-01).
+ */
+const CACHE_LIMIT_OPTIONS = [
     { label: t('128 MB'), value: String(128 * 1024 * 1024) },
     { label: t('512 MB'), value: String(512 * 1024 * 1024) },
     { label: t('2 GB'), value: String(2 * 1024 * 1024 * 1024) },
     { label: t('8 GB'), value: String(8 * 1024 * 1024 * 1024) },
+    { label: t('Unlimited'), value: '0' },
 ];
 
 /**
@@ -193,7 +230,18 @@ const LEVEL_OPTIONS = [
  * app the list of categories, each opening its page with Back, as before.
  * The split is the shell's own 720px (`app-shell.ts`), and the Android app
  * is always the list. The settings are the app's, not an account's, so the
- * dialog has no account in it.
+ * dialog has no account in it: since 2026-10-27 (the user: "We should move
+ * *all* account (and online)-dependant things from Settings to the account
+ * menu in header") the Accounts category is gone -- each account's page,
+ * with its password and server, push, blocked contacts, certificates, Link
+ * a device, disable and remove, opens from the account menu
+ * (account-page.ts), and adding an account is the account switcher's -- and
+ * the search here lists that page's cards to open it. What stays reads as
+ * the installation's although some of it reaches every account's server:
+ * the strangers and contacts-first rules, typing and last-active sharing,
+ * link previews and history (one choice for every account), filtering
+ * muted chats on the server (one switch over every account's push),
+ * auto-download, and the app's own certificates.
  * Certificates is the app's own list (CERTPIN, `setting certificates`): what
  * the user accepted for the requests that belong to no account -- the
  * sign-in broker, the directory lookup -- beside each account's own in its
@@ -211,6 +259,7 @@ export class AimPreferences extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        notificationStyles,
         css`
             :host {
                 display: contents;
@@ -239,11 +288,13 @@ export class AimPreferences extends LitElement {
             /* The category list: a row per page, its glyph in a small
                square ahead of the words, the chevron after -- the one shape
                Telegram's settings list has, in this page's own rows. */
-            .row.category {
+            .row.category,
+            .row.add-account {
                 gap: 12px;
             }
 
-            .category .glyph {
+            .category .glyph,
+            .row.add-account .glyph {
                 flex: 0 0 auto;
                 display: grid;
                 place-items: center;
@@ -296,41 +347,6 @@ export class AimPreferences extends LitElement {
 
             .delivery--warn .sub {
                 color: var(--warning);
-            }
-
-            /* An account's page: back to the list, its name and address. */
-            .account-head {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                min-width: 0;
-            }
-
-            .back-accounts {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-            }
-
-            .account-title {
-                display: grid;
-                min-width: 0;
-                font-weight: 600;
-                overflow-wrap: anywhere;
-            }
-
-            /* The phone's account page: its address under the sheet's title. */
-            .account-jid {
-                margin: -4px 0 0;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                overflow-wrap: anywhere;
-            }
-
-            .account-title .dim {
-                font-weight: normal;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
             }
 
             /* The search atop the categories, as the chat list's. */
@@ -478,6 +494,46 @@ export class AimPreferences extends LitElement {
                 color: var(--accent);
             }
 
+            /* The foot of the list: the version lines, small and dim, each a
+               button that copies it. Down the dialog's side they sit at its
+               bottom. */
+            .version-lines {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                margin: 4px 0 8px;
+            }
+
+            .side .version-lines {
+                margin-top: auto;
+                padding-top: 16px;
+                align-items: flex-start;
+            }
+
+            .version-line {
+                max-width: 100%;
+                padding: 2px 6px;
+                border: 0;
+                border-radius: 4px;
+                background: none;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                text-align: left;
+                overflow-wrap: anywhere;
+                cursor: pointer;
+            }
+
+            .version-line:hover {
+                color: var(--text-primary);
+            }
+
+            .side .card.install {
+                margin-top: 12px;
+            }
+
             /* A window just over phone width: a narrower list, less margin. */
             @media (max-width: 960px) {
                 .side {
@@ -513,8 +569,6 @@ export class AimPreferences extends LitElement {
     @state() private wide = dialogLayout();
     /** The call devices as `state/call-devices.ts` has them, for the Calls page. */
     @state() private devices: DevicesState | null = null;
-    /** The account whose page the Accounts category shows; '' for the list of them. */
-    @state() private account = '';
     /** What the search field holds; while it is not blank the categories give way to the rows that match. */
     @state() private query = '';
 
@@ -556,9 +610,10 @@ export class AimPreferences extends LitElement {
                 (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
-            deliveryOf(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
+            // "Keep history on the server": each online account's archive answers late.
+            serverHistory(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -572,11 +627,6 @@ export class AimPreferences extends LitElement {
                     // A search is cleared before anything closes.
                     if (this.query.trim()) {
                         this.query = '';
-                        return true;
-                    }
-                    // An account's page steps back to the list of accounts first.
-                    if (this.account && sectionId(this.section) === 'accounts') {
-                        this.account = '';
                         return true;
                     }
                     if (!this.section || this.wide) return false;
@@ -635,12 +685,12 @@ export class AimPreferences extends LitElement {
 
     /**
      * The store fields the page reads (About's media engine,
-     * `#encryptionRows`, Accounts' list), as one key: the list re-read after
-     * `account <Removed>` has to redraw Accounts (#48).
+     * `#encryptionRows`, the search's account), as one key: the list re-read
+     * after `account <Removed>` has to redraw the search's account (#48).
      */
     #drawnState(): string {
         const st = this.store.state;
-        return `${st.mediaEngine}\n${st.storageStatus}\n${st.autofetchHosts.join(' ')}\n${st.accounts.join(' ')}`;
+        return `${st.mediaEngine}\n${st.storageStatus}\n${st.activeAccount}\n${st.accounts.join(' ')}`;
     }
 
     override disconnectedCallback() {
@@ -651,84 +701,80 @@ export class AimPreferences extends LitElement {
     /**
      * The pages, in the order the list shows them: most often wanted first,
      * About last (the user, 2026-10-05: "Settings categories, like in
-     * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-12:
-     * Chats and Appearance one page and the first, then Calls with its
-     * devices, then Notifications). Each subtitle names what that page
-     * holds on this host. A page whose cards all come out empty here is
-     * left out of the list.
+     * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-27:
+     * "Move out 'Chats' from 'Appearance' to root of Settings", and the
+     * database encryption's information from Privacy and security to
+     * About). Each subtitle names what that page holds on this host. A page
+     * whose cards all come out empty here is left out of the list.
      */
     #sections(p: Preferences): Section[] {
-        const tray = !!trayOf(this.store)?.available;
         const sent = this.#outbox!.available;
         const backup = modules.backup;
-        const install = !!installPrompt()?.available;
+        const desktopShell = TauriTransport.available() && !androidShell();
         return [
             {
                 id: 'accounts',
                 title: t('Accounts'),
-                subtitle: t('Add, edit or remove accounts; push'),
+                subtitle: t('Add an account, or open one to edit it'),
                 icon: 'login',
-                cards: () => this.#accounts(),
+                // The app's own certificates last (they were on Advanced until
+                // 2026-11-01; 0.8's "Accounts & connection" takes them too).
+                cards: () => [this.#accounts(), this.#certificatesCard()],
+            },
+            {
+                id: 'appearance',
+                title: t('Appearance'),
+                subtitle: t('Theme, accent colour, scale, wallpaper, language'),
+                icon: 'palette',
+                cards: () => [this.#appearance()],
             },
             {
                 id: 'chats',
-                title: t('Appearance'),
-                subtitle: t('Theme, scale, wallpaper, language, avatars, message styling, details'),
-                icon: 'palette',
-                cards: () => [this.#appearance(), this.#chats(p)],
+                title: t('Chats'),
+                subtitle: t('Double Enter, avatars, stickers, text formatting'),
+                icon: 'chatBubble',
+                cards: () => [this.#chats(p)],
             },
             {
                 id: 'calls',
                 title: t('Calls'),
                 subtitle: this.#speakerPickable() ? t('Microphone, speaker, camera, test') : t('Microphone, camera, test'),
                 icon: 'call',
-                cards: () => [this.#callDevices(), this.#callTests()],
+                cards: () => [this.#callDevices()],
             },
             {
                 id: 'notifications',
                 title: t('Notifications'),
-                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
+                subtitle: desktopShell ? t('Sound, combining, muted chats, tray') : t('Sound, combining, muted chats'),
                 icon: 'notifications',
-                cards: () => [this.#notifications(), this.#delivery(), this.#closeToTray()],
+                cards: () => [this.#notifications()],
             },
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, last active, blocked, encryption'),
+                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history'),
                 icon: 'shield',
-                cards: () => [this.#privacy(p), this.#encryption()],
+                cards: () => [this.#privacy(p)],
             },
             {
+                // "Media and storage" since 2026-11-01 (the user: "'Data and
+                // storage' rename to 'Media and storage', three sections"),
+                // two cards: Attachments, then Database -- its encryption,
+                // the attachments', the log file and the backup. The id
+                // stays, so a link or a search to it still lands; Advanced
+                // went with it, its version lines to the foot of the list.
                 id: 'storage',
-                title: t('Data and storage'),
+                title: t('Media and storage'),
                 subtitle:
                     sent && backup
-                        ? t('Auto-download, media on disk, sent files, backup')
+                        ? t('Auto-download, cache, encryption, log, backup')
                         : sent
-                          ? t('Auto-download, media on disk, sent files')
+                          ? t('Auto-download, cache, encryption, log')
                           : backup
-                            ? t('Auto-download, media on disk, backup')
-                            : t('Auto-download, media on disk'),
+                            ? t('Auto-download, encryption, log, backup')
+                            : t('Auto-download, encryption, log'),
                 icon: 'hardDrive',
-                cards: () => [this.#media(p), this.#autofetchHosts(), this.#sentFiles(), this.#backup()],
-            },
-            {
-                id: 'advanced',
-                title: t('Advanced'),
-                subtitle: t('Log, certificates'),
-                icon: 'wrench',
-                cards: () => [this.#diagnostics(p), this.#certificatesCard()],
-            },
-            {
-                id: 'about',
-                title: t('About'),
-                subtitle: install
-                    ? t('Version, libtacky, build, install')
-                    : modules.calls
-                      ? t('Version, libtacky, build, media engine')
-                      : t('Version, libtacky, build'),
-                icon: 'info',
-                cards: () => [this.#about()],
+                cards: () => [this.#attachments(p), this.#database(p)],
             },
         ];
     }
@@ -741,33 +787,58 @@ export class AimPreferences extends LitElement {
         if (this.wide) return this.#dialog(sections, sections.find((s) => s.id === want) ?? sections[0]!);
         const open = sections.find((s) => s.id === want);
         if (!open) {
-            return html`<aim-sheet heading=${t('Preferences')}>
+            return html`<aim-sheet data-sheet="preferences" heading=${t('Preferences')}>
                 <div class="settings">
                     ${this.#searchField()}
                     ${this.query.trim() ? this.#results(sections) : this.#categories(sections)}
                 </div>
             </aim-sheet>`;
         }
-        // An account's page: one Back, the sheet's, to the list of accounts (the
-        // user, 2026-10-12: "we should have only one 'return' button and it
-        // should ... exit to accounts menu not to the main settings menu").
-        const acc = open.id === 'accounts' && this.account && this.store.state.accounts.includes(this.account) ? this.account : '';
-        const heading = acc ? ownPresence(this.store).name(acc) || shortJid(acc) : open.title;
-        return html`<aim-sheet heading=${heading}>
-            <button
-                slot="lead"
-                type="button"
-                class="tool back"
-                title=${t('Back')}
-                @click=${() => {
-                    if (acc) this.account = '';
-                    else this.section = '';
-                }}
-            >
+        return html`<aim-sheet data-sheet="preferences" heading=${open.title}>
+            <button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => (this.section = '')}>
                 ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
             </button>
             <div class="settings">${open.cards()}</div>
         </aim-sheet>`;
+    }
+
+    /**
+     * Settings, Accounts, first of the categories, as up to 0.7.6 (the user,
+     * 2026-10-12: "Accounts. here we can add, edit or remove accounts";
+     * again 2026-10-27, on 0.7.10's lone Add an account: "0.7.0-like
+     * behaviour: in the app settings there is "Accounts" where we have
+     * accounts list - and there we have possibility to edit account
+     * settings or add new one"): every account with its picture, its dot and
+     * its status, each opening its account page (account-page.ts, the
+     * account menu's Account settings) over this sheet, and Add an account,
+     * which opens the shell's sign-in sheet.
+     */
+    #addAccount = () => {
+        this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+        this.store.ui.closeKind('preferences');
+    };
+
+    #accounts() {
+        // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
+        const accounts = accountsState(this.store).listed(this.store.state.accounts);
+        return card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
+            ...accounts.map((x) => {
+                const line = accountLine(this.store, x);
+                const name = ownPresence(this.store).name(x) || shortJid(x);
+                return html`<button type="button" class="row action account-row" data-acc=${x} @click=${() => this.store.ui.open('account', { acc: x })}>
+                    <span class="face"
+                        ><aim-avatar style="--size:36px" .acc=${x} .jid=${x} .name=${name}></aim-avatar
+                        ><span class="dot dot--${line.tone || 'idle'}"></span
+                    ></span>
+                    <span class="text">
+                        <span class="title">${name}</span>
+                        <span class="sub">${x} · ${line.text}</span>
+                    </span>
+                    <span class="trail">${chevron()}</span>
+                </button>`;
+            }),
+            actionRow({ title: t('Add an account…'), cls: 'add-account', trailing: 'none', onClick: this.#addAccount }),
+        ]);
     }
 
     /** The phone's list of categories: a row per page, its subtitle naming what it holds. */
@@ -785,7 +856,44 @@ export class AimPreferences extends LitElement {
                     </button>`,
                 )}
             </div>
-        </section>`;
+        </section>
+        ${this.#foot()}`;
+    }
+
+    /**
+     * The foot of the category list, in the phone's list and down the
+     * dialog's side (the user, 2026-11-01: Advanced "is just disappearing
+     * except version info: it goes to settings bottom which will have two
+     * strings"): Install app where the browser offers it, then the app's
+     * line and libtacky's, small and dim, each copied with a tap; the
+     * media engine a third line only while it is unavailable.
+     */
+    #foot() {
+        const install = installPrompt();
+        const shell: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
+        const lines = [
+            { cls: 'app-version', text: appVersionLine(__APP_VERSION__, shell, this.buildKind, shell === 'desktop' ? desktopKey(this.store).os : undefined) },
+            { cls: 'tacky-version', text: tackyVersionLine(__TACKY_VERSION__) },
+            ...(this.#engineUnavailable() ? [{ cls: 'media-fixed', text: this.#engineReason() }] : []),
+        ];
+        return html`${install?.available
+                ? card({ title: t('Install app'), cls: 'install', bare: true }, [
+                      actionRow({
+                          title: t('Install app'),
+                          subtitle: t('Open another.im in its own window, with its icon among your apps.'),
+                          cls: 'install-app',
+                          trailing: { button: t('Install') },
+                          onClick: () => void install.install(),
+                      }),
+                  ])
+                : nothing}
+            <div class="version-lines">
+                ${lines.map(
+                    (l) => html`<button type="button" class="version-line ${l.cls}" title=${t('Copy')} @click=${() => void this.store.ui.copy(l.text)}>
+                        ${l.text}
+                    </button>`,
+                )}
+            </div>`;
     }
 
     /**
@@ -820,12 +928,57 @@ export class AimPreferences extends LitElement {
                     <div class="settings ${this.wide ? 'paned' : ''}">${s.cards()}</div>
                 </div>`,
             )}
+            ${this.#accountResults()}
             <p class="no-results" hidden>${t('No settings match “{query}”.', { query: this.query.trim() })}</p>
+        </div>`;
+    }
+
+    /**
+     * What is an account's is still found here, though it lives in the
+     * account menu since 2026-10-27 (account-menu.ts): while a search runs,
+     * a group headed Account settings with the account page's cards
+     * (`accountCards`), each a row opening that page scrolled to the card,
+     * and the sticker packs, each over this sheet so Back returns to the
+     * search. They are the account in front's, whose name heads the card;
+     * with none in front, the first account's. Add an account is found under
+     * Accounts, the first category.
+     */
+    #accountResults() {
+        const listed = accountsState(this.store).listed(this.store.state.accounts);
+        const active = this.store.state.activeAccount;
+        const acc = active && listed.includes(active) ? active : (listed[0] ?? '');
+        const name = acc ? ownPresence(this.store).name(acc) || shortJid(acc) : '';
+        return html`<div class="result-group account-results" data-section="account">
+            <h2 class="group-title">${t('Account settings')}</h2>
+            <div class="settings ${this.wide ? 'paned' : ''}">
+                ${acc
+                    ? card({ title: name, cls: 'account-links' }, [
+                          ...accountCards().map((c) =>
+                              actionRow({
+                                  title: c.title,
+                                  subtitle: c.subtitle,
+                                  cls: `account-link account-link--${c.card}`,
+                                  onClick: () => this.store.ui.open('account', { acc, card: c.card }),
+                              }),
+                          ),
+                          actionRow({
+                              title: t('Stickers…'),
+                              subtitle: t('Public packs on your server, and your own.'),
+                              cls: 'account-link sticker-packs',
+                              onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }),
+                          }),
+                      ])
+                    : nothing}
+            </div>
         </div>`;
     }
 
     override updated() {
         this.#filter();
+        // The Notifications page's rows are drawn by an element of their
+        // own into this tree, a render later: thinned once they are there.
+        const late = [...this.renderRoot.querySelectorAll<LitElement>('.results aim-notification-settings')];
+        if (late.length) void Promise.all(late.map((e) => e.updateComplete)).then(() => this.#filter());
     }
 
     /** Hide what the search does not match: rows, then the cards and the pages left with none. */
@@ -865,7 +1018,7 @@ export class AimPreferences extends LitElement {
      * the top again when another category is picked.
      */
     #dialog(sections: Section[], open: Section) {
-        return html`<aim-sheet bare class="dialog" heading=${open.title}>
+        return html`<aim-sheet data-sheet="preferences" bare class="dialog" heading=${open.title}>
             <div class="dlg">
                 <nav class="side" aria-label=${t('Categories')}>
                     <h2 class="side-title">${t('Preferences')}</h2>
@@ -882,6 +1035,7 @@ export class AimPreferences extends LitElement {
                             <span class="label">${s.title}</span>
                         </button>`,
                     )}
+                    ${this.#foot()}
                 </nav>
                 <div class="pane">
                     ${this.query.trim()
@@ -898,55 +1052,37 @@ export class AimPreferences extends LitElement {
         if (this.query) {
             this.query = '';
             this.section = id;
-            this.account = '';
             return;
         }
-        if (sectionId(this.section) === id) {
-            // The category again: an account's page goes back to the list.
-            this.account = '';
-            return;
-        }
+        if (sectionId(this.section) === id) return;
         this.section = id;
-        this.account = '';
         await this.updateComplete;
         const pane = this.renderRoot.querySelector<HTMLElement>('.pane');
         if (pane) pane.scrollTop = 0;
     }
 
     /*
-     * Two switches over one state (`state/theme.ts`; the user, 2026-10-12):
-     * "Follow the system", on by default, and "Night mode", greyed while
-     * the system decides and showing what it decided; once following is
-     * off, Night mode picks Night (on) or Day (off). Turning following off
-     * keeps the theme in force, so nothing changes until Night mode is
-     * flipped. The accent is the picker's own row.
+     * One choice over one state (`state/theme.ts`; the user, 2026-10-27,
+     * replacing the two switches of 2026-10-12): System, the default, Day or
+     * Night. System follows the system's light or dark; Day or Night is a
+     * pick by hand. The accent is the picker's own row. The card has no
+     * heading of its own: the page's title says it.
      */
     #appearance() {
-        const follow = followsSystem();
-        const night = currentTheme() === 'night';
         return card(
             {
                 title: t('Appearance'),
                 cls: 'appearance',
-                desc: t('Kept in this browser.'),
+                bare: true,
+                desc: browserTab() ? t('Kept in this browser.') : t('Kept on this device.'),
             },
             [
-                toggleRow({
-                    title: t('Follow the system'),
-                    subtitle: follow
-                        ? t('Day or Night, as the system asks for light or dark.')
-                        : t('Night mode below decides.'),
-                    checked: follow,
-                    cls: 'follow-system',
-                    onChange: (on) => (on ? followSystem() : chooseTheme(currentTheme())),
-                }),
-                toggleRow({
-                    title: t('Night mode'),
-                    subtitle: follow ? t('Set by the system while it is followed.') : t('Dark colours when on, light ones when off.'),
-                    checked: night,
-                    disabled: follow,
-                    cls: 'night-mode',
-                    onChange: (on) => chooseTheme(on ? 'night' : 'day'),
+                choiceRow({
+                    title: t('Theme'),
+                    name: 'theme',
+                    options: THEME_OPTIONS,
+                    value: followsSystem() ? 'system' : currentTheme(),
+                    onPick: (v) => (v === 'system' ? followSystem() : chooseTheme(v)),
                 }),
                 blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({
@@ -959,7 +1095,6 @@ export class AimPreferences extends LitElement {
                 }),
                 ...this.#wallpaper(),
                 ...windowFrameRows(() => this.rev++),
-                this.#trayIconRow(),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
@@ -985,25 +1120,34 @@ export class AimPreferences extends LitElement {
      */
     #wallpaper() {
         const picture = wallpaperImage();
+        const browser = browserTab();
+        // Choose and Forget only while Picture is the wallpaper, or a
+        // picture just refused says why (Picture with none chosen opens the
+        // chooser by itself).
+        const pictureRows = wallpaperKind() === 'image' || !!this.wallpaperError;
         return [
             choiceRow({
                 title: t('Chat wallpaper'),
-                subtitle: t(
-                    "Behind every conversation in this browser: a pattern in the accent colour, the theme on its own, or a picture of yours.",
-                ),
+                subtitle: browser
+                    ? t('Behind every conversation in this browser: a pattern in the accent colour, the theme on its own, or a picture of yours.')
+                    : t('Behind every conversation on this device: a pattern in the accent colour, the theme on its own, or a picture of yours.'),
                 name: 'wallpaper',
                 options: WALLPAPER_OPTIONS,
                 value: wallpaperKind(),
                 onPick: (v) => (v === 'image' && !picture ? this.#chooseWallpaper() : setWallpaperKind(v)),
             }),
-            actionRow({
-                title: picture ? t('Change the picture…') : t('Choose a picture…'),
-                subtitle: this.wallpaperError || t('Scaled down and kept in this browser. Cropped to the window.'),
-                cls: `wallpaper-picture ${this.wallpaperError ? 'refused' : ''}`,
-                trailing: { button: t('Choose') },
-                onClick: () => this.#chooseWallpaper(),
-            }),
-            picture
+            pictureRows
+                ? actionRow({
+                      title: picture ? t('Change the picture…') : t('Choose a picture…'),
+                      subtitle:
+                          this.wallpaperError ||
+                          (browser ? t('Scaled down and kept in this browser. Cropped to the window.') : t('Scaled down and kept on this device. Cropped to the window.')),
+                      cls: `wallpaper-picture ${this.wallpaperError ? 'refused' : ''}`,
+                      trailing: { button: t('Choose') },
+                      onClick: () => this.#chooseWallpaper(),
+                  })
+                : nothing,
+            pictureRows && picture
                 ? actionRow({
                       title: t('Forget the picture'),
                       cls: 'wallpaper-forget',
@@ -1042,7 +1186,9 @@ export class AimPreferences extends LitElement {
         } catch (err) {
             this.wallpaperError =
                 err instanceof WallpaperError && err.reason === 'too-large'
-                    ? t('That picture is too large to keep in this browser.')
+                    ? browserTab()
+                        ? t('That picture is too large to keep in this browser.')
+                        : t('That picture is too large to keep on this device.')
                     : t('That picture could not be read.');
         }
     }
@@ -1061,7 +1207,7 @@ export class AimPreferences extends LitElement {
 
     /** How a conversation looks and behaves: the pictures in it, its marks, its details. */
     #chats(p: Preferences) {
-        return card({ title: t('Chats'), cls: 'chats' }, [
+        return card({ title: t('Chats'), cls: 'chats', bare: true }, [
             toggleRow({
                 title: t('Show avatars in chats'),
                 subtitle: t('One picture per run of messages from the same person.'),
@@ -1071,16 +1217,21 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Show status dots'),
-                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online."),
+                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online."),
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
                 onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
             }),
             toggleRow({
-                title: t('Render message styling'),
-                subtitle: t(
-                    'Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.',
-                ),
+                title: t('Show network badges'),
+                subtitle: t("The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway."),
+                checked: p.get(NETWORK_BADGES) !== '0',
+                cls: 'network-badges',
+                onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Format text (bold, italic, code)'),
+                subtitle: t('Bold, italic, code and quotes as the sender marked them; the marks stay, dimmed. Off shows the text as written.'),
                 checked: p.get(MESSAGE_STYLING) !== '0',
                 cls: 'message-styling',
                 onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
@@ -1092,11 +1243,16 @@ export class AimPreferences extends LitElement {
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
             }),
-            actionRow({
-                title: t('Stickers…'),
-                subtitle: t('Public packs on your server, and your own.'),
-                cls: 'sticker-packs',
-                onClick: () => this.store.ui.open('sticker-packs', { acc: this.store.state.activeAccount, tab: 'all' }),
+            // Stickers' own auto-download (the user, 2026-10-27), Everyone by
+            // default: libtacky fetches them https only, 512 KiB at most,
+            // never from the user's own network, and checks their hash.
+            choiceRow({
+                title: t('Auto-download stickers'),
+                subtitle: t('Whose stickers show by themselves. The rest wait for a tap.'),
+                name: 'autofetch-stickers',
+                options: STICKER_OPTIONS,
+                value: p.get(AUTOFETCH_STICKERS),
+                onPick: (v) => p.set(AUTOFETCH_STICKERS, v),
             }),
             // XEP-0201 threads drawn apart (state/threads.ts), off by default
             // (the user, 2026-10-12: "there should be a setting in the
@@ -1112,42 +1268,43 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // Where the contact's or room's page opens (state/details.ts):
-            // on, beside the chat; off, over it. A phone-width window has no
-            // room beside the chat and takes the sheet whatever this says.
+            // Where the dialogs that can sit beside the chat open
+            // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
+            // platform, resolution and settings we have"): 0.8's one switch,
+            // in the place of 0.7's details row, which it replaces
+            // (`details_pane`, migrated). A phone's window and the Android
+            // app have one pane and take the popups whatever it says, so
+            // the Android app has no such row. A room's members follow it
+            // too, but keep no row of their own (ROOM_MEMBERS, the pane's
+            // close and the People button, since 2026-10-27).
+            androidShell()
+                ? nothing
+                : choiceRow({
+                      title: t('Where dialogs open'),
+                      subtitle: t(
+                          "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.",
+                      ),
+                      name: 'dialog-mode',
+                      options: [
+                          { label: t('Auto'), value: 'auto' },
+                          { label: t('Popups'), value: 'modal' },
+                          { label: t('Beside the chat'), value: 'attached' },
+                      ],
+                      value: dialogModeSetting(p.get(DIALOG_MODE)),
+                      onPick: (v) => p.set(DIALOG_MODE, v),
+                  }),
+            // What Enter does in the composer: the platform's own way, and
+            // over it one switch, the double Enter (ENTER_MODE `1`; the user,
+            // 2026-11-01: "the 'double enter is send' is just option which
+            // can be turned on instead of 3-way selector").
             toggleRow({
-                title: t('Conversation details beside the chat'),
-                subtitle: t('Off opens them over the chat. A narrow window always shows them over the chat.'),
-                checked: p.get(DETAILS_PANE) === 'sidebar',
-                cls: 'details-pane',
-                onChange: (on) => p.set(DETAILS_PANE, on ? 'sidebar' : 'modal'),
-            }),
-            // A room's members beside the chat (state/details.ts): what the
-            // pane's own close and the People button last said, shown here.
-            toggleRow({
-                title: t('Room members beside the chat'),
-                subtitle: t(
-                    'A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.',
-                ),
-                checked: p.get(ROOM_MEMBERS) !== '0',
-                cls: 'room-members',
-                onChange: (on) => p.set(ROOM_MEMBERS, on ? '1' : '0'),
-            }),
-            // What Enter does in the composer (ENTER_MODE), anotherim-tui's
-            // `enter_mode`: twice to send by default; '2' never sends.
-            choiceRow({
-                title: t('Enter key'),
-                subtitle: t(
-                    'New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.',
-                ),
-                name: 'enter-mode',
-                options: [
-                    { value: '0', label: t('Send message') },
-                    { value: '2', label: t('New line') },
-                    { value: '1', label: t('New line and send') },
-                ],
-                value: p.get(ENTER_MODE),
-                onPick: (v) => p.set(ENTER_MODE, v),
+                title: t('Send with a double Enter'),
+                subtitle: mobileEnter()
+                    ? t('Enter adds a line, and Enter again sends. Off, Enter adds a line and Shift+Enter or the Send button sends.')
+                    : t('Enter adds a line, and Enter again sends. Off, Enter sends and Shift+Enter adds a line.'),
+                checked: p.get(ENTER_MODE) === '1',
+                cls: 'double-enter',
+                onChange: (on) => p.set(ENTER_MODE, on ? '1' : '0'),
             }),
         ]);
     }
@@ -1192,21 +1349,19 @@ export class AimPreferences extends LitElement {
                 android ? nothing : pickRow('capture', t('Microphone'), 'call-microphone'),
                 this.#speakerPickable() ? pickRow('playback', t('Speaker'), 'call-speaker') : nothing,
                 camera ? pickRow('camera', t('Camera'), 'call-camera') : nothing,
-                android
-                    ? noteRow(t('During a call, the speaker button switches between the earpiece and the loudspeaker.'), {
-                          cls: 'call-route-note',
-                      })
-                    : nothing,
+                ...this.#callTests(),
             ],
         );
     }
 
-    /** A check of the microphone and the camera picked above, on this device only (`device-test.ts`). */
+    /**
+     * A check of the microphone and the camera picked above, on this device
+     * only (`device-test.ts`), in the devices' own card since 2026-10-27.
+     */
     #callTests() {
-        const d = this.devices;
-        if (!modules.calls || !d) return nothing;
+        const d = this.devices!;
         const name = (kind: 'capture' | 'camera') => d[kind].devices.find((x) => x.id === d[kind].id)?.name ?? '';
-        return card({ title: t('Test your devices'), cls: 'call-tests' }, [
+        return [
             blockRow(
                 html`<aim-device-test
                     kind="microphone"
@@ -1220,123 +1375,47 @@ export class AimPreferences extends LitElement {
                 html`<aim-device-test kind="camera" .engine=${d.engine} .deviceId=${d.camera.id} .deviceName=${name('camera')}></aim-device-test>`,
                 'camera-test',
             ),
-        ]);
-    }
-
-    /**
-     * Settings, Notifications: the notices themselves on this device (may it
-     * show them, calls over the lock screen) -- not the push state, which is
-     * each account's, on its page under Accounts (the user, 2026-10-12: "we
-     * may configure here notification settings itself, not the push state -
-     * pushes go into accounts and connection info").
-     */
-    #notifications() {
-        return html`<aim-notification-settings class="notification-settings" .store=${this.store} ?paned=${this.wide}></aim-notification-settings>`;
-    }
-
-    /**
-     * Whether messages reach this device while the app is closed, with the
-     * Fix (the delivery sheet). Connection info's Notifications tab until
-     * 2026-10-19 (the user: "These Notifications stuff from Connection info
-     * should go to the Settings").
-     */
-    #delivery() {
-        const a = deliveryOf(this.store).assessment;
-        return card({ title: t('Delivery'), cls: 'delivery-card' }, [
-            actionRow({
-                title: t('Delivery'),
-                subtitle: deliveryLine(a),
-                cls: `delivery ${a.warn ? 'delivery--warn' : ''}`,
-                trailing: { button: t('Fix…') },
-                onClick: () => this.store.ui.open('delivery'),
-            }),
-        ]);
-    }
-
-    /** "Stay connected when closed", where the desktop has a tray to stay in. */
-    #closeToTray() {
-        const row = this.#trayRow();
-        if (row === nothing) return nothing;
-        return card({ title: t('While the window is closed'), cls: 'alerts' }, [row]);
-    }
-
-    /**
-     * Settings, Accounts, first of the categories (the user, 2026-10-12: "In
-     * the Settings menu. There should be new menu, first in list: Accounts.
-     * here we can add, edit or remove accounts"): every account with its
-     * status, each opening its page -- the account's settings
-     * (account-fields.ts: password, server, certificates, link a device,
-     * disable, remove) and its push (`aim-account-push`) -- and Add an
-     * account, which opens the shell's sign-in sheet.
-     */
-    #accounts() {
-        // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
-        const accounts = accountsState(this.store).listed(this.store.state.accounts);
-        const acc = this.account && accounts.includes(this.account) ? this.account : '';
-        if (acc) {
-            const name = ownPresence(this.store).name(acc) || shortJid(acc);
-            return [
-                // The phone's sheet has the one Back; the desktop dialog, none of its own.
-                this.wide
-                    ? html`<div class="account-head">
-                          <button type="button" class="btn btn--quiet back-accounts" @click=${() => (this.account = '')}>
-                              ${icon('arrowBack', 18)}${t('Accounts')}
-                          </button>
-                          <span class="account-title">${name}<span class="dim">${acc}</span></span>
-                      </div>`
-                    : html`<p class="account-jid dim">${acc}</p>`,
-                html`<aim-account-fields
-                    .store=${this.store}
-                    .acc=${acc}
-                    ?paned=${this.wide}
-                    @account-removed=${() => (this.account = '')}
-                ></aim-account-fields>`,
-                html`<aim-account-push .store=${this.store} .acc=${acc} ?paned=${this.wide}></aim-account-push>`,
-            ];
-        }
-        return [
-            card({ title: t('Accounts'), cls: 'accounts' }, [
-                ...accounts.map((x) => {
-                    const line = accountLine(this.store, x);
-                    const name = ownPresence(this.store).name(x) || shortJid(x);
-                    return html`<button type="button" class="row action account-row" data-acc=${x} @click=${() => (this.account = x)}>
-                        <span class="face"
-                            ><aim-avatar style="--size:36px" .acc=${x} .jid=${x} .name=${name}></aim-avatar
-                            ><span class="dot dot--${line.tone || 'idle'}"></span
-                        ></span>
-                        <span class="text">
-                            <span class="title">${name}</span>
-                            <span class="sub">${x} · ${line.text}</span>
-                        </span>
-                        <span class="trail">${chevron()}</span>
-                    </button>`;
-                }),
-                actionRow({
-                    title: t('Add an account…'),
-                    cls: 'add-account',
-                    trailing: 'none',
-                    onClick: () => {
-                        this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
-                        this.store.ui.closeKind('preferences');
-                    },
-                }),
-            ]),
         ];
     }
 
-    /*
-     * MEDIA.md §5.3 and §0.2: what is fetched without asking, and how what
-     * was fetched is kept. Every account shares these.
+    /**
+     * Settings, Notifications: one card of what is worth choosing (the user,
+     * 2026-10-27: "useful is less than half"): Sound (a picker with Off),
+     * Combine notifications, and where the desktop app can stay in the tray
+     * "Stay connected when closed", its one delivery control; on Android a
+     * Delivery row only while something needs fixing. Drawn in this page's
+     * own tree (`aim-notification-settings` renders no shadow root), so the
+     * search finds its rows. Not the push state, which is each account's,
+     * on its page opened from the account menu (the user, 2026-10-12).
      */
-    #media(p: Preferences) {
-        return card({ title: t('Media'), cls: 'media' }, [
-            choiceRow({
-                title: t('Fetch images from'),
-                subtitle: t('What may be fetched without asking. Shared by every account.'),
-                name: 'autofetch',
-                options: AUTOFETCH_OPTIONS,
-                value: p.get(AUTOFETCH),
-                onPick: (v) => p.set(AUTOFETCH, v),
+    #notifications() {
+        return html`<aim-notification-settings class="notification-settings" .store=${this.store}></aim-notification-settings>`;
+    }
+
+    /*
+     * Media and storage's first card (the user, 2026-11-01: "Attachments
+     * (auto download, largest image, auto download on wifi and other
+     * options from Conversations, send file directly and (last option)
+     * cache limit and clear cache)"). Every account shares these.
+     */
+    #attachments(p: Preferences) {
+        return card({ title: t('Attachments'), cls: 'attachments' }, [
+            // One switch (the user, 2026-10-27: "Auto-download from contacts
+            // yes/no", and with it the files of a contact on any server):
+            // on, `attachment_autofetch` contacts and
+            // `attachment_autofetch_foreign` 1; off, never and 0. Strangers'
+            // files never come by themselves, not even from our own server
+            // (libtacky's gate since 1.1.5; a stored `everyone` became
+            // `contacts`, attachments.ts).
+            toggleRow({
+                title: t('Auto-download from contacts'),
+                subtitle: t('Pictures your contacts send come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.'),
+                checked: p.get(AUTOFETCH) !== 'never',
+                cls: 'autofetch',
+                onChange: (on) => {
+                    p.set(AUTOFETCH, on ? 'contacts' : 'never');
+                    p.set(AUTOFETCH_FOREIGN, on ? '1' : '0');
+                },
             }),
             choiceRow({
                 title: t('Largest image fetched'),
@@ -1346,15 +1425,18 @@ export class AimPreferences extends LitElement {
                 value: p.get(AUTOFETCH_MAX),
                 onPick: (v) => p.set(AUTOFETCH_MAX, v),
             }),
-            // Unset reads as on, the browser's default; `0` is the one value that means off.
-            toggleRow({
-                title: t('Auto-download from other servers'),
-                subtitle: t('Off: files are fetched automatically only from your own server.'),
-                checked: p.get(AUTOFETCH_FOREIGN) === '1',
-                cls: 'autofetch-foreign',
-                onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
-            }),
-            this.#keepDecrypted(p),
+            // Conversations' Wi-Fi rule, off by default: only the Android
+            // app is ever on a metered connection (state/metered.ts), so
+            // the row is the Android app's alone.
+            androidShell()
+                ? toggleRow({
+                      title: t('Auto-download on mobile data'),
+                      subtitle: t('Off: on mobile data or a metered Wi-Fi nothing downloads without a tap.'),
+                      checked: p.get(AUTOFETCH_METERED) === '1',
+                      cls: 'autofetch-metered',
+                      onChange: (on) => p.set(AUTOFETCH_METERED, on ? '1' : '0'),
+                  })
+                : nothing,
             // Off by default: a file goes through the server (the user, 2026-10-23).
             toggleRow({
                 title: t('Send files directly'),
@@ -1365,57 +1447,21 @@ export class AimPreferences extends LitElement {
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
             }),
+            ...this.#cacheRows(),
         ]);
     }
 
-    /**
-     * The auto-download hosts (`autofetch`), listed from a file's menu
-     * ("Auto-download from {host}") and taken off here; one list for every
-     * account and every device, where the size limit above is this
-     * device's alone.
-     */
-    #autofetchHosts() {
-        const hosts = this.store.state.autofetchHosts;
-        return card(
-            {
-                title: t('Auto-download from these servers'),
-                cls: 'autofetch-hosts',
-                desc: t(
-                    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.",
-                ),
-            },
-            hosts.length
-                ? hosts.map((host) =>
-                      actionRow({
-                          title: host,
-                          cls: 'autofetch-host',
-                          trailing: { button: t('Remove') },
-                          onClick: () => {
-                              this.store.setAutofetchHost(host, false).catch((err: unknown) => {
-                                  this.store.ui.toast(err instanceof Error ? err.message : String(err));
-                              });
-                          },
-                      }),
-                  )
-                : [noteRow(t('None.'), { cls: 'autofetch-hosts-none' })],
-        );
+    /** The media engine's line at the foot of the list, while none opened: why. */
+    #engineReason(): string {
+        const st = this.mediaStatus;
+        const reason = (st && st !== 'error' && st.reason) || 'no media backend in this build';
+        return t('Media engine unavailable: {reason}', { reason });
     }
 
-    /*
-     * Not a choice, so information on the About page (it was a Calls page
-     * of one row): which side holds a call's media and, where the backend
-     * does, the backend `media status` says opened, or why none would (a
-     * build whose media binding is missing boots with calls unavailable).
-     */
-    #engineLine(): { value: string; plain: string } {
-        const both = (value: string, plain = value) => ({ value, plain });
-        if (this.store.state.mediaEngine === 'remote') return both(t('This browser (WebRTC)'), 'browser (WebRTC)');
+    /** No media backend opened: a build without its binding, said at the foot of the list. */
+    #engineUnavailable(): boolean {
         const st = this.mediaStatus;
-        if (st === null) return both(t('Checking…'), 'checking');
-        if (st === 'error') return both('libwebrtc');
-        if (st.backend) return both(st.backend === 'webrtc' ? 'webrtc (libwebrtc)' : st.backend);
-        const reason = st.reason || 'no media backend in this build';
-        return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
+        return this.store.state.mediaEngine !== 'remote' && st !== null && st !== 'error' && !st.backend;
     }
 
     /**
@@ -1424,16 +1470,6 @@ export class AimPreferences extends LitElement {
      * contact request still arrives, so the requests card is how a stranger
      * gets through.
      */
-    /** NOTIFY.md §4: the XEP-0191 list, unblock per row. */
-    #blocked() {
-        return actionRow({
-            title: t('Blocked contacts…'),
-            subtitle: t('They cannot message or call you.'),
-            cls: 'blocked-contacts',
-            onClick: () => this.store.ui.open('blocked-contacts'),
-        });
-    }
-
     #strangers(p: Preferences) {
         return toggleRow({
             title: t('Messages from strangers'),
@@ -1461,6 +1497,48 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * Read receipts (XEP-0333 markers), tacky's `send_chat_markers`, unset
+     * meaning on: off, no marker of ours tells a contact what we read, and
+     * the eye on our own messages goes too (the user, 2026-10-31: "a way to
+     * disable read indicator completely").
+     */
+    #readReceiptsRow() {
+        return toggleRow({
+            title: t('Read receipts'),
+            subtitle: t('Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.'),
+            checked: this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0',
+            cls: 'send-chat-markers',
+            onChange: (on) => this.store.settings.set(SEND_CHAT_MARKERS, on ? '1' : '0'),
+        });
+    }
+
+    /**
+     * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
+     * making it optional"), libtacky's `link_previews`: Never, Show received
+     * (the default) or Send and show. Here among the privacy rows, since the
+     * one thing it gives away is ours: sending a preview fetches the page from
+     * this device, at Send or at the chip's "Show preview", never while typing
+     * (state/link-previews.ts). Showing one fetches nothing (views/rows/link-card.ts).
+     */
+    #linkPreviewsRow() {
+        return choiceRow({
+            title: t('Link previews'),
+            subtitle: t('Send and show: this device opens the page of a link you send, or of one you tap Show preview for, so the site sees your address; never in secret chats. Received previews are never fetched.'),
+            name: 'link-previews',
+            options: [
+                { value: 'never', label: t('Never') },
+                { value: 'sender', label: t('Show received') },
+                { value: 'always', label: t('Send and show') },
+            ],
+            value: linkPreviewMode(this.store.settings),
+            // A list, not the segments: "Show received" and "Send and show"
+            // do not fit three abreast at 360 px.
+            control: 'select',
+            onPick: (v) => this.store.settings.set(LINK_PREVIEWS, v),
+        });
+    }
+
     /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
     #idleRow() {
         return toggleRow({
@@ -1473,65 +1551,20 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Whether push registrations carry the mute lists (`state/push.ts`
-     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
-     * device keeps a muted chat's push quiet; on, the server drops it, and
-     * learns whom you muted. A flip registers every account again.
+     * "Attachments encryption" (the user, 2026-11-01: "enabled by default -
+     * replaces current Keep attachment decrypted"): `keep_attachments_decrypted`
+     * read inverted, so a store that kept them decrypted shows it off. On,
+     * received encrypted media stays encrypted on disk and is decrypted
+     * only while shown; off, it is decrypted once when downloaded.
      */
-    #serverMutesRow() {
+    #attachmentsEncryption(p: Preferences) {
         return toggleRow({
-            title: t('Filter muted chats on the server'),
-            subtitle: t(
-                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
-            ),
-            checked: serverMuteLists(this.store),
-            cls: 'server-mute-lists',
-            onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
+            title: t('Attachments encryption'),
+            subtitle: t('Received encrypted media stays encrypted on disk. Off: it is decrypted once when downloaded.'),
+            checked: p.get(KEEP_DECRYPTED) !== '1',
+            cls: 'attachments-encryption',
+            onChange: (on) => p.set(KEEP_DECRYPTED, on ? '0' : '1'),
         });
-    }
-
-    #keepDecrypted(p: Preferences) {
-        return toggleRow({
-            title: t('Keep attachments decrypted on disk'),
-            subtitle: t(
-                'Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.',
-            ),
-            checked: p.get(KEEP_DECRYPTED) === '1',
-            cls: 'keep-attachments-decrypted',
-            onChange: (on) => p.set(KEEP_DECRYPTED, on ? '1' : '0'),
-        });
-    }
-
-    /*
-     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
-     * "Show icon in the tray", on by default, beside the title bar's switch,
-     * drawn only where the system can show an icon -- Windows, macOS, and a
-     * Linux desktop with a StatusNotifier host (not GNOME without the
-     * AppIndicator extension). A flip shows or hides the icon at once.
-     */
-    #trayIconRow() {
-        const tray = trayOf(this.store);
-        if (!tray?.supported) return nothing;
-        return toggleRow({
-            title: t('Show icon in the tray'),
-            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
-            checked: tray.showIcon,
-            cls: 'tray-icon',
-            onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
-        });
-    }
-
-    /*
-     * "Stay connected when closed" (`state/tray.ts`): with it on, closing the
-     * window hides it in the tray and the app goes on connected; off, or
-     * with no icon to bring the window back, closing quits the app. It can
-     * be turned on only while the tray icon is shown, and says why not
-     * otherwise. Desktop shell only.
-     */
-    #trayRow() {
-        const tray = trayOf(this.store);
-        if (!tray?.known) return nothing;
-        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++));
     }
 
     /*
@@ -1557,30 +1590,138 @@ export class AimPreferences extends LitElement {
             this.#strangers(p),
             this.#contactsFirst(),
             this.#typingRow(),
+            this.#readReceiptsRow(),
             this.#idleRow(),
-            this.#serverMutesRow(),
-            this.#blocked(),
+            this.#linkPreviewsRow(),
+            this.#preserveHistory(),
+            this.#serverHistoryRow(),
+            this.#screenRow(),
+            this.#lockNowRow(),
         ]);
     }
 
-    /*
-     * Encryption, and screenshot protection beside it where the system has
-     * it. There is no app lock (the user, 2026-10-25): the messages lock with
-     * the device and open with its own prompt (state/device-lock.ts), which
-     * the status lines say. The card keeps both old classes, `lock` and
-     * `storage`, for the selectors that know them.
+    /**
+     * "Lock now" (the Kraken-style lock, 2026-10-27): the messages close at
+     * once and open again only with the person, where they do (lockLine);
+     * the reloaded gate waits for Unlock (state/device-lock.ts).
      */
-    #encryption() {
-        return card(
-            {
-                title: t('Encryption'),
-                cls: 'lock storage',
-                // No help line (the user, 2026-10-25: "remove verbose
-                // description in App lock / Encryption"): each row says its
-                // one thing in a line.
-            },
-            [this.#screenRow(), ...this.#encryptionRows()],
-        );
+    #lockNowRow() {
+        const c = this.#storage;
+        if (!c) return nothing;
+        const dk = desktopKey(this.store);
+        const desktop = dk.present && !c.deviceAvailable;
+        if (!canLockNow(this.store.state.storageStatus, lockLine(c, desktop ? dk : null))) return nothing;
+        return actionRow({
+            title: t('Lock now'),
+            subtitle: t('Your messages close until you unlock them again.'),
+            cls: 'lock-now',
+            trailing: { button: t('Lock') },
+            onClick: () =>
+                void deviceLock(this.store)
+                    .lockNow()
+                    .catch((err) => this.store.ui.toast(errorText(err))),
+        });
+    }
+
+    /*
+     * "Preserve complete history" (the user, 2026-10-25: "setting
+     * preserve_history should not be ignored and it should be master
+     * killswitch (default is on, preserve)"): on, no message is deleted --
+     * each edit and a retraction keep what was said, which the message's
+     * menu shows as "Edit history". Off, libtacky erases what it kept on
+     * this device, so turning it off asks first.
+     */
+    #preserveHistory() {
+        return toggleRow({
+            title: t('Preserve complete history'),
+            subtitle: t(
+                'Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.',
+            ),
+            checked: preservesHistory(this.store.settings),
+            cls: 'preserve-history',
+            onChange: (on) => void this.#setPreserveHistory(on),
+        });
+    }
+
+    /**
+     * "Keep history on the server" (XEP-0441, state/server-history.ts): the
+     * archive's default for every online account whose server lets it be
+     * set, `never` when off. Absent while none does.
+     */
+    #serverHistoryRow() {
+        const sh = serverHistory(this.store);
+        sh.ensure();
+        const covered = sh.accounts();
+        if (!covered.length) return nothing;
+        return toggleRow({
+            title: t('Keep history on the server'),
+            subtitle:
+                covered.length > 1
+                    ? t('Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.')
+                    : t('Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.'),
+            checked: sh.keeps(),
+            cls: 'server-history',
+            onChange: (on) => void sh.setKeep(on),
+        });
+    }
+
+    async #setPreserveHistory(on: boolean) {
+        if (!on) {
+            // What libtacky erases, said in full, and a typed phrase before
+            // it can be done (the user, 2026-10-26: "disabling
+            // preserve_history should warn you and ask for confirm (like to
+            // type "Yes, I understand")"). Cancel, Esc and back leave it on.
+            const ok = await this.store.ui.confirm({
+                title: t('Stop preserving history?'),
+                text: t('This deletes from this device, for every account:'),
+                list: [
+                    t('earlier versions of edited messages;'),
+                    t('what retracted messages said, and their downloaded files;'),
+                    t('the cleared (archived) history of chats.'),
+                ],
+                note: t(
+                    'From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone.',
+                ),
+                typePhrase: t('Yes, I understand'),
+                confirm: t('Delete'),
+                danger: true,
+            });
+            if (!ok) {
+                this.rev++;
+                return;
+            }
+        }
+        this.store.settings.set(PRESERVE_HISTORY, on ? '1' : '0');
+    }
+
+    /*
+     * Media and storage's second card, Database (the user, 2026-11-01:
+     * "Database encryption (enabled by default); Attachments encryption
+     * (enabled by default ...); Write log file (from Advanced); Backup"):
+     * how this device's store is encrypted -- its state, where the key is,
+     * what would lose it, what can still be done about it --, the
+     * attachments' encryption, the log file with the rows that are its own,
+     * and the backup. There is no app lock (the user, 2026-10-25): the
+     * messages lock with the device and open with its own prompt
+     * (state/device-lock.ts), which the status line says. No help line (the
+     * user, 2026-10-25: "remove verbose description in App lock /
+     * Encryption"). The card keeps the old classes `lock` and `storage`
+     * for the selectors that know them.
+     */
+    #database(p: Preferences) {
+        return card({ title: t('Database'), cls: 'database lock storage' }, [
+            ...this.#encryptionRows(),
+            this.#attachmentsEncryption(p),
+            ...this.#logRows(p),
+            modules.backup
+                ? actionRow({
+                      title: t('Back up…'),
+                      subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
+                      cls: 'backup',
+                      onClick: () => this.store.ui.open('backup'),
+                  })
+                : nothing,
+        ]);
     }
 
     /** Screenshot protection (state/screen-protect.ts), where the system has it: Android and macOS. */
@@ -1591,7 +1732,7 @@ export class AimPreferences extends LitElement {
             title: t('Screenshot protection'),
             subtitle:
                 kind === 'android'
-                    ? t('Screenshots and the recent-apps preview show nothing.')
+                    ? t('Screenshots are refused and the recent-apps preview is blank. Off, that preview shows the open chat, since the app stays unlocked while it is in recent apps.')
                     : t('Screenshots and screen sharing show the windows empty.'),
             checked: screenProtected(this.store),
             cls: 'screen-protect',
@@ -1601,36 +1742,30 @@ export class AimPreferences extends LitElement {
 
     /**
      * The certificates accepted app-wide although they do not verify, each a
-     * row whose button forgets it (asked first). In a browser tab the page's
-     * requests are the browser's, which decides alone, so the card says where
-     * to accept a certificate instead.
+     * row whose button forgets it (asked first); only while there are any
+     * (the review of 2026-10-27: the certificate prompt explains acceptance
+     * when it happens). A browser tab's requests are the browser's, which
+     * decides alone, so it has none to list.
      */
     #certificatesCard() {
-        const desc = t('Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.');
-        if (certificatesByBrowser()) {
-            return card({ title: t('Certificates'), cls: 'app-certificates', desc }, [
-                noteRow(
-                    t(
-                        'In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.',
-                    ),
-                    { cls: 'certs-browser' },
-                ),
-            ]);
-        }
         const list = this.appCerts ?? [];
-        return card({ title: t('Certificates'), cls: 'app-certificates', desc }, [
-            ...(list.length
-                ? list.map((c) =>
-                      actionRow({
-                          title: c.host,
-                          subtitle: certificateSummary(c),
-                          cls: 'cert',
-                          trailing: { button: t('Remove') },
-                          onClick: () => void this.#untrust(c.host),
-                      }),
-                  )
-                : [noteRow(t('None.'), { cls: 'certs-none' })]),
-        ]);
+        if (certificatesByBrowser() || !list.length) return nothing;
+        return card(
+            {
+                title: t('Certificates'),
+                cls: 'app-certificates',
+                desc: t('Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.'),
+            },
+            list.map((c) =>
+                actionRow({
+                    title: c.host,
+                    subtitle: certificateSummary(c),
+                    cls: 'cert',
+                    trailing: { button: t('Remove') },
+                    onClick: () => void this.#untrust(c.host),
+                }),
+            ),
+        );
     }
 
     async #untrust(host: string) {
@@ -1644,7 +1779,7 @@ export class AimPreferences extends LitElement {
         try {
             await certificates(this.store).removeApp(host);
         } catch (err) {
-            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+            this.store.ui.toast(errorText(err));
         }
         await this.#loadCerts();
     }
@@ -1701,29 +1836,36 @@ export class AimPreferences extends LitElement {
         } else if (status === 'pending-decrypt') {
             detail = t('Turns off at the next start.');
         }
+        const lock = status === 'unlocked' ? lockLine(c, desktop ? dk : null) : '';
         const action: Record<string, string> = {
             plaintext: keyStore ? t('Encrypt now') : t('Encrypt with a passphrase…'),
             'pending-encrypt': t('Cancel pending encryption'),
             'pending-decrypt': t('Cancel pending removal'),
         };
-        // No way back to plaintext where this device keeps the key.
-        if (!keyStore) action.unlocked = t('Remove encryption…');
+        // No action on an encrypted store (the review of 2026-10-27: one
+        // status row, and its action only when Not encrypted); a pending
+        // change keeps its Cancel.
         return [
+            // One status row: the state, where the key is, and when the
+            // messages lock, in its line.
             infoRow({
                 label: t('Database encryption'),
                 value: html`<span class="storage-status">${value}</span>`,
-                subtitle: detail,
+                subtitle: lock ? html`${detail ?? ''} <span class="device-lock">${lock}</span>` : detail,
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
-            status === 'unlocked' && lockLine(c, desktop ? dk : null) ? noteRow(lockLine(c, desktop ? dk : null), { cls: 'device-lock' }) : nothing,
+            // The only key to the messages is this device's: say what loses
+            // it, plainly (the audit of 2026-10-26, finding 5: "Warn and explain").
+            status === 'unlocked' && deviceKeyed && (desktop || c.deviceEncrypt) && !(c.split ? c.mainHasPassphrase : c.hasPassphrase)
+                ? noteRow(keyLossText(desktop ? 'desktop' : c.split && c.deviceTiers && c.deviceHardware === true ? 'phone-lock' : 'phone'), { cls: 'key-loss' })
+                : nothing,
             ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
             action[status]
                 ? actionRow({
                       title: action[status]!,
                       cls: `storage-action${status === 'plaintext' && keyStore ? ' encrypt-now' : ''}`,
-                      danger: status === 'unlocked',
                       disabled: c.busy,
-                      onClick: () => void this.#storageAction(status, pending, keyStore),
+                      onClick: () => void this.#storageAction(pending, keyStore),
                   })
                 : nothing,
             // A way to open the store without typing the passphrase, after
@@ -1770,52 +1912,45 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The copies of sent files the shell keeps (`state/outbox.ts`): where the
-     * backend uploads from a path -- the desktop and Android apps -- every
-     * file sent is copied into the app's data first, so a failed upload can
-     * be retried after a restart. The user (2026-10-01): keep them as the
-     * local copy of what was sent, bounded by a size; the oldest go first,
-     * and one whose upload has not succeeded never does. A browser tab keeps
-     * no copies, and shows no card.
+     * The cache, last on Attachments (the user, 2026-11-01: "cache limit
+     * and clear cache"): the copies of sent files the shell keeps
+     * (`state/outbox.ts`), the one store of files here with a bound.
+     * Where the backend uploads from a path -- the desktop and Android
+     * apps -- every file sent is copied into the app's data first, so a
+     * failed upload can be retried after a restart; the oldest go first,
+     * and one whose upload has not succeeded never does. A browser tab
+     * keeps no copies, and has no such rows. What was downloaded has no
+     * bound or clear of its own in libtacky yet, per file only (`file
+     * uncache`), so it is not counted here.
      */
-    #sentFiles() {
+    #cacheRows(): unknown[] {
         const o = this.#outbox!;
-        if (!o.available) return nothing;
+        if (!o.available) return [];
         const usage = o.usage;
-        return card(
-            {
-                title: t('Sent files'),
-                cls: 'sent-files',
-                desc: t(
-                    'A copy of every file you send is kept on this device, so a failed upload can be retried and what you sent can be seen again. The oldest copies are removed when they take more than the space below; a file still being sent, or waiting for Retry, is always kept.',
-                ),
-            },
-            [
-                choiceRow({
-                    title: t('Keep copies of sent files up to'),
-                    name: 'sent-files-cap',
-                    options: SENT_FILES_CAP_OPTIONS,
-                    value: String(o.cap),
-                    control: 'select',
-                    onPick: (v) => o.setCap(Number(v)),
-                }),
-                infoRow({
-                    label: t('Copies on this device'),
-                    value: html`<span class="sent-files-usage">${usage === null ? t('Checking…') : sizeText(usage)}</span>`,
-                }),
-                actionRow({
-                    title: t('Clear sent-file copies now…'),
-                    subtitle: t('Files already sent stay on the server and in your chats; only the local copies go.'),
-                    cls: 'clear-sent-files',
-                    onClick: () => void this.#clearSentFiles(),
-                }),
-            ],
-        );
+        return [
+            choiceRow({
+                title: t('Cache limit'),
+                subtitle: t('Copies of the files you send, so a failed upload can be retried. The oldest go first.'),
+                name: 'cache-limit',
+                options: CACHE_LIMIT_OPTIONS,
+                value: String(o.cap),
+                control: 'select',
+                onPick: (v) => o.setCap(Number(v)),
+            }),
+            // What they take now, in the row that clears them (the review
+            // of 2026-10-27: one row, not a figure and a button).
+            actionRow({
+                title: t('Clear cache…'),
+                subtitle: usage === null ? undefined : t('{size} used', { size: sizeText(usage) }),
+                cls: 'clear-cache',
+                onClick: () => void this.#clearSentFiles(),
+            }),
+        ];
     }
 
     async #clearSentFiles() {
         const ok = await this.store.ui.confirm({
-            title: t('Clear sent-file copies?'),
+            title: t('Clear the cache?'),
             text: t(
                 'Every local copy of a file you sent is removed, except those still being sent or waiting for Retry. The files themselves stay on the server and in your chats.',
             ),
@@ -1825,200 +1960,151 @@ export class AimPreferences extends LitElement {
         if (!ok) return;
         try {
             const r = await this.#outbox!.clear();
-            if (r) this.store.ui.toast(t('Removed {size} of sent-file copies', { size: sizeText(r.freed) }), 4000);
+            if (r) this.store.ui.toast(t('Freed {size}', { size: sizeText(r.freed) }), 4000);
         } catch (err) {
-            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+            this.store.ui.toast(errorText(err));
         }
     }
 
-    /** The backup on its own; what it seals is the whole store, encrypted or not. */
-    #backup() {
-        if (!modules.backup) return nothing;
-        return card({ title: t('Backup'), cls: 'backups' }, [
-            actionRow({
-                title: t('Back up…'),
-                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
-                cls: 'backup',
-                onClick: () => this.store.ui.open('backup'),
-            }),
-        ]);
-    }
-
-    async #storageAction(status: string, pending: boolean, keyStore: boolean) {
+    async #storageAction(pending: boolean, keyStore: boolean) {
         const c = this.#storage!;
         if (pending) {
             await c.cancelPending();
             return;
         }
-        const encrypt = status === 'plaintext';
-        // This device keeps the key: nothing to ask, nothing to remember.
-        if (encrypt && keyStore) {
+        // The one action left is Encrypt (the review of 2026-10-27: none on
+        // an encrypted store). This device keeps the key: nothing to ask,
+        // nothing to remember.
+        if (keyStore) {
             if (!(await c.encryptWithDevice()) && c.error) this.store.ui.toast(c.error, 5000);
             return;
         }
-        // Both are worth asking about twice: one costs the data if the
-        // passphrase is lost, the other gives up the protection.
+        // Asked twice: it costs the data if the passphrase is lost.
         const ok = await this.store.ui.confirm({
-            title: encrypt ? t('Encrypt local storage') : t('Remove encryption'),
-            text: encrypt
-                ? t(
-                      'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?',
-                  )
-                : t('Local storage will be written back out as plaintext the next time another.im starts. Continue?'),
+            title: t('Encrypt local storage'),
+            text: t(
+                'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?',
+            ),
             confirm: t('Continue'),
-            danger: !encrypt,
         });
-        if (!ok) return;
-        await (encrypt ? c.requestEncrypt() : c.requestDecrypt());
-    }
-
-    #diagnostics(p: Preferences) {
-        // A log file is only somewhere to open in the desktop shell; in a
-        // browser the backend's filesystem is the page's own memory.
-        const fileLog = TauriTransport.available();
-        return card(
-            {
-                title: t('Diagnostics'),
-                cls: 'diagnostics',
-                desc: t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.'),
-            },
-            [
-                fileLog
-                    ? toggleRow({
-                          title: t('Write a log file'),
-                          subtitle: t('Turn this on, do the thing that goes wrong, then send the log with your report.'),
-                          checked: p.get(LOG_TO_FILE) !== '0',
-                          cls: 'log-to-file',
-                          onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
-                      })
-                    : nothing,
-                choiceRow({
-                    title: t('Log level'),
-                    subtitle: fileLog
-                        ? t('Debug and Verbose add every stanza the connection carries, message text included.')
-                        : t(
-                              "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
-                          ),
-                    name: 'log-level',
-                    options: LEVEL_OPTIONS,
-                    value: p.get(LOG_LEVEL),
-                    control: 'select',
-                    onPick: (v) => p.set(LOG_LEVEL, v),
-                }),
-                p.nativeLogs
-                    ? toggleRow({
-                          title: t('Log WebRTC internals'),
-                          subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
-                          checked: p.get(LOG_NATIVE) !== '0',
-                          cls: 'log-native',
-                          onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
-                      })
-                    : nothing,
-                // Android keeps the file in the app's private storage, so
-                // reading it here is the only way to it there.
-                fileLog
-                    ? actionRow({
-                          title: t('View log…'),
-                          subtitle: t('The newest lines of the log file, to read, copy or save.'),
-                          cls: 'view-log',
-                          onClick: () => this.store.ui.open('log-view'),
-                      })
-                    : nothing,
-                p.logPath
-                    ? infoRow({
-                          label: t('Log file'),
-                          subtitle: t('Tap to copy the path.'),
-                          value: p.logPath,
-                          mono: true,
-                          cls: 'path',
-                          title: t('Copy the path'),
-                          onClick: () => void this.store.ui.copy(p.logPath, t('Path copied')),
-                      })
-                    : nothing,
-            ],
-        );
-    }
-
-    /**
-     * Where the page runs, in words, with the build where the app says it:
-     * the Android app's free or gms build, the desktop's package.
-     */
-    #runsIn(): { value: string; plain: string } {
-        const kind = this.buildKind;
-        if (androidShell()) {
-            if (kind === 'free') return { value: t('The Android app ({build})', { build: t('free build') }), plain: 'Android app (free)' };
-            if (kind === 'gms') return { value: t('The Android app ({build})', { build: t('with Google Play services') }), plain: 'Android app (gms)' };
-            return { value: t('The Android app'), plain: 'Android app' };
-        }
-        if (TauriTransport.available()) {
-            const build = DESKTOP_BUILDS[kind];
-            if (build) return { value: t('The desktop app ({build})', { build }), plain: `desktop app (${build})` };
-            return { value: t('The desktop app'), plain: 'desktop app' };
-        }
-        return { value: t('This browser'), plain: 'browser' };
-    }
-
-    /** About's lines as label and value, in the order drawn; the media engine only where calls are built in. */
-    #aboutLines(): AboutLine[] {
-        return [
-            { key: 'version', label: t('Version'), value: __APP_VERSION__ },
-            { key: 'commit', label: t('Commit'), value: describeLabel(__APP_COMMIT__) },
-            { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
-            { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
-            ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
-            { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
-        ];
+        if (ok) await c.requestEncrypt();
     }
 
     /*
-     * What this build is, each line copied with a tap, and all of them at
-     * once as plain text for a bug report (the user, 2026-10-10: "put
-     * version in the About, client version etc.").
+     * The log, on Database since 2026-11-01 (it was Advanced's Diagnostics):
+     * a log file is only somewhere to open in the desktop and Android
+     * apps; in a browser the backend's filesystem is the page's own memory,
+     * and the log is the console, so the level is the one row there. Where
+     * there is a file, its level, the WebRTC loggers, View log, the path
+     * and what the log holds show only while it is written (the review of
+     * 2026-10-27): the log's own rows, under its switch.
      */
-    #about() {
-        const lines = this.#aboutLines();
-        const cls: Record<AboutLine['key'], string> = {
-            version: 'version',
-            commit: 'commit',
-            tacky: 'tacky-version',
-            built: 'build-date',
-            engine: 'media-fixed',
-            'runs-in': 'runs-in',
-        };
-        return card({ title: t('About'), cls: 'about' }, [
-            ...lines.map((l) =>
-                infoRow({
-                    label: l.label,
-                    value: l.value,
-                    mono: true,
-                    cls: cls[l.key],
-                    title: t('Copy'),
-                    onClick: () => void this.store.ui.copy(l.value),
-                }),
-            ),
-            actionRow({
-                title: t('Copy all'),
-                subtitle: t('These lines as plain text, for a bug report.'),
-                cls: 'copy-about',
-                trailing: { button: t('Copy') },
-                onClick: () => void this.store.ui.copy(aboutText(this.#aboutLines()), t('Copied')),
-            }),
-            // Only while the browser offers it (`state/install.ts`).
-            installPrompt()?.available
-                ? actionRow({
-                      title: t('Install app'),
-                      subtitle: t('Open another.im in its own window, with its icon among your apps.'),
-                      cls: 'install-app',
-                      trailing: { button: t('Install') },
-                      onClick: () => void installPrompt()?.install(),
+    #logRows(p: Preferences): unknown[] {
+        const fileLog = TauriTransport.available();
+        const writing = !fileLog || p.get(LOG_TO_FILE) !== '0';
+        return [
+            fileLog
+                ? toggleRow({
+                      title: t('Write a log file'),
+                      subtitle: t('Turn this on, do the thing that goes wrong, then send the log with your report.'),
+                      checked: p.get(LOG_TO_FILE) !== '0',
+                      cls: 'log-to-file',
+                      onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
                   })
                 : nothing,
-        ]);
+            writing
+                ? choiceRow({
+                      title: t('Log level'),
+                      subtitle: fileLog
+                          ? t('Debug and Verbose add every stanza the connection carries, message text included.')
+                          : t(
+                                "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
+                            ),
+                      name: 'log-level',
+                      options: LEVEL_OPTIONS,
+                      value: p.get(LOG_LEVEL),
+                      control: 'select',
+                      onPick: (v) => p.set(LOG_LEVEL, v),
+                  })
+                : nothing,
+            writing && p.nativeLogs
+                ? toggleRow({
+                      title: t('Log WebRTC internals'),
+                      subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
+                      checked: p.get(LOG_NATIVE) !== '0',
+                      cls: 'log-native',
+                      onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
+                  })
+                : nothing,
+            // Android keeps the file in the app's private storage, so
+            // reading it here is the only way to it there.
+            fileLog && writing
+                ? actionRow({
+                      title: t('View log…'),
+                      subtitle: t('The newest lines of the log file, to read, copy or save.'),
+                      cls: 'view-log',
+                      onClick: () => this.store.ui.open('log-view'),
+                  })
+                : nothing,
+            writing && p.logPath
+                ? infoRow({
+                      label: t('Log file'),
+                      subtitle: t('Tap to copy the path.'),
+                      value: p.logPath,
+                      mono: true,
+                      cls: 'path',
+                      title: t('Copy the path'),
+                      onClick: () => void this.store.ui.copy(p.logPath, t('Path copied')),
+                  })
+                : nothing,
+            fileLog && writing
+                ? noteRow(t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.'), { cls: 'log-warning' })
+                : nothing,
+        ];
     }
 }
 
-/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs): names, not translated. */
-const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage', flatpak: 'Flatpak', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+/** The system each desktop `build_kind` word runs on (src-tauri/src/app.rs), as the version line names it. */
+const DESKTOP_OS: Readonly<Record<string, string>> = { appimage: 'Linux', flatpak: 'Linux', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/** The same, from the webview's own word where the build kind is not known yet. */
+const OS_WORDS: Readonly<Record<DesktopOs, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/** Where the page runs, for the version line. */
+export type VersionHost = 'android' | 'desktop' | 'browser';
+
+/**
+ * The app's line at the foot of the settings (the user, 2026-11-01:
+ * "'anotherim-js 0.7.20 (Linux, flatpak)'"): the name, the version, then
+ * in brackets the system and the build kind as `buildKindOf` gives it --
+ * `(Android, gms)`, `(Windows, windows)` -- or `(browser)` in a tab. Not
+ * translated: a line to paste into a report.
+ */
+export function appVersionLine(version: string, host: VersionHost, kind: string, os?: DesktopOs): string {
+    if (host === 'browser') return `anotherim-js ${version} (browser)`;
+    const system = host === 'android' ? 'Android' : (DESKTOP_OS[kind] ?? (os ? OS_WORDS[os] : 'desktop'));
+    const known = host === 'android' ? kind === 'free' || kind === 'gms' : kind in DESKTOP_OS;
+    return `anotherim-js ${version} (${known ? `${system}, ${kind}` : system})`;
+}
+
+/**
+ * libtacky's line under it ("'libtacky 1.2.11 (commit id)'"), from the
+ * build's `git describe --tags --long --always --dirty`: the tag without
+ * its `v`, `+N` for the commits since it, and the commit alone in the
+ * brackets, `-dirty` with it -- `libtacky 1.1.18 (3d7e9f3a)`,
+ * `libtacky 1.1.18+3 (1a2b3c4-dirty)`. A bare hash (no tag to describe
+ * by) is the brackets alone; anything else is shown as it came.
+ */
+export function tackyVersionLine(describe: string): string {
+    const d = describe.trim();
+    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(d);
+    if (m) {
+        const [, tag, since, hash, dirty] = m;
+        return `libtacky ${tag!.replace(/^v(?=\d)/, '')}${since === '0' ? '' : `+${since}`} (${hash}${dirty ?? ''})`;
+    }
+    if (/^[0-9a-f]{7,}(-dirty)?$/.test(d)) return `libtacky (${d})`;
+    return `libtacky ${d}`;
+}
 
 /**
  * Which build of the app runs this page: the Android shell's `buildKind`
@@ -2038,61 +2124,14 @@ export async function buildKindOf(): Promise<string> {
 }
 
 /**
- * A build's `git describe --long --always --dirty` as About shows it: the
- * tag, the commits since it when there are any, and the commit itself --
- * `v1.0.0-beta4 · 7cf64163`, `v0.4.4 +3 · 1a2b3c4-dirty` -- so a build on a
- * tag still names its commit (the user, 2026-10-12: "about-page should
- * include libtacky version and commit hash"). A bare hash (no tag to
- * describe by), "unknown" and anything else are shown as they came.
- */
-export function describeLabel(describe: string): string {
-    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
-    if (!m) return describe;
-    const [, tag, since, hash, dirty] = m;
-    return `${tag}${since === '0' ? '' : ` +${since}`} · ${hash}${dirty ?? ''}`;
-}
-
-/** One line of About: which, its label as drawn, its value. */
-export interface AboutLine {
-    key: 'version' | 'commit' | 'tacky' | 'built' | 'engine' | 'runs-in';
-    label: string;
-    value: string;
-    /** The value in English, where the drawn one is in the interface's language. */
-    plain?: string;
-}
-
-/**
- * About's "Copy all": the lines as plain text for a bug report, labelled in
- * English whatever the interface speaks, since the one reading it is a
- * developer and the values are what matter; the first line names the
- * product and its version.
- */
-export function aboutText(lines: readonly AboutLine[]): string {
-    const words: Record<AboutLine['key'], string> = {
-        version: 'Version',
-        commit: 'Commit',
-        tacky: 'libtacky',
-        built: 'Built',
-        engine: 'Media engine',
-        'runs-in': 'Runs in',
-    };
-    const out = [`another.im ${lines.find((l) => l.key === 'version')?.value ?? ''}`.trim()];
-    for (const l of lines) {
-        if (l.key === 'version') continue;
-        out.push(`${words[l.key]}: ${l.plain ?? l.value}`);
-    }
-    return out.join('\n');
-}
-
-/**
  * The page ids the sheet had before, to the page that holds their rows now:
- * Security's lock and encryption under Privacy and security (its app
- * certificates went to Advanced, 2026-10-10), Appearance's rows on Chats and
- * appearance (2026-10-12). A `section` from anywhere goes through this, so a
- * shortcut written for the old pages still lands. `calls` is a page again
- * (its devices) since 2026-10-12; the media engine stays on About.
+ * Security's lock and encryption under Privacy and security (2026-10-10),
+ * then Advanced's database encryption and log on Media and storage
+ * (2026-11-01), and About, whose version lines are the foot of the list
+ * now, to the list (''). A `section` from anywhere goes through this, so a
+ * shortcut written for the old pages still lands.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', appearance: 'chats' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', advanced: 'storage', about: '' };
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };
@@ -2107,9 +2146,15 @@ export function sectionId(id: string): string {
     return SECTION_ALIASES[id] ?? id;
 }
 
-/** `section` opens the sheet on one category's page (a feature's shortcut to its setting). */
-registerSheet(
+/**
+ * `section` opens the sheet on one category's page (a feature's shortcut to
+ * its setting). No size in the meta: the sheet is 640 wide as a list and
+ * 1180 by min(860px, 100%) as the desktop dialog, a switch its own styles
+ * make on its <aim-sheet>.
+ */
+registerDialog(
     'preferences',
+    { surfaces: ['modal'] },
     (props, { store, id }) => html`<aim-preferences .store=${store} .sheetId=${id} .section=${String(props.section ?? '')}></aim-preferences>`,
 );
 
@@ -2169,9 +2214,11 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
     if (!c.split) return '';
     if (dk) {
         const p = dk.presence;
-        if (dk.os === 'macos' && p?.available) return t('Your messages lock when the Mac locks and open again with Touch ID or your password.');
-        if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Your messages lock when the PC locks and open again with Windows Hello.');
+        if (dk.os === 'macos' && p?.available) return t('Your messages lock when the Mac sleeps and open again with Touch ID or your password.');
+        if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Your messages lock when the PC sleeps and open again with Windows Hello.');
         return '';
     }
-    return c.deviceTiers && c.deviceHardware === true ? t('Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.') : '';
+    return c.deviceTiers && c.deviceHardware === true
+        ? t('Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.')
+        : '';
 }

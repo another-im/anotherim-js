@@ -39,24 +39,24 @@ vi.mock('../src/i18n/ru.json', () => ({
         '{n} second': { one: '{n} секунда', few: '{n} секунды', many: '{n} секунд', other: '{n} секунд' },
     },
 }));
-vi.mock('../src/i18n/lv.json', () => ({
-    default: {
-        '{n} message': { zero: '{n} ziņu', one: '{n} ziņa', other: '{n} ziņas' },
-    },
-}));
-vi.mock('../src/i18n/lt.json', () => ({
-    default: {
-        Unmute: 'Leisti kalbėti',
-        'chat notifications\u0004Unmute': 'Įjungti pranešimus',
-        'chat notifications\u0004Mute {name}': 'Nutildyti: {name}',
-        '{n} message': { one: '{n} žinutė', few: '{n} žinutės', many: '{n} žinutės (many)', other: '{n} žinučių' },
-    },
-}));
 vi.mock('../src/i18n/et.json', () => ({
-    default: { Chats: 'Vestlused', Yesterday: 'Eile' },
+    default: {
+        Chats: 'Vestlused',
+        Yesterday: 'Eile',
+        Unmute: 'Luba rääkida',
+        'chat notifications\u0004Unmute': 'Lülita teavitused sisse',
+        'chat notifications\u0004Mute {name}': 'Vaigista: {name}',
+    },
 }));
-vi.mock('../src/i18n/fi.json', () => {
-    throw new Error('the fi pack is not here');
+vi.mock('../src/i18n/es.json', () => ({
+    default: {
+        Chats: 'Chats',
+        Yesterday: 'Ayer',
+        '{n} message': { one: '{n} mensaje', many: '{n} de mensajes', other: '{n} mensajes' },
+    },
+}));
+vi.mock('../src/i18n/uk.json', () => {
+    throw new Error('the uk pack is not here');
 });
 
 /** `navigator.languages` as a browser would report them. */
@@ -71,17 +71,9 @@ function languages(list: string[]): () => void {
 }
 
 describe('i18n: the languages', () => {
-    it('names seven, each in itself', () => {
-        expect(SUPPORTED).toEqual(['en', 'et', 'lv', 'lt', 'uk', 'ru', 'fi']);
-        expect(SUPPORTED.map((l) => LANGUAGE_NAMES[l])).toEqual([
-            'English',
-            'Eesti',
-            'Latviešu',
-            'Lietuvių',
-            'Українська',
-            'Русский',
-            'Suomi',
-        ]);
+    it('names five, each in itself', () => {
+        expect(SUPPORTED).toEqual(['en', 'et', 'uk', 'ru', 'es']);
+        expect(SUPPORTED.map((l) => LANGUAGE_NAMES[l])).toEqual(['English', 'Eesti', 'Українська', 'Русский', 'Español']);
     });
 
     it('detects the first of the browser\u2019s languages it speaks, by primary subtag', () => {
@@ -92,8 +84,13 @@ describe('i18n: the languages', () => {
         expect(detectLanguage(['de-DE', 'fr'])).toBe('en');
         expect(detectLanguage([])).toBe('en');
         // What a system locale looks like when it leaks through unchanged.
-        expect(detectLanguage(['lt_LT.UTF-8'])).toBe('lt');
-        expect(detectLanguage(['LV'])).toBe('lv');
+        expect(detectLanguage(['uk_UA.UTF-8'])).toBe('uk');
+        expect(detectLanguage(['ET'])).toBe('et');
+        // Finnish, Latvian and Lithuanian were dropped in 0.7.6: the next language on the list, else English.
+        expect(detectLanguage(['fi-FI', 'lv', 'lt_LT.UTF-8'])).toBe('en');
+        expect(detectLanguage(['fi-FI', 'ru'])).toBe('ru');
+        expect(detectLanguage(['es-MX', 'en'])).toBe('es');
+        expect(detectLanguage(['es_ES.UTF-8'])).toBe('es');
     });
 });
 
@@ -103,23 +100,54 @@ describe('i18n: the override', () => {
     });
 
     it('keeps a pick in this browser under one key, and "" or rubbish means the system', () => {
-        const restore = languages(['fi-FI']);
+        const restore = languages(['uk-UA']);
         try {
             expect(storedLanguage()).toBeNull();
-            expect(preferredLanguage()).toBe('fi');
+            expect(preferredLanguage()).toBe('uk');
             chooseLanguage('ru');
             expect(localStorage.getItem(LANGUAGE_KEY)).toBe('ru');
             expect(storedLanguage()).toBe('ru');
             expect(preferredLanguage()).toBe('ru');
             chooseLanguage(null);
             expect(localStorage.getItem(LANGUAGE_KEY)).toBeNull();
-            expect(preferredLanguage()).toBe('fi');
+            expect(preferredLanguage()).toBe('uk');
             localStorage.setItem(LANGUAGE_KEY, 'tlh');
             expect(storedLanguage()).toBeNull();
             localStorage.setItem(LANGUAGE_KEY, '');
             expect(storedLanguage()).toBeNull();
         } finally {
             restore();
+        }
+    });
+
+    it('a pick of a dropped language (fi, lv, lt, before 0.7.6) follows the system, else English, and starts with whole strings', async () => {
+        for (const gone of ['fi', 'lv', 'lt']) {
+            localStorage.setItem(LANGUAGE_KEY, gone);
+            let restore = languages(['ru-RU', 'en']);
+            try {
+                expect(storedLanguage()).toBeNull();
+                expect(preferredLanguage()).toBe('ru');
+                expect(await setLanguage()).toBe('ru');
+                expect(t('Chats')).toBe('Чаты');
+            } finally {
+                restore();
+            }
+            restore = languages([`${gone}-${gone.toUpperCase()}`]);
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            try {
+                expect(preferredLanguage()).toBe('en');
+                expect(await setLanguage()).toBe('en');
+                expect(document.documentElement.lang).toBe('en');
+                expect(t('Chats')).toBe('Chats');
+                expect(tn('{n} message', '{n} messages', 3)).toBe('3 messages');
+                expect(warn).not.toHaveBeenCalled();
+                // The stale pick stays until the next choice; it hurts nothing.
+                expect(localStorage.getItem(LANGUAGE_KEY)).toBe(gone);
+            } finally {
+                warn.mockRestore();
+                restore();
+                await setLanguage('en');
+            }
         }
     });
 });
@@ -152,10 +180,10 @@ describe('i18n: t() and the catalogue', () => {
     it('tc(): one English word with a context of its own, apart from the plain one; English and a missing entry show the source', async () => {
         await setLanguage('en');
         expect(tc('chat notifications', 'Unmute')).toBe('Unmute');
-        await setLanguage('lt');
-        expect(t('Unmute')).toBe('Leisti kalbėti');
-        expect(tc('chat notifications', 'Unmute')).toBe('Įjungti pranešimus');
-        expect(tc('chat notifications', 'Mute {name}', { name: 'Reed' })).toBe('Nutildyti: Reed');
+        await setLanguage('et');
+        expect(t('Unmute')).toBe('Luba rääkida');
+        expect(tc('chat notifications', 'Unmute')).toBe('Lülita teavitused sisse');
+        expect(tc('chat notifications', 'Mute {name}', { name: 'Reed' })).toBe('Vaigista: Reed');
         expect(tc('chat notifications', 'Mute')).toBe('Mute');
         expect(tc('elsewhere', 'Unmute')).toBe('Unmute');
     });
@@ -172,7 +200,7 @@ describe('i18n: t() and the catalogue', () => {
     it('stays English when a pack fails to load, rather than failing to start', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            expect(await setLanguage('fi')).toBe('en');
+            expect(await setLanguage('uk')).toBe('en');
             expect(document.documentElement.lang).toBe('en');
             expect(warn).toHaveBeenCalled();
         } finally {
@@ -217,24 +245,14 @@ describe('i18n: tn() and the plural rules', () => {
         expect(tn('{n} message', '{n} messages', 22)).toBe('22 сообщения');
     });
 
-    it('Lithuanian: one / few / other, and the category Intl picks for 10', async () => {
-        await setLanguage('lt');
-        expect(tn('{n} message', '{n} messages', 1)).toBe('1 žinutė');
-        expect(tn('{n} message', '{n} messages', 2)).toBe('2 žinutės');
-        expect(tn('{n} message', '{n} messages', 21)).toBe('21 žinutė');
-        const forms: Record<string, string> = { many: '10 žinutės (many)', other: '10 žinučių' };
-        const ten = new Intl.PluralRules('lt').select(10);
-        expect(['many', 'other']).toContain(ten);
-        expect(tn('{n} message', '{n} messages', 10)).toBe(forms[ten]);
-    });
-
-    it('Latvian has zero', async () => {
-        await setLanguage('lv');
-        expect(tn('{n} message', '{n} messages', 0)).toBe('0 ziņu');
-        expect(tn('{n} message', '{n} messages', 1)).toBe('1 ziņa');
-        expect(tn('{n} message', '{n} messages', 21)).toBe('21 ziņa');
-        expect(tn('{n} message', '{n} messages', 2)).toBe('2 ziņas');
-        expect(tn('{n} message', '{n} messages', 10)).toBe('10 ziņu');
+    it('Spanish: one / many / other, many for the round millions', async () => {
+        await setLanguage('es');
+        expect(tn('{n} message', '{n} messages', 1)).toBe('1 mensaje');
+        expect(tn('{n} message', '{n} messages', 0)).toBe('0 mensajes');
+        expect(tn('{n} message', '{n} messages', 2)).toBe('2 mensajes');
+        expect(tn('{n} message', '{n} messages', 21)).toBe('21 mensajes');
+        const million = new Intl.PluralRules('es').select(1_000_000);
+        expect(tn('{n} message', '{n} messages', 1_000_000)).toBe(million === 'many' ? '1000000 de mensajes' : '1000000 mensajes');
     });
 
     it('falls back within the entry to `other`, and to English when the entry is empty or missing', async () => {

@@ -1,0 +1,137 @@
+import { t } from '../i18n/index.js';
+import type { Store } from './store.js';
+import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
+import { NETWORK_BADGES, showNetworkBadges } from './preferences.js';
+
+/**
+ * The network a contact lives on when it is not XMPP: the small mark at
+ * the top left of their picture, opposite the presence dot (the user,
+ * 2026-10-25: "we need small telegram logo in top left corner (in oppose
+ * to status circle) - but not only telegram - if this contact is from
+ * foreign network - show its network logo. option, enabled by default").
+ *
+ * Told by the gateway the chat goes through (state/gateway-chat.ts): its
+ * XEP-0030 `gateway` identity's type, as the registry and the bridges
+ * (tackygram, mod_matrix_gw, slidge, biboumi, spectrum) spell it. A type
+ * we have no mark for still gets one, the plain bridge: the contact is on
+ * another network all the same.
+ */
+export type Network =
+    'telegram' | 'matrix' | 'whatsapp' | 'signal' | 'discord' | 'irc' | 'phone' | 'facebook' | 'slack' | 'skype' | 'email' | 'bridge';
+
+/** A gateway identity's type, as a network we draw. */
+export function networkOfKind(kind: string): Network {
+    switch (kind.trim().toLowerCase()) {
+        case 'telegram':
+            return 'telegram';
+        case 'matrix':
+            return 'matrix';
+        case 'whatsapp':
+            return 'whatsapp';
+        case 'signal':
+            return 'signal';
+        case 'discord':
+            return 'discord';
+        case 'irc':
+            return 'irc';
+        case 'sms':
+        case 'sip':
+        case 'pstn':
+        case 'telephone':
+        case 'phone':
+            return 'phone';
+        case 'facebook':
+        case 'messenger':
+        case 'facebook-messenger':
+            return 'facebook';
+        case 'slack':
+            return 'slack';
+        case 'skype':
+            return 'skype';
+        case 'smtp':
+        case 'email':
+        case 'mail':
+            return 'email';
+        default:
+            return 'bridge';
+    }
+}
+
+/** The network's name, in a word: Telegram, IRC, Telephone; for the bridge, the gateway's own name or domain. */
+function networkWord(n: Network, g: GatewayChat): string {
+    switch (n) {
+        case 'telegram':
+            return 'Telegram';
+        case 'matrix':
+            return 'Matrix';
+        case 'whatsapp':
+            return 'WhatsApp';
+        case 'signal':
+            return 'Signal';
+        case 'discord':
+            return 'Discord';
+        case 'irc':
+            return 'IRC';
+        case 'phone':
+            return t('Telephone');
+        case 'facebook':
+            return 'Messenger';
+        case 'slack':
+            return 'Slack';
+        case 'skype':
+            return 'Skype';
+        case 'email':
+            return t('Email');
+        case 'bridge':
+            return gatewayName(g);
+    }
+}
+
+/** The network behind a gateway in a word (Telegram, Matrix), '' for a bridge we know no network of. */
+export function networkName(g: GatewayChat): string {
+    const n = networkOfKind(g.kind);
+    return n === 'bridge' ? '' : networkWord(n, g);
+}
+
+/** What the picture's badge says: the network, and its words ("Telegram contact", "Matrix room"). */
+export interface NetworkBadge {
+    network: Network;
+    label: string;
+}
+
+/** The badge for a chat through this gateway: a contact's, or a bridged room's. */
+export function networkBadge(g: GatewayChat, room = false): NetworkBadge {
+    const network = networkOfKind(g.kind);
+    const word = networkWord(network, g);
+    return {
+        network,
+        label: room ? t('{network} room', { network: word }) : t('{network} contact', { network: word }),
+    };
+}
+
+/**
+ * What a picture asks for its badge (views/avatar.ts `useNetworkBadges`):
+ * the badge for the JID, or null for one on XMPP itself, while it is not
+ * known yet, or with the badges switched off (NETWORK_BADGES).
+ */
+export function networkBadges(store: Store): {
+    badge(acc: string, jid: string, room: boolean): NetworkBadge | null;
+    subscribe(fn: () => void): () => void;
+} {
+    const chats = gatewayChats(store);
+    return {
+        badge(acc, jid, room) {
+            if (!showNetworkBadges(store)) return null;
+            const g = chats.want(acc, jid);
+            return g ? networkBadge(g, room) : null;
+        },
+        subscribe(fn) {
+            const offChats = chats.subscribe(fn);
+            const offSettings = store.settings.subscribe((key) => key === NETWORK_BADGES && fn());
+            return () => {
+                offChats();
+                offSettings();
+            };
+        },
+    };
+}

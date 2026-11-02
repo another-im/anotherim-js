@@ -1,6 +1,7 @@
 package im.another.messenger
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -31,6 +33,13 @@ import androidx.core.content.ContextCompat
  * The state rides in the notice's extras, so a process the distributor
  * started only for one push reads back what the last one left.
  *
+ * A message sent quietly (urn:tacky:silent:0: the page's and the headless
+ * backend's `notify <Notify>` `silent`, a push's sealed `silent`) is posted
+ * on a second channel, "Quiet messages" (PushNotices.QUIET_CHANNEL, low
+ * importance): in the shade, counted and grouped as any other, but with no
+ * sound, no vibration and no peek. A chat's next loud message moves its
+ * notice back to "Messages" and rings.
+ *
  * They are one group: when two or more chats have a notice, an InboxStyle
  * summary counts their messages and lists them, a line a chat ("Bob: hi",
  * "3 new messages from alice"; ChatNotices.summary).
@@ -40,7 +49,8 @@ import androidx.core.content.ContextCompat
  * one left.
  */
 object ShellNotifications {
-  const val CHANNEL = "messages"
+  const val CHANNEL = PushNotices.CHANNEL
+  const val QUIET_CHANNEL = PushNotices.QUIET_CHANNEL
   const val ACTION_OPEN = "im.another.messenger.OPEN_CHAT"
   const val EXTRA_ACC = "acc"
   const val EXTRA_JID = "jid"
@@ -56,6 +66,14 @@ object ShellNotifications {
   /** What this process posted last, by key, until the active list shows it (ChatNotices.shade). */
   private val posted = HashMap<String, ChatNotices.Notice>()
 
+  /**
+   * Whether the messages are locked with the phone ([sealAll], until
+   * [present]): a message read meanwhile (one the page had in hand as the
+   * tier closed) is shown sealed, never its words.
+   */
+  @Volatile
+  private var sealing = false
+
   fun allowed(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -69,6 +87,15 @@ object ShellNotifications {
       nm.createNotificationChannel(
         NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
           description = "New messages and calls"
+        }
+      )
+    }
+    if (nm.getNotificationChannel(QUIET_CHANNEL) == null) {
+      nm.createNotificationChannel(
+        NotificationChannel(QUIET_CHANNEL, "Quiet messages", NotificationManager.IMPORTANCE_LOW).apply {
+          description = "Messages sent without sound"
+          enableVibration(false)
+          setSound(null, null)
         }
       )
     }
@@ -91,69 +118,175 @@ object ShellNotifications {
    * A message read out of the store: the page's own notice, or the push
    * worker's headless backend's. `text` is the message, `sender` a room
    * member's nick ("" in a 1:1), `unread` the chat's unread count as tacky
-   * says it (0: not known). `silent`: shown without sound or vibration.
+   * says it (0: not known). `silent`: shown without sound or vibration;
+   * `quietChannel`: the message was sent quietly, posted on [QUIET_CHANNEL].
    */
   @Synchronized
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
-    sender: String = "", unread: Int = 0, silent: Boolean = false,
+    sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
+    ids: List<String> = emptyList(),
   ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
-    val post = ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
-    post(context, post.notice, silent || !post.alert, shade)
+    val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
+    else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
+    // A message a push already rang for: its words replace the push's, quietly.
+    val pushed = PushNotices.toldByPush(key, ids)
+    if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
+    post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
+    PushNotices.noteTold(key, ids, byPush = false)
   }
+
+  /**
+   * The messages lock with the phone (DeviceLock's close; the audit of
+   * 2026-10-26, finding 3): every chat's notice that shows messages is
+   * posted again sealed -- the chat and how many, never what -- without a
+   * sound, so the words read before the lock are not left on the lock
+   * screen; until [present], a message read is shown sealed too.
+   */
+  @Synchronized
+  fun sealAll(context: Context) {
+    sealing = true
+    SavedFiles.sealAll(context)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    for (n in shade.values.toList()) {
+      val sealed = ChatNotices.seal(n, now) ?: continue
+      // On the channel the notice is on now, so the update moves nothing.
+      val quiet = channelOf(context, n.key) == QUIET_CHANNEL
+      post(context, sealed, true, shade, quiet)
+    }
+  }
+
+  /**
+   * Whether the phone is behind a secure keyguard right now (the audit of
+   * 2026-10-27, finding 3): during a call DeviceLock learns of a lock only
+   * when the screen comes on again, and a message read meanwhile (shown at
+   * once on an ambient display) must not carry its words. A keyguard that
+   * is not secure locks nothing, as in DeviceLock.
+   */
+  private fun locked(context: Context): Boolean = try {
+    val km = context.getSystemService(KeyguardManager::class.java)
+    km != null && km.isDeviceSecure && km.isKeyguardLocked
+  } catch (_: RuntimeException) {
+    false
+  }
+
+  /** The person is back (the phone unlocked): messages read from here on show their words again. */
+  fun present() {
+    sealing = false
+  }
+
+  /** The title of the chat's notice showing now, or null (SealedNotices: the name the page gave it). */
+  @Synchronized
+  fun titleOf(context: Context, rawKey: String): String? =
+    shade(context, System.currentTimeMillis())[ChatNotices.key(rawKey)]?.title?.ifEmpty { null }
+
+  /** The channel a chat's notice showing is on, or null. */
+  private fun channelOf(context: Context, key: String): String? {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return try {
+      nm.activeNotifications.firstOrNull { it.id == id(key) }?.notification?.channelId
+    } catch (_: RuntimeException) {
+      null
+    }
+  }
+
+  /**
+   * What the lock screen shows of a notice when the person chose to hide
+   * sensitive content, or a notice is PRIVATE there: the chat, or the app,
+   * and how many, never a message's words.
+   */
+  private fun publicVersion(context: Context, channel: String, title: String, count: Int): Notification =
+    NotificationCompat.Builder(context, channel)
+      .setSmallIcon(R.drawable.ic_stat_notify)
+      .setContentTitle(title)
+      .setContentText(PushNotices.newMessages(count))
+      .setNumber(count)
+      .setCategory(Notification.CATEGORY_MESSAGE)
+      .setGroup(GROUP)
+      .build()
 
   /**
    * A push's own summary ("3 new messages", PushNotices): `count` the
    * push's message count, 0 for a call or a senderless push. Not shown
    * over the chat's messages already read (ChatNotices.sealed). `silent`:
-   * a repeat, or a chat muted with mentions on (PushMutes).
+   * a repeat, or a chat muted with mentions on (PushMutes); `quietChannel`:
+   * the summary says the message was sent quietly.
    */
   @Synchronized
-  fun showSealed(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int, silent: Boolean = false) {
-    if (!allowed(context)) return
+  fun showSealed(
+    context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
+  ): Boolean {
+    if (!allowed(context)) return false
     val key = ChatNotices.key(rawKey)
+    // The live session (or an earlier push) told of this message already
+    // (PushNotices.told): nothing to add, whether its notice still shows,
+    // was read, or was swiped away.
+    if (PushNotices.told(key, ids)) {
+      Log.i(PushServiceImpl.TAG, "push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
+      return false
+    }
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
-    val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return
-    post(context, post.notice, silent || !post.alert, shade)
+    val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return false
+    post(context, post.notice, silent || !post.alert, shade, quietChannel)
+    PushNotices.noteTold(key, ids, byPush = true)
+    return true
   }
 
   /**
    * A message kept sealed while the messages are locked with the phone
    * (ChatNotices.locked): `count` how many came for the chat since the
-   * lock, `body` the page's words for them ("2 new messages").
+   * lock, `body` the page's words for them ("2 new messages");
+   * `quietChannel`: `notify <Sealed>` says it was sent quietly.
    */
   @Synchronized
-  fun showLocked(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int, silent: Boolean = false) {
+  fun showLocked(
+    context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
+  ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
-    post(context, post.notice, silent || !post.alert, shade)
+    // A message a push already rang for: counted, without a second sound.
+    val pushed = PushNotices.toldByPush(key, ids)
+    if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
+    post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
+    PushNotices.noteTold(key, ids, byPush = false)
   }
 
-  private fun post(context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>) {
+  private fun post(
+    context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>,
+    quietChannel: Boolean = false,
+  ) {
     channel(context)
     val tap = PendingIntent.getActivity(
       context, id(n.key), openIntent(context, n.acc, n.jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val b = NotificationCompat.Builder(context, CHANNEL)
+    val b = NotificationCompat.Builder(context, PushNotices.channelFor(quietChannel))
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(n.title)
       .setContentText(n.text)
       .setNumber(n.count)
       .setCategory(Notification.CATEGORY_MESSAGE)
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      // Below API 26 there are no channels: the priority and setSilent say it.
+      .setPriority(if (quietChannel) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
       .setOnlyAlertOnce(false)
-      .setSilent(silent)
+      .setSilent(silent || quietChannel)
       .setContentIntent(tap)
       .setGroup(GROUP)
+      // The words only where the phone shows private content; elsewhere
+      // the chat and how many (the audit of 2026-10-26, finding 3).
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(publicVersion(context, PushNotices.channelFor(quietChannel), n.title, n.count))
       .addExtras(Bundle().apply {
         putString(EXTRA_KEY, n.key)
         putString(EXTRA_STATE, ChatNotices.toJson(n))
@@ -186,11 +319,29 @@ object ShellNotifications {
   fun withdraw(context: Context, rawKey: String) {
     val key = ChatNotices.key(rawKey)
     PushNotices.forgetAlert(key)
+    SealedNotices.forget(key)
     NotificationManagerCompat.from(context).cancel(id(key))
     val shade = shade(context, System.currentTimeMillis())
     posted.remove(key)
     shade.remove(key)
     summarize(context, shade)
+  }
+
+  /**
+   * The person read or wrote `acc`'s chat `chat` somewhere -- on another
+   * device, which the call tier hears as `notify <SealedRead>` and a full
+   * session as `message <OwnRead>`, or the server's read push (a summary of
+   * kind `read`, PushNotices.fromOpen) -- so its notice goes, as Conversations
+   * and Monal withdraw theirs (the user, 2026-11-01: "739 new
+   * notifications" on the phone for a chat answered on the desktop), and a
+   * summary kept for a push job (PushConnect.Pending) goes with it rather
+   * than showing later. Counting starts again from one (SealedNotices).
+   */
+  fun readElsewhere(context: Context, acc: String, chat: String) {
+    if (acc.isEmpty() || chat.isEmpty()) return
+    val key = PushNotices.keyOf(acc, chat)
+    withdraw(context, key)
+    PushConnect.forget(context, key)
   }
 
   /**
@@ -261,6 +412,17 @@ object ShellNotifications {
       .setOnlyAlertOnce(true)
       .setAutoCancel(true)
       .setContentIntent(tap)
+      // Its lines are the chats' newest words: private, as theirs are.
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(
+        NotificationCompat.Builder(context, CHANNEL)
+          .setSmallIcon(R.drawable.ic_stat_notify)
+          .setContentTitle(summary.title)
+          .setContentText(summary.text)
+          .setGroup(GROUP)
+          .setGroupSummary(true)
+          .build()
+      )
       .build()
     NotificationManagerCompat.from(context).notify(SUMMARY_ID, n)
   }

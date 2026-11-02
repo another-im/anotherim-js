@@ -50,6 +50,16 @@ export interface LinkHost {
     ask?: (url: string) => Promise<boolean>;
 }
 
+/** A geo: URI of coordinates alone (RFC 5870, as `mapsUrl` writes it): the one other scheme the Android shell opens. */
+export function isGeo(url: string): boolean {
+    return /^geo:-?\d{1,3}(?:\.\d+)?,-?\d{1,3}(?:\.\d+)?(?:\?q=-?\d{1,3}(?:\.\d+)?,-?\d{1,3}(?:\.\d+)?)?$/i.test(url);
+}
+
+/** A tel: URI of digits alone, a + in front at most (RFC 3966's global or local number, no separators): what the shells open. */
+export function isTel(url: string): boolean {
+    return /^tel:\+?[0-9]{1,32}$/i.test(url);
+}
+
 /** The schemes that leave the app. */
 const OUT = new Set(['http:', 'https:', 'mailto:']);
 
@@ -91,6 +101,15 @@ export function decide(a: HTMLAnchorElement, shell: boolean): { what: 'native' |
     if (!url) return { what: 'native', url: '' };
     if (isOwnDownload(a, url) || isSamePage(url)) return { what: 'native', url: url.href };
     if (url.protocol === 'xmpp:') return { what: 'xmpp', url: a.getAttribute('href') ?? url.href };
+    // A place's "Open in maps" on Android (state/content.ts mapsUrl): the
+    // shell's opener takes a geo: URI of numbers alone (Links.kt).
+    if (url.protocol === 'geo:') return { what: shell && isGeo(url.href) ? 'open' : 'block', url: url.href };
+    // A phone number of a profile card (views/contact-info.ts, state/vcard-profiles.ts telHref):
+    // the dialer, or whatever the system has for tel:; digits alone, a + in front at most.
+    // One marked `data-ask` (a vCard's number, a contact's word) asks first in a tab too.
+    if (url.protocol === 'tel:') {
+        return { what: !isTel(url.href) ? 'block' : shell || a.hasAttribute('data-ask') ? 'open' : 'native', url: url.href };
+    }
     if (!OUT.has(url.protocol)) return { what: 'block', url: url.href };
     if (shell) return { what: 'open', url: url.href };
     // A link that asks first is never the browser's to follow at once.
@@ -125,8 +144,15 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         const a = anchorOf(e);
         if (!a) return;
         const d = decide(a, host.shell);
-        if (d.what === 'xmpp') host.onXmpp(d.url);
-        else if (d.what === 'open' && host.ask && a.hasAttribute('data-ask')) {
+        if (d.what === 'xmpp') {
+            // Words standing for an xmpp: address (a hidden link) ask first,
+            // the address in the question (the audit of 2026-10-27, U7).
+            if (host.ask && a.hasAttribute('data-ask')) {
+                void host.ask(d.url).then((go) => {
+                    if (go) host.onXmpp(d.url);
+                });
+            } else host.onXmpp(d.url);
+        } else if (d.what === 'open' && host.ask && a.hasAttribute('data-ask')) {
             // The answer is the user's click on the dialog's button, so a
             // browser still counts the `window.open` behind it as theirs.
             void host.ask(d.url).then((go) => {
@@ -185,6 +211,29 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
  * host is what a reader checks, so it is named apart.
  */
 export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolean> {
+    if (/^xmpp:/iu.test(url)) {
+        return store.ui.confirm({
+            title: t('Open link?'),
+            text: t('This opens {uri} in this app.', { uri: url }),
+            confirm: t('Open'),
+        });
+    }
+    if (/^mailto:/iu.test(url)) {
+        return store.ui.confirm({
+            title: t('Open link?'),
+            text: t('This opens {url} in your mail app.', { url }),
+            confirm: t('Open'),
+        });
+    }
+    if (/^tel:/iu.test(url)) {
+        // Some desktop handlers dial at once (the audit of 2026-10-27 final, #18).
+        const number = url.slice('tel:'.length);
+        return store.ui.confirm({
+            title: t('Call {number}?', { number }),
+            text: t('This opens {number} in your phone or calling app.', { number }),
+            confirm: t('Call'),
+        });
+    }
     let host = '';
     try {
         host = new URL(url).host;
@@ -225,8 +274,9 @@ export function platformOpener(
         } catch {
             return false;
         }
-        if (!OUT.has(parsed.protocol)) return false;
         const shell = env.android;
+        const tel = parsed.protocol === 'tel:' && isTel(parsed.href);
+        if (!OUT.has(parsed.protocol) && !tel && !(shell && parsed.protocol === 'geo:' && isGeo(parsed.href))) return false;
         if (shell) {
             const answer = shell.openLink(parsed.href);
             if (answer.startsWith('error:')) {

@@ -13,6 +13,18 @@
 import { t } from '../i18n/index.js';
 import { copyText } from './clipboard.js';
 import type { IconName } from '../views/icon.js';
+import {
+    ATTACHED_SLOTS,
+    dialogMeta,
+    dialogMode,
+    readEnv,
+    slotVisible,
+    slotsTaken,
+    type AttachedSlot,
+    type DialogEnv,
+    type DialogMode,
+    type DialogSubjectContext,
+} from './dialogs.js';
 
 export interface SheetSpec {
     kind: string;
@@ -21,6 +33,27 @@ export interface SheetSpec {
     /** Stable across re-renders, so a sheet keeps its own element and state. */
     id: number;
 }
+
+/**
+ * A dialog drawn as a column beside the chat rather than over the window
+ * (state/dialogs.ts): the details column, the docked XML console. At most
+ * one per slot.
+ */
+export interface AttachedSpec {
+    kind: string;
+    props: Record<string, unknown>;
+    /** Stable while the slot keeps the same kind and props, so the column keeps its element. */
+    id: number;
+    slot: AttachedSlot;
+    /** The column's width now, when it is not the meta's: the console's, as dragged (`setColumnWidth`). */
+    columnWidth?: number;
+}
+
+/** What `Ui.show` asks: the mode for a kind opened with these props. The test seam (`usePolicy`). */
+export type DialogPolicy = (kind: string, props: Record<string, unknown>) => DialogMode;
+
+/** What the policy is told of the page now: the environment and the open conversation (`useEnv`). */
+export type UiEnv = DialogEnv & DialogSubjectContext;
 
 export interface MenuItem {
     label: string;
@@ -60,6 +93,12 @@ export interface MenuItem {
     /** The item opens another menu (the account menu's More): a chevron at the end. */
     more?: boolean;
     /**
+     * The item goes back to the menu this one was drawn in place of (Change
+     * account's Back): a chevron at the start, and the Left arrow key (Right
+     * in a right-to-left page) picks it from anywhere in the menu.
+     */
+    back?: boolean;
+    /**
      * A menu of its own, in this menu's place, on a right-click, a long
      * press or the context-menu key: an account's "Open in this window" and
      * "Open in new window" in the account menu.
@@ -89,6 +128,28 @@ export type DialogSpec =
           danger?: boolean;
           /** Cancel has the focus, so Enter does not do what cannot be undone. */
           safeFocus?: boolean;
+          /** Items under the text, drawn as a list: what a destructive confirm takes away. */
+          list?: string[];
+          /** A paragraph after the list. */
+          note?: string;
+          /**
+           * The confirm button stays disabled until this exact phrase (trimmed,
+           * case as given) is typed in a field above the buttons: for what
+           * cannot be undone and must not be a reflex.
+           */
+          typePhrase?: string;
+          /**
+           * Items to tick under the text (`Ui.confirmChecks`), each on to
+           * start with; the confirm button stays disabled while none is.
+           * The dialog flips `on` as the user ticks.
+           */
+          checks?: { label: string; sub?: string; on: boolean }[];
+          /**
+           * One box to tick under the text (`Ui.confirmOption`), off to
+           * start with and never holding the confirm button back; the
+           * dialog flips `on` as the user ticks.
+           */
+          option?: { label: string; sub?: string; on: boolean };
           /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
           alternate?: string;
           onAlternate?: () => void;
@@ -104,11 +165,18 @@ export type DialogSpec =
           placeholder?: string;
           /** The confirm button is destructive (a ban): drawn red. */
           danger?: boolean;
+          /**
+           * Whose the text is, read-only beside the field, with the field's
+           * label shown (a contact's name over their address: state/contact-name.ts).
+           */
+          address?: string;
           resolve: (value: string | null) => void;
       };
 
 export interface UiState {
     sheets: SheetSpec[];
+    /** The dialogs drawn beside the chat, in slot order (details, then console). `closeAll` leaves them. */
+    attached: AttachedSpec[];
     menu: MenuSpec | null;
     dialog: DialogSpec | null;
     toast: string;
@@ -117,11 +185,15 @@ export interface UiState {
 type Listener = (s: UiState) => void;
 
 export class Ui {
-    #state: UiState = { sheets: [], menu: null, dialog: null, toast: '' };
+    #state: UiState = { sheets: [], attached: [], menu: null, dialog: null, toast: '' };
     #listeners = new Set<Listener>();
     #seq = 0;
     #backSteps = new Map<number, () => boolean>();
     #toastTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Free px at the right edge, as the shell last measured (`setRoom`); Infinity until it has. */
+    #room = Infinity;
+    #policy: DialogPolicy | null = null;
+    #env: (() => UiEnv) | null = null;
 
     get state(): UiState {
         return this.#state;
@@ -180,10 +252,139 @@ export class Ui {
     back(id?: number): boolean {
         const sheets = this.#state.sheets;
         const target = id ?? sheets[sheets.length - 1]?.id;
+        // A column beside the chat (or that column drawn over the window
+        // without room) steps back the same way: its own page, else away.
+        if (id !== undefined && this.#state.attached.some((a) => a.id === id)) {
+            if (this.#backSteps.get(id)?.()) return true;
+            this.detach(id);
+            return true;
+        }
         if (target === undefined || !sheets.some((s) => s.id === target)) return false;
         if (this.#backSteps.get(target)?.()) return true;
         this.close(target);
         return true;
+    }
+
+    /**
+     * Open a dialog where it belongs now: beside the chat when its kind can
+     * be and the policy says so (state/dialogs.ts `dialogMode`), else as a
+     * sheet, as `open`. Says which it did. Every opener of a kind that can
+     * be beside the chat comes here (0.8); one that calls `open` gets a
+     * sheet always. Shown again while it is up -- beside the chat or as
+     * the sheet -- it is not opened twice.
+     */
+    show(kind: string, props: Record<string, unknown> = {}): DialogMode {
+        const up = this.#state.attached.find((a) => a.kind === kind && shallowEqual(a.props, props));
+        if (up) return 'attached';
+        const mode = this.#policy ? this.#policy(kind, props) : this.#defaultPolicy(kind, props);
+        if (mode === 'attached' && dialogMeta(kind).slot) {
+            this.attach(kind, props);
+            return 'attached';
+        }
+        // 'window' is never the policy's: a kind's own Pop out opens one.
+        this.open(kind, props);
+        return 'modal';
+    }
+
+    /** Ask `fn` instead of `dialogMode` which mode `show` takes (tests, 0.8's switch); null puts the default back. */
+    usePolicy(fn: DialogPolicy | null): void {
+        this.#policy = fn;
+    }
+
+    /**
+     * What the default policy is told of the page: the shell gives the
+     * store's view (its settings, the open chat); without it, the window as
+     * it is now, the preferences at their defaults and no chat open.
+     */
+    useEnv(fn: (() => UiEnv) | null): void {
+        this.#env = fn;
+    }
+
+    /** The environment `show` asks the default policy with (`useEnv`, else the window and this Ui's room). */
+    env(): UiEnv {
+        if (this.#env) return this.#env();
+        return { ...readEnv({ settings: { get: (_k: string, d = '') => d }, ui: this }), openChat: '', activeAccount: '' };
+    }
+
+    #defaultPolicy(kind: string, props: Record<string, unknown>): DialogMode {
+        const env = this.env();
+        return dialogMode(kind, dialogMeta(kind), props, env, env);
+    }
+
+    /**
+     * Put a dialog beside the chat in its kind's slot (or `slot`), replacing
+     * whatever was there: one column per slot. The same kind with the same
+     * props keeps its id, and so its element.
+     */
+    attach(kind: string, props: Record<string, unknown> = {}, slot?: AttachedSlot): AttachedSpec {
+        const where = slot ?? dialogMeta(kind).slot;
+        if (!where) throw new Error(`anotherim: "${kind}" has no attached slot`);
+        const was = this.#state.attached.find((a) => a.slot === where);
+        if (was && was.kind === kind && shallowEqual(was.props, props)) return was;
+        const spec: AttachedSpec = { kind, props, id: ++this.#seq, slot: where };
+        const attached = [...this.#state.attached.filter((a) => a.slot !== where), spec];
+        attached.sort((a, b) => ATTACHED_SLOTS.indexOf(a.slot) - ATTACHED_SLOTS.indexOf(b.slot));
+        this.#patch({ attached });
+        return spec;
+    }
+
+    /** Put a column away: the one in this slot, or the one with this id. */
+    detach(slotOrId: AttachedSlot | number): void {
+        const attached = this.#state.attached.filter((a) => (typeof slotOrId === 'number' ? a.id !== slotOrId : a.slot !== slotOrId));
+        if (attached.length !== this.#state.attached.length) this.#patch({ attached });
+    }
+
+    /** The column in a slot, if one is attached there (shown or waiting for room). */
+    attached(slot: AttachedSlot): AttachedSpec | undefined {
+        return this.#state.attached.find((a) => a.slot === slot);
+    }
+
+    /** A column's width now (the console's, as dragged), which the room arithmetic counts. */
+    setColumnWidth(slot: AttachedSlot, px: number): void {
+        const was = this.attached(slot);
+        if (!was || was.columnWidth === px) return;
+        this.#patch({ attached: this.#state.attached.map((a) => (a === was ? { ...a, columnWidth: px } : a)) });
+    }
+
+    /** The free px at the right edge with the chat kept at its narrowest, as the shell last measured it. */
+    get room(): number {
+        return this.#room;
+    }
+
+    /** The shell's measure (`room`); every column's visibility is asked again. */
+    setRoom(px: number): void {
+        if (px === this.#room) return;
+        this.#room = px;
+        this.#patch({});
+    }
+
+    /**
+     * Something the policy reads besides the room changed (Preferences'
+     * `dialog_mode`): every column's visibility is asked again, so a column
+     * goes over the window or comes back beside the chat at once.
+     */
+    envChanged(): void {
+        this.#patch({});
+    }
+
+    /**
+     * Whether the column in a slot is on screen: attached, and room for it
+     * (state/dialogs.ts `slotVisible`). Up without room the details column
+     * waits out of sight and the console is drawn over the window.
+     */
+    visible(slot: AttachedSlot): boolean {
+        const env = this.env();
+        return slotVisible(this.#state.attached, this.#room, dialogMeta, env)[slot];
+    }
+
+    /** What the docked console takes of the room now, 0 when it is not docked (`DialogEnv.taken`). */
+    taken(): number {
+        return slotsTaken(this.#state.attached, this.#room, dialogMeta, this.env());
+    }
+
+    /** Whether a sheet of this kind is open (with these props, when given). */
+    isModal(kind: string, props?: Record<string, unknown>): boolean {
+        return this.#state.sheets.some((s) => s.kind === kind && (!props || shallowEqual(s.props, props)));
     }
 
     /** Close every sheet of one kind (a flow that finished, say). */
@@ -206,8 +407,20 @@ export class Ui {
         if (this.#state.menu) this.#patch({ menu: null });
     }
 
-    /** Ask a yes/no question; resolves false on cancel or Esc. */
-    confirm(opts: { title: string; text?: string; confirm?: string; danger?: boolean; safeFocus?: boolean }): Promise<boolean> {
+    /**
+     * Ask a yes/no question; resolves false on cancel or Esc. With
+     * `typePhrase` the yes waits for that phrase to be typed.
+     */
+    confirm(opts: {
+        title: string;
+        text?: string;
+        list?: string[];
+        note?: string;
+        typePhrase?: string;
+        confirm?: string;
+        danger?: boolean;
+        safeFocus?: boolean;
+    }): Promise<boolean> {
         return new Promise((resolve) => {
             this.#cancelDialog();
             this.#patch({
@@ -216,12 +429,83 @@ export class Ui {
                     type: 'confirm',
                     title: opts.title,
                     text: opts.text,
+                    list: opts.list,
+                    note: opts.note,
+                    typePhrase: opts.typePhrase,
                     confirm: opts.confirm ?? 'OK',
                     danger: opts.danger,
                     safeFocus: opts.safeFocus,
                     resolve: (ok) => {
                         this.#patch({ dialog: null });
                         resolve(ok);
+                    },
+                },
+            });
+        });
+    }
+
+    /**
+     * Ask a yes/no question over a list of items to tick, every one ticked
+     * to start with: resolves with the indexes still ticked on yes, null on
+     * cancel or Esc (what "Remove unused devices…" asks).
+     */
+    confirmChecks(opts: {
+        title: string;
+        text?: string;
+        items: { label: string; sub?: string }[];
+        confirm: string;
+        danger?: boolean;
+    }): Promise<number[] | null> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            const checks = opts.items.map((i) => ({ ...i, on: true }));
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'confirm',
+                    title: opts.title,
+                    text: opts.text,
+                    checks,
+                    confirm: opts.confirm,
+                    danger: opts.danger,
+                    safeFocus: true,
+                    resolve: (ok) => {
+                        this.#patch({ dialog: null });
+                        resolve(ok ? checks.flatMap((c, i) => (c.on ? [i] : [])) : null);
+                    },
+                },
+            });
+        });
+    }
+
+    /**
+     * Ask a yes/no question with one box to tick beside it, off to start
+     * with (Block…'s "Report this XMPP address for spamming", as
+     * Conversations asks it): resolves with whether the box was ticked on
+     * yes, null on cancel or Esc.
+     */
+    confirmOption(opts: {
+        title: string;
+        text?: string;
+        option: { label: string; sub?: string };
+        confirm: string;
+        danger?: boolean;
+    }): Promise<{ checked: boolean } | null> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            const option = { ...opts.option, on: false };
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'confirm',
+                    title: opts.title,
+                    text: opts.text,
+                    option,
+                    confirm: opts.confirm,
+                    danger: opts.danger,
+                    resolve: (ok) => {
+                        this.#patch({ dialog: null });
+                        resolve(ok ? { checked: option.on } : null);
                     },
                 },
             });
@@ -265,6 +549,7 @@ export class Ui {
         confirm?: string;
         placeholder?: string;
         danger?: boolean;
+        address?: string;
     }): Promise<string | null> {
         return new Promise((resolve) => {
             this.#cancelDialog();
@@ -279,6 +564,7 @@ export class Ui {
                     confirm: opts.confirm ?? 'OK',
                     placeholder: opts.placeholder,
                     danger: opts.danger,
+                    address: opts.address,
                     resolve: (value) => {
                         this.#patch({ dialog: null });
                         resolve(value);

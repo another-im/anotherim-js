@@ -111,10 +111,10 @@ describe('the confirm dialog', () => {
         await drawn(overlays);
         const ok = root.querySelector<HTMLButtonElement>('.dialog button[type=submit]')!;
         const cancel = root.querySelector<HTMLButtonElement>('.dialog .cancel')!;
-        expect(ok.textContent!.trim()).toBe('Remove');
+        expect(ok.textContent!.trim()).toBe('Log out');
         expect(ok.classList.contains('btn--danger')).toBe(true);
         expect(cancel.textContent!.trim()).toBe('Cancel');
-        // A stray Enter or Space lands on Cancel, not on Remove.
+        // A stray Enter or Space lands on Cancel, not on Log out.
         expect(root.activeElement).toBe(cancel);
         expect(root.querySelector('.dialog .head .x')).not.toBeNull();
 
@@ -233,7 +233,7 @@ describe('every sheet', () => {
             checked.push(kind);
         }
         // The ones the user meets from the account menu and the chat details, at least.
-        for (const kind of ['contact-info', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'adhoc', 'encryption-info', 'join-room', 'disco']) {
+        for (const kind of ['contact-info', 'server-info', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'adhoc', 'encryption-info', 'join-room', 'disco']) {
             expect(checked).toContain(kind);
         }
         expect(checked.length).toBeGreaterThanOrEqual(20);
@@ -346,9 +346,9 @@ describe('Esc and the back gesture', () => {
         expect(kinds()).toEqual([]);
 
         // And Esc with the focus fallen to the body, also on a page the sheet opened on.
-        store.ui.open('preferences', { section: 'about' });
+        store.ui.open('preferences', { section: 'advanced' });
         el = await prefs();
-        expect(heading(el)).toBe('About');
+        expect(heading(el)).toBe('Media and storage');
         document.body.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
@@ -451,7 +451,7 @@ describe('Esc and the back gesture', () => {
 });
 
 describe('the menus', () => {
-    it('draw a glyph or a picture beside every item of the account menu, each account with its status dot', async () => {
+    it('draw a glyph or a picture beside every item of the account menus, each account with its status dot', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACCOUNT, 'work@example.org'] }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -465,7 +465,8 @@ describe('the menus', () => {
         el.acc = ACCOUNT;
         document.body.replaceChildren(el, overlays);
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        // The aux account menu, a right-click on the row: the accounts, then the app's items.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
         const items = store.ui.state.menu!.items;
         // Both accounts, Telegram's way: a picture in the glyph's place, the
         // one in front ticked.
@@ -479,14 +480,28 @@ describe('the menus', () => {
         const rows = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
         expect(rows).toHaveLength(items.length);
         for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon], .icon-slot aim-avatar'), row.textContent!).not.toBeNull();
-        // Each account: its picture with a dot and its status under its name; More with its chevron.
+        // Each account: its picture with a dot and its status under its name.
         const accountRows = rows.filter((r) => r.querySelector('.icon-slot aim-avatar'));
         expect(accountRows).toHaveLength(2);
         for (const r of accountRows) {
             expect(r.querySelector('.icon-slot .dot')).not.toBeNull();
             expect(r.querySelector('.label .line2')!.textContent!.trim().length).toBeGreaterThan(0);
         }
-        expect(rows.at(-1)!.querySelector('.more-mark svg')).not.toBeNull();
+        // The account menu proper, a click: every item a glyph, no pictures
+        // (the accounts are under Change account since 2026-11-01).
+        store.ui.closeMenu();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        await overlays.updateComplete;
+        const main = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
+        expect(main.length).toBeGreaterThan(1);
+        for (const row of main) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
+        expect(main.filter((r) => r.querySelector('aim-avatar'))).toHaveLength(0);
+        // Change account: both accounts with their picture and dot, then Add an account….
+        store.ui.state.menu!.items.find((i) => i.label === 'Change account')!.run();
+        await overlays.updateComplete;
+        const change = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
+        expect(change.filter((r) => r.querySelector('.icon-slot aim-avatar .dot, .icon-slot .dot'))).toHaveLength(2);
+        expect(change.at(-1)!.querySelector('.icon-slot svg[data-icon]')).not.toBeNull();
         await backend.stop();
     });
 

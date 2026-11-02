@@ -38,6 +38,21 @@ pub struct Summary {
     /// mod_apush's `mention: true`: a groupchat push that mentions this
     /// user. Absent (false) on every other push.
     pub mention: bool,
+    /// mod_apush's `silent: true`: the message was sent quietly
+    /// (urn:tacky:silent:0, libtacky's docs/protocol/silent-0.md), so its
+    /// notice goes up without sound, vibration or banner, but goes up.
+    pub silent: bool,
+    /// The message's id and its archive id (mod_apush's `id`,
+    /// `archive_id`), "" for none: what the Android shell matches a live
+    /// notice's against (libtacky's `notify <Notify>` `id`, `server_id`), so
+    /// one message is told of once.
+    pub id: String,
+    pub archive_id: String,
+    /// The chat was read or written on another device of the account
+    /// (`kind: "read"`, or an explicit `count: 0`): nothing to show, the
+    /// chat's notice to withdraw (docs/push.md, "Read elsewhere"). A
+    /// missing count is still one message.
+    pub read: bool,
 }
 
 /// A JID as notice keys compare it: the local part and the domain
@@ -141,6 +156,11 @@ pub fn rings_again(last: Option<i64>, showing: bool, now: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_key_without_an_account_is_the_chat_alone() {
+        assert_eq!(super::norm_key("Bob@Example.org/Phone"), "bob@example.org/Phone");
+    }
 
     #[test]
     fn keys_compare_an_upper_case_account_as_the_server_writes_it() {

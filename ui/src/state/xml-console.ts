@@ -54,6 +54,16 @@ export type DirFilter = 'all' | 'in' | 'out';
 export const CONSOLE_CAP = 2000;
 
 /**
+ * And how much of their text, in characters (UTF-16 units, so twice that in
+ * bytes): the backend cuts an element at 64 KiB (tacky/xmpp/session/console.tcl),
+ * and 2000 archive pages at that size would be a quarter of a gigabyte held
+ * by a console nobody looks at while it records in the background. The
+ * oldest elements fall off the top until the rest fit; the newest one is
+ * always kept.
+ */
+export const CONSOLE_TEXT_CAP = 4 * 1024 * 1024;
+
+/**
  * The console's list as a text file: one element after another as it went
  * over the wire, each under a line naming its time (local, to the
  * millisecond), its direction (`<--` received, `-->` sent) and its size on
@@ -96,7 +106,8 @@ function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): st
 }
 
 /**
- * One account's XML console, for as long as its sheet or window is open: `open` turns
+ * One account's XML console, for as long as it records (the main window's
+ * docked console, `state/xml-console-dock.ts`, or the console's own window): `open` turns
  * the backend's console on (`account xml_console -enabled 1`) and takes its
  * `account <XmlConsole>` events, `close` turns it off. The traffic counters
  * are summed here from those same events -- bytes and elements each way
@@ -112,7 +123,8 @@ function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): st
  * once (same stamp, direction, size and text).
  *
  * Paused, the list stops taking new elements (the counters do not). The list
- * keeps the newest `cap` elements.
+ * keeps the newest `cap` elements, and no more than `textCap` characters of
+ * their text.
  *
  * The traffic is told to the listeners once per burst, and a steady stream's
  * at most every `STEADY_MS` (state/batch.ts), not once per element: a catch-up is thousands of stanzas, each its own frame,
@@ -125,7 +137,10 @@ function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): st
 export class XmlConsole extends Observable {
     readonly acc: string;
     readonly cap: number;
+    readonly textCap: number;
     #source: ConsoleSource;
+    /** The characters of `xml` the list holds now, against `textCap`. */
+    #chars = 0;
     #off: (() => void) | null = null;
     #entries: ConsoleEntry[] = [];
     #nextId = 1;
@@ -143,11 +158,17 @@ export class XmlConsole extends Observable {
     error = '';
     enabled = false;
 
-    constructor(source: ConsoleSource, acc: string, cap = CONSOLE_CAP) {
+    constructor(source: ConsoleSource, acc: string, cap = CONSOLE_CAP, textCap = CONSOLE_TEXT_CAP) {
         super();
         this.#source = source;
         this.acc = acc;
         this.cap = cap;
+        this.textCap = textCap;
+    }
+
+    /** The characters of XML the list holds now (at most `textCap`, but for one element bigger than it). */
+    get chars(): number {
+        return this.#chars;
     }
 
     get entries(): readonly ConsoleEntry[] {
@@ -193,15 +214,24 @@ export class XmlConsole extends Observable {
         this.changed();
     }
 
-    close(): void {
-        if (!this.#off) return;
+    /**
+     * Stop taking the stream and turn the backend's console off. The list
+     * stays as it is. Resolves once the backend has answered (or failed to),
+     * for a caller that turns it on again elsewhere (the console's own
+     * window) and must not have this "off" arrive after that "on".
+     */
+    close(): Promise<void> {
+        if (!this.#off) return Promise.resolve();
         this.#told.cancel();
         this.#off();
         this.#off = null;
         this.#opening = null;
         this.enabled = false;
-        // Nobody is left to read the answer; the backend is told all the same.
-        this.#source.accountXmlConsole(this.acc, false).catch(() => {});
+        // Nobody may be left to read the answer; the backend is told all the same.
+        return this.#source.accountXmlConsole(this.acc, false).then(
+            () => undefined,
+            () => undefined,
+        );
     }
 
     clear(): void {
@@ -232,6 +262,7 @@ export class XmlConsole extends Observable {
     #reset(): void {
         this.#opening = null;
         this.#entries = [];
+        this.#chars = 0;
         this.#counters = { bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0, since: Date.now() };
     }
 
@@ -266,7 +297,8 @@ export class XmlConsole extends Observable {
         }
         if (!this.paused) {
             this.#entries.push({ id: this.#nextId++, ...entry });
-            if (this.#entries.length > this.cap) this.#entries.splice(0, this.#entries.length - this.cap);
+            this.#chars += entry.xml.length;
+            this.#trim();
         }
         this.#told.request();
     }
@@ -300,5 +332,18 @@ export class XmlConsole extends Observable {
         const kept = older.slice(Math.max(0, older.length - room));
         const first = this.#entries[0]?.id ?? this.#nextId;
         this.#entries = [...kept.map((e, i) => ({ ...e, id: first - kept.length + i })), ...this.#entries];
+        for (const e of kept) this.#chars += e.xml.length;
+        this.#trim();
+    }
+
+    /** The oldest elements off the top until `cap` and `textCap` both hold; the newest always stays. */
+    #trim(): void {
+        let drop = Math.max(0, this.#entries.length - this.cap);
+        let chars = this.#chars;
+        for (let i = 0; i < drop; i++) chars -= this.#entries[i].xml.length;
+        while (chars > this.textCap && drop < this.#entries.length - 1) chars -= this.#entries[drop++].xml.length;
+        if (!drop) return;
+        this.#entries.splice(0, drop);
+        this.#chars = chars;
     }
 }

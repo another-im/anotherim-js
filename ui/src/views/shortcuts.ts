@@ -46,7 +46,7 @@ export function dispatchShortcut(e: KeyboardEvent, store: Store): boolean {
  * ASCII one -- while a plain one keeps `e.key`, since on AZERTY the key at
  * `KeyQ` really is A.
  */
-function keyName(e: KeyboardEvent): string {
+export function keyName(e: KeyboardEvent): string {
     const code = e.code ?? '';
     if (code === 'Tab' || e.key === 'ISO_Left_Tab') return 'tab';
     const key = e.key ?? '';

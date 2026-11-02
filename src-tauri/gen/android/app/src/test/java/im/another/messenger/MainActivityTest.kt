@@ -1,0 +1,585 @@
+package im.another.messenger
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Looper
+import android.provider.OpenableColumns
+import android.view.View
+import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebViewClient
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.fakes.RoboCursor
+import java.io.ByteArrayInputStream
+
+/*
+ * MainActivity on the framework: what it does as it starts, comes and goes,
+ * what the intents it is opened with become for the page (a notice's tap,
+ * an xmpp: link, the OAuth redirect, Answer, the ongoing call, a share from
+ * another app), the location fix, the back gesture, a renderer that dies, and
+ * the bars it paints round the page.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MainActivityTest {
+  private val app get() = Robo.app
+
+  @Before fun setUp() {
+    Robo.reset()
+    Robo.grantNotifications()
+  }
+
+  // -- starting ---------------------------------------------------------------
+
+  @Test fun theActivityBringsUpTheNativeSideBeforeTheBackendAndIsThePagesWayIn() {
+    val s = Shell()
+    assertEquals(1, NativeFake.attached)
+    assertEquals(1, NativeFake.mediaLoads)
+    assertSame(s.activity, MainActivity.page)
+    assertTrue(NetworkWatch.watching)
+    assertTrue(Robo.getStatic(DeviceLock::class.java, "watching") as Boolean)
+    // Resumed: in front, the backend told so from Kotlin, the page the background status.
+    assertTrue(MainActivity.inFront)
+    assertTrue(CallsShell.get(app).coordinator.inFront)
+    s.controller.pause()
+    assertFalse(MainActivity.inFront)
+    assertFalse(CallsShell.get(app).coordinator.inFront)
+    s.controller.resume()
+    Shell.waitFor("the foreground frames") { NativeFake.requests.count { it.startsWith("conn set_active") } >= 3 }
+    assertTrue(NativeFake.requests.contains("""conn set_active {"active":0}"""))
+    assertTrue(NativeFake.requests.contains("conn network_changed {}"))
+    assertEquals(1, s.page.calls("__anotherBackgroundChanged").size)
+    val status = JSONObject(s.page.calls("__anotherBackgroundChanged")[0].substringAfter("__anotherBackgroundChanged(").removeSuffix(")"))
+    assertFalse(status.getBoolean("service"))
+    s.controller.pause().stop().destroy()
+    assertNull(MainActivity.page)
+  }
+
+  @Test fun withoutTheNetworkCallbackThePageHearsTheResumeAndThePause() {
+    val s = Shell()
+    Robo.setStatic(NetworkWatch::class.java, "watching", false)
+    s.controller.pause()
+    assertEquals(1, s.page.calls("__anotherPaused").size)
+    s.controller.resume()
+    assertEquals(1, s.page.calls("__anotherResumed").size)
+  }
+
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  @Test fun theContentIsPaddedOffTheBarsAndTheKeyboardAndTheBandsArePainted() {
+    val s = Shell()
+    val content = s.activity.findViewById<View>(android.R.id.content)
+    val insets = WindowInsetsCompat.Builder()
+      .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
+      .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 300))
+      .build()
+    ViewCompat.dispatchApplyWindowInsets(content, insets)
+    assertEquals(40, content.paddingTop)
+    assertEquals(300, content.paddingBottom)
+    // The page's colours: the top band the header's, the bottom one the pane's.
+    s.bridge.setSystemBars("#ffffff", "#000")
+    val bars = content.background
+    bars.setBounds(0, 0, 10, 1000)
+    val bmp = Bitmap.createBitmap(10, 1000, Bitmap.Config.ARGB_8888)
+    bars.draw(Canvas(bmp))
+    assertEquals(Color.WHITE, bmp.getPixel(5, 10))
+    assertEquals(Color.BLACK, bmp.getPixel(5, 900))
+    @Suppress("DEPRECATION")
+    assertEquals(PixelFormat.OPAQUE, bars.opacity)
+    bars.alpha = 10
+    bars.colorFilter = null as ColorFilter?
+    // Light bars get dark icons.
+    val controller = androidx.core.view.WindowCompat.getInsetsController(s.activity.window, s.activity.window.decorView)
+    assertTrue(controller.isAppearanceLightStatusBars)
+    assertFalse(controller.isAppearanceLightNavigationBars)
+    // What is not a colour is refused, both or neither.
+    s.bridge.setSystemBars("red", "#000")
+    s.bridge.setSystemBars("#000", "nope")
+    assertTrue(controller.isAppearanceLightStatusBars)
+  }
+
+  @Test fun aCssColourIsReadAsArgbAndAnythingElseRefused() {
+    assertEquals(0xFFAABBCC.toInt(), MainActivity.parseColor("#abc"))
+    assertEquals(0xFFAABBCC.toInt(), MainActivity.parseColor(" #AABBCC "))
+    assertEquals(0xFF112233.toInt(), MainActivity.parseColor("#11223344"))
+    assertNull(MainActivity.parseColor("#12345"))
+    assertNull(MainActivity.parseColor("#-12345"))
+    assertNull(MainActivity.parseColor("#gggggg"))
+    assertNull(MainActivity.parseColor(""))
+  }
+
+  // -- back ---------------------------------------------------------------------
+
+  @Test fun backAsksThePageFirst() {
+    val s = Shell()
+    s.page.answer = "1"
+    s.activity.onBackPressedDispatcher.onBackPressed()
+    assertEquals(1, s.page.scripts.count { it.contains("__anotherBack") })
+    assertFalse(s.activity.isFinishing)
+    s.page.answer = "0"
+    s.activity.onBackPressedDispatcher.onBackPressed()
+    assertEquals(2, s.page.scripts.count { it.contains("__anotherBack") })
+    assertFalse(s.activity.isFinishing)
+  }
+
+  @Test fun backWithNoPageYetLeavesTheAppRunning() {
+    val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+    c.get().onBackPressedDispatcher.onBackPressed()
+    assertFalse(c.get().isFinishing)
+  }
+
+  // -- intents --------------------------------------------------------------------
+
+  private fun openChat(acc: String, jid: String) = ShellNotifications.openIntent(app, acc, jid)
+
+  @Test fun aNoticesTapOpensItsChatNowOrWhenThePageAsks() {
+    // Before the page is up: kept.
+    val s = Shell(openChat("ann@x", "bob@x"))
+    assertEquals("""{"acc":"ann@x","jid":"bob@x"}""", s.bridge.takeActivation())
+    assertEquals("", s.bridge.takeActivation())
+    // With the page up: told at once.
+    s.intent(openChat("ann@x", "room@muc.x"))
+    assertEquals(listOf("""window.__anotherActivate && window.__anotherActivate("ann@x","room@muc.x")"""), s.page.calls("__anotherActivate"))
+  }
+
+  @Test fun theShellsOwnActionsWithoutItsTokenAreIgnored() {
+    val s = Shell()
+    s.intent(Intent(app, MainActivity::class.java).setAction(ShellNotifications.ACTION_OPEN).putExtra("acc", "a").putExtra("jid", "b"))
+    s.intent(Intent(CallNotifier.ACTION_OPEN_CALL).putExtra(CallNotifier.EXTRA_SID, "s1").putExtra(ShellIntents.EXTRA_TOKEN, "forged"))
+    assertTrue(s.page.calls("__anotherActivate").isEmpty())
+    assertTrue(s.page.calls("__anotherCallOpen").isEmpty())
+    assertEquals("", s.bridge.takeActivation())
+    // No action, or one it does not know: nothing.
+    s.intent(Intent())
+    s.intent(Intent("im.another.messenger.SOMETHING"))
+  }
+
+  @Test fun anIntentReplayedFromRecentsIsNotTakenAgain() {
+    val replay = openChat("ann@x", "bob@x").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+    val s = Shell(replay)
+    assertEquals("", s.bridge.takeActivation())
+  }
+
+  @Test fun anXmppLinkWaitsForThePage() {
+    val s = Shell(Intent(Intent.ACTION_VIEW, Uri.parse("xmpp:room@muc.x?join")))
+    assertEquals("xmpp:room@muc.x?join", s.bridge.takeDeepLink())
+    assertEquals("", s.bridge.takeDeepLink())
+    s.intent(Intent(Intent.ACTION_VIEW, Uri.parse("XMPP:bob@x")))
+    assertEquals(1, s.page.calls("__anotherDeepLink").size)
+    assertEquals("XMPP:bob@x", s.bridge.takeDeepLink())
+    // Not xmpp:, too long, or no data at all: nothing.
+    s.intent(Intent(Intent.ACTION_VIEW, Uri.parse("https://evil.example/")))
+    s.intent(Intent(Intent.ACTION_VIEW, Uri.parse("xmpp:" + "a".repeat(9000))))
+    s.intent(Intent(Intent.ACTION_VIEW))
+    assertEquals(1, s.page.calls("__anotherDeepLink").size)
+    assertEquals("", s.bridge.takeDeepLink())
+  }
+
+  @Test fun theOAuthRedirectComesBackToThePage() {
+    val s = Shell()
+    val back = MainActivity.OAUTH_REDIRECT + "?state=s&code=c"
+    s.intent(Intent(Intent.ACTION_VIEW, Uri.parse(back)))
+    assertEquals(1, s.page.calls("__anotherOAuthRedirect").size)
+    assertEquals(back, s.bridge.takeOAuthRedirect())
+    assertEquals("", s.bridge.takeOAuthRedirect())
+    // One too long is no redirect, nor an xmpp: link.
+    s.intent(Intent(Intent.ACTION_VIEW, Uri.parse(MainActivity.OAUTH_REDIRECT + "?" + "x".repeat(9000))))
+    assertEquals("", s.bridge.takeOAuthRedirect())
+    assertEquals("", s.bridge.takeDeepLink())
+  }
+
+  // -- shares from other apps ----------------------------------------------------
+
+  private fun takeShare(s: Shell): JSONObject {
+    var got = ""
+    Shell.waitFor("the share") { got = s.bridge.takeShare(); got.isNotEmpty() }
+    return JSONObject(got)
+  }
+
+  @Test fun sharedWordsWaitForThePage() {
+    val s = Shell()
+    s.intent(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "look").putExtra(Intent.EXTRA_SUBJECT, "this"))
+    val share = takeShare(s)
+    assertEquals("look", share.getString("text"))
+    assertEquals("this", share.getString("subject"))
+    assertEquals(0, share.getJSONArray("files").length())
+    assertEquals(1, s.page.calls("__anotherShare").size)
+    assertEquals("", s.bridge.takeShare())
+    // Nothing at all to share: no share.
+    s.intent(Intent(Intent.ACTION_SEND))
+    Shell.idle()
+    assertEquals("", s.bridge.takeShare())
+  }
+
+  @Test fun aSharedFileIsCopiedInWithItsNameAndTypeAndReadBackInPieces() {
+    val s = Shell()
+    val uri = Uri.parse("content://com.other.app/files/42")
+    val resolver = shadowOf(app.contentResolver)
+    resolver.registerInputStream(uri, ByteArrayInputStream("hello".toByteArray()))
+    val names = RoboCursor().apply {
+      setColumnNames(listOf(OpenableColumns.DISPLAY_NAME))
+      setResults(arrayOf(arrayOf<Any?>("Привет.txt")))
+    }
+    resolver.setCursor(uri, names)
+    s.intent(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri))
+    val share = takeShare(s)
+    val file = share.getJSONArray("files").getJSONObject(0)
+    assertEquals("Привет.txt", file.getString("name"))
+    assertEquals("text/plain", file.getString("mime"))
+    assertEquals(5, file.getLong("size"))
+    val piece = s.bridge.shareRead(file.getString("path"), 0)
+    assertEquals("hello", String(java.util.Base64.getDecoder().decode(piece)))
+    assertEquals("", s.bridge.shareRead(file.getString("path"), 1))
+    assertTrue(s.bridge.shareRead("/etc/passwd", 0).startsWith("error:"))
+    s.bridge.shareDiscard(share.getString("id"))
+    assertTrue(s.bridge.shareRead(file.getString("path"), 0).startsWith("error:"))
+  }
+
+  @Test fun manyFilesOrOnlyAClipAreTakenTheirTypesGuessedFromTheName() {
+    val s = Shell()
+    shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("png", "image/png")
+    val a = Uri.parse("content://com.other.app/a.png")
+    val b = Uri.parse("content://com.other.app/b")
+    shadowOf(app.contentResolver).registerInputStream(a, ByteArrayInputStream(byteArrayOf(1, 2)))
+    shadowOf(app.contentResolver).registerInputStream(b, ByteArrayInputStream(byteArrayOf(3)))
+    s.intent(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(a, b)))
+    val files = takeShare(s).getJSONArray("files")
+    assertEquals(2, files.length())
+    assertEquals("a.png", files.getJSONObject(0).getString("name"))
+    assertEquals("image/png", files.getJSONObject(0).getString("mime"))
+    assertEquals("b", files.getJSONObject(1).getString("name"))
+    // A sender that puts its file in the ClipData only; the intent's one type stands in.
+    val c = Uri.parse("content://com.other.app/c")
+    shadowOf(app.contentResolver).registerInputStream(c, ByteArrayInputStream(byteArrayOf(4)))
+    val clip = Intent(Intent.ACTION_SEND).setType("image/jpeg")
+    clip.clipData = ClipData.newRawUri("c", c)
+    s.intent(clip)
+    val f = takeShare(s).getJSONArray("files").getJSONObject(0)
+    assertEquals("image/jpeg", f.getString("mime"))
+  }
+
+  @Test fun aNewerShareReplacesOneThePageNeverTook() {
+    val s = Shell()
+    val a = Uri.parse("content://com.other.app/one")
+    shadowOf(app.contentResolver).registerInputStream(a, ByteArrayInputStream(byteArrayOf(1)))
+    s.intent(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, a))
+    Shell.waitFor("the first share") { s.page.calls("__anotherShare").size == 1 }
+    s.intent(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "second"))
+    Shell.waitFor("the second share") { s.page.calls("__anotherShare").size == 2 }
+    assertEquals("second", JSONObject(s.bridge.takeShare()).getString("text"))
+    assertEquals("", s.bridge.takeShare())
+  }
+
+  @Test fun aStreamThatCannotBeReadIsSkippedNotFatal() {
+    val s = Shell()
+    // No stream behind this URI: the provider will not open it, its name and type cannot be had.
+    s.intent(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "t").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://gone.app/x")))
+    val share = takeShare(s)
+    assertEquals(1, share.getInt("skipped"))
+    assertEquals(0, share.getJSONArray("files").length())
+  }
+
+  // -- calls ------------------------------------------------------------------------
+
+  private val key = CallCoordinator.ringKey("ann@x", "bob@x")
+
+  private fun ring(video: Boolean = false) =
+    CallsShell.get(app).coordinator.backendEvent("Incoming", "ann@x", "s1", "bob@x", video)
+
+  private fun answerIntent(video: Boolean = false) = CallNotifier.answerIntent(app, CallCoordinator.Ringing(key, "ann@x", "bob@x", video, "s1"))
+
+  @Test fun answerAsksForTheMicrophoneThenAnswersEvenIfRefused() {
+    val s = Shell()
+    ring(video = true)
+    s.intent(answerIntent(video = true))
+    val asked = shadowOf(s.activity).lastRequestedPermission
+    assertEquals(setOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA), asked.requestedPermissions.toSet())
+    assertTrue(NativeFake.requests.none { it.startsWith("calls accept") })
+    s.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, IntArray(asked.requestedPermissions.size) { PackageManager.PERMISSION_DENIED })
+    Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
+    // Shown over the lock screen while the call is up, back to normal once none is left.
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    assertTrue(shadowOf(s.activity).turnScreenOn)
+    CallsShell.get(app).coordinator.backendEvent("Ended", "ann@x", "s1", "", false)
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+    assertFalse(shadowOf(s.activity).turnScreenOn)
+  }
+
+  @Test fun answerWithTheMicrophoneGrantedAnswersAtOnceAndOverTheLockScreenSaysSo() {
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
+    assertEquals(1, s.page.calls("__anotherOverLockScreen").size)
+    // The coordinator opens the call on the page.
+    assertEquals(listOf("""window.__anotherCallOpen && window.__anotherCallOpen("s1")"""), s.page.calls("__anotherCallOpen"))
+    assertEquals("s1", s.bridge.takeCallOpen())
+    assertEquals("", s.bridge.takeCallOpen())
+  }
+
+  @Test fun answeredWithTheMessagesOpenTheWindowStaysBehindTheKeyguard() {
+    // The audit of 2026-10-26, finding 4: the page is the whole app; over a
+    // locked phone only while the messages' tier is closed.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "unlocked"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"$status\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
+    assertFalse(shadowOf(s.activity).turnScreenOn)
+    // the tier closed since (the call answered, then the phone locked and
+    // the tier closed): the screen going off asks again, and it may show
+    status = "call"
+    NativeFake.requests.clear()
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    Shell.waitFor("over the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      shadowOf(s.activity).showWhenLocked
+    }
+  }
+
+  @Test fun answeredOnAPlaintextStoreTheWindowStaysBehindTheKeyguard() {
+    // The audit of 2026-10-27, finding 1: a plaintext (or unsplit, opened)
+    // store is the whole app; only `call` and `locked` are closed.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"plaintext\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
+  }
+
+  @Test fun answeredBeforeTheStoreOpenedTheWindowLeavesTheKeyguardOnceTheGateOpensIt() {
+    // No backend yet at the Answer (an error), then the gate opens the
+    // unsplit store with K1: asked again while the call is up over the lock.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "{\"error\":\"no backend\"}"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") status else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    shadowOf(Looper.getMainLooper()).idle()
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    status = "{\"ok\":\"unlocked\"}"
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      !shadowOf(s.activity).showWhenLocked
+    }
+    // left alone once off it: no more asking
+    NativeFake.requests.clear()
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
+  @Test fun overTheKeyguardTheStatusIsAskedAgainOnlyWhileACallIsUp() {
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"call\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    Shell.waitFor("asked again") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      NativeFake.requests.count { it == "storage status {}" } >= 2
+    }
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    CallsShell.get(app).coordinator.backendEvent("Ended", "ann@x", "s1", "", false)
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+    Thread.sleep(50)
+    NativeFake.requests.clear()
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
+  @Test fun answerForACallNoLongerRingingOrWithoutAKeyDoesNothing() {
+    val s = Shell()
+    s.intent(answerIntent())
+    s.intent(ShellIntents.stamp(app, Intent(CallNotifier.ACTION_ANSWER)))
+    assertNull(shadowOf(s.activity).lastRequestedPermission)
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+  }
+
+  @Test fun theOngoingCallsNotificationOpensTheCall() {
+    val s = Shell()
+    s.intent(ShellIntents.stamp(app, Intent(CallNotifier.ACTION_OPEN_CALL).putExtra(CallNotifier.EXTRA_SID, "s7")))
+    assertEquals(1, s.page.calls("__anotherCallOpen").size)
+    assertEquals("s7", s.bridge.takeCallOpen())
+    s.intent(ShellIntents.stamp(app, Intent(CallNotifier.ACTION_OPEN_CALL)))
+    assertEquals("", s.bridge.takeCallOpen())
+  }
+
+  @Test fun thePagesCallPermissionsAreAnsweredAsTheDialogSays() {
+    val s = Shell()
+    s.bridge.requestCallPermissions(true)
+    val asked = shadowOf(s.activity).lastRequestedPermission
+    assertEquals(setOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA), asked.requestedPermissions.toSet())
+    s.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, IntArray(asked.requestedPermissions.size) { PackageManager.PERMISSION_GRANTED })
+    assertEquals(listOf("window.__anotherCallPermission && window.__anotherCallPermission(true)"), s.page.calls("__anotherCallPermission"))
+    // Granted already: answered at once, no dialog.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    s.bridge.requestCallPermissions(false)
+    assertEquals("window.__anotherCallPermission && window.__anotherCallPermission(true)", s.page.calls("__anotherCallPermission").last())
+    assertSame(asked, shadowOf(s.activity).lastRequestedPermission)
+  }
+
+  @Test fun aSecondAskWhileTheDialogIsUpIsNeverTakenForAGrant() {
+    val s = Shell()
+    s.bridge.requestCallPermissions(false)
+    // The platform cancels a request made while one is in flight, with empty
+    // results: the first ask is answered refused, and so is the second.
+    s.bridge.requestCallPermissions(true)
+    assertEquals(
+      listOf(
+        "window.__anotherCallPermission && window.__anotherCallPermission(false)",
+        "window.__anotherCallPermission && window.__anotherCallPermission(false)",
+      ),
+      s.page.calls("__anotherCallPermission"),
+    )
+  }
+
+  @Test fun theAudioRouteGoesToThePage() {
+    val s = Shell()
+    // No speaker among the devices: the route stays the earpiece, and the page hears it.
+    assertEquals("earpiece", s.bridge.callSpeaker(true))
+    assertEquals("earpiece", s.bridge.callAudioRoute())
+    assertEquals(listOf("""window.__anotherCallAudioRoute && window.__anotherCallAudioRoute("earpiece",["earpiece"])"""), s.page.calls("__anotherCallAudioRoute"))
+    // The page answered a call itself: the ringing is over.
+    ring()
+    s.bridge.callAccepted("s1")
+    assertNull(CallsShell.get(app).coordinator.ringing(key))
+  }
+
+  // -- location ---------------------------------------------------------------------
+
+  private val lm get() = app.getSystemService(LocationManager::class.java)
+
+  private fun fix(lat: Double, lon: Double, accuracy: Float?) = Location(LocationManager.FUSED_PROVIDER).apply {
+    latitude = lat
+    longitude = lon
+    if (accuracy != null) this.accuracy = accuracy
+    time = System.currentTimeMillis()
+    elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+  }
+
+  @Test fun locateAsksForThePermissionAndRefusedSaysDenied() {
+    val s = Shell()
+    s.bridge.locate()
+    Shell.idle()
+    val asked = shadowOf(s.activity).lastRequestedPermission
+    assertEquals(setOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), asked.requestedPermissions.toSet())
+    s.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_DENIED))
+    assertEquals(listOf("""window.__anotherLocation && window.__anotherLocation({"error":"denied"})"""), s.page.calls("__anotherLocation"))
+  }
+
+  @Test fun locateWithApproximateGrantedTakesAFixFromTheFirstEnabledProvider() {
+    val s = Shell()
+    shadowOf(lm).setLocationEnabled(true)
+    shadowOf(lm).setProviderEnabled(LocationManager.FUSED_PROVIDER, false)
+    shadowOf(lm).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+    s.activity.locate()
+    val asked = shadowOf(s.activity).lastRequestedPermission
+    shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+    s.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_GRANTED))
+    shadowOf(lm).simulateLocation(LocationManager.GPS_PROVIDER, fix(59.43, 24.75, 12f))
+    Shell.idle()
+    val answer = JSONObject(s.page.calls("__anotherLocation").last().substringAfter("__anotherLocation(").removeSuffix(")"))
+    assertEquals(59.43, answer.getDouble("lat"), 1e-9)
+    assertEquals(24.75, answer.getDouble("lon"), 1e-9)
+    assertEquals(12.0, answer.getDouble("accuracy"), 1e-6)
+  }
+
+  @Test fun aSecondLocateWhileTheDialogIsUpIsAnsweredRefused() {
+    val s = Shell()
+    // The first replaced, the second cancelled by the platform.
+    s.activity.locate()
+    s.activity.locate()
+    assertEquals(2, s.page.calls("__anotherLocation").count { it.contains("denied") })
+  }
+
+  @Test fun locateWithEveryProviderOffSaysOff() {
+    shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+    val s = Shell()
+    for (p in listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) shadowOf(lm).setProviderEnabled(p, false)
+    s.activity.locate()
+    assertEquals(listOf("""window.__anotherLocation && window.__anotherLocation({"error":"off"})"""), s.page.calls("__anotherLocation"))
+  }
+
+  @Test fun aFixWithoutAccuracySaysNoneOfIt() {
+    shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+    val s = Shell()
+    shadowOf(lm).setLocationEnabled(true)
+    shadowOf(lm).setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
+    s.activity.locate()
+    shadowOf(lm).simulateLocation(LocationManager.FUSED_PROVIDER, fix(1.0, 2.0, null))
+    Shell.idle()
+    val answer = JSONObject(s.page.calls("__anotherLocation").last().substringAfter("__anotherLocation(").removeSuffix(")"))
+    assertEquals(0.0, answer.getDouble("accuracy"), 0.0)
+  }
+
+  // -- the renderer ------------------------------------------------------------------
+
+  private class WryClient : WebViewClient()
+
+  private fun gone(crashed: Boolean) = object : RenderProcessGoneDetail() {
+    override fun didCrash() = crashed
+    override fun rendererPriorityAtExit() = 0
+  }
+
+  @Test fun aDeadRendererRecreatesTheWindowAndOneThatKeepsDyingClosesIt() {
+    val s = Shell(client = WryClient())
+    val first = s.activity
+    val guard = s.page.webViewClient
+    assertTrue(guard is RendererGuard)
+    for (i in 1..RendererGuard.Policy.MAX) {
+      assertTrue(guard.onRenderProcessGone(s.page, gone(crashed = i % 2 == 0)))
+      Shell.idle()
+      assertFalse(first.isFinishing)
+    }
+    // The dead page is out of the window.
+    assertNull(s.page.parent)
+    assertTrue(guard.onRenderProcessGone(s.page, gone(crashed = true)))
+    Shell.idle()
+    assertTrue(first.isFinishing)
+  }
+}

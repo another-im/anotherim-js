@@ -4,7 +4,7 @@ import type { Store } from '../state/store.js';
 import type { Message, UnreadableRun } from '../protocol/model.js';
 import { unreadableRun } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { openEncryptionInfo } from './encryption-info.js';
@@ -246,7 +246,7 @@ export class AimUnreadableInfo extends LitElement {
         // reasons about this device and its keys would only mislead.
         const unknown = Math.max(0, this.unknownSender);
         const device = unknown === 0 || this.count > unknown;
-        return html`<aim-sheet heading=${t('Messages this device cannot read')}>
+        return html`<aim-sheet data-sheet="unreadable-info" heading=${t('Messages this device cannot read')}>
             ${device
                 ? html`<p class="why">
                       ${t(
@@ -309,8 +309,9 @@ export class AimUnreadableInfo extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'unreadable-info',
+    { surfaces: ['modal'] },
     (props, { store }) => html`<aim-unreadable-info
         .store=${store}
         .acc=${String(props.acc ?? store.state.activeAccount)}

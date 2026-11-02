@@ -11,7 +11,7 @@ import { drafts } from '../src/state/drafts.js';
 import { nthChat, stepChat } from '../src/state/keys.js';
 import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
-import { newestOwnEditable } from '../src/views/chat-actions.js';
+import { newestOwnEditable, replyStep } from '../src/views/chat-actions.js';
 import { menuItems } from '../src/views/menus.js';
 import { REPLY_COMMIT_PX } from '../src/views/message-row.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -195,6 +195,10 @@ describe('pinned chats', () => {
             // "Threads…" only with "Use threads" on.
             'Details…',
             'Pin chat',
+            // An OTR secret chat, with one of Pavel's devices.
+            'Start secret chat',
+            // A Telegram-style one (experimental): Pavel's devices speak it.
+            'Start Telegram-style secret chat (experimental)',
             'Mute…',
             'Close chat',
         ]);
@@ -236,16 +240,21 @@ describe('pinned chats', () => {
         chatActions(store).pin(ACC, PAVEL);
         await settle();
         expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
-        // The unpinned rest keeps its activity order: the room, the private
-        // message with one of its occupants, the fixture contact who has
-        // never spoken, then the Telegram one, quiet for two days.
+        // The unpinned rest keeps its activity order: the room, the OTR
+        // secret chat with Mira's desk, quiet an hour longer than her own
+        // chat, the private message with one of the room's occupants, the
+        // fixture contact who has never spoken, then the Telegram one, quiet
+        // for two days, and the Telegram secret chat with her, quiet an hour
+        // longer.
         expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([
             MIRA,
             PAVEL,
             ROOM,
+            `${MIRA}/desk`,
             `${ROOM}/Kalev`,
             'nadia@example.org',
             TELEGRAM_PEER,
+            `${TELEGRAM_PEER}/e2e-1001`,
         ]);
         chatActions(store).unpin(ACC, MIRA);
         await settle();
@@ -539,6 +548,61 @@ describe('the composer keys', () => {
     });
 });
 
+describe('the composer reply keys', () => {
+    it('asks for a reply step on Ctrl+Up / Ctrl+Down (and Cmd), taking the key only when answered', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        const area = el.shadowRoot!.querySelector('textarea')!;
+        const asked: boolean[] = [];
+        el.addEventListener('reply-step', (e) => asked.push((e as CustomEvent<{ older: boolean }>).detail.older));
+        expect(key(area, 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(false);
+        el.addEventListener('reply-step', (e) => e.preventDefault());
+        expect(key(area, 'ArrowUp', { metaKey: true }).defaultPrevented).toBe(true);
+        expect(key(area, 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(true);
+        expect(asked).toEqual([true, true, false]);
+        // Not with Shift or Alt held, and plain Up is still the edit's.
+        key(area, 'ArrowUp', { ctrlKey: true, shiftKey: true });
+        key(area, 'ArrowUp', { ctrlKey: true, altKey: true });
+        key(area, 'ArrowUp');
+        expect(asked).toHaveLength(3);
+        // Nor during an edit.
+        el.editing = true;
+        await el.updateComplete;
+        expect(key(area, 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(asked).toHaveLength(3);
+    });
+});
+
+describe('replyStep', () => {
+    const rows = [
+        row({ timestamp: 1, content: { type: 'text', body: 'oldest' } }),
+        row({ timestamp: 2, is_outgoing: true }),
+        row({ timestamp: 3, retracted: true, content: undefined }),
+        row({ timestamp: 4, content: { type: 'call', state: 'ended', direction: 'out' } }),
+        row({ timestamp: 5, content: { type: 'omemo_session', jid: PAVEL, device: 7, direction: 'in' } }),
+        row({ timestamp: 6, content: { type: 'unreadable' } }),
+        row({ timestamp: 7 }),
+    ] as Message[];
+
+    it('starts at the newest message, any sender, and walks older past what takes no reply', () => {
+        expect(replyStep(rows, 0, true)?.timestamp).toBe(7);
+        expect(replyStep(rows, 7, true)?.timestamp).toBe(2);
+        expect(replyStep(rows, 2, true)?.timestamp).toBe(1);
+        // The oldest held stays put (the caller pages older).
+        expect(replyStep(rows, 1, true)?.timestamp).toBe(1);
+        // A reply to a row no longer held starts again from the newest.
+        expect(replyStep(rows, 99, true)?.timestamp).toBe(7);
+        expect(replyStep([], 0, true)).toBeUndefined();
+    });
+
+    it('walks back toward the newest and drops the reply past it; Down with none is not its key', () => {
+        expect(replyStep(rows, 1, false)?.timestamp).toBe(2);
+        expect(replyStep(rows, 2, false)?.timestamp).toBe(7);
+        expect(replyStep(rows, 7, false)).toBeNull();
+        expect(replyStep(rows, 99, false)).toBeNull();
+        expect(replyStep(rows, 0, false)).toBeUndefined();
+    });
+});
+
 describe('newestOwnEditable', () => {
     it('skips tombstones and call rows, and gives nothing off the tail', () => {
         const rows = [
@@ -598,6 +662,43 @@ describe('the chat page keys', () => {
         // Up with words in the field is the caret's, not an edit.
         key(area, 'ArrowUp');
         expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        await done();
+    });
+
+    it('Ctrl+Up replies to the newest, again to older ones; Ctrl+Down walks back and out; Escape drops it', async () => {
+        const { store, composer, done } = await page();
+        const answerable = store.state.messages.filter((m) => !m.retracted && m.content?.type !== 'call' && m.content?.type !== 'omemo_session' && m.content?.type !== 'unreadable');
+        const newest = answerable[answerable.length - 1]!;
+        const older = answerable[answerable.length - 2]!;
+        let c = await composer();
+        const area = () => c.shadowRoot!.querySelector('textarea')!;
+        expect(key(area(), 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(true);
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(store.history.state.highlight).toBe(newest.timestamp);
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toMatch(/^Reply to /);
+        key(area(), 'ArrowUp', { ctrlKey: true });
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(older.timestamp);
+        expect(store.history.state.highlight).toBe(older.timestamp);
+        key(area(), 'ArrowDown', { ctrlKey: true });
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(key(area(), 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(true);
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
+        expect(c.shadowRoot!.querySelector('.banner')).toBeNull();
+        // With no reply up, Ctrl+Down is left to the field.
+        expect(key(area(), 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(false);
+        // Escape drops one begun with the key.
+        key(area(), 'ArrowUp', { metaKey: true });
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(key(area(), 'Escape').defaultPrevented).toBe(true);
+        expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
+        // Plain Up is still the edit of our own newest.
+        await composer();
+        key(area(), 'ArrowUp');
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(newestOwn.timestamp);
         await done();
     });
 
@@ -675,5 +776,108 @@ describe('the selection bar', () => {
         expect(buttons(room.view)).toEqual(expect.arrayContaining(['Edit']));
         expect(buttons(room.view)).not.toEqual(expect.arrayContaining(['Delete']));
         await room.done();
+    });
+});
+
+// -- swipe to close -----------------------------------------------------------
+
+describe('swipe the chat to the left to close it (the user, 2026-10-29)', () => {
+    async function narrow<T>(fn: () => Promise<T>): Promise<T> {
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 400;
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 720px'), media: q, addEventListener() {}, removeEventListener() {} }));
+        try {
+            return await fn();
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+            vi.unstubAllGlobals();
+        }
+    }
+
+    it('a leftward drag off the bubbles, past the threshold, goes back to the list; short of it, the chat stays', async () => {
+        await narrow(async () => {
+            const p = await page();
+            await p.view.updateComplete;
+            const scroll = p.view.shadowRoot!.querySelector('.scroll')!;
+            touch(scroll, 'pointerdown', 300, 300, { isPrimary: true });
+            touch(scroll, 'pointermove', 280, 300, { isPrimary: true });
+            // 50 px, under even a fling's share of the width.
+            touch(scroll, 'pointermove', 250, 302, { isPrimary: true });
+            touch(scroll, 'pointerup', 250, 302, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(p.store.state.openChat).toBe(PAVEL);
+            touch(scroll, 'pointerdown', 300, 300, { isPrimary: true });
+            touch(scroll, 'pointermove', 280, 300, { isPrimary: true });
+            expect(p.view.style.transform).toBe('translateX(-20px)');
+            touch(scroll, 'pointermove', 120, 305, { isPrimary: true });
+            touch(scroll, 'pointerup', 120, 305, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(p.store.state.openChat).toBe('');
+            expect(p.view.style.transform).toBe('');
+            await p.done();
+        });
+    });
+
+    it("a drag from the right edge's band closes even over a bubble, and the bubble's reply stands aside there", async () => {
+        await narrow(async () => {
+            const p = await page();
+            await p.view.updateComplete;
+            const row = p.rows().find((r) => r.message && !r.message.retracted)!;
+            await row.updateComplete;
+            const replies: unknown[] = [];
+            row.addEventListener('swipe-reply', (e) => replies.push((e as CustomEvent).detail));
+            const bubble = row.shadowRoot!.querySelector('.bubble')!;
+            touch(bubble, 'pointerdown', 392, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 372, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 200, 300, { isPrimary: true });
+            touch(bubble, 'pointerup', 200, 300, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(replies).toEqual([]);
+            expect(p.store.state.openChat).toBe('');
+            await p.done();
+        });
+    });
+
+    it('on a bubble the same drag is the reply swipe, never the close; nor with the composer holding the caret, nor wide', async () => {
+        await narrow(async () => {
+            const p = await page();
+            await p.view.updateComplete;
+            const row = p.rows().find((r) => r.message && !r.message.retracted)!;
+            await row.updateComplete;
+            const replies: unknown[] = [];
+            row.addEventListener('swipe-reply', (e) => replies.push((e as CustomEvent).detail));
+            const bubble = row.shadowRoot!.querySelector('.bubble')!;
+            touch(bubble, 'pointerdown', 300, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 280, 300, { isPrimary: true });
+            touch(bubble, 'pointermove', 120, 300, { isPrimary: true });
+            touch(bubble, 'pointerup', 120, 300, { isPrimary: true });
+            await new Promise((r) => setTimeout(r, 260));
+            expect(replies.length).toBe(1);
+            expect(p.store.state.openChat).toBe(PAVEL);
+            // The keyboard up: the composer has the caret.
+            const c = await p.composer();
+            c.focus();
+            const scroll = p.view.shadowRoot!.querySelector('.scroll')!;
+            if (c.hasCaret) {
+                touch(scroll, 'pointerdown', 300, 300, { isPrimary: true });
+                touch(scroll, 'pointermove', 280, 300, { isPrimary: true });
+                touch(scroll, 'pointermove', 100, 300, { isPrimary: true });
+                touch(scroll, 'pointerup', 100, 300, { isPrimary: true });
+                await new Promise((r) => setTimeout(r, 260));
+                expect(p.store.state.openChat).toBe(PAVEL);
+            }
+            await p.done();
+        });
+        // Both panes stand: no close swipe.
+        const p = await page();
+        await p.view.updateComplete;
+        const scroll = p.view.shadowRoot!.querySelector('.scroll')!;
+        touch(scroll, 'pointerdown', 900, 300, { isPrimary: true });
+        touch(scroll, 'pointermove', 880, 300, { isPrimary: true });
+        touch(scroll, 'pointermove', 300, 300, { isPrimary: true });
+        touch(scroll, 'pointerup', 300, 300, { isPrimary: true });
+        await new Promise((r) => setTimeout(r, 260));
+        expect(p.store.state.openChat).toBe(PAVEL);
+        await p.done();
     });
 });

@@ -11,25 +11,43 @@
 export interface AndroidShell {
     /** The bars' colours (state/theme.ts). */
     setSystemBars(top: string, bottom: string): void;
+    /**
+     * One location fix for the attach menu's Location, the permission asked
+     * for where missing: answered through `__anotherLocation({lat, lon,
+     * accuracy})` or `{error: denied|off|none}`. Absent on an older shell.
+     */
+    locate?(): void;
     // -- notices (AndroidNotifier) --
     notificationsAllowed(): boolean;
     /** Answered through `__anotherNotificationPermission(granted)`. */
     requestNotifications(): void;
-    /** A chat's message: `text` alone, `sender` the room member ("" in a 1:1), the chat's `unread`, `quiet` without sound. */
-    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean): void;
+    /**
+     * A chat's message: `text` alone, `sender` the room member ("" in a 1:1),
+     * the chat's `unread`, `quiet` without sound, `silent` sent quietly (the
+     * "Quiet messages" channel, ShellNotifications.kt), `ids` the message's
+     * id and archive id one a line ("" for none), which a push for the same
+     * message is matched against (PushNotices.told).
+     */
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string): void;
     /**
      * A message kept sealed while the messages are locked with the phone
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
      * many came for the chat since the lock. Absent on an older shell.
      */
-    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean): void;
+    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean, ids: string): void;
     withdraw(key: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. */
     takeDeepLink(): string;
-    /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for About. */
+    /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for the settings' version line. */
     buildKind(): string;
+    /**
+     * Whether the default network is metered now (mobile data, a metered
+     * Wi-Fi), for the auto-download's Wi-Fi rule (state/metered.ts). Absent
+     * on an older shell.
+     */
+    metered?(): boolean;
     /** The OAuth sign-in's redirect the browser came back with (`im.another.messenger:/oauth?…`), once, or ""; announced by `__anotherOAuthRedirect`. */
     takeOAuthRedirect(): string;
     // -- a share from another app (state/share-in.ts, ShareInbox.kt) --
@@ -90,6 +108,12 @@ export interface AndroidShell {
     /** The speaker on or off; the route that resulted. */
     callSpeaker(on: boolean): string;
     callAudioRoute(): string;
+    /** Send the sound to a route (`earpiece`, `speaker`, `wired`, `bluetooth`; '' for the system's choice); the route that resulted. Since 0.7.9. */
+    callSetRoute?(route: string): string;
+    /** The routes there are to pick now, comma-separated. Since 0.7.9. */
+    callAudioRoutes?(): string;
+    /** The page muted or unmuted our microphone, for the ongoing notification's Mute. Since 0.7.9. */
+    callMuted?(muted: boolean): void;
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     takeCallOpen(): string;
     /** Ask for the microphone (and the camera); answered through `__anotherCallPermission(granted)`. */
@@ -168,6 +192,43 @@ export interface AndroidShell {
      * puts no prompt up then. Synchronous; absent on an older shell.
      */
     deviceLocked?(): boolean;
+    /**
+     * Whether the screen is off or the keyguard locked (DeviceLock.away):
+     * asked where the page thinks the screen locked, in case
+     * `__anotherScreenUnlocked` came while it reloaded (state/device-lock.ts).
+     */
+    deviceAway?(): boolean;
+    /**
+     * "Lock now": the messages' tier closes at once (DeviceLock.lockNow:
+     * the chats' notices sealed, `__anotherDeviceLocked` told, `storage
+     * close_main`). Absent on an older shell.
+     */
+    lockNow?(): void;
+    /**
+     * Whether the messages were closed because the phone locked and will
+     * open again by themselves at its unlock, with no prompt (DeviceLock.kt,
+     * Relock.kt): the reloaded gate shows "Opening…" meanwhile, until
+     * `__anotherRelock(opened)`. Synchronous; absent on an older shell.
+     */
+    deviceRelockPending?(): boolean;
+    /**
+     * The page has published the words being typed after
+     * `__anotherDeviceLocked`: the close the shell holds for that goes now
+     * (DeviceLock.flushed; it goes anyway after a second). `seq` is the
+     * one `__anotherDeviceLocked` gave, so a late answer to an earlier
+     * close lets no later one go early (the delta audit of 2026-10-27,
+     * finding 6). Absent on an older shell.
+     */
+    deviceLockFlushed?(seq: number): void;
+    /**
+     * Whether a store whose `storage status` is `status` is to be treated as
+     * closed: `unlocked` while libtacky holds back a close for a call or a
+     * transfer (the task swiped away, Lock now, the phone locked during a
+     * call; DeviceLock.closePending). The gate then asks for the
+     * fingerprint, and `open-main` calls the held close off. Synchronous;
+     * absent on an older shell.
+     */
+    deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
 }
@@ -178,7 +239,16 @@ export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'split';
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<
     AndroidShell,
-    'callAccepted' | 'callSpeaker' | 'callAudioRoute' | 'takeCallOpen' | 'requestCallPermissions' | 'callsFullScreenAllowed' | 'requestFullScreenCalls'
+    | 'callAccepted'
+    | 'callSpeaker'
+    | 'callAudioRoute'
+    | 'callSetRoute'
+    | 'callAudioRoutes'
+    | 'callMuted'
+    | 'takeCallOpen'
+    | 'requestCallPermissions'
+    | 'callsFullScreenAllowed'
+    | 'requestFullScreenCalls'
 >;
 
 export interface AndroidCallbacks {
@@ -194,8 +264,8 @@ export interface AndroidCallbacks {
     __anotherShare?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
-    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */
-    __anotherCallAudioRoute?: (route: string) => void;
+    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`; and, since 0.7.9, the routes there are to pick. */
+    __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;
     /** The background status changed (the activity resumed after the exemption dialog). */
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
@@ -204,11 +274,35 @@ export interface AndroidCallbacks {
     /** A call was just answered over the phone's lock screen: the storage gate prompts for nothing until the phone is unlocked. */
     __anotherOverLockScreen?: () => void;
     /**
-     * The phone locked over a secure keyguard (DeviceLock.kt): the shell has
-     * asked libtacky to close the messages' tier, and the gate asks for them
-     * again at the next show (state/device-lock.ts).
+     * The shell has asked libtacky to close the messages' tier (DeviceLock.kt):
+     * `relock` when the phone locked and the unlock opens them again by
+     * itself (the page keeps the chat on screen for then), `fingerprint`
+     * when the phone locked but no copy of the key was held for that (the
+     * unlock asks, and the gate says why), nothing for a
+     * close the fingerprint opens (Lock now, the task gone, the
+     * biometrics changed, a phone with no secure lock leaving the
+     * foreground). The gate asks for them again at the next show unless a
+     * silent reopen is coming (state/device-lock.ts). `seq` numbers the
+     * close, handed back with `deviceLockFlushed`.
      */
-    __anotherDeviceLocked?: () => void;
+    __anotherDeviceLocked?: (kind?: string, seq?: number) => void;
+    /**
+     * The close just asked (Lock now) is held back by libtacky for a call
+     * or a transfer under way (`pending`: `call` or `transfer`): the page
+     * puts the chats behind the gate at once and says the close waits
+     * (state/device-lock.ts; the delta audit of 2026-10-27, finding 3).
+     */
+    __anotherCloseHeld?: (pending?: string) => void;
+    /** The phone unlocked and the shell tried to open the messages again without a prompt: whether they opened. */
+    __anotherRelock?: (opened: boolean) => void;
+    /**
+     * The screen went off (DeviceLock.kt, ACTION_SCREEN_OFF): the storage
+     * gate holds its prompt, which cannot be answered there, until
+     * `__anotherScreenUnlocked` (state/device-lock.ts `screenLocked`).
+     */
+    __anotherScreenOff?: () => void;
+    /** The phone is unlocked with the app in front (DeviceLock.kt): the gate's prompt comes by itself. */
+    __anotherScreenUnlocked?: () => void;
 }
 
 /**
@@ -238,6 +332,22 @@ export function androidNotificationPermission(shell: AndroidShell): {
                 shell.requestNotifications();
             }),
     };
+}
+
+/**
+ * `storage status` as the page is to take it: `call` for an `unlocked`
+ * store whose close the Android shell has asked for and libtacky holds
+ * back for a call or a transfer (`deviceClosePending`; the audit of
+ * 2026-10-27, finding 4), so a fresh window gets the gate and its
+ * fingerprint, not the messages. Anything else as given.
+ */
+export function shellStatus<S extends string>(status: S, shell: AndroidShell | null = androidShell()): S | 'call' {
+    if (!shell || typeof shell.deviceClosePending !== 'function') return status;
+    try {
+        return shell.deviceClosePending(status) && status === 'unlocked' ? 'call' : status;
+    } catch {
+        return status;
+    }
 }
 
 export function androidShell(): AndroidShell | null {

@@ -13,6 +13,7 @@ import '../src/views/storage-gate.js';
 import '../src/views/app-shell.js';
 import type { AimStorageGate } from '../src/views/storage-gate.js';
 import type { AimWelcome } from '../src/views/welcome.js';
+import { WAIT } from './timing.js';
 
 /*
  * Encryption on by default (the user, 2026-10-25: "default on - encryption
@@ -29,7 +30,7 @@ import type { AimWelcome } from '../src/views/welcome.js';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function until(ok: () => boolean, what: string, ms = 2000) {
+async function until(ok: () => boolean, what: string, ms = WAIT.timeout) {
     const end = Date.now() + ms;
     while (!ok()) {
         if (Date.now() > end) throw new Error(`never: ${what}`);
@@ -244,9 +245,13 @@ describe('an existing plaintext install', () => {
         const g = await gate(store);
         await until(() => storageControl(store).busy, 'the encryption under way');
         await g.updateComplete;
-        expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
+        // The plain wait (the user, 2026-10-27): a spinner, "Loading…", the bar.
+        expect(g.shadowRoot!.querySelector('.loading')!.textContent).toContain('Loading…');
+        expect(g.shadowRoot!.querySelector('h2')).toBeNull();
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        // What loses the key, said where the encryption is made (the audit of 2026-10-26, finding 5).
+        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toContain('If the system keyring is reset or lost');
         go();
         await until(() => !store.state.storageBlocked, 'the gate let go');
         expect(sent.find(([m]) => m === 'encrypt')![1]).toEqual({ key: shell.kept.k1 });
@@ -498,7 +503,7 @@ describe('on a phone', () => {
         await stop(backend);
     });
 
-    it('an existing plain install shows "Encrypting your data…" with the bar until the shell answers, then opens with its accounts', async () => {
+    it('an existing plain install shows "Loading…" with the bar until the shell answers, then opens with its accounts', async () => {
         let go!: () => void;
         const wait = new Promise<void>((r) => (go = r));
         const { backend, store, c, begun } = await startPhone({}, { wait });
@@ -507,9 +512,11 @@ describe('on a phone', () => {
         await until(() => c.busy, 'the encryption under way');
         await g.updateComplete;
         expect(store.state.storageBlocked).toBe(true);
-        expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
+        expect(g.shadowRoot!.querySelector('.loading')!.textContent).toContain('Loading…');
+        expect(g.shadowRoot!.querySelector('h2')).toBeNull();
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toMatch(/Turning off the screen lock|If that key is lost/);
         go();
         await until(() => !store.state.storageBlocked, 'the gate let go');
         await until(() => store.state.accounts.length === 1, 'the accounts');

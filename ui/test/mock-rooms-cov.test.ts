@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mockRig, type MockRig } from './mock-cov-helpers.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { MOCK_GATEWAY_ROOM } from '../src/protocol/mock/rooms.js';
+
+/*
+ * The MUC side of the mock (protocol/mock/rooms.ts), as the room page, the
+ * occupant menu and the join sheet ask it: the service's rooms, who is in
+ * the tacky room and what the owner may do to them, affiliation lists, the
+ * subject, a nick change, invitations, and the gateway's room.
+ */
+
+const acc = ACCOUNT;
+const ROOM = 'tacky@conference.another.im';
+
+let rig: MockRig;
+beforeEach(async () => {
+    rig = await mockRig();
+});
+afterEach(async () => {
+    await rig.stop();
+});
+
+type Occ = { nick: string; role: string; affiliation: string; jid?: string; caps: Record<string, boolean> };
+
+describe('discovery', () => {
+    it('lists the service\'s rooms and refuses a service it cannot reach', async () => {
+        const rooms = await rig.call<Array<{ jid: string; occupants: number }>>('muc', 'discover_rooms', { acc, jid: 'conference.another.im' });
+        expect(rooms.map((r) => r.jid)).toEqual([ROOM, 'pond@conference.another.im', 'tcl@conference.another.im', 'quiet@conference.another.im']);
+        await expect(rig.refused('muc', 'discover_rooms', { acc, jid: 'muc.example.org' })).resolves.toBe('remote-server-not-found: muc.example.org');
+        await expect(rig.call('bookmarks', 'default_nick', { acc })).resolves.toBe('ann');
+    });
+
+    it('says what a room is: its own members-only and non-anonymous, any other unknown', async () => {
+        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, features: [] });
+        await expect(rig.call('muc', 'room_info', { acc, jid: 'pond@conference.another.im' })).resolves.toMatchObject({ fetched: false, members_only: false });
+    });
+});
+
+describe('a joined room', () => {
+    it('gives our nick, the subject and who is in, with what an owner may do to each', async () => {
+        await expect(rig.call('muc', 'is_joined', { acc, jid: ROOM })).resolves.toBe(true);
+        await expect(rig.call('muc', 'my_nick', { acc, jid: ROOM })).resolves.toBe('ann');
+        await expect(rig.call('muc', 'get_subject', { acc, jid: ROOM })).resolves.toBe('Tacky in the browser -- stage 5 is the crux');
+        const occ = await rig.call<Occ[]>('muc', 'occupants', { acc, jid: ROOM });
+        const by = (nick: string) => occ.find((o) => o.nick === nick)!.caps;
+        expect(Object.values(by('ann')).every((c) => !c)).toBe(true);
+        expect(by('pavel')).toMatchObject({ kick: true, ban: true, make_moderator: false, revoke_membership: false });
+        expect(by('mira')).toMatchObject({ make_moderator: true, revoke_voice: true, revoke_membership: true, grant_membership: false });
+        expect(by('Kalev')).toMatchObject({ kick: true, ban: false, grant_membership: false });
+        expect(by('reed')).toMatchObject({ grant_voice: true, revoke_voice: false, grant_membership: true });
+    });
+
+    it('answers nothing for a room it has not joined', async () => {
+        await rig.tell('bookmarks', 'leave', { acc, jid: ROOM });
+        await expect(rig.call('muc', 'is_joined', { acc, jid: ROOM })).resolves.toBe(false);
+        await expect(rig.call('muc', 'my_nick', { acc, jid: ROOM })).resolves.toBe('');
+        await expect(rig.call('muc', 'get_subject', { acc, jid: ROOM })).resolves.toBe('');
+        await expect(rig.call('muc', 'occupants', { acc, jid: ROOM })).resolves.toEqual([]);
+        await expect(rig.call('muc', 'is_joined', { acc, jid: 'nowhere@conference.another.im' })).resolves.toBe(false);
+    });
+});
+
+describe('moderation', () => {
+    it('kicks someone, gone a moment later, and refuses to kick an owner or someone not there', async () => {
+        await expect(rig.call('muc', 'kick', { acc, jid: ROOM, nick: 'Kalev' })).resolves.toBe('');
+        expect(rig.seen('muc', 'Unavailable')).toEqual([]);
+        await rig.after(200);
+        expect(rig.seen('muc', 'Unavailable')).toEqual([{ acc, jid: ROOM, nick: 'Kalev', reason: '', codes: [] }]);
+        expect((await rig.call<Occ[]>('muc', 'occupants', { acc, jid: ROOM })).map((o) => o.nick)).not.toContain('Kalev');
+        await expect(rig.refused('muc', 'kick', { acc, jid: ROOM, nick: 'ann' })).resolves.toBe('not-allowed: an owner cannot be kicked');
+        await expect(rig.refused('muc', 'kick', { acc, jid: ROOM, nick: 'nobody' })).resolves.toBe('item-not-found');
+    });
+
+    it('gives voice by nick, the new role in the presence that follows', async () => {
+        await rig.call('muc', 'role', { acc, jid: ROOM, nick: 'reed', role: 'participant' });
+        await rig.after(200);
+        expect(rig.seen('muc', 'Presence')).toEqual([
+            { acc, jid: ROOM, nick: 'reed', occupant: expect.objectContaining({ role: 'participant', caps: expect.objectContaining({ grant_voice: false, revoke_voice: true }) }) },
+        ]);
+        await rig.call('muc', 'role', { acc, jid: ROOM, nick: 'reed' });
+        await rig.after(200);
+        expect(rig.seen('muc', 'Presence').at(-1)!.occupant).toMatchObject({ role: 'participant' });
+    });
+
+    it('makes an occupant a member by real JID, bans one, and keeps the affiliations of people not in the room', async () => {
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'reed@example.net', affiliation: 'member' });
+        await rig.after(200);
+        expect(rig.seen('muc', 'Presence').at(-1)).toMatchObject({ nick: 'reed', occupant: { affiliation: 'member' } });
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, nick: 'mira', affiliation: 'outcast' });
+        await rig.after(200);
+        expect(rig.seen('muc', 'Unavailable')).toEqual([expect.objectContaining({ nick: 'mira' })]);
+
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'olev@example.org', affiliation: 'member' });
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'troll@example.org', affiliation: 'outcast' });
+        const members = await rig.call<Array<{ jid: string }>>('muc', 'get_list', { acc, jid: ROOM, what: 'members' });
+        expect(members.map((m) => m.jid)).toEqual(['reed@example.net', 'olev@example.org']);
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'outcast' })).resolves.toEqual([{ jid: 'troll@example.org', affiliation: 'outcast' }]);
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'owners' })).resolves.toEqual([{ jid: 'ann@another.im', affiliation: 'owner' }]);
+        await expect(rig.refused('muc', 'get_list', { acc, jid: 'pond@conference.another.im', what: 'members' })).resolves.toBe('item-not-found');
+        await expect(rig.refused('muc', 'affiliation', { acc, jid: 'pond@conference.another.im', target: 'x@y', affiliation: 'member' })).resolves.toBe('item-not-found');
+    });
+
+    it('destroys a room, told a moment later', async () => {
+        await expect(rig.call('muc', 'destroy_room', { acc, jid: ROOM })).resolves.toBe('');
+        await rig.after(200);
+        expect(rig.seen('muc', 'Destroyed')).toEqual([{ acc, jid: ROOM, altRoom: '', reason: '' }]);
+    });
+});
+
+describe('the room\'s words and our nick', () => {
+    it('sets the subject, and does nothing in a room it does not have', async () => {
+        await rig.tell('muc', 'subject', { acc, jid: ROOM, body: 'Stage 6' });
+        expect(rig.seen('muc', 'Subject')).toEqual([{ acc, jid: ROOM, nick: 'ann', subject: 'Stage 6' }]);
+        await expect(rig.call('muc', 'get_subject', { acc, jid: ROOM })).resolves.toBe('Stage 6');
+        await rig.tell('muc', 'subject', { acc, jid: 'pond@conference.another.im' });
+        expect(rig.seen('muc', 'Subject')).toHaveLength(1);
+    });
+
+    it('changes our nick in a room we are in, told to the page alone, and nowhere else', async () => {
+        await rig.tell('bookmarks', 'nick', { acc, jid: ROOM, nick: 'annie' });
+        expect(rig.seen('muc', 'NickChanged')).toEqual([{ acc, jid: ROOM, oldNick: 'ann', newNick: 'annie', self: true }]);
+        expect(rig.seen('muc', 'Presence')).toEqual([expect.objectContaining({ nick: 'annie', occupant: expect.objectContaining({ affiliation: 'owner' }) })]);
+        await expect(rig.call('muc', 'my_nick', { acc, jid: ROOM })).resolves.toBe('ann');
+        await rig.tell('bookmarks', 'nick', { acc, jid: 'pond@conference.another.im', nick: 'x' });
+        expect(rig.seen('muc', 'NickChanged')).toHaveLength(1);
+    });
+
+    it('takes invitations, declines and voice requests and answers nothing', async () => {
+        await expect(rig.call('muc', 'invite', { acc, jid: ROOM, to: 'olev@example.org' })).resolves.toBeNull();
+        await expect(rig.call('muc', 'decline', { acc, jid: ROOM, to: 'pavel@another.im' })).resolves.toBeNull();
+        await expect(rig.call('muc', 'request_voice', { acc, jid: ROOM })).resolves.toBeNull();
+    });
+});
+
+describe('the timed script\'s invitations', () => {
+    it('brings Pavel\'s direct invitation and Mira\'s mediated one a while after connecting', async () => {
+        await rig.stop();
+        rig = await mockRig({ autoScript: true });
+        await rig.after(400 + 2399);
+        expect(rig.seen('muc', 'Invite')).toEqual([]);
+        await rig.after(1);
+        expect(rig.seen('muc', 'Invite')).toEqual([
+            expect.objectContaining({ jid: 'pond@conference.another.im', from: 'pavel@another.im/laptop', password: 'quack', request: false }),
+            expect.objectContaining({ jid: 'meetup@rooms.example.org', from: 'mira@example.org', request: true }),
+        ]);
+    });
+});
+
+describe('the gateway\'s room', () => {
+    it('comes into the list once, joined, with OMEMO never offered', async () => {
+        await rig.call('mock', 'gateway_room');
+        await rig.call('mock', 'gateway_room');
+        expect(rig.seen('chatlist', 'Item')).toEqual([{ acc, item: expect.objectContaining({ jid: MOCK_GATEWAY_ROOM, name: 'Tartu cyclists', room_state: 'joined' }) }]);
+        await expect(rig.call('muc', 'occupants', { acc, jid: MOCK_GATEWAY_ROOM })).resolves.toHaveLength(3);
+        await expect(rig.call('omemo', 'room_status', { acc, jid: MOCK_GATEWAY_ROOM })).resolves.toMatchObject({ eligible: false, reasons: ['gateway'] });
+        await expect(rig.refused('omemo', 'set_enabled', { acc, jid: MOCK_GATEWAY_ROOM, value: 1 })).resolves.toBe('OMEMO ROOM_NOT_ELIGIBLE gateway');
+    });
+});

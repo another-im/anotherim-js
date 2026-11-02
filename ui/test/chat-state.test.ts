@@ -8,6 +8,7 @@ import { AuthorNames } from '../src/state/authors.js';
 import { ChatSearch, DEBOUNCE_MS } from '../src/state/chat-search.js';
 import { Drafts } from '../src/state/drafts.js';
 import { OmemoChats } from '../src/state/omemo-chat.js';
+import { DEAD_MS, gatewayChats } from '../src/state/gateway-chat.js';
 import { Selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -107,7 +108,7 @@ describe('Drafts', () => {
         await backend.stop();
     });
 
-    it('queues files in a tray and sends them, one each, before the words', async () => {
+    it('queues files in a tray and sends one with the words as its caption (libtacky 1.1.5)', async () => {
         const { backend, store, frames } = await onMock();
         const drafts = new Drafts(store);
         const upload = vi.spyOn(store, 'sendFile').mockImplementation(() => {});
@@ -119,15 +120,16 @@ describe('Drafts', () => {
         expect(drafts.canSend(ACC, PAVEL)).toBe(true);
         drafts.setText(ACC, PAVEL, 'here');
         drafts.send(ACC, PAVEL);
-        expect(upload).toHaveBeenCalledWith([b]);
-        expect(frames('message', 'send')).toEqual([{ acc: ACC, chat: PAVEL, body: 'here' }]);
+        expect(upload).toHaveBeenCalledWith([b], { caption: 'here', replyTo: 0, mentions: [] });
+        // The words ride under the file, not as a message of their own.
+        expect(frames('message', 'send')).toEqual([]);
         expect(drafts.get(ACC, PAVEL).tray).toEqual([]);
         await backend.stop();
     });
 });
 
 describe('Selection', () => {
-    it('copies bodies oldest first, drops an armed selection of one after an action, and clears on a switch', async () => {
+    it('copies bodies oldest first, and clears on a switch', async () => {
         const { backend, store } = await onMock();
         const sel = new Selection(store);
         const [first, second] = HISTORY[PAVEL]!;
@@ -148,11 +150,9 @@ describe('Selection', () => {
         expect(store.state.activeAccount).toBe('ann@another.im');
         expect(sel.text()).toMatch(/^pavel@another\.im, \[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\n/);
         sel.clear();
-        sel.arm(first!);
-        expect(sel.lone).toBe(first);
-        sel.dropArmed();
         expect(sel.count).toBe(0);
         sel.toggle(first!);
+        expect(sel.lone).toBe(first);
         await store.openChat('mira@example.org');
         expect(sel.count).toBe(0);
         await backend.stop();
@@ -211,6 +211,129 @@ describe('OmemoChats', () => {
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(omemo.get(ACC, PAVEL).known).toBe(false);
         expect(transport.calls('omemo', 'chat_state')).toHaveLength(2);
+    });
+
+    it("prepares only a chat a view looks at: a catch-up's <ChatState> for any other chat fetches nothing", async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        const MIRA = 'mira@another.im';
+        const unknown = { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' };
+        transport.event('omemo', 'ChatState', { acc: ACC, jid: MIRA, state: { jid: MIRA, ...unknown } });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        // Opened: its state is known already, and now it is fetched ahead, once.
+        expect(omemo.get(ACC, MIRA)).toMatchObject({ known: true, peerSupports: 'unknown' });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: MIRA }, undefined]]);
+        omemo.get(ACC, MIRA);
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toHaveLength(1);
+    });
+
+    it('fetches no keys for a gateway\'s user, nor for anyone on a domain no server answers for, and does for a plain server once it has answered', async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        const unknown = (jid: string) => ({ jid, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        const open = async (jid: string, info: (() => void) | null) => {
+            omemo.get(ACC, jid);
+            if (info) info();
+            transport.answer('omemo', 'chat_state', unknown(jid));
+            await flush();
+            await flush();
+        };
+        // A Telegram user at tackygram: its domain says gateway/telegram.
+        await open('100200300@telegram.example', () =>
+            transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }),
+        );
+        // A gateway that is gone (the user's tg.another.im): no server answers for it.
+        await open('4242@tg.example', () => transport.fail('disco', 'info', 'remote-server-not-found: tg.example'));
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        // A person on another server: asked of once its domain is known for one.
+        const BOB = 'bob@elsewhere.example';
+        omemo.get(ACC, BOB);
+        transport.answer('omemo', 'chat_state', unknown(BOB));
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+    });
+
+    // The 2026-10-30 audit of 0.7.16, L1: a domain marked down was left
+    // unprobed until the next connect; libtacky's own mark lasts ten minutes.
+    it('asks a domain that no server answered for again once its mark lapses, and then fetches the chat ahead', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { transport, store } = await begun();
+            const omemo = new OmemoChats(store);
+            const BOB = 'bob@elsewhere.example';
+            omemo.get(ACC, BOB);
+            transport.fail('disco', 'info', 'remote-server-timeout: elsewhere.example');
+            transport.answer('omemo', 'chat_state', { jid: BOB, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+            await flush();
+            await flush();
+            expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+            expect(gatewayChats(store).unreachable(ACC, BOB)).toBe(true);
+            // Within the ten minutes: nothing asked again, however often the chat is drawn.
+            omemo.get(ACC, BOB);
+            await flush();
+            expect(transport.calls('disco', 'info')).toHaveLength(1);
+            let told = 0;
+            omemo.subscribe(() => told++);
+            await vi.advanceTimersByTimeAsync(DEAD_MS + 5);
+            expect(told).toBeGreaterThan(0);
+            expect(gatewayChats(store).unreachable(ACC, BOB)).toBe(false);
+            omemo.get(ACC, BOB);
+            await flush();
+            expect(transport.calls('disco', 'info')).toHaveLength(2);
+            transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
+            await flush();
+            await flush();
+            expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    // The 2026-10-30 audit of 0.7.16, L2: a gateway whose disco#info failed
+    // for a passing reason (restarting, an IQ timeout) became a plain chat
+    // whose users' keys were fetched again.
+    it('takes a domain whose disco#info failed as a gateway when the roster holds its own JID (an XEP-0100 registration), and fetches no keys for its users', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const booted = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ACC]);
+        await flush();
+        transport.answer('chatlist', 'get', [] as never);
+        transport.answer('roster', 'get', [{ jid: 'tg.example', name: 'Telegram', subscription: 'both', approved: true, groups: [] }] as never);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await booted;
+        expect(store.state.activeAccount).toBe(ACC);
+        expect(store.state.roster.map((r) => r.jid)).toContain('tg.example');
+        const omemo = new OmemoChats(store);
+        const USER = '4242@tg.example';
+        omemo.get(ACC, USER);
+        transport.fail('disco', 'info', 'service-unavailable');
+        transport.answer('omemo', 'chat_state', { jid: USER, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        await flush();
+        await flush();
+        expect(gatewayChats(store).encryptionGateway(ACC, USER)).toMatchObject({ jid: 'tg.example' });
+        expect(omemo.get(ACC, USER)).toMatchObject({ known: true, enabled: false });
+        await flush();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        // A domain the roster knows nothing of stays a plain chat after a failure, as before.
+        const CAROL = 'carol@other.example';
+        omemo.get(ACC, CAROL);
+        transport.fail('disco', 'info', 'service-unavailable');
+        await flush();
+        expect(gatewayChats(store).encryptionGateway(ACC, CAROL)).toBeNull();
     });
 
     it('switches a chat on by hand even when it is already on by default, making the choice the user\'s', async () => {

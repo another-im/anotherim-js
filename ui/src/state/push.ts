@@ -5,6 +5,8 @@ import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
+import { errorText } from './observable.js';
+import { offlineHeld } from './preferences.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -123,6 +125,19 @@ export interface ShellPush {
     subscribe(vapid: string): Promise<{ endpoint: string; p256dh: string; auth: string; envelope_key: string; token?: string }>;
     /** `fcm` where the Android shell pushes through FCM (no VAPID key, the token as the node); else UnifiedPush. */
     via?(): string;
+    /**
+     * The shell withdraws a chat's notice on a read push (mod_apush's
+     * summary of `kind: "read"`, docs/push.md "Read elsewhere"), so its
+     * registrations ask for them (`apushRead`). Android only: a desktop or
+     * browser would show such a push as a message.
+     */
+    reads?: boolean;
+    /**
+     * The subscription the shell keeps now, without registering anything:
+     * what a session of the call tier compares with the node registered
+     * (Push `#registerLocked`). Fields '' or absent where there is none.
+     */
+    current?(): Promise<{ endpoint?: string; p256dh?: string; auth?: string; envelope_key?: string; token?: string }>;
     /** Which account a tag is; an empty `acc` forgets the tag. */
     map(tag: string, acc: string): Promise<void>;
     unsubscribe(): Promise<void>;
@@ -267,9 +282,13 @@ export class Push {
 
     /** Register one account; joins a registration already in flight for it. */
     register(acc: string): Promise<void> {
+        // Offline mode (state/offline.ts): no registration goes out; the
+        // connect that follows going online registers as every connect does.
+        if (this.#store.settings && offlineHeld(this.#store.settings)) return Promise.resolve();
         const running = this.#inflight.get(acc);
         if (running) return running;
-        const p = this.#register(acc).finally(() => this.#inflight.delete(acc));
+        const locked = this.#store.state?.storageStatus === 'call';
+        const p = (locked ? this.#registerLocked(acc) : this.#register(acc)).finally(() => this.#inflight.delete(acc));
         this.#inflight.set(acc, p);
         return p;
     }
@@ -342,6 +361,7 @@ export class Push {
             // Web Push, UnifiedPush or FCM registration; without it, messages only.
             const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
             if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
+            if (this.#env.shell?.reads) options.apushRead = '1';
             const muteLists = serverMuteLists(this.#store);
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
             if (forgotten()) {
@@ -349,7 +369,7 @@ export class Push {
                 await this.#drop(rec);
                 return;
             }
-            await this.#env.keystore.put({ ...rec, node, service, stale: false });
+            await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists });
             say('on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {
             // Removed meanwhile: whatever this run kept goes the way of the rest.
@@ -357,7 +377,7 @@ export class Push {
                 await this.forget(acc);
                 return;
             }
-            const why = err instanceof Error ? err.message : String(err);
+            const why = errorText(err);
             if (prior) {
                 // A refresh that failed while the registration made before
                 // still stands -- typically the distributor or the network
@@ -374,6 +394,57 @@ export class Push {
             }
             this.#account(acc, 'error', why);
         }
+    }
+
+    /**
+     * A session of the call tier (storage `call`: the messages locked, on a
+     * phone's lock screen or in a desktop's tray before the unlock). It has
+     * no service discovery and no ad-hoc commands, and needs neither for
+     * what it already has: libtacky enables every target declared before
+     * at each fresh session, in this tier too (push.tcl's copy in
+     * accounts.db). What it cannot know is a token or an endpoint that
+     * changed meanwhile (FCM's onNewToken, a distributor's new endpoint):
+     * that one is declared here with the service and module the last full
+     * registration kept, and the old one withdrawn, so pushes reach the
+     * phone before anyone unlocks it. A record with nothing registered, or
+     * from an older page with no module kept, waits for the unlock's
+     * connect, which registers as every connect does.
+     */
+    async #registerLocked(acc: string): Promise<void> {
+        const epoch = this.#epoch.get(acc) ?? 0;
+        const rec = await this.#env.keystore.get(acc).catch(() => undefined);
+        if (!rec?.node || !rec.service) return;
+        const shell = this.#env.shell;
+        const fcm = shell?.via?.() === 'fcm';
+        const sub = await shell?.current?.().catch(() => null);
+        let node = '';
+        if (sub) {
+            if (fcm) node = sub.token ?? '';
+            else if (sub.endpoint && sub.p256dh && sub.auth) node = encodeNode(sub.endpoint, sub.p256dh, sub.auth, rec.tag);
+        }
+        if (!node || node === rec.node || !rec.module) {
+            if ((this.#epoch.get(acc) ?? 0) === epoch) this.#account(acc, 'on', '', rec.service);
+            return;
+        }
+        const publicKey = sub?.envelope_key || rec.publicKey;
+        const options: Record<string, JsonValue> = { pushModule: rec.module, apushCalls: 'also' };
+        if (publicKey) options.apushEncryptionPublicKey = publicKey;
+        if (shell?.reads) options.apushRead = '1';
+        const muteLists = rec.muteLists ?? serverMuteLists(this.#store);
+        try {
+            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: rec.service, node, options, muteLists });
+        } catch (err) {
+            // The old registration still stands; the unlock's connect tries again.
+            console.warn(`anotherim: push: the new token for ${acc} was not declared while locked`, errorText(err));
+            return;
+        }
+        if ((this.#epoch.get(acc) ?? 0) !== epoch) {
+            this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node });
+            return;
+        }
+        this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
+        await this.#env.keystore.put({ ...rec, node, publicKey, stale: false });
+        this.#account(acc, 'on', '', rec.service);
     }
 
     /** One more try at a refresh that failed, a minute on, unless the account went or one is running. */
@@ -562,6 +633,7 @@ export async function shellEnv(): Promise<PushEnv> {
                 }),
             map: (tag, acc) => invoke('unifiedpush_map', { tag, acc }),
             unsubscribe: () => invoke('unifiedpush_unregister'),
+            current: () => invoke<Partial<Public>>('unifiedpush_status').catch(() => ({})),
         },
         // The distributor dropped our registration (the shell's
         // on_unregistered, an endpoint event with none): every account
@@ -625,6 +697,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             },
         },
         shell: {
+            reads: true,
             subscribe: (vapid) => {
                 // One registration per key at a time: every account that
                 // connects asks (Push.register on each `connected`), and the
@@ -673,6 +746,10 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             map: async (tag, acc) => shell.pushMap(tag, acc),
             unsubscribe: async () => shell.pushUnregister(),
             via: () => status().via ?? '',
+            current: async () => {
+                const s = status();
+                return { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key, token: s.token };
+            },
         },
         // A new FCM token: every account registers again, the old node withdrawn.
         onSubscriptionChange: (cb) => {

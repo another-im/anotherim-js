@@ -14,6 +14,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
@@ -70,13 +72,74 @@ class MainActivity : TauriActivity() {
   private val askCallPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
     val then = afterCallPermissions
     afterCallPermissions = null
-    then?.invoke(granted.values.all { it })
+    // Empty is a cancellation (a dialog dismissed, or a second request the
+    // platform refused while one was up), never a grant: all{} of nothing is true.
+    then?.invoke(granted.isNotEmpty() && granted.values.all { it })
+  }
+  /** What to do once the location permission dialog has been answered. */
+  private var afterLocationPermission: ((Boolean) -> Unit)? = null
+  private val askLocationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+    val then = afterLocationPermission
+    afterLocationPermission = null
+    // Approximate is enough for a shared place: either grant goes.
+    then?.invoke(granted.values.any { it })
   }
   /** Shown over the lock screen only while a call is answered here; back to normal when none is left. */
   private val callsChanged: () -> Unit = {
+    val now = calls.coordinator.hasCalls()
+    if (!now) overLock(false)
+  }
+
+  /** The next [overLockForCall] while the window is over the keyguard for a call (asked again every DeviceLock.REASK_MS). */
+  private val reaskHandler by lazy { Handler(Looper.getMainLooper()) }
+  private val reask = Runnable { if (!isDestroyed) overLockForCall() }
+
+  /** Whether the window is shown over the keyguard now ([overLock]). */
+  private var overLocked = false
+
+  private fun overLock(show: Boolean) {
+    overLocked = show
+    if (!show) reaskHandler.removeCallbacks(reask)
+    setShowWhenLocked(show)
+    setTurnScreenOn(show)
+  }
+
+  /**
+   * Over the keyguard for a call, and only while the messages' tier is
+   * closed (the audit of 2026-10-26, finding 4): the window over a locked
+   * phone is the page, the whole app, and with the tier open every chat
+   * could be opened from it. With the tier closed (status `call`: the
+   * phone locked before the call, or the tier closed since) the page is
+   * the gate with the call drawn over it, which is all a locked phone
+   * shows. With it open the call goes on behind the keyguard, its ongoing
+   * notice there, and the window comes back once the phone is unlocked.
+   * Shown at once (`first`, an Answer: the window must come up over a
+   * locked phone), then set by the store's own status, asked off the main
+   * thread; asked again whenever the screen goes off during a call
+   * (DeviceLock), the only moment the keyguard can lock. While the window
+   * is over the keyguard it is asked again every DeviceLock.REASK_MS too,
+   * and at once after every deviceUnlock answer (the audit of 2026-10-27,
+   * finding 1): the gate may open the store meanwhile -- an unsplit store
+   * opens with K1 alone, without a prompt -- and an Answer from a cold
+   * start asks before the backend is up; the window leaves the keyguard
+   * as soon as the store says the messages are open. The asking stops when
+   * the window leaves the keyguard or the last call ends.
+   */
+  fun overLockForCall(first: Boolean = false) {
+    reaskHandler.removeCallbacks(reask)
     if (!calls.coordinator.hasCalls()) {
-      setShowWhenLocked(false)
-      setTurnScreenOn(false)
+      overLock(false)
+      return
+    }
+    if (first) overLock(true)
+    DeviceLock.mainOpen { open ->
+      runOnUiThread {
+        if (isDestroyed) return@runOnUiThread
+        val show = DeviceLock.showsOverLock(calls.coordinator.hasCalls(), open)
+        overLock(show)
+        reaskHandler.removeCallbacks(reask)
+        if (show) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
+      }
     }
   }
 
@@ -93,9 +156,11 @@ class MainActivity : TauriActivity() {
     calls.coordinator.addListener(callsChanged)
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
-    // The messages lock with the phone (DeviceLock.kt): heard for the life
-    // of the process from here on.
+    // When the messages close again (DeviceLock.kt): heard for the life of
+    // the process from here on; a fresh window after the task was gone
+    // closes them before its page shows anything.
     DeviceLock.watch(this)
+    DeviceLock.created(this, restored = savedInstanceState != null)
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -176,6 +241,9 @@ class MainActivity : TauriActivity() {
     // this is also how the exemption dialog's answer reaches it, since the
     // dialog is another activity and the answer is only readable afterwards.
     ConnectedService.onResume(this)
+    // Back in front: a close held since the app went away on a phone with
+    // no secure lock is called off; the biometrics are looked at (DeviceLock).
+    DeviceLock.front(this)
     // A distributor may have been installed or removed while the app was
     // away: listed again when the page next asks, which the line below makes it do.
     PushServiceImpl.forgetDistributors()
@@ -190,8 +258,28 @@ class MainActivity : TauriActivity() {
     else page("window.__anotherPaused && window.__anotherPaused()")
   }
 
+  /** Out of sight: on a phone with no secure lock the messages close (DeviceLock). */
+  override fun onStop() {
+    super.onStop()
+    DeviceLock.background(this)
+  }
+
+  /**
+   * Every activity the app starts goes through here (startActivity and the
+   * result launchers included): the onStop it brings is the app's own
+   * errand, not the person leaving (DeviceLock.launchedOwn).
+   */
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    DeviceLock.launchedOwn = true
+    super.startActivityForResult(intent, requestCode, options)
+  }
+
   override fun onDestroy() {
+    // Finished for good (swiped from Recents, or given up on), not
+    // recreated: the messages close with the task (DeviceLock).
+    if (isFinishing && !isChangingConfigurations) DeviceLock.taskRemoved(this)
     super.onDestroy()
+    reaskHandler.removeCallbacks(reask)
     calls.coordinator.removeListener(callsChanged)
     if (current?.get() === this) current = null
   }
@@ -271,6 +359,7 @@ class MainActivity : TauriActivity() {
       intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),
       streams,
       packageName,
+      ownProvider = { authority -> ownsProvider(authority) },
     ) ?: return
     // The intent's own type stands in for a stream's only when it names one type.
     val given = intent.type?.takeIf { !it.contains('*') } ?: ""
@@ -285,6 +374,10 @@ class MainActivity : TauriActivity() {
       page("window.__anotherShare && window.__anotherShare()")
     }
   }
+
+  /** Whether the authority is a provider of this package's, whatever its name (ShareInbox.accepts). */
+  private fun ownsProvider(authority: String): Boolean =
+    packageManager.resolveContentProvider(authority, 0)?.packageName == packageName
 
   @Suppress("DEPRECATION")
   private fun streamExtra(intent: Intent): Uri? =
@@ -348,8 +441,9 @@ class MainActivity : TauriActivity() {
     if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
       page("window.__anotherOverLockScreen && window.__anotherOverLockScreen()")
     }
-    setShowWhenLocked(true)
-    setTurnScreenOn(true)
+    // Up over a locked phone at once (the permission dialog too), then as
+    // the store's tier says.
+    overLockForCall(first = true)
     ensureCallPermissions(video) { calls.coordinator.answer(key) }
   }
 
@@ -372,9 +466,62 @@ class MainActivity : TauriActivity() {
     page("window.__anotherCallOpen && window.__anotherCallOpen(" + JSONObject.quote(sid) + ")")
   }
 
-  /** Where the call's sound goes (CallAudio), to the page. */
-  fun audioRoute(route: String) {
-    page("window.__anotherCallAudioRoute && window.__anotherCallAudioRoute(" + JSONObject.quote(route) + ")")
+  /**
+   * One fix for the attach menu's Location (ui/src/state/content.ts
+   * `locate`): the location permission asked for where it was never
+   * granted, then the platform's current location from the best enabled
+   * provider (fused, GPS, network). The WebView's own geolocation is
+   * wry's WebChromeClient's to answer, which grants nothing, so the shell
+   * does it natively. Answered through `__anotherLocation({lat, lon,
+   * accuracy})` or `{error: denied|off|none}`. On the UI thread.
+   */
+  fun locate() {
+    val wanted = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    val have = wanted.any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+    if (have) {
+      currentFix()
+      return
+    }
+    afterLocationPermission?.invoke(false)
+    afterLocationPermission = { ok -> if (ok) currentFix() else locationAnswer(JSONObject().put("error", "denied")) }
+    askLocationPermission.launch(wanted)
+  }
+
+  @android.annotation.SuppressLint("MissingPermission")
+  private fun currentFix() {
+    val lm = getSystemService(android.location.LocationManager::class.java)
+    val providers = listOfNotNull(
+      if (Build.VERSION.SDK_INT >= 31) android.location.LocationManager.FUSED_PROVIDER else null,
+      android.location.LocationManager.GPS_PROVIDER,
+      android.location.LocationManager.NETWORK_PROVIDER,
+    )
+    val provider = providers.firstOrNull { runCatching { lm?.isProviderEnabled(it) == true }.getOrDefault(false) }
+    if (lm == null || provider == null) {
+      locationAnswer(JSONObject().put("error", "off"))
+      return
+    }
+    try {
+      lm.getCurrentLocation(provider, android.os.CancellationSignal(), mainExecutor) { loc ->
+        if (loc == null) locationAnswer(JSONObject().put("error", "none"))
+        else locationAnswer(
+          JSONObject().put("lat", loc.latitude).put("lon", loc.longitude)
+            .put("accuracy", if (loc.hasAccuracy()) loc.accuracy.toDouble() else 0.0)
+        )
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "no location: " + e.message)
+      locationAnswer(JSONObject().put("error", "none"))
+    }
+  }
+
+  private fun locationAnswer(answer: JSONObject) {
+    page("window.__anotherLocation && window.__anotherLocation(" + answer.toString() + ")")
+  }
+
+  /** Where the call's sound goes (CallAudio), and where it could go, to the page. */
+  fun audioRoute(route: String, routes: List<String> = emptyList()) {
+    val list = org.json.JSONArray(routes).toString()
+    page("window.__anotherCallAudioRoute && window.__anotherCallAudioRoute(" + JSONObject.quote(route) + "," + list + ")")
   }
 
   /** Run a statement in the page, on its thread; nothing when there is no page yet. */
@@ -439,21 +586,25 @@ class MainActivity : TauriActivity() {
     /**
      * A chat's message, read: `text` the message, `sender` a room member's
      * nick ("" in a 1:1), `unread` the chat's count, `quiet` shown without
-     * sound (the throttle's catch-up, state/notifications.ts).
+     * sound (the throttle's catch-up, state/notifications.ts), `silent` the
+     * message was sent quietly (`notify <Notify>`): the quiet channel;
+     * `ids` the message's id and archive id, one a line, which a push for
+     * the same message is matched against (PushNotices.told).
      */
     @JavascriptInterface
-    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean) {
-      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet)
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String) {
+      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids))
     }
 
     /**
      * A message that came while the messages were locked with the phone
      * (state/notifications.ts, libtacky's `notify <Sealed>`): who and how
-     * many since the lock, never what (ShellNotifications.showLocked).
+     * many since the lock, never what (ShellNotifications.showLocked);
+     * `ids` as [notify]'s.
      */
     @JavascriptInterface
-    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean) {
-      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet)
+    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean, silent: Boolean, ids: String) {
+      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids))
     }
 
     @JavascriptInterface
@@ -502,9 +653,13 @@ class MainActivity : TauriActivity() {
       return what.toString()
     }
 
-    /** Which build this is, `free` or `gms` (app/build.gradle.kts), for About's "Runs in". */
+    /** Which build this is, `free` or `gms` (app/build.gradle.kts), for the settings' version line. */
     @JavascriptInterface
     fun buildKind(): String = BuildConfig.FLAVOR_push
+
+    /** Whether the default network is metered now, for the auto-download's Wi-Fi rule (state/metered.ts). */
+    @JavascriptInterface
+    fun metered(): Boolean = NetworkWatch.metered(this@MainActivity)
 
     // -- push (state/push.ts, the Android environment) -------------------------
 
@@ -571,6 +726,20 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun callAudioRoute(): String = calls.audio.route()
 
+    /** Send the sound to `route` (`earpiece`, `speaker`, `wired`, `bluetooth`, "" for the system's choice); the route that resulted. */
+    @JavascriptInterface
+    fun callSetRoute(route: String): String = calls.audio.setRoute(route)
+
+    /** The routes there are to pick now, comma-separated, in the picker's order. */
+    @JavascriptInterface
+    fun callAudioRoutes(): String = calls.audio.routes().joinToString(",")
+
+    /** The page muted or unmuted our microphone: the ongoing notification's Mute follows. */
+    @JavascriptInterface
+    fun callMuted(muted: Boolean) {
+      calls.onMain { calls.coordinator.pageMuted(muted) }
+    }
+
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     @JavascriptInterface
     fun takeCallOpen(): String {
@@ -603,6 +772,42 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * "Lock now" (the page's Privacy card, state/device-lock.ts): the
+     * messages close at once (DeviceLock.lockNow), the chats' notices
+     * sealed, and the page reloads into the gate on libtacky's `storage
+     * <Locked> -reason main`.
+     */
+    @JavascriptInterface
+    fun lockNow() = DeviceLock.lockNow(this@MainActivity)
+
+    /**
+     * Whether the messages were closed for the phone's lock and open again
+     * by themselves at the unlock (Relock, DeviceLock): the reloaded gate
+     * shows "Opening…" instead of the fingerprint prompt, until
+     * `__anotherRelock(opened)` says how it went.
+     */
+    @JavascriptInterface
+    fun deviceRelockPending(): Boolean = Relock.pending()
+
+    /**
+     * The page published the words being typed after `__anotherDeviceLocked`:
+     * the close waiting for it goes now (DeviceLock.flushed; the audit of
+     * 2026-10-27, finding 11).
+     */
+    @JavascriptInterface
+    fun deviceLockFlushed(seq: Int) = DeviceLock.flushed(seq)
+
+    /**
+     * Whether the page is to treat a store whose `storage status` is
+     * [status] as closed: a close only the person undoes is held back by
+     * libtacky for a call or a transfer (DeviceLock.closePending; the audit
+     * of 2026-10-27, finding 4). The gate then asks for the fingerprint,
+     * and `open-main` calls the held close off.
+     */
+    @JavascriptInterface
+    fun deviceClosePending(status: String): Boolean = DeviceLock.closePending(status)
+
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
 
     /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */
@@ -617,8 +822,8 @@ class MainActivity : TauriActivity() {
      *
      * False also means that no prompt is ever shown for K2 on this phone:
      * `open-main`, `split` and `on` then release it without asking anyone,
-     * and DeviceLock does not close the messages as the phone locks (the
-     * keyguard is not secure). Cheap to call as often as the page likes:
+     * and DeviceLock closes the messages whenever the app leaves the
+     * foreground (the keyguard is not secure). Cheap to call as often as the page likes:
      * PresenceUnlock.hardware keeps the Keystore's answer for the process
      * once a key exists, and drops it on `off` and on every new key; ask
      * again after `on` or `split`, which may have made the key.
@@ -636,6 +841,15 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun deviceLocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    /**
+     * Whether the screen is off or the keyguard locked (DeviceLock.away):
+     * the page asks, where it thinks the screen locked, as it loads and as
+     * it is seen again, in case `__anotherScreenUnlocked` came while it was
+     * reloading (state/device-lock.ts).
+     */
+    @JavascriptInterface
+    fun deviceAway(): Boolean = DeviceLock.away(this@MainActivity)
 
     /**
      * The texts the next presence prompt shows, in the page's language
@@ -672,7 +886,7 @@ class MainActivity : TauriActivity() {
           "on" -> DeviceUnlock.turnOn(this@MainActivity, request, presence(make = true))
           "off" -> DeviceUnlock.turnOff(this@MainActivity, request)
           "open" -> DeviceUnlock.open(this@MainActivity, request)
-          "open-main" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false))
+          "open-main" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false), DeviceLock.closeHeld)
           "split" -> DeviceUnlock.split(request, presence(make = true), null)
           else -> "unknown action $action"
         }
@@ -726,14 +940,30 @@ class MainActivity : TauriActivity() {
       val prompt = PresenceUnlock.SystemPrompt(this@MainActivity)
       val title = promptTitle
       val subtitle = promptSubtitle
+      // K2 just opened the messages: a copy kept for the silent reopen at
+      // the next unlock (Relock, DeviceLock; behind a secure lock only),
+      // and closed again at once where the phone locked meanwhile
+      // (DeviceLock.opened).
       return DeviceUnlock.MainKey { use ->
-        if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, use)
-        else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, use)
+        val andKeep: (ByteArray) -> String = { k2 ->
+          // A lock between the open and the copy drops the copy (DeviceLock.opened).
+          val mark = DeviceLock.fingerprintCloses
+          use(k2).also {
+            if (it.isEmpty()) {
+              Relock.keep(this@MainActivity, k2)
+              DeviceLock.opened(this@MainActivity, mark)
+            }
+          }
+        }
+        if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
+        else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, andKeep)
       }
     }
 
     private fun deviceUnlockAnswer(action: String, err: String) {
       if (err.isNotEmpty()) Log.w(DeviceUnlock.TAG, "$action: $err")
+      // The store may have opened: over the keyguard for a call, ask now.
+      runOnUiThread { if (!isDestroyed && overLocked) overLockForCall() }
       page("window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(" + JSONObject.quote(err) + ")")
     }
 
@@ -875,6 +1105,14 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun openFile(id: String, title: String): String = handOver(id, title, view = true)
+
+    // -- location (the attach menu's, state/content.ts) ----------------------------
+
+    /** One location fix for the page (MainActivity.locate), answered through `__anotherLocation`. */
+    @JavascriptInterface
+    fun locate() {
+      runOnUiThread { this@MainActivity.locate() }
+    }
 
     // -- links (state/links.ts) -------------------------------------------------
 

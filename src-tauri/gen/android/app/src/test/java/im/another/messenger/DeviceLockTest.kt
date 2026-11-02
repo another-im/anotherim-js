@@ -6,34 +6,106 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** When the phone locking closes the messages' tier, and what libtacky is asked (DeviceLock.kt). */
+/** When the messages' tier closes again, and opens again at the unlock, and what libtacky is asked (DeviceLock.kt). */
 class DeviceLockTest {
-  private val screenOff = "android.intent.action.SCREEN_OFF"
-  private val userPresent = "android.intent.action.USER_PRESENT"
-
-  @Test fun theScreenGoingOffOverASecureKeyguardClosesTheMessages() {
-    assertTrue(DeviceLock.closesOnScreenOff(secure = true, inCall = false))
-    assertEquals("{}", DeviceLock.requestFor(screenOff, secure = true, inCall = false))
+  @Test fun behindASecureLockScreenGoingAwayClosesNothing() {
+    // The task lives: open through the background, the screen off and the lock.
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.BACKGROUND, secure = true))
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.FRONT, secure = true))
   }
 
-  @Test fun aPhoneWithNoSecureLockHasNothingToCloseWith() {
-    assertFalse(DeviceLock.closesOnScreenOff(secure = false, inCall = false))
-    assertNull(DeviceLock.requestFor(screenOff, secure = false, inCall = false))
-  }
-
-  @Test fun aCallKeepsThemOpenThroughTheProximitySensorsScreenOff() {
-    assertFalse(DeviceLock.closesOnScreenOff(secure = true, inCall = true))
-    assertNull(DeviceLock.requestFor(screenOff, secure = true, inCall = true))
-  }
-
-  @Test fun unlockingThePhoneCallsAHeldCloseOffWhateverElse() {
-    for (secure in listOf(true, false)) for (inCall in listOf(true, false)) {
-      assertEquals("""{"cancel":true}""", DeviceLock.requestFor(userPresent, secure, inCall))
+  @Test fun theTaskGoneTheEnrolmentChangedOrLockNowCloseOnEveryPhone() {
+    for (secure in listOf(true, false)) {
+      for (e in listOf(DeviceLock.Event.TASK_REMOVED, DeviceLock.Event.ENROLMENT_CHANGED, DeviceLock.Event.LOCK_NOW)) {
+        assertEquals("$e $secure", DeviceLock.Step.CLOSE, DeviceLock.decide(e, secure))
+        assertEquals("$e $secure", DeviceLock.Step.CLOSE, DeviceLock.decide(e, secure, closedAway = true, ownErrand = true))
+      }
     }
   }
 
-  @Test fun anyOtherBroadcastAsksNothing() {
-    assertNull(DeviceLock.requestFor("android.intent.action.SCREEN_ON", secure = true, inCall = false))
-    assertNull(DeviceLock.requestFor(null, secure = true, inCall = false))
+  @Test fun withoutASecureLockScreenGoingAwayClosesAndComingBackCallsAHeldCloseOff() {
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(DeviceLock.Event.BACKGROUND, secure = false))
+    assertEquals(DeviceLock.Step.CANCEL, DeviceLock.decide(DeviceLock.Event.FRONT, secure = false, closedAway = true))
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.FRONT, secure = false, closedAway = false))
+  }
+
+  @Test fun thePromptWaitsForTheScreenOnWithNoKeyguard() {
+    assertTrue(DeviceLock.present(keyguardLocked = false, interactive = true))
+    // the screen off within the lock delay, the keyguard up, or both
+    assertFalse(DeviceLock.present(keyguardLocked = false, interactive = false))
+    assertFalse(DeviceLock.present(keyguardLocked = true, interactive = true))
+    assertFalse(DeviceLock.present(keyguardLocked = true, interactive = false))
+  }
+
+  @Test fun anActivityTheAppStartedItselfIsNotThePersonLeaving() {
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.BACKGROUND, secure = false, ownErrand = true))
+  }
+
+  @Test fun aFreshWindowInAProcessThatHadOneMeansTheTaskWasGone() {
+    assertTrue(DeviceLock.freshTask(hadBefore = true, restored = false))
+    // the first window of the process, or one recreated with its state
+    assertFalse(DeviceLock.freshTask(hadBefore = false, restored = false))
+    assertFalse(DeviceLock.freshTask(hadBefore = true, restored = true))
+    assertFalse(DeviceLock.freshTask(hadBefore = false, restored = true))
+  }
+
+  @Test fun thePhoneLockingClosesBehindASecureLockWithOrWithoutACopy() {
+    // The audit of 2026-10-27, finding 3: the copy decides only whether the unlock needs the fingerprint.
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = true))
+    // no secure lock: setUnlockedDeviceRequired means nothing, the foreground rule applies
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.LOCKED, secure = false))
+  }
+
+  @Test fun aCloseLibtackyHoldsBackIsToldFromItsReply() {
+    assertTrue(DeviceLock.heldBack("""{"ok":{"closed":0,"pending":"call"}}"""))
+    assertTrue(DeviceLock.heldBack("""{"ok":{"closed":false,"pending":"transfer"}}"""))
+    assertTrue(DeviceLock.heldBack("""{"ok":{"closed":"0","pending":"call"}}"""))
+    assertFalse(DeviceLock.heldBack("""{"ok":{"closed":1,"pending":""}}"""))
+    assertFalse(DeviceLock.heldBack("""{"ok":{"closed":true}}"""))
+    assertFalse(DeviceLock.heldBack("""{"error":"storage is not split"}"""))
+    assertFalse(DeviceLock.heldBack("""{"ok":null}"""))
+    assertFalse(DeviceLock.heldBack("garbage"))
+  }
+
+  @Test fun aHeldCloseKeepsThePageOutOnlyWhileTheStoreIsStillUnlocked() {
+    DeviceLock.closeHeld = true
+    assertTrue(DeviceLock.closePending("unlocked"))
+    assertTrue(DeviceLock.closePending("unlocked"))
+    // the close was carried out: forgotten
+    assertFalse(DeviceLock.closePending("call"))
+    assertFalse(DeviceLock.closeHeld)
+    assertFalse(DeviceLock.closePending("unlocked"))
+  }
+
+  @Test fun theUnlockReopensOnlyWhatTheLockClosedWithACopyAndNoKeyguardLocked() {
+    assertTrue(DeviceLock.reopens(closedForLock = true, held = true, secure = true, keyguardLocked = false))
+    // a call answered over the lock screen: the keyguard is still locked under it
+    assertFalse(DeviceLock.reopens(closedForLock = true, held = true, secure = true, keyguardLocked = true))
+    // closed for good (Lock now, the task gone, the enrolment) or no copy
+    assertFalse(DeviceLock.reopens(closedForLock = false, held = true, secure = true, keyguardLocked = false))
+    assertFalse(DeviceLock.reopens(closedForLock = true, held = false, secure = true, keyguardLocked = false))
+    assertFalse(DeviceLock.reopens(closedForLock = true, held = true, secure = false, keyguardLocked = false))
+  }
+
+  @Test fun theRequestsAreClosingAndCallingOff() {
+    assertEquals("{}", DeviceLock.CLOSE)
+    assertEquals("""{"cancel":true}""", DeviceLock.CANCEL)
+  }
+
+  @Test fun theWindowShowsOverTheKeyguardOnlyForACallWithTheMessagesClosed() {
+    assertTrue(DeviceLock.showsOverLock(inCall = true, mainOpen = false))
+    assertFalse(DeviceLock.showsOverLock(inCall = true, mainOpen = true))
+    assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = false))
+    assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = true))
+  }
+
+  @Test fun theMessagesAreOpenUnlessTheStoreSaysCallOrLocked() {
+    // The audit of 2026-10-27, finding 1: a plaintext or opened unsplit store is the whole app.
+    for (st in listOf("unlocked", "plaintext", "pending-encrypt", "pending-split")) assertEquals(st, true, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
+    for (st in listOf("call", "locked")) assertEquals(st, false, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
+    // no answer yet: not open, and asked again
+    assertNull(DeviceLock.isOpen("{\"error\":\"no backend\"}"))
+    assertNull(DeviceLock.isOpen("{\"ok\":null}"))
+    assertNull(DeviceLock.isOpen("garbage"))
   }
 }

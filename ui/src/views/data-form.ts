@@ -123,6 +123,25 @@ export class AimDataForm extends LitElement {
                 background: var(--surface);
             }
 
+            /*
+             * A gateway's login QR code (a fixed field's image): centred and
+             * drawn as big as the sheet allows, at least 240 px (less only on
+             * a narrower screen), its modules kept square and sharp, on white
+             * in both themes so the code's own quiet zone stays light.
+             */
+            .media.code {
+                box-sizing: border-box;
+                width: min(100%, 320px);
+                min-width: min(100%, 240px);
+                height: auto;
+                aspect-ratio: 1;
+                object-fit: contain;
+                margin: 4px auto 10px;
+                padding: 8px;
+                background: #fff;
+                image-rendering: pixelated;
+            }
+
             .ticks {
                 display: grid;
                 gap: 6px;
@@ -327,7 +346,7 @@ export class AimDataForm extends LitElement {
                 const media = f.media ? this.media[f.media.cid] : undefined;
                 return html`<div class="field fixed">
                     ${f.label ? html`<span class="top label">${f.label}${this.#desc(f)}</span>` : nothing}
-                    ${media ? html`<img class="media" src=${media} alt=${f.label || t('Image')} />` : nothing}
+                    ${media ? html`<img class="media code" src=${media} alt=${f.label || t('Image')} />` : nothing}
                     ${f.value.map((v) => html`<p class="prose">${v}</p>`)}
                     ${!f.label && f.desc ? html`<small class="desc">${f.desc}</small>` : nothing}
                 </div>`;

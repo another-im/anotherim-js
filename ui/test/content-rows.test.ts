@@ -1,0 +1,382 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Attachment, Message } from '../src/protocol/model.js';
+import { cardPreview, isCard, isNotice, isService, messageBody, quoteParts } from '../src/protocol/model.js';
+import { attachment } from '../src/protocol/mock/fixtures.js';
+import { contentRows } from '../src/protocol/mock/content.js';
+import { coordinates, mapsUrl } from '../src/state/content.js';
+import { sourceCame } from '../src/state/history.js';
+import { decide, isGeo } from '../src/state/links.js';
+import { birthday } from '../src/views/format.js';
+import '../src/views/message-row.js';
+import { mediaLayout, type AimMessageRow } from '../src/views/message-row.js';
+import { serviceText } from '../src/views/rows/service-row.js';
+import '../src/views/rows/service-row.js';
+import { liveLine } from '../src/views/rows/location-card.js';
+import { pollKind } from '../src/views/rows/poll-card.js';
+import { shareable } from '../src/views/sheets/share-contact.js';
+
+/*
+ * libtacky 1.1.5's richer content as the app draws it: a place, a shared
+ * contact, a poll, a network's service line, hidden links and
+ * spoilers, files announced before their source, and captions under the
+ * media (albums-captions-spec.md §5.4, content-spec.md §1-5, §7.5).
+ */
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+const MARI = '100200300@telegram.another.im';
+const rows = contentRows(MARI, 1_000_000_000_000_000);
+const kind = (k: string) => rows.find((r) => r.content?.type === k || r.content?.kind === k)!;
+
+function msg(over: Partial<Message>): Message {
+    return {
+        timestamp: 1000,
+        from_jid: 'pavel@another.im',
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'hi' },
+        ...over,
+    };
+}
+
+async function draw(m: Message, set: (el: AimMessageRow) => void = () => {}): Promise<AimMessageRow> {
+    const el = document.createElement('aim-message-row') as AimMessageRow;
+    el.message = m;
+    el.avatarAcc = 'ann@another.im';
+    set(el);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    // The card inside, drawn on its own update.
+    for (const c of el.shadowRoot!.querySelectorAll('aim-location-card, aim-contact-card, aim-poll-card')) {
+        await (c as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    }
+    return el;
+}
+
+const card = (el: AimMessageRow, tag: string) => el.shadowRoot!.querySelector(tag)!.shadowRoot!;
+
+/** The card-action events a row sends up. */
+function actions(el: HTMLElement): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    el.addEventListener('card-action', (e) => out.push((e as CustomEvent).detail));
+    return out;
+}
+
+describe('the model', () => {
+    it('reads the new rows as cards and notices', () => {
+        expect(isCard(kind('location'))).toBe(true);
+        expect(isCard(kind('contact'))).toBe(true);
+        expect(isCard(kind('poll'))).toBe(true);
+        expect(isCard({ ...kind('poll'), retracted: true })).toBe(false);
+        expect(isService(kind('pin'))).toBe(true);
+        expect(isNotice(kind('pin'))).toBe(true);
+        expect(isNotice({ content: { type: 'mtproto_ttl' } })).toBe(true);
+        expect(isNotice(kind('location'))).toBe(false);
+        // A service line has no words of its own to show or copy: the line is drawn from its kind.
+        expect(messageBody(kind('pin'))).toBe('');
+    });
+
+    it('words a card for the chat list and a reply quote', () => {
+        expect(cardPreview(rows[2]!)).toBe('Location: Town Hall Square');
+        expect(cardPreview(rows[3]!)).toBe('Live location');
+        expect(cardPreview(kind('contact'))).toBe('Contact: Jaan Tamm');
+        expect(cardPreview(kind('poll'))).toBe('Poll: Lunch?');
+        expect(quoteParts('x', kind('contact')).words).toBe('Contact: Jaan Tamm');
+        expect(quoteParts('', null, 'album')).toEqual({ kind: 'image', words: 'Album' });
+        expect(quoteParts('Our trip', null, 'album')).toEqual({ kind: 'image', words: 'Our trip' });
+    });
+
+    it('reads a die libtacky 1.1.5-rc1 stored as no card, its body its words', () => {
+        const die = msg({ content: { type: 'dice', emoji: '\u{1F3B2}', value: 4, body: '\u{1F3B2} 4' } as unknown as Message['content'] });
+        expect(isCard(die)).toBe(false);
+        expect(cardPreview(die)).toBe('');
+        expect(messageBody(die)).toBe('\u{1F3B2} 4');
+    });
+});
+
+describe('a place', () => {
+    it('is a card with its name, address and coordinates, and Open in maps', async () => {
+        const el = await draw(rows[2]!);
+        const c = card(el, 'aim-location-card');
+        expect(c.querySelector('.title')!.textContent).toBe('Town Hall Square');
+        expect(c.querySelector('.address')!.textContent).toContain('Raekoja plats');
+        expect(c.querySelector('.coords')!.textContent).toContain('59.4372, 24.7454');
+        const open = c.querySelector<HTMLAnchorElement>('a.open-maps')!;
+        expect(open.getAttribute('href')).toBe('https://www.openstreetmap.org/?mlat=59.4372&mlon=24.7454#map=16/59.4372/24.7454');
+        // The venue's own page asks before it opens.
+        expect(c.querySelector('a.venue')!.hasAttribute('data-ask')).toBe(true);
+        // No words drawn beside the card: the geo: body is for other clients.
+        expect(el.shadowRoot!.querySelector('.body')).toBeNull();
+        const got = actions(el);
+        c.querySelector<HTMLButtonElement>('button.copy')!.click();
+        expect(got).toEqual([{ ts: rows[2]!.timestamp, action: 'copy', text: '59.4372, 24.7454' }]);
+    });
+
+    it('says how a live one stands', () => {
+        const now = 1_800_000_000_000_000;
+        const live = msg({ timestamp: now - 600e6, edited_ts: now - 60e6, content: { type: 'location', lat: 1, lon: 2, live_until: now + 3600e6, heading: 90 } });
+        expect(liveLine(live, now)).toMatch(/^Live until .+ · updated .+ · heading 90°$/);
+        expect(liveLine({ ...live, content: { ...live.content!, live_stopped: true } }, now)).toBe('Live location ended');
+        expect(liveLine({ ...live, content: { ...live.content!, live_until: now - 1 } }, now)).toBe('Live location ended');
+        expect(liveLine(rows[2]!, now)).toBe('');
+    });
+
+    it('opens in maps by the geo: URI on Android, by OpenStreetMap elsewhere', () => {
+        expect(mapsUrl(52.51634, 13.37771, true)).toBe('geo:52.51634,13.37771?q=52.51634,13.37771');
+        expect(mapsUrl(52.51634, 13.37771, false)).toContain('openstreetmap.org/?mlat=52.51634&mlon=13.37771');
+        expect(coordinates(52.5163449, -13.3)).toBe('52.516345, -13.3');
+        expect(isGeo('geo:52.51634,13.37771?q=52.51634,13.37771')).toBe(true);
+        expect(isGeo('geo:52.5,13.3?q=Berlin')).toBe(false);
+        const a = document.createElement('a');
+        a.setAttribute('href', 'geo:52.5,13.3?q=52.5,13.3');
+        expect(decide(a, true).what).toBe('open');
+        expect(decide(a, false).what).toBe('block');
+    });
+});
+
+describe('a shared contact', () => {
+    it('is a card with the name, the address and the phones, Message and Add contact', async () => {
+        const m = kind('contact');
+        const el = await draw(m);
+        const c = card(el, 'aim-contact-card');
+        expect(c.querySelector('.title')!.textContent).toBe('Jaan Tamm');
+        expect(c.querySelector('.jid')!.textContent).toBe('100200301@telegram.another.im');
+        expect(c.querySelector('.tel')!.textContent).toBe('+372 5555 1234');
+        const got = actions(el);
+        c.querySelector<HTMLButtonElement>('button.message')!.click();
+        c.querySelector<HTMLButtonElement>('button.add')!.click();
+        expect(got.map((a) => a.action)).toEqual(['open-chat', 'add-contact']);
+        expect(got[1]!.text).toBe('100200301@telegram.another.im');
+    });
+
+    it('offers no Add contact for someone in the roster already', async () => {
+        const el = await draw(kind('contact'), (r) => (r.contactKnown = true));
+        expect(card(el, 'aim-contact-card').querySelector('button.add')).toBeNull();
+        expect(card(el, 'aim-contact-card').querySelector('button.message')).not.toBeNull();
+    });
+
+    it('with phones alone, adds by the first phone', async () => {
+        const el = await draw(msg({ content: { type: 'contact', jid: '', name: 'Reed', tel: ['+49 30 1234567'] } }));
+        const c = card(el, 'aim-contact-card');
+        expect(c.querySelector('button.message')).toBeNull();
+        const got = actions(el);
+        c.querySelector<HTMLButtonElement>('button.add')!.click();
+        expect(got[0]).toMatchObject({ action: 'add-contact', text: '+49 30 1234567' });
+    });
+});
+
+describe('a die stored before dice went (libtacky 1.1.5-rc1)', () => {
+    it('is drawn as its words, no card', async () => {
+        const el = await draw(msg({ content: { type: 'dice', emoji: '\u{1F3B2}', value: 4, body: '\u{1F3B2} 4' } as unknown as Message['content'] }));
+        expect(el.shadowRoot!.querySelector('aim-dice-card')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('\u{1F3B2} 4');
+    });
+});
+
+describe('a poll', () => {
+    const one = (over: Record<string, unknown> = {}, own = false) =>
+        msg({
+            is_outgoing: own,
+            content: {
+                type: 'poll',
+                poll: { id: 'P', question: 'Lunch?', options: ['Pizza', 'Ramen'], multiple: false, anonymous: false, quiz: false, closed: false, results: false, counts: [1, 3], total: 4, my_choices: [], votes: {}, ...over },
+            },
+        });
+
+    it('votes with a tap on an option when one answer is asked', async () => {
+        const el = await draw(one());
+        const c = card(el, 'aim-poll-card');
+        expect(c.querySelector('.kind')!.textContent).toBe('Public poll');
+        const got = actions(el);
+        c.querySelectorAll<HTMLButtonElement>('button.option')[1]!.click();
+        expect(got).toEqual([{ ts: 1000, action: 'vote', choices: [1] }]);
+        // Nobody's poll but its author's to close.
+        expect(c.querySelector('button.close')).toBeNull();
+    });
+
+    it('ticks, then votes, when several are allowed', async () => {
+        const el = await draw(one({ multiple: true, options: ['A', 'B', 'C'], counts: [0, 0, 0], total: 0 }));
+        const c = card(el, 'aim-poll-card');
+        const vote = () => c.querySelector<HTMLButtonElement>('button.vote')!;
+        expect(vote().disabled).toBe(true);
+        const got = actions(el);
+        c.querySelectorAll<HTMLButtonElement>('button.option')[2]!.click();
+        c.querySelectorAll<HTMLButtonElement>('button.option')[0]!.click();
+        await (el.shadowRoot!.querySelector('aim-poll-card') as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(vote().disabled).toBe(false);
+        vote().click();
+        expect(got).toEqual([{ ts: 1000, action: 'vote', choices: [0, 2] }]);
+    });
+
+    it('shows the results once voted, ours ticked, with Retract vote; its author may close it', async () => {
+        const el = await draw(one({ my_choices: [1] }, true));
+        const c = card(el, 'aim-poll-card');
+        const shares = [...c.querySelectorAll('.result .share')].map((s) => s.textContent);
+        expect(shares).toEqual(['25%', '75%']);
+        expect(c.querySelector('.result.chosen .label')!.textContent).toContain('Ramen');
+        expect(c.querySelector('.count')!.textContent).toBe('4 votes');
+        const got = actions(el);
+        c.querySelector<HTMLButtonElement>('button.retract')!.click();
+        c.querySelector<HTMLButtonElement>('button.close')!.click();
+        expect(got).toEqual([
+            { ts: 1000, action: 'vote', choices: [] },
+            { ts: 1000, action: 'close-poll' },
+        ]);
+    });
+
+    it('a closed quiz: final results, the right answer and why, no retracting', async () => {
+        const q = rows.filter((r) => r.content?.type === 'poll')[1]!;
+        const el = await draw(q);
+        const c = card(el, 'aim-poll-card');
+        expect(c.querySelector('.kind')!.textContent).toBe('Final results');
+        expect(c.querySelector('.correct')).not.toBeNull();
+        expect(c.querySelector('.solution')!.textContent).toContain('since 1918');
+        expect(c.querySelector('button.retract')).toBeNull();
+    });
+
+    it('takes no vote before a room has given it its id', async () => {
+        const el = await draw(one({ id: '' }));
+        expect([...card(el, 'aim-poll-card').querySelectorAll<HTMLButtonElement>('button.option')].every((b) => b.disabled)).toBe(true);
+    });
+
+    it('is worded by its kind', () => {
+        const base = { id: 'P', question: 'q', options: [], counts: [], total: 0, my_choices: [], votes: {}, results: false };
+        expect(pollKind({ ...base, multiple: true, anonymous: true, quiz: false, closed: false })).toBe('Anonymous poll · several answers');
+        expect(pollKind({ ...base, multiple: false, anonymous: false, quiz: true, closed: false })).toBe('Quiz');
+    });
+
+});
+
+describe('a service line', () => {
+    it('is worded from its kind, not its body', () => {
+        expect(serviceText(kind('pin'), 'Mari', false)).toBe('Mari pinned “See you at 8 by the fountain”');
+        expect(serviceText({ ...kind('pin'), reply_body: '' }, 'Mari', true)).toBe('You pinned a message');
+        expect(serviceText(kind('ttl'), 'Mari', false)).toBe('Mari set messages to auto-delete after 1 day');
+        expect(serviceText(kind('joined'), 'Mari', false, 'Telegram')).toBe('Mari joined Telegram');
+        expect(serviceText(msg({ content: { type: 'service', kind: 'custom', attrs: { text: 'Something new' }, body: 'x' } }), '', false)).toBe('Something new');
+        expect(serviceText(msg({ content: { type: 'service', kind: 'brand-new', body: 'The gateway says so' } }), '', false)).toBe('The gateway says so');
+        expect(serviceText(msg({ content: { type: 'mtproto_ttl', by: 'me', seconds: '3600' } }), '', false)).toBe('You set the self-destruct timer to 1 hour');
+        expect(serviceText(msg({ content: { type: 'mtproto_screenshot', by: 'peer' } }), 'Mari', false)).toBe('Mari took a screenshot');
+    });
+
+    it('a pin goes to the pinned message', async () => {
+        const el = document.createElement('aim-service-row');
+        el.message = kind('pin');
+        el.actor = 'Mari Kask';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const got: number[] = [];
+        el.addEventListener('goto-reply', (e) => got.push((e as CustomEvent).detail.ts));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.pill')!.click();
+        expect(got).toEqual([kind('pin').timestamp]);
+        expect(el.shadowRoot!.textContent).toContain('Mari Kask pinned');
+    });
+});
+
+describe('hidden links and spoilers', () => {
+    const spans = rows.find((r) => r.spans?.length)!;
+
+    it('draw a link over its words, its address asked before it opens, and a spoiler veiled until tapped', async () => {
+        const el = await draw(spans);
+        const body = el.shadowRoot!.querySelector('.body')!;
+        const a = body.querySelector<HTMLAnchorElement>('a.link--hidden')!;
+        expect(a.textContent).toBe('the manual');
+        expect(a.getAttribute('href')).toBe('https://another.im/docs');
+        expect(a.title).toBe('https://another.im/docs');
+        expect(a.hasAttribute('data-ask')).toBe(true);
+        const veil = body.querySelector<HTMLElement>('.spoiler')!;
+        expect(veil.textContent).toBe('the butler did it');
+        expect(veil.classList.contains('revealed')).toBe(false);
+        veil.click();
+        expect(veil.classList.contains('revealed')).toBe(true);
+    });
+
+    it('in a styled body too', async () => {
+        const el = await draw({
+            ...spans,
+            styled: [{ kind: 'plain', runs: [{ text: spans.content!.body!, styles: [], marker: false }] }],
+        });
+        const body = el.shadowRoot!.querySelector('.body--styled')!;
+        expect(body.querySelector('a.link--hidden')!.textContent).toBe('the manual');
+        expect(body.querySelector('.spoiler')!.textContent).toBe('the butler did it');
+    });
+
+    it('a link to anything but a web, mail or xmpp address stays words', async () => {
+        const el = await draw(msg({ spans: [{ kind: 'link', begin: 0, end: 2, href: 'javascript:alert(1)' }], content: { type: 'text', body: 'hi there' } }));
+        expect(el.shadowRoot!.querySelector('a')).toBeNull();
+    });
+});
+
+describe('files and their captions', () => {
+    const pic = (n: string, over: Partial<Attachment> = {}) => attachment({ url: `https://up.example/${n}.jpg`, type: 'image', name: `${n}.jpg`, mime: 'image/jpeg', ...over });
+    const pdf = attachment({ url: 'https://up.example/t.pdf', type: 'file', name: 't.pdf', mime: 'application/pdf', size: 1000 });
+
+    it('draws the caption under a single file, not above it', async () => {
+        const el = await draw(msg({ content: { type: 'media', caption: 'the view', attachments: [pdf] } }));
+        const kids = [...el.shadowRoot!.querySelector('.bubble')!.children].map((c) => c.className);
+        expect(kids.indexOf('attachment')).toBeLessThan(kids.findIndex((c) => c.includes('body--caption')));
+    });
+
+    it('a mixed album: the pictures a grid, the rest a list under it, the caption last', async () => {
+        const m = msg({ content: { type: 'media', caption: 'trip', attachments: [pic('a'), pdf, pic('b')] } });
+        const { grid, list } = mediaLayout(m);
+        expect(grid.map(([, i]) => i)).toEqual([0, 2]);
+        expect(list.map(([, i]) => i)).toEqual([1]);
+        const el = await draw(m);
+        const kids = [...el.shadowRoot!.querySelector('.bubble')!.children].map((c) => c.className.split(' ')[0]);
+        const at = (c: string) => kids.indexOf(c);
+        expect(at('album')).toBeGreaterThanOrEqual(0);
+        expect(at('album')).toBeLessThan(at('attachment'));
+        expect(at('attachment')).toBeLessThan(at('body'));
+        expect(el.shadowRoot!.querySelectorAll('.album > *').length).toBe(2);
+    });
+
+    it('one picture with a file is no grid', () => {
+        expect(mediaLayout(msg({ content: { type: 'media', caption: '', attachments: [pic('a'), pdf] } })).grid).toEqual([]);
+    });
+
+    it('draws a file announced before its source as a waiting tile, nothing to fetch', async () => {
+        const album = rows.find((r) => r.content?.type === 'media')!;
+        const el = await draw(album);
+        const pending = el.shadowRoot!.querySelectorAll('[data-pending]');
+        expect(pending.length).toBe(3);
+        expect(el.shadowRoot!.querySelector('.album .shot--pending img.under')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.attachment--pending')!.textContent).toContain('tickets.pdf');
+        expect(el.shadowRoot!.textContent).toContain('Waiting for the file');
+        expect(el.shadowRoot!.querySelector('.body--caption')!.textContent).toBe('Our trip, more on the way');
+    });
+
+    it("knows a source came when an attachment's url arrives", () => {
+        const was = msg({ content: { type: 'media', caption: '', attachments: [pic('a', { url: '' })] } });
+        expect(sourceCame(was, msg({ content: { type: 'media', caption: '', attachments: [pic('a')] } }))).toBe(true);
+        expect(sourceCame(was, was)).toBe(false);
+    });
+});
+
+describe('the contact card words and the share list', () => {
+    it('says a birthday in words, with its year when given', () => {
+        // In the locale's own order ("12 March" or "March 12").
+        expect(birthday('--03-12')).toMatch(/^(12 March|March 12)$/);
+        expect(birthday('1990-03-12')).toMatch(/^(12 March 1990|March 12, 1990)$/);
+        expect(birthday('sometime in spring')).toBe('sometime in spring');
+        expect(birthday('--02-30')).toBe('--02-30');
+    });
+
+    it('lists the roster by name for sharing, the chat itself left out', () => {
+        const roster = [
+            { jid: 'zed@x.org', name: 'Zed', approved: true, groups: [] },
+            { jid: 'amy@x.org', name: 'Amy', approved: true, groups: [] },
+            { jid: 'bob@x.org', approved: true, groups: [] },
+            { jid: 'gateway.x.org', approved: true, groups: [] },
+        ];
+        expect(shareable(roster, '', 'zed@x.org').map((r) => r.jid)).toEqual(['amy@x.org', 'bob@x.org']);
+        expect(shareable(roster, 'bo', '').map((r) => r.jid)).toEqual(['bob@x.org']);
+    });
+});

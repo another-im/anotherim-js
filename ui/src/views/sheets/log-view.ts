@@ -5,7 +5,7 @@ import type { Store } from '../../state/store.js';
 import { saveCancelled } from '../../protocol/transport.js';
 import { androidShell } from '../../state/android-shell.js';
 import { sharedStyles } from '../shared-styles.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -157,7 +157,7 @@ export class AimLogView extends LitElement {
 
     override render() {
         const text = this.tail?.text ?? '';
-        return html`<aim-sheet heading=${t('Log')} style="--sheet-width: 960px">
+        return html`<aim-sheet data-sheet="log-view" heading=${t('Log')}>
             <p class="note">${t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.')}</p>
             ${this.tail?.path
                 ? html`<p class="note">
@@ -186,7 +186,7 @@ export class AimLogView extends LitElement {
     }
 }
 
-registerSheet('log-view', (_props, { store }) => html`<aim-log-view .store=${store}></aim-log-view>`);
+registerDialog('log-view', { surfaces: ['modal'], width: '960px' }, (_props, { store }) => html`<aim-log-view .store=${store}></aim-log-view>`);
 
 declare global {
     interface HTMLElementTagNameMap {

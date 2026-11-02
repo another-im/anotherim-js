@@ -44,8 +44,9 @@
 # The container runs as the invoking user (podman rootless: keep-id), with
 # HOME=/tmp and the caches under build/ -- cargo's registry, npm's, ccache --
 # and gradle's (GRADLE_USER_HOME: the wrapper's distribution and the
-# AndroidX dependencies), so a second run is incremental. ANOTHER_IM_*, ANOTHER_QT_* and
-# SOURCE_DATE_EPOCH, JOBS and WEBRTC_* are passed through; ANOTHER_IM_RUN_MOUNTS adds volumes
+# AndroidX dependencies), so a second run is incremental. ANOTHER_IM_*,
+# ANOTHER_QT_*, SOURCE_DATE_EPOCH, JOBS, WEBRTC_* and the smokes' SMOKE_*
+# are passed through; ANOTHER_IM_RUN_MOUNTS adds volumes
 # (`src:dst[:opts]`, space-separated) and ANOTHER_IM_RUN_ARGS engine options.
 # CONTAINER_ENGINE picks the engine (podman, else docker, otherwise).
 set -euo pipefail
@@ -162,12 +163,25 @@ if [ -e "$tacky/.git" ]; then
 fi
 : "${ANOTHER_IM_TACKY_VERSION:=unknown}"
 export ANOTHER_IM_COMMIT ANOTHER_IM_TACKY_VERSION
+# And for the Makefile's check-pins (tools/check-pins.sh), for the same
+# reason: the nested libtacky's commit, the one this checkout pins, and
+# whether a tracked file of it changed. Not for a backend from outside
+# (ANOTHER_IM_TACKY), which check-pins leaves to its caller.
+if [ -z "${ANOTHER_IM_TACKY-}" ] && [ -e "$tacky/.git" ]; then
+    : "${ANOTHER_IM_TACKY_HEAD:=$(git -C "$tacky" rev-parse HEAD 2>/dev/null || true)}"
+    : "${ANOTHER_IM_TACKY_PIN:=$(git -C "$checkout" rev-parse HEAD:libtacky 2>/dev/null || true)}"
+    if [ -z "${ANOTHER_IM_TACKY_DIRTY-}" ] && changed=$(git -C "$tacky" status --porcelain --untracked-files=no 2>/dev/null); then
+        ANOTHER_IM_TACKY_DIRTY=$([ -n "$changed" ] && echo 1 || echo 0)
+    fi
+    export ANOTHER_IM_TACKY_HEAD ANOTHER_IM_TACKY_PIN
+    [ -z "${ANOTHER_IM_TACKY_DIRTY-}" ] || export ANOTHER_IM_TACKY_DIRTY
+fi
 
 env_args=()
 for name in $(compgen -e); do
     case $name in
         ANOTHER_IM_RUN_MOUNTS|ANOTHER_IM_RUN_ARGS|ANOTHER_IM_TACKY) ;;
-        SOURCE_DATE_EPOCH|JOBS|WEBRTC_*|ANOTHER_QT_*|ANOTHER_IM_*) env_args+=(-e "$name") ;;
+        SOURCE_DATE_EPOCH|JOBS|WEBRTC_*|ANOTHER_QT_*|ANOTHER_IM_*|SMOKE_*) env_args+=(-e "$name") ;;
     esac
 done
 
@@ -263,8 +277,13 @@ elif "$engine" info --format '{{println .SecurityOptions}}' 2>/dev/null | grep -
 fi
 
 # --init: an interrupted make as PID 1 ignores the signal it re-raises and
-# never exits; tini as PID 1 forwards it and reaps.
-exec "$engine" run --rm --init --platform "$platform" "${tty_flags[@]}" \
+# never exits; tini as PID 1 forwards it and reaps. --pids-limit=-1: the
+# engine's default cap (2048 tasks under podman) is a dozen WebKitGTK
+# windows' threads, and the WebKit smoke runs one per core
+# (tools/smoke-webkit.py, SMOKE_JOBS); a cargo build at full -j comes near it too.
+# --shm-size: broadway's and WebKit's window buffers live in /dev/shm, and
+# the default 64 MB holds a few windows: past it a worker dies of SIGBUS.
+exec "$engine" run --rm --init --pids-limit=-1 --shm-size=4g --platform "$platform" "${tty_flags[@]}" \
     "${user_args[@]}" \
     -e HOME=/tmp \
     -e ANOTHERIM_IN_CONTAINER=1 \

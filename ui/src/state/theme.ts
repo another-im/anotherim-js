@@ -1,12 +1,11 @@
 /**
  * The theme: Night or Day (the user, 2026-10-12: "Let's keep two themes:
  * day and night"), or following the system's light or dark choice (Day by
- * day, Night by night). Two switches in Preferences, Chats and appearance
- * (the user, later on 2026-10-12): "Follow the system", on by default, and
- * "Night mode", which picks by hand once following is off. Nothing stored
- * follows the system; a theme stored by hand -- Night or Day, or an old
- * palette mapped to one -- is following off with that theme, so a pick
- * made before the switches keeps its theme.
+ * day, Night by night). One choice in Settings, Appearance (the user,
+ * 2026-10-27, replacing the two switches of 2026-10-12): System, the
+ * default, Day or Night. Nothing stored follows the system; a theme stored
+ * by hand -- Night or Day, or an old palette mapped to one -- is that
+ * theme, so a pick made before keeps its theme.
  * They replace the ten palettes of 2026-09-28 (five light, five dark): Night
  * is the one that was `twilight`, Day the old `day` for the window and
  * `ocean` for the chat side (`styles/theme.css`). The accent colour drawn
@@ -114,7 +113,7 @@ export function systemTheme(): Theme {
     return systemDark() ? SYSTEM_DARK : SYSTEM_LIGHT;
 }
 
-/** True while the switch to follow the system is on: the default, with nothing picked. */
+/** True while System is the choice: the default, with nothing picked. */
 export function followsSystem(): boolean {
     const p = pick();
     return p === SYSTEM || p === null;
@@ -174,7 +173,7 @@ export function onThemeChange(fn: () => void): () => void {
     return () => listeners.delete(fn);
 }
 
-/** Follow the system's changes for as long as the switch is on. */
+/** Follow the system's changes for as long as System is the choice. */
 export function watchSystemTheme(): void {
     if (typeof matchMedia !== 'function') return;
     const mq = matchMedia('(prefers-color-scheme: dark)');

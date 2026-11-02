@@ -3,7 +3,8 @@ import './styles/app.css';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { startAccent } from './state/accent.js';
 import { applyScale } from './state/scale.js';
-import { setLanguage, t } from './i18n/index.js';
+import { setLanguage } from './i18n/index.js';
+import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
 
 /**
@@ -39,19 +40,26 @@ async function start(): Promise<void> {
         startConsoleWindow();
         return;
     }
+    // A call's own window on the desktop (state/call-window.ts): the call
+    // alone, over the main window's backend.
+    if (new URLSearchParams(location.search).get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
+        const { startCallWindow } = await import('./call-window.js');
+        await startCallWindow();
+        return;
+    }
     const { main } = await import('./boot.js');
     await main();
 }
 
 void start().catch((err: unknown) => {
-    // Nothing above has a place to put a boot failure, so say it in the page.
+    // Nothing above has a place to put a boot failure, so say it in the page,
+    // with a Retry, and one retry of its own per launch (state/boot-failure.ts).
     // A store another tab holds is not a failure of this one: the backend
     // runs in one tab at a time (worker/web/store.js), so say where it is.
-    document.body.textContent =
-        (err as { code?: string } | null)?.code === 'store-busy'
-            ? t('another.im is already open in another tab. Use that tab, or close it and reload this one.')
-            : t('another.im failed to start: {error}', {
-                  error: err instanceof Error ? err.message : String(err),
-              });
+    try {
+        showBootFailure(err);
+    } catch {
+        document.body.textContent = String(err);
+    }
     console.error(err);
 });

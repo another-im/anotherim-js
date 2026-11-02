@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { encodeAvatar } from '../state/account-settings.js';
 import { profileSetup, type ProfileSetup } from '../state/profile-setup.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
 import { formStyles } from './form-styles.js';
@@ -28,10 +28,6 @@ export class AimProfileSetup extends LitElement {
         css`
             :host {
                 display: contents;
-            }
-
-            aim-sheet {
-                --sheet-width: 400px;
             }
 
             .photo {
@@ -113,9 +109,9 @@ export class AimProfileSetup extends LitElement {
     override render() {
         const p = this.#profile;
         if (!p) return nothing;
-        return html`<aim-sheet heading=${t('This is you')}>
+        return html`<aim-sheet data-sheet="profile-setup" heading=${t('This is you')}>
             <input type="file" accept="image/*" @change=${this.#picked} />
-            <button type="button" class="photo" title=${t('Choose a picture')} @click=${this.#choose}>
+            <button type="button" class="photo" title=${t('Choose a picture')} aria-label=${t('Choose a picture')} @click=${this.#choose}>
                 ${p.hasPhoto ? html`<img alt="" src=${p.photoSource} />` : html`<span>${t('No picture')}</span>`}
             </button>
             <div class="photo-actions">
@@ -188,7 +184,7 @@ export class AimProfileSetup extends LitElement {
     }
 }
 
-registerSheet('profile-setup', (_props, { store, close }) => {
+registerDialog('profile-setup', { surfaces: ['modal'], width: '400px' }, (_props, { store, close }) => {
     return html`<aim-profile-setup .store=${store} .done=${close}></aim-profile-setup>`;
 });
 

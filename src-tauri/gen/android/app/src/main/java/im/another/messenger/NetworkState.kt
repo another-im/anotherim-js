@@ -103,6 +103,17 @@ class NetworkState {
     }
 
     /**
+     * Whether a default network with these capabilities is metered, as the
+     * page's auto-download asks it (ShellBridge.metered, state/metered.ts):
+     * not when the system says NOT_METERED, or TEMPORARILY_NOT_METERED (a
+     * mobile plan's unmetered spell), and not without a network at all --
+     * nothing downloads there anyway, and a false "metered" would hold the
+     * pictures after the network comes back. Conversations' Wi-Fi rule.
+     */
+    fun metered(hasNetwork: Boolean, notMetered: Boolean, temporarilyNotMetered: Boolean): Boolean =
+      hasNetwork && !notMetered && !temporarilyNotMetered
+
+    /**
      * Whether a request's reply (NativeCalls.request) says the backend was
      * not there yet -- a callback before the Tauri app's setup has made it,
      * or a backend busy past the shell's timeout -- rather than that it

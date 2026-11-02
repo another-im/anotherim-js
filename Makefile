@@ -31,7 +31,7 @@ HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android bundle-android-gms \
                  docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
-ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms
+ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms coverage-android
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
 # macOS has no build image (a container engine there runs Linux), so a Mac
@@ -214,12 +214,23 @@ WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtackymedia_webrtc.so
 LINK_ROOT ?= $(if $(filter libtacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
 LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 
+# The Rust profile of the backend's own crate (tacky-core: the stream, the
+# XML and JSON, the keyring). libtacky's deps.mk defaults it to debug, for
+# iterating on libtacky itself; an app links the release one, as the Android,
+# Windows, iOS and wasm lanes already do through their own makefiles. Until
+# 0.7.16 the host lane (make app, the AppImage, the Flatpak) left it unsaid
+# and shipped a debug tacky-core, whose XML parse is about six times slower:
+# a day's archive catch-up took the laptop twice the iPhone's time (the
+# user, 2026-10-30). BACKEND_PROFILE=debug asks for the old one.
+BACKEND_PROFILE ?= release
+
 # What the backend's make is told. On the command line, because tcl.mk
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.
 BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
     LIBRESSL_BUILD=$(BACKEND_ABS)/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     TACKY_MEDIA_BUILD=$(BACKEND_ABS)/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
-    CARGO_TARGET_DIR=$(BACKEND_ABS)/target LIBOUT=$(ROOT_LIBTACKY) \
+    CARGO_TARGET_DIR=$(BACKEND_ABS)/target CARGO_PROFILE=$(BACKEND_PROFILE) \
+    LIBOUT=$(ROOT_LIBTACKY) \
     $(if $(JOBS),JOBS=$(JOBS))
 
 # The worker's tarballs and wasm cargo tree follow the nested backend's
@@ -242,17 +253,17 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
+.PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
-        test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit release-check i18n-extract i18n-check \
+        test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
-        coverage coverage-ui coverage-shell
+        coverage coverage-ui coverage-shell coverage-shell-all coverage-android
 
 
-# `make` alone is the browser client (README.md, "From this clone"); `make
+# `make` alone is the browser client (docs/building.md, "In containers"); `make
 # help` lists the rest.
 .DEFAULT_GOAL := all
 
@@ -286,6 +297,36 @@ tacky-checkout:
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
 	fi
+
+# Every release target first checks that the nested backend is the one this
+# tree pins (the audit of 2026-10-27, S4): tools/check-pins.sh fails, naming
+# both commits, when libtacky/ is at another commit than the gitlink
+# (`git rev-parse HEAD:libtacky`) or a tracked file of it changed -- a
+# release built so ships another backend than its notes and its About page
+# say, as 0.3.7's apk did. In the container docker/run.sh hands in what git
+# says on the host (ANOTHER_IM_TACKY_HEAD/_PIN/_DIRTY).
+#
+# Skipped for a backend from outside this checkout, the caller's to pin:
+# where make builds itself (the container, HOST=1) a TACKY that resolved to
+# another tree (TACKY_ROOT, TACKY, a sibling ../libtacky); on the host, which
+# hands the build to an image that sees this checkout alone, TACKY_ROOT, and
+# for the Windows targets the sibling they mount (WIN_TACKY_HOST). And for
+# TACKY_UNPINNED=1, a build that is no release; the override reaches the
+# makes the bundle-* targets start in an image as ANOTHER_IM_TACKY_UNPINNED.
+ifeq ($(TACKY_UNPINNED),1)
+export ANOTHER_IM_TACKY_UNPINNED := 1
+endif
+PIN_OUTSIDE = $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),$(filter-out libtacky,$(TACKY)),$(TACKY_ROOT))
+PIN_SKIP = $(if $(filter 1,$(TACKY_UNPINNED) $(ANOTHER_IM_TACKY_UNPINNED)),TACKY_UNPINNED=1,$(if $(PIN_OUTSIDE),the backend is $(PIN_OUTSIDE)))
+
+## check-pins: fail unless libtacky/ is the commit this tree pins, unchanged
+##   (every release target runs it; TACKY_UNPINNED=1 skips it)
+check-pins:
+	@if [ -n "$(PIN_SKIP)" ]; then echo "check-pins: skipped, $(PIN_SKIP)"; exit 0; fi; \
+	if [ ! -f libtacky/Makefile ]; then \
+	    echo "==> fetching the nested backend (libtacky)"; git submodule update --init libtacky || exit 1; \
+	fi; \
+	tools/check-pins.sh
 
 # ---------------------------------------------------------------------------
 # The backend, from the nested checkout (or whichever TACKY resolved).
@@ -366,9 +407,25 @@ MOCKDIST := build/ui-mock
 build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
-## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
+## check: tsc --noEmit over the UI, then the language catalogues (i18n-check).
+##   No network and no audit: a new advisory blocks a release (release-check),
+##   not everyday coding (the user, 2026-10-27)
 check: i18n-check $(UI_MODULES)
 	cd $(UI) && $(NPM) run check
+
+## release-check: what a release needs beyond check: the nested libtacky is the
+##   pinned commit (check-pins) and the RustSec audit passes (audit, online)
+release-check: check-pins audit
+	@echo "release-check: pins and audit passed"
+
+## audit: src-tauri/Cargo.lock against the RustSec advisory database, fetched
+##   afresh into build/advisory-db (tools/cargo-audit.sh; cargo-audit pinned in
+##   the web image). A vulnerability fails, unmaintained, unsound and yanked
+##   warn; audit.toml is the allow-list, each entry with a reason and a date. A
+##   database that cannot be fetched fails; AUDIT_OFFLINE=1 uses the cached one.
+##   The nested libtacky's crates are its own gate's (its make audit)
+audit:
+	tools/cargo-audit.sh $(TAURI)/Cargo.lock
 
 # The language packs (ui/src/i18n, docs/i18n.md). The extractor reads every
 # t('...') and tn('...', '...', n) in ui/src and rewrites en.json from them;
@@ -401,7 +458,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback aumid device_key presence_key device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows profile video_frames nvidia_wayland
+SHELL_TEST_MODULES := loopback aumid device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -426,6 +483,33 @@ coverage-shell:
 	    $(foreach m,$(SHELL_TEST_MODULES),$(if $(filter $(firstword $(SHELL_TEST_MODULES)),$(m)),,-object) $(COV_DIR)/shell/$(m)-test) \
 	    --ignore-filename-regex='/rustc/|/\.cargo/|/rustlib/' | tee $(COV_DIR)/shell/report.txt
 
+## coverage-android: the Kotlin's JVM tests (plain JUnit and Robolectric) under JaCoCo, both push
+##   flavors, in the android image: $(COV_DIR)/android/report.txt. Needs what `make apk` left in
+##   gen/android (Tauri's generated activity, tauri.build.gradle.kts, libs/webrtc.jar)
+ANDROID_PROJECT := $(TAURI)/gen/android
+ANDROID_APP     := $(ANDROID_PROJECT)/app
+coverage-android:
+	@for f in $(ANDROID_APP)/tauri.build.gradle.kts $(ANDROID_PROJECT)/tauri.settings.gradle $(ANDROID_APP)/libs/webrtc.jar \
+	    $(ANDROID_APP)/src/main/java/im/another/messenger/generated/WryActivity.kt; do \
+	    test -e $$f || { echo "coverage-android: $$f is missing; it is what \`make apk\` generates and stages" >&2; exit 1; }; done
+	cd $(ANDROID_PROJECT) && ./gradlew --no-daemon -q \
+	    :app:createUniversalFreeDebugUnitTestCoverageReport :app:createUniversalGmsDebugUnitTestCoverageReport
+	rm -rf $(COV_DIR)/android && mkdir -p $(COV_DIR)/android
+	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalFree/debug $(COV_DIR)/android/free
+	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalGms/debug $(COV_DIR)/android/gms
+	$(PYTHON) tools/jacoco-summary.py $(COV_DIR)/android/free/report.xml:$(ANDROID_APP)/src/main:$(ANDROID_APP)/src/free \
+	    $(COV_DIR)/android/gms/report.xml:$(ANDROID_APP)/src/gms | tee $(COV_DIR)/android/report.txt
+
+## coverage-shell-all: every module of src-tauri/src, the libtacky binding
+##   and the Tauri glue too, its library tests against a fake backend
+##   (feature fake-tacky) and the glue's on the real app under GTK's broadway
+##   display and a session bus of their own: $(COV_DIR)/shell-all/report.txt
+##   (tools/coverage-shell-all.sh). Linux's build: the macOS, Windows and
+##   Android modules are not compiled here and so not counted.
+coverage-shell-all:
+	@test -n "$(LLVM_PROFDATA)" -a -n "$(LLVM_COV)" || { echo "coverage-shell-all: no llvm-profdata/llvm-cov on PATH" >&2; exit 1; }
+	tools/coverage-shell-all.sh $(COV_DIR)/shell-all $(LLVM_PROFDATA) $(LLVM_COV)
+
 # The embed test wants the archive, which is libtacky's whole build (its
 # `make`; the a/v stack included). A clone that only builds the browser client
 # has no reason to make it, so `test` runs the embed test when the archive is
@@ -434,7 +518,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the files dropped on a window and what a window may load, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, the Windows toasts' AppUserModelID and its registry key, the session's lock on macOS and Windows and what it asks of libtacky, a pasted picture's clipboard target, the window frame's defaults and macOS's title-bar double-click, the backend's frames gathered into runs for the page, and shared out among the page windows), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the files dropped on a window and what a window may load, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, the Windows toasts' AppUserModelID and its registry key, the session's lock on macOS and Windows and what it asks of libtacky, a pasted picture's clipboard target, the window frame's defaults and macOS's title-bar double-click, the backend's frames gathered into runs for the page, and shared out among the page windows, the call window's places, tile corners and kept size), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -455,6 +539,12 @@ worker-host: tacky-checkout
 ## test-worker: the five worker suites (boot, omemo, host, store, page), under node
 test-worker: tacky-checkout
 	$(WORKER_MAKE) test
+
+## coverage-worker: the worker suites under V8 coverage, and the line coverage
+##   of the worker's own JavaScript (web/*.js, js/*.js) per file;
+##   COVERAGE_MIN=<percent> fails below it, COVERAGE_LINES=1 lists the misses
+coverage-worker: tacky-checkout
+	$(WORKER_MAKE) coverage $(if $(COVERAGE_MIN),COVERAGE_MIN=$(COVERAGE_MIN)) $(if $(COVERAGE_LINES),COVERAGE_LINES=$(COVERAGE_LINES))
 
 # ---------------------------------------------------------------------------
 # The web client: the UI and the wasm backend, ready for any static server.
@@ -555,9 +645,20 @@ bench-store: web
 	@test -f build/bench-seed/manifest.json || { $(WORKER_MAKE) boot && $(NODE) tools/bench-store-seed.mjs build/bench-seed; }
 	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
 
-## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack)
+## bench-catchup: time the page in WebKitGTK under an account catch-up's frames, played by the mock
+##   (tools/bench-catchup-webkit.py; BENCH_MODES=archive,archive+console,live BENCH_PAGES=10 BENCH_GAP=1450 BENCH_CHATS=40);
+##   the steady-state scenarios are modes too (BENCH_MODES=list40,chat200,typing,... BENCH_SPAN=20000, the list in the tool)
+bench-catchup: build-mock
+	$(PYTHON) tools/bench-catchup-webkit.py $(MOCKDIST)
+
+## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack;
+##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default)
 webkit-smoke: build-mock
 	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(MOCKDIST)
+
+## screenshots: the README's pictures, the mock's showcase world in WebKitGTK, into docs/screenshots (SHOTS_ONLY=file.png,...)
+screenshots: build-mock
+	$(PYTHON) tools/screenshots.py $(MOCKDIST)
 
 ## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)
@@ -598,11 +699,11 @@ app: build
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES)
 
 ## app-release: the same, optimised
-app-release: build
+app-release: check-pins build
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES) --release
 
 ## bundle: a .deb and an AppImage on this machine (needs the tauri CLI)
-bundle: build
+bundle: check-pins build
 	cd $(TAURI) && TACKY_ROOT=$(LINK_ROOT) $(CARGO) tauri build --features $(TAURI_FEATURES)
 
 # ---------------------------------------------------------------------------
@@ -623,7 +724,7 @@ bundle: build
 ## docker-build: in this clone's images -- the backend, dist/web and the web
 ##   tarball (docker/in-image.sh, the web image), then the Tauri AppImage
 ##   (bundle-appimage, the appimage image)
-docker-build:
+docker-build: check-pins
 	docker/run.sh docker/in-image.sh
 	$(MAKE) --no-print-directory bundle-appimage
 
@@ -639,7 +740,7 @@ docker-image:
 
 ## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
 ##   over this clone's backend (in an image: docker/appimage.sh)
-appimage: libtacky webrtc
+appimage: check-pins libtacky webrtc
 	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
 
 # The release AppImage: `make appimage` in docker/appimage.Dockerfile (Rocky
@@ -658,7 +759,7 @@ APPIMAGE_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' webrtc.mk)
 ## bundle-appimage: the same, from outside: `make appimage` in this clone's
 ##   appimage image (docker/appimage.Dockerfile, Rocky Linux 9: a bundle that
 ##   runs on glibc 2.35 and later, and on EL9's 2.34)
-bundle-appimage:
+bundle-appimage: check-pins
 	WEBRTC_PREBUILT=/src/build/backend/webrtc/$(APPIMAGE_WEBRTC_RELEASE) \
 	ANOTHER_IM_APPIMAGE_TARGET_DIR=/src/src-tauri/target-appimage \
 	    docker/run.sh appimage make appimage BACKEND=build/backend-appimage
@@ -679,7 +780,7 @@ bundle-appimage:
 ## bundle-flatpak: the Tauri shell as dist/another-im-tauri-<version>-x86_64.flatpak
 ##   (flatpak/build.sh in this clone's flatpak image, docker/flatpak.sh; the
 ##   webrtc backend and ui/node_modules from the web image first)
-bundle-flatpak:
+bundle-flatpak: check-pins
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
 	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak docker/flatpak.sh
 
@@ -755,7 +856,7 @@ TACKY_MEDIA_MAKE = $(MAKE) -C $(TACKY_ABS)/tacky-media BUILD_DIR=$(BACKEND_ABS)/
     $(if $(JOBS),JOBS=$(JOBS))
 TACKY_MEDIA_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' $(TACKY_ABS)/tacky-media/webrtc.mk)
 
-libtacky-android webrtc-android apk apk-gms: MAKEOVERRIDES :=
+libtacky-android webrtc-android apk apk-gms coverage-android: MAKEOVERRIDES :=
 
 ## libtacky-android: build/backend/root/dist/libtacky-android.a through the
 ##   backend's platforms/android.mk (in the android image)
@@ -791,29 +892,29 @@ webrtc-android: tacky-checkout
 ##   when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS / _KEYSTORE_PASS are set
 ##   (anotherim-desktop's release.env has them), unsigned otherwise;
 ##   ANOTHER_IM_ANDROID_DEBUG=1 is gradle's debug apk (its debug key) instead
-apk: libtacky-android webrtc-android
+apk: check-pins libtacky-android webrtc-android
 	ANOTHER_IM_ANDROID_PUSH=free TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
 ## apk-gms: the same as dist/another-im-tauri-<version>-gms[-unsigned].apk,
 ##   the gms build: FCM where no UnifiedPush distributor is installed; needs
 ##   ANOTHER_IM_GOOGLE_SERVICES, the Firebase project's google-services.json
-apk-gms: libtacky-android webrtc-android
+apk-gms: check-pins libtacky-android webrtc-android
 	ANOTHER_IM_ANDROID_PUSH=gms TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
 # ANDROID_RUN, the android image with the keystore: "Where make runs" above.
 
 ## docker-android: in this clone's android image -- the backend for bionic,
 ##   its webrtc media backend and the apk (docker/in-image-android.sh)
-docker-android:
+docker-android: check-pins
 	@$(ANDROID_RUN) docker/in-image-android.sh
 
 ## bundle-android: the same, from outside: `make apk` in the android image
-bundle-android:
+bundle-android: check-pins
 	@$(ANDROID_RUN) make apk
 
 ## bundle-android-gms: `make apk-gms` in the android image, with the file
 ##   ANOTHER_IM_GOOGLE_SERVICES names mounted there
-bundle-android-gms:
+bundle-android-gms: check-pins
 	@$(ANDROID_RUN) make apk-gms
 
 # ---------------------------------------------------------------------------
@@ -891,7 +992,7 @@ webrtc-win: tacky-checkout
 ##   and the same files as the portable (no-install) zip beside it, over this
 ##   clone's backend, or a sibling libtacky's (in the windows image:
 ##   docker/tauri-windows.sh, docker/windows-portable.sh)
-windows-setup: $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
+windows-setup: check-pins $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
 	TACKY_ROOT=$(LINK_ROOT) docker/tauri-windows.sh
 
 ## windows-smoke: under wine, headless (in the windows image:
@@ -918,16 +1019,18 @@ endif
 # superproject the container builds the nested backend, as docker-build does.)
 WIN_TACKY_HOST := $(if $(TACKY_ROOT),$(abspath $(TACKY_ROOT)),$(if $(wildcard ../libtacky/Makefile),$(abspath ../libtacky)))
 WIN_RUN = $(if $(WIN_TACKY_HOST),ANOTHER_IM_TACKY=$(WIN_TACKY_HOST) )docker/run.sh windows
+# The sibling they mount is the caller's to pin (check-pins, above).
+docker-windows bundle-windows: PIN_OUTSIDE = $(WIN_TACKY_HOST)
 
 ## docker-windows: in the windows image -- the backend for Windows (unless a
 ##   sibling libtacky built it), the installer, and the smoke run under wine
 ##   (docker/in-image-windows.sh; ANOTHER_IM_WIN_SMOKE=0 skips the smoke)
-docker-windows:
+docker-windows: check-pins
 	$(WIN_RUN) docker/in-image-windows.sh
 
 ## bundle-windows: the same without the smoke run: `make windows-setup` in the
 ##   windows image, dist/another-im-tauri-<version>-x86_64-setup.exe
-bundle-windows:
+bundle-windows: check-pins
 	$(WIN_RUN) make windows-setup JOBS=$${JOBS:-$$(nproc)}
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
@@ -964,12 +1067,29 @@ MACOS_TARGET ?= aarch64-apple-darwin
 # tauri's create-dmg skip the Finder styling, which fails (-10810) outside a
 # logged-in GUI session.
 MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtackymedia_webrtc.dylib
+#
+# Tauri leaves the bundle with the linker's ad hoc signature, which the
+# keychain knows by the code's hash: each new build is a new app to it, and
+# "another.im wants to access key ... in your keychain" comes back after
+# every update, "Always Allow" or not (docs/macos.md, "A stable signature
+# without a Developer ID"). Where the build Mac has its own identity
+# (tools/macos-local-identity.sh, MACOS_SIGNING_DIR), the bundle is signed
+# with it too, into bundle/signed/ beside Tauri's: the .app and a .dmg.
+MACOS_SIGNING_DIR ?= $(HOME)/.another-im-signing
+MACOS_SIGNING_NAME ?= another.im local
+MACOS_BUNDLE = $(TAURI)/target/$(MACOS_TARGET)/release/bundle
 
 ifeq ($(UNAME_S),Darwin)
-## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS)
-bundle-macos: build $(LIBTACKY) $(MACOS_WEBRTC)
+## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS); signed with the build Mac's own identity too, where it has one
+bundle-macos: check-pins build $(LIBTACKY) $(MACOS_WEBRTC)
 	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
 	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtackymedia_webrtc.dylib"}}}'
+	@if [ -f "$(MACOS_SIGNING_DIR)/signing.keychain-db" ]; then \
+	    tools/sign-macos.sh -n -k "$(MACOS_SIGNING_DIR)/signing.keychain-db" -i "$(MACOS_SIGNING_NAME)" \
+	        -e $(TAURI)/Entitlements.plist -o $(MACOS_BUNDLE)/signed $(MACOS_BUNDLE)/macos/another.im.app; \
+	else \
+	    echo "bundle-macos: no $(MACOS_SIGNING_DIR)/signing.keychain-db, so the bundle keeps its ad hoc signature (tools/macos-local-identity.sh makes one)"; \
+	fi
 
 ifeq ($(LINK_ROOT),$(TACKY_ABS))
 $(MACOS_WEBRTC):
@@ -1012,7 +1132,7 @@ endif
 # missing rather than failing later with something less obvious.
 ifneq ($(filter libtacky,$(TACKY)),libtacky)
 $(LIBTACKY):
-	@echo "$@ is missing. Build the backend (its README.md, \"From this clone\"):"; \
+	@echo "$@ is missing. Build the backend (its docs/building.md, \"Building\"):"; \
 	 echo "    make -C $(TACKY)        # dist/libtacky.a"; \
 	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1

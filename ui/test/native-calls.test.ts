@@ -178,6 +178,52 @@ describe('with the Android app', () => {
         expect(native.route).toBe('wired');
     });
 
+    it('picks a route through the shell, and keeps the routes the shell offers', async () => {
+        const { shell, calls } = fakeShell({
+            callAudioRoutes: () => 'earpiece,speaker,bluetooth,nonsense',
+            callSetRoute: (r) => {
+                calls.push(['callSetRoute', r]);
+                return r;
+            },
+        });
+        const { native } = await booted(shell);
+        expect(native.routes).toEqual(['earpiece', 'speaker', 'bluetooth']);
+        const heard: string[] = [];
+        native.onRoute((r) => heard.push(r));
+        native.setRoute('bluetooth');
+        expect(calls).toEqual([['callSetRoute', 'bluetooth']]);
+        expect(native.route).toBe('bluetooth');
+        // A headset unplugged: the same route, fewer choices, still told.
+        androidCallbacks().__anotherCallAudioRoute!('bluetooth', ['earpiece', 'speaker', 'bluetooth', 'wired']);
+        expect(native.routes).toEqual(['earpiece', 'speaker', 'bluetooth', 'wired']);
+        expect(heard).toEqual(['bluetooth', 'bluetooth']);
+    });
+
+    it('falls back to the speaker switch on a shell without the picker', async () => {
+        const { shell, calls } = fakeShell();
+        const { native } = await booted(shell);
+        expect(native.routes).toEqual([]);
+        native.setRoute('speaker');
+        native.setRoute('earpiece');
+        expect(calls).toEqual([
+            ['callSpeaker', 'true'],
+            ['callSpeaker', 'false'],
+        ]);
+    });
+
+    it('tells the shell when our microphone is muted or unmuted here', async () => {
+        const muted: boolean[] = [];
+        const { shell } = fakeShell({ callMuted: (m) => void muted.push(m) });
+        const { transport, store } = await booted(shell);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's1', from: PAVEL, video: false });
+        const key = Object.keys(store.state.calls)[0]!;
+        store.callEngine.markMuted(true);
+        store.callEngine.markMuted(true);
+        expect(store.state.calls[key]!.muted).toBe(true);
+        store.callEngine.markMuted(false);
+        expect(muted).toEqual([true, false]);
+    });
+
     it('offers the lock-screen setting only where the system withholds it', async () => {
         const allowed = await booted(fakeShell().shell);
         expect(allowed.native.fullScreenAllowed()).toBe(true);

@@ -55,6 +55,7 @@ const NAMES = {
     code: 'code',
     terminal: 'terminal',
     tag: 'hash',
+    tags: 'tags',
     // Navigation and the window.
     close: 'x',
     add: 'plus',
@@ -85,6 +86,10 @@ const NAMES = {
     crown: 'crown',
     atSign: 'at-sign',
     sticker: 'sticker',
+    // The attach menu's place and contact (libtacky 1.1.5); a bot's commands.
+    mapPin: 'map-pin',
+    contactCard: 'contact',
+    slashCommand: 'square-slash',
     eye: 'eye',
     eyeOff: 'eye-off',
     login: 'log-in',
@@ -97,6 +102,7 @@ const NAMES = {
     desktop: 'monitor',
     smartphone: 'smartphone',
     globe: 'globe',
+    cloudOff: 'cloud-off',
     // Calls and media.
     call: 'phone',
     callEnd: 'phone-off',
@@ -105,6 +111,8 @@ const NAMES = {
     mic: 'mic',
     micOff: 'mic-off',
     volumeUp: 'volume-2',
+    bluetooth: 'bluetooth',
+    headphones: 'headphones',
     volumeOff: 'volume-x',
     videoCam: 'video',
     videoCamOff: 'video-off',

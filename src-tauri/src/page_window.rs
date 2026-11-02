@@ -11,16 +11,26 @@
 //! - the close of a page window ([`on_close_requested`]): the others stay;
 //!   the main window, with another shown, is hidden rather than closed (its
 //!   page keeps the notices, the tray and the push); the last one shown
-//!   follows the tray's rule (`tray.rs`).
+//!   follows the tray's rule (`tray.rs`) -- once no call has a window of
+//!   its own any more: under a call window the main window hides, a window
+//!   beside it closes, and the rule runs as the last call window goes
+//!   ([`call_window_gone`]; delta audit M2).
 //! - the focus ([`on_focus`]): kept for a second launch, which brings up the
 //!   window used last, and told to the main window's page, whose notices
 //!   stay down while any of the app's windows is in front.
 //!
 //! The desktop's alone: Android runs one activity, and a browser opens a tab.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::call_windows;
 use crate::page_windows::{self, CloseStep, Recent};
+
+/// A close of the last page window took `AfterCall`: the tray's rule waits
+/// for the last call window to go.
+static AFTER_CALL: AtomicBool = AtomicBool::new(false);
 
 /// The page windows by when they last had the focus.
 pub(crate) static RECENT: Recent = Recent::new();
@@ -29,8 +39,10 @@ pub(crate) static RECENT: Recent = Recent::new();
 /// the focus: `{label, focused}`.
 const FOCUS_EVENT: &str = "page-window://focus";
 
+/// Shared with the call windows (call_window.rs), whose pages take a
+/// block of request tokens from the same numbers.
 #[cfg(desktop)]
-static NUMBERS: page_windows::Numbers = page_windows::Numbers::new();
+pub(crate) static NUMBERS: page_windows::Numbers = page_windows::Numbers::new();
 
 /// Open another page window on `acc` (the account in front when empty).
 /// Answers the new window's label.
@@ -67,11 +79,11 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
     }
 }
 
-/// Whether another page window than `label` is shown.
-fn others_shown(app: &AppHandle, label: &str) -> usize {
+/// How many other windows than `label` that `kind` takes are shown.
+fn shown_besides(app: &AppHandle, label: &str, kind: fn(&str) -> bool) -> usize {
     app.webview_windows()
         .iter()
-        .filter(|(l, w)| l.as_str() != label && page_windows::is_page(l) && w.is_visible().unwrap_or(false))
+        .filter(|(l, w)| l.as_str() != label && kind(l) && w.is_visible().unwrap_or(false))
         .count()
 }
 
@@ -80,19 +92,31 @@ fn others_shown(app: &AppHandle, label: &str) -> usize {
 pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
     let app = window.app_handle();
     let label = window.label();
-    match page_windows::on_close(label, others_shown(app, label)) {
+    let pages = shown_besides(app, label, page_windows::is_page);
+    let calls = shown_besides(app, label, call_windows::is_call_label);
+    match page_windows::on_close(label, pages, calls) {
         CloseStep::Close => false,
         CloseStep::HideMain => {
             let _ = window.hide();
-            crate::tray::refresh(app);
+            crate::tray::refresh_as(app, false);
+            true
+        }
+        CloseStep::AfterCall { close_it } => {
+            // A call has its own window: the chats go out of sight, the
+            // call goes on, and the tray's rule waits for its window.
+            AFTER_CALL.store(true, Ordering::SeqCst);
+            if close_it {
+                return false;
+            }
+            let _ = window.hide();
+            crate::tray::refresh_as(app, false);
             true
         }
         CloseStep::TrayRule { close_it: false } => {
-            // The main window, last shown: as it always closed.
+            // The main window, last shown: as it always closed (the tray's
+            // close says the Show / Hide item's word itself).
             crate::console_window::close_all(app);
-            let taken = app.get_webview_window(label).is_some_and(|w| crate::tray::on_close_requested(app, &w));
-            crate::tray::refresh(app);
-            taken
+            app.get_webview_window(label).is_some_and(|w| crate::tray::on_close_requested(app, &w))
         }
         CloseStep::TrayRule { close_it: true } => {
             // A window beside a hidden main one, last shown: it closes, and
@@ -119,6 +143,29 @@ pub(crate) fn on_focus(window: &tauri::Window, focused: bool) {
 /// A page window is gone.
 pub(crate) fn gone(label: &str) {
     RECENT.forget(label);
+}
+
+/// A call window (`label`) is gone: the tray's rule a close of the last
+/// page window left waiting runs now, unless a page window is shown again
+/// or another call still has its window.
+pub(crate) fn call_window_gone(app: &AppHandle, label: &str) {
+    if !AFTER_CALL.load(Ordering::SeqCst) {
+        return;
+    }
+    let pages = shown_besides(app, label, page_windows::is_page);
+    let calls = shown_besides(app, label, call_windows::is_call_label);
+    if pages > 0 {
+        // Brought back meanwhile (the tray, a notice): nothing waits any more.
+        AFTER_CALL.store(false, Ordering::SeqCst);
+        return;
+    }
+    if !page_windows::after_call_window(true, pages, calls) {
+        return;
+    }
+    AFTER_CALL.store(false, Ordering::SeqCst);
+    if !crate::tray::last_window_closed(app) {
+        crate::console_window::close_all(app);
+    }
 }
 
 /// The page window a second launch brings up: the one used last that is

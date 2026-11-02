@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { messageBody } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -9,6 +9,7 @@ import { AimAppShell } from '../src/views/app-shell.js';
 import { stopOnPageHide } from '../src/boot.js';
 import { dismissTopLayer } from '../src/state/shell.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
+import { WAIT } from './timing.js';
 
 /**
  * The whole client, booted the way `main.ts` boots it: a backend over the mock
@@ -38,10 +39,10 @@ async function child<K extends keyof HTMLElementTagNameMap>(
     return el.shadowRoot!;
 }
 
-/** The add-account sheet, as the list header opens it: the name, then "Add an account…". */
+/** The add-account sheet, as the list header opens it: a right-click on the account row (the aux menu), then "Add an account…". */
 async function addAccountFromHeader(shell: AimAppShell): Promise<void> {
     const list = await child(shell, 'aim-chat-list');
-    list.querySelector<HTMLButtonElement>('.me')!.click();
+    list.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
     shell.store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
     await shell.updateComplete;
 }
@@ -71,7 +72,7 @@ describe('boot', () => {
         document.body.replaceChildren(shell);
         await shell.updateComplete;
         const gate = await child(shell, 'aim-storage-gate');
-        expect(gate.textContent).toContain('Opening your message store');
+        expect(gate.textContent).toContain('Loading…');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         await backend.stop();
     });
@@ -94,12 +95,12 @@ describe('boot', () => {
         const { shell, store, backend } = await boot();
         const list = await child(shell, 'aim-chat-list');
         list.querySelector<HTMLButtonElement>('li button')!.click();
-        await new Promise((r) => setTimeout(r, 20));
-        await shell.updateComplete;
-
-        expect(store.state.openChat).toBe('pavel@another.im');
-        const view = await child(shell, 'aim-chat-view');
-        expect(view.querySelectorAll('aim-message-row').length).toBeGreaterThan(0);
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            expect(store.state.openChat).toBe('pavel@another.im');
+            const view = await child(shell, 'aim-chat-view');
+            expect(view.querySelectorAll('aim-message-row').length).toBeGreaterThan(0);
+        }, WAIT);
         // Phone layout keys off this attribute, so the shell must set it.
         expect(shell.dataset.pane).toBe('chat');
         await backend.stop();
@@ -118,25 +119,27 @@ describe('boot', () => {
         };
         const row = () => list.querySelector<HTMLButtonElement>('li button')!;
         row().click();
-        await new Promise((r) => setTimeout(r, 20));
-        await shell.updateComplete;
-        expect(caret()).toBe(true);
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            expect(caret()).toBe(true);
+        }, WAIT);
         // A click moves the focus to the button it lands on.
         row().focus();
         expect(caret()).toBe(false);
         row().click();
-        await new Promise((r) => setTimeout(r, 20));
-        expect(caret()).toBe(true);
+        await vi.waitFor(() => expect(caret()).toBe(true), WAIT);
         await backend.stop();
     });
 
     it("turns the header's dot green when the session connects", async () => {
         const { shell, backend } = await boot();
-        await new Promise((r) => setTimeout(r, 600));
-        await shell.updateComplete;
-        const list = await child(shell, 'aim-chat-list');
-        await (list.host as { updateComplete?: Promise<unknown> }).updateComplete;
-        expect(list.querySelector('.me .state--good')).toBeTruthy();
+        // The mock says connected half a second after the account is enabled.
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            const list = await child(shell, 'aim-chat-list');
+            await (list.host as { updateComplete?: Promise<unknown> }).updateComplete;
+            expect(list.querySelector('.me .state--good')).toBeTruthy();
+        }, WAIT);
         await backend.stop();
     });
 
@@ -163,12 +166,13 @@ describe('boot', () => {
         pw.dispatchEvent(new Event('input'));
         await card.updateComplete;
         root.querySelector('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 40));
-        await shell.updateComplete;
-
+        await vi.waitFor(() => expect(sent).toHaveLength(2), WAIT);
         expect(sent).toEqual(['added:new@example.org', 'enabled:new@example.org']);
         // The sheet closes once the account connected (the mock says so at the first pull).
-        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        }, WAIT);
         await backend.stop();
     });
 
@@ -227,18 +231,24 @@ describe('boot', () => {
         await card.updateComplete;
         expect(card.shadowRoot!.textContent).toContain('Asking another.im what it needs');
         // The mock's server answers `connect` with <Form> a moment later.
-        await new Promise((r) => setTimeout(r, 400));
-        await card.updateComplete;
+        await vi.waitFor(async () => {
+            await card.updateComplete;
+            expect(card.shadowRoot!.querySelector('.pow-note')).toBeTruthy();
+        }, WAIT);
 
         // The mock's server offers a proof of work beside the picture; the
         // proof answers unless the picture is asked for, as it is here.
         expect(card.shadowRoot!.querySelector('.pow-note')).toBeTruthy();
         card.shadowRoot!.querySelector<HTMLButtonElement>('.use-picture')!.click();
         // register set_challenge, then the new <Form> and its picture.
-        await new Promise((r) => setTimeout(r, 100));
-        await card.updateComplete;
-        const form = card.shadowRoot!.querySelector('aim-data-form')!;
-        await form.updateComplete;
+        await vi.waitFor(() => expect(frames).toEqual(['Form', 'Form', 'MediaReady']), WAIT);
+        const form = await vi.waitFor(async () => {
+            await card.updateComplete;
+            const f = card.shadowRoot!.querySelector('aim-data-form')!;
+            await f.updateComplete;
+            expect(f.shadowRoot!.querySelector<HTMLImageElement>('img.media')?.src).toMatch(/^data:image\/png;base64,/);
+            return f;
+        }, WAIT);
         const root = form.shadowRoot!;
         expect(root.querySelector('.prose')).toBeTruthy();
         expect(root.querySelector<HTMLInputElement>('#f-password')?.type).toBe('password');
@@ -270,13 +280,14 @@ describe('boot', () => {
         await form.updateComplete;
         await card.updateComplete;
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 450));
-        await shell.updateComplete;
-
+        await vi.waitFor(() => expect(frames).toHaveLength(4), WAIT);
         expect(frames).toEqual(['Form', 'Form', 'MediaReady', 'Success']);
         // Added and signed in with the form's own answers, and the sheet gone.
-        expect(store.state.accounts).toContain('newduck@another.im');
-        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            expect(store.state.accounts).toContain('newduck@another.im');
+            expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        }, WAIT);
         expect((await store.api.accountGet('newduck@another.im')).password).toBe('pond-pw');
         await backend.stop();
     });
@@ -296,10 +307,11 @@ describe('boot', () => {
         await composer.updateComplete;
         composer.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
 
-        await new Promise((r) => setTimeout(r, 50));
-        await shell.updateComplete;
-        const after = await child(shell, 'aim-chat-view');
-        expect(after.querySelectorAll('aim-message-row')).toHaveLength(before + 1);
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            const after = await child(shell, 'aim-chat-view');
+            expect(after.querySelectorAll('aim-message-row')).toHaveLength(before + 1);
+        }, WAIT);
         expect(messageBody(store.state.messages.at(-1)!)).toBe('typed in the browser');
         await backend.stop();
     });
@@ -318,12 +330,9 @@ describe('the storage gate', () => {
         await shell.updateComplete;
 
         expect(store.state.storageBlocked).toBe(true);
-        let gate = await child(shell, 'aim-storage-gate');
         // The store's slots are read first: whether it has a passphrase to ask for.
-        for (let i = 0; i < 50 && !gate.querySelector('#pass'); i++) {
-            await new Promise((r) => setTimeout(r, 5));
-            gate = await child(shell, 'aim-storage-gate');
-        }
+        await vi.waitFor(async () => expect((await child(shell, 'aim-storage-gate')).querySelector('#pass')).toBeTruthy(), WAIT);
+        const gate = await child(shell, 'aim-storage-gate');
         expect(gate.textContent).toContain('locked');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         // Nothing but `storage` is installed while the gate is up, so the UI
@@ -332,26 +341,28 @@ describe('the storage gate', () => {
         // A locked store cannot be walked past: there is no Cancel.
         expect(gate.querySelector('.cancel')).toBeFalsy();
 
-        const enter = async (passphrase: string) => {
+        /** The passphrase typed and sent, then a wait for `until`: the gate's answer. */
+        const enter = async (passphrase: string, until: (el: Element) => void) => {
             const el = shell.shadowRoot!.querySelector('aim-storage-gate')!;
             const input = el.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
             input.value = passphrase;
             input.dispatchEvent(new Event('input'));
             await el.updateComplete;
             el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-            await new Promise((r) => setTimeout(r, 50));
-            await el.updateComplete;
-            await shell.updateComplete;
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                await shell.updateComplete;
+                until(el);
+            }, WAIT);
             return el;
         };
-        const refused = await enter('wrong');
-        expect(refused.shadowRoot!.textContent).toContain('incorrect passphrase');
+        await enter('wrong', (el) => expect(el.shadowRoot!.textContent).toContain('incorrect passphrase'));
         expect(store.state.storageBlocked).toBe(true);
 
-        await enter('hunter2');
+        // Unlocked, the modules go in and the accounts are read: the list once they are.
+        await enter('hunter2', () => expect(store.state.accounts).toEqual([ACCOUNT]));
 
         expect(store.state.storageBlocked).toBe(false);
-        expect(store.state.accounts).toEqual([ACCOUNT]);
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
         await backend.stop();
     });
@@ -383,13 +394,14 @@ describe('the storage gate', () => {
             await store.begin();
             await shell.updateComplete;
             const gate = await child(shell, 'aim-storage-gate');
-            expect(gate.textContent).toContain('Opening your message store');
+            expect(gate.textContent).toContain('Loading…');
             expect(gate.querySelector('#pass')).toBeNull();
-            await new Promise((r) => setTimeout(r, 50));
-            await shell.updateComplete;
+            await vi.waitFor(async () => {
+                await shell.updateComplete;
+                expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
+            }, WAIT);
             expect(actions).toEqual(['open']);
             expect(store.state.storageBlocked).toBe(false);
-            expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
             await backend.stop();
 
             // a key the store refuses (a Keystore wiped since): the passphrase, and why
@@ -403,11 +415,12 @@ describe('the storage gate', () => {
             document.body.replaceChildren(shell2);
             await b2.start();
             await s2.begin();
-            await new Promise((r) => setTimeout(r, 50));
-            await shell2.updateComplete;
             const el = shell2.shadowRoot!.querySelector('aim-storage-gate')!;
-            await el.updateComplete;
-            expect(el.shadowRoot!.querySelector('#pass')).not.toBeNull();
+            await vi.waitFor(async () => {
+                await shell2.updateComplete;
+                await el.updateComplete;
+                expect(el.shadowRoot!.querySelector('#pass')).not.toBeNull();
+            }, WAIT);
             expect(el.shadowRoot!.textContent).toContain('This device could not open the store. Enter your passphrase.');
             expect(s2.state.storageBlocked).toBe(true);
             await b2.stop();
@@ -437,8 +450,10 @@ describe('the storage gate', () => {
         expect(gate.querySelector('.cancel')).toBeTruthy();
 
         gate.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 50));
-        await shell.updateComplete;
+        await vi.waitFor(async () => {
+            await shell.updateComplete;
+            expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
+        }, WAIT);
         expect(store.state.storageStatus).toBe('plaintext');
         expect(store.state.storageBlocked).toBe(false);
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
@@ -482,9 +497,8 @@ describe('the storage gate', () => {
         await el.updateComplete;
         expect(go.disabled).toBe(false);
         el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 50));
+        await vi.waitFor(() => expect(store.state.storageStatus).toBe('unlocked'), WAIT);
         await shell.updateComplete;
-        expect(store.state.storageStatus).toBe('unlocked');
         expect(store.state.storageBlocked).toBe(false);
         await backend.stop();
     });
@@ -503,8 +517,7 @@ describe('the storage gate', () => {
         await shell.updateComplete;
         const gate = await child(shell, 'aim-storage-gate');
         gate.querySelector<HTMLButtonElement>('.cancel')!.click();
-        await new Promise((r) => setTimeout(r, 50));
-        expect(store.state.storageStatus).toBe('plaintext');
+        await vi.waitFor(() => expect(store.state.storageStatus).toBe('plaintext'), WAIT);
         expect(store.state.storageBlocked).toBe(false);
         await backend.stop();
     });

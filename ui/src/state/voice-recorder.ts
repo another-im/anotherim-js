@@ -11,12 +11,18 @@
  * chrome client asks for RECORD_AUDIO (and CAMERA) at run time, and the
  * manifest declares both.
  *
- * The container is chosen at run time from what this engine records, in the
- * order the other clients play best -- Conversations, Dino, Monal and Siskin
- * all play an MP4 (m4a) with AAC, and Monal plays no Ogg or WebM at all:
+ * The container is chosen at run time from what this engine records:
  *
- * - a voice note: MP4 AAC, Ogg Opus (Firefox), Opus in MP4, WebM Opus
- *   (Chromium without an AAC encoder, WebKitGTK);
+ * - a voice note: Opus wherever the engine records it (the user,
+ *   2026-10-26), as Conversations and Telegram send one -- Ogg Opus
+ *   (Firefox), then WebM Opus (Chromium: WebView2, Android's WebView,
+ *   Chrome; WebKitGTK; Safari from 18.4), rewritten as Ogg Opus once it
+ *   stops (`asOggOpus`), then Opus in MP4, and MP4 AAC only where no Opus
+ *   records at all (WKWebView before macOS 15.4). Conversations (Android's
+ *   MediaPlayer), Dino (GStreamer) and this app play Ogg Opus -- a WKWebView
+ *   that plays no Ogg gets the same packets as WebM (`<aim-voice-note>`);
+ *   Monal, Siskin and AVAudioPlayer (the iOS app) play no Ogg, which is
+ *   the price of Opus;
  * - a video note: MP4 H.264 + AAC, then WebM VP9/VP8 + Opus.
  *
  * A video note is square, 384 pixels a side, whatever shape the camera
@@ -37,6 +43,7 @@
  */
 import { t } from '../i18n/index.js';
 import { mediaErrorText } from './media-errors.js';
+import { sniffContainer, webmToOggOpus } from './ogg-opus.js';
 
 export type NoteKind = 'voice' | 'video';
 
@@ -55,10 +62,10 @@ export interface NoteDevices {
 }
 
 export const AUDIO_TYPES = [
-    'audio/mp4;codecs=mp4a.40.2',
     'audio/ogg;codecs=opus',
-    'audio/mp4;codecs=opus',
     'audio/webm;codecs=opus',
+    'audio/mp4;codecs=opus',
+    'audio/mp4;codecs=mp4a.40.2',
     'audio/mp4',
     'audio/webm',
 ];
@@ -154,6 +161,33 @@ export function recorderErrorText(err: unknown, video: boolean): string {
         return video ? t('This system cannot record video messages.') : t('This system cannot record voice messages.');
     }
     return mediaErrorText(err, video);
+}
+
+/**
+ * A recorded voice note as it is sent: WebM Opus rewritten as Ogg Opus
+ * (`ogg-opus.ts`), and the type the bytes show rather than the one the
+ * recorder named, which an engine may get wrong. Anything that cannot be
+ * read or rewritten goes as it came.
+ */
+export async function asOggOpus(blob: Blob): Promise<Blob> {
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+        bytes = new Uint8Array(await blob.arrayBuffer());
+    } catch {
+        return blob;
+    }
+    const container = sniffContainer(bytes);
+    if (container === 'webm') {
+        let ogg: Uint8Array<ArrayBuffer> | null = null;
+        try {
+            ogg = webmToOggOpus(bytes);
+        } catch {
+            ogg = null;
+        }
+        if (ogg) return new Blob([ogg], { type: 'audio/ogg' });
+    }
+    const sniffed = container === 'ogg' ? 'audio/ogg' : container === 'webm' ? 'audio/webm' : container === 'mp4' ? 'audio/mp4' : '';
+    return sniffed && sniffed !== blob.type ? new Blob([bytes], { type: sniffed }) : blob;
 }
 
 /** Every voice note type the engine offers, in the order they are tried. */
@@ -292,7 +326,11 @@ export class VoiceRecorder {
             done?.(null);
             return;
         }
-        done?.(square ? { blob, durationMs, width: VIDEO_NOTE_SIZE, height: VIDEO_NOTE_SIZE } : { blob, durationMs });
+        if (video) {
+            done?.(square ? { blob, durationMs, width: VIDEO_NOTE_SIZE, height: VIDEO_NOTE_SIZE } : { blob, durationMs });
+            return;
+        }
+        void asOggOpus(blob).then((note) => done?.({ blob: note, durationMs }));
     }
 
     /**

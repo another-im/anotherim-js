@@ -1,5 +1,5 @@
 # The GNOME runtime commits the Flatpak was last built and tested against.
 # Written by flatpak/check-runtime-pin.sh --sync.
 branch 50
-org.gnome.Sdk 8a87f078c0411928059887da7f6aa38573dd3ec940e4dbb75ea74a0abbb1705e
-org.gnome.Platform 47406407f781b156c267b67c78a80a60715c0ff34ab2c051029c61d65fe86c11
+org.gnome.Sdk dfa2bb30bac0d2c93f357e8f17f1ce94baeda5d681f2c94cde291f592b907d15
+org.gnome.Platform 6d4b29aa8bb4f28b7476d67f9d1668d5d5a0409a1836d9f96381f6e0d4a1a0b8

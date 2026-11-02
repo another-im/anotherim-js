@@ -240,7 +240,8 @@ export function titleFor(unread: number, profile = ''): string {
  * carry `document.title` to its window on Linux or Windows, so there the
  * window is told too (`setTitle`), and the shell puts N on the app's
  * launcher entry (`unread_badge`, src-tauri/src/badge.rs: the Unity
- * LauncherEntry signal on Linux, the Dock's label on macOS). The Android
+ * LauncherEntry signal on Linux, the Dock's label on macOS, the taskbar
+ * button's overlay icon on Windows). The Android
  * app has neither a title bar nor a window title to set: nothing past the
  * document there.
  */

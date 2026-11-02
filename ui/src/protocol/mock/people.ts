@@ -1,6 +1,7 @@
+import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -98,8 +99,9 @@ export function addMockService(s: MockService): MockService[] {
 
 mockHandler('search.services', () => SERVICES as unknown as JsonValue);
 
-mockHandler('disco.info', (args) => {
+mockHandler('disco.info', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
+    if (mockBot(ctx, jid)) return { identities: [{ category: 'client', type: 'bot', name: 'Tallinn Weather' }], features: [COMMANDS] };
     if (jid === DOMAIN) {
         return {
             identities: [{ category: 'server', type: 'im', name: 'ejabberd' }],
@@ -147,22 +149,49 @@ mockHandler('presence.get', (args, ctx) => {
     return { show: 'offline', status: '', priority: 0, idle_since: 0, client: {} };
 });
 
-mockHandler('presence.resources', (args): JsonValue => {
+mockHandler('presence.resources', (args, ctx): JsonValue => {
     const jid = String(args.jid ?? '').toLowerCase();
+    // Our own account: this tab (the resource `conn bound_jid` names, so My
+    // profile marks it "this device") and a phone, as ejabberd's Bind 2
+    // names one (<tag>.<tail>), away.
+    if (jid === ctx.acc.toLowerCase()) {
+        const own: Record<string, JsonValue> = {
+            web: {
+                show: '',
+                status: '',
+                priority: 0,
+                idle_since: 0,
+                client_form: 'web',
+                client: { name: 'another.im (Js)', version: '0.7', features: [] },
+            },
+            'another.im.Rk2vX0aQ-p': {
+                show: 'away',
+                status: '',
+                priority: 0,
+                idle_since: 0,
+                client_form: 'phone',
+                client: { name: 'another.im', version: '0.7', features: ['urn:xmpp:jingle:1'] },
+            },
+        };
+        return own;
+    }
     // One of the mock's people offers commands from their client, and is
-    // online on three devices, one of them away with a status line.
+    // online on three devices, one of them away with a status line, idle
+    // for twelve minutes.
     if (jid === `pavel@${DOMAIN}`) {
-        return {
+        return pavelDevices(ctx, {
             'another.im.xac1wFQW-x': {
                 show: 'away',
                 status: 'On the bus',
                 priority: 0,
-                idle_since: 0,
+                // Last touched twelve minutes ago (XEP-0319): the popover's
+                // "active 12 minutes ago".
+                idle_since: (Date.now() - 12 * 60_000) * 1000,
                 client_form: 'phone',
                 client: { name: 'another.im', version: '0.6', features: ['urn:xmpp:jingle:1'] },
             },
             'another.im (Js).vIRzbUtBlU': {
-                show: '',
+                show: 'available',
                 status: '',
                 priority: 1,
                 idle_since: 0,
@@ -170,16 +199,58 @@ mockHandler('presence.resources', (args): JsonValue => {
                 client: { name: 'another.im (Js)', version: '0.6', features: [] },
             },
             desk: {
-                show: '',
+                show: 'available',
                 status: '',
                 priority: 5,
                 idle_since: 0,
                 client_form: 'pc',
                 client: { name: 'another.im', version: '0.6', features: [COMMANDS, 'urn:xmpp:jingle:1'] },
             },
-        };
+        });
     }
     return {};
+});
+
+type DeviceOverride = { show?: string; status?: string };
+
+function deviceOverrides(ctx: MockContext): Map<string, DeviceOverride> {
+    let m = ctx.state.get('device-overrides') as Map<string, DeviceOverride> | undefined;
+    if (!m) {
+        m = new Map();
+        ctx.state.set('device-overrides', m);
+    }
+    return m;
+}
+
+/** Pavel's devices with what `mock.devices` changed on them. */
+function pavelDevices(ctx: MockContext, devices: Record<string, Record<string, JsonValue>>): JsonValue {
+    const over = deviceOverrides(ctx);
+    for (const [resource, d] of Object.entries(devices)) Object.assign(d, over.get('*') ?? {}, over.get(resource) ?? {});
+    return devices;
+}
+
+/*
+ * Not a tacky call: Pavel's devices changing their show or their own
+ * <status/> (one device by `resource`, or every one with `*`), as their
+ * presence would, said as tacky says it -- `presence <Changed>`, then
+ * `status <Changed>` with his one status read again (mood.ts) -- for the
+ * smoke's screens of the line under his name and the devices' rows.
+ *
+ *     anotherim.backend.notify('mock', 'devices', { resource: '*', show: 'dnd', status: '' })
+ */
+mockHandler('mock.devices', (args, ctx) => {
+    const jid = `pavel@${DOMAIN}`;
+    const resource = String(args.resource ?? '*');
+    const change: DeviceOverride = {};
+    if (args.show !== undefined) change.show = String(args.show);
+    if (args.status !== undefined) change.status = String(args.status);
+    const over = deviceOverrides(ctx);
+    if (resource === '*') over.clear();
+    over.set(resource, { ...over.get(resource), ...change });
+    ctx.emit('presence', 'Changed', { acc: ctx.acc, jid, show: change.show ?? 'available', status: '' });
+    const one = findMockHandler('status.get')?.({ acc: ctx.acc, jid }, ctx) as Record<string, JsonValue> | undefined;
+    if (one) ctx.emit('status', 'Changed', { acc: ctx.acc, ...one });
+    return null;
 });
 
 /**
@@ -199,6 +270,12 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
             { jid: DOMAIN, name: 'Configuration', node: 'config' },
         ];
     }
+    if (jid === TELEGRAM && args.node === 'contacts') {
+        // The account's chats as tackygram lists them for the lazy roster
+        // (node `contacts`, paged by RSM there; libtacky hands over the lot).
+        if (!tgState(ctx).linked) throw new Error('item-not-found');
+        return mockTelegramChats();
+    }
     if (jid === TELEGRAM) {
         const s = tgState(ctx);
         if (!s.linked) {
@@ -215,8 +292,41 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
     return [];
 });
 
+const FIRST = ['Mari', 'Tõnu', 'Kati', 'Jaan', 'Liis', 'Andres', 'Olga', 'Igor', 'Anna', 'Pavel', 'Elena', 'Mihkel', 'Sofia', 'Rasmus', 'Hanna', 'Oskar', 'Nadia', 'Timur', 'Laura', 'Kristjan', 'Maria', 'Dmitri', 'Eva', 'Marten', 'Iris'];
+const LAST = ['Kask', 'Sepp', 'Tamm', 'Mägi', 'Saar', 'Ilves', 'Lepp', 'Kuusk', 'Rebane', 'Pärn', 'Koppel', 'Luik', 'Vaher', 'Kivi', 'Oja', 'Põder', 'Raud', 'Org', 'Lill', 'Jõgi', 'Kallas', 'Teder', 'Aav', 'Kangur', 'Hunt', 'Tali', 'Ots', 'Rand', 'Kukk', 'Valk', 'Paju', 'Sild', 'Nurm', 'Laan', 'Kurg', 'Vares', 'Tuisk', 'Allik', 'Mets', 'Kärner', 'Uibo', 'Kirs', 'Lind', 'Roos', 'Sarv', 'Toom', 'Vill', 'Ernits', 'Haug', 'Jürgens', 'Laur', 'Mark', 'Nõmm', 'Pukk', 'Sander', 'Unt', 'Viik', 'Arro', 'Hein', 'Kruus'];
+
+/** How many chats the mock Telegram account lists: enough to be the 1000+ of #53. */
+export const MOCK_TELEGRAM_CHATS = 1500;
+
+/**
+ * The mock account's Telegram chats, most recent first: Mari Kask (the
+ * roster's) and Tõnu Sepp at the head, then 1,498 invented people (no two
+ * alike, none another Mari Kask), every seventh with a public @username in the name as tackygram gives it
+ * ("Name (@username)"), every 97th with the "@username" alone.
+ */
+export function mockTelegramChats(): Array<{ jid: string; name: string; node: string }> {
+    const out = [
+        { jid: `100200300@${TELEGRAM}`, name: 'Mari Kask', node: '' },
+        { jid: `100200301@${TELEGRAM}`, name: 'Tõnu Sepp (@tonu_sepp)', node: '' },
+    ];
+    // From 1: the first combination is the head's Mari Kask (and Tõnu Sepp is skipped).
+    for (let i = 1; out.length < MOCK_TELEGRAM_CHATS; i++) {
+        const first = FIRST[i % FIRST.length]!;
+        const last = LAST[Math.floor(i / FIRST.length) % LAST.length]!;
+        const id = 300000000 + i * 7919;
+        const name = `${first} ${last}`;
+        if (name === 'Tõnu Sepp') continue;
+        const handle = `${first.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}_${last.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}`;
+        // tackygram's two forms: "Name (@username)", and "@username" alone for one with no name.
+        const shown = i % 97 === 0 ? `@${handle}` : i % 7 === 0 ? `${name} (@${handle})` : name;
+        out.push({ jid: `${id}@${TELEGRAM}`, name: shown, node: '' });
+    }
+    return out;
+}
+
 /** The gateway subscribes back once linked: the knock the requests card tells apart. */
 mockStartup((ctx) => {
+    if (mockWorld.showcase) return;
     ctx.later(() => {
         ctx.emit('roster', 'Subscribe', {
             acc: ctx.acc,
@@ -402,8 +512,9 @@ const SERVER_COMMANDS = [
     { node: 'http://jabber.org/protocol/admin#announce', name: 'Send announcement to all users', jid: DOMAIN },
 ];
 
-mockHandler('adhoc.list', (args) => {
+mockHandler('adhoc.list', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
+    if (mockBot(ctx, jid)) return BOT_COMMANDS;
     if (jid === TELEGRAM) return TELEGRAM_COMMANDS;
     if (jid === DOMAIN) return SERVER_COMMANDS;
     if (jid === DIRECTORY) {
@@ -451,6 +562,8 @@ mockHandler('adhoc.execute', (args, ctx) => {
     if (args.sessionid && !String(args.sessionid).startsWith('mock-')) throw new Error('The session is not known (bad-sessionid)');
 
     if (jid === DOMAIN) return serverCommand(node, action, values, stage, completed);
+    // The bot's page commands and its /commands, done at once (mock/content.ts).
+    if (mockBot(ctx, jid)) return completed('info', node.startsWith('bot:') ? `Sent /${node.slice(4)}` : 'Done.');
     if (jid === DIRECTORY) {
         // The directory's own listing commands (urn:tacky:directory:0): list asks
         // for name, phone and code, then publishes them; unlist takes them back at once.
@@ -522,7 +635,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
 
 // -- XEP-0077 registration with the Telegram gateway (tackygram's register.tcl) --
 
-const TG_LOGIN_FORM = 'urn:tackygram:login:1';
+const TG_LOGIN_FORM = 'urn:tacky:gateway-login:1';
 
 interface TgForm {
     type: string;
@@ -642,8 +755,10 @@ mockHandler('gateway.registration', (args, ctx): JsonValue => {
     if (jid !== TELEGRAM) throw new Error('The service does not register accounts (service-unavailable)');
     const tg = tgState(ctx);
     if (tg.linked) return { registered: true, instructions: 'Linked to Telegram as Ann Tamm.' };
-    const form = tg.step === 'code' ? TG_CODE() : TG_METHOD();
-    if (tg.step === 'qr') tg.step = 'idle';
+    // A get starts over: tackygram 0.3.13 cancels the login under way, QR
+    // or phone (#63), and answers the choice of method.
+    tg.step = 'idle';
+    const form = TG_METHOD();
     return { registered: false, instructions: form.instructions, form: form as unknown as JsonValue, media: {} };
 });
 

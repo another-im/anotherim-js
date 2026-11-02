@@ -1,7 +1,9 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { closeEdgeTakes } from './swipe-close.js';
+import { releaseField } from './empty-space.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -11,19 +13,28 @@ import { clock, duration, lastReply, stamp } from './format.js';
 import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
-import { styled, styledStyles, type StyledMention } from './styled.js';
+import { styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
+import './rows/location-card.js';
+import './rows/contact-card.js';
+import './rows/poll-card.js';
+import { shownPreviews } from './rows/link-card.js';
 import { mentionTarget } from '../state/mentions.js';
-import { linkStyles } from './linkify.js';
+import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
+import { rowActions } from '../state/quick-responses.js';
+import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
 import type { Store } from '../state/store.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
+import { ephemeralLabel } from '../state/ephemeral.js';
+import { ttlLabel, ttlLeft, ttlShort } from '../state/mtproto.js';
+import { mtprotoFileName } from '../state/attachments.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 
@@ -71,6 +82,57 @@ function intend(i: OpenIntent): void {
     document.addEventListener('pointerdown', tapElsewhere, true);
 }
 
+/**
+ * The finger whose long press just opened a menu is still down, and the
+ * menu opened where it rests (the tester, 0.7.17: "a long press on a
+ * message brings up the reactions, but they vanish abruptly"). Until it
+ * lifts, two things the engine still makes of that same touch would land on
+ * the menu: its own long press at the system's touch-and-hold delay, a
+ * contextmenu hit-tested under the finger, on which the menu's scrim closes
+ * it; and, when the hold was shorter than that delay, the tap the engine
+ * makes of the release, whose click picks the menu entry under the finger.
+ * So the contextmenu is swallowed before anything sees it, and the
+ * touchend is cancelled, which takes the tap's mouse events and click with
+ * it. Over once the finger is up: the contextmenu at its pointerup, the
+ * touchend at itself (it comes right after the pointerup), and whatever is
+ * left at the next press, so an engine that sends no touch events (or a
+ * lost touchend) leaves no tap of a later touch cancelled.
+ */
+function holdUntilLift(): void {
+    const swallow = (e: Event) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    };
+    const end = (e: Event) => {
+        if (e.type === 'touchend' && e.cancelable) e.preventDefault();
+        letGo();
+    };
+    const up = (e: Event) => {
+        if ((e as PointerEvent).pointerType === 'touch') removeEventListener('contextmenu', swallow, true);
+    };
+    const letGo = () => {
+        removeEventListener('contextmenu', swallow, true);
+        removeEventListener('touchend', end, true);
+        removeEventListener('touchcancel', end, true);
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', up, true);
+        removeEventListener('pointerdown', letGo, true);
+    };
+    addEventListener('contextmenu', swallow, true);
+    addEventListener('touchend', end, { capture: true, passive: false });
+    addEventListener('touchcancel', end, true);
+    addEventListener('pointerup', up, true);
+    addEventListener('pointercancel', up, true);
+    addEventListener('pointerdown', letGo, true);
+}
+
+/** A GIF at its end: from the start again (`#animation`'s loop). */
+function replay(e: Event): void {
+    const v = e.currentTarget as HTMLVideoElement;
+    v.currentTime = 0;
+    void v.play()?.catch(() => undefined);
+}
+
 function giveUp(): void {
     intent = null;
     document.removeEventListener('pointerdown', tapElsewhere, true);
@@ -105,6 +167,18 @@ export interface ThreadFooter {
  * (`goto-reply`), a chip asks to toggle that reaction (`react`); the chat view
  * owns what those mean.
  */
+/**
+ * A direct file's name that nothing authenticates (libtacky's
+ * `name_unauthenticated`: it crossed the server in clear in the Jingle
+ * offer, while the row is shown as encrypted): marked as the sender's
+ * unconfirmed word (the audit of 2026-10-27, U14).
+ */
+function unconfirmedName(a: Attachment) {
+    const flag = a.name_unauthenticated;
+    if (!(flag === true || Number(flag) === 1)) return nothing;
+    return html` <span class="dim small unconfirmed" title=${t("Nothing confirms this name: it is the sender's word.")}>${t('(name unconfirmed)')}</span>`;
+}
+
 @customElement('aim-message-row')
 export class AimMessageRow extends LitElement {
     static override styles = [
@@ -171,9 +245,9 @@ export class AimMessageRow extends LitElement {
             }
 
             .pick.on {
-                border-color: var(--accent);
-                background: var(--accent);
-                color: #fff;
+                border-color: var(--accent-fill);
+                background: var(--accent-fill);
+                color: var(--text-on-accent);
             }
 
             /* A room-mate's picture is a button, to their card. */
@@ -297,8 +371,38 @@ export class AimMessageRow extends LitElement {
                that spells itself out, and for a refused key opens the
                chat's Encryption information. */
             .meta .omemo,
-            .meta .pinned {
+            .meta .pinned,
+            .meta .silent {
                 display: inline-flex;
+            }
+
+            /* A Telegram secret chat's self-destruct timer, counting down once read. */
+            .meta .ttl {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            /* A GIF before it is fetched: the word over its thumbnail. */
+            .gif-badge {
+                position: absolute;
+                left: 8px;
+                top: 8px;
+                padding: 1px 6px;
+                border-radius: 6px;
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+                font-size: var(--font-size-tiny);
+                font-weight: 600;
+            }
+
+            /* A moving sticker with no thumbnail: its emoji, large. */
+            .emoji-sticker {
+                display: block;
+                font-size: 96px;
+                line-height: 1.1;
+                cursor: pointer;
             }
 
             .meta .omemo {
@@ -349,7 +453,7 @@ export class AimMessageRow extends LitElement {
                 margin: 0;
                 padding: 1px 7px;
                 border-radius: 10px;
-                background: color-mix(in srgb, var(--accent) 90%, transparent);
+                background: color-mix(in srgb, var(--accent-fill) 90%, transparent);
                 width: max-content;
                 color: var(--text-on-accent);
                 --text-dim: var(--text-on-accent);
@@ -412,6 +516,31 @@ export class AimMessageRow extends LitElement {
                 flex: none;
             }
 
+            /* A red bubble's last line: the warning at its start and the
+               time line at its end, the bottom corner on the inline end
+               (right, or left in a right-to-left page), not a line of its
+               own under the warning on the left (issue #69, comment 601,
+               bmt: "also formatting issue"). Too narrow for both, the
+               time line wraps and still keeps the end. */
+            .foot {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                column-gap: 10px;
+                row-gap: 2px;
+                margin-top: 4px;
+            }
+
+            .foot .danger-line {
+                margin-top: 0;
+                min-width: 0;
+            }
+
+            .foot .meta {
+                margin-top: 0;
+                margin-inline-start: auto;
+            }
+
             /* What a mark on the shield's fill is cut out in: the bubble. */
             .bubble {
                 --shield-cut: var(--bubble-in);
@@ -445,20 +574,85 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            /* "Read up to here" (the user, 2026-10-25: "the eye, read
-               indicator - it should be at the left side INSIDE bubble.
-               color and shape is the same as omemo shield. should be
-               aligned left side of bubble. and should be only ONE eye -
-               in the last read message"; then, "final adjustment of the
-               eye: move it to the right, after clock, BEFORE delivery
-               mark"): in the meta line between the time and the ticks. The
-               shield's size, fill, edge and cut
-               (shield.ts \`readEye\`), in the colour the row's shield has:
-               the meta line's, or \`--receipt\` beside a verified one. In
-               the line's flow, so the bubble widens for it only where the
-               meta line is already its widest part. */
+            /* "Read up to here" (the user, 2026-10-25: "should be only ONE
+               eye - in the last read message"; 2026-10-27: "semi-transparent",
+               50 % picked from the previews, then "move the eye (read marker)
+               symbol from aligned left to: just before the omemo shield"): in
+               our meta line's group, right before the shield, or where the
+               shield would be in a chat without one, the line's order
+               otherwise as it was. The shield's size, fill, edge and cut
+               (shield.ts \`readEye\`), in the meta line's colour or
+               \`--receipt\` beside a verified shield, at half its strength.
+               In the line's flow: the row's height never changes for it, and
+               the bubble widens only where the meta line is already its
+               widest part. */
             .meta .read-eye {
                 display: inline-flex;
+                align-items: center;
+                opacity: var(--read-eye-opacity, 0.5);
+            }
+
+            /* How many read it, right after the eye (2026-10-29: "just
+               (eye) 10"): the meta line's own small figures, the eye's
+               colour and strength. */
+            .meta .read-count {
+                margin-inline-start: 2px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            /* A count other than 1 is a control: the eye and its number
+               open who read it, with nothing of a button's own look. */
+            .meta button.read-eye {
+                padding: 0;
+                margin: 0;
+                border: 0;
+                background: none;
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+                border-radius: 4px;
+            }
+            .meta button.read-eye:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+
+            .readers-pop {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+                z-index: 20;
+                min-width: 140px;
+                max-height: 50vh;
+                overflow-y: auto;
+                padding: 6px 0;
+                border-radius: 8px;
+                background: var(--surface);
+                color: var(--text-primary);
+                /* A hairline, not a shadow: a page's rows carry no blur
+                   (the paint budget, chat-view.ts). */
+                border: 1px solid var(--hairline);
+                opacity: 1;
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                text-align: start;
+                white-space: normal;
+            }
+            .readers-pop .readers-head {
+                padding: 2px 12px 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+            }
+            .readers-pop ul {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+            }
+            .readers-pop li {
+                padding: 2px 12px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .row--own .meta .read-eye--verified {
@@ -480,6 +674,17 @@ export class AimMessageRow extends LitElement {
                 font-size: var(--font-size-tiny);
                 color: var(--negative);
             }
+            /* A room send that left out members no key reached (issue 12). */
+            .left-out-line {
+                margin-top: 4px;
+                font-size: var(--font-size-tiny);
+                color: var(--warning);
+                text-align: end;
+                overflow-wrap: anywhere;
+            }
+            .failed-line.too-long {
+                flex-wrap: wrap;
+            }
             .failed-line .why {
                 min-width: 0;
                 overflow-wrap: anywhere;
@@ -490,12 +695,44 @@ export class AimMessageRow extends LitElement {
                 border: 0;
                 border-radius: var(--radius-control);
                 background: var(--negative);
-                color: var(--text-on-accent);
+                color: var(--text-on-negative);
                 font: inherit;
                 font-size: var(--font-size-tiny);
                 font-weight: 700;
                 white-space: nowrap;
                 cursor: pointer;
+            }
+
+            /* XEP-0439 actions (a bot's inline keyboard): small buttons
+               under the words, wrapping, each as wide as its share of the
+               line, as Telegram lays a keyboard out. */
+            .quick-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+                margin-top: 6px;
+            }
+
+            .quick-action {
+                flex: 1 1 auto;
+                min-width: 0;
+                max-width: 100%;
+                padding: 4px 10px;
+                border-radius: var(--radius-control);
+                border: var(--hairline-width) solid var(--hairline);
+                background: color-mix(in srgb, currentColor 8%, transparent);
+                color: inherit;
+                font: inherit;
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                cursor: pointer;
+            }
+
+            .quick-action:hover {
+                background: color-mix(in srgb, currentColor 16%, transparent);
             }
 
             .reactions {
@@ -626,6 +863,17 @@ export class AimMessageRow extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 4px;
+            }
+            /* 200px where the bubble has them, less where it has not: at a
+               phone's width under a large interface scale the bubble is
+               narrower than that, and the note's own 200px floor (voice-note.ts)
+               pushed the bar and the time out of it, past the window's edge
+               at 150 % (the UI audit of 2026-10-27, C2). It gives way down
+               to its button and its time; the bar is what shortens. */
+            .sound aim-voice-note {
+                flex: 0 1 auto;
+                width: 200px;
+                min-width: auto;
             }
             .sound .expand {
                 display: grid;
@@ -801,6 +1049,44 @@ export class AimMessageRow extends LitElement {
                 gap: 4px;
                 text-align: center;
                 padding: 8px;
+            }
+
+            /* A picture announced before its source (#waiting): its
+               thumbnail veiled under the words, which sit on a dark pill. */
+            .shot--pending {
+                position: relative;
+                align-content: center;
+            }
+            .shot--pending .under {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                filter: blur(3px);
+                opacity: 0.8;
+            }
+            .shot--pending .pending-words,
+            .shot--pending .dim {
+                position: relative;
+            }
+            .shot--pending:has(.under) .pending-words,
+            .shot--pending:has(.under) .dim {
+                padding: 1px 6px;
+                border-radius: var(--radius-control);
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+            }
+
+            /* The caption under the media (XEP-0367 captions, libtacky
+               1.1.5), as the desktop and Telegram draw it; a mixed album's
+               files under its grid. */
+            .media-list {
+                display: flex;
+                flex-direction: column;
+            }
+            .body--caption {
+                margin-top: 4px;
             }
 
             /*
@@ -1008,6 +1294,9 @@ export class AimMessageRow extends LitElement {
     /** "Show stickers", off: a sticker is drawn as the file share it also is. */
     @property({ type: Boolean }) noStickers = false;
 
+    /** Link previews `never` (state/preferences.ts LINK_PREVIEWS): the previews a row carries are not drawn. */
+    @property({ type: Boolean }) noLinkPreviews = false;
+
     /** The message this one answers is a sticker in view: the quote says so rather than its name. */
     @property({ type: Boolean }) replySticker = false;
     /** The row the reply answers, where the page has it: the quote reads a file from it rather than from its URL. */
@@ -1017,12 +1306,16 @@ export class AimMessageRow extends LitElement {
      * For an incoming OMEMO message, what we make of the key it was sealed
      * with (the chat view looks its `sender_fp` up in the trust list):
      * `verified` (the user trusted this key), `trusted` (blindly),
-     * `undecided`, `untrusted` or `compromised`; for our own, `verified`
-     * when every device it went to is, else `trusted`; "" when not known,
-     * which draws the shield trusted without checking, or undecided when
-     * libtacky flags the row `untrusted_sender` (the list not in yet).
+     * `undecided`, `untrusted` or `compromised`; for our own, the weakest
+     * of every device it went to, theirs and our own other ones, in the same
+     * words (`verified`, `trusted`, `undecided`; shield.ts `outgoingTrust`);
+     * "" when not known, which draws the shield trusted without checking,
+     * or undecided when libtacky flags the row `untrusted_sender` (the list
+     * not in yet).
      */
     @property({ type: String }) senderTrust = '';
+    /** Our own row's devices nobody decided about, by name ("" for none): its shield's line starts with them. */
+    @property({ type: String }) weakDevices = '';
     /** The device the row came from, by name (shield.ts `senderDevice`): the start of the shield's title. */
     @property({ type: String }) senderDevice = '';
 
@@ -1034,6 +1327,25 @@ export class AimMessageRow extends LitElement {
      * the chat's one eye, "read up to here", at the meta line's left.
      */
     @property({ type: Boolean }) readHere = false;
+
+    /**
+     * How many read it, after the eye (the user, 2026-10-29: "(eye) 1 which
+     * means "1 person read it". in public chats we can have "10 persons
+     * read it". just (eye) 10"): 1 in a 1:1 chat, a room's readers of this
+     * row (state/readers.ts); 0 draws the eye alone (a room's readers not
+     * read yet, or read markers turned off).
+     */
+    @property({ type: Number }) readCount = 0;
+
+    /**
+     * Who read it, by name, for a count other than 1 ("when it is not 1,
+     * you can hover the (eye) 10 and watch particpiants (who read it)
+     * list"): shown on hovering the eye with a mouse, or tapping it.
+     */
+    @property({ attribute: false }) readers: readonly string[] = [];
+
+    /** The readers' list is open, and where: the eye's box when it opened. */
+    @state() private readersAt: DOMRect | null = null;
 
     /**
      * The row went in the clear in a chat whose encryption is on (the chat
@@ -1087,6 +1399,9 @@ export class AimMessageRow extends LitElement {
      */
     @property({ type: Boolean }) fileGone = false;
 
+    /** A shared contact's card names someone already in the roster: it offers no Add contact. */
+    @property({ type: Boolean }) contactKnown = false;
+
     #press: ReturnType<typeof setTimeout> | undefined;
 
     /** A finger is down on the bubble: the engine's contextmenu is not the menu. */
@@ -1111,12 +1426,26 @@ export class AimMessageRow extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#closeReaders();
+        clearTimeout(this.#tick);
+        this.#tick = undefined;
         unwatchTints(this);
         if (intent?.owner === this) giveUp();
     }
 
     override updated() {
         this.#followIntent();
+        // The readers' list in the top layer (the Popover API): a row is
+        // contained (bubble-styles.ts), which would make it the list's
+        // frame and paint the rows after it over the list.
+        const pop = this.renderRoot.querySelector<HTMLElement>('.readers-pop');
+        if (pop && typeof pop.showPopover === 'function' && !pop.matches(':popover-open')) {
+            try {
+                pop.showPopover();
+            } catch {
+                /* Not connected any more: nothing to show. */
+            }
+        }
     }
 
     /** Whether this row carries the attachment at `url` (a direct one's url included). */
@@ -1209,6 +1538,7 @@ export class AimMessageRow extends LitElement {
         const own = m.is_outgoing;
         const author = this.author || m.nick || '';
         const face = html`<aim-avatar
+            nobadge
             .acc=${this.avatarAcc}
             .jid=${this.avatarJid}
             .nick=${this.showNick ? this.avatarNick || nickOf(this.avatarJid) : ''}
@@ -1219,7 +1549,7 @@ export class AimMessageRow extends LitElement {
             ? html`<span class="gutter"
                   >${this.showAvatar
                       ? this.showNick && !own
-                          ? html`<button class="face" title=${author} @click=${this.#openOccupant}>${face}</button>`
+                          ? html`<button class="face" title=${author} aria-label=${author} @click=${this.#openOccupant}>${face}</button>`
                           : face
                       : nothing}</span
               >`
@@ -1228,9 +1558,16 @@ export class AimMessageRow extends LitElement {
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
         const readHere = own && this.readHere && (m.server_status ?? '') === '' && m.remote_status === 'read';
-        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
+        return html`<div
+            class="row ${own ? 'row--own' : ''}"
+            style="--pull:${this.#swipe?.pull ?? 0}"
+            data-testid="message"
+            data-direction=${own ? 'out' : 'in'}
+            data-status=${own ? deliveryStatus(m) : nothing}
+        >
             ${own ? nothing : gutter}
             <div
+                data-testid="message-bubble"
                 class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
@@ -1241,36 +1578,26 @@ export class AimMessageRow extends LitElement {
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
-                ${m.retracted
-                    ? html`<div class="body retracted">${t('Message retracted')}</div>`
-                    : isAlbum(m) || sticker
-                      ? nothing
-                      : this.#body(m)}
+                ${m.retracted ? html`<div class="body retracted">${retractedWords(m)}</div>` : this.#content(m, sticker)}
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
-                ${isAlbum(m)
-                    ? html`<div class="album" data-n=${Math.min(messageAttachments(m).length, 4)}>
-                          ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
-                      </div>`
-                    : messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker))}
-                ${isAlbum(m) && !m.retracted ? this.#body(m) : nothing}
+                ${m.retracted || sticker ? nothing : this.#linkCards(m)}
+                ${this.#quickActions(m)}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
-                ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
-                <div class="meta">
-                    ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
-                    ${m.encryption === 'matrix' ? this.#matrixMark(m) : nothing}
-                    ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
-                    ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
-                    <span>${clock(m.newtimestamp || m.timestamp)}</span>
-                    ${readHere ? this.#readEye(m) : nothing}
-                    ${own ? this.#status() : nothing}
-                </div>
+                ${danger
+                    ? html`<div class="foot">
+                          <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
+                          ${this.#meta(m, own, readHere)}
+                      </div>`
+                    : this.#meta(m, own, readHere)}
                 ${own ? this.#failedLine(m) : nothing}
+                ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
                     : nothing}
             </div>
             ${own ? gutter : nothing}
+            ${this.readersAt && readHere ? this.#readersList(this.readersAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
@@ -1280,26 +1607,91 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
+     * What the bubble holds under its headers: a card (a place, a contact,
+     * a poll); the media, a grid for an album and a list for the
+     * rest, with the caption under them, as the desktop and Telegram draw a
+     * caption (XEP-0367, libtacky 1.1.5); a sticker's picture alone; else
+     * the words.
+     */
+    #content(m: Message, sticker: string) {
+        const card = this.#card(m);
+        if (card) return card;
+        if (m.content?.type !== 'media') return this.#body(m);
+        if (sticker) return messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker));
+        const { grid, list } = mediaLayout(m);
+        return html`${grid.length
+                ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#attachment(a, i))}</div>`
+                : nothing}${list.map(([a, i]) => this.#attachment(a, i))}${this.#body(m, true)}`;
+    }
+
+    /**
+     * The previews of the links in the words (XEP-0511, views/rows/link-card.ts),
+     * as the sender attached them: none on a card row, or while the reader
+     * keeps previews off (`noLinkPreviews`).
+     */
+    #linkCards(m: Message) {
+        if (this.noLinkPreviews || !m.link_metadata?.length || isCard(m)) return nothing;
+        const shown = shownPreviews(messageBody(m), m.link_metadata);
+        return shown.map((p) => html`<aim-link-card .preview=${p}></aim-link-card>`);
+    }
+
+    /** A card row's card, or null for a row drawn otherwise (its words). */
+    #card(m: Message) {
+        if (!isCard(m)) return null;
+        switch (m.content?.type) {
+            case 'location':
+                return html`<aim-location-card .message=${m}></aim-location-card>`;
+            case 'contact':
+                return html`<aim-contact-card .message=${m} .acc=${this.avatarAcc} ?known=${this.contactKnown}></aim-contact-card>`;
+            case 'poll':
+                return m.content.poll ? html`<aim-poll-card .message=${m}></aim-poll-card>` : null;
+            default:
+                return null;
+        }
+    }
+
+    /**
      * The words. A row with `styled` (XEP-0393, parsed by tacky) draws the
      * tree, directives dimmed; without it, or with the reader's preference
      * off, the plain body as sent. A search hit's marks index that body, so
      * the marked row draws it with the wash, tree or no tree: the hit is what
      * the reader jumped for.
      */
-    #body(m: Message) {
+    #body(m: Message, caption = false) {
         const text = messageBody(m);
         if (!text) return nothing;
         const mentions = this.#mentionSpans(m, text);
+        const spans = this.#spans(m, text);
+        const cls = caption ? 'body body--caption' : 'body';
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
             // On one line: the body keeps its white space, so none may lie
             // around what is drawn in it.
-            const drawn = styled(blocks, this.#styledMentions(text, mentions));
-            return html`<div class="body body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+            const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)]);
+            return html`<div class="${cls} body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
         }
-        const drawn = markup(text, this.#shifted(m, text), mentions);
-        return html`<div class="body" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+        const drawn = markup(text, this.#shifted(m, text), mentions, spans);
+        return html`<div class=${cls} @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+    }
+
+    /**
+     * The row's hidden links and spoilers (urn:tacky:spans:0) over the body
+     * shown: moved past a reply quote the row no longer shows, as the
+     * mentions are; one inside the quote goes.
+     */
+    #spans(m: Message, shown: string): SpanLike[] {
+        const list = m.spans ?? [];
+        if (!list.length || m.retracted) return [];
+        let cut = 0;
+        if (isReply(m)) {
+            const c = m.content;
+            const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
+            cut = [...stored].length - [...shown].length;
+        }
+        return list
+            .map((x) => ({ ...x, begin: Number(x.begin) - cut, end: Number(x.end) - cut }))
+            .filter((x) => x.begin >= 0 && (x.kind === 'spoiler' || x.kind === 'link'));
     }
 
     /**
@@ -1338,8 +1730,17 @@ export class AimMessageRow extends LitElement {
         return spans.map(({ begin, end, uri, ...rest }) => ({ ...rest, href: uri, text: cps.slice(begin, end).join('') }));
     }
 
-    /** A mention chip tapped: the occupant it names, opened as tapping their picture does. */
+    /** A mention chip tapped: the occupant it names, opened as tapping their picture does; a spoiler tapped shows its words. */
     #onMention = (e: Event) => {
+        const veil = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains('spoiler'));
+        if (veil && !veil.classList.contains('revealed') && !this.selecting) {
+            e.stopPropagation();
+            e.preventDefault();
+            // Every piece of the one spoiler (a run a style cuts is several).
+            for (const el of veil.parentElement?.querySelectorAll('.spoiler') ?? [veil]) el.classList.add('revealed');
+            veil.classList.add('revealed');
+            return;
+        }
         const chip = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains('mention'));
         const nick = chip?.dataset.nick;
         if (!chip || !nick) return;
@@ -1404,18 +1805,23 @@ export class AimMessageRow extends LitElement {
     #onContextMenu(e: MouseEvent) {
         e.preventDefault();
         // The engine's own long-press menu event (Android's WebView sends
-        // one): the long press below is the finger's, and it decides.
-        if (this.#touching) return;
+        // one): the long press below is the finger's, and it decides. Right
+        // after it the engine raises the keyboard if the field with the
+        // caret holds text, so the field lets go of it now: the menu coming
+        // would take it anyway, and the keyboard would rise under it.
+        if (this.#touching) {
+            releaseField(document);
+            return;
+        }
         this.#menu(e.clientX, e.clientY, false);
     }
 
     /**
      * A touch that rests is a long press. It is offered first as
      * `message-press`, cancelable: the chat view's sweep (drag-select.ts)
-     * takes it, and there it picks the message (a run if the finger then
-     * moves across rows), or opens the menu when the message was picked
-     * already. Nobody taking it (the thread pane, a lone row, where there
-     * is no selection), the menu opens at once. A touch that
+     * takes it and opens the message's menu there. Nobody taking it (the
+     * thread pane, a lone row, where there is no selection), the row asks
+     * for the menu itself (`message-menu`). A touch that
      * travels left is the reply swipe (`ChatBubble.qml`'s DragHandler).
      * Touch only for both: a mouse has the right button for the menu, and
      * its drag belongs to the body's text selection or the chat view's sweep.
@@ -1437,8 +1843,10 @@ export class AimMessageRow extends LitElement {
                 cancelable: true,
             });
             if (this.dispatchEvent(press)) this.#menu(x, y, true);
+            holdUntilLift();
         }, LONG_PRESS_MS);
-        if (this.message && !this.message.retracted && !this.selecting) {
+        // The right edge's band is the close swipe's at phone width (swipe-close.ts): no reply starts there.
+        if (this.message && !this.message.retracted && !this.selecting && !closeEdgeTakes(x)) {
             this.#swipe = { id: e.pointerId, x, y, pull: 0, decided: false };
         }
     }
@@ -1562,6 +1970,7 @@ export class AimMessageRow extends LitElement {
                 ? html`<span class="faces">
                       ${f.repliers.map(
                           (r) => html`<aim-avatar
+                              nobadge
                               .acc=${this.avatarAcc}
                               .jid=${r.jid}
                               .nick=${this.showNick ? nickOf(r.jid) : ''}
@@ -1579,6 +1988,11 @@ export class AimMessageRow extends LitElement {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
         this.#fire('open-thread', { ts: this.message.timestamp });
+    }
+
+    #resendLong(e: Event, way: 'file' | 'split') {
+        e.stopPropagation();
+        if (this.message) this.#fire('long-resend', { ts: this.message.timestamp, way });
     }
 
     #retrySend = (e: Event) => {
@@ -1604,6 +2018,21 @@ export class AimMessageRow extends LitElement {
         // path): the transfer's own words while they are known, which a
         // restart forgets; the row keeps no reason of its own.
         const upload = isLocalUpload(m);
+        // Over the server's limit: no retry sends it, so the long words'
+        // two ways are offered instead (state/long-message.ts).
+        const words = m.fail_reason === 'too-large' && !upload ? messageBody(m).trim() : '';
+        if (words) {
+            const n = splitMessage(words, partLimit(longThreshold(limitFromError(m.error)))).length;
+            return html`<div class="failed-line too-long">
+                <span class="why">${t('Too long for your server')}</span>
+                <button class="retry-send long-file" @click=${(e: Event) => this.#resendLong(e, 'file')}>${t('Send as a text file')}</button>
+                ${n >= 2
+                    ? html`<button class="retry-send long-split" @click=${(e: Event) => this.#resendLong(e, 'split')}>
+                          ${tn('Split into {n} message', 'Split into {n} messages', n)}
+                      </button>`
+                    : nothing}
+            </div>`;
+        }
         const why =
             (m.error ? sendErrorText(m.error) : '') ||
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
@@ -1613,6 +2042,19 @@ export class AimMessageRow extends LitElement {
             <span class="why">${why}</span>
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
         </div>`;
+    }
+
+    /**
+     * A room message that went out encrypted to every member but those none
+     * of whose devices it could be encrypted to (libtacky's
+     * `omemo_left_out`, issue 12): who did not get it, under the bubble.
+     * Trusting one of their keys (the room's encryption sheet) lets the next
+     * message reach them.
+     */
+    #leftOutLine(m: Message) {
+        const who = m.omemo_left_out ?? [];
+        if (!who.length || m.retracted || m.server_status === 'failed') return nothing;
+        return html`<div class="left-out-line" role="note">${t('Not delivered to {members}', { members: who.join(', ') })}</div>`;
     }
 
     #fire(name: string, detail: unknown) {
@@ -1670,6 +2112,11 @@ export class AimMessageRow extends LitElement {
         // url still empty with no path is a share the page uploaded itself,
         // between the backend storing its row and the url landing on it.
         if (!a.url && this.message?.is_outgoing) return this.#localFile(a);
+        // Announced before its source (XEP-0447 with no <sources/>:
+        // anotherim-desktop's album, a Telegram album through the gateway):
+        // a tile from what the announcement said, until the source arrives
+        // as `message <Edited>` and autofetch takes it as any other.
+        if (!a.url) return this.#waiting(a);
         const tr = this.transfers[a.url];
         if (a.type === 'image') return sticker ? this.#sticker(a, tr, sticker) : this.#picture(a, tr);
         if (isAudio(a)) {
@@ -1684,6 +2131,9 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
+        // Any other sticker (a video or Telegram's Lottie one) is still: never fetched nor played.
+        if (sticker) return this.#stillSticker(a, sticker);
+        if (isAnimation(a)) return this.#animation(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
         // A file here to open: a click on its name asks Open or Save…
         // (chat-actions.ts openOrSave).
@@ -1696,9 +2146,9 @@ export class AimMessageRow extends LitElement {
                       title=${t('Open or save')}
                       @click=${() => this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime })}
                   >
-                      ${a.name || a.url}
+                      ${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}
                   </button>`
-                : html`<span class="grow">${a.name || a.url}</span>`}
+                : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
             <span class="dim">${size(a.size)}</span>
             ${here
                 ? html`<button
@@ -1741,19 +2191,37 @@ export class AimMessageRow extends LitElement {
                 <aim-video-note .poster=${thumb || ''} .duration=${a.duration ?? 0} state="local"></aim-video-note>
             </div>`;
         }
-        if (a.type === 'image' && thumb) {
-            return html`<img
-                class="shot"
-                src=${thumb}
-                alt=${a.name || t('Attached image')}
-                style=${shotBox(a.thumb_width, a.thumb_height)}
-                decoding="async"
-            />`;
-        }
         return html`<div class="attachment attachment--local">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || t('File')}</span>
             <span class="dim">${size(a.size)}</span>
+        </div>`;
+    }
+
+    /**
+     * A file announced whose source has not come yet (libtacky 1.1.5: an
+     * attachment with url ''): a picture or a clip as its thumbnail, veiled,
+     * or its frame of the announced size; anything else as the file card;
+     * each saying it is on its way. Nothing to tap: there is nothing to
+     * fetch until the source arrives.
+     */
+    #waiting(a: Attachment) {
+        const thumb = inlineThumb(a.thumb);
+        const visual = a.type === 'image' || isVideo(a);
+        const words = t('Waiting for the file…');
+        if (visual) {
+            const box = shotBox(...(a.thumb_width && a.thumb_height ? [a.thumb_width, a.thumb_height] as [number, number] : pictureSize(a, undefined)));
+            return html`<div class="shot--waiting shot--pending" style=${box} title=${a.name || words} data-pending="">
+                ${thumb ? html`<img class="under" src=${thumb} alt="" decoding="async" />` : icon(a.type === 'image' ? 'image' : 'videoCam', 18)}
+                <span class="pending-words">${words}</span>
+                ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
+            </div>`;
+        }
+        return html`<div class="attachment attachment--pending" data-pending="">
+            ${icon('attachFile', 18)}
+            <span class="grow">${a.name || t('File')}</span>
+            ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
+            <span class="dim">${words}</span>
         </div>`;
     }
 
@@ -1766,7 +2234,7 @@ export class AimMessageRow extends LitElement {
         const ts = this.message?.timestamp ?? 0;
         const incoming = d.direction === 'download';
         const name = html`${icon('attachFile', 18)}
-            <span class="grow">${a.name || t('File')}</span>
+            <span class="grow">${a.name || t('File')}${unconfirmedName(a)}</span>
             <span class="dim">${size(a.size || d.total)}</span>`;
         switch (d.state) {
             case 'offered':
@@ -1898,9 +2366,115 @@ export class AimMessageRow extends LitElement {
             title=${name}
             style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
             decoding="async"
-            @click=${() => this.#fire('open-sticker', { uri: this.message?.sticker_pack_uri ?? '', url: a.url, mime: a.mime ?? '', name })}
+            @click=${() => this.#openSticker(a, name)}
         />`;
     }
+
+    /**
+     * A sticker that moves (a video one, Telegram's Lottie `.tgs`): in the
+     * 0.7 line only ever still (the user, 2026-10-27), its thumbnail
+     * (XEP-0264) when it carried one, else its emoji, large. Nothing is
+     * fetched, decoded or played; a tap opens its pack as any sticker's.
+     */
+    #stillSticker(a: Attachment, name: string) {
+        const thumb = inlineThumb(a.thumb);
+        if (!thumb) {
+            return html`<span class="emoji-sticker" title=${name} @click=${() => this.#openSticker(a, name)}>${name}</span>`;
+        }
+        const [w, h] = [a.thumb_width || a.width || 0, a.thumb_height || a.height || 0];
+        const k = w && h ? Math.min(1, 192 / Math.max(w, h)) : 0;
+        return html`<img
+            class="shot shot--sticker"
+            src=${thumb}
+            alt=${name}
+            title=${name}
+            style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
+            decoding="async"
+            @click=${() => this.#openSticker(a, name)}
+        />`;
+    }
+
+    /** A tap on a sticker: its pack (`open-sticker`, the sticker pack sheet). */
+    #openSticker(a: Attachment, name: string) {
+        this.#fire('open-sticker', {
+            uri: this.message?.sticker_pack_uri ?? '',
+            url: a.url,
+            mime: a.mime ?? '',
+            name,
+            from: this.message?.from_jid || this.message?.jid || '',
+        });
+    }
+
+    /**
+     * A GIF (Telegram's animation, an MP4 with no sound; a secret chat's,
+     * or a share marked urn:tacky:animation:0 through the gateway, #65):
+     * played at once, muted and looping, without controls, name, running
+     * time or size, once fetched (under the auto-download policy, as a
+     * picture), a tap opening it in the viewer; before, its thumbnail with
+     * "GIF" on it, a tap fetching it.
+     */
+    #animation(a: Attachment, tr: Transfer | undefined) {
+        const ratio = clipBox(a.thumb_width || a.width || tr?.width || 0, a.thumb_height || a.height || tr?.height || 0);
+        if (tr?.state === 'done') {
+            // `.muted` too: the attribute alone does not mute a cloned
+            // template's element everywhere, and only a muted clip may
+            // play by itself. Looped by hand, from its end: WebKitGTK's
+            // GStreamer player hangs the web process on `loop` over an
+            // H.264 MP4 (what every Telegram GIF is), seen in the WebKit
+            // smoke; going back to the start on `ended` plays on.
+            return html`<div class="player">
+                <video
+                    class="clip animation"
+                    src=${tr.src}
+                    style=${ratio}
+                    autoplay
+                    muted
+                    .muted=${true}
+                    playsinline
+                    disablepictureinpicture
+                    title=${t('Open')}
+                    @ended=${replay}
+                    @click=${() => (giveUp(), this.#view(a, 'video'))}
+                ></video>
+            </div>`;
+        }
+        return html`<button
+            class="clip clip--idle animation"
+            style=${ratio}
+            @click=${() => this.#load(a)}
+            ?disabled=${tr?.state === 'active'}
+            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : t('GIF')}
+        >
+            ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
+            <span class="gif-badge">${t('GIF')}</span>
+            ${tr?.state === 'active' ? html`<span class="clip-meta"><span>${percent(tr)}</span></span>` : nothing}
+        </button>`;
+    }
+
+    /**
+     * A Telegram secret chat's self-destruct timer: the glyph and its time,
+     * then once it runs (the message was read) what is left, counted down;
+     * a disappearing message's (XEP-0466) time left from the start.
+     */
+    #ttlMark(m: Message) {
+        const at = m.expires_at ? m.expires_at / 1000 : 0;
+        const left = at ? at - Date.now() : 0;
+        // Past a day the mark reads whole days: a minute's tick will do.
+        const step = left >= 86_400_000 ? 60_000 : 1000;
+        if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(step, left));
+        // A disappearing message (XEP-0466, libtacky 1.1.9) carries the
+        // chat's timer (`ttl`) and its end once it runs; a Telegram secret
+        // chat's row its self-destruct timer.
+        const title =
+            m.encryption === 'mtproto'
+                ? t('Self-destruct timer: {time}', { time: ttlLabel(m.ttl ?? 0) })
+                : m.ttl
+                  ? t('Disappearing messages: {time}', { time: ephemeralLabel(m.ttl) })
+                  : t('Disappearing message');
+        return html`<span class="ttl" title=${title}>${icon('timer', 12)}${at ? ttlLeft(left) : ttlShort(m.ttl ?? 0)}</span>`;
+    }
+
+    #tick: ReturnType<typeof setTimeout> | undefined;
 
     #picture(a: Attachment, tr: Transfer | undefined) {
         const ratio = shotBox(...pictureSize(a, tr));
@@ -2044,6 +2618,7 @@ export class AimMessageRow extends LitElement {
             ? html`<span class="gutter"
                   >${this.showAvatar
                       ? html`<aim-avatar
+                            nobadge
                             .acc=${this.avatarAcc}
                             .jid=${this.avatarJid}
                             .nick=${this.avatarNick}
@@ -2052,8 +2627,8 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
-        return html`<div class="row row--own">
-            <div class="bubble">
+        return html`<div class="row row--own" data-testid="message" data-direction="out" data-status="sending">
+            <div class="bubble" data-testid="message-bubble">
                 ${shot
                     ? this.#sendingShot(shot, u.name, u, () => this.#cancelUpload(u), u.error ? retry : undefined)
                     : picture
@@ -2068,6 +2643,7 @@ export class AimMessageRow extends LitElement {
                     : shot || picture
                       ? nothing
                       : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
+                ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 <div class="meta">
                     <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
                     ${u.error
@@ -2102,6 +2678,30 @@ export class AimMessageRow extends LitElement {
         );
     }
 
+    /** XEP-0439 actions, one button each; a press asks the chat view to send it (`quick-action`). */
+    #quickActions(m: Message) {
+        const actions = rowActions(m, this.showNick);
+        if (!actions.length) return nothing;
+        return html`<div class="quick-actions">
+            ${actions.map(
+                (a) => html`<button
+                    type="button"
+                    class="quick-action"
+                    title=${a.label}
+                    @click=${(e: Event) => this.#quickAction(e, a.id)}
+                >
+                    ${a.label}
+                </button>`,
+            )}
+        </div>`;
+    }
+
+    #quickAction(e: Event, id: string) {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('quick-action', { ts: this.message.timestamp, id });
+    }
+
     #reactions() {
         const entries = Object.entries(this.message?.reactions ?? {});
         if (!entries.length) return nothing;
@@ -2126,6 +2726,21 @@ export class AimMessageRow extends LitElement {
         this.#fire('react', { ts: this.message.timestamp, emoji });
     }
 
+    /** The time line: the eye, the shield, the marks, the time and our ticks. */
+    #meta(m: Message, own: boolean, readHere: boolean) {
+        return html`<div class="meta">
+            ${readHere ? this.#readEye(m) : nothing}
+            ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
+            ${m.encryption === 'matrix' ? this.#matrixMark(m) : nothing}
+            ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
+            ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
+            ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
+            ${m.silent ? silentMark() : nothing}
+            <span>${clock(m.newtimestamp || m.timestamp)}</span>
+            ${own ? this.#status() : nothing}
+        </div>`;
+    }
+
     /**
      * One rule for every message, text, picture, file, sound or clip alike
      * (the user, 2026-10-12: "when we sending an image - it shows
@@ -2144,8 +2759,11 @@ export class AimMessageRow extends LitElement {
      * 0.3 alone. An incoming row is judged by its sender's key
      * (`senderTrust`, which the chat view looks up by `sender_fp`), and
      * by libtacky's `untrusted_sender` only while the list does not hold
-     * the key (shield.ts `incomingTrust`); our own by whether every device it
-     * went to is verified (the chat view hands `verified` or `trusted`).
+     * the key (shield.ts `incomingTrust`); our own by the weakest of every
+     * device it went to, theirs and ours, by the same rule (the chat view
+     * hands `verified`, `trusted` or `undecided`): a key the user trusted
+     * is never the "!" (the user, 2026-10-25: "mine shield is with
+     * warning... all theirs device trusted. all my devices are trusted").
      *
      * The title is one line, device first (the user, 2026-10-25: "maybe
      * better 'another.im (Js) · Verified (OMEMO 2)'"). The clicks, as the
@@ -2237,11 +2855,13 @@ export class AimMessageRow extends LitElement {
      * as unencrypted message in encrypted conversation should be red"): an
      * incoming OMEMO row from a key the user refused, or any row, ours too,
      * that went in the clear while the chat's encryption is on (`exposed`).
+     * A key whose identity changed (`compromised`) is red too, but says the
+     * key changed, not that the user refused it (shield.ts `keyDanger`).
      * A withdrawn row says nothing either way.
      */
-    #danger(m: Message): 'refused' | 'plain' | '' {
+    #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
-        if (m.encryption === 'omemo') return !m.is_outgoing && this.#shieldTrust(m) === 'refused' ? 'refused' : '';
+        if (m.encryption === 'omemo') return m.is_outgoing ? '' : keyDanger(this.#senderDetail(m));
         if (m.encryption === 'matrix') return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
@@ -2274,15 +2894,19 @@ export class AimMessageRow extends LitElement {
         this.#shieldMenu(x, y, true);
     };
 
-    /** The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our own row, "Their devices · …". */
+    /**
+     * The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our
+     * own row, "Their devices · …", or the devices that leave it unchecked
+     * by name: "Pixel, Device 1234 · Undecided (OMEMO 2)".
+     */
     #shieldLine(m: Message, trust: ShieldTrust): string {
-        const who = m.is_outgoing ? t('Their devices') : this.senderDevice;
+        const who = m.is_outgoing ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
         return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), m.omemo_profiles);
     }
 
-    /** Whether the trust menu can change this row's key: an incoming one trusted without checking or undecided. */
+    /** Whether the trust menu can change this row's key: an incoming one not verified nor refused. */
     #trustable(m: Message, trust: ShieldTrust): boolean {
-        return !m.is_outgoing && !!m.sender_fp && trust === 'unchecked';
+        return !m.is_outgoing && !!m.sender_fp && (trust === 'unchecked' || trust === 'trusted');
     }
 
     // -- the shield's own gestures: a right click or a long press is its trust menu
@@ -2317,6 +2941,7 @@ export class AimMessageRow extends LitElement {
             this.#shieldPress = undefined;
             this.#shieldSwallow = true;
             this.#shieldMenu(x, y);
+            holdUntilLift();
         }, LONG_PRESS_MS);
     };
 
@@ -2348,6 +2973,7 @@ export class AimMessageRow extends LitElement {
         const first = m.is_outgoing ? (this.senderDevice ? t('Sent from: {device}', { device: this.senderDevice }) : '') : fingerprintGroups(fp).join(' ');
         this.#fire('shield-menu', {
             ts: m.timestamp,
+            outgoing: m.is_outgoing,
             fingerprint: fp,
             title: this.#shieldLine(m, trust),
             subtitle: [first, version].filter(Boolean).join(' · '),
@@ -2385,23 +3011,124 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
         }
         if (server !== '') {
-            return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
+            const words = server === 'uploading' ? t('Uploading') : t('Sending');
+            return html`<span role="img" aria-label=${words} title=${words}>···</span>`;
         }
         // Read: the pair, as delivered; the chat's one eye says how far (`readHere`).
-        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
-        if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
-        return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
+        if (remote === 'read') return html`<span class="tick--read" role="img" aria-label=${t('Read')} title=${t('Read')}>${tick(2)}</span>`;
+        if (remote === 'delivered') return html`<span class="tick--delivered" role="img" aria-label=${t('Delivered')} title=${t('Delivered')}>${tick(2)}</span>`;
+        return html`<span class="tick--sent" role="img" aria-label=${t('Sent')} title=${t('Sent')}>${tick(1)}</span>`;
     }
 
-    /** The chat's one eye, on the newest of our messages the other side has read; in its shield's colour. */
+    /**
+     * The chat's one eye, in the newest of our messages the other side has
+     * read; in its shield's colour, at half strength, and right after it
+     * how many read it. A count other than 1 opens the list of who: on
+     * hovering it with a mouse (a pointer that can hover), on a tap or a
+     * click (touch, the keyboard), closed by leaving it, a tap elsewhere,
+     * Escape or another tap.
+     */
     #readEye(m: Message) {
         const verified = m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
-        return html`<span class="read-eye ${verified ? 'read-eye--verified' : ''}" role="img" title=${t('Read up to here')} aria-label=${t('Read up to here')}
-            >${readEye(16)}</span
-        >`;
+        const n = this.readCount;
+        const cls = `read-eye ${verified ? 'read-eye--verified' : ''}`;
+        const count = n > 0 ? html`<span class="read-count">${n}</span>` : nothing;
+        if (n <= 1 || !this.readers.length) {
+            const label = n > 0 ? tn('Read by {n} person', 'Read by {n} people', n, { n }) : t('Read up to here');
+            return html`<span class=${cls} role="img" title=${label} aria-label=${label}>${readEye(16)}${count}</span>`;
+        }
+        const label = tn('Read by {n} person', 'Read by {n} people', n, { n });
+        return html`<button
+                class="${cls} read-eye--list"
+                aria-label=${label}
+                aria-haspopup="true"
+                aria-expanded=${this.readersAt ? 'true' : 'false'}
+                @pointerenter=${this.#readersHover}
+                @pointerleave=${this.#readersLeave}
+                @pointerdown=${(e: Event) => e.stopPropagation()}
+                @click=${this.#readersToggle}
+                @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === 'Escape' && this.readersAt) {
+                        e.stopPropagation();
+                        this.#closeReaders();
+                    }
+                }}
+            >
+                ${readEye(16)}${count}</button
+            >`;
+    }
+
+    /**
+     * The list of who read it, over the eye (under it near the window's
+     * top), in the top layer so neither the feed's scroll nor the rows
+     * after this one cover it.
+     */
+    #readersList(at: DOMRect) {
+        const above = at.top > window.innerHeight / 2;
+        const width = 220;
+        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
+        return html`<div class="readers-pop" popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
+            <div class="readers-head">${tn('Read by {n} person', 'Read by {n} people', this.readers.length, { n: this.readers.length })}</div>
+            <ul>
+                ${this.readers.map((name) => html`<li>${name}</li>`)}
+            </ul>
+        </div>`;
+    }
+
+    #readersHover = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse') return;
+        this.#openReaders(e.currentTarget as HTMLElement);
+    };
+
+    #readersLeave = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse' || this.#readersPinned) return;
+        this.#closeReaders();
+    };
+
+    /** A tap or a click: the list stays until another tap, one elsewhere or Escape. */
+    #readersToggle = (e: Event) => {
+        e.stopPropagation();
+        if (this.selecting) return;
+        if (this.readersAt && this.#readersPinned) {
+            this.#closeReaders();
+            return;
+        }
+        this.#openReaders(e.currentTarget as HTMLElement);
+        this.#readersPinned = true;
+    };
+
+    #readersPinned = false;
+
+    #openReaders(eye: HTMLElement) {
+        this.readersAt = eye.getBoundingClientRect();
+        if (!this.#readersAway) {
+            this.#readersAway = (ev: Event) => {
+                if (!ev.composedPath().includes(eye)) this.#closeReaders();
+            };
+            // The next turn: the tap that opened it is not the one that closes it.
+            setTimeout(() => {
+                if (!this.#readersAway) return;
+                document.addEventListener('pointerdown', this.#readersAway, true);
+                // The feed's scroll is not composed: a wheel stands for it.
+                document.addEventListener('wheel', this.#readersAway, true);
+            });
+        }
+    }
+
+    #readersAway: ((ev: Event) => void) | null = null;
+
+    #closeReaders() {
+        this.#readersPinned = false;
+        if (this.#readersAway) {
+            document.removeEventListener('pointerdown', this.#readersAway, true);
+            document.removeEventListener('wheel', this.#readersAway, true);
+            this.#readersAway = null;
+        }
+        if (this.readersAt) this.readersAt = null;
     }
 }
 
@@ -2430,6 +3157,21 @@ export function newestRead(list: readonly Message[]): number {
 const readMemo = new WeakMap<readonly Message[], number>();
 
 /**
+ * An outgoing message's delivery state, by `#status`'s rule, as the row's
+ * `data-status` (a stable hook for end-to-end tests, issue #68): `failed`,
+ * `sending` while the server has not confirmed it (an upload too), then
+ * the peer's `read` or `delivered`, else `sent`.
+ */
+export function deliveryStatus(m: Message): 'sending' | 'sent' | 'delivered' | 'read' | 'failed' {
+    const server = m.server_status ?? '';
+    if (server === 'failed') return 'failed';
+    if (server !== '') return 'sending';
+    if (m.remote_status === 'read') return 'read';
+    if (m.remote_status === 'delivered') return 'delivered';
+    return 'sent';
+}
+
+/**
  * The tick glyph: one check for sent, two overlapping ones for delivered
  * and read, as 0.7 drew them. One 16×12 drawing, so the double is narrow
  * -- the second check sits four units right of the first and shares its
@@ -2450,7 +3192,25 @@ function tick(count: 1 | 2) {
  */
 export function isAlbum(m: Message): boolean {
     const atts = messageAttachments(m);
-    return atts.length >= 2 && atts.every((a) => a.kind !== 'video_note' && (a.type === 'image' || isVideo(a)));
+    return atts.length >= 2 && atts.every(inGrid);
+}
+
+/** A picture or a clip (not a note): what an album's grid takes. */
+function inGrid(a: Attachment): boolean {
+    return a.kind !== 'video_note' && (a.type === 'image' || isVideo(a));
+}
+
+/**
+ * How a media row lays its attachments out, each with its index in the
+ * row: two pictures or clips or more go in a grid, and the rest of a mixed
+ * album (a PDF beside the photos) in a list under it; fewer, all in the
+ * list as they come.
+ */
+export function mediaLayout(m: Message): { grid: Array<[Attachment, number]>; list: Array<[Attachment, number]> } {
+    const all = messageAttachments(m).map((a, i): [Attachment, number] => [a, i]);
+    const grid = all.filter(([a]) => inGrid(a));
+    if (grid.length < 2) return { grid: [], list: all };
+    return { grid, list: all.filter(([a]) => !inGrid(a)) };
 }
 
 /**
@@ -2549,12 +3309,29 @@ export function isLocalUpload(m: Message): boolean {
  * the send said something, and that is better than nothing.
  */
 export function sendErrorText(error: string): string {
+    if (limitFromError(error)) return t('Too long for your server');
     const limit = /^file exceeds server limit \((\d+) > (\d+)\)$/.exec(error);
     if (limit) return t('The file is larger than your server accepts ({max})', { max: size(Number(limit[2])) });
     if (/^PUT status=\S+ code=413\b/.test(error)) return t('The file is larger than your server accepts');
     if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
     if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
-    return error;
+    // The file, or the copy the backend staged of it, could not be opened
+    // (`file not readable`; before libtacky 1.1.13 a Retry could meet the
+    // cancelled upload's deleted ciphertext and say "PUT: transfer
+    // request: -file is not readable: /data/user/..."): plain words, never
+    // the path (the user, 2026-10-29). A file truly gone shows the row's
+    // own "no longer on this device" line instead (`goneFiles`).
+    if (/\bnot readable\b/.test(error)) return t('The file could not be read. Try sending it again');
+    if (/^upload service discovery failed\b/.test(error)) return t('Your server did not answer the upload request. Try again');
+    if (error === 'timeout') return t('The upload stalled. Try again');
+    return withoutPaths(error);
+}
+
+/** `error` with any absolute path on this device cut down to its file name: a raw path means nothing to the reader. */
+function withoutPaths(error: string): string {
+    // Not inside a url ("https://host/x"): a path starts after a space, a
+    // colon and a space, or the start, never after a letter, a colon or a slash.
+    return error.replace(/(?<![\w:/\\])(?:[A-Za-z]:\\|\/)(?:[^\s/\\:]+[/\\])+([^\s/\\:]+)/g, '$1');
 }
 
 /** The words for a failure code when tacky gave none of its own. */
@@ -2566,12 +3343,23 @@ export function failReasonText(reason: string | undefined): string {
             return t('Could not encrypt');
         case 'policy-violation':
             return t('The server refused it');
+        case 'too-large':
+            return t('Too long for your server');
         case 'delivery':
             return t('Could not deliver');
         case 'declined':
             // The contact refused the file itself, not the transport: nothing
             // falls back to an upload.
             return t('Declined by the contact');
+        case 'mtproto':
+            // A Telegram secret chat's message the gateway did not take; Retry sends it again.
+            return t('Not sent: the Telegram gateway did not take it');
+        case 'otr':
+            // An OTR secret chat's message its session could not carry (not encrypted, or secret chats off).
+            return t('Not sent: the secret chat is not encrypted');
+        case 'otr_fingerprint_changed':
+            // Held: the peer's key changed and the user has not looked at the new one yet.
+            return t('Not sent: their key changed');
         default:
             return t('Not sent');
     }
@@ -2624,4 +3412,13 @@ function resourceOf(jid: string): string {
  */
 export function openMessageHistory(store: Store, acc: string, chat: string, timestamp: number): void {
     if (sheetRenderer('message-history')) store.ui.open('message-history', { acc, chat, timestamp });
+}
+
+/**
+ * The bell-off by a quiet message's time (urn:tacky:silent:0): ours sent
+ * without sound, or theirs that came so. Monochrome, in the meta line's
+ * colour, as the pin.
+ */
+export function silentMark() {
+    return html`<span class="silent" title=${t('Sent without sound')} aria-label=${t('Sent without sound')}>${icon('notificationsOff', 12)}</span>`;
 }

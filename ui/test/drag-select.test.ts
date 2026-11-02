@@ -364,7 +364,7 @@ describe('sweeping with a mouse', () => {
     });
 });
 
-describe('sweeping with a finger', () => {
+describe('the long press of a finger', () => {
     let f: ReturnType<typeof feed>;
     afterEach(() => {
         f.done();
@@ -383,44 +383,49 @@ describe('sweeping with a finger', () => {
     };
     const finger = (type: string, y: number) => pointer(window, type, y, { pointerType: 'touch', pointerId: 7 });
 
-    it('only selects on the long press: letting go where it rested opens no menu', () => {
+    // The user, 2026-10-30: "not possible to open context menu (because of selects)".
+    it('opens the message menu at once and picks nothing', () => {
         f = feed(20);
-        expect(press(3, yOf(2)).defaultPrevented).toBe(true);
-        expect(picked(f.sel)).toEqual([3]);
-        // A wobble inside the row is not a sweep.
-        finger('pointermove', yOf(2) + 5);
-        finger('pointerup', yOf(2) + 5);
-        expect(f.menus).toEqual([]);
-        expect(picked(f.sel)).toEqual([3]);
-        // The click the release sends is not a tap that unpicks it.
-        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-        f.body(3).dispatchEvent(click);
-        expect(click.defaultPrevented).toBe(true);
-    });
-
-    it('opens the menu at once on a long press of a message already picked, and keeps the selection', () => {
-        f = feed(20);
-        press(3, yOf(2));
-        finger('pointerup', yOf(2));
-        press(5, yOf(4));
-        finger('pointerup', yOf(4));
-        expect(picked(f.sel)).toEqual([3, 5]);
-        expect(f.menus).toEqual([]);
-        // Released and held again on a picked one: its menu, before the finger lets go.
         expect(press(3, yOf(2)).defaultPrevented).toBe(true);
         expect(f.menus).toEqual([[3, 100, yOf(2)]]);
+        expect(picked(f.sel)).toEqual([]);
         expect(f.ds.active).toBe(false);
         finger('pointerup', yOf(2));
         expect(f.menus).toHaveLength(1);
+        expect(picked(f.sel)).toEqual([]);
+    });
+
+    it('opens the menu in selection mode too, for the message pressed, and leaves the selection as it was', () => {
+        f = feed(20);
+        f.sel.toggle(f.messages[2]!);
+        f.sel.toggle(f.messages[4]!);
+        expect(press(8, yOf(7)).defaultPrevented).toBe(true);
+        expect(f.menus).toEqual([[8, 100, yOf(7)]]);
+        finger('pointerup', yOf(7));
+        expect(picked(f.sel)).toEqual([3, 5]);
+        // On a picked one alike: its menu, still picked.
+        press(3, yOf(2));
+        finger('pointerup', yOf(2));
+        expect(f.menus).toHaveLength(2);
         expect(picked(f.sel)).toEqual([3, 5]);
     });
 
-    it('swallows the click of a release that comes long after the menu opened, so it does not unpick', () => {
+    it('is no sweep: a finger moving on after it picks no rows and the feed scrolls under it as ever', () => {
+        f = feed(40);
+        press(3, yOf(2));
+        const tm = new Event('touchmove', { cancelable: true });
+        f.scroller.dispatchEvent(tm);
+        expect(tm.defaultPrevented).toBe(false);
+        finger('pointermove', yOf(6));
+        finger('pointerup', yOf(6));
+        expect(picked(f.sel)).toEqual([]);
+        expect(f.sweeping).toBe(false);
+    });
+
+    it('swallows the click of a release that comes long after the menu opened, so a tap in selection mode does not unpick', () => {
         vi.useFakeTimers();
         f = feed(20);
-        press(3, yOf(2));
-        finger('pointerup', yOf(2));
-        vi.advanceTimersByTime(1000);
+        f.sel.toggle(f.messages[2]!);
         press(3, yOf(2));
         expect(f.menus).toHaveLength(1);
         // The finger rests on the open menu well past any timer.
@@ -436,36 +441,12 @@ describe('sweeping with a finger', () => {
         expect(tap.defaultPrevented).toBe(false);
     });
 
-    it('leaves a row no selection takes to the row: an unreadable pill is not picked, its menu opens at once', () => {
+    it('leaves a row no selection takes to the row: an unreadable pill opens its own menu', () => {
         f = feed(5);
         f.messages[2] = msg(3, { content: { type: 'unreadable', body: '' } as unknown as Message['content'] });
         expect(press(3, yOf(2)).defaultPrevented).toBe(false);
-        expect(picked(f.sel)).toEqual([]);
-        expect(f.ds.active).toBe(false);
-    });
-
-    it('picks the rows the finger moves across instead, with no menu, the feed held still under it', () => {
-        vi.useFakeTimers();
-        f = feed(40);
-        press(3, yOf(2));
-        const tm = new Event('touchmove', { cancelable: true });
-        f.ds.touchmove.handleEvent(tm as TouchEvent);
-        expect(tm.defaultPrevented).toBe(true);
-        finger('pointermove', yOf(4));
-        expect(picked(f.sel)).toEqual([3, 4, 5]);
-        finger('pointermove', VIEW + 20);
-        vi.advanceTimersByTime(EDGE_TICK_MS * 5);
-        expect(f.scroller.scrollTop).toBe(EDGE_SPEED_PX * 5);
-        expect(picked(f.sel).at(-1)).toBe(f.ds.rowAt(VIEW - 1));
-        // Back up to the sixth row: the run shrinks to it.
-        finger('pointermove', yOf(5, f.scroller.scrollTop));
-        finger('pointerup', yOf(5, f.scroller.scrollTop));
         expect(f.menus).toEqual([]);
-        expect(picked(f.sel)).toEqual([3, 4, 5, 6]);
-        // Over: the feed scrolls under a finger again.
-        const after = new Event('touchmove', { cancelable: true });
-        f.ds.touchmove.handleEvent(after as TouchEvent);
-        expect(after.defaultPrevented).toBe(false);
+        expect(picked(f.sel)).toEqual([]);
     });
 });
 
@@ -501,8 +482,38 @@ describe('the long press of a row', () => {
     });
 });
 
+describe('the long press of a row, with the caret in a field', () => {
+    afterEach(() => vi.useRealTimers());
+
+    // The engine's long press (its contextmenu) raises the keyboard when the
+    // focused field holds text, before the menu comes; the field lets go of
+    // the caret there, so the keyboard is not brought up under the menu.
+    it('takes the caret out of the field at the engine’s long-press event', async () => {
+        vi.useFakeTimers();
+        const field = document.createElement('textarea');
+        field.value = 'a draft';
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        document.body.append(field, el);
+        el.message = msg(9);
+        await el.updateComplete;
+        const bubble = el.shadowRoot!.querySelector('.bubble')!;
+        field.focus();
+        expect(document.activeElement).toBe(field);
+        // A mouse's right click leaves the field alone.
+        bubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
+        expect(document.activeElement).toBe(field);
+        pointer(bubble, 'pointerdown', 100, { pointerType: 'touch', pointerId: 7 });
+        bubble.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
+        expect(document.activeElement).not.toBe(field);
+        vi.advanceTimersByTime(600);
+        pointer(bubble, 'pointerup', 100, { pointerType: 'touch', pointerId: 7 });
+        el.remove();
+        field.remove();
+    });
+});
+
 describe('in the chat page', () => {
-    it('sweeps by mouse and by finger, selects on a long press, opens the menu on a second one, and Esc clears', async () => {
+    it('sweeps by mouse, Esc clears, and a long press opens the menu, whose Select starts selection mode', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const store = new RealStore(backend);
@@ -551,7 +562,8 @@ describe('in the chat page', () => {
         expect(dispatchShortcut(esc, store)).toBe(true);
         expect(selection(store).count).toBe(0);
 
-        // A finger's long press let go where it rested: the message selected, no menu.
+        // A finger's long press: the message's menu at once, with its reactions and Select; nothing picked, so no
+        // Select text yet (it is offered once the message is picked, the user, 2026-10-31).
         const press = new CustomEvent('message-press', {
             detail: { ts: ts(1), x: 30, y: yOf(1), pointerId: 7 },
             bubbles: true,
@@ -560,25 +572,30 @@ describe('in the chat page', () => {
         });
         bubble(1).dispatchEvent(press);
         expect(press.defaultPrevented).toBe(true);
-        expect(store.ui.state.menu).toBeFalsy();
+        const menu = store.ui.state.menu!;
+        expect(menu).toBeTruthy();
+        expect(menu.quick).toBeTruthy();
+        const labels = menu.items.map((i) => i.label);
+        expect(labels).toContain('Select');
+        expect(labels).not.toContain('Select text');
         pointer(window, 'pointerup', yOf(1), { pointerType: 'touch', pointerId: 7 });
-        expect(store.ui.state.menu).toBeFalsy();
+        expect(store.ui.state.menu).toBeTruthy();
+        expect(selection(store).count).toBe(0);
+        // Select: selection mode, with that message picked.
+        menu.items.find((i) => i.label === 'Select')!.run();
+        store.ui.closeMenu();
         expect(picked(selection(store))).toEqual([ts(1)]);
-        // Held again: now the menu, the message still the one selected.
-        const again = new CustomEvent('message-press', { detail: press.detail, bubbles: true, composed: true, cancelable: true });
-        bubble(1).dispatchEvent(again);
+        // In selection mode a long press on another message is its menu, and picks nothing more.
+        const again = new CustomEvent('message-press', { detail: { ...press.detail, ts: ts(0), y: yOf(0) }, bubbles: true, composed: true, cancelable: true });
+        bubble(0).dispatchEvent(again);
         expect(again.defaultPrevented).toBe(true);
         expect(store.ui.state.menu).toBeTruthy();
         expect(picked(selection(store))).toEqual([ts(1)]);
+        // An action of that menu leaves the selection alone.
+        store.ui.state.menu!.items.find((i) => i.label === 'Copy')!.run();
         store.ui.closeMenu();
+        expect(picked(selection(store))).toEqual([ts(1)]);
         selection(store).clear();
-
-        // Moved across rows instead: a run and no menu.
-        bubble(1).dispatchEvent(new CustomEvent('message-press', { ...press, detail: press.detail, bubbles: true, composed: true, cancelable: true }));
-        pointer(window, 'pointermove', yOf(0), { pointerType: 'touch', pointerId: 7 });
-        pointer(window, 'pointerup', yOf(0), { pointerType: 'touch', pointerId: 7 });
-        expect(store.ui.state.menu).toBeFalsy();
-        expect(picked(selection(store))).toEqual([ts(0), ts(1)]);
 
         off();
         view.remove();

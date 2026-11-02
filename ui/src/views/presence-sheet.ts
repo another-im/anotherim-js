@@ -5,20 +5,25 @@ import type { Store } from '../state/store.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { ownPresence } from '../state/own-presence.js';
 import { showText, type Show } from '../state/peer-presence.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { presenceTones } from './chat-row-styles.js';
 import './sheet.js';
+import { errorText } from '../state/observable.js';
+import { STATUS_EMOJI, splitStatus } from '../state/one-status.js';
+import { groupKeys } from './settings-rows.js';
 
 /** The five a person can choose, in PresencePopover.qml's order. */
 const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
 
 /**
- * Our own presence: `PresencePopover.qml`, what a tap on the Qt chat list
- * header's own line opens. One of five shows, each with its dot, and the
- * status text under it; Set sends both through tacky's `presence set`, which
- * keeps them for the next bind as well.
+ * Our own presence and our one status: `PresencePopover.qml`, what a tap
+ * on the chat list header's own line opens. One of five shows, each with
+ * its dot; then the status, an emoji from the row and a text, both
+ * optional, which Set publishes as the account's one status (libtacky's
+ * `status set`, our XEP-0107 mood mirrored into every device's presence
+ * <status/>, state/own-presence.ts); Clear status takes it back at once.
  */
 @customElement('aim-presence-sheet')
 export class AimPresenceSheet extends LitElement {
@@ -29,7 +34,6 @@ export class AimPresenceSheet extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 340px;
             }
 
             .shows {
@@ -85,6 +89,63 @@ export class AimPresenceSheet extends LitElement {
                 gap: 8px;
                 margin: 12px 0 0;
             }
+
+            .buttons .clear-status {
+                margin-right: auto;
+            }
+
+            .status-row {
+                display: flex;
+                gap: 8px;
+                align-items: stretch;
+            }
+
+            .status-row input {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .picked {
+                flex: none;
+                width: 40px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: transparent;
+                font-size: 20px;
+                line-height: 1;
+                color: var(--text-dim);
+                cursor: pointer;
+            }
+
+            .emoji-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+                gap: 2px;
+                margin: 8px 0 0;
+            }
+
+            .emoji {
+                height: 36px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: transparent;
+                font-size: 20px;
+                line-height: 1;
+                cursor: pointer;
+            }
+
+            .emoji-grid + .caption {
+                margin: 8px 0 0;
+            }
+
+            .emoji:hover {
+                background: var(--menu-hover);
+            }
+
+            .emoji[aria-pressed='true'] {
+                background: var(--selection);
+                box-shadow: inset 0 0 0 2px var(--accent);
+            }
         `,
     ];
 
@@ -94,7 +155,12 @@ export class AimPresenceSheet extends LitElement {
 
     @state() private show: Show = 'available';
 
-    @state() private status = '';
+    @state() private emoji = '';
+
+    @state() private text = '';
+
+    /** Whether we had a status when the sheet opened: Clear status is offered then. */
+    @state() private had = false;
 
     @state() private busy = false;
 
@@ -123,13 +189,16 @@ export class AimPresenceSheet extends LitElement {
     #seed() {
         const me = ownPresence(this.store).of(this.acc);
         this.show = me.show === 'offline' ? 'available' : me.show;
-        this.status = me.status;
+        const one = splitStatus(me.status);
+        this.emoji = one.emoji;
+        this.text = one.text;
+        this.had = !!me.status;
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Your status')}>
+        return html`<aim-sheet data-sheet="presence" heading=${t('Your status')}>
             <form @submit=${this.#set}>
-                <div class="shows" role="radiogroup" aria-label=${t('Presence')}>
+                <div class="shows" role="radiogroup" aria-label=${t('Presence')} @keydown=${groupKeys}>
                     ${SHOWS.map(
                         (s) => html`<button
                             type="button"
@@ -150,21 +219,49 @@ export class AimPresenceSheet extends LitElement {
                 </div>
                 <div class="field">
                     <label class="top" for="presence-status">${t('Status')}</label>
-                    <input
-                        id="presence-status"
-                        type="text"
-                        maxlength="200"
-                        autocomplete="off"
-                        placeholder=${t('What you are up to (optional)')}
-                        .value=${this.status}
-                        @input=${(e: Event) => {
-                            this.#touched = true;
-                            this.status = (e.target as HTMLInputElement).value;
-                        }}
-                    />
+                    <div class="status-row">
+                        <button
+                            type="button"
+                            class="picked"
+                            aria-label=${this.emoji ? t('Remove the emoji') : t('No emoji')}
+                            title=${this.emoji ? t('Remove the emoji') : t('No emoji')}
+                            @click=${() => this.#pick('')}
+                        >
+                            ${this.emoji || '🙂'}
+                        </button>
+                        <input
+                            id="presence-status"
+                            type="text"
+                            maxlength="200"
+                            autocomplete="off"
+                            placeholder=${t('What you are up to (optional)')}
+                            .value=${this.text}
+                            @input=${(e: Event) => {
+                                this.#touched = true;
+                                this.text = (e.target as HTMLInputElement).value;
+                            }}
+                        />
+                    </div>
+                    <div class="emoji-grid" role="group" aria-label=${t('Status emoji')}>
+                        ${STATUS_EMOJI.map(
+                            (em) => html`<button
+                                type="button"
+                                class="emoji"
+                                data-emoji=${em}
+                                aria-pressed=${this.emoji === em ? 'true' : 'false'}
+                                @click=${() => this.#pick(this.emoji === em ? '' : em)}
+                            >
+                                ${em}
+                            </button>`,
+                        )}
+                    </div>
+                    <p class="caption">${t('One status for all your devices. Every XMPP app shows it.')}</p>
                 </div>
                 ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
                 <div class="buttons">
+                    ${this.had
+                        ? html`<button class="btn btn--quiet clear-status" type="button" ?disabled=${this.busy} @click=${this.#clear}>${t('Clear status')}</button>`
+                        : nothing}
                     <button class="btn btn--quiet cancel" type="button" @click=${this.#close}>${t('Cancel')}</button>
                     <button class="btn set" type="submit" ?disabled=${this.busy}>${t('Set')}</button>
                 </div>
@@ -178,10 +275,33 @@ export class AimPresenceSheet extends LitElement {
         this.busy = true;
         this.error = '';
         try {
-            await ownPresence(this.store).set(this.acc, this.show, this.status);
+            await ownPresence(this.store).set(this.acc, this.show, this.text, this.emoji);
             this.#close();
         } catch (err) {
-            this.error = err instanceof Error ? err.message : String(err);
+            this.error = errorText(err);
+        } finally {
+            this.busy = false;
+        }
+    };
+
+    #pick(emoji: string) {
+        this.#touched = true;
+        this.emoji = emoji;
+    }
+
+    /** Clear status: no emoji, no text, sent at once with the show as it stands. */
+    #clear = async () => {
+        this.#touched = true;
+        this.emoji = '';
+        this.text = '';
+        if (this.busy) return;
+        this.busy = true;
+        this.error = '';
+        try {
+            await ownPresence(this.store).set(this.acc, this.show, '');
+            this.#close();
+        } catch (err) {
+            this.error = errorText(err);
         } finally {
             this.busy = false;
         }
@@ -192,7 +312,7 @@ export class AimPresenceSheet extends LitElement {
     };
 }
 
-registerSheet('presence', (props, { store }) => {
+registerDialog('presence', { surfaces: ['modal'], width: '340px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-presence-sheet .store=${store} .acc=${acc}></aim-presence-sheet>`;
 });

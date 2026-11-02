@@ -20,15 +20,13 @@ import { selectable, type Selection } from '../state/selection.js';
  * None of this begins on something that does a thing of its own when
  * pressed: a link, a button, a reaction chip, a player, a picture.
  *
- * A finger: the long press selects the message and does nothing more
- * (the user, 2026-10-23: "1s hold... to open popup you need to release and
- * hold again"). Let go where it is and the message stays picked, no menu;
- * move the finger onto other rows instead and they are picked as the mouse
- * picks them, the edge band scrolling the same way. A long press on a
- * message that is already picked is the one that opens the bubble's menu,
- * at once, where the finger rests. While the finger sweeps the feed does
- * not scroll under it (the `touchmove` is cancelled); a plain tap in
- * selection mode picks or unpicks, as before.
+ * A finger sweeps nothing: its long press opens the message's menu at
+ * once, where the finger rests, as Telegram and Conversations do on a
+ * phone (the user, 2026-10-30: "not possible to open context menu (because
+ * of selects)"; since 0.7.1 the first long press only picked the message
+ * and the menu took a second one). The menu's Select starts selection mode
+ * with that message; there a tap picks or unpicks, and a long press is
+ * still the menu of the message pressed, the selection left as it is.
  *
  * Everything is kept by timestamp: the rows are an unkeyed list that lit
  * reuses, and a page of older history landing above, which the edge band
@@ -41,7 +39,7 @@ export interface DragSelectHost {
     readonly messages: readonly Message[];
     /** The open chat's selection, or null without a store. */
     readonly selection: Selection | null;
-    /** A long press on a message already picked: the bubble's menu, where the finger rests. */
+    /** A finger's long press on a message: its menu, where the finger rests. */
     openMenu(ts: number, x: number, y: number): void;
     /** A sweep across rows is on or over: the view stops the engine's text selection meanwhile. */
     sweeping(on: boolean): void;
@@ -86,7 +84,6 @@ export function pressIsOwn(path: readonly EventTarget[]): boolean {
 }
 
 interface Sweep {
-    finger: boolean;
     id: number;
     from: number;
     x: number;
@@ -138,7 +135,7 @@ export class DragSelect {
             this.#swallowClick();
             return;
         }
-        this.#begin({ finger: false, id: e.pointerId, from: m.timestamp, x: e.clientX, y: e.clientY, rows: false });
+        this.#begin({ id: e.pointerId, from: m.timestamp, x: e.clientX, y: e.clientY, rows: false });
     };
 
     /** The feed's `mousedown`, after a modifier click was taken: no text selection starts from it. */
@@ -150,9 +147,8 @@ export class DragSelect {
 
     /**
      * A row's long press (`message-press`, message-row.ts): taken here, so
-     * the row does not open its menu itself. A message not yet picked is
-     * picked and becomes the anchor of a run the finger may sweep, and the
-     * release opens nothing; one already picked opens its menu at once.
+     * the row does not open its menu itself. The message's menu opens at
+     * once, picked or not, and the selection stays as it is.
      */
     press = (e: CustomEvent<{ ts: number; x: number; y: number; pointerId: number }>) => {
         const sel = this.#host.selection;
@@ -160,26 +156,13 @@ export class DragSelect {
         if (!sel || !m || this.#sweep) return;
         const { x, y, pointerId } = e.detail;
         // A row no selection takes (an unreadable run's pill) is left to the
-        // row, which opens its menu at once.
+        // row, which opens its menu itself.
         if (!selectable(m)) return;
         e.preventDefault();
-        if (sel.has(m.timestamp)) {
-            // The click the release sends, however long the finger stays,
-            // is not a tap that unpicks the message under its menu.
-            this.#swallowOnRelease(pointerId);
-            this.#host.openMenu(m.timestamp, x, y);
-            return;
-        }
-        sel.beginRange(m);
-        this.#begin({ finger: true, id: pointerId, from: m.timestamp, x, y, rows: false });
-    };
-
-    /** The feed's `touchmove`, not passive: a finger sweeping rows does not scroll the feed under it. */
-    touchmove = {
-        handleEvent: (e: TouchEvent) => {
-            if (this.#sweep?.finger && e.cancelable) e.preventDefault();
-        },
-        passive: false,
+        // The click the release sends, however long the finger stays, is not
+        // a tap that picks or unpicks the message under its menu.
+        this.#swallowOnRelease(pointerId);
+        this.#host.openMenu(m.timestamp, x, y);
     };
 
     /** The feed's `click`, in the capture phase: swallowed after a gesture this took. */
@@ -249,9 +232,8 @@ export class DragSelect {
     #finish(s: Sweep) {
         this.#end();
         if (s.rows) clearTextSelection();
-        // A run, or a finger let go where its long press picked the message:
-        // either way the click that follows is not a tap, and no menu opens.
-        if (s.rows || s.finger) this.#swallowClick();
+        // A run: the click that follows is not a tap, and no menu opens.
+        if (s.rows) this.#swallowClick();
     }
 
     /** Esc during a sweep stops it; the key goes on to clear the selection (`chat-actions.ts`). */

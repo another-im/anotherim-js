@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoomDiscovery, probeRoom } from '../src/state/room-discovery.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -9,6 +9,7 @@ import '../src/views/rooms.js';
 import '../src/views/notifications-sheet.js';
 import '../src/views/preferences.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 
@@ -90,8 +91,8 @@ describe('<aim-join-room-sheet>', () => {
         const { transport, el, root, type } = await mounted();
         await type('#join-room-jid', 'pond@conference.another.im');
         expect(root.querySelector('.kind-hint')).toBeNull();
-        await new Promise((r) => setTimeout(r, 350));
-        expect(transport.calls('disco', 'info').at(-1)![0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im' });
+        // Asked once the typing pauses.
+        await vi.waitFor(() => expect(transport.calls('disco', 'info').at(-1)?.[0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im' }), WAIT);
         transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text' }], features: [] });
         await flush();
         await el.updateComplete;
@@ -164,11 +165,11 @@ describe('the pencil\'s and the settings menus', () => {
     // The user, 2026-10-10: "saved messages, join room, etc goes to write
     // message ... and preferneces and notifications go from burger to
     // account menu".
-    it('puts Saved messages first among the ways to a chat, and nothing in the settings menu but Install app where offered', async () => {
+    it('lists the ways to a chat (the chat with oneself is My profile\'s since 2026-10-27), and nothing in the settings menu but Install app where offered', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void transport;
-        expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Saved messages', 'Join room…', 'Find people…', 'Invite a contact…']);
+        expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Join room…', 'Find people…', 'Invite a contact…']);
         // Notifications and Preferences are Settings in the account menu now (account-menu.ts).
         expect(menuItems('settings', {}, store).map((i) => i.label)).toEqual([]);
     });

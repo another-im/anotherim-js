@@ -6,8 +6,12 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
+import { drafts } from '../src/state/drafts.js';
+import { bookmarks } from '../src/state/bookmarks.js';
+import { gatewayContacts } from '../src/state/gateway-contacts.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 const BOB = 'bob@example.org';
@@ -37,7 +41,9 @@ async function seeded() {
     const chatList = vi.spyOn(store.api, 'chatList').mockImplementation(async (acc) => (acc === BOB ? BOBS : CHATS));
     await store.refreshChats(BOB);
     chatList.mockClear();
-    vi.spyOn(store.api, 'rosterGet').mockResolvedValue([]);
+    // Ann's roster as the mock has it (Reed in it), should a late connection read it again; no one else's.
+    const annRoster = store.state.roster;
+    vi.spyOn(store.api, 'rosterGet').mockImplementation(async (acc) => (acc === ACC ? annRoster : []));
     return { store, chatList };
 }
 
@@ -76,23 +82,53 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
+/** The forward one chat picked holds over its composer: where from, and which messages. */
+const pending = (store: Store, jid: string) => {
+    const f = drafts(store).get(ACC, jid).forward;
+    return f ? { chat: f.chat, timestamps: f.timestamps } : null;
+};
+
+/** The account selector in the sheet's header (account-select.ts): its button, or null when it draws none. */
+async function selector(el: AimChatPicker) {
+    const sel = el.shadowRoot!.querySelector('aim-account-select');
+    if (!sel) return null;
+    await sel.updateComplete;
+    return sel.shadowRoot!.querySelector<HTMLButtonElement>('button.account-select');
+}
+
+/** Pick an account as a person does: the selector's button, then its entry in the app's menu. */
+async function pickAccount(store: Store, el: AimChatPicker, acc: string) {
+    const menu = vi.spyOn(store.ui, 'menu').mockImplementation(() => {});
+    (await selector(el))!.click();
+    const items = menu.mock.calls.at(-1)![0].items.filter((i) => !!i) as Array<{ label: string; checked?: boolean; avatar?: { jid: string }; run: () => void }>;
+    menu.mockRestore();
+    items.find((i) => i.avatar?.jid === acc)!.run();
+    await flush();
+    await el.updateComplete;
+    return items;
+}
+
 describe('the forward picker', () => {
-    it('lists every chat but the current one, Saved messages first, under a 560px sheet', async () => {
+    it('lists every chat but the current one, the chat with oneself first as a contact\'s row, under a 560px sheet', async () => {
         const { store, el, root, jids } = await mounted('forward');
         const sheet = root.querySelector('aim-sheet')!;
         expect(sheet.getAttribute('heading')).toBe('Forward to');
         expect(sheet.hasAttribute('close-first')).toBe(true);
         expect(sheet.getAttribute('style')).toContain('--sheet-width: 560px');
         expect(sheet.getAttribute('style')).toContain('--sheet-height: 80%');
-        const others = annChats(store).filter((c) => c.jid !== PAVEL).map((c) => c.jid);
+        // Not a secret chat, Telegram's or OTR's: nothing is forwarded into one.
+        const others = annChats(store)
+            .filter((c) => c.jid !== PAVEL && c.kind !== 'mtproto' && c.kind !== 'secret')
+            .map((c) => c.jid);
         // The chats under "Chats", then the roster's Reed, who has no chat yet, under "Contacts".
         expect(jids()).toEqual([ACC, ...others, REED]);
         expect(sections(root)).toEqual(['Chats', 'Contacts']);
         expect(root.querySelector('.segments')).toBeNull();
-        const saved = root.querySelector('.picker-row')!;
-        expect(saved.querySelector('.name')!.textContent).toBe('Saved messages');
-        expect(saved.querySelector('.sub')!.textContent).toBe('Forward here to save');
-        expect((saved.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('bookmark');
+        // Ourselves: our name over our address, our picture, as a contact's row.
+        const self = root.querySelector('.picker-row')!;
+        expect(self.querySelector('.name')!.textContent).toBe('ann');
+        expect(self.querySelector('.sub')!.textContent).toBe(ACC);
+        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('');
         // A person carries the address, a room its kind.
         expect(root.querySelector(`.picker-row[data-jid="${MIRA}"] .sub`)!.textContent).toBe(MIRA);
         expect(root.querySelector('.picker-row[data-jid="tacky@conference.another.im"] .sub')!.textContent).toBe('Room');
@@ -100,31 +136,37 @@ describe('the forward picker', () => {
         el.remove();
     });
 
-    it("has one entry per account, the opener ringed, and switching lists that account's rows from the store", async () => {
+    it("has the compact account selector in the header on the opener, and switching lists that account's rows from the store, disabled", async () => {
         const { el, root, store, chatList, jids, rows } = await mounted('forward');
         const rosterGet = vi.mocked(store.api.rosterGet);
-        const accounts = [...root.querySelectorAll<HTMLButtonElement>('.picker-account')];
-        expect(accounts.map((a) => a.dataset.acc)).toEqual([ACC, BOB]);
-        expect(accounts.map((a) => a.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
-        expect(accounts[0]!.querySelector('.label')!.textContent).toBe('ann');
+        // The mock's connections coming up re-read the list (store.ts #reseed): not the picker's doing.
+        for (let i = 0; i < 5; i++) await flush();
+        chatList.mockClear();
+        // One row in the header, not a row of ringed avatars over the list (the user, 2026-10-31: "way too big").
+        expect(root.querySelector('.picker-accounts, .picker-account')).toBeNull();
+        const sel = root.querySelector('aim-account-select')!;
+        expect(sel.getAttribute('slot')).toBe('header');
+        expect((await selector(el))!.querySelector('.name')!.textContent).toBe('ann');
         expect(rosterGet).not.toHaveBeenCalledWith(BOB);
-        accounts[1]!.click();
-        await flush();
-        await el.updateComplete;
+        const items = await pickAccount(store, el, BOB);
+        expect(items.map((i) => [i.label, i.checked])).toEqual([
+            ['ann', true],
+            ['bob', false],
+        ]);
         // Its roster is read once; its chats are the store's already.
         expect(rosterGet).toHaveBeenCalledWith(BOB);
         expect(chatList).not.toHaveBeenCalled();
-        expect([...root.querySelectorAll('.picker-account')].map((a) => a.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-        // Bob's chats, newest first after Saved messages; a forward cannot reach them, so they say so.
+        expect((await selector(el))!.querySelector('.name')!.textContent).toBe('bob');
+        // Bob's chats, newest first after the chat with oneself; a forward cannot reach them, so they say so.
         expect(jids()).toEqual([BOB, 'igor@example.org', 'olga@example.org']);
         expect(sections(root)).toEqual(['Chats']);
         expect(rows().every((r) => r.disabled)).toBe(true);
         expect(rows().map((r) => r.querySelector('.sub')!.textContent)).toEqual(['Another account', 'Another account', 'Another account']);
         // Back: the opener's list again, read from the store, not fetched.
-        root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${ACC}"]`)!.click();
-        await el.updateComplete;
+        await pickAccount(store, el, ACC);
         expect(jids()[0]).toBe(ACC);
         expect(jids()).toContain(MIRA);
+        expect(rows().some((r) => r.disabled)).toBe(false);
         expect(chatList).not.toHaveBeenCalled();
         el.remove();
     });
@@ -157,14 +199,14 @@ describe('the forward picker', () => {
         expect(action().disabled).toBe(true);
         row(MIRA).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Mira');
+        expect(action().textContent!.trim()).toBe('Forward to Mira');
         expect(action().disabled).toBe(false);
         row(ACC).click();
         await el.updateComplete;
         expect(action().textContent!.trim()).toBe('Send to 2 chats');
         row(MIRA).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Saved messages');
+        expect(action().textContent!.trim()).toBe('Forward to ann');
         row(ACC).click();
         await el.updateComplete;
         expect(action().textContent!.trim()).toBe('Select chats');
@@ -208,17 +250,17 @@ describe('the forward picker', () => {
         el.remove();
     });
 
-    it('forwards what was ticked on its own account after the row of accounts moved to another', async () => {
-        const { store, el, root, row, action, closed } = await mounted('forward');
+    it('forwards what was ticked on its own account after the selector moved to another', async () => {
+        const { store, el, row, action, closed } = await mounted('forward');
         const forward = vi.spyOn(store.api, 'messageForward');
         row(MIRA).click();
         await el.updateComplete;
-        root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${BOB}"]`)!.click();
-        await flush();
-        await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Mira');
+        await pickAccount(store, el, BOB);
+        expect(action().textContent!.trim()).toBe('Forward to Mira');
         action().click();
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        // One chat: nothing goes yet, the forward waits over Mira's composer.
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -229,9 +271,17 @@ describe('the forward picker', () => {
         expect(row(REED).disabled).toBe(false);
         row(REED).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Reed');
+        expect(action().textContent!.trim()).toBe('Forward to Reed');
+        const open = vi.spyOn(store, 'openChat');
         action().click();
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, REED)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        // The chat opens (and starts), on the message's account.
+        expect(open).toHaveBeenCalledWith(REED, ACC);
+        // Send there sends the forward.
+        drafts(store).send(ACC, REED);
         expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, REED]]);
+        expect(pending(store, REED)).toBeNull();
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -246,7 +296,8 @@ describe('the forward picker', () => {
         row(MIRA).click();
         await el.updateComplete;
         form.requestSubmit();
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -280,7 +331,8 @@ describe('the forward picker with a file that came encrypted', () => {
         action().click();
         await flush();
         expect(confirm).toHaveBeenCalledTimes(2);
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -295,7 +347,8 @@ describe('the forward picker with a file that came encrypted', () => {
         action().click();
         await flush();
         expect(confirm).not.toHaveBeenCalled();
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, NADIA]]);
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, NADIA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -351,19 +404,19 @@ describe('the new chat picker', () => {
         await el.updateComplete;
     };
 
-    it('is the account in front alone: no row of accounts, no tabs, one search over Contacts, Rooms and Other chats', async () => {
+    it('starts on the account in front: no tabs, one search over Contacts, Rooms and Other chats', async () => {
         const { store, chatList, el, root, jids, type } = await mounted('new-chat');
         await settle(el);
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New chat');
         expect(root.querySelector('input')!.getAttribute('placeholder')).toBe('Search, or type an address');
-        // The user, 2026-10-22: no account selector, no "Chats" tab -- no tabs at all.
+        // The user, 2026-10-22: no "Chats" tab -- no tabs at all; the account in front first (its selector: below).
         expect(root.querySelector('.picker-accounts, .picker-account')).toBeNull();
         expect(root.querySelector('.segment, [role="tablist"]')).toBeNull();
         // The roster (and the list's roster rows) by name -- Mari Kask, on Telegram, first -- then the bookmarks; Bob's chats are not here.
         expect(sections(root)).toEqual(['Contacts', 'Rooms']);
         expect(jids()).toEqual([TELEGRAM_PEER, MIRA, NADIA, PAVEL, REED, TACKY]);
         expect(jids()).not.toContain('olga@example.org');
-        // Saved messages has its own entries; a room's private chat is no one's address.
+        // The chat with oneself is My profile's; a room's private chat is no one's address.
         expect(jids()).not.toContain(ACC);
         expect(jids()).not.toContain('tacky@conference.another.im/Kalev');
         // A conversation with someone in neither list: Other chats.
@@ -380,6 +433,52 @@ describe('the new chat picker', () => {
         expect(jids()).toEqual([MIRA, NADIA]);
         await type('xyz');
         expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
+        el.remove();
+    });
+
+    it('has the account selector with two accounts (the user, 2026-10-31: "\'new chat\' button does not have an account selector at all"), and the lists, the rooms, the gateways and Start follow the account picked', async () => {
+        const { store, el, root, jids, row, action } = await mounted('new-chat');
+        await settle(el);
+        vi.mocked(store.api.rosterGet).mockImplementation(async (acc) =>
+            acc === BOB ? [{ jid: 'olga@example.org', name: 'Olga', groups: [], subscription: 'both', approved: true }] : [],
+        );
+        const marks = vi.spyOn(bookmarks(store), 'refresh');
+        const listed = vi.spyOn(gatewayContacts(store), 'refresh');
+        expect(root.querySelector('aim-account-select')!.getAttribute('slot')).toBe('header');
+        expect((await selector(el))!.querySelector('.name')!.textContent).toBe('ann');
+        expect(jids()).toContain(MIRA);
+        await pickAccount(store, el, BOB);
+        await settle(el);
+        expect((await selector(el))!.querySelector('.name')!.textContent).toBe('bob');
+        // Bob's contacts, none of Ann's; nothing disabled: a new chat starts on any account.
+        expect(jids()).toContain('olga@example.org');
+        expect(jids()).not.toContain(MIRA);
+        expect(root.querySelectorAll('.picker-row:disabled')).toHaveLength(0);
+        expect(marks).toHaveBeenCalledWith(BOB);
+        expect(listed).toHaveBeenCalledWith(BOB);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        row('olga@example.org').click();
+        await el.updateComplete;
+        action().click();
+        expect(open).toHaveBeenCalledWith('olga@example.org', BOB);
+        el.remove();
+    });
+
+    it('says with the field empty that contacts, rooms and chats are searched, or an address typed, gateway chats only as an addition', async () => {
+        const { el, root, type } = await mounted('new-chat');
+        await settle(el);
+        const hint = () => root.querySelector('.search-hint')!.textContent!.replace(/\s+/g, ' ').trim();
+        // The mock's linked Telegram lists its chats: they come after, as an addition.
+        await vi.waitFor(() => expect(root.querySelector('.gateway-count')).not.toBeNull(), WAIT);
+        expect(hint()).toBe('Type a name to search your contacts, rooms and chats, or type an address. 1500 Telegram chats are searched too.');
+        // No gateway chats: the first sentence alone.
+        vi.spyOn(gatewayContacts(el.store), 'counts').mockReturnValue([]);
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(hint()).toBe('Type a name to search your contacts, rooms and chats, or type an address.');
+        expect(root.querySelector('.gateway-count')).toBeNull();
+        await type('mi');
+        expect(root.querySelector('.search-hint')).toBeNull();
         el.remove();
     });
 
@@ -487,6 +586,7 @@ describe('the new chat picker', () => {
         expect(verdict.dataset.kind).toBe('matrix');
         expect(root.querySelector('#new-chat-add')).not.toBeNull();
         expect(action().disabled).toBe(false);
+        // Past the resolver's pause (250 ms, its timer due before this one): still nothing asked of tacky.
         await new Promise((done) => setTimeout(done, 300));
         expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve')).toEqual([]);
         // A room: joined, not added -- the roster tick goes.
@@ -512,10 +612,14 @@ describe('the new chat picker', () => {
         const asked = vi.spyOn(plain.store.backend, 'request');
         await plain.type('@alice:matrix.org');
         expect(plain.root.querySelector('.picker-address .resolution')!.textContent).toBe('Looking up…');
-        await new Promise((done) => setTimeout(done, 300));
-        expect(asked.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve').map((c) => (c[2] as { address: string }).address)).toEqual([
-            '@alice:matrix.org',
-        ]);
+        // Asked once the typing pauses.
+        await vi.waitFor(
+            () =>
+                expect(asked.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve').map((c) => (c[2] as { address: string }).address)).toEqual([
+                    '@alice:matrix.org',
+                ]),
+            WAIT,
+        );
         plain.el.remove();
     });
 
@@ -554,7 +658,7 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
         return m;
     }
 
-    it('lists the contacts not in the room, by real JID, under a heading naming the room, with no account row', async () => {
+    it('lists the contacts not in the room, by real JID, under a heading naming the room', async () => {
         const { root, jids, action } = await inviting();
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Invite to tacky');
         expect(root.querySelector('.picker-accounts')).toBeNull();
@@ -593,6 +697,27 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
             { acc: ACC, jid: ROOM, to: NADIA, reason: 'come in' },
         ]);
         expect(store.ui.state.toast).toBe('Invitations sent to 2 people');
+    });
+
+    it("has the account selector too: another account's contacts are listed and invited from the room's account", async () => {
+        const { store, el, jids, row, action } = await inviting();
+        vi.mocked(store.api.rosterGet).mockImplementation(async (acc) =>
+            acc === BOB ? [{ jid: 'olga@example.org', name: 'Olga', groups: [], subscription: 'both', approved: true }] : [],
+        );
+        const notify = vi.spyOn(store.backend, 'notify');
+        expect((await selector(el))!.querySelector('.name')!.textContent).toBe('ann');
+        await pickAccount(store, el, BOB);
+        for (let i = 0; i < 3; i++) await flush();
+        await el.updateComplete;
+        expect(jids().filter(Boolean)).toContain('olga@example.org');
+        expect(jids()).not.toContain(NADIA);
+        row('olga@example.org').click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Invite Olga');
+        action().click();
+        for (let i = 0; i < 10; i++) await flush();
+        const invites = notify.mock.calls.filter(([m, f]) => m === 'muc' && f === 'invite').map(([, , a]) => a);
+        expect(invites).toEqual([{ acc: ACC, jid: ROOM, to: 'olga@example.org' }]);
     });
 
     it('offers a typed address no row has as "Invite <address>", ticked into By address on a tap or Enter', async () => {

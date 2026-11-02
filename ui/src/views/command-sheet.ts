@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import { AdhocCommand, FINAL, actionLabel, type AdhocState } from '../state/adhoc.js';
 import { displayFormCache, formComplete, readOnlyForm } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './data-form.js';
@@ -38,7 +38,6 @@ export class AimCommandSheet extends LitElement {
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
                 display: contents;
-                --sheet-width: 420px;
             }
 
             .note {
@@ -123,7 +122,7 @@ export class AimCommandSheet extends LitElement {
         const over = FINAL.has(c.status);
         const readonly = !executing || readOnlyForm(c.form);
         const heading = (running && (c.commands.find((x) => x.node === c.node)?.name || (c.node === this.node ? this.commandName : ''))) || this.name || this.jid;
-        return html`<aim-sheet heading=${heading}>
+        return html`<aim-sheet data-sheet="adhoc" heading=${heading}>
             ${running
                 ? html`${form
                       ? html`<aim-data-form
@@ -215,7 +214,7 @@ export class AimCommandSheet extends LitElement {
     }
 }
 
-registerSheet('adhoc', (props, { store }) => {
+registerDialog('adhoc', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-command-sheet
         .store=${store}

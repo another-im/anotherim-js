@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSources } from '../src/edition.js';
 
-/* The build knobs as edition.ts reads them (docs/one-client.md, README "Build-time knobs"). */
+/* The build knobs as edition.ts reads them (docs/one-client.md, docs/building.md, the build knobs). */
 describe('the build knobs', () => {
     it('AUTH_SOURCES unset is both, in the welcome card\'s order', () => {
         expect(parseSources(undefined)).toEqual(['xmpp', 'sso']);

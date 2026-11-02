@@ -1,27 +1,35 @@
 //! The device's lock, heard on macOS and Windows (device_lock.rs says what
-//! for, and what is sent): the session's lock closes the messages' tier,
-//! its unlock calls off a close libtacky was still holding back.
+//! for, and what is sent): the system's sleep closes the messages' tier,
+//! the screen's lock only holds the gate's prompt, and the person's return
+//! after the wake brings it and calls off a close libtacky was still
+//! holding back. Both platforms feed one [SleepLock].
 //!
 //! - macOS: the distributed notifications `com.apple.screenIsLocked` and
 //!   `com.apple.screenIsUnlocked`, which the login window posts as the
-//!   screen locks (the lock screen, the screen saver or sleep where a
-//!   password is asked) and is unlocked. They come on the main thread's run
-//!   loop, which is AppKit's.
-//! - Windows: `WTSRegisterSessionNotification` on the main window, whose
-//!   procedure is subclassed to hear `WM_WTSSESSION_CHANGE` (Win+L, a lock
-//!   by policy or by the screen saver). The main window lives as long as
-//!   the app: closing it to the tray hides it.
+//!   screen locks (the lock screen, the screen saver or the display's
+//!   sleep where a password is asked) and is unlocked, and
+//!   `NSWorkspaceWillSleepNotification` and `NSWorkspaceDidWakeNotification`
+//!   on `NSWorkspace`'s own centre (not the distributed one), the system's
+//!   sleep and wake. All come on the main thread's run loop, which is
+//!   AppKit's.
+//! - Windows: the main window's procedure is subclassed to hear
+//!   `WM_WTSSESSION_CHANGE` (`WTSRegisterSessionNotification`: Win+L, a
+//!   lock by policy or by the screen saver) and `WM_POWERBROADCAST`
+//!   (`RegisterSuspendResumeNotification`: the suspend and the resume).
+//!   The main window lives as long as the app: closing it to the tray
+//!   hides it.
 //!
-//! Each change goes to the backend from a thread of its own, since the
+//! Each request goes to the backend from a thread of its own, since the
 //! shell's request waits for libtacky's answer and these hooks run on the
-//! UI thread. Neither arm can be run here (the build host is Linux); both
-//! are read and compiled against the crates' bindings only.
+//! UI thread. Neither arm can be run here (the build host is Linux): the
+//! macOS one is compiled and its observers seen registering on a Mac, the
+//! Windows one compiled against x86_64-pc-windows-gnu.
 
 use tauri::{AppHandle, Emitter};
 
-use crate::device_lock::{self, Change};
+use crate::device_lock::{self, Event, SleepLock, Step};
 
-/// Listen for the session's lock and unlock, where the platform says them.
+/// Listen for the screen's lock and the system's sleep, where the platform says them.
 pub fn install(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     mac::install(app.clone());
@@ -31,18 +39,70 @@ pub fn install(app: &AppHandle) {
     let _ = app;
 }
 
-/// A change heard: the page windows told of a lock, then libtacky asked.
+/// The device's lock, as the shell keeps it (device_lock.rs [SleepLock]).
+static LOCK: std::sync::Mutex<SleepLock> = std::sync::Mutex::new(SleepLock::new());
+
+/// What the platform said: the pages told and libtacky asked as
+/// [SleepLock] decides, and the wake's wait run on a thread of its own.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn changed(app: &AppHandle, change: Change) {
-    if change == Change::Locked {
-        let _ = app.emit(device_lock::PAGE_EVENT, ());
-    }
-    std::thread::spawn(move || {
-        let (module, method, args) = device_lock::request(change);
-        if let Err(err) = crate::app::shell_request(module, method, args) {
-            eprintln!("anotherim: {module} {method} {args} on the device's {change:?}: {err}");
+pub(crate) fn heard(app: &AppHandle, event: Event) {
+    crate::lock_log::note(&format!("the device said {event:?}"));
+    let steps = {
+        let mut lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let steps = lock.heard(event);
+        device_lock::note_held(lock.held());
+        steps
+    };
+    run(app, steps);
+}
+
+/// The wake's wait is over (device_lock.rs [WAKE_SETTLE_MS]).
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn settled(app: &AppHandle, sleeps: u64) {
+    let steps = {
+        let mut lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let steps = lock.settled(sleeps);
+        device_lock::note_held(lock.held());
+        steps
+    };
+    run(app, steps);
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn run(app: &AppHandle, steps: Vec<Step>) {
+    for step in steps {
+        match step {
+            Step::Page(event) => {
+                crate::lock_log::note(&format!("to the pages: {event}"));
+                let _ = app.emit(event, ());
+            }
+            Step::Ask(module, method, args) => {
+                crate::lock_log::note(&format!("asking libtacky: {module} {method} {args}"));
+                std::thread::spawn(move || match crate::app::shell_request(module, method, args) {
+                    Ok(reply) => crate::lock_log::note(&format!("libtacky answered {module} {method} {args}: {reply}")),
+                    Err(err) => {
+                        crate::lock_log::note(&format!("libtacky refused {module} {method} {args}: {err}"));
+                        eprintln!("anotherim: {module} {method} {args} on the device's sleep or wake: {err}");
+                    }
+                });
+            }
+            Step::Settle(sleeps) => {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(device_lock::WAKE_SETTLE_MS));
+                    settled(&app, sleeps);
+                });
+            }
         }
-    });
+    }
+}
+
+/// Whether the screen is locked now, as last heard (device_lock.rs): the
+/// storage gate holds its prompt while it is. Always false on Linux, which
+/// hears nothing.
+#[tauri::command]
+pub fn device_screen_locked() -> bool {
+    device_lock::screen_locked()
 }
 
 #[cfg(target_os = "macos")]
@@ -50,30 +110,71 @@ mod mac {
     use std::ptr::NonNull;
 
     use block2::RcBlock;
-    use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSString};
+    use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification};
+    use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSNotificationName, NSString};
     use tauri::AppHandle;
 
     use crate::device_lock::{self, MAC_LOCKED, MAC_UNLOCKED};
 
     pub fn install(app: AppHandle) {
-        let center = NSDistributedNotificationCenter::defaultCenter();
-        for name in [MAC_LOCKED, MAC_UNLOCKED] {
-            let app = app.clone();
-            let block = RcBlock::new(move |note: NonNull<NSNotification>| {
-                // SAFETY: the centre hands the block a live notification.
-                let name = unsafe { note.as_ref() }.name().to_string();
-                if let Some(change) = device_lock::from_mac(&name) {
-                    super::changed(&app, change);
-                }
-            });
-            // SAFETY: no object filter; no queue, so the block runs where
-            // the notification is delivered (the main run loop); the block
-            // only clones a handle and spawns a thread.
-            let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(&NSString::from_str(name)), None, None, &block) };
-            // Observed for the life of the app: the centre keeps the block
-            // while the observer token lives.
-            std::mem::forget(observer);
+        observe_all(move |event| super::heard(&app, event));
+        if crate::app::tracing() {
+            eprintln!("anotherim: observing the screen's lock and the Mac's sleep and wake");
         }
+    }
+
+    /// Every notification the lock hears, to `heard` as what the Mac said.
+    fn observe_all(heard: impl Fn(device_lock::Event) + Clone + 'static) {
+        // The screen's lock and unlock: the login window's, distributed.
+        let distributed = NSDistributedNotificationCenter::defaultCenter();
+        for name in [MAC_LOCKED, MAC_UNLOCKED] {
+            observe(&distributed, &NSString::from_str(name), heard.clone());
+        }
+        // The system's sleep and wake: posted on the workspace's own
+        // centre only, never the default or the distributed one.
+        let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+        // SAFETY: AppKit's constant notification names, set at load.
+        for name in unsafe { [NSWorkspaceWillSleepNotification, NSWorkspaceDidWakeNotification] } {
+            observe(&workspace, name, heard.clone());
+        }
+    }
+
+    fn observe(center: &NSNotificationCenter, name: &NSNotificationName, heard: impl Fn(device_lock::Event) + 'static) {
+        let block = RcBlock::new(move |note: NonNull<NSNotification>| {
+            // SAFETY: the centre hands the block a live notification.
+            let name = unsafe { note.as_ref() }.name().to_string();
+            if let Some(event) = device_lock::from_mac(&name) {
+                heard(event);
+            }
+        });
+        // SAFETY: no object filter; no queue, so the block runs where the
+        // notification is delivered (the main run loop); the block only
+        // takes a lock for a moment, emits and spawns threads.
+        let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) };
+        // Observed for the life of the app: the centre keeps the block
+        // while the observer token lives.
+        std::mem::forget(observer);
+    }
+
+    /// On a Mac (cargo test there): the workspace centre's sleep and wake
+    /// reach the lock by their names. Posted here by hand, as the system
+    /// would; a block with no queue runs as the post is made.
+    #[cfg(test)]
+    #[test]
+    fn the_workspace_sleep_and_wake_reach_the_lock() {
+        use std::sync::{Arc, Mutex};
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let seen = got.clone();
+        observe_all(move |event| seen.lock().unwrap().push(event));
+        let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+        // SAFETY: AppKit's constant names, no object.
+        unsafe {
+            workspace.postNotificationName_object(NSWorkspaceWillSleepNotification, None);
+            workspace.postNotificationName_object(NSWorkspaceDidWakeNotification, None);
+            // The default centre's are not the workspace's.
+            NSNotificationCenter::defaultCenter().postNotificationName_object(NSWorkspaceWillSleepNotification, None);
+        }
+        assert_eq!(*got.lock().unwrap(), vec![device_lock::Event::WillSleep, device_lock::Event::DidWake]);
     }
 }
 
@@ -83,9 +184,11 @@ mod win {
     use std::sync::OnceLock;
 
     use tauri::{AppHandle, Manager};
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::Power::RegisterSuspendResumeNotification;
     use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_WINDOW_HANDLE;
 
     use crate::device_lock;
 
@@ -108,14 +211,20 @@ mod win {
                 return;
             }
             if let Err(err) = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) {
-                eprintln!("anotherim: WTSRegisterSessionNotification: {err}; the device's lock is not heard");
+                eprintln!("anotherim: WTSRegisterSessionNotification: {err}; the session's lock is not heard");
+            }
+            // A top-level window hears WM_POWERBROADCAST unasked on most
+            // machines; registered, it hears the suspend and the resume on
+            // a Modern Standby one too. Kept for the life of the app.
+            if let Err(err) = RegisterSuspendResumeNotification(HANDLE(hwnd.0), DEVICE_NOTIFY_WINDOW_HANDLE) {
+                eprintln!("anotherim: RegisterSuspendResumeNotification: {err}; only the unasked power messages are heard");
             }
         }
     }
 
     unsafe extern "system" fn session_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
-        if let (Some(change), Some(app)) = (device_lock::from_wts(msg, wparam.0), APP.get()) {
-            super::changed(app, change);
+        if let (Some(event), Some(app)) = (device_lock::from_win(msg, wparam.0), APP.get()) {
+            super::heard(app, event);
         }
         // SAFETY: the next procedure in the chain, with what came.
         unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }

@@ -1,36 +1,46 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t, tc } from '../i18n/index.js';
+import { gatewaySeen, lastActivity } from '../state/last-activity.js';
+import { STATUS_DOTS, showStatusDots } from '../state/preferences.js';
+import { botCommands } from '../state/bot-commands.js';
+import './sheets/share-contact.js';
+import { formatLocale, t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
+import { sameChat, type ChatEntry, type Occupant } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle, matrixLine } from '../state/gateway-chat.js';
+import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine, matrixExplanation, matrixLine } from '../state/gateway-chat.js';
 import { matrixChats } from '../state/matrix.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
-import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
-import { deviceSeen, seenShow, seenText } from '../state/idle.js';
+import { offersCommands, peerPresence } from '../state/peer-presence.js';
+import { personLine } from '../state/idle.js';
+import { byDeviceUse, deviceRow, deviceRowStyles, type DeviceRow } from './device-rows.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
+import { hasProfile, jobLine, localTime, mailHref, orgLine, placeLine, telHref, vcardProfiles, webHref, type Profile } from '../state/vcard-profiles.js';
 import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
 import { modules } from '../edition.js';
-import { below, menuItems } from './menus.js';
-import { registerSheet } from './sheets/registry.js';
+import { below, contribute, menuItems } from './menus.js';
+import { registerDialog } from './sheets/registry.js';
+import { CONTACT_INFO_META } from '../state/details.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
-import { shortJid } from './format.js';
+import { birthday, shortJid } from './format.js';
+import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import './avatar.js';
@@ -39,82 +49,22 @@ import './media-browser.js';
 import './sheet.js';
 import './encryption-info.js';
 import './account-menu.js';
+import './profile-editor.js';
+import './own-sessions.js';
+import { mtproto } from '../state/mtproto.js';
+import { statusText } from '../state/one-status.js';
 
-/**
- * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
- * web; libtacky's `client_form`): a desktop, a phone, a globe; a
- * desktop for anything unknown.
- */
-export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
-    switch (form) {
-        case 'phone':
-        case 'tablet':
-        case 'handheld':
-            return 'smartphone';
-        case 'web':
-            return 'globe';
-        default:
-            return 'desktop';
-    }
-}
+/** One resource of theirs, as the "Devices" list draws it (views/device-rows.ts). */
+export type OnlineDevice = DeviceRow;
 
-/** One online resource of theirs, as the "Online on" list draws it. */
-export interface OnlineDevice {
-    resource: string;
-    /** The client identity's type (`client_form`): pc, phone, web, ... */
-    form: string;
-    /** The client's name from its caps (`client.name`), "" until resolved. */
-    client: string;
-    /** Its show: chat, available ("" reads the same), away, xa, dnd. */
-    show: string;
-    status: string;
-    /** XEP-0319: idle since, microseconds; 0 (or absent) for in use now. */
-    idleSince?: number;
-}
-
-/** How available a show is, most first: free to chat, online, away, extended away, do not disturb. */
-function showRank(show: string): number {
-    switch (show) {
-        case 'chat':
-            return 0;
-        case '':
-        case 'available':
-            return 1;
-        case 'away':
-            return 2;
-        case 'xa':
-            return 3;
-        case 'dnd':
-            return 4;
-        default:
-            return 5;
-    }
-}
-
-/** What a device row is called: its client's name when the caps gave one, else the resource. */
-export function deviceName(d: OnlineDevice): string {
-    return d.client || d.resource;
-}
-
-/**
- * The "Online on" order: the device used last first (XEP-0319, as the chat
- * header picks the status it shows -- state/peer-presence.ts
- * byLastInteraction), one in use now before the idle ones, the idle ones
- * from the most recently used; then the most available, by name, by
- * resource; stable.
- */
-export function byAvailability(a: OnlineDevice, b: OnlineDevice): number {
-    const ai = a.idleSince ?? 0;
-    const bi = b.idleSince ?? 0;
-    const idle = Number(ai > 0) - Number(bi > 0);
-    if (idle) return idle;
-    if (ai !== bi) return bi - ai;
-    const r = showRank(a.show) - showRank(b.show);
-    if (r) return r;
-    const n = deviceName(a).localeCompare(deviceName(b));
-    if (n) return n;
-    return a.resource < b.resource ? -1 : a.resource > b.resource ? 1 : 0;
-}
+/** The presence dot's colour for a tone (presenceTone's), as the chat list's dots have them. */
+const TONE_COLOUR: Record<string, string> = {
+    good: 'var(--positive)',
+    recent: 'var(--presence-recent, var(--positive))',
+    busy: 'var(--warning)',
+    bad: 'var(--negative)',
+    '': 'var(--text-dim)',
+};
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
 export function sharingNote(subscription = '', ask = ''): string {
@@ -128,7 +78,7 @@ export function sharingNote(subscription = '', ask = ''): string {
 /**
  * Whom a page is about. One page draws them all; each part shows where it
  * applies:
- *   self      one's own account (the Saved messages chat's page too)
+ *   self      one's own account (the self chat's page too)
  *   contact   someone in the roster
  *   stranger  someone with a chat but never added, or asking to be
  *   occupant  someone in a room, or the other side of a private message there
@@ -159,8 +109,9 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     or F2 on it) turns it into a field, Enter or leaving the field saves,
  *     Escape puts it back, and an empty one drops our name for theirs (the
  *     user, 2026-10-22: "Contact name - we can edit it");
- *   - the tiles: Message (Saved messages, for oneself; a private message,
- *     for an occupant), Call, Encryption -- the Encryption information
+ *   - the tiles: Open chat (the chat with them; with oneself, for oneself;
+ *     the private one, for an occupant -- the user, 2026-10-27: "in other
+ *     contacts profile the Open chat button should also present"), Call, Encryption -- the Encryption information
  *     window, on our own account for oneself, which is where "My OMEMO
  *     keys" went -- and Mute or Unmute, the chat menus' own entry, where
  *     there is a chat to mute ("More button becomes Mute and Unmute");
@@ -171,7 +122,8 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     'more' menu, why its not that");
  *   - the facts, each a value over a dim caption, all read only -- what the
  *     server and they themselves published: the address, copied on a tap,
- *     with its QR code; what their vCard says, where they are online, the
+ *     with its QR code; what their vCard says, where they are online (for
+ *     oneself, a Sessions card of its own: own-sessions.ts), the
  *     network a gateway reaches; our own name with a pencil; a room member's
  *     status, role and occupant id;
  *   - what each of you sees of the other's status, as switches (RFC 6121);
@@ -179,7 +131,7 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *   - Commands… where they offer some (XEP-0050), then Remove contact and
  *     Block, last. About oneself this is My profile,
  *     what "Account details" was; the account's settings are its page
- *     under Settings, Accounts (account-fields.ts).
+ *     from the account menu, Account settings (account-page.ts).
  *
  * On a desktop window it is a dialog in the preferences' bare card (the
  * close button floating in the corner); beside the chat, the details column
@@ -191,7 +143,9 @@ export class AimContactInfo extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        deviceRowStyles,
         presenceTones,
+        linkStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -311,6 +265,16 @@ export class AimContactInfo extends LitElement {
                 color: var(--negative);
             }
 
+            /* A stranger's address under the name they chose, whole. */
+            .stranger-address {
+                display: block;
+                max-width: 100%;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
+                unicode-bidi: isolate;
+            }
+
             .name {
                 margin: 0;
                 max-width: 100%;
@@ -391,6 +355,16 @@ export class AimContactInfo extends LitElement {
 
             .line.tone-recent {
                 color: var(--presence-recent, var(--positive));
+            }
+
+            .about {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+
+            .chip.bot {
+                color: var(--text-on-accent);
+                background: var(--accent-fill);
             }
 
             .chips {
@@ -492,6 +466,12 @@ export class AimContactInfo extends LitElement {
                 line-height: 1.15;
             }
 
+            /* A phrase on its lines at its spaces and hyphens, a word broken only where it cannot fit. */
+            .tile .word.long {
+                overflow-wrap: break-word;
+                hyphens: manual;
+            }
+
             /* A fact: its dim caption over the value, a tool at the right. */
             .fact {
                 display: flex;
@@ -572,53 +552,16 @@ export class AimContactInfo extends LitElement {
                 height: 204px;
             }
 
-            /* "Online on": a device per line -- its glyph, its name, its show. */
+            /* "Devices": a line per device, as the chat header's devices
+               popover draws them (views/device-rows.ts). */
             ul.devices {
                 list-style: none;
                 margin: 2px 0 0;
                 padding: 0;
                 display: grid;
-                gap: 4px;
+                gap: 6px;
             }
 
-            .device {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                min-width: 0;
-            }
-
-            .device > svg {
-                flex: none;
-                color: var(--text-dim);
-            }
-
-            .device-name {
-                flex: 1 1 0;
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .device-resource {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
-            .device-show {
-                flex: 0 1 auto;
-                max-width: 60%;
-                min-width: 0;
-                text-align: right;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .device-show .dot,
             .presence-dot {
                 display: inline-block;
                 width: 8px;
@@ -629,13 +572,28 @@ export class AimContactInfo extends LitElement {
                 vertical-align: middle;
             }
 
-            /* Offline, or a show with no tone: dim, as in the header's popover. */
-            .device-show .dot {
-                background: var(--text-dim);
-            }
-
             .presence-dot {
                 background: var(--tone);
+            }
+
+            /* On the name line, after the name (the chat header's rule),
+               taking no width of its own so the name stays centred. */
+            .name > .presence-dot {
+                margin: 0 -16px 0 8px;
+                position: relative;
+                top: -2px;
+            }
+
+            .name .rename > .presence-dot {
+                flex: none;
+                margin: 0;
+            }
+
+            /* The pencil's 30px on the left balances the pencil; with the dot
+               after the name, its 8px and the gap too, so the name stays
+               centred under the picture. */
+            .name .rename--dot {
+                padding-left: 44px;
             }
 
             /* The media rows are a card of their own, hidden with none. */
@@ -689,8 +647,10 @@ export class AimContactInfo extends LitElement {
     /** Their online resources, most available first (libtacky's `presence resources`). */
     @state() private devices: OnlineDevice[] = [];
 
-    /** The name fields of their vCard; null until answered. */
-    @state() private vcard: VCardName | null = null;
+    /** Their profile card (state/vcard-profiles.ts); null until answered. */
+    private get vcard(): Profile | null {
+        return this.acc && this.jid ? vcardProfiles(this.store).get(this.acc, this.jid) : null;
+    }
 
     /** The nick they publish over PEP (XEP-0172), as libtacky has it; '' while unknown or unset. */
     @state() private pepNick = '';
@@ -718,19 +678,29 @@ export class AimContactInfo extends LitElement {
         const bump = () => this.rev++;
         this.#off = [
             this.store.subscribe((s) => (this.snapshot = s)),
+            this.store.settings.subscribe((key) => key === STATUS_DOTS && bump()),
             gateways(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             gatewayChats(this.store).subscribe(bump),
             matrixChats(this.store).subscribe(bump),
+            lastActivity(this.store).subscribe(bump),
+            botCommands(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
             blocking(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             peerPresence(this.store).subscribe(bump),
+            mtproto(this.store).subscribe(bump),
+            vcardProfiles(this.store).subscribe(() => {
+                bump();
+                // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it (#61).
+                const nick = this.vcard?.nickname ?? '';
+                if (nick.startsWith('@') && this.kind !== 'self') chatActions(this.store).rememberUsername(this.jid, nick);
+            }),
             this.store.onConnected((acc) => {
                 if (acc !== this.acc) return;
                 void this.#readDevices();
-                void this.#readVCard();
+                this.#readVCard(true);
                 void this.#readNick();
             }),
             // Their PEP nick moved (we advertise +notify, so contacts' come in): read the cache again.
@@ -768,12 +738,14 @@ export class AimContactInfo extends LitElement {
             );
             directories(this.store).ensure(this.acc);
             s.refresh();
+            // Where we are signed in is aim-own-sessions' (own-sessions.ts), which reads it itself.
+            this.#readVCard();
             return;
         }
         gateways(this.store).ensure(this.acc);
         blocking(this.store).ensure(this.acc);
         void this.#readDevices();
-        void this.#readVCard();
+        this.#readVCard();
         void this.#readNick();
     }
 
@@ -817,7 +789,8 @@ export class AimContactInfo extends LitElement {
      * than losing its end.
      */
     #fitWords() {
-        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word')];
+        // A phrase rather than a word ("No end-to-end encryption") is on two lines from the start, and shrinks no other.
+        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
         if (!words.length) return;
         for (const w of words) {
             w.style.fontSize = '';
@@ -846,14 +819,14 @@ export class AimContactInfo extends LitElement {
         return (entry ? entry.source === 'roster' : !!item) ? 'contact' : 'stranger';
     }
 
-    /** What they published about themselves; a vCard that is not there is an empty one, not an error (vcard.tcl). */
-    async #readVCard() {
-        if (!this.acc || !this.jid) return;
-        try {
-            this.vcard = await this.store.api.vcardFetch(this.acc, this.jid);
-        } catch {
-            // Offline, or a server without vcard-temp: the roster's name alone.
-        }
+    /**
+     * What they published about themselves (state/vcard-profiles.ts): their
+     * vCard4 PEP item, else their vcard-temp; one that is not there is an
+     * empty one, not an error. Read once per page; again on a new connection.
+     */
+    #readVCard(force = false) {
+        if (!this.acc || !this.jid || this.kind === 'occupant') return;
+        vcardProfiles(this.store).ensure(this.acc, this.jid, force);
     }
 
     /**
@@ -902,9 +875,9 @@ export class AimContactInfo extends LitElement {
                         idleSince: Number(r.idle_since ?? 0) || 0,
                     };
                 })
-                .sort(byAvailability);
+                .sort(byDeviceUse);
         } catch {
-            // Nothing answered: no "Online on" line.
+            // Nothing answered: no "Devices" line.
         }
     }
 
@@ -915,6 +888,7 @@ export class AimContactInfo extends LitElement {
         const body = kind === 'occupant' ? this.#occupantPage() : kind === 'self' ? this.#selfPage() : this.#personPage(kind);
         const bare = this.wide || this.inline;
         return html`<aim-sheet
+            data-sheet="contact-info"
             heading=${heading}
             class=${this.wide && !this.inline ? 'dialog' : ''}
             ?bare=${bare}
@@ -937,31 +911,41 @@ export class AimContactInfo extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
-        // Through a gateway: "Via Telegram", and the window says why there are no keys.
-        const through = gatewayFor(this.store, this.acc, this.jid);
+        // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
+        const through = encryptionGateway(this.store, this.acc, this.jid);
         // A Matrix chat with Matrix's own encryption on: the closed padlock, "Via Matrix, end-to-end encrypted".
-        const mx = matrixChats(this.store).entry(this.acc, this.jid);
+        const mxOn = matrixChats(this.store).entry(this.acc, this.jid)?.encrypted === true;
         const tiles = [
-            this.#tile('message', 'chatBubble', t('Message'), () => this.#message()),
+            this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             through
-                ? this.#tile('encryption gateway', mx?.encrypted ? 'lock' : 'lockOpen', gatewayTitle(through), () => this.#encryption(this.jid), {
-                      off: !mx?.encrypted,
-                      title: mx ? matrixLine(through, mx.encrypted) : gatewayLine(through),
+                ? this.#tile('encryption gateway', mxOn ? 'lock' : 'lockOpen', mxOn ? matrixLine(through, true) : gatewayLine(), () => this.#encryption(this.jid), {
+                      off: !mxOn,
+                      title: mxOn ? matrixExplanation(through, true) : gatewayCardText(through),
+                      long: true,
                   })
                 : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             // Mute is on More (the user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains").
             this.#moreTile(kind, entry, this.jid),
         ];
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
-        return html`${this.#head(name, this.#peerLine(entry), { rename })}
+        // A name its person chose and nobody vouched for: the address, whole, under it (state/stranger-name.ts).
+        const address = entry?.name && entry.name === name ? strangerAddress(this.store, this.acc, entry) : '';
+        // A gateway's bot (a disco identity client/bot, state/bot-commands.ts): said under its name.
+        const chips = botCommands(this.store).isBot(this.acc, this.jid) ? html`<div class="chips"><span class="chip bot">${t('Bot')}</span></div>` : undefined;
+        return html`${this.#head(name, this.#peerLine(entry), { rename, address, chips })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
                     ${this.#addressFact(this.jid)} ${this.#nickFact(name, rosterName)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
                     ${via
                         ? this.#fact(t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid }), t('Network'), 'network')
+                        : nothing}
+                    ${via
+                        ? mtproto(this.store)
+                              .elsewhere(this.acc, this.jid)
+                              .map((c) => this.#fact(t('Telegram secret chat on {device}', { device: c.owner }), t('On another device of yours'), 'secret-elsewhere'))
                         : nothing}
                 </div>
             </section>
@@ -979,7 +963,7 @@ export class AimContactInfo extends LitElement {
         const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc), a.routeKind(acc));
         const tone = online ? presenceTone(own.of(acc).show) : '';
         const tiles = [
-            this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),
+            this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             this.#tile('encryption', 'lock', t('Encryption'), () => this.#encryption(acc)),
             this.#moreTile('self', null, acc),
         ];
@@ -988,7 +972,37 @@ export class AimContactInfo extends LitElement {
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#listingRows()}</div>
             </section>
-            ${this.#mediaCard(acc, t('Saved messages'))}`;
+            <aim-own-sessions .store=${this.store} acc=${acc}></aim-own-sessions>
+            ${this.#ownProfileCard(name)}
+            ${this.#mediaCard(acc, name)}`;
+    }
+
+    /**
+     * Our own vCard (state/vcard-profiles.ts) as others see it, who may see
+     * it, and Edit profile, which opens the editor (profile-editor.ts).
+     */
+    #ownProfileCard(shownName: string) {
+        const v = this.vcard;
+        const loading = !v && vcardProfiles(this.store).loading(this.acc, this.acc);
+        const facts = v && hasProfile(v) ? this.#profileFacts(v, shownName) : nothing;
+        const empty = !loading && !(v && hasProfile(v));
+        return html`<section class="card info profile" aria-label=${t('Profile')}>
+            <div class="rows">
+                ${loading
+                    ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
+                    : facts}
+                ${empty ? noteRow(t('Add an email, a phone, your work, where you are and more.'), { cls: 'profile-empty' }) : nothing}
+                ${v && hasProfile(v)
+                    ? noteRow(v.access === 'public' ? t('Everyone can see your profile.') : t('Your contacts can see your profile.'), { cls: 'profile-access' })
+                    : nothing}
+                ${actionRow({
+                    title: t('Edit profile'),
+                    cls: 'edit-profile',
+                    disabled: loading,
+                    onClick: () => this.store.ui.open('profile-edit', { acc: this.acc }),
+                })}
+            </div>
+        </section>`;
     }
 
     /**
@@ -1058,7 +1072,7 @@ export class AimContactInfo extends LitElement {
         const occupantId = o?.occupant_id || this.occupantId;
         const real = o?.jid ?? '';
         const line = o
-            ? { text: o.status ? `${showLabel(o.show)} · “${o.status}”` : showLabel(o.show), dot: showTone(o.show) }
+            ? { text: o.status ? `${showLabel(o.show)} · ${statusText(o.status)}` : showLabel(o.show), dot: showTone(o.show) }
             : { text: t('Not in the room now.') };
         const chips = o
             ? html`<div class="chips">
@@ -1071,7 +1085,7 @@ export class AimContactInfo extends LitElement {
         const pmChat = this.snapshot.chats.find((c) => c.jid === pm) ?? null;
         const hasPm = !!pmChat;
         const tiles = [
-            !self && nick && this.#tile('message', 'chatBubble', t('Private message'), () => this.#pm(nick)),
+            !self && nick && this.#tile('message', 'chatBubble', t('Open chat'), () => this.#pm(nick)),
             this.#muteTile(pmChat),
         ];
         return html`${this.#head(nick, line, { jid: muc?.occupantJid(nick) ?? '', nick, chips })}
@@ -1097,19 +1111,28 @@ export class AimContactInfo extends LitElement {
     #head(
         name: string,
         line: { text: string; tone?: string; dot?: string },
-        who: { jid?: string; nick?: string; chips?: unknown; rename?: { current: string; fallback: string } } = {},
+        who: { jid?: string; nick?: string; chips?: unknown; rename?: { current: string; fallback: string }; address?: string } = {},
     ) {
         const self = this.kind === 'self';
+        // The presence dot on the name line, after the name, as the chat
+        // header has it (the user, 2026-10-31: "the status circle ... should
+        // be moved upstairs, to the nick line"); the line under it is words.
+        const dot = line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}" aria-hidden="true"></span>` : nothing;
         return html`<div class="head">
             ${self
                 ? this.#ownPicture(name)
                 : html`<div class="picture">
                       <aim-avatar .acc=${this.acc} .jid=${who.jid ?? this.jid} .nick=${who.nick ?? ''} .name=${name}></aim-avatar>
                   </div>`}
-            ${who.rename ? this.#nameEditor(name, who.rename) : html`<h2 class="name">${name}</h2>`}
+            ${who.rename ? this.#nameEditor(name, who.rename, dot) : html`<h2 class="name">${name}${dot}</h2>`}
+            ${who.address
+                ? html`<bdi class="line stranger-address" dir=${who.address.includes('@') ? 'ltr' : 'auto'} title=${t('The name is their own choice; the address is who they are')}
+                      >${who.address}</bdi
+                  >`
+                : nothing}
             ${line.text
                 ? html`<span class="line status-line ${line.tone ? `tone-${line.tone}` : ''}"
-                      >${line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}"></span>` : nothing}${line.text}</span
+                      >${line.text}</span
                   >`
                 : nothing}
             ${who.chips ?? nothing}
@@ -1122,15 +1145,25 @@ export class AimContactInfo extends LitElement {
      * state/peer-presence.ts), else the device used last, else the chat
      * row's show.
      */
-    #peerLine(entry: ChatEntry | null): { text: string; tone: string } {
+    #peerLine(entry: ChatEntry | null): { text: string; tone: string; dot?: string } {
         const p = peerPresence(this.store).state;
         const tracked = p.acc === this.acc && p.jid === this.jid.toLowerCase();
         const best = this.devices[0];
         const show = tracked ? p.show : best ? best.show || 'available' : (entry?.presence ?? 'offline');
         const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
-        const status = tracked ? p.status : (best?.status ?? '');
+        // The one status (libtacky's status module): the header's reading,
+        // else the chat row's, else the device used last's own text.
+        const status = tracked ? p.status : entry?.status || (best?.status ?? '');
         const now = Date.now();
-        return { text: seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
+        const gone = gatewaySeen(this.store, this.acc, this.jid, show, status, idle, now);
+        // Their status after the presence dot, else their last seen, else
+        // the state alone (state/idle.ts personLine).
+        const line = personLine(show, status, idle, now, false, gone);
+        // The dot on the name line is the online indicator, for every roster
+        // contact (the chat header's rule, 2026-10-31); none on a gateway's last
+        // seen, and none with Settings' "Show status dots" off.
+        const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
+        return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
     }
 
     #ownPicture(name: string) {
@@ -1138,7 +1171,7 @@ export class AimContactInfo extends LitElement {
         const busy = s.avatarBusy;
         const hasAvatar = this.store.avatars.hashFor(this.acc, this.acc) !== '';
         return html`<div class="picture own ${busy ? 'busy' : ''}">
-                <button class="tap" type="button" title=${t('Choose a picture')} ?disabled=${busy} @click=${this.#choose}>
+                <button class="tap" type="button" title=${t('Choose a picture')} aria-label=${t('Choose a picture')} ?disabled=${busy} @click=${this.#choose}>
                     <aim-avatar .acc=${this.acc} .jid=${this.acc} .name=${name}></aim-avatar>
                 </button>
                 ${busy
@@ -1189,7 +1222,7 @@ export class AimContactInfo extends LitElement {
         return shown.length ? html`<div class="tiles">${shown}</div>` : nothing;
     }
 
-    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string } = {}) {
+    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string; long?: boolean } = {}) {
         return html`<button
             type="button"
             class="tile ${cls} ${o.off ? 'off' : ''}"
@@ -1197,7 +1230,7 @@ export class AimContactInfo extends LitElement {
             ?disabled=${o.disabled}
             @click=${run}
         >
-            ${icon(glyph, 22)}<span class="word">${word}</span>
+            ${icon(glyph, 22)}<span class="word ${o.long ? 'long wrap' : ''}">${word}</span>
         </button>`;
     }
 
@@ -1221,12 +1254,12 @@ export class AimContactInfo extends LitElement {
      * our name for them and the page falls back to theirs (`fallback`, the
      * field's placeholder).
      */
-    #nameEditor(name: string, r: { current: string; fallback: string }) {
+    #nameEditor(name: string, r: { current: string; fallback: string }, dot: unknown = nothing) {
         if (this.renaming === null) {
             return html`<h2 class="name">
                 <button
                     type="button"
-                    class="rename"
+                    class="rename ${dot === nothing ? '' : 'rename--dot'}"
                     title=${t('Rename')}
                     @click=${() => this.#startRename(r.current)}
                     @keydown=${(e: KeyboardEvent) => {
@@ -1236,7 +1269,7 @@ export class AimContactInfo extends LitElement {
                         }
                     }}
                 >
-                    <span class="name-text">${name}</span><span class="pencil-mark" aria-hidden="true">${icon('edit', 16)}</span>
+                    <span class="name-text">${name}</span>${dot}<span class="pencil-mark" aria-hidden="true">${icon('edit', 16)}</span>
                 </button>
             </h2>`;
         }
@@ -1387,41 +1420,83 @@ export class AimContactInfo extends LitElement {
     }
 
     /**
-     * What they say of themselves: the vCard's full, given and family names
-     * and its nickname, each only when set and not the roster's name again.
+     * What they say of themselves (their vCard, state/vcard-profiles.ts),
+     * each fact only where the card has it: the full, given and family
+     * names and the nickname when not the name shown already, pronouns,
+     * About, every phone (a tel: link, and copied by the tool beside it),
+     * email and website (links that ask first, as a message's do), other
+     * chat addresses, the organisation and the job, the place, the
+     * birthday in the reader's words, and the time it is where they are.
+     * While the card is read for the first time, one quiet line says so.
      */
     #vcardFacts(rosterName: string) {
         const v = this.vcard;
-        if (!v) return nothing;
+        if (!v) {
+            return vcardProfiles(this.store).loading(this.acc, this.jid)
+                ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
+                : nothing;
+        }
+        return this.#profileFacts(v, rosterName);
+    }
+
+    /** A profile's facts, for #vcardFacts and our own page. */
+    #profileFacts(v: Profile, shownName: string) {
+        // A nickname that is an @username (a gateway's contact) is said to be one.
+        const username = v.nickname.startsWith('@');
         const facts: Array<[string, string, string]> = [
             [t('Full name'), v.fn, 'fn'],
             [t('Given name'), v.given, 'given'],
             [t('Family name'), v.family, 'family'],
-            [t('Nickname'), v.nickname, 'nickname'],
-        ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== rosterName);
-        return facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`));
+            [username ? t('Username') : t('Nickname'), v.nickname, username ? 'username' : 'nickname'],
+        ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== shownName);
+        const org = orgLine(v);
+        const job = jobLine(v);
+        const place = placeLine(v);
+        const time = localTime(v.tz, Date.now(), formatLocale());
+        return html`${facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`))}
+        ${v.pronouns ? this.#fact(v.pronouns, t('Pronouns'), 'vcard vcard-pronouns') : nothing}
+        ${v.note ? this.#fact(html`<span class="about">${linkify(v.note)}</span>`, t('About'), 'vcard vcard-desc') : nothing}
+        ${v.tel.map((n) => {
+            const href = telHref(n);
+            const copy = html`<button type="button" class="tool copy-tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>
+                ${icon('contentCopy', 20)}<span class="sr-only">${t('Copy')}</span>
+            </button>`;
+            return this.#fact(
+                href
+                    ? html`<a class="link tel" href=${href} title=${t('Call {number}', { number: n })} data-ask="">${n}</a>`
+                    : html`<button type="button" class="copyable tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>${n}</button>`,
+                t('Phone'),
+                'vcard vcard-tel',
+                copy,
+            );
+        })}
+        ${v.email.map((a) => {
+            const href = mailHref(a);
+            return this.#fact(href ? link(a, { href, kind: 'mailto' }) : a, t('Email'), 'vcard vcard-email');
+        })}
+        ${v.url.map((u) => {
+            const href = webHref(u);
+            return this.#fact(href ? link(u, { href, kind: 'web' }) : u, t('Website'), 'vcard vcard-url');
+        })}
+        ${v.impp.map((u) => this.#fact(linkify(u), t('Chat address'), 'vcard vcard-impp'))}
+        ${org ? this.#fact(org, t('Organisation'), 'vcard vcard-org') : nothing}
+        ${job ? this.#fact(job, t('Job title'), 'vcard vcard-title') : nothing}
+        ${place ? this.#fact(place, t('Location'), 'vcard vcard-place') : nothing}
+        ${v.bday ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
+        ${time
+            ? this.#fact(html`<span title=${v.tz}>${t('{time} there', { time })}</span>`, t('Local time'), 'vcard vcard-tz')
+            : nothing}`;
     }
 
     #devicesFact() {
         if (!this.devices.length) return nothing;
-        return this.#fact(html`<ul class="devices">${this.devices.map((d) => this.#deviceLine(d))}</ul>`, t('Online on'), 'devices');
-    }
-
-    /**
-     * One line of "Online on": the device glyph, its name, and its dot and
-     * words as the chat header's devices popover has them (state/idle.ts
-     * deviceSeen): its status text, else its last seen.
-     */
-    #deviceLine(d: OnlineDevice) {
-        const name = deviceName(d);
-        const seen = deviceSeen(d.show || 'available', d.status, d.idleSince);
-        return html`<li class="device" title=${d.resource}>
-            ${icon(deviceGlyph(d.form), 16)}
-            <span class="device-name"
-                >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
-            >
-            <span class="device-show"><span class="dot dot--${seen.tone}"></span>${seen.text}</span>
-        </li>`;
+        return this.#fact(
+            html`<ul class="devices">
+                ${this.devices.map((d) => html`<li class="res" title=${d.resource || nothing}>${deviceRow(this.store, this.acc, this.jid, d)}</li>`)}
+            </ul>`,
+            t('Devices'),
+            'devices',
+        );
     }
 
     /**
@@ -1466,7 +1541,8 @@ export class AimContactInfo extends LitElement {
                     : actionRow({
                           title: t('Send contact request'),
                           cls: 'ask',
-                          onClick: () => chatActions(this.store).addContact(this.acc, this.jid, rosterName),
+                          // Their own name is offered, never copied unasked (state/contact-name.ts).
+                          onClick: () => void addContactNamed(this.store, { acc: this.acc, jid: this.jid, name: rosterName }),
                       }),
                 theyAsk && !shareMine
                     ? toggleRow({
@@ -1594,7 +1670,7 @@ export class AimContactInfo extends LitElement {
 
     // -- what the tiles do --------------------------------------------------
 
-    /** The chat with them, or Saved messages for oneself; the sheet goes. */
+    /** The chat with them, or with ourselves for oneself; the sheet goes. */
     #message() {
         this.#close();
         void this.store.openChat(this.jid, this.acc);
@@ -1628,12 +1704,14 @@ function asFlag(v: unknown): boolean {
 }
 
 /** `{acc, jid}` for anyone (our own account's JID for ourselves), or `{acc, room, nick, occupantId}` for a room's member. */
-registerSheet('contact-info', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
+// A sheet, or the details column's page for the open chat (state/details.ts, views/attached-columns.ts).
+registerDialog('contact-info', CONTACT_INFO_META, (props, { store, mode, subject }) => {
+    const acc = subject?.acc ?? String(props.acc ?? store.state.activeAccount);
     return html`<aim-contact-info
+        ?inline=${mode === 'attached'}
         .store=${store}
         .acc=${acc}
-        .jid=${String(props.jid ?? '')}
+        .jid=${subject?.jid ?? String(props.jid ?? '')}
         .room=${String(props.room ?? '')}
         .nick=${String(props.nick ?? '')}
         .occupantId=${String(props.occupantId ?? '')}
@@ -1645,3 +1723,39 @@ declare global {
         'aim-contact-info': AimContactInfo;
     }
 }
+
+/*
+ * Share contact… (urn:tacky:contact:0): their card into a chat picked in
+ * the share sheet (sheets/share-contact.ts), for a contact or a stranger
+ * with an address.
+ */
+contribute('contact-info', 105, ({ acc, jid, kind, chat, address }, store) =>
+    (kind === 'contact' || kind === 'stranger') && address.includes('@')
+        ? [
+              {
+                  label: t('Share contact…'),
+                  icon: 'share' as const,
+                  run: () => store.ui.open('share-contact', { acc, contact: jid, name: chat?.name || store.state.roster.find((r) => r.jid === jid)?.name || '' }),
+              },
+          ]
+        : [],
+);
+
+/*
+ * A gateway's contact's own commands (tackygram 0.3.5: Block, Unblock,
+ * Refresh profile; a bot's Restart, Stop and block), on its page's More,
+ * each run in the ad-hoc runner (command-sheet.ts) straight into its node.
+ * A bot's /commands are the composer's, not these.
+ */
+contribute('contact-info', 95, ({ acc, jid, kind, chat }, store) =>
+    kind === 'contact' || kind === 'stranger'
+        ? botCommands(store)
+              .others(acc, jid)
+              .map((c, i) => ({
+                  label: c.name,
+                  icon: 'terminal' as const,
+                  separator: i === 0,
+                  run: () => store.ui.open('adhoc', { acc, jid, name: chat?.name || jid, node: c.node, target: c.jid, commandName: c.name }),
+              }))
+        : [],
+);

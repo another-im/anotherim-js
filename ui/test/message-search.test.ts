@@ -6,6 +6,7 @@ import { Store } from '../src/state/store.js';
 import '../src/views/message-hits.js';
 import type { AimMessageHits } from '../src/views/message-hits.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 
@@ -204,7 +205,8 @@ describe('<aim-message-hits>', () => {
         const { transport, store, el } = await mounted();
         el.query = 'duck';
         await el.updateComplete;
-        await new Promise((r) => setTimeout(r, 200));
+        // Asked once the typing pauses.
+        await vi.waitFor(() => expect(transport.calls('message', 'search')).toHaveLength(1), WAIT);
         transport.answer('message', 'search', {
             messages: [hit(5, 'pavel@another.im', 'duck')],
             complete: false,
@@ -232,7 +234,8 @@ describe('<aim-message-hits>', () => {
         const { transport, el } = await mounted();
         el.query = 'zzz';
         await el.updateComplete;
-        await new Promise((r) => setTimeout(r, 200));
+        // Asked once the typing pauses.
+        await vi.waitFor(() => expect(transport.calls('message', 'search')).toHaveLength(1), WAIT);
         transport.answer('message', 'search', { messages: [], complete: true, last: 0 });
         await flush();
         await el.updateComplete;

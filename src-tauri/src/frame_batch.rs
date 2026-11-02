@@ -134,6 +134,40 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
+    /// `m` poisoned, as a panic while it is held leaves it.
+    fn poison<T>(m: &std::sync::Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = m.lock();
+            panic!("poisoned on purpose");
+        }));
+        assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn a_queue_whose_lock_was_poisoned_still_hands_its_frames_over() {
+        let q: FrameQueue = FrameQueue::new();
+        poison(&q.frames);
+        q.push("[1]".to_owned());
+        assert_eq!(q.take(Duration::ZERO), vec!["[1]".to_owned()]);
+        // Poisoned while a taker waits: it wakes to the frame all the same.
+        let q = Arc::new(FrameQueue::new());
+        let taker = {
+            let q = Arc::clone(&q);
+            std::thread::spawn(move || q.take(Duration::ZERO))
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        poison(&q.frames);
+        q.push("[2]".to_owned());
+        assert_eq!(taker.join().unwrap(), vec!["[2]".to_owned()]);
+    }
+
+    #[test]
+    fn a_default_queue_is_an_empty_one() {
+        let q: FrameQueue = FrameQueue::default();
+        q.push("[1]".to_owned());
+        assert_eq!(q.take(std::time::Duration::ZERO), vec!["[1]".to_owned()]);
+    }
+
     /// Good enough for the tests: what the backend writes starts `[`.
     fn looks_json(f: &str) -> bool {
         f.starts_with('[') && f.ends_with(']')

@@ -28,6 +28,14 @@ export interface PushRecord {
     service: string;
     /** The subscription behind `node` was replaced by the browser; register again. */
     stale?: boolean;
+    /**
+     * The service's push module (`pushModule`) and whether the target took
+     * the mute lists, as last registered: what a session of the call tier,
+     * which cannot ask the service, declares a new token with (Push
+     * `#registerLocked`). Absent on records an older page wrote.
+     */
+    module?: string;
+    muteLists?: boolean;
 }
 
 export interface NameRow {

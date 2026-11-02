@@ -1,5 +1,6 @@
 import type { JsonValue } from '../frames.js';
-import { mockHandler, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
+import { joinStatus, splitStatus } from '../../state/one-status.js';
 
 /**
  * XEP-0107 User Mood over PEP, as tacky's mood module keeps it, and our
@@ -73,6 +74,8 @@ function remember(ctx: MockContext, mood: string, text: string): void {
     else all.delete(ctx.acc);
     ctx.emit('mood', 'Changed', { acc: ctx.acc, jid: ctx.acc, mood, text, received: mood ? received : 0 });
     if (own(ctx).follow_mood) sayOwn(ctx);
+    const one = oneStatus(ctx, ctx.acc);
+    ctx.emit('status', 'Changed', { acc: ctx.acc, ...one });
 }
 
 function entry(jid: string, m: MoodRow | undefined): Record<string, JsonValue> {
@@ -122,5 +125,45 @@ mockHandler('presence.set', (args, ctx) => {
     if (args.follow_mood !== undefined) p.follow_mood = Boolean(args.follow_mood);
     else if (args.status !== undefined) p.follow_mood = false;
     sayOwn(ctx);
+    return '';
+});
+
+/**
+ * libtacky's status module (status.tcl, 1.1.7): the one status of a JID,
+ * their mood's text (else its value in words), else -- a contact -- the
+ * presence <status/> of the first of their online devices that has one by
+ * last use, else -- us -- our explicit status; the leading emoji apart.
+ */
+function oneStatus(ctx: MockContext, jid: string): Record<string, JsonValue> {
+    const m = moods(ctx).get(jid);
+    let line = m ? m.text || (m.mood === 'undefined' ? '' : m.mood.replace(/_/g, ' ')) : '';
+    let source = line ? 'pep' : '';
+    if (!line && jid === ctx.acc) {
+        const p = own(ctx);
+        line = p.follow_mood ? '' : p.status;
+    } else if (!line) {
+        const res = findMockHandler('presence.resources')?.({ acc: ctx.acc, jid }, ctx) as Record<string, Record<string, JsonValue>> | undefined;
+        const rows = Object.entries(res ?? {}).map(([r, v]) => ({ r, idle: Number(v.idle_since ?? 0), status: String(v.status ?? '') }));
+        rows.sort((a, b) => Number(a.idle > 0) - Number(b.idle > 0) || b.idle - a.idle || a.r.localeCompare(b.r));
+        line = rows.find((x) => x.status)?.status ?? '';
+    }
+    if (line && !source) source = 'presence';
+    const { emoji, text } = splitStatus(line);
+    return { jid, emoji, text, source, expires: 0 };
+}
+
+mockHandler('status.get', (args, ctx) => oneStatus(ctx, String(args.jid ?? '').toLowerCase()));
+
+mockHandler('status.set', (args, ctx) => {
+    const line = joinStatus(String(args.emoji ?? ''), String(args.text ?? ''));
+    if (!line) throw new Error('status set: give -emoji, -text or both (`status clear` takes a status back)');
+    own(ctx).follow_mood = true;
+    remember(ctx, 'undefined', line);
+    return '';
+});
+
+mockHandler('status.clear', (_args, ctx) => {
+    own(ctx).follow_mood = true;
+    remember(ctx, '', '');
     return '';
 });

@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { XmlConsole, consoleFileName, consoleText, toMs } from '../src/state/xml-console.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
+import '../src/views/sheets/xml-console.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -60,9 +61,15 @@ describe('the connection info page', () => {
         onTestFinished(() => now.mockRestore());
         const { backend, store, overlays } = await overMock();
         store.ui.open('server-info', { acc: ACCOUNT });
-        await wait(30);
-        await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
+        // Drawn once the mock's answer is in, however long a loaded machine takes.
+        const el = await vi.waitFor(
+            () => {
+                const page = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed | null;
+                if (!page?.shadowRoot?.querySelector('.card')) throw new Error('not drawn yet');
+                return page;
+            },
+            { timeout: 5000, interval: 10 },
+        );
         await el.updateComplete;
         const root = el.shadowRoot!;
         const info = mockServerInfo(ACCOUNT);

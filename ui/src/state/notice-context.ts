@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { noticeKey } from '../push/notice.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
+import { plainName } from './stranger-name.js';
 
 /*
  * What the notices of the time the messages are locked with the device
@@ -37,7 +38,8 @@ export function keepNoticeContext(store: Store, storage: Pick<Storage, 'setItem'
         const room = !!c.groupchat;
         const jid = roomOf(c.jid);
         const quiet = m.silences(acc, c.jid, true) ? 2 : m.silences(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
-        chats[noticeKey(acc, jid)] = { name: c.name || '', room, quiet };
+        // A stranger's chosen name is kept with their address beside it (state/stranger-name.ts).
+        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet };
     }
     try {
         storage.setItem(CONTEXT_KEY, JSON.stringify({ v: 1, chats }));

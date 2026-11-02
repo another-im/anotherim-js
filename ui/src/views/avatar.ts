@@ -3,6 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import { initial } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import type { NetworkBadge } from '../state/network-badge.js';
+import { networkColors, networkMark } from './network-marks.js';
 import { nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
 
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
@@ -32,6 +34,29 @@ export function useAvatars(s: AvatarSource | null): void {
 
 const live = new Set<AimAvatar>();
 
+/** What an <aim-avatar> asks for its network badge; `networkBadges` in the app. */
+export interface NetworkBadgeSource {
+    badge(acc: string, jid: string, room: boolean): NetworkBadge | null;
+    subscribe(fn: () => void): () => void;
+}
+
+let badges: NetworkBadgeSource | null = null;
+let unsubscribeBadges: (() => void) | undefined;
+
+/**
+ * Point every avatar at the store's gateways for the network badge
+ * (state/network-badge.ts), as `useAvatars` does for the pictures. Without
+ * one no avatar wears a badge, nor asks anything.
+ */
+export function useNetworkBadges(s: NetworkBadgeSource | null): void {
+    unsubscribeBadges?.();
+    badges = s;
+    unsubscribeBadges = s?.subscribe(() => {
+        for (const el of live) el.requestUpdate();
+    });
+    for (const el of live) el.requestUpdate();
+}
+
 /**
  * A contact's picture, or a coloured initial when there is none. The real
  * image arrives later as a data URL from `avatar.data`, so the fallback is
@@ -54,6 +79,7 @@ export class AimAvatar extends LitElement {
         sharedStyles,
         css`
             :host {
+                position: relative;
                 display: inline-flex;
                 width: var(--size, var(--avatar));
                 height: var(--size, var(--avatar));
@@ -78,9 +104,9 @@ export class AimAvatar extends LitElement {
                 border-radius: 25%;
             }
 
-            /* A mark in place of a face: Saved messages' bookmark. */
+            /* A mark in place of a face: the picker's "by address" person. */
             .shape--mark {
-                background: var(--accent);
+                background: var(--accent-fill);
             }
             .shape--mark svg {
                 width: 55%;
@@ -90,6 +116,41 @@ export class AimAvatar extends LitElement {
             .shape--picture {
                 background: var(--surface);
                 box-shadow: inset 0 0 0 var(--hairline-width) var(--hairline);
+            }
+
+            /* The network a contact lives on, through a gateway: its mark on
+               a disc of its colour at the top left, opposite the presence
+               dot at the bottom right, with no edge (the user, 2026-10-25:
+               "the telegram icon have strange dark border. looks awful": an
+               edge in the surface's colour read as a dark ring on the chat
+               list, whose ground is not the surface). 16px on the chat list's
+               40px faces, kept between 14px and 24px; centred on the round
+               picture's edge at 45 degrees (0.1464 of the picture in from
+               the corner), as far out as the dot's -1px on a small one. */
+            .net {
+                --nb: var(--badge-size, clamp(14px, calc(var(--size, var(--avatar)) * 0.4), 24px));
+                position: absolute;
+                left: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                top: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                width: var(--nb);
+                height: var(--nb);
+                border-radius: 50%;
+                background: var(--net);
+                display: grid;
+                place-items: center;
+            }
+            .net svg {
+                width: 80%;
+                height: 80%;
+                fill: none;
+                stroke: #fff;
+                stroke-width: 1.6;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            .net svg .fill {
+                fill: #fff;
+                stroke: none;
             }
 
             /* Block and absolutely sized: WebKit gives an inline <img> in a
@@ -124,6 +185,15 @@ export class AimAvatar extends LitElement {
     /** An icon drawn instead of a picture or an initial (`views/icons.ts`). */
     @property({ type: String }) mark: IconName | '' = '';
 
+    /**
+     * The JID whose network the badge names, when it is not `jid`: a room
+     * occupant's real JID, where the room tells it. '' for `jid` itself.
+     */
+    @property({ type: String }) via = '';
+
+    /** No network badge, where the picture is one of a run (a chat's messages). */
+    @property({ type: Boolean }) nobadge = false;
+
     override connectedCallback() {
         super.connectedCallback();
         live.add(this);
@@ -152,6 +222,7 @@ export class AimAvatar extends LitElement {
         }
         const src = this.acc && source ? source.src(this.acc, this.jid) : '';
         const tint = src ? '' : this.tint();
+        const badge = this.acc && badges && !this.nobadge ? badges.badge(this.acc, this.via || this.jid, this.room) : null;
         return html`<div
             class="shape ${this.room ? 'shape--room' : ''} ${src ? 'shape--picture' : ''}"
             style=${tint ? `--tint:${tint}` : nothing}
@@ -159,7 +230,17 @@ export class AimAvatar extends LitElement {
             aria-label=${label}
         >
             ${src ? html`<img src=${src} alt="" decoding="async" />` : initial(label)}
-        </div>`;
+        </div>
+        ${badge
+            ? html`<span
+                  class="net net--${badge.network}"
+                  style="--net:${networkColors[badge.network]}"
+                  role="img"
+                  aria-label=${badge.label}
+                  title=${badge.label}
+                  >${networkMark(badge.network)}</span
+              >`
+            : nothing}`;
     }
 }
 

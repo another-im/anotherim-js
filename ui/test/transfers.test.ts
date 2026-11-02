@@ -7,9 +7,10 @@ import type { Transfer, UploadSlot } from '../src/protocol/model.js';
 import { aesgcmUrl, encryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { Attachments, isOwnHost, safeBlobType, UndecryptableAttachment } from '../src/state/attachments.js';
+import { Attachments, isOwnHost, localHost, safeBlobType, stickerImage, UndecryptableAttachment } from '../src/state/attachments.js';
 import { traceSink, traceTopics } from '../src/trace.js';
 import { uploadAndSend } from '../src/state/uploads.js';
+import { WAIT, waitUntil } from './timing.js';
 
 /**
  * The page's half of a file transfer, which since the design of 2026-09-18 is
@@ -115,8 +116,6 @@ class StubTransport implements Transport {
     sent: OutboundFrame[] = [];
     slot: UploadSlot = SLOT;
     settings: Record<string, string> = {};
-    /** What `autofetch hosts` answers. */
-    hosts: string[] = [];
     /** `module.method` -> the error it answers with instead of a result. */
     errors: Record<string, string> = {};
     #onFrame: ((f: InboundFrame) => void) | null = null;
@@ -144,9 +143,7 @@ class StubTransport implements Transport {
                 ? this.slot
                 : key === 'setting.get'
                   ? (this.settings[String((frame[2] as Record<string, unknown>).key)] ?? '')
-                  : key === 'autofetch.hosts'
-                    ? this.hosts
-                    : null;
+                  : null;
         queueMicrotask(() => this.#onFrame?.(['result', token, result as never]));
     }
 
@@ -226,6 +223,8 @@ describe('uploading a file', () => {
             {
                 acc: 'me@h',
                 chat: 'bob@h',
+                // The file's SHA-256 (libtacky 1.1.5): what anotherim-desktop needs to take the share.
+                hash: 'EpmMAXBm6w0qcLlObtMZKYWFXOOQ8yG724MgIoiL0lE=',
                 url: SLOT.get_url,
                 name: 'pic.png',
                 size: 11,
@@ -416,7 +415,7 @@ describe('fetching an attachment', () => {
     async function fetched(
         build: (a: Attachments) => void,
         url: string,
-        opts: { auto?: boolean; from?: string; mime?: string; size?: number } = {},
+        opts: { auto?: boolean; from?: string; mime?: string; size?: number; sticker?: boolean; hash?: string } = {},
     ): Promise<Transfer> {
         let last: Transfer = { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' };
         const attachments = new Attachments(await apiOn(new StubTransport()), (_u, t) => {
@@ -428,7 +427,7 @@ describe('fetching an attachment', () => {
         attachments.want(url, opts);
         // A contact test may answer later; give it the turn it needs.
         await new Promise((r) => setTimeout(r, 1));
-        for (let i = 0; i < 200 && last.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last.state !== 'active');
         return last;
     }
 
@@ -476,24 +475,23 @@ describe('fetching an attachment', () => {
     });
 
     /*
-     * "I'm on server 'another.im' but attachments from 'tg.another.im' not
-     * downloading": the Telegram gateway's peers are none of them on the
-     * roster, but their files are on our own server, and fetching from there
-     * tells the sender nothing it chose. So a file on our own domain or a
-     * subdomain of it is fetched whoever sent it.
+     * Strangers never auto-download (the user, 2026-10-27, review item 19),
+     * not even a file on our own server, where until then anyone's came; a
+     * contact's file there does, and a gateway peer on the roster's.
      */
-    it('fetches a file on our own server or a subdomain of it automatically, whoever sent it', async () => {
+    it("waits for a tap on a stranger's file even on our own server, and fetches a contact's there", async () => {
         answer = (x) => x.finish(200, body('a picture'));
-        const stranger = (a: Attachments) => a.useContactTest(() => false);
-        const gateway = await fetched(stranger, 'https://tg.h/media/x.jpg', { auto: true, from: '777@tg.h' });
-        expect(gateway.state).toBe('done');
-        expect(calls[0]!.url).toBe('https://tg.h/media/x.jpg');
-        const upload = await fetched(stranger, 'https://h/x.png', { auto: true, from: 'stranger@other.example' });
-        expect(upload.state).toBe('done');
+        const known = (a: Attachments) => a.useContactTest((jid) => jid === '777@tg.h' || jid === 'friend@other.example');
+        expect((await fetched(known, 'https://h/x.png', { auto: true, from: 'stranger@other.example' })).state).toBe('idle');
+        expect((await fetched(known, 'https://tg.h/media/s.jpg', { auto: true, from: '555@tg.h' })).state).toBe('idle');
+        expect(calls).toEqual([]);
+        expect((await fetched(known, 'https://tg.h/media/x.jpg', { auto: true, from: '777@tg.h' })).state).toBe('done');
+        expect((await fetched(known, 'https://upload.h/y.png', { auto: true, from: 'friend@other.example' })).state).toBe('done');
+        expect(calls.map((c) => c.url)).toEqual(['https://tg.h/media/x.jpg', 'https://upload.h/y.png']);
         // `never` is still never.
         const never = await fetched(
             (a) => {
-                stranger(a);
+                known(a);
                 a.applySetting('attachment_autofetch', 'never');
             },
             'https://tg.h/media/y.jpg',
@@ -552,79 +550,130 @@ describe('fetching an attachment', () => {
     });
 
     /*
-     * The auto-download hosts (the user: "all inbound pictures from this
-     * server will be auto downloaded"): a host listed by name is fetched
-     * from whoever sent the file and whatever the policy says, exactly that
-     * host and no subdomain of it.
+     * Stickers' own auto-download (the user, 2026-10-27: "today stickers
+     * don't auto-load at all", even a contact's on another server): Everyone
+     * by default, whatever the media switch or the foreign-host setting say;
+     * https only, never a local address, 512 KiB, an image, its pack's hash.
      */
-    it('fetches automatically from a listed host whatever the policy and the sender', async () => {
-        answer = (x) => x.finish(200, body('a picture'));
-        const listed = (a: Attachments) => {
-            a.useContactTest(() => false);
-            a.applyHosts(['files.example.org']);
-        };
-        // Foreign hosts off (the default), a stranger under `contacts`.
-        expect((await fetched(listed, 'https://files.example.org/a.png', { auto: true, from: 'stranger@x' })).state).toBe('done');
-        // Foreign hosts on, a stranger under `contacts`.
-        const foreign = (a: Attachments) => {
-            listed(a);
-            a.applySetting('attachment_autofetch_foreign', '1');
-        };
-        expect((await fetched(foreign, 'https://files.example.org/b.png', { auto: true, from: 'stranger@x' })).state).toBe('done');
-        // `never`.
-        const never = (a: Attachments) => {
-            listed(a);
+    it("fetches a contact's sticker on another server, and a stranger's, under the default Everyone", async () => {
+        const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20]);
+        answer = (x) => x.finish(200, webp.buffer.slice(0));
+        const media = (a: Attachments) => {
+            a.useContactTest((jid) => jid === 'alice@conversations.im');
+            // The media switch off, and foreign hosts off: stickers are their own.
             a.applySetting('attachment_autofetch', 'never');
         };
-        expect((await fetched(never, 'https://files.example.org/c.png', { auto: true, from: '' })).state).toBe('done');
-        // An encrypted share by where its bytes are.
-        const enc = await encryptMedia(new TextEncoder().encode('x'));
-        answer = (x) => x.finish(200, enc.bytes);
-        expect((await fetched(listed, aesgcmUrl('https://FILES.example.org/d.png', enc), { auto: true, from: 'stranger@x' })).state).toBe(
-            'done',
-        );
-        expect(calls.map((c) => c.url)).toEqual([
-            'https://files.example.org/a.png',
-            'https://files.example.org/b.png',
-            'https://files.example.org/c.png',
-            'https://FILES.example.org/d.png',
-        ]);
-        // A subdomain, or another host, is not the listed one.
-        answer = (x) => x.finish(200, body('a picture'));
-        expect((await fetched(listed, 'https://cdn.files.example.org/e.png', { auto: true, from: 'stranger@x' })).state).toBe('idle');
-        expect((await fetched(listed, 'https://example.org/f.png', { auto: true, from: 'stranger@x' })).state).toBe('idle');
-        expect(calls).toHaveLength(4);
+        const contact = await fetched(media, 'https://upload.conversations.im/s/duck.webp', {
+            auto: true,
+            sticker: true,
+            from: 'alice@conversations.im',
+            mime: 'image/webp',
+        } );
+        expect(contact.state).toBe('done');
+        const stranger = await fetched(media, 'https://cdn.elsewhere.example/s/cat.webp', {
+            auto: true,
+            sticker: true,
+            from: 'stranger@elsewhere.example',
+            mime: 'image/webp',
+        });
+        expect(stranger.state).toBe('done');
+        expect(calls.map((c) => c.url)).toEqual(['https://upload.conversations.im/s/duck.webp', 'https://cdn.elsewhere.example/s/cat.webp']);
     });
 
-    it('still caps an automatic fetch from a listed host', async () => {
+    it("Contacts: a contact's sticker and our own server's come, a stranger's elsewhere waits", async () => {
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+        answer = (x) => x.finish(200, png.buffer.slice(0));
+        const contacts = (a: Attachments) => {
+            a.useContactTest((jid) => jid === 'alice@conversations.im');
+            a.applySetting('attachment_autofetch_stickers', 'contacts');
+        };
+        const opts = (from: string) => ({ auto: true, sticker: true, from, mime: 'image/png' });
+        expect((await fetched(contacts, 'https://upload.conversations.im/a.png', opts('alice@conversations.im'))).state).toBe('done');
+        expect((await fetched(contacts, 'https://pubsub.h/b.png', opts('pubsub.h'))).state).toBe('done');
+        expect((await fetched(contacts, 'https://cdn.elsewhere.example/c.png', opts('stranger@elsewhere.example'))).state).toBe('idle');
+        const never = (a: Attachments) => a.applySetting('attachment_autofetch_stickers', 'never');
+        expect((await fetched(never, 'https://upload.conversations.im/d.png', opts('alice@conversations.im'))).state).toBe('idle');
+        expect(calls).toHaveLength(2);
+    });
+
+    it('a sticker that came by itself must be an image of its pack\'s hash, over https, off the local network', async () => {
+        const local = (a: Attachments) => a.useContactTest(() => true);
+        const opts = (hash = '') => ({ auto: true, sticker: true, from: 'alice@conversations.im', mime: 'image/png', hash });
+        // Never asked for: plain http, localhost, a private or link-local address.
+        for (const url of ['http://cdn.example/a.png', 'https://localhost/a.png', 'https://10.0.0.7/a.png', 'https://169.254.169.254/a.png', 'https://[fd00::1]/a.png']) {
+            expect((await fetched(local, url, opts())).state).toBe('idle');
+        }
+        expect(calls).toEqual([]);
+        // Not a picture: failed, nothing drawn.
+        answer = (x) => x.finish(200, body('<html>not a sticker</html>'));
+        const html = await fetched(local, 'https://cdn.example/b.png', opts());
+        expect(html.state).toBe('failed');
+        // Not the picture its pack names.
+        const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+        answer = (x) => x.finish(200, png.buffer.slice(0));
+        const wrong = await fetched(local, 'https://cdn.example/c.png', opts('sha-256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='));
+        expect(wrong.state).toBe('failed');
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', png));
+        const right = `sha-256:${btoa(String.fromCharCode(...digest))}`;
+        expect((await fetched(local, 'https://cdn.example/d.png', opts(right))).state).toBe('done');
+    });
+
+    it('caps an automatic sticker at 512 KiB whatever the media cap says', async () => {
         const transport = new StubTransport();
-        transport.settings['attachment_autofetch_max'] = '10';
-        transport.hosts = ['files.example.org'];
+        transport.settings['attachment_autofetch_max'] = '0';
         answer = (x) => {
-            x.progress(64, 0);
-            x.finish(200, body('much too long to be allowed through'));
+            x.progress(600 * 1024, 600 * 1024);
+            x.finish(200, body('too big'));
         };
         let last: Transfer | undefined;
         const attachments = new Attachments(await apiOn(transport), (_u, t) => {
             last = t;
         });
         await attachments.loadPolicy();
-        await new Promise((r) => setTimeout(r, 1));
-        attachments.want('https://files.example.org/big.png', { auto: true, from: 'stranger@x' });
-        for (let i = 0; i < 200 && last?.state !== 'idle' && last?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 1));
-        // Asked for, as the list allows, and abandoned at the cap.
-        expect(calls.map((c) => c.url)).toEqual(['https://files.example.org/big.png']);
+        attachments.want('https://cdn.example/big.webp', { auto: true, sticker: true, from: 'x@y', mime: 'image/webp' });
+        await waitUntil(() => last?.state === 'idle' || last?.state === 'done' || last?.state === 'failed');
         expect(last?.state).toBe('idle');
     });
 
-    it('offers to list a foreign host, and nothing for our own server or a direct file', async () => {
-        const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
-        attachments.useOwnDomain(() => 'h');
-        expect(attachments.listableHost('https://Files.Example.org./a.png')).toBe('files.example.org');
-        expect(attachments.listableHost('https://files.example.org:8443/a.png')).toBe('files.example.org');
-        expect(attachments.listableHost('https://upload.h/a.png')).toBe('');
-        expect(attachments.listableHost('p2p:abc/a.png')).toBe('');
-        expect(attachments.listableHost('https://[::1]/a.png')).toBe('');
+    it("turns an old Everyone into Contacts, and the foreign-host setting follows the switch (the user, 2026-10-27)", async () => {
+        for (const [stored, foreign, wantMode, wantForeign] of [
+            ['everyone', '0', 'contacts', '1'],
+            ['', '', null, '1'],
+            ['contacts', '1', null, null],
+            ['never', '1', null, '0'],
+            ['never', '0', null, null],
+        ] as const) {
+            const transport = new StubTransport();
+            transport.settings['attachment_autofetch'] = stored;
+            transport.settings['attachment_autofetch_foreign'] = foreign;
+            const attachments = new Attachments(await apiOn(transport), () => {});
+            await attachments.loadPolicy();
+            const set = (key: string) => transport.notifies('setting', 'set').filter((a) => a.key === key).map((a) => a.value);
+            expect(set('attachment_autofetch'), stored).toEqual(wantMode ? [wantMode] : []);
+            expect(set('attachment_autofetch_foreign'), stored).toEqual(wantForeign ? [wantForeign] : []);
+        }
+    });
+
+    it('stickerImage knows the four picture types by their first bytes, and localHost the local names', () => {
+        const b = (...x: number[]) => new Uint8Array(x);
+        expect(stickerImage(b(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe(true);
+        expect(stickerImage(b(0x47, 0x49, 0x46, 0x38, 0x39, 0x61))).toBe(true);
+        expect(stickerImage(b(0xff, 0xd8, 0xff, 0xe0))).toBe(true);
+        expect(stickerImage(b(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50))).toBe(true);
+        expect(stickerImage(b(0x3c, 0x73, 0x76, 0x67))).toBe(false);
+        expect(localHost('https://LOCALHOST./a')).toBe(true);
+        expect(localHost('https://172.20.1.1/a')).toBe(true);
+        expect(localHost('https://100.64.0.1/a')).toBe(true);
+        expect(localHost('https://[::1]/a')).toBe(true);
+        expect(localHost('https://172.32.0.1/a')).toBe(false);
+        expect(localHost('https://cdn.example/a')).toBe(false);
+        // A name of one label or under a local-network suffix: the tab cannot resolve it to judge it (#20).
+        expect(localHost('https://printer/a')).toBe(true);
+        expect(localHost('https://nas.lan/a')).toBe(true);
+        expect(localHost('https://router.home.arpa/a')).toBe(true);
+        expect(localHost('https://box.local./a')).toBe(true);
+        expect(localHost('https://db.internal/a')).toBe(true);
+        expect(localHost('https://homepage.example/a')).toBe(false);
     });
 
     it('judges a host against the domain on a label boundary', () => {
@@ -666,7 +715,7 @@ describe('fetching an attachment', () => {
         });
         await attachments.loadPolicy();
         attachments.want('https://h/big.png', { auto: true, from: 'friend@h' });
-        for (let i = 0; i < 200 && last?.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last?.state !== 'active');
         expect(last?.state).toBe('idle');
     });
 
@@ -684,7 +733,7 @@ describe('fetching an attachment', () => {
         });
         await attachments.loadPolicy();
         attachments.want('https://h/big.png', {});
-        for (let i = 0; i < 200 && last?.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last?.state !== 'active');
         expect(last?.state).toBe('done');
     });
 
@@ -838,12 +887,12 @@ describe('fetching an attachment', () => {
                 let last: Transfer | undefined;
                 const attachments = new Attachments(await apiOn(new StubTransport()), (_u, tr) => (last = tr));
                 attachments.want(url, { mime: 'image/png', size: 16 });
-                for (let i = 0; i < 200 && last?.state !== 'failed'; i++) await new Promise((r) => setTimeout(r, 1));
+                await waitUntil(() => last?.state === 'failed');
                 expect(last?.error).toBe('The file could not be decrypted: 20 bytes arrived instead of 32. Try again.');
                 // The reader's Retry asks the server, not the cache.
                 answer = (x) => x.finish(200, enc.bytes);
                 attachments.want(url, { mime: 'image/png' });
-                for (let i = 0; i < 200 && last?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 1));
+                await waitUntil(() => last?.state === 'done');
                 expect(last?.state).toBe('done');
                 expect(calls).toHaveLength(2);
             });
@@ -1158,7 +1207,7 @@ describe('our own pictures, without downloading them again', () => {
 });
 
 /** Spin until a condition holds, or give up rather than hang the run. */
-async function settle(done: () => boolean, ms = 3000): Promise<void> {
+async function settle(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

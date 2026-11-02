@@ -1,3 +1,4 @@
+import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { LitElement } from 'lit';
 import { Backend } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
@@ -48,7 +49,7 @@ export class TapTransport implements Transport {
 export interface ReplayOptions {
     /** Incoming stanzas. */
     n: number;
-    /** The XML console's sheet open for the account. */
+    /** The XML console up for the account (state/xml-console-dock.ts). */
     console?: boolean;
     /** Frames handed over per task (1: one per task, as `emit_to` per frame does). */
     perTask?: number;
@@ -196,7 +197,7 @@ export async function replay(opts: ReplayOptions): Promise<ReplayResult> {
         const stamp = Date.now() * 1000 - year - k * 86_400_000_000;
         transport.deliver(['event', 'chatlist', 'Item', { acc: ACCOUNT, item: { jid: `old${k}@example.org`, name: `old ${k}`, groupchat: false, autojoin: false, approved: true, groups: [], last_activity: stamp, unread: 0, unread_mentions: 0 } as unknown as JsonValue }]);
     }
-    if (opts.console) store.ui.open('xml-console', { acc: ACCOUNT });
+    if (opts.console) xmlConsoleDock(store).open(ACCOUNT);
     for (let i = 0; i < 20; i++) await nextTask();
     await new Promise((r) => setTimeout(r, 50));
 

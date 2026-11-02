@@ -66,7 +66,8 @@ pub struct UnifiedPush {
 
 impl UnifiedPush {
     pub fn load(app: &AppHandle) -> Self {
-        // A profile's own under `--profile NAME` (profile.rs): its own token
+        // A profile's own under `--profile NAME`, a store's own when
+        // directories are given by hand (profile.rs, `subdir`): its own token
         // and keys, never the default store's.
         let path = crate::profile::subdir(&app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir())).join("unifiedpush.json");
         let (keys, broken, new) = match load_keys(&path, |k| !k.p256_secret.is_empty()) {
@@ -265,6 +266,8 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let (title, text) = notice(&body.kind, &acc, summary.as_ref());
     let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
     let mention = summary.as_ref().is_some_and(|s| s.mention);
+    // Sent quietly (mod_apush's `silent`): shown, without sound or banner.
+    let quiet = !call && summary.as_ref().is_some_and(|s| s.silent);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
     // outright, mention or not; where mentions get through, a push the
@@ -280,7 +283,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     // A repeat inside the window (notify.rs, REPEAT_WINDOW_MS) replaces the
     // notice without a second sound: one message pushed three times rings once.
     let repeat = !notices.push_rings(&key, now_ms());
-    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || repeat);
+    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || quiet || repeat);
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -446,4 +449,31 @@ mod platform {
     }
     pub fn unregister(_: &str, _: &str) {}
     pub fn serve(_app: tauri::AppHandle) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_keys;
+
+    #[test]
+    fn a_key_file_that_cannot_be_used_is_said_and_left_alone() {
+        let dir = std::env::temp_dir().join(format!("anotherim-up-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("unifiedpush.json");
+        // One instantiation of load_keys for every check here.
+        let any: &dyn Fn(&crate::push_crypto::Keys) -> bool = &|_| true;
+        let with_secret: &dyn Fn(&crate::push_crypto::Keys) -> bool = &|k| !k.p256_secret.is_empty();
+        assert!(load_keys(&path, any).unwrap().is_none(), "no file: new keys may be made");
+        // A directory where the file should be: it cannot be read.
+        std::fs::create_dir_all(&path).unwrap();
+        let e = load_keys(&path, any).err().unwrap();
+        assert!(e.contains("cannot be read") && e.contains("pushes stay off until it is moved away"), "{e}");
+        std::fs::remove_dir(&path).unwrap();
+        // Keys without the secret.
+        std::fs::write(&path, br#"{"p256_secret":"","auth":"","x25519_secret":"","token":"t","endpoint":"","distributor":"","tags":{}}"#).unwrap();
+        assert!(load_keys(&path, with_secret).err().unwrap().contains("has no secret key"));
+        assert_eq!(load_keys(&path, any).unwrap().map(|k| k.token), Some("t".to_owned()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

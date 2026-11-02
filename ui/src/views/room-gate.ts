@@ -3,6 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { chatActions, type RoomGate } from '../state/chat-actions.js';
 import type { Store } from '../state/store.js';
+import { captchas } from '../state/captcha.js';
+import { roomOf } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
 
 /*
@@ -10,8 +12,9 @@ import { sharedStyles } from './shared-styles.js';
  * why, and the way back in. "Join" and "Try again" are both `bookmarks item
  * -autojoin 1`, which joins a room we are not in; a nickname in use is
  * changed the way the room page changes it, in the bookmark, which joins
- * again under the new one. The composer under it is disabled, the draft in
- * it kept.
+ * again under the new one. A join held for the room's CAPTCHA offers
+ * "Verify…", its dialog again (views/captcha-sheet.ts). The composer under
+ * it is disabled, the draft in it kept.
  */
 @customElement('aim-room-gate')
 export class AimRoomGate extends LitElement {
@@ -49,12 +52,19 @@ export class AimRoomGate extends LitElement {
         if (!g) return nothing;
         return html`<span class="why" role="status">${g.why}</span>
             ${g.nick ? html`<button class="btn btn--quiet nick" @click=${this.#pickNick}>${t('Change my nickname…')}</button>` : nothing}
-            <button class="btn btn--quiet join" @click=${() => this.#join()}>${g.failed ? t('Try again') : t('Join')}</button>`;
+            ${g.verify
+                ? html`<button class="btn btn--quiet verify" @click=${this.#verify}>${t('Verify…')}</button>`
+                : html`<button class="btn btn--quiet join" @click=${() => this.#join()}>${g.failed ? t('Try again') : t('Join')}</button>`}`;
     }
 
     #join(nick = '') {
         if (this.store) chatActions(this.store).joinRoom(this.acc, this.jid, nick);
     }
+
+    /** The room's CAPTCHA dialog again, after Esc put it away. */
+    #verify = () => {
+        if (this.store) captchas(this.store).show(this.acc, roomOf(this.jid).toLowerCase());
+    };
 
     #pickNick = async () => {
         if (!this.store) return;

@@ -1,4 +1,5 @@
 import { css, html, type TemplateResult } from 'lit';
+import { t } from '../i18n/index.js';
 
 /**
  * Addresses in a message's words, made into links the reader can follow.
@@ -42,10 +43,16 @@ export interface LinkRange {
     start: number;
     end: number;
     href: string;
-    kind: 'web' | 'mailto' | 'xmpp' | 'mention';
+    kind: 'web' | 'mailto' | 'xmpp' | 'mention' | 'spoiler';
     nick?: string;
     occupantId?: string;
     everyone?: boolean;
+    /**
+     * A hidden link (urn:tacky:spans:0, libtacky 1.1.5): words standing for
+     * an address that is not them, so the address is the title and the
+     * link guard asks before it leaves the app, showing it.
+     */
+    hidden?: boolean;
 }
 
 /** The schemes a link may have once built. */
@@ -291,8 +298,10 @@ function tally(text: string, start: number, end: number): Record<string, number>
 /** The href for one candidate, or null when it is not an address after all. */
 function build(raw: string, prefix: string): Omit<LinkRange, 'start' | 'end'> | null {
     if (prefix === 'mailto:') {
-        // A local part and a domain of two labels or more.
-        if (!/^mailto:[^@\s/]+@[^@\s.]+(?:\.[^@\s.]+)+$/iu.test(raw)) return null;
+        // A local part and a domain of two labels or more, and nothing
+        // after it: a query (?cc=, &body=) is never linked (the audit of
+        // 2026-10-27, U9).
+        if (!/^mailto:[^@\s/?&=]+@[^@\s.?&=/]+(?:\.[^@\s.?&=/]+)+$/iu.test(raw)) return null;
         return checked(raw, 'mailto');
     }
     if (prefix === 'xmpp:') {
@@ -330,13 +339,22 @@ function isSafeHref(href: string): boolean {
 /** One link: its text as found, the full target as its title. */
 export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'> & Partial<LinkRange>): TemplateResult {
     if (r.kind === 'mention') return mentionChip(text, r);
+    // A spoiler (urn:tacky:spans:0): the words veiled until tapped (message-row.ts reveals it).
+    if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
+    // A hidden link always asks first, the address it goes to in the
+    // question; an xmpp: one too, in the app (the audit of 2026-10-27, U7:
+    // words standing for an ?register or ?message;body= link opened at once).
+    if (r.hidden && r.kind === 'xmpp') return html`<a class="link link--hidden" href=${r.href} title=${r.href} data-ask="">${text}</a>`;
+    if (r.hidden)
+        return html`<a class="link link--hidden" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
     // `target` for the browser edition, should a click ever get past the
     // guard (state/links.ts) that hands a web address to a tab of its own;
     // an `xmpp:` link stays in the app, so it has none. A web address in a
     // message is somebody else's word, so `data-ask` has the guard ask
     // before it leaves the app (the user, 2026-10-05).
     if (r.kind === 'xmpp') return html`<a class="link" href=${r.href} title=${r.href}>${text}</a>`;
-    if (r.kind === 'web')
+    // A mail address asks too: it starts a mail to somebody else's word (U9).
+    if (r.kind === 'web' || r.kind === 'mailto')
         return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
     return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer">${text}</a>`;
 }
@@ -398,8 +416,76 @@ export function bodyLinks(text: string): LinkRange[] {
     return linkRanges(withoutCode(text));
 }
 
+/** A span over a body, code points into it: a hidden link or a spoiler. */
+export interface SpanLike {
+    kind: string;
+    begin: number;
+    end: number;
+    href?: string;
+}
+
+/**
+ * The hidden links and spoilers of urn:tacky:spans:0 (libtacky 1.1.5), as
+ * ranges `cut` takes: `spans` count code points into `text`, as the row's
+ * `spans` do. A link whose address is not one `link` would ever build
+ * (anything but http, https, mailto and xmpp) stays words; a range outside
+ * the text, empty, or overlapping one before it is left out.
+ */
+export function spanRanges(text: string, spans: ReadonlyArray<SpanLike>): LinkRange[] {
+    if (!spans.length) return [];
+    const at: number[] = [0];
+    for (const ch of text) at.push(at[at.length - 1]! + ch.length);
+    const n = at.length - 1;
+    const out: LinkRange[] = [];
+    for (const s of [...spans].sort((a, b) => Number(a.begin) - Number(b.begin))) {
+        const b = Number(s.begin);
+        const e = Number(s.end);
+        if (!Number.isInteger(b) || !Number.isInteger(e) || b < 0 || e <= b || e > n) continue;
+        const start = at[b]!;
+        if (out.length && start < out[out.length - 1]!.end) continue;
+        if (s.kind === 'spoiler') out.push({ start, end: at[e]!, href: '', kind: 'spoiler' });
+        else if (s.kind === 'link' && s.href && isSafeHref(s.href)) {
+            const scheme = s.href.slice(0, s.href.indexOf(':')).toLowerCase();
+            const kind = scheme === 'xmpp' ? 'xmpp' : scheme === 'mailto' ? 'mailto' : 'web';
+            out.push({ start, end: at[e]!, href: s.href, kind, hidden: true });
+        }
+    }
+    return out;
+}
+
+/** Ranges laid over the found ones: a found address one of `over` touches gives way to it. */
+export function overlay(found: LinkRange[], over: LinkRange[]): LinkRange[] {
+    if (!over.length) return found;
+    const kept = found.filter((l) => !over.some((m) => l.start < m.end && m.start < l.end));
+    return [...kept, ...over].sort((a, b) => a.start - b.start);
+}
+
 /** The classes `link` puts out, for the element that draws a body. */
 export const linkStyles = css`
+    /* A spoiler: its words blurred on a wash until tapped (message-row.ts). */
+    .spoiler {
+        border-radius: 3px;
+        cursor: pointer;
+        transition: filter 160ms ease, background-color 160ms ease;
+    }
+
+    .spoiler:not(.revealed) {
+        filter: blur(5px);
+        background: color-mix(in srgb, currentColor 22%, transparent);
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    .spoiler:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+    }
+
+    /* A hidden link: dotted, its address on hover and in the question before it opens. */
+    .link--hidden {
+        text-decoration-style: dotted;
+    }
+
     /* A mention: the accent's own colour on a wash of it, so it reads as a
        name and not as an address; in our own bubble the accent is the
        bubble's text (message-row.ts), so the chip follows it there. */

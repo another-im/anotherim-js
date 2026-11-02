@@ -415,6 +415,17 @@ describe('ChatHistory live events', () => {
         expect(messageBody(history.state.messages[3]!)).toBe(text);
     });
 
+    it('a room send that went to the others fails no row, and its <Status> names whom it left out (issue 12)', async () => {
+        const own = (ts: number) => row(ts, { is_outgoing: true, server_status: 'pending', encryption: 'omemo' });
+        const { transport, history } = await opened(true, [own(100), own(200)]);
+        transport.event('omemo', 'MembersUnreachable', { acc: ACC, jid: CHAT, members: [{ jid: 'reed@example.net', reason: 'no_usable_device' }], sent: true });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, server_status: 'pending', omemo_profiles: ['v2'], omemo_left_out: ['reed@example.net'] });
+        expect(history.state.messages[0]).toMatchObject({ server_status: 'pending', omemo_left_out: ['reed@example.net'] });
+        // A later failure of another kind is not dressed in those names.
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, server_status: 'failed', fail_reason: 'encrypt' });
+        expect(history.state.messages[1]!.error).toBeUndefined();
+    });
+
     it('hears <MembersUnreachable> only for its own room', async () => {
         const { transport, history } = await opened(true, [row(100, { is_outgoing: true, server_status: 'pending' })]);
         transport.event('omemo', 'MembersUnreachable', { acc: ACC, jid: 'other@muc.x', members: [{ jid: 'x@y', reason: 'no_devices' }] });
@@ -430,6 +441,27 @@ describe('ChatHistory live events', () => {
         expect(history.state.messages[0]!.content).toBeUndefined();
         transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: row(200, { edited: true }) as unknown as JsonValue });
         expect(history.state.messages[1]!.edited).toBe(true);
+    });
+
+    it('drops the old words\' styling and mentions when a caption folds in or changes (fix/captions)', async () => {
+        const media = (caption: string, over: Partial<Message> = {}) =>
+            row(200, { is_outgoing: true, content: { type: 'media', caption, attachments: [] } as unknown as Message['content'], ...over });
+        const old = media('*old* words', {
+            styled: [{ type: 'paragraph', text: 'old words' }] as unknown as Message['styled'],
+            mentions: [{ begin: 0, end: 3, uri: 'xmpp:x@y' }] as unknown as Message['mentions'],
+            caption_ts: 201,
+        });
+        const { transport, history } = await opened(true, [row(100), old]);
+        // The new caption has no directive and no mention: the row says none.
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: media('new words', { caption_ts: 205 }) as unknown as JsonValue });
+        const m = history.state.messages[1]!;
+        expect(messageBody(m)).toBe('new words');
+        expect(m.styled).toBeUndefined();
+        expect(m.mentions).toBeUndefined();
+        expect(m.caption_ts).toBe(205);
+        // A patch without the words (no content) leaves them alone.
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: { timestamp: 100, edited: true } as unknown as JsonValue });
+        expect(messageBody(history.state.messages[0]!)).toBe('m100');
     });
 });
 

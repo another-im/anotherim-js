@@ -27,7 +27,7 @@ use crate::Tacky;
 use crate::frame_batch::{self, FrameQueue};
 use crate::page_windows;
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, badge, clipboard, console_window, console_windows, device_keyring, files, presence_keyring, screen_protect, notify, page_window, sso, tray, unifiedpush, window_frame};
+use crate::{background, badge, call_window, call_windows, clipboard, console_window, console_windows, device_keyring, device_lock_watch, files, presence_keyring, sticker_webp, screen_protect, notify, page_window, sso, tray, unifiedpush, window_frame};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event the backend's frames arrive on in the webview, a run of them
@@ -48,10 +48,17 @@ static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 fn send_frames(app: AppHandle) {
     loop {
         let run = FRAMES.take(frame_batch::GATHER);
-        let windows: Vec<u64> = app.webview_windows().keys().filter_map(|l| page_windows::number_of(l)).collect();
+        // The page windows and the call windows (call_window.rs), each by
+        // its number, which says whose a reply is.
+        let labels: Vec<(u64, String)> = app
+            .webview_windows()
+            .keys()
+            .filter_map(|l| page_windows::number_of(l).or_else(|| call_windows::number_of(l)).map(|n| (n, l.clone())))
+            .collect();
+        let windows: Vec<u64> = labels.iter().map(|(n, _)| *n).collect();
         let is_json = |f: &str| serde_json::from_str::<serde::de::IgnoredAny>(f).is_ok();
         for (n, frames) in page_windows::share(&run, &windows) {
-            let label = page_windows::label_for(n);
+            let Some(label) = labels.iter().find(|(m, _)| *m == n).map(|(_, l)| l.clone()) else { continue };
             for event in frame_batch::events(frames, frame_batch::MAX_EVENT_BYTES, is_json) {
                 if let Err(err) = app.emit_str_to(label.as_str(), FRAMES_EVENT, event) {
                     eprintln!("anotherim: could not deliver the backend's frames to {label}: {err}");
@@ -79,7 +86,7 @@ pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
-fn tracing() -> bool {
+pub(crate) fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
 }
@@ -237,9 +244,25 @@ pub(crate) fn shell_takes(frame: &str) -> bool {
     if tracing() {
         eprintln!("<- {frame}");
     }
+    note_storage_event(frame);
     #[cfg(target_os = "android")]
     crate::native_calls::on_frame(frame);
     false
+}
+
+/// libtacky's storage events in the lock's log (lock_log.rs): the name and
+/// the reason, nothing else of the frame.
+fn note_storage_event(frame: &str) {
+    if !frame.starts_with(r#"["event","storage","#) {
+        return;
+    }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(frame) else { return };
+    let name = v.get(2).and_then(|n| n.as_str()).unwrap_or("");
+    if !name.contains("ock") && !name.contains("Destroyed") {
+        return;
+    }
+    let reason = v.get(3).and_then(|a| a.get("reason")).map(|r| r.to_string()).unwrap_or_default();
+    crate::lock_log::note(&format!("libtacky: storage {name} {reason}"));
 }
 
 /// A backend frame to the page's window.
@@ -287,15 +310,64 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
+        whole_frames(window);
         allow_own_capture(window);
         no_pinch_zoom(window);
+        no_native_menu(window);
         no_empty_paste(window);
-        if crate::files::NATIVE_DROPS && std::path::Path::new("/.flatpak-info").exists() {
+        if crate::files::NATIVE_DROPS && in_flatpak() {
             portal_drops(window);
         }
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
+}
+
+/// WebKitGTK's damage propagation off on the window's view
+/// (webkit_damage.rs), first thing after the view exists and so before
+/// its page's layer tree reads the features: the header's blink between
+/// two chats on NVIDIA under Wayland. Said once, for the first window.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn whole_frames(window: &tauri::WebviewWindow) {
+    use crate::webkit_damage::{self, Applied};
+    if !webkit_damage::wanted(std::env::var(webkit_damage::KEEP_VAR).ok().as_deref()) {
+        return;
+    }
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let done = window.with_webview(|wv| {
+        use gtk::glib::translate::ToGlibPtr;
+        use webkit2gtk::WebViewExt;
+        let Some(settings) = wv.inner().settings() else {
+            eprintln!("anotherim: the webview has no settings, WebKit's damage propagation stays on");
+            return;
+        };
+        let raw: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
+        // SAFETY: the view's own WebKitSettings, alive for the call, on GTK's thread.
+        let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>()) };
+        if SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        match applied {
+            Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage propagation left as it is"),
+            Applied::Off(off) if off.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage propagation feature, nothing to turn off"),
+            Applied::Off(off) => eprintln!("anotherim: WebKitGTK damage propagation off ({}); {}=1 keeps it", off.join(", "), webkit_damage::KEEP_VAR),
+        }
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: WebKit's damage propagation stays on, the webview was not reached: {err}");
+    }
+}
+
+/// Whether this process runs in the Flatpak, whose sandbox has
+/// `/.flatpak-info`. The glue's tests name a file in their own home instead
+/// (app_tests.rs), to run the Flatpak's drops.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn in_flatpak() -> bool {
+    #[cfg(not(test))]
+    let info = std::path::PathBuf::from("/.flatpak-info");
+    #[cfg(test)]
+    let info = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".flatpak-info");
+    info.exists()
 }
 
 /// Answer WebKitGTK's microphone and camera requests: granted for the app's
@@ -321,6 +393,26 @@ fn allow_own_capture(window: &tauri::WebviewWindow) {
     });
     if let Err(err) = done {
         eprintln!("anotherim: the microphone and camera stay refused, the webview was not reached: {err}");
+    }
+}
+
+/// No WebKitGTK context menu outside a text field (src/context_menu.rs):
+/// its page menu is Back, Forward and Reload, nothing of this app's. The
+/// page cancels such a right-click itself (ui/src/views/empty-space.ts),
+/// and WebKit emits `context-menu` only for one the page did not cancel;
+/// this answers the rest, by WebKit's own hit test, so a field keeps Cut,
+/// Copy, Paste and spelling and anything else shows nothing.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn no_native_menu(window: &tauri::WebviewWindow) {
+    let done = window.with_webview(|wv| {
+        use webkit2gtk::{HitTestResultExt, WebViewExt};
+        wv.inner().connect_context_menu(|_view, _menu, event, hit| {
+            let shift = event.state().is_some_and(|s| s.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+            !crate::context_menu::native_menu_shown(hit.context_is_editable(), shift, cfg!(debug_assertions))
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: the webview's own context menu stays, the webview was not reached: {err}");
     }
 }
 
@@ -748,6 +840,11 @@ fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn
 /// How the D-Bus service file (dbus/) starts the app for a push.
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
+/// How long an app the distributor started for a push stays without a
+/// window before it leaves again (`run`'s setup). Short in the tests, which
+/// watch it leave (app_tests.rs).
+const PUSH_START_LINGER: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 8 } else { 90 });
+
 pub(crate) fn started_for_a_push() -> bool {
     std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
 }
@@ -781,11 +878,31 @@ pub fn run() {
     // another.im rather than Windows PowerShell (aumid.rs, issue #28).
     #[cfg(target_os = "windows")]
     crate::aumid_windows::at_start();
-    // On macOS and Linux the main window is made in setup rather than from
-    // the config: with the overlay title bar or not, with an alpha channel
-    // (window_frame.rs).
+    builder()
+        .build(context())
+        .expect("anotherim: the Tauri app failed to start")
+        .run(on_run_event);
+}
+
+/// The app's config and assets. On macOS and Linux the main window is made
+/// in setup rather than from the config: with the overlay title bar or
+/// not, with an alpha channel (window_frame.rs).
+pub(crate) fn context() -> tauri::Context {
     let mut context = tauri::generate_context!();
     window_frame::prepare(&mut context);
+    context
+}
+
+/// The way out: the backend stopped once the event loop has ended.
+pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
+    if let tauri::RunEvent::Exit = event {
+        stop_backend(app);
+    }
+}
+
+/// The app as `run` builds it: its plugins, state, commands, setup and
+/// window events (the glue's tests build the same one, app_tests.rs).
+pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     let builder = tauri::Builder::default();
     // One instance, however many times the app is launched -- for the
     // default store. Not on Android, where the system runs one activity
@@ -887,7 +1004,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, page_window::window_open, window_frame::window_touch_move])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -902,8 +1019,14 @@ pub fn run() {
             // from its first drawing on; on macOS with the overlay title
             // bar. Made here, so before anything below looks for it.
             window_frame::setup(app.handle());
-            // The session's lock closes the messages' tier on macOS and
-            // Windows (device_lock.rs); nothing on Linux and Android.
+            // The system's sleep closes the messages' tier on macOS and
+            // Windows, the screen's lock holds the prompt (device_lock.rs);
+            // nothing on Linux and Android.
+            #[cfg(not(target_os = "android"))]
+            if let Some(dir) = crate::profile::data_dir() {
+                crate::lock_log::set_file(dir.join("lock.log"));
+                crate::lock_log::note(&format!("started, version {}", env!("CARGO_PKG_VERSION")));
+            }
             crate::device_lock_watch::install(app.handle());
             if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
                 page_window_made(&w);
@@ -940,7 +1063,7 @@ pub fn run() {
                 }
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(90));
+                    std::thread::sleep(PUSH_START_LINGER);
                     let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
                     if !shown {
                         stop_backend(&handle);
@@ -1015,13 +1138,20 @@ pub fn run() {
             tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
                 console_window::gone(window.label());
             }
+            // A call window (call_window.rs): its close goes to its page,
+            // which hangs up first; its place and size are kept.
+            tauri::WindowEvent::CloseRequested { api, .. } if call_windows::is_call_label(window.label()) => {
+                if call_window::on_close_requested(window) {
+                    api.prevent_close();
+                }
+            }
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if call_windows::is_call_label(window.label()) => call_window::on_geometry(window),
+            // The last one going runs the tray's rule a close of the last
+            // page window left waiting for it (page_window.rs).
+            tauri::WindowEvent::Destroyed if call_windows::is_call_label(window.label()) => {
+                call_window::gone(window.app_handle(), window.label());
+                page_window::call_window_gone(window.app_handle(), window.label());
+            }
             _ => {}
         })
-        .build(context)
-        .expect("anotherim: the Tauri app failed to start")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                stop_backend(app);
-            }
-        });
 }

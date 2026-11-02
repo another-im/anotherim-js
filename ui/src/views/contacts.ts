@@ -3,7 +3,6 @@ import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
-import { openSavedMessages } from '../state/self-chat.js';
 import { isPm } from '../state/muc-pm.js';
 import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
@@ -16,6 +15,8 @@ import './invite-sheet.js';
 import './contact-info.js';
 import './find-people-sheet.js';
 import './command-sheet.js';
+import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
+import { isSecret, personOf } from '../state/secret-chat.js';
 
 // Rename… and Remove…, kept in contact-edits.ts so a page can use them without this module's views.
 export { rename, remove };
@@ -122,8 +123,8 @@ contribute('chat-row', 300, ({ acc, chat }, store) => {
  * Close the chat, last on the row menu and on the chat header's: "Close
  * chat" takes it off the list with its history kept, and a new message or
  * opening it again brings it back; a room we are in is "Leave and close…",
- * which asks first and keeps the bookmark with autojoin off. Saved messages
- * has neither.
+ * which asks first and keeps the bookmark with autojoin off. The chat with
+ * oneself has neither.
  */
 function closeEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | null {
     const item = chatActions(store).closeEntry(acc, chat);
@@ -140,13 +141,10 @@ contribute('chat-header', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat,
  */
 // The pencil's menu (the user, 2026-10-10: "saved messages, join room, etc
 // goes to write message (this will be popup menu like now burger)"): New
-// chat first (chat-list.ts), then Saved messages, the chat with oneself
-// (STORAGE.md §6.3).
-contribute('compose', 10, (_ctx, store) => {
-    const acc = store.state.activeAccount;
-    return [{ label: t('Saved messages'), icon: 'bookmark', disabled: !acc, run: () => void openSavedMessages(store) }];
-});
-
+// chat first (chat-list.ts). The chat with oneself left it on 2026-10-27
+// for My profile's Open chat, as it left the account menu (the user:
+// "Saved messages button should be removed and moved to "Open chat" in My
+// profile").
 // Join room... sits before these, from rooms.ts.
 // Find people greyed out, with the reason under it, where the server has no
 // people directory (the user, 2026-10-22), and while that is not known yet
@@ -193,7 +191,7 @@ contribute('compose', 120, (_ctx, store) => {
 contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details\u2026'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
-        : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, chat.jid, false) },
+        : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, isMtproto(chat) ? mtprotoPeer(chat) : personOf(chat), false) },
     // A room's way to invite someone, where it is looked for first (the
     // user, 2026-10-25: "i cannot invite even in '...' despite im an owner").
     chat.groupchat &&
@@ -203,6 +201,8 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
             run: () => store.ui.open('muc-invite', { acc, jid: roomOf(chat.jid), name: chat.name || roomOf(chat.jid) }),
         },
     !chat.groupchat &&
+        !isMtproto(chat) &&
+        !isSecret(chat) &&
         offersCommands(store, acc, chat.jid) && {
             label: t('Commands\u2026'),
             icon: 'terminal',

@@ -11,6 +11,7 @@ import { AimChatList } from '../src/views/chat-list.js';
 import { AimChatView } from '../src/views/chat-view.js';
 import { AimMessageRow } from '../src/views/message-row.js';
 import '../src/views/features.js';
+import { WAIT } from './timing.js';
 
 /*
  * What one keystroke in the message field costs (the user, 2026-10-18, on
@@ -25,7 +26,30 @@ const PAVEL = 'pavel@another.im';
 const MESSAGES = 200;
 const LIST = 100;
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * The real setTimeout, kept before any test fakes it: the field is typed
+ * into under fake timers (`typing`), and the page still needs real turns of
+ * the event loop to draw.
+ */
+const realSetTimeout = globalThis.setTimeout;
+const wait = (ms: number) => new Promise((r) => realSetTimeout(r, ms));
+
+/**
+ * Keys typed with the app's clock and timers held still: the draft's pause
+ * (draft-sync.ts, 3 s) and the chat state's repeat and pause (typing.ts,
+ * 5 s) are real-time windows a loaded machine could let pass between two
+ * keys, sending the draft or a second composing that these tests say must
+ * not go out per key. Held, those can only go out per key -- what is
+ * looked for -- however slowly the keys are drawn.
+ */
+async function typing(shell: AimAppShell, text: string) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+        for (const ch of text) await key(shell, ch);
+    } finally {
+        vi.useRealTimers();
+    }
+}
 
 async function boot() {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -36,7 +60,11 @@ async function boot() {
     await backend.start();
     await store.begin();
     await store.openChat(PAVEL);
-    for (let i = 0; i < 100 && store.history.state.messages.length < MESSAGES; i++) await wait(5);
+    // Signed in and every row of the chat read: nothing of the boot left to land while a test counts.
+    await vi.waitFor(() => {
+        expect(store.state.connState[ACCOUNT]).toBe('connected');
+        expect(store.history.state.messages.length).toBeGreaterThanOrEqual(Math.min(MESSAGES, HISTORY[PAVEL]!.length));
+    }, WAIT);
     await settle(shell);
     return { backend, store, shell };
 }
@@ -125,7 +153,7 @@ describe('a keystroke in the message field', () => {
         const draft = vi.spyOn(store.api, 'chatDraft');
         const notify = vi.spyOn(backend, 'notify');
         const t0 = performance.now();
-        for (const ch of 'hello ther') await key(shell, ch);
+        await typing(shell, 'hello ther');
         const ms = (performance.now() - t0) / 10;
         console.log(
             `typing cost per key: ${ms.toFixed(1)} ms; updates per key: rows ${rows.mock.calls.length / 10}, list ${lists.mock.calls.length / 10}, chat ${views.mock.calls.length / 10}`,
@@ -145,7 +173,7 @@ describe('a keystroke in the message field', () => {
     it('still publishes the typed draft at once when the chat is switched, and the field gets it back', async () => {
         const { backend, store, shell } = await boot();
         const published = vi.spyOn(store.api, 'chatDraft');
-        for (const ch of 'half') await key(shell, ch);
+        await typing(shell, 'half');
         expect(published).not.toHaveBeenCalled();
         await store.openChat('mira@example.org');
         await settle(shell);

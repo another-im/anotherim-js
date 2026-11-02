@@ -15,7 +15,10 @@
  *
  * The worker imports `./tacky.mjs`, which `make web` stages beside it; here
  * a resolve hook (node's own module.register, no package) points that one
- * import at build/tacky.mjs.
+ * import at build/tacky.mjs -- or, for a worker imported with
+ * `backend=wrap`, at test/backend-wrap.mjs, the real backend made to fail
+ * where the worker has to say so (an interpreter that will not boot, a
+ * module that will not load).
  */
 import { register } from 'node:module';
 import { LOCK } from '../web/store.js';
@@ -27,18 +30,24 @@ const check = (name, ok, detail = '') => {
     if (!ok) failures++;
 };
 
-const built = new URL('../build/tacky.mjs', import.meta.url).href;
+// The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
+const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
+const built = new URL('tacky.mjs', BUILD).href;
+// A worker imported with `backend=wrap` gets test/backend-wrap.mjs instead,
+// the real one behind it, for the failures the real one has no switch for.
+const wrapped = `${new URL('./backend-wrap.mjs', import.meta.url).href}?built=${encodeURIComponent(built)}`;
 register(`data:text/javascript,${encodeURIComponent(`
 export async function resolve(specifier, context, next) {
     if (specifier === './tacky.mjs' && context.parentURL?.includes('/web/tacky-worker.js')) {
-        return { url: ${JSON.stringify(built)}, shortCircuit: true };
+        const url = context.parentURL.includes('backend=wrap') ? ${JSON.stringify(wrapped)} : ${JSON.stringify(built)};
+        return { url, shortCircuit: true };
     }
     return next(specifier, context);
 }`)}`);
 // The worker gives createTacky no locateFile, so the preloaded tree
 // (tacky.data) is fetched by a relative name: beside the script in a browser,
 // from the working directory under node.
-process.chdir(new URL('../build/', import.meta.url).pathname);
+process.chdir(BUILD.pathname);
 
 // The browser around the worker: OPFS with sync access handles, and a lock
 // manager, both the stand-ins test/store.mjs uses.
@@ -65,7 +74,7 @@ const decode = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
  * Worker is). Every wait is bounded; silence is the failure that matters.
  */
 let generation = 0;
-async function startWorker() {
+async function startWorker({ wrap = false } = {}) {
     const posted = [];
     const waiters = [];
     const self = new EventTarget();
@@ -101,7 +110,7 @@ async function startWorker() {
             return w.until((m) => m?.type === 'stopped' || m?.type === 'fatal', 15_000);
         },
     };
-    await import(`../web/tacky-worker.js?worker=${++generation}`);
+    await import(`../web/tacky-worker.js?worker=${++generation}${wrap ? '&backend=wrap' : ''}`);
     return w;
 }
 
@@ -239,6 +248,86 @@ W.frame(['account', 'list', {}, 1]);
 const kept = await W.answer(1);
 check('and the account added before it is still there', JSON.stringify(kept) === '["result",1,["browser@example.test"]]', JSON.stringify(kept));
 check('and it stops cleanly too', (await W.stop())?.msg.type === 'stopped');
+
+
+// ---------------------------------------------------------------------------
+console.log('\n  when the backend cannot start:');
+// From here on a browser with no durable storage at all (a private window):
+// no OPFS, no IndexedDB, no lock manager, so every worker below runs on a
+// memory store and none waits for another's.
+globalThis.navigator = {};
+const settled = (W) => W.until((m) => m?.type === 'ready' || m?.type === 'fatal', 60_000);
+const failing = (step, line) => ({
+    wrap(Module) {
+        const ccall = Module.ccall;
+        Module.ccall = (name, ...rest) => {
+            if (name === 'tacky_start') failing.args = rest[2]?.[0];
+            if (name !== step) return ccall.call(Module, name, ...rest);
+            globalThis.tackyReport(`FAIL ${line}`);
+            return 1;
+        };
+        return Module;
+    },
+});
+{
+    globalThis.tackyTestBackend = failing('tacky_boot', 'the interpreter would not start');
+    W = await startWorker({ wrap: true });
+    const fatal = await settled(W);
+    check('an interpreter that cannot boot is a fatal with the backend\'s words', fatal?.msg.type === 'fatal' && fatal.msg.message === 'the interpreter would not start', JSON.stringify(fatal?.msg));
+    check('and nothing after it: no ready, no frames', (await W.until((m) => m?.type !== 'fatal', 300)) === null);
+
+    globalThis.tackyTestBackend = failing('tacky_start', 'the backend would not start');
+    W = await startWorker({ wrap: true });
+    const fatal2 = await settled(W);
+    check('a backend that cannot start is a fatal too, never ready', fatal2?.msg.type === 'fatal' && fatal2.msg.message === 'the backend would not start' && !W.posted.some((p) => p.msg?.type === 'ready'), JSON.stringify(fatal2?.msg));
+    check('with no store behind it the backend was started transient', /^-transient 1 /.test(failing.args ?? ''), String(failing.args));
+
+    for (const [thrown, said] of [[new Error('no wasm here'), 'no wasm here'], ['no wasm either', 'no wasm either']]) {
+        globalThis.tackyTestBackend = { create: () => { throw thrown; } };
+        W = await startWorker({ wrap: true });
+        const fatal3 = await settled(W);
+        check(`a module that cannot be made is a fatal saying "${said}"`, fatal3?.msg.type === 'fatal' && fatal3.msg.message === said, JSON.stringify(fatal3?.msg));
+    }
+    delete globalThis.tackyTestBackend;
+
+    // A store that is there but will not open: not busy, and said so.
+    const brokenFake = new FakeOPFS();
+    brokenFake.root.getDirectoryHandle = async () => ({
+        entries: async function* () {
+            throw Object.assign(new Error('the disk is gone'), { name: 'UnknownError' });
+        },
+    });
+    globalThis.navigator = { storage: brokenFake.storage };
+    W = await startWorker();
+    const fatal4 = await settled(W);
+    check('a store that will not open is a fatal naming the store', fatal4?.msg.type === 'fatal' && fatal4.msg.code === undefined &&
+        fatal4.msg.message === 'the message store could not be opened: the disk is gone', JSON.stringify(fatal4?.msg));
+    globalThis.navigator = {};
+}
+
+console.log('\n  a memory store, and a filesystem that throws what is not an Error:');
+{
+    globalThis.tackyTestBackend = {
+        wrap(Module) {
+            const writeFile = Module.FS.writeFile;
+            Module.FS.writeFile = (path, ...rest) => {
+                if (String(path).startsWith('/xfer/')) throw 'the transfer area is full';
+                return writeFile.call(Module.FS, path, ...rest);
+            };
+            return Module;
+        },
+    };
+    W = await startWorker({ wrap: true });
+    const up = await settled(W);
+    delete globalThis.tackyTestBackend;
+    check('without durable storage the worker still comes up', up?.msg.type === 'ready', JSON.stringify(up?.msg));
+    W.frame(['account', 'list', {}, 1]);
+    const listed = await W.answer(1);
+    check('on an empty store of its own', JSON.stringify(listed) === '["result",1,[]]', JSON.stringify(listed));
+    const put = await W.file({ id: 'm1', op: 'put', name: 'x', data: new Uint8Array([1]).buffer });
+    check('a thrown string is the error\'s text', put?.msg.error === 'the transfer area is full', JSON.stringify(put?.msg));
+    check('and it stops cleanly', (await W.stop())?.msg.type === 'stopped');
+}
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
 process.exit(failures ? 1 : 0);

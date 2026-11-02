@@ -1,0 +1,211 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import type { Message } from '../../protocol/model.js';
+import { t } from '../../i18n/index.js';
+import { ephemeralLabel } from '../../state/ephemeral.js';
+import { ttlLabel } from '../../state/mtproto.js';
+import { sharedStyles } from '../shared-styles.js';
+import { icon, type IconName } from '../icon.js';
+
+/**
+ * What a network says happened in a chat rather than what someone wrote
+ * (libtacky 1.1.5, urn:tacky:service:0: a gateway's pin, timer, screenshot,
+ * a contact who joined, a theme, a gift), and a Telegram secret chat's own
+ * notices (`mtproto_ttl`, `mtproto_screenshot`) and a disappearing-messages
+ * timer set (XEP-0466, `ephemeral_timer`): one centred, muted line,
+ * as the OMEMO notice is, in the reader's language from `kind`, `actor` and
+ * `attrs` -- the sender's English `body` only for a kind we do not know. A
+ * pin's line is a button to the pinned message (its `reply_to_ts`).
+ */
+@customElement('aim-service-row')
+export class AimServiceRow extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: flex;
+                justify-content: center;
+                padding: 4px var(--gutter);
+            }
+
+            .pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                max-width: 100%;
+                padding: 3px 12px;
+                border: var(--hairline-width, 1px) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-system);
+                text-align: center;
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+                overflow-wrap: anywhere;
+            }
+
+            button.pill {
+                cursor: pointer;
+            }
+
+            button.pill:hover,
+            button.pill:focus-visible {
+                color: var(--text-primary);
+            }
+
+            .pill .icon {
+                flex: none;
+                opacity: 0.8;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) message: Message | null = null;
+    /** Who did it, as the chat names them; '' falls back to the actor's JID. */
+    @property() actor = '';
+    /** The actor is this account. */
+    @property({ type: Boolean }) own = false;
+    /** The network the chat goes through (Telegram), for "joined Telegram"; '' for none known. */
+    @property() network = '';
+
+    override render() {
+        const m = this.message;
+        if (!m) return nothing;
+        const line = serviceText(m, this.actor, this.own, this.network);
+        const glyph = serviceIcon(m);
+        if (m.content?.type === 'service' && m.content.kind === 'pin' && m.reply_to_ts) {
+            return html`<button class="pill" type="button" title=${t('Go to the message')} @click=${this.#goto}>
+                ${icon(glyph, 14)}<span class="what">${line}</span>
+            </button>`;
+        }
+        return html`<div class="pill" role="note">${icon(glyph, 14)}<span class="what">${line}</span></div>`;
+    }
+
+    #goto = (e: Event) => {
+        e.stopPropagation();
+        const m = this.message;
+        if (m) this.dispatchEvent(new CustomEvent('goto-reply', { detail: { ts: m.timestamp }, bubbles: true, composed: true }));
+    };
+}
+
+function serviceIcon(m: Message): IconName {
+    const c = m.content;
+    if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
+    if (c?.type === 'mtproto_screenshot') return 'image';
+    switch (c?.kind) {
+        case 'pin':
+            return 'pushPin';
+        case 'ttl':
+            return 'timer';
+        case 'screenshot':
+            return 'image';
+        case 'joined':
+            return 'personAdd';
+        case 'gift':
+            return 'star';
+        case 'theme':
+            return 'palette';
+        case 'photo-suggested':
+            return 'person';
+        default:
+            return 'info';
+    }
+}
+
+function attr(m: Message, name: string): string {
+    const v = m.content?.attrs?.[name];
+    return v === undefined || v === null ? '' : String(v);
+}
+
+/**
+ * Who a service row names, as the chat calls them: the row's `actor`, a
+ * timer notice's `by`, else (in a 1:1 chat) its sender. In a room a timer's
+ * `by` is room/nick, the occupant who set it, named by the nick, never as
+ * the room (the 2026-10-27 final audit, H2); the room's own JID is the
+ * room's name. `name` turns a bare JID into a contact's name.
+ */
+export function serviceActor(
+    m: Message,
+    chat: { jid: string; name?: string; groupchat?: boolean },
+    name: (bare: string) => string,
+): string {
+    const by = m.content?.type === 'ephemeral_timer' && m.content.by !== 'me' ? (m.content.by ?? '') : '';
+    const actor = m.content?.actor || by || (chat.groupchat ? '' : (m.from_jid ?? ''));
+    if (chat.groupchat && by && by.includes('/') && !m.content?.actor) return by.slice(by.indexOf('/') + 1);
+    const bare = actor.split('/')[0] ?? '';
+    if (!bare) return '';
+    const room = chat.jid.replace(/\?join$/, '');
+    if ((bare === chat.jid || bare === room) && chat.name) return chat.name;
+    return name(bare);
+}
+
+/**
+ * A service row's line in the reader's language. `who` is the actor as the
+ * chat names them (the row's own sender when it named nobody); `own` says
+ * the actor is the reader, which reads "You ...".
+ */
+export function serviceText(m: Message, who: string, own: boolean, network = ''): string {
+    const c = m.content;
+    if (!c) return '';
+    const name = who || c.actor || m.nick || (m.from_jid ?? '').split('/')[0] || '';
+    if (c.type === 'mtproto_ttl') {
+        const seconds = Number(c.seconds ?? 0) || 0;
+        const me = c.by === 'me';
+        if (!seconds) return me ? t('You turned off the self-destruct timer') : t('{name} turned off the self-destruct timer', { name });
+        const time = ttlLabel(seconds);
+        return me ? t('You set the self-destruct timer to {time}', { time }) : t('{name} set the self-destruct timer to {time}', { name, time });
+    }
+    if (c.type === 'ephemeral_timer') {
+        // XEP-0466: a chat's disappearing-messages timer, set by us or by them.
+        const seconds = Number(c.seconds ?? 0) || 0;
+        const me = own || c.own === true || c.by === 'me' || (!c.by && m.is_outgoing);
+        if (!seconds) return me ? t('You turned off disappearing messages') : t('{name} turned off disappearing messages', { name });
+        const time = ephemeralLabel(seconds);
+        return me
+            ? t('You set messages to disappear after {time}', { time })
+            : t('{name} set messages to disappear after {time}', { name, time });
+    }
+    if (c.type === 'mtproto_screenshot') {
+        return c.by === 'me' ? t('You took a screenshot') : t('{name} took a screenshot', { name });
+    }
+    switch (c.kind) {
+        case 'pin': {
+            const what = (m.reply_body ?? '').split('\n')[0]?.trim() ?? '';
+            if (what) return own ? t('You pinned “{what}”', { what }) : t('{name} pinned “{what}”', { name, what });
+            return own ? t('You pinned a message') : t('{name} pinned a message', { name });
+        }
+        case 'ttl': {
+            const seconds = Number(attr(m, 'period')) || 0;
+            if (!seconds) return own ? t('You turned off auto-delete') : t('{name} turned off auto-delete', { name });
+            const time = ttlLabel(seconds);
+            return own ? t('You set messages to auto-delete after {time}', { time }) : t('{name} set messages to auto-delete after {time}', { name, time });
+        }
+        case 'screenshot':
+            return own ? t('You took a screenshot') : t('{name} took a screenshot', { name });
+        case 'joined':
+            return network ? t('{name} joined {network}', { name, network }) : t('{name} joined', { name });
+        case 'theme': {
+            const emoji = attr(m, 'emoji');
+            if (emoji) return own ? t('You changed the chat theme to {emoji}', { emoji }) : t('{name} changed the chat theme to {emoji}', { name, emoji });
+            return own ? t('You changed the chat theme') : t('{name} changed the chat theme', { name });
+        }
+        case 'gift': {
+            const text = attr(m, 'text');
+            const line = own ? t('You sent a gift') : t('{name} sent you a gift', { name });
+            return text ? `${line}: ${text}` : line;
+        }
+        case 'photo-suggested':
+            return own ? t('You suggested a profile photo') : t('{name} suggested a profile photo', { name });
+        case 'custom':
+            return attr(m, 'text') || c.body || '';
+        default:
+            return c.body ?? '';
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-service-row': AimServiceRow;
+    }
+}

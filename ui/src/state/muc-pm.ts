@@ -6,7 +6,7 @@ import type { Store } from './store.js';
  * chat JID is `room@muc/nick` -- the only chat JID with a resource (a room
  * is `room@muc?join`, a contact bare). tacky's row says so (`pm`) and names
  * the room and the nick; until the first message there is no row, and the
- * shell draws a synthetic one (`withPmRow`), as it does for Saved messages,
+ * shell draws a synthetic one (`withPmRow`), as it does for the self chat,
  * so opening a PM opens a chat and not the blank pane.
  */
 
@@ -15,8 +15,13 @@ export function isPmJid(jid: string): boolean {
     return jid.includes('/') && !jid.endsWith('?join');
 }
 
-/** Whether a row is a PM: tacky's flag, else the JID's shape. */
-export function isPm(chat: Pick<ChatEntry, 'jid' | 'pm' | 'groupchat'>): boolean {
+/**
+ * Whether a row is a PM: tacky's flag, else the JID's shape -- but for a
+ * secret chat, OTR's (`kind` `secret`, a contact's device's full JID) or
+ * Telegram's (`kind` `mtproto`), whose JID has a resource too.
+ */
+export function isPm(chat: Pick<ChatEntry, 'jid' | 'pm' | 'groupchat'> & { kind?: ChatEntry['kind'] }): boolean {
+    if (chat.kind === 'secret' || chat.kind === 'mtproto') return false;
     return chat.pm === true || (!chat.groupchat && isPmJid(chat.jid));
 }
 

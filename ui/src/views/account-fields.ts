@@ -11,6 +11,7 @@ import './qr-code.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
+import { reason } from '../state/reason.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
@@ -19,15 +20,15 @@ import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketO
 export { certificateSummary };
 
 /**
- * One account's settings, on its page under Settings, Accounts
- * (preferences.ts; the user, 2026-10-12: "In the Settings menu. There
- * should be new menu, first in list: Accounts. here we can add, edit or
- * remove accounts"). The picture, the name and the keys are the account's
+ * One account's settings, on its page opened from the account menu
+ * (account-page.ts; under Settings, Accounts from 2026-10-12 until
+ * 2026-10-27, when everything of an account left Settings for the account
+ * menu). What the page adds of its own (the account's push) is slotted in
+ * after the Account card. The picture, the name and the keys are the account's
  * profile (contact info about oneself); these are the cards only an
  * account has, in the settings rows (`settings-rows.ts`): Account
  * (password and the server, with Save under them), Certificates, Link a
- * device, and the danger zone (disable, remove). Find people (the other
- * networks too) and Service discovery are the account menu's More.
+ * device, Blocked contacts and the danger zone (disable, remove).
  * The stored credential and the endpoint are edited and then saved; the
  * danger zone's verbs act at once.
  *
@@ -127,7 +128,7 @@ export class AimAccountFields extends LitElement {
 
     @property({ type: String }) acc = '';
 
-    /** In the desktop preferences dialog: its pane's section look (`.settings.paned`). */
+    /** The pane's section look (`.settings.paned`), for a host that draws it so. */
     @property({ type: Boolean }) paned = false;
 
     /** What the reader typed; null for a field left alone, which follows the stored value. */
@@ -292,7 +293,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -401,7 +402,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 id: 'advanced',
-                title: t('Advanced'),
+                title: t('WebSocket'),
                 subtitle: t('A WebSocket endpoint, used instead of the host above.'),
                 expanded: advanced,
                 controls: 'advanced-fields',
@@ -478,31 +479,27 @@ export class AimAccountFields extends LitElement {
      * the next connect then judges the server's certificate as any other).
      */
     #certificatesCard() {
-        const desc = t('Server certificates you chose to accept although they could not be verified.');
-        if (certificatesByBrowser()) {
-            return card({ title: t('Certificates'), cls: 'certificates', desc }, [
-                noteRow(
-                    t(
-                        'In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.',
-                    ),
-                    { cls: 'certs-browser' },
-                ),
-            ]);
-        }
+        // Only while there are any (the review of 2026-10-27): the
+        // certificate prompt explains acceptance when it happens. A browser
+        // tab, whose requests the browser checks alone, has none to list.
         const list = this.certs ?? [];
-        return card({ title: t('Certificates'), cls: 'certificates', desc }, [
-            ...(list.length
-                ? list.map((c) =>
-                      actionRow({
-                          title: c.host,
-                          subtitle: certificateSummary(c),
-                          cls: 'cert',
-                          trailing: { button: t('Remove') },
-                          onClick: () => void this.#untrust(c.host),
-                      }),
-                  )
-                : [noteRow(t('None.'), { cls: 'certs-none' })]),
-        ]);
+        if (certificatesByBrowser() || !list.length) return nothing;
+        return card(
+            {
+                title: t('Certificates'),
+                cls: 'certificates',
+                desc: t('Server certificates you chose to accept although they could not be verified.'),
+            },
+            list.map((c) =>
+                actionRow({
+                    title: c.host,
+                    subtitle: certificateSummary(c),
+                    cls: 'cert',
+                    trailing: { button: t('Remove') },
+                    onClick: () => void this.#untrust(c.host),
+                }),
+            ),
+        );
     }
 
     async #untrust(host: string) {
@@ -516,7 +513,7 @@ export class AimAccountFields extends LitElement {
         try {
             await certificates(this.store).remove(this.acc, host);
         } catch (err) {
-            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+            this.store.ui.toast(reason(err));
         }
         await this.#loadCerts();
     }
@@ -576,6 +573,23 @@ export class AimAccountFields extends LitElement {
         );
     }
 
+    /**
+     * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
+     * account's page since 2026-10-27, where it says whose list it is
+     * (it was on Privacy and security, an app-wide page, acting on the
+     * account in front), right after the Account card and its push.
+     */
+    #blockedCard() {
+        return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [
+            actionRow({
+                title: t('Blocked contacts…'),
+                subtitle: t('They cannot message or call you.'),
+                cls: 'blocked-contacts',
+                onClick: () => this.store.ui.open('blocked-contacts', { acc: this.acc }),
+            }),
+        ]);
+    }
+
     /*
      * The account menu's Remove, here too, where the account is on screen,
      * and Disable, which only this page offers: disabling keeps the account
@@ -596,11 +610,11 @@ export class AimAccountFields extends LitElement {
                 onClick: () => (enabled ? accounts.disable(this.acc) : accounts.enable(this.acc)),
             }),
             actionRow({
-                title: t('Remove account…'),
+                title: t('Log out…'),
                 subtitle: t('Deletes its local cache on this device. The account itself stays on the server.'),
                 cls: 'remove-account',
                 danger: true,
-                trailing: { button: t('Remove') },
+                trailing: { button: t('Log out') },
                 onClick: () => void this.#remove(),
             }),
         ]);
@@ -652,9 +666,9 @@ export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: stri
 /** Removing drops the account's local cache, so it is asked about first. */
 export function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
-        title: t('Remove account'),
-        text: t('Remove {acc}? This deletes its local cache.', { acc }),
-        confirm: t('Remove'),
+        title: t('Log out'),
+        text: t('Log out of {acc}? This deletes its local cache on this device.', { acc }),
+        confirm: t('Log out'),
         danger: true,
     });
 }

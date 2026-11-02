@@ -153,7 +153,8 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
 /// What the summary's JSON says: the chat, how many, a call or not, the
 /// server's names, and whether it is a mention (`mention`, which mod_apush
 /// sets `true` on a groupchat push that mentions this user and leaves out
-/// otherwise; anything but `true` is no mention). A summary that is not JSON says nothing (one message,
+/// otherwise; anything but `true` is no mention), and whether it was sent
+/// quietly (`silent`, `true` or absent the same way). A summary that is not JSON says nothing (one message,
 /// no sender); nothing else in it is read.
 pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
@@ -162,6 +163,10 @@ pub fn summary_of(json: &str) -> Summary {
     Summary {
         sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
         mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
+        silent: v.get("silent").and_then(|m| m.as_bool()) == Some(true),
+        id: text("id"),
+        archive_id: text("archive_id"),
+        read: text("kind") == "read" || v.get("count").and_then(|c| c.as_u64()) == Some(0),
     }
 }
 
@@ -172,6 +177,31 @@ fn hex(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_that_do_not_decode_say_which() {
+        let bad = |p256: &str, auth: &str, x: &str| Keys { p256_secret: p256.into(), auth: auth.into(), x25519_secret: x.into(), ..Default::default() };
+        let good = Keys::fresh();
+        let short = URL_SAFE_NO_PAD.encode([1u8, 2, 3]);
+        assert!(bad("!!", &good.auth, &good.x25519_secret).p256().is_err());
+        assert!(bad(&short, &good.auth, &good.x25519_secret).p256().is_err());
+        assert!(bad(&good.p256_secret, "!!", &good.x25519_secret).auth().is_err());
+        assert_eq!(bad(&good.p256_secret, &short, &good.x25519_secret).auth().unwrap_err(), "auth is not 16 bytes");
+        assert!(bad(&good.p256_secret, &good.auth, "!!").x25519().is_err());
+        assert_eq!(bad(&good.p256_secret, &good.auth, &short).x25519().err().unwrap(), "x25519 secret is not 32 bytes");
+        // A push whose body is not apushd's JSON.
+        let sealed = web_push_native::encrypt(b"<xml/>".to_vec(), &good.p256().unwrap().public_key(), web_push_native::Auth::from_slice(&good.auth().unwrap())).unwrap();
+        assert!(decrypt_push(&sealed, &good).unwrap_err().starts_with("not an apushd body"));
+    }
+
+    #[test]
+    fn an_envelope_too_short_or_of_another_version_is_refused() {
+        assert_eq!(open_envelope("AQID", &recipient()).unwrap_err(), "not a v1 envelope");
+        let mut v2 = STANDARD.decode(MESSAGE).unwrap();
+        v2[0] = 2;
+        assert_eq!(open_envelope(&STANDARD.encode(v2), &recipient()).unwrap_err(), "not a v1 envelope");
+        assert_eq!(open_envelope("not base64!", &recipient()).unwrap_err(), "envelope is not base64");
+    }
 
     /// The vectors ui/test/envelope.test.ts opens: sealed outside this code,
     /// with node:crypto following mod_apush.erl `seal/2` line by line, to the
@@ -191,9 +221,12 @@ mod tests {
     #[test]
     fn opens_mod_apush_envelopes() {
         let open = |e| summary_of(&open_envelope(e, &recipient()).unwrap());
-        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), ..Default::default() });
-        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), ..Default::default() });
-        assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), ..Default::default() });
+        // the vectors name the account (mod_apush's `account`), as every summary does
+        let acc = || "ann@another.im".to_owned();
+        // mod_apush names the message: its id (here the vector's "m1"), and an archive id where there is one.
+        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), account: acc(), id: "m1".into(), ..Default::default() });
+        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), account: acc(), id: "sid-1".into(), ..Default::default() });
+        assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), account: acc(), ..Default::default() });
     }
 
     #[test]
@@ -206,6 +239,41 @@ mod tests {
             assert!(!summary_of(&format!("{room},\"mention\":{other}}}")).mention, "{other}");
         }
         assert_eq!(summary_of(&format!("{room},\"mention\":true}}")).count, 2);
+    }
+
+    #[test]
+    fn reads_silent_only_when_it_is_true() {
+        let chat = r#"{"v":2,"kind":"message","account":"ann@example.org","chat":"bob@example.org","count":1"#;
+        assert!(summary_of(&format!("{chat},\"silent\":true}}")).silent);
+        assert!(!summary_of(&format!("{chat}}}")).silent);
+        for other in ["false", "1", "\"true\"", "null"] {
+            assert!(!summary_of(&format!("{chat},\"silent\":{other}}}")).silent, "{other}");
+        }
+        // a room's mention sent quietly is both
+        let room = r#"{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","mention":true,"silent":true}"#;
+        let s = summary_of(room);
+        assert!(s.mention && s.silent);
+    }
+
+    #[test]
+    fn a_read_push_is_kind_read_or_a_count_of_zero_and_a_missing_count_is_one_message() {
+        let read = summary_of(r#"{"v":2,"kind":"read","account":"ann@example.org","chat":"alice@example.org"}"#);
+        assert!(read.read);
+        assert_eq!(read.sender, "alice@example.org");
+        assert!(summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org","count":0}"#).read);
+        let one = summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org"}"#);
+        assert!(!one.read);
+        assert_eq!(one.count, 1);
+        assert!(!summary_of(r#"{"v":2,"kind":"message","chat":"alice@example.org","count":3}"#).read);
+        assert!(!summary_of(r#"{"v":2,"kind":"call","chat":"alice@example.org"}"#).read);
+    }
+
+    #[test]
+    fn reads_the_message_ids() {
+        let s = summary_of(r#"{"v":2,"kind":"message","chat":"bob@example.org","count":1,"id":"m1","archive_id":"A1"}"#);
+        assert_eq!((s.id.as_str(), s.archive_id.as_str()), ("m1", "A1"));
+        let none = summary_of(r#"{"v":2,"kind":"message","chat":"bob@example.org","id":7}"#);
+        assert_eq!((none.id.as_str(), none.archive_id.as_str()), ("", ""));
     }
 
     #[test]

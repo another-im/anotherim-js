@@ -3,6 +3,7 @@ import type { TackyApi } from '../src/protocol/api.js';
 import { httpGet } from '../src/protocol/http.js';
 import { thumbnail } from '../src/protocol/thumbs.js';
 import { Attachments } from '../src/state/attachments.js';
+import { WAIT } from './timing.js';
 
 /*
  * The thumbnails a row draws are kept (the user, 2026-10-02: "previews
@@ -32,6 +33,8 @@ vi.mock('../src/protocol/thumbs.js', async (orig) => ({
 const ACC = 'ann@example.org';
 /** On the account's own server: fetched under the default policy. */
 const OWN = 'https://upload.example.org/a/pic.png';
+/** A contact: their files come by themselves (strangers' never, since 0.7.5). */
+const FRIEND = 'friend@example.org';
 /** Elsewhere, from a stranger: refused under the default policy. */
 const FOREIGN = 'https://files.elsewhere.net/b/pic.png';
 
@@ -65,10 +68,11 @@ function attachments(api: TackyApi): Attachments {
     const a = new Attachments(api, () => {});
     a.useAccount(() => ACC);
     a.useOwnDomain(() => 'example.org');
+    a.useContactTest((jid) => jid === FRIEND);
     return a;
 }
 
-async function until(done: () => boolean, ms = 2000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');
@@ -105,7 +109,7 @@ describe('a thumbnail once drawn', () => {
         const store = new Map<string, Kept>();
         const { api, log } = fakeApi(store);
         const a = attachments(api);
-        a.want(OWN, { auto: true, mime: 'image/png' });
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
         await until(() => a.get(OWN)?.state === 'done');
         await until(() => store.has(OWN));
         expect(log).toEqual([`get ${OWN}`, `set ${OWN} image/webp 4000x3000 3`]);
@@ -113,7 +117,7 @@ describe('a thumbnail once drawn', () => {
 
         a.release();
         expect(a.get(OWN)).toBeUndefined();
-        a.want(OWN, { auto: true, mime: 'image/png' });
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
         // At once: memory, not the store, the cache or the network.
         expect(a.get(OWN)).toMatchObject({ state: 'done', width: 4000, height: 3000 });
         expect(httpGet).toHaveBeenCalledTimes(1);
@@ -125,7 +129,7 @@ describe('a thumbnail once drawn', () => {
         const store = new Map<string, Kept>([[OWN, { bytes: new Uint8Array([7, 7]), mime: 'image/webp', width: 640, height: 480 }]]);
         const { api, log } = fakeApi(store);
         const a = attachments(api);
-        a.want(OWN, { auto: true, mime: 'image/png' });
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
         await until(() => a.get(OWN)?.state === 'done');
         expect(a.get(OWN)).toMatchObject({ width: 640, height: 480 });
         expect(httpGet).not.toHaveBeenCalled();
@@ -147,13 +151,13 @@ describe('a thumbnail once drawn', () => {
         const store = new Map<string, Kept>();
         const { api, log } = fakeApi(store);
         const a = attachments(api);
-        a.want(OWN, { auto: true, mime: 'image/png' });
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
         await until(() => store.has(OWN));
         await a.forget(OWN);
         expect(log.at(-1)).toBe(`uncache ${OWN}`);
         expect(store.has(OWN)).toBe(false);
         a.release();
-        a.want(OWN, { auto: true, mime: 'image/png' });
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
         await until(() => a.get(OWN)?.state === 'done');
         // Fetched and drawn again, since nothing was kept.
         expect(httpGet).toHaveBeenCalledTimes(2);
@@ -163,7 +167,7 @@ describe('a thumbnail once drawn', () => {
         vi.useFakeTimers({ toFake: ['setTimeout'] });
         const { api } = fakeApi(new Map(), false);
         const a = attachments(api);
-        a.want(OWN, { auto: true, mime: 'image/png' });
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
         await vi.advanceTimersByTimeAsync(1600);
         vi.useRealTimers();
         await until(() => a.get(OWN)?.state === 'done');

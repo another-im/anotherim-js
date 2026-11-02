@@ -101,12 +101,25 @@ export function installShellLiveness(store: Store): void {
         __anotherResumed?: (online?: boolean) => void;
         __anotherPaused?: () => void;
     };
-    g.__anotherResumed = (on?: boolean) => {
-        if (typeof on === 'boolean') store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
-        store.backend.notify('conn', 'network_changed', {});
-        store.backend.notify('conn', 'set_active', { active: 1 });
-    };
-    g.__anotherPaused = () => store.backend.notify('conn', 'set_active', { active: 0 });
+    // Defined at boot, before the backend is up, since the shell may call
+    // them any time: what they say then waits for it (Backend.notify), and
+    // nothing they say ever throws into the shell's evaluateJavascript.
+    g.__anotherResumed = (on?: boolean) =>
+        tell(() => {
+            if (typeof on === 'boolean') store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
+            store.backend.notify('conn', 'network_changed', {});
+            store.backend.notify('conn', 'set_active', { active: 1 });
+        });
+    g.__anotherPaused = () => tell(() => store.backend.notify('conn', 'set_active', { active: 0 }));
+}
+
+/** Say something to the backend from an event handler or a shell hook: a failure is logged, never thrown. */
+function tell(say: () => void): void {
+    try {
+        say();
+    } catch (err) {
+        console.warn('anotherim: a network word could not be said', err);
+    }
 }
 
 /**
@@ -118,12 +131,15 @@ export function installShellLiveness(store: Store): void {
  * online, so saying so again would be noise). A browser's "online" can be
  * wrong -- it means an interface is up, not that anything answers -- but
  * its "offline" is reliable, and that is the word that changes anything.
+ * Installed once the backend is up (boot.ts), so `navigator.onLine` is
+ * read then; a handler never throws.
  */
 export function installNetworkWatch(store: Store, win: Pick<Window, 'addEventListener'> & { navigator?: { onLine?: boolean } } = globalThis as unknown as Window): void {
-    const say = (on: boolean) => {
-        store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
-        if (on) store.backend.notify('conn', 'network_changed', {});
-    };
+    const say = (on: boolean) =>
+        tell(() => {
+            store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
+            if (on) store.backend.notify('conn', 'network_changed', {});
+        });
     win.addEventListener('online', () => say(true));
     win.addEventListener('offline', () => say(false));
     if (win.navigator?.onLine === false) say(false);

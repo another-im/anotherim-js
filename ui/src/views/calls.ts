@@ -1,6 +1,8 @@
 import { html } from 'lit';
 import { t } from '../i18n/index.js';
-import { registerSheet } from './sheets/registry.js';
+import { sameChat } from '../protocol/model.js';
+import type { CallWindowMode } from '../state/call-window.js';
+import { registerDialog } from './sheets/registry.js';
 import './call-view.js';
 import './call-notice.js';
 import './calls-sheet.js';
@@ -16,9 +18,19 @@ import './sheet.js';
  * the account menu's Calls, is its own sheet (calls-sheet.ts).
  */
 
-registerSheet('call', (props, { store }) => {
+// Two surfaces (state/dialogs.ts): the sheet, and on the desktop a window
+// of its own (state/call-window.ts), which the call's appearing picks
+// rather than the policy, as the console's Pop out does. In the window the
+// call screen has no sheet around it and carries the window's own buttons
+// (`windowTools`, the window's mode), which say `window-tool`.
+registerDialog('call', { surfaces: ['modal', 'window'], width: '820px', height: '640px' }, (props, { store, mode }) => {
     const sid = String(props.sid ?? '');
-    const peer = store.state.calls[sid]?.peer ?? '';
+    if (mode === 'window') {
+        return html`<aim-call-view .store=${store} .sid=${sid} .windowTools=${(props.windowTools as CallWindowMode | undefined) ?? null}></aim-call-view>`;
+    }
+    const call = store.state.calls[sid];
+    // The contact's name, as the chat list has it (it is the dialog's accessible name too); the address without one.
+    const peer = call ? store.state.chats.find((x) => sameChat(x, call.acc, call.peer))?.name || call.peer : '';
     // Closing the sheet -- the header's chevron, Esc, the scrim -- leaves
     // the call running and puts it in the strip (see call-view.ts); only a
     // call that is over has nothing left to show, so it goes with its view.
@@ -30,6 +42,7 @@ registerSheet('call', (props, { store }) => {
     // minimize button floats in the top corner; a window-sized card on the
     // desktop, the whole window on a phone.
     return html`<aim-sheet
+        data-sheet="call"
         heading=${peer ? t('Call — {peer}', { peer }) : t('Call')}
         minimize
         bare

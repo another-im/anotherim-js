@@ -9,6 +9,8 @@ import { listRow } from './jid.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
 import './avatar.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { addressStyles, addressTag } from './address-tag.js';
 
 /** Long enough that a burst of typing is one search (`MessageHits.qml`). */
 const DEBOUNCE_MS = 150;
@@ -31,6 +33,7 @@ export class AimMessageHits extends LitElement {
     static override styles = [
         sharedStyles,
         chatRowStyles,
+        addressStyles,
         css`
             /* Rows of the list's own scroller, and nothing at all while
                there is nothing to show. */
@@ -131,11 +134,13 @@ export class AimMessageHits extends LitElement {
         const chat = this.#chat(h.chat_jid);
         const name = this.#chatLabel(h.chat_jid);
         const who = this.#author(h);
+        // A stranger's chosen name with their address beside it, as the chat list has it.
+        const address = chat ? strangerAddress(this.store, this.acc, chat) : '';
         return html`<button class="row hit" @click=${() => void this.#open(h)}>
             <aim-avatar .acc=${this.acc} .jid=${chat?.jid ?? h.chat_jid} .name=${name} ?room=${this.#isRoom(h)}></aim-avatar>
             <span class="who">
                 <span class="line">
-                    <span class="title"><span class="name">${name}</span></span>
+                    <span class="title"><span class="name ${address ? 'name--stranger' : ''}">${name}</span>${addressTag(address)}</span>
                     <span class="when">${stamp(h.timestamp)}</span>
                 </span>
                 <span class="line">

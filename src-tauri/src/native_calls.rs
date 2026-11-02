@@ -6,7 +6,12 @@
 //!
 //! - **Backend → Kotlin.** `on_frame` sees every frame the backend emits, on
 //!   the backend thread, and hands the ones about a call's life
-//!   (`call_events::WANTED`) to `NativeCalls.onCallEvent(name, json)`.
+//!   (`call_events::WANTED`) to `NativeCalls.onCallEvent(name, json)`, and
+//!   a `notify <Sealed>` the same way under the name `notify.Sealed`
+//!   (`call_events::sealed_event`): the call tier's word of a message
+//!   while the page is paused; and a chat read elsewhere, `notify
+//!   <SealedRead>` and `message <OwnRead>` (`call_events::read_event`), for
+//!   the shell to withdraw that chat's notice.
 //!   Kotlin posts them to its main thread and returns at once: the emit
 //!   callback must not block or re-enter the backend (`lib.rs`), and a
 //!   Kotlin handler that answered a call synchronously would do both.
@@ -48,7 +53,7 @@ use jni::signature::{Primitive, ReturnType};
 use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
-use crate::call_events::wanted_call_event;
+use crate::call_events::{read_event, sealed_event, wanted_call_event, SEALED};
 use crate::jni_util::{ret, string};
 
 /// The Kotlin side's static method and its JNI descriptor: `fun onCallEvent(name: String, json: String)`.
@@ -112,7 +117,12 @@ pub extern "system" fn Java_im_another_messenger_NativeCalls_request(
 /// after it; nothing is waited for but the JNI call itself, which Kotlin
 /// keeps to a post. Before `attach` has run there is no Kotlin to tell.
 pub fn on_frame(frame: &str) {
-    let Some((name, json)) = wanted_call_event(frame) else { return };
+    let Some((name, json)) = wanted_call_event(frame)
+        .or_else(|| sealed_event(frame).map(|o| (SEALED, o)))
+        .or_else(|| read_event(frame))
+    else {
+        return;
+    };
     let Some(bridge) = BRIDGE.get() else { return };
     let Ok(mut env) = bridge.vm.attach_current_thread() else { return };
     let (Ok(name), Ok(json)) = (env.new_string(name), env.new_string(json)) else { return };

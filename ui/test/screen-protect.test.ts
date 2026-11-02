@@ -81,12 +81,12 @@ describe('screenshot protection on Android', () => {
         await backend.stop();
     });
 
-    it('is a switch in the encryption card', async () => {
+    it('is a switch on the Privacy card (the store\'s encryption went to About, 2026-10-27)', async () => {
         g.AndroidShell = fakeAndroidShell({ setSecure: () => undefined });
         const { backend, store } = await opened();
         const el = await privacy(store);
         const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.screen-protect')!;
-        expect(toggle().closest('.card')!.getAttribute('aria-label')).toBe('Encryption');
+        expect(toggle().closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         expect(toggle().closest('.row')!.textContent).toContain('recent-apps preview');
         expect(toggle().getAttribute('aria-checked')).toBe('false');
         toggle().click();

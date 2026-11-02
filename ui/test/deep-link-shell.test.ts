@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { AimAppShell } from '../src/views/app-shell.js';
+import { WAIT } from './timing.js';
 
 /*
  * The `#xmpp:` deep link acted on by the shell (`app-shell.ts`,
@@ -16,6 +17,22 @@ import { AimAppShell } from '../src/views/app-shell.js';
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The question a link put up, once it is up: for a join, an invitation or a
+ * contact that is after the mock has connected the account (half a second
+ * on, later on a loaded machine), so the test waits for the dialog itself.
+ */
+async function question(store: Store) {
+    return vi.waitFor(() => {
+        const d = store.ui.state.dialog;
+        expect(d).not.toBeNull();
+        return d!;
+    }, WAIT);
+}
+
+/** Until `check` holds: what an answer to the question sets going. */
+const until = (check: () => void) => vi.waitFor(check, WAIT);
 
 /** The client booted as `main.ts` boots it, with the fragment already in the location. */
 async function boot(hash: string, options: { accounts?: string[] } = {}) {
@@ -61,8 +78,7 @@ describe('a deep link that would act for the user', () => {
 
     it('opens a chat without asking: nothing is sent for it', async () => {
         const { backend, store } = await boot('#xmpp:romeo@montague.net?message');
-        await wait(30);
-        expect(store.state.openChat).toBe('romeo@montague.net');
+        await until(() => expect(store.state.openChat).toBe('romeo@montague.net'));
         expect(store.ui.state.dialog).toBeNull();
         await backend.stop();
     });
@@ -70,28 +86,24 @@ describe('a deep link that would act for the user', () => {
     it('asks before joining a room, naming the room, and joins only on yes', async () => {
         const { backend, store, sent } = await boot('#xmpp:evil@conf.example?join');
         // The mock connects the account 400 ms after the start; the join waits for that.
-        await wait(500);
+        const dialog = await question(store);
         expect(joins(sent)).toEqual([]);
         expect(store.state.openChat).toBe('');
-        const dialog = store.ui.state.dialog!;
-        expect(dialog).not.toBeNull();
         expect(dialog.type).toBe('confirm');
         expect(dialog.title).toBe('Join evil@conf.example?');
         expect(dialog.type === 'confirm' && dialog.text).toContain('your address');
         expect(dialog.type === 'confirm' && dialog.confirm).toBe('Join room');
 
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(30);
+        await until(() => expect(store.state.openChat).toBe('evil@conf.example'));
         expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'evil@conf.example', autojoin: 1 }]);
-        expect(store.state.openChat).toBe('evil@conf.example');
         expect(store.ui.state.dialog).toBeNull();
         await backend.stop();
     });
 
     it('joins nothing when the question is declined', async () => {
         const { backend, store, sent } = await boot('#xmpp:evil@conf.example?join');
-        await wait(500);
-        const dialog = store.ui.state.dialog!;
+        const dialog = await question(store);
         expect(dialog.title).toBe('Join evil@conf.example?');
         if (dialog.type === 'confirm') dialog.resolve(false);
         await wait(30);
@@ -106,25 +118,21 @@ describe('a deep link that would act for the user', () => {
 
     it('asks before accepting an invitation, naming the inviter, and sends the request only on yes', async () => {
         const { backend, store, asked } = await boot('#xmpp:mallory@example.org?roster;preauth=Q');
-        await wait(500);
+        const dialog = await question(store);
         expect(accepts(asked)).toEqual([]);
-        const dialog = store.ui.state.dialog!;
-        expect(dialog).not.toBeNull();
         expect(dialog.title).toBe('Add mallory@example.org as a contact?');
         expect(dialog.type === 'confirm' && dialog.text).toContain('contact request');
         expect(dialog.type === 'confirm' && dialog.confirm).toBe('Add contact');
 
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(50);
+        await until(() => expect(store.ui.state.toast).toBe('Contact request sent to mallory@example.org.'));
         expect(accepts(asked).map((f) => f[2])).toEqual([{ acc: ACCOUNT, uri: 'xmpp:mallory@example.org?roster;preauth=Q' }]);
-        expect(store.ui.state.toast).toBe('Contact request sent to mallory@example.org.');
         await backend.stop();
     });
 
     it('accepts nothing when the invitation is declined', async () => {
         const { backend, store, asked } = await boot('#xmpp:mallory@example.org?roster;preauth=Q');
-        await wait(500);
-        const dialog = store.ui.state.dialog!;
+        const dialog = await question(store);
         expect(dialog.title).toBe('Add mallory@example.org as a contact?');
         if (dialog.type === 'confirm') dialog.resolve(false);
         await wait(50);
@@ -135,9 +143,7 @@ describe('a deep link that would act for the user', () => {
 
     it('with no account yet, asks before keeping an invitation for the first sign-in', async () => {
         const { backend, store, shell, asked } = await boot('#xmpp:mallory@example.org?roster;preauth=Q', { accounts: [] });
-        await wait(30);
-        const dialog = store.ui.state.dialog!;
-        expect(dialog).not.toBeNull();
+        const dialog = await question(store);
         expect(dialog.title).toBe('Add mallory@example.org as a contact?');
         // Declined: no sign-in sheet opened for it, nothing kept.
         if (dialog.type === 'confirm') dialog.resolve(false);
@@ -146,24 +152,25 @@ describe('a deep link that would act for the user', () => {
         expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeNull();
         expect(store.ui.state.toast).toBe('');
         store.signIn('me@example.org', 'pw');
-        await wait(650);
+        // Past the first account's connected (the mock's, half a second on): nothing accepted then either.
+        await until(() => expect(store.state.connState['me@example.org']).toBe('connected'));
+        await wait(30);
         expect(accepts(asked)).toEqual([]);
         await backend.stop();
     });
 
     it('with no account yet, a confirmed invitation is accepted once the first account connects', async () => {
         const { backend, store, shell, asked } = await boot('#xmpp:mallory@example.org?roster;preauth=Q', { accounts: [] });
-        await wait(30);
-        const dialog = store.ui.state.dialog!;
+        const dialog = await question(store);
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(30);
-        await shell.updateComplete;
-        expect(shell.shadowRoot!.querySelector('aim-add-account')).not.toBeNull();
+        await until(async () => {
+            await shell.updateComplete;
+            expect(shell.shadowRoot!.querySelector('aim-add-account')).not.toBeNull();
+        });
         expect(accepts(asked)).toEqual([]);
         store.signIn('me@example.org', 'pw');
-        await wait(650);
+        await until(() => expect(store.ui.state.toast).toBe('Contact request sent to mallory@example.org.'));
         expect(accepts(asked).map((f) => f[2])).toEqual([{ acc: 'me@example.org', uri: 'xmpp:mallory@example.org?roster;preauth=Q' }]);
-        expect(store.ui.state.toast).toBe('Contact request sent to mallory@example.org.');
         await backend.stop();
     });
 
@@ -171,71 +178,115 @@ describe('a deep link that would act for the user', () => {
         const uri = 'xmpp:eve%40evil.example?login;token=QQ;ua=u1;mech=HT-SHA-256-NONE';
         for (const yes of [false, true]) {
             const { backend, store, asked } = await boot(`#${uri}`, { accounts: [] });
-            await wait(30);
             const signIns = () => asked.filter((f) => f[0] === 'account' && f[1] === 'add_from_uri');
+            const dialog = await question(store);
             expect(signIns()).toEqual([]);
-            const dialog = store.ui.state.dialog!;
             expect(dialog.title).toBe('Sign in as eve@evil.example?');
             if (dialog.type === 'confirm') dialog.resolve(yes);
-            await wait(50);
+            if (yes) await until(() => expect(signIns().length).toBe(1));
+            else await wait(50);
             expect(signIns().length).toBe(yes ? 1 : 0);
             await backend.stop();
             document.body.replaceChildren();
         }
     });
 
+    it('names the server a sign-in link would connect through when it is not the account\u2019s, Cancel first (the audit of 2026-10-27, U2)', async () => {
+        const uri = 'xmpp:ann%40another.im?login;token=QQ;ua=u1;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fxmpp.evil.example%2Fws';
+        const { backend, store, asked } = await boot(`#${uri}`, { accounts: [] });
+        const signIns = () => asked.filter((f) => f[0] === 'account' && f[1] === 'add_from_uri');
+        const dialog = await question(store);
+        expect(dialog.title).toBe('Sign in as ann@another.im?');
+        expect(dialog.type === 'confirm' && dialog.text).toContain("through the server xmpp.evil.example, which is not another.im's");
+        expect(dialog.type === 'confirm' && dialog.safeFocus).toBe(true);
+        if (dialog.type === 'confirm') dialog.resolve(false);
+        await wait(50);
+        expect(signIns()).toEqual([]);
+        await backend.stop();
+        document.body.replaceChildren();
+
+        // The account's own server, or one under it: the short question.
+        const own = 'xmpp:ann%40another.im?login;token=QQ;ua=u1;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fxmpp.another.im%2Fws';
+        const again = await boot(`#${own}`, { accounts: [] });
+        const plain = await question(again.store);
+        expect(plain.type === 'confirm' && plain.text).toContain('Continue only if this is your own account.');
+        expect(plain.type === 'confirm' && plain.safeFocus).toBeFalsy();
+        await again.backend.stop();
+    });
+
     it('opens a chat with the body a link suggests in the field, sending nothing', async () => {
         const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message;body=Hello%20Romeo');
-        await wait(60);
-        expect(store.state.openChat).toBe('romeo@montague.net');
         const { drafts } = await import('../src/state/drafts.js');
-        expect(drafts(store).get(ACCOUNT, 'romeo@montague.net').text).toBe('Hello Romeo');
+        await until(() => {
+            expect(store.state.openChat).toBe('romeo@montague.net');
+            expect(drafts(store).get(ACCOUNT, 'romeo@montague.net').text).toBe('Hello Romeo');
+        });
         expect(sent.filter((f) => f[0] === 'message')).toEqual([]);
         await backend.stop();
     });
 
     it('joins a room with the password the link carries, once asked', async () => {
         const { backend, store, sent } = await boot('#xmpp:club@conf.example?join;password=pw1');
-        await wait(500);
-        const dialog = store.ui.state.dialog!;
+        const dialog = await question(store);
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(30);
+        await until(() => expect(joins(sent)).toHaveLength(1));
         expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1, password: 'pw1' }]);
         await backend.stop();
     });
 
     it('asks before adding a contact a link names, and adds it with the suggested name only on yes', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
-        await wait(500);
         const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        // The link's name is its author's: offered in the name dialog, with the link's warning (state/contact-name.ts).
+        const dialog = await question(store);
         expect(adds()).toEqual([]);
-        const dialog = store.ui.state.dialog!;
-        expect(dialog.title).toBe('Add tybalt@capulet.lit as a contact?');
-        if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(30);
+        expect(dialog.title).toBe('Add contact');
+        expect(dialog.text).toContain('A link asks this app to add tybalt@capulet.lit to your contacts.');
+        expect(dialog.type === 'prompt' && [dialog.value, dialog.address]).toEqual(['Tybalt', 'tybalt@capulet.lit']);
+        if (dialog.type === 'prompt') dialog.resolve('Tybalt');
+        await until(() => expect(adds()).toHaveLength(1));
         expect(adds().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit', name: 'Tybalt' }]);
+        await backend.stop();
+    });
+
+    it('adds nobody when the name dialog of a link is cancelled, and adds unnamed when its name is cleared', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
+        const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        const dialog = await question(store);
+        if (dialog.type === 'prompt') dialog.resolve(null);
+        await wait(30);
+        expect(adds()).toEqual([]);
+        await backend.stop();
+        const again = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
+        const d2 = await question(again.store);
+        if (d2.type === 'prompt') d2.resolve('  ');
+        const againAdds = () => [...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        await until(() => expect(againAdds()).toHaveLength(1));
+        expect([...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add').map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit' }]);
+        await again.backend.stop();
         await backend.stop();
     });
 
     it('asks before inviting someone into a room, and sends the invitation only on yes', async () => {
         const { backend, store, sent } = await boot('#xmpp:club@conf.example?invite;jid=juliet@capulet.lit');
-        await wait(500);
         const invites = () => sent.filter((f) => f[0] === 'muc' && f[1] === 'invite');
+        const dialog = await question(store);
         expect(invites()).toEqual([]);
-        const dialog = store.ui.state.dialog!;
         expect(dialog.title).toBe('Invite juliet@capulet.lit?');
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(30);
+        await until(() => expect(invites()).toHaveLength(1));
         expect(invites().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', to: 'juliet@capulet.lit' }]);
         await backend.stop();
     });
 
     it('opens the sign-up on the server a register link names', async () => {
         const { backend, shell } = await boot('#xmpp:example.net?register', { accounts: [] });
-        await wait(30);
-        await shell.updateComplete;
-        const sheet = shell.shadowRoot!.querySelector('aim-add-account') as (HTMLElement & { stage: string; server: string }) | null;
-        expect(sheet).not.toBeNull();
+        const sheet = await vi.waitFor(async () => {
+            await shell.updateComplete;
+            const el = shell.shadowRoot!.querySelector('aim-add-account') as (HTMLElement & { stage: string; server: string }) | null;
+            expect(el).not.toBeNull();
+            return el;
+        }, WAIT);
         expect(sheet!.stage).toBe('register');
         expect(sheet!.server).toBe('example.net');
         await backend.stop();
@@ -243,12 +294,11 @@ describe('a deep link that would act for the user', () => {
 
     it('asks before taking OMEMO keys from a link, and opens the verification with them on yes', async () => {
         const { backend, store } = await boot('#xmpp:romeo@montague.net?omemo-sid-1837462=05a1b2');
-        await wait(60);
-        const dialog = store.ui.state.dialog!;
+        const dialog = await question(store);
         expect(dialog.title).toBe('Verify the keys of romeo@montague.net?');
         const opened = vi.spyOn(store.ui, 'open');
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await wait(30);
+        await until(() => expect(opened).toHaveBeenCalled());
         expect(opened).toHaveBeenCalledWith('verify-keys', {
             acc: ACCOUNT,
             jid: 'romeo@montague.net',

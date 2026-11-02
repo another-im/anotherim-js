@@ -6,13 +6,14 @@ import type { Store } from '../state/store.js';
 import { PACK_MAX_FILES, stickers } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
 import { BackendError } from '../protocol/backend.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
-import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
+import { loadPackStickers, loadStickers, packOwner, stickerPicture } from './sticker-pack-sheet.js';
 import './sheet.js';
+import { groupKeys } from './settings-rows.js';
 
 export type PacksTab = 'all' | 'mine';
 
@@ -132,8 +133,12 @@ export class AimStickerPacksSheet extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* As many whole thumbnails as fit: the ones that do not wrap
+               onto a second line, out of sight, rather than one cut in half. */
             .thumbs {
                 display: flex;
+                flex-wrap: wrap;
+                align-content: flex-start;
                 gap: 8px;
                 height: 56px;
                 overflow: hidden;
@@ -159,6 +164,19 @@ export class AimStickerPacksSheet extends LitElement {
                 height: 100%;
                 border-radius: var(--radius-control);
                 background: var(--field);
+            }
+
+            /* A picture the auto-download choice declined: a tap loads it. */
+            button.blank.load {
+                display: grid;
+                place-items: center;
+                width: 100%;
+                height: 100%;
+                min-height: 32px;
+                padding: 0;
+                border: 0;
+                color: var(--text-dim);
+                cursor: pointer;
             }
 
             /* WhatsApp's round button: an outlined ring with the arrow, the tick bare. */
@@ -264,12 +282,21 @@ export class AimStickerPacksSheet extends LitElement {
     }
 
     override updated() {
-        for (const p of this.#list() ?? []) loadStickers(this.store, p.stickers.slice(0, 5));
+        // The account's own packs are the reader's; the catalogue's are
+        // their publishers' files, under stickers' own auto-download choice (the audit
+        // of 2026-10-26, finding 7), but for the URLs the account's own
+        // packs name: a held id alone is the publisher's word (the audit
+        // of 2026-10-27, U1).
+        for (const p of this.#list() ?? []) {
+            const list = p.stickers.slice(0, 5);
+            if (this.tab !== 'all') loadStickers(this.store, list);
+            else loadPackStickers(this.store, this.acc, list, packOwner(p.uri), p.held === true || stickers(this.store).holds(this.acc, p));
+        }
     }
 
     override render() {
         const s = stickers(this.store);
-        return html`<aim-sheet heading=${t('Stickers')} style="--sheet-width: 520px; --sheet-height: 80%">
+        return html`<aim-sheet data-sheet="sticker-packs" heading=${t('Stickers')}>
             <div slot="header" class="tools">
                 ${this.tab === 'all'
                     ? html`<button class="tool refresh" title=${t('Refresh')} ?disabled=${s.catalogueLoading(this.acc)} @click=${() => s.refreshCatalogue(this.acc)}>
@@ -280,7 +307,7 @@ export class AimStickerPacksSheet extends LitElement {
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>
                 </button>
             </div>
-            <div class="tabs" role="tablist">
+            <div class="tabs" role="tablist" @keydown=${groupKeys}>
                 <button class="tab" role="tab" data-tab="all" aria-selected=${this.tab === 'all' ? 'true' : 'false'} @click=${() => (this.tab = 'all')}>
                     ${t('All stickers')}
                 </button>
@@ -479,7 +506,7 @@ export class AimStickerPacksSheet extends LitElement {
     }
 }
 
-registerSheet('sticker-packs', (props, { store }) => {
+registerDialog('sticker-packs', { surfaces: ['modal'], width: '520px', height: '80%' }, (props, { store }) => {
     const tab: PacksTab = props.tab === 'mine' ? 'mine' : 'all';
     return html`<aim-sticker-packs-sheet .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .tab=${tab}></aim-sticker-packs-sheet>`;
 });

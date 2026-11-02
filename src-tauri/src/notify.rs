@@ -57,6 +57,9 @@ impl Notices {
 
 /// Show or replace this chat's notice, with the chat's picture beside it
 /// when the page has one (`icon`, a `data:` URL; notify_icon.rs).
+/// `silent`: a message sent quietly (urn:tacky:silent:0), or a notice the
+/// page keeps quiet: low urgency and no sound, as a push's (`show_for`).
+/// Optional, so a page from before it still shows notices.
 ///
 /// Async, and the show on a blocking thread: never on the main thread. On
 /// macOS mac-notification-sys, called there, waits for the delivery by
@@ -66,11 +69,11 @@ impl Notices {
 /// outer one: the app hung on resume (0.5.7, 0.6.0 hang reports, the user,
 /// 2026-10-18). Off the main thread it waits on a condvar instead.
 #[tauri::command]
-pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>) -> Result<(), String> {
+pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>, silent: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
-        show_with(&app.state::<Notices>(), key, &title, &body, false, image.as_deref())
+        show_with(&app.state::<Notices>(), key, &title, &body, silent.unwrap_or(false), image.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -316,7 +319,9 @@ mod platform {
 
 #[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
 mod platform {
-    // No UnifiedPush off Linux, so nothing asks for a silent notice here.
+    // notify-rust plays no sound of its own here (no sound_name: Windows'
+    // toast `<audio silent="true"/>`, macOS's none); the page's own sound is
+    // what a notice plays, and it plays none for a quiet one.
     pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let mut n = notify_rust::Notification::new();
         n.appname("another.im").summary(title).body(body);

@@ -182,7 +182,7 @@ describe('the header', () => {
         lock.click();
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('Via Matrix, end-to-end encrypted');
-        expect(menu.items.map((i) => i.label)).toEqual(['Verify with emoji', 'Encryption information…']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Verify with emoji', 'Matrix keys…']);
         menu.items[0]!.run();
         await until(() => transport.calls('matrix', 'verify_user').length === 1);
         expect(transport.calls('matrix', 'verify_user')[0]).toMatchObject({ mxid: '@bob:matrix.org' });
@@ -193,12 +193,12 @@ describe('the header', () => {
         const { root, store, transport, redraw } = await page(MATRIX_DAVE);
         const lock = () => root.querySelector<HTMLButtonElement>('.tool.lock')!;
         expect(lock().getAttribute('aria-pressed')).toBe('false');
-        expect(lock().getAttribute('title')).toBe('Via Matrix, not end-to-end encrypted');
+        expect(lock().getAttribute('title')).toBe('No end-to-end encryption');
         expect(lock().querySelector('svg')!.dataset.icon).toBe('lockOpen');
         expect(root.querySelector('.plain-card .text')!.textContent).toBe('This Matrix chat is not end-to-end encrypted');
         lock().click();
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Encrypt this chat (Matrix)', 'Encryption information…']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Encrypt this chat (Matrix)', 'Matrix keys…']);
         menu.items[0]!.run();
         await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
         await until(() => lock().getAttribute('aria-pressed') === 'true');
@@ -429,7 +429,7 @@ describe('Encryption information for a Matrix chat', () => {
         return { ...w, el, root };
     }
 
-    it("lists each member's devices with a picker in Matrix's words, and Verify with emoji", async () => {
+    it("lists each member's devices with a trust menu in Matrix's words, and Verify with emoji", async () => {
         const { root, transport, el, store } = await info(MATRIX_BOB);
         expect(root.querySelector('.status.matrix .title')!.textContent).toBe('Via Matrix, end-to-end encrypted');
         const members = [...root.querySelectorAll<HTMLElement>('.matrix-member')];
@@ -437,15 +437,14 @@ describe('Encryption information for a Matrix chat', () => {
         expect(members.map((m) => m.dataset.mxid)).toEqual(['@bob:matrix.org']);
         const devices = [...members[0]!.querySelectorAll<HTMLElement>('.mx-device')];
         expect(devices.map((d) => d.dataset.device)).toEqual(['BOBPHONE01', 'BOBDESKTOP']);
-        expect(devices[0]!.querySelector('.sub')!.textContent).toContain('Not verified');
-        const picker = devices[0]!.querySelector('aim-trust-picker')!;
-        await picker.updateComplete;
-        const segments = [...picker.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')];
-        expect(segments.map((b) => b.dataset.value)).toEqual(['verified', 'unverified', 'blocked']);
-        expect(segments.map((b) => b.getAttribute('title'))).toEqual(['Verified', 'Not verified', 'Blocked']);
-        expect(segments.find((b) => b.getAttribute('aria-checked') === 'true')!.dataset.value).toBe('unverified');
+        const word = devices[0]!.querySelector<HTMLButtonElement>('button.trust')!;
+        expect(word.textContent!.trim()).toBe('Not verified');
         expect(devices[0]!.querySelector('aim-fingerprint')).not.toBeNull();
-        segments[0]!.click();
+        word.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toEqual(['Verified', 'Not verified', 'Blocked']);
+        expect(items.find((i) => i.checked)!.label).toBe('Not verified');
+        items[0]!.run();
         expect(transport.calls('matrix', 'trust')).toEqual([{ acc: store.state.activeAccount, mxid: '@bob:matrix.org', device: 'BOBPHONE01', trust: 'verified' }]);
         await el.updateComplete;
         expect(root.querySelector<HTMLElement>('.mx-device[data-device=BOBPHONE01]')!.dataset.trust).toBe('verified');
@@ -467,7 +466,7 @@ describe('Encryption information for a Matrix chat', () => {
 
     it('offers Encrypt this chat for a plain one', async () => {
         const { root, transport } = await info(MATRIX_DAVE);
-        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('Via Matrix, not end-to-end encrypted');
+        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('No end-to-end encryption');
         root.querySelector<HTMLButtonElement>('.status.matrix .encrypt')!.click();
         await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
     });

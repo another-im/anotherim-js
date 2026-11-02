@@ -2,6 +2,7 @@ import type { VcardCard } from '../protocol/generated/api.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { isListed } from './chat-actions.js';
+import { gateways } from './gateways.js';
 
 /** One person asking to be a contact. */
 export interface SubscriptionRequest {
@@ -49,6 +50,23 @@ export class SubscriptionRequests {
             if (type === 'subscribe') {
                 // One tacky answered itself (an invitation's token) is not a question.
                 if (args.preauth === true || args.preauth === 1 || args.preauth === '1') return;
+                // A contact of a gateway the account linked (XEP-0100: the
+                // gateway asks on its users' behalf) is no stranger: approved
+                // and added without a question (#54). libtacky does the same
+                // once our subscription to the gateway is through; right after
+                // linking it may not be yet, and the contacts' requests came
+                // as a flood of "wants to add you".
+                const at = jid.indexOf('@');
+                const gw = at > 0 ? gateways(this.#store).find(acc, jid.slice(at + 1)) : undefined;
+                if (gw?.registered === true) {
+                    // Added without a name: the subscribe's nick is their own
+                    // word, and a roster name is one we chose, so it is never
+                    // taken as ours (the audit of 2026-10-27 final, #19); the
+                    // name drawn is then theirs, from their vCard or nick.
+                    this.#store.backend.notify('roster', 'approve', { acc, jid });
+                    this.#store.backend.notify('roster', 'add', { acc, jid });
+                    return;
+                }
                 this.#add(acc, jid, String(args.nick ?? ''), String(args.status ?? ''));
             } else if (type === 'unsubscribe' || type === 'unsubscribed') {
                 // They withdrew it, or another client of ours refused it.

@@ -104,16 +104,32 @@ pub enum CloseStep {
     /// quits, `tray_logic::CloseAction`). A window beside the main one is
     /// closed first; the main one stays for the tray to hide.
     TrayRule { close_it: bool },
+    /// The last page window up while a call has a window of its own
+    /// (`call_windows.rs`): the main window is hidden, a window beside it
+    /// closes, and the tray's rule waits until the call's window goes
+    /// ([`after_call_window`]), so closing the chats never quits the app
+    /// under a live call (delta audit M2).
+    AfterCall { close_it: bool },
 }
 
-/// Closing window `label` while `others_shown` other page windows are shown.
-pub fn on_close(label: &str, others_shown: usize) -> CloseStep {
+/// Closing window `label` while `others_shown` other page windows and
+/// `calls_shown` call windows are shown.
+pub fn on_close(label: &str, others_shown: usize, calls_shown: usize) -> CloseStep {
     let main = label == MAIN;
-    match (main, others_shown > 0) {
-        (true, true) => CloseStep::HideMain,
-        (false, true) => CloseStep::Close,
-        (main, false) => CloseStep::TrayRule { close_it: !main },
+    match (main, others_shown > 0, calls_shown > 0) {
+        (true, true, _) => CloseStep::HideMain,
+        (false, true, _) => CloseStep::Close,
+        (main, false, true) => CloseStep::AfterCall { close_it: !main },
+        (main, false, false) => CloseStep::TrayRule { close_it: !main },
     }
+}
+
+/// A call window has gone. `deferred`: a close took [`CloseStep::AfterCall`]
+/// and its tray rule has not run; `pages_shown`, `calls_shown`: the page
+/// and call windows still shown. Answers whether the tray's rule runs now:
+/// the last call window gone with no page window brought back meanwhile.
+pub fn after_call_window(deferred: bool, pages_shown: usize, calls_shown: usize) -> bool {
+    deferred && pages_shown == 0 && calls_shown == 0
 }
 
 /// The numbers handed to new windows, from 2, never twice.
@@ -191,6 +207,31 @@ pub fn page_path(n: u64, acc: &str) -> String {
 mod tests {
     use super::*;
 
+    /// `m` poisoned, as a panic while it is held leaves it.
+    fn poison<T>(m: &std::sync::Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = m.lock();
+            panic!("poisoned on purpose");
+        }));
+        assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn the_recent_windows_survive_a_poisoned_lock() {
+        let r = Recent::new();
+        poison(&r.0);
+        r.touch("main-2");
+        r.touch("main-3");
+        r.forget("main-3");
+        assert_eq!(r.latest(|_| true), "main-2");
+    }
+
+    #[test]
+    fn the_defaults_start_where_new_does() {
+        assert_eq!(Numbers::default().next(), 2);
+        assert_eq!(Recent::default().latest(|_| true), MAIN);
+    }
+
     #[test]
     fn labels_and_numbers_go_both_ways() {
         assert_eq!(label_for(0), "main");
@@ -245,10 +286,27 @@ mod tests {
 
     #[test]
     fn closing_keeps_the_others_and_the_last_follows_the_tray() {
-        assert_eq!(on_close("main-2", 1), CloseStep::Close);
-        assert_eq!(on_close("main", 1), CloseStep::HideMain);
-        assert_eq!(on_close("main", 0), CloseStep::TrayRule { close_it: false });
-        assert_eq!(on_close("main-3", 0), CloseStep::TrayRule { close_it: true });
+        assert_eq!(on_close("main-2", 1, 0), CloseStep::Close);
+        assert_eq!(on_close("main", 1, 0), CloseStep::HideMain);
+        assert_eq!(on_close("main", 0, 0), CloseStep::TrayRule { close_it: false });
+        assert_eq!(on_close("main-3", 0, 0), CloseStep::TrayRule { close_it: true });
+        // Other page windows decide first, whatever the calls.
+        assert_eq!(on_close("main", 1, 1), CloseStep::HideMain);
+        assert_eq!(on_close("main-2", 1, 1), CloseStep::Close);
+    }
+
+    #[test]
+    fn closing_the_last_page_window_under_a_call_window_waits_for_the_call() {
+        // Delta audit M2: never the tray's rule (quitting, by default) while a call has its window.
+        assert_eq!(on_close("main", 0, 1), CloseStep::AfterCall { close_it: false });
+        assert_eq!(on_close("main-3", 0, 2), CloseStep::AfterCall { close_it: true });
+        // The last call window going runs the rule that waited.
+        assert!(after_call_window(true, 0, 0));
+        // Not while another call has its window, nor once a page window is back.
+        assert!(!after_call_window(true, 0, 1));
+        assert!(!after_call_window(true, 1, 0));
+        // Nothing waited: a call ending changes nothing.
+        assert!(!after_call_window(false, 0, 0));
     }
 
     #[test]

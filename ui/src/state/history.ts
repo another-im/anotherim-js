@@ -3,6 +3,8 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { errorText } from './observable.js';
+import { learnLimit } from './long-message.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -69,6 +71,12 @@ export interface HistoryHooks {
     onMessages?: (messages: Message[]) => void;
     /** Rows that are new to the window, for the thumbnails they imply. */
     onInserted?: (rows: Message[]) => void;
+    /**
+     * Whether tacky keeps a message's earlier forms (`preserve_history`, on
+     * unless told otherwise): a `<Retracted>` then leaves the row with a
+     * history, which the event does not carry.
+     */
+    preserving?: () => boolean;
 }
 
 type Listener = (s: HistoryState) => void;
@@ -254,6 +262,17 @@ export class ChatHistory {
         );
     }
 
+    /**
+     * Light up a row held now for a moment, as a jump does, without moving
+     * the window: the reply target Ctrl+Up picked. The page scrolls to it.
+     */
+    flash(ts: number): void {
+        if (!this.#state.messages.some((m) => m.timestamp === ts)) return;
+        clearTimeout(this.#fade);
+        this.#patch({ highlight: ts });
+        this.#fade = setTimeout(() => this.#patch({ highlight: 0 }), HIGHLIGHT_MS);
+    }
+
     /** Mark one message's matched characters (a search hit); empty clears. */
     highlightMatches(ts: number, ranges: TextRange[]): void {
         this.#patch({ marks: ranges.length ? { ts, ranges } : { ts: 0, ranges: [] } });
@@ -380,7 +399,7 @@ export class ChatHistory {
     #fail(dir: HistoryDir, err: unknown): void {
         this.#inflight.delete(dir);
         this.#failed.add(dir);
-        const why = err instanceof Error ? err.message : String(err);
+        const why = errorText(err);
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
         // A failed `fresh` leaves the window as it was, rows and all; the
         // next connect asks again (`retry`).
@@ -497,6 +516,18 @@ export class ChatHistory {
                 if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
             }
+            case 'Expired': {
+                // A disappearing message's time is up (XEP-0466): the row is
+                // gone from the store, on every device, so here too, as for
+                // <Removed>: by its stamp, or by its id (`server_id`, else
+                // `own_id`).
+                const id = str(args.id);
+                const messages = this.#state.messages.filter(
+                    (m) => !((ts && m.timestamp === ts) || (id && (m.server_id === id || m.own_id === id || m.origin_id === id))),
+                );
+                if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
+                return;
+            }
             case 'Status': {
                 // Every key the event carries wins, **including an empty one**:
                 // `server_status: ""` is the server confirming it has the
@@ -515,6 +546,8 @@ export class ChatHistory {
                     this.#unreachable = null;
                     if (!patch.error) patch.error = t('Could not encrypt for {members}', { members: who.join(', ') });
                 }
+                // Over the server's limit: what it takes, for the next long send (state/long-message.ts).
+                if (patch.fail_reason === 'too-large') learnLimit(this.#state.acc, patch.error);
                 // A row going again (a retry) forgets the words it failed with.
                 if (patch.server_status !== undefined && patch.server_status !== 'failed' && !('error' in patch)) {
                     this.#patchRow(ts, (m) => {
@@ -533,10 +566,15 @@ export class ChatHistory {
                 this.#confirmed(ts, num(args.newtimestamp), str(args.server_status));
                 return;
             case 'Retracted':
-                // A tombstone: kept for paging and anchoring, its payload gone.
-                // What it said is kept as its history (tacky never deletes a
-                // message), which the event does not say.
-                this.#patchRow(ts, (m) => ({ ...m, retracted: true, content: undefined, has_history: true }));
+                // A tombstone: kept for paging and anchoring, its payload gone
+                // -- to its history while tacky keeps one (`preserve_history`,
+                // on by default), which the event does not say.
+                this.#patchRow(ts, (m) => ({
+                    ...m,
+                    retracted: true,
+                    content: undefined,
+                    ...((this.#hooks.preserving?.() ?? true) ? { has_history: true } : {}),
+                }));
                 return;
             case 'Tail':
                 // The event names the scope of the chat's newest message: a
@@ -592,10 +630,13 @@ export class ChatHistory {
         return this.#state.thread === null ? {} : { thread: this.#state.thread };
     }
 
-    /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send could reach. */
+    /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send that failed could reach. */
     #onUnreachable(args: Record<string, JsonValue>): void {
         const { acc, chat, groupchat } = this.#state;
         if (!acc || !groupchat || str(args.acc) !== acc || str(args.jid) !== chat) return;
+        // A send that went to the others (`sent`, libtacky 1.1.19) fails no
+        // row: its row names whom it left out (Message.omemo_left_out).
+        if (args.sent === true) return;
         const members = Array.isArray(args.members) ? args.members : [];
         const jids = members
             .map((m) => (m && typeof m === 'object' && !Array.isArray(m) ? str(m.jid) : ''))
@@ -731,8 +772,12 @@ export class ChatHistory {
             if (!m || !m.timestamp) continue;
             const at = messages.findIndex((x) => x.timestamp === m.timestamp);
             if (at >= 0) {
+                // A file announced before its source (libtacky 1.1.5, an
+                // attachment with url '') whose source came: fetched under
+                // the policy as a new row's is (`onInserted`).
+                if (sourceCame(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
-                messages = messages.with(at, decryptedInPlace(withSenderFlag({ ...messages[at]!, ...m }, m.untrusted_sender === true), m));
+                messages = messages.with(at, decryptedInPlace(withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true), m));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -766,7 +811,7 @@ export class ChatHistory {
                 return m;
             }
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
-            return decryptedInPlace(withSenderFlag({ ...old, ...m }, m.untrusted_sender === true), m);
+            return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
         });
         for (const m of was) if (m.timestamp > top) messages.push(m);
         this.#synced = top;
@@ -822,6 +867,34 @@ export function insert(messages: Message[], m: Message): Message[] {
 }
 
 /** A row with `untrusted_sender` set, or without the key at all, as libtacky serves it. */
+/** Whether `next` brings a url to an attachment `was` held without one (its XEP-0447 source arrived). */
+export function sourceCame(was: Message, next: Message): boolean {
+    const before = was.content?.attachments ?? [];
+    const after = next.content?.attachments ?? [];
+    return after.some((a, i) => !!a.url && before[i] !== undefined && !before[i]!.url);
+}
+
+/**
+ * The keys libtacky derives from a row's words (its body, a file's caption)
+ * and leaves out when the words have none: styling, mentions, hidden
+ * links and spoilers, link previews, the caption's own row.
+ */
+const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts'] as const;
+
+/**
+ * A row shown merged with a newer report of it. A whole row (one with its
+ * `content`) takes the words' keys from the new report alone: a caption
+ * folded in or edited, or a text edited, without styling or mentions must
+ * not keep the old words' tree, which `#body` draws in place of the text
+ * (the old caption under the new picture).
+ */
+function merged(was: Message, next: Message): Message {
+    const m = { ...was, ...next };
+    if (!next.content) return m;
+    for (const k of WORDS_KEYS) if (!(k in next)) delete m[k];
+    return m;
+}
+
 function withSenderFlag(m: Message, flag: boolean): Message {
     if (flag) return m.untrusted_sender === true ? m : { ...m, untrusted_sender: true };
     if (!('untrusted_sender' in m)) return m;
@@ -834,9 +907,9 @@ function withSenderFlag(m: Message, flag: boolean): Message {
  * place once its room key came: the whole row is served again without
  * `unreadable`, so the merged row loses it too and is drawn as the message.
  */
-function decryptedInPlace(merged: Message, served: Message): Message {
-    if (merged.unreadable !== 'matrix_key' || 'unreadable' in served) return merged;
-    const { unreadable: _gone, ...rest } = merged;
+function decryptedInPlace(row: Message, served: Message): Message {
+    if (row.unreadable !== 'matrix_key' || 'unreadable' in served) return row;
+    const { unreadable: _gone, ...rest } = row;
     return rest;
 }
 

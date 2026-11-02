@@ -2,6 +2,7 @@ import { chatKeys } from '../state/keys.js';
 import { chatActions } from '../state/chat-actions.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { withPmRow } from '../state/muc-pm.js';
+import { withGatewayRow } from '../state/gateway-contacts.js';
 import { sameChat } from '../protocol/model.js';
 import { shortcut } from './shortcuts.js';
 
@@ -25,12 +26,12 @@ for (let n = 1; n <= 9; n++) {
  * Ctrl+W closes the open chat, as the menus' "Close chat" does, and asks
  * first for a room we are in ("Leave and close…"). A browser keeps Ctrl+W
  * for closing its tab; the desktop shell has none and delivers it. With no
- * chat open, or Saved messages open, the key is let through.
+ * chat open, or the self chat open, the key is let through.
  */
 shortcut('Ctrl+W', (_e, store) => {
     const { activeAccount: acc, openChat } = store.state;
     if (!acc || !openChat) return false;
-    const chat = withPmRow(withSelfRow(store.state.chats, acc, openChat), acc, openChat).find((c) => sameChat(c, acc, openChat));
+    const chat = withGatewayRow(store, withPmRow(withSelfRow(store.state.chats, acc, openChat), acc, openChat), acc, openChat).find((c) => sameChat(c, acc, openChat));
     const item = chat && chatActions(store).closeEntry(acc, chat);
     if (!item) return false;
     item.run();

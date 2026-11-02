@@ -1,0 +1,96 @@
+# Building and running
+
+## In containers
+
+Everything builds in this repository's container images. The host needs
+git and podman (or docker). On the host, `make <goal>` starts the
+container and runs the goal there. On macOS there is no image and targets
+run on the Mac ([macos.md](macos.md)). `HOST=1` runs a target on
+the host anyway.
+
+```sh
+git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
+cd anotherim-js
+make docker-build                 # backend, dist/web, web tarball, AppImage
+make test-ui check test-shell     # tests that need no backend
+```
+
+| build | target | output |
+|---|---|---|
+| Browser | `make docker-build` or `make web-tar` | `dist/web/`, `dist/anotherim-js-<version>.tar.gz` |
+| Linux AppImage | `make bundle-appimage` | `dist/another-im-tauri-<version>-x86_64.AppImage` |
+| Linux Flatpak | `make bundle-flatpak` | `dist/another-im-tauri-<version>-x86_64.flatpak` |
+| Windows | `make bundle-windows`, or `make docker-windows` with a wine smoke run | NSIS installer and portable zip |
+| Android | `make bundle-android` | `dist/another-im-tauri-<version>.apk` (UnifiedPush, no Google code) |
+| Android with FCM | `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<file>` | `dist/another-im-tauri-<version>-gms.apk` |
+| macOS | `make bundle-macos`, on a Mac | unsigned `.app` and `.dmg` |
+
+The AppImage is built on Rocky Linux 9, with WebKitGTK and its stack
+compiled from source. `docker/appimage.sh` refuses a bundle that needs
+glibc above 2.35 or libstdc++ above 3.4.29. The first image build takes
+about an hour.
+
+The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
+`ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are
+set.
+
+Everyday targets:
+
+| target | what it does |
+|---|---|
+| `make`, `make web` | the browser client in `dist/web` |
+| `make backend` | `libtacky.a`, the media backend and the wasm backend, under `build/backend` |
+| `make test` | `test-ui`, `test-shell`, `test-worker`, and `test-embed` when `libtacky.a` is built |
+| `make check` | `tsc` and `make i18n-check`; offline, no audit |
+| `make release-check` | before every release: `make check-pins` (`libtacky/` is the pinned commit) and `make audit` (online) |
+| `make audit` | `src-tauri/Cargo.lock` against the RustSec advisory database, fetched into `build/advisory-db` (`AUDIT_OFFLINE=1`: the cached copy). A vulnerability fails; unmaintained, unsound and yanked warn. `audit.toml` is the allow-list; each entry needs a reason and a date |
+| `make coverage` | `coverage-ui` and `coverage-shell`, reports in `build/coverage/` |
+| `make webkit-smoke` | every screen drawn in WebKitGTK (`SMOKE_LANG=uk` for a language pack, `SMOKE_ONLY="chat list,room"` for some screens, `SMOKE_JOBS=n` processes at once) |
+| `make screenshots` | the README's pictures, from the mock's invented showcase world, into `docs/screenshots/` |
+| `make dev` | the UI on http://localhost:5173 with hot reload (`DEV_BACKEND=mock`: no backend) |
+| `make app` | the desktop window, debug, after `make backend` |
+| `make docker-shell` | a shell in the image (`PROFILE=android`, `windows`, `flatpak`, `appimage`) |
+| `make help` | every target |
+
+Build knobs: `AUTH_SOURCES` (`xmpp`, `sso`) picks the welcome screen's
+ways in, `SSO_BROKER_URL` names the broker, `MODULES` (`calls`,
+`transports`, `threads`, `backup`) leaves optional areas out of the bundle.
+
+## Running
+
+
+The apps keep their data under `~/.config/libtacky/another-im-js` and its
+XDG siblings, or the platform's equivalent. The browser keeps it in the
+Origin Private File System. One profile serves one app at a time.
+
+Command-line options: `--config-dir`, `--data-dir`, `--cache-dir`,
+`--debug-level`, `--debug-file` (or `ANOTHERIM_DEBUG_LEVEL`,
+`ANOTHERIM_DEBUG_FILE`). On the desktop `--profile NAME` (or
+`ANOTHER_IM_PROFILE`) runs a separate profile, so several instances can run
+at once.
+
+The app ID is `im.another.messenger`. It was `im.another.desktop` up to
+0.4.6. The desktop moves the old data on first start. On Android the new ID
+is a separate app: sign in again, then remove the old one.
+
+## Serving the browser client
+
+```sh
+make web-up      # nginx with dist/web on 127.0.0.1:8080 (WEB_BIND, WEB_PORT)
+make web-down
+make systemd-unit > ~/.config/containers/systemd/anotherim-js.container   # podman Quadlet
+```
+
+Put a TLS proxy in front: the store, the service worker, the camera and the
+microphone need https. The client finds the XMPP WebSocket through the
+domain's host-meta, else at `wss://<domain>/xmpp-websocket`.
+
+## The backend (libtacky)
+
+libtacky is the submodule `libtacky/`, tracking its `develop` branch. The
+build looks for it at `TACKY_ROOT`, then `../libtacky`, then the submodule.
+To move the pin:
+
+```sh
+git submodule update --remote libtacky && git add libtacky
+```

@@ -8,6 +8,7 @@ import { bareJid, plausibleJid } from '../src/views/jid.js';
 import '../src/views/invite-sheet.js';
 import '../src/views/chat-picker.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 
@@ -217,8 +218,6 @@ describe('the new chat picker', () => {
         el.remove();
     });
 
-    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
     it('takes a phone number to the SIP gateway as a roster item', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -238,7 +237,8 @@ describe('the new chat picker', () => {
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
         expect(root.querySelector<HTMLButtonElement>('.start')!.disabled).toBe(true);
-        await wait(300);
+        // The picker asks gateway resolve once the typing pauses: answered once asked.
+        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toHaveLength(1), WAIT);
         transport.answer('gateway', 'resolve', {
             kind: 'sip',
             jid: '+37255500001@sip.another.im',

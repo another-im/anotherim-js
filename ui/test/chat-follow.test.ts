@@ -12,6 +12,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
 import { AimChatView } from '../src/views/chat-view.js';
+import { waitUntil } from './timing.js';
 
 /*
  * The feed's following rules (the class comment of chat-view.ts): a row
@@ -32,7 +33,12 @@ const ROOM = 'tacky@conference.another.im';
 const ROW = 200;
 const VIEW = 300;
 
-const settle = () => new Promise((r) => setTimeout(r, 30));
+/**
+ * The real setTimeout, kept before any test fakes it: the day pill's linger
+ * is run on fake timers, and the page still needs real turns to draw.
+ */
+const realSetTimeout = globalThis.setTimeout;
+const settle = () => new Promise((r) => realSetTimeout(r, 30));
 
 /** The mock, with a way to deliver an event of the test's own into the backend. */
 class Tapped implements Transport {
@@ -364,22 +370,34 @@ describe('the chat feed follows, holds and counts', () => {
             }
         }
         vi.stubGlobal('XMLHttpRequest', OfflineXhr);
-        for (const send of [
-            () => p.store.sendFile([new File(['x'], 'x.txt', { type: 'text/plain' })]),
-            () => p.store.sendVoice(new Blob(['x'], { type: 'audio/ogg' }), 1200),
-            () => p.store.forward(ACC, ROOM, HISTORY[ROOM]![0]!.timestamp, PAVEL),
-        ]) {
+        // Each send played out to its end before the next is tried: the
+        // upload refused (offline), the forward's row in -- what comes of a
+        // send after the 30 ms settle would otherwise land in the next round,
+        // after its scroll up, and take the feed down again before the
+        // arrival it counts.
+        const uploadFailed = () => !!p.store.state.uploads.at(-1)?.error;
+        const rows = () => p.store.state.messages.length;
+        let before = 0;
+        for (const [send, played] of [
+            [() => p.store.sendFile([new File(['x'], 'x.txt', { type: 'text/plain' })]), uploadFailed],
+            [() => p.store.sendVoice(new Blob(['x'], { type: 'audio/ogg' }), 1200), uploadFailed],
+            [() => p.store.forward(ACC, ROOM, HISTORY[ROOM]![0]!.timestamp, PAVEL), () => rows() > before],
+        ] as const) {
             await p.up();
             await p.arrive();
             expect(p.badge()).toBe('1');
+            before = rows();
             send();
             await settle();
             expect(p.atBottom()).toBe(true);
             expect(p.latest()).toBeNull();
+            await waitUntil(() => played() && p.store.backend.pendingCount === 0);
+            await settle();
         }
         // A forward elsewhere is not this chat's business.
         await p.up();
         p.store.forward(ACC, PAVEL, HISTORY[PAVEL]![0]!.timestamp, ROOM);
+        await waitUntil(() => p.store.backend.pendingCount === 0);
         await settle();
         expect(p.el.scrollTop).toBe(500);
         vi.restoreAllMocks();
@@ -910,19 +928,23 @@ describe('the floating day pill', () => {
     }
 
     it('shows the day whose heading went above the top while the feed scrolls, and fades once it stops', async () => {
-        const linger = AimChatView.dayPillLinger;
-        AimChatView.dayPillLinger = 60;
         const p = await rig();
+        // The linger on a clock of the test's own: on the wall clock, a
+        // slow turn after the scroll could outlast it before the pill was
+        // even looked at.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         try {
             p.at[0] = -500;
             await p.scroll();
             expect(p.shown()).toBe(true);
             expect(p.pill().textContent).toBe(p.heads()[0]!.textContent!.trim());
             expect(p.pill().getAttribute('aria-hidden')).toBe('true');
-            await new Promise((r) => setTimeout(r, 120));
+            await vi.advanceTimersByTimeAsync(AimChatView.dayPillLinger - 1);
+            expect(p.shown()).toBe(true);
+            await vi.advanceTimersByTimeAsync(1);
             expect(p.shown()).toBe(false);
         } finally {
-            AimChatView.dayPillLinger = linger;
+            vi.useRealTimers();
             await p.done();
         }
     });

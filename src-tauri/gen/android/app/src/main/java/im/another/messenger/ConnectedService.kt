@@ -74,6 +74,16 @@ class ConnectedService : Service() {
     super.onDestroy()
   }
 
+  /**
+   * Swiped from Recents while the service kept the process: the messages
+   * close with the task (DeviceLock, Kraken-style); the accounts stay
+   * connected in the call tier, so what comes is sealed and calls ring.
+   */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    DeviceLock.taskRemoved(this)
+    super.onTaskRemoved(rootIntent)
+  }
+
   companion object {
     const val TAG = "anotherim-connected"
 

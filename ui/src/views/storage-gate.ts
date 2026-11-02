@@ -1,9 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { storageControl, type StorageControl } from '../state/storage.js';
+import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
-import { deviceLock } from '../state/device-lock.js';
+import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -47,9 +47,26 @@ import { t } from '../i18n/index.js';
  * (the person's first unlock after the update, never a background one).
  * Where no hardware holds the key, it says so. There is no other lock in
  * front of the app (the user, 2026-10-25): this prompt is the one the
- * person meets, at every start and, on Android, macOS and Windows, again
- * after the device locked (state/device-lock.ts: the shell closes the main
- * tier then, and the device lock arms the prompt once more).
+ * person meets, at every start and again whenever the main tier was closed
+ * (state/device-lock.ts: on Android once the app was swiped from Recents or
+ * the biometrics changed, on macOS and Windows as the device locks; each
+ * arms the prompt once more) -- except after "Lock now", where it waits
+ * for Unlock.
+ *
+ * Where the phone locked with the messages open (Android, behind a secure
+ * lock screen), the shell closed them and opens them again by itself at
+ * the unlock, with no prompt (DeviceLock.kt, Relock.kt): the reloaded gate
+ * then shows only the loading wait until `storage <Unlocked>` takes it
+ * down, and puts its prompt up only if the shell says the reopen failed.
+ *
+ * While the screen is locked (the Mac's or Windows' lock screen, the
+ * phone's screen off) nothing prompts either, though the page may be
+ * drawn: the prompt comes by itself at the unlock (state/device-lock.ts
+ * `screenLocked`; the user, 2026-10-27, trying 0.7.10, "in both android
+ * and macos the prompt to use touch id or fingerprint should come
+ * automatically"). Lock now still waits for Unlock, an unlock after it
+ * too: the person asked for the lock. Coming back to the window asks
+ * nothing new after a cancel (2026-10-25); only a lock and its unlock do.
  *
  * Over the phone's lock screen (a call answered there) nothing prompts,
  * holds or splits: the presence key needs an unlocked phone (the review of
@@ -67,12 +84,24 @@ export class AimStorageGate extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* The shell's whole column (it is a flex column), the card or
+               the wait in its middle: auto margins, so a card taller than
+               the window scrolls from its top instead of being cut off. */
             :host {
-                display: grid;
-                place-items: center;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
                 width: 100%;
                 padding: var(--gutter);
                 background: var(--background);
+            }
+
+            .card,
+            .loading {
+                margin-block: auto;
             }
 
             .card {
@@ -171,14 +200,45 @@ export class AimStorageGate extends LitElement {
                 margin-top: 4px;
             }
 
-            .plain {
+            .buttons .start-over {
+                margin-right: auto;
+                color: var(--negative);
+            }
+
+            /* The waits that ask nothing (the user, 2026-10-27: the theme's
+               background, a spinner and "Loading…" in the middle). */
+            .loading {
+                display: grid;
+                justify-items: center;
+                gap: 14px;
+                width: min(240px, 100%);
                 color: var(--text-dim);
                 text-align: center;
             }
 
-            .buttons .start-over {
-                margin-right: auto;
-                color: var(--negative);
+            .loading .spinner {
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                border: 3px solid var(--hairline);
+                border-top-color: var(--accent);
+                animation: spin 0.9s linear infinite;
+            }
+
+            .loading .bar {
+                width: 100%;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .loading .spinner {
+                    animation-duration: 2.7s;
+                }
             }
         `,
     ];
@@ -207,10 +267,28 @@ export class AimStorageGate extends LitElement {
     #lockPoll: ReturnType<typeof setInterval> | undefined;
     /** The device locks the page has seen counted (state/device-lock.ts): each arms the prompt again. */
     #locksSeen = 0;
+    /** The screen unlocks the page has seen counted: each arms the prompt again. */
+    #unlocksSeen = 0;
+    /**
+     * The page reloaded after "Lock now" (state/device-lock.ts): no prompt
+     * by itself, the person taps Unlock when they want in. Gone once the
+     * messages are open again.
+     */
+    #lockedNow = false;
+    /**
+     * The phone locked and the messages closed with no copy of their key
+     * kept for the silent reopen (state/device-lock.ts `NO_RELOCK`): the
+     * card says why it asks. Gone once they are open again.
+     */
+    #noRelock = false;
     #offLocks: (() => void) | undefined;
     #onVisible = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') this.#control?.pageHidden();
         else this.#rearm();
+        this.rev++;
+    };
+    /** The window got the focus: a prompt waiting for it (Windows) may go. */
+    #onFocus = () => {
         this.rev++;
     };
     /** `__anotherOverLockScreen` as it was before the gate took it, if anyone listened. */
@@ -231,19 +309,28 @@ export class AimStorageGate extends LitElement {
         this.#off = this.#control.subscribe(() => this.rev++);
         this.#key = desktopKey(this.store);
         this.#offKey = this.#key.subscribe(() => this.rev++);
+        this.#lockedNow = takeLockedNow();
+        this.#noRelock = takeNoRelock();
         // The device locked: the prompt by itself once more at the next show,
         // even for a cancel answered before (the main tier is closed again).
+        // The screen unlocked: the prompt held while it was locked comes by
+        // itself now (the user, 2026-10-27), and once more after a cancel
+        // or a prompt that failed behind the lock screen.
         const locks = deviceLock(this.store);
         this.#locksSeen = locks.locks;
+        this.#unlocksSeen = locks.unlocks;
         this.#offLocks = locks.subscribe(() => {
-            if (locks.locks === this.#locksSeen) return;
-            this.#locksSeen = locks.locks;
-            this.#autoCall = false;
-            this.#autoMigrate = false;
+            if (locks.locks !== this.#locksSeen || locks.unlocks !== this.#unlocksSeen) {
+                this.#locksSeen = locks.locks;
+                this.#unlocksSeen = locks.unlocks;
+                this.#autoCall = false;
+                this.#autoMigrate = false;
+            }
             this.rev++;
         });
         if (this.#key.present) void this.#key.probePresence();
         if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#onVisible);
+        if (typeof window !== 'undefined') window.addEventListener('focus', this.#onFocus);
         // A call answered over the lock screen while the gate is up: told
         // to the gate, and on to whoever listened before.
         const cbs = androidCallbacks();
@@ -257,6 +344,7 @@ export class AimStorageGate extends LitElement {
         this.#offKey?.();
         this.#offLocks?.();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
+        if (typeof window !== 'undefined') window.removeEventListener('focus', this.#onFocus);
         const cbs = androidCallbacks();
         if (cbs.__anotherOverLockScreen === this.#onOverLock) {
             if (this.#prevOverLock) cbs.__anotherOverLockScreen = this.#prevOverLock;
@@ -313,12 +401,28 @@ export class AimStorageGate extends LitElement {
         }
         const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const step = this.#control?.tierStep ?? '';
-        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && this.#presenceReady()) {
+        if (this.status === 'unlocked') this.#lockedNow = this.#noRelock = false;
+        // The phone locked and the shell opens the messages again by itself
+        // at the unlock (DeviceLock.kt): no prompt meanwhile; it asks the
+        // gate to look again (`__anotherRelock`) once it tried.
+        // The screen is locked (state/device-lock.ts `screenLocked`): a
+        // page reloaded under the Mac's lock screen is still "in sight" to
+        // WebKit, and a prompt there fails and uses up the one (the user,
+        // 2026-10-27, "Mac: after screen lock"). It comes at the unlock.
+        const screenLocked = deviceLock(this.store).screenLocked;
+        // The wait for the silent reopen starts at the unlock, not at the lock.
+        this.#control?.holdRelockWait(screenLocked || overLock);
+        const relock = !!this.#control?.relockPending;
+        // Windows Hello's dialog opens behind a window that does not have
+        // the focus, where nobody sees it: the gate's own prompt waits for
+        // the focus there.
+        const focused = !this.#desktop() || this.#key!.os !== 'windows' || typeof document === 'undefined' || document.hasFocus();
+        if (inSight && focused && !overLock && !screenLocked && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
             this.#autoCall = true;
-            void this.#unlockMain();
+            void this.#unlockMain(true);
         }
         if (step !== 'migrate') this.#autoMigrate = false;
-        if (inSight && !overLock && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
+        if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
             this.#autoMigrate = true;
             void this.#migrate();
         }
@@ -340,9 +444,20 @@ export class AimStorageGate extends LitElement {
         return !!(this.#key?.mainTrying || this.#control?.mainTrying);
     }
 
+    /** The presence key's failure as a word (storage.ts MainFailure). */
+    #presenceFailure(): string {
+        return (this.#desktop() ? this.#key?.mainFailure : this.#control?.mainFailure) ?? '';
+    }
+
     /** Why the presence key did not open the messages: the gate asks for the passphrase then, or offers a start over. */
     #presenceError(): string {
         return (this.#desktop() ? this.#key?.mainError : this.#control?.mainError) ?? '';
+    }
+
+    /** Which key-loss warning this device's encryption gets (`keyLossText`). */
+    #keyLossWhere(c: StorageControl): 'desktop' | 'phone-lock' | 'phone' {
+        if (this.#desktop()) return 'desktop';
+        return c.deviceTiers && c.deviceHardware === true ? 'phone-lock' : 'phone';
     }
 
     /** Where no hardware holds the key to the person: the gate and Preferences say so. */
@@ -370,9 +485,13 @@ export class AimStorageGate extends LitElement {
     }
 
     /** The presence key's prompt, then the messages. */
-    async #unlockMain(): Promise<void> {
-        if (this.#desktop()) await this.#key!.unlockMainOnce(t('Unlock another.im'));
-        else await this.#control!.unlockMainWithDevice();
+    /** The presence key's prompt; `auto` the gate's own, which the shell refuses behind the lock screen. */
+    async #unlockMain(auto = false): Promise<void> {
+        if (this.#desktop()) {
+            await this.#key!.unlockMainOnce(t('Unlock another.im'), auto);
+            // The screen locked as the gate drew (Win+L): held to the unlock.
+            if (this.#key!.mainHeld) deviceLock(this.store).screenOff();
+        } else await this.#control!.unlockMainWithDevice();
     }
 
     /** Split the store from before the split, behind the presence key's prompt. */
@@ -416,12 +535,14 @@ export class AimStorageGate extends LitElement {
         const s = this.status;
         if (c?.tierStep === 'encrypt') return this.#encryptingCard(c);
         if (c && this.confirmStartOver) return this.#startOverCard(c);
+        // Unlocked, the messages about to open again without a prompt: the plain wait.
+        if (c && s === 'call' && c.relockPending && !c.overLockScreen) return this.#loading();
         if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
         if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && (c.deviceTrying || this.#key?.trying || !c.slotsKnown))) {
-            return html`<p class="plain">${t('Opening your message store…')}</p>`;
+            return this.#loading();
         }
         // This device's key is the store's only one and it did not open it.
         if (unlocking && c.slots.includes('device') && !c.hasPassphrase) return this.#lostCard(c);
@@ -508,15 +629,10 @@ export class AimStorageGate extends LitElement {
      */
     #lockedCard(c: StorageControl, call: boolean) {
         const migrating = !!this.#key?.migrating || (c.busy && !call);
-        if (migrating || this.#presenceTrying()) {
-            return html`<div class="card" role="dialog" aria-modal="true" aria-label=${t('Your messages are locked')}>
-                <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
-                ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
-                <p class="plain">${t('Opening your message store…')}</p>
-                ${migrating ? this.#bar(c) : nothing}
-            </div>`;
-        }
-        const why = this.#presenceError() || (call ? c.error : '');
+        if (migrating || this.#presenceTrying()) return this.#loading(migrating ? c : null);
+        // A passphrase just refused is said first: the presence key's
+        // reason stands while it is the passphrase that was tried.
+        const why = (call ? c.error : '') || this.#presenceError();
         // The desktop's probe has not answered yet: neither the button nor
         // the field, so the field does not flash up for a computer whose
         // presence key is about to prompt (finding 15).
@@ -526,7 +642,10 @@ export class AimStorageGate extends LitElement {
         const stuck = call && !probing && c.slotsKnown && (!!this.#presenceError() || !this.#presenceReady());
         const wantsPassphrase = stuck && c.mainHasPassphrase;
         // Nothing else opens them: Start over, behind its confirm.
-        const startOver = stuck && !c.mainHasPassphrase;
+        // Not for a platform that cannot ask just now (Hello over a remote
+        // session, a TPM lockout): that passes, and starting over loses
+        // every message.
+        const startOver = stuck && !c.mainHasPassphrase && this.#presenceFailure() !== 'unavailable';
         const note = this.#notHardware();
         // Over the phone's lock screen the prompt cannot be had: said, and the button waits.
         const overLock = c.overLockScreen;
@@ -534,6 +653,9 @@ export class AimStorageGate extends LitElement {
             <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
             ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
             ${overLock ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>` : nothing}
+            ${call && this.#noRelock
+                ? html`<p class="blurb no-relock">${t('Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.')}</p>`
+                : nothing}
             ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
             ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
             ${startOver ? html`<p class="blurb lost">${t('Nothing else opens your messages on this device. Try again, or start over: sign in again, or restore a backup.')}</p>` : nothing}
@@ -568,14 +690,30 @@ export class AimStorageGate extends LitElement {
         </form>`;
     }
 
-    /** The store is being encrypted with this device's key, or started over: the migration's progress. */
+    /**
+     * The store is being encrypted with this device's key, or started over:
+     * the wait, with the migration's progress and, while it encrypts, the
+     * one line that says what loses the key (audit 2026-10-26, finding 5,
+     * the user's "Warn and explain": where the encryption is made).
+     */
     #encryptingCard(c: StorageControl) {
-        if (!c.busy && !c.startingOver) return html`<p class="plain">${t('Opening your message store…')}</p>`;
-        const title = c.startingOver && !c.busy ? t('Starting over…') : t('Encrypting your data…');
-        return html`<div class="card encrypting" role="dialog" aria-modal="true" aria-label=${title}>
-            <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
-            <p class="blurb">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>
-            ${this.#bar(c)}
+        if (!c.busy) return this.#loading();
+        return this.#loading(c, c.startingOver ? '' : keyLossText(this.#keyLossWhere(c)));
+    }
+
+    /**
+     * Every wait that asks nothing (the user, 2026-10-27, of "Decrypting
+     * database…": "just use minimalistic loading screen"): a spinner and
+     * "Loading…" in the middle of the theme's background, and under them
+     * the migration's bar when `c` is given (an encryption or a split),
+     * and a `note` in small print.
+     */
+    #loading(c: StorageControl | null = null, note = '') {
+        return html`<div class="loading" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <p>${t('Loading…')}</p>
+            ${c ? this.#bar(c) : nothing}
+            ${note ? html`<p class="blurb key-loss">${note}</p>` : nothing}
         </div>`;
     }
 

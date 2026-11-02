@@ -47,6 +47,40 @@ class PushConnectTest {
     assertEquals(setOf("push_connect"), ctx.prefs.keys)
   }
 
+  @Test fun aChatReadElsewhereLosesItsKeptSummaryAndNoOtherDoes() {
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 2), false, t0)
+    PushConnect.remember(ctx, push("ann@example.org", "team@rooms.example.org"), false, t0)
+    // the page's spelling of the account, a room's ?join: the same chat
+    PushConnect.forget(ctx, "Ann@Example.org\u001fBob@Example.org")
+    assertEquals(listOf("team@rooms.example.org"), PushConnect.pending(ctx).map { it.jid })
+    PushConnect.forget(ctx, "ann@example.org\u001fteam@rooms.example.org?join")
+    assertTrue(PushConnect.pending(ctx).isEmpty())
+    // nothing kept: nothing written
+    PushConnect.forget(ctx, "ann@example.org\u001fbob@example.org")
+    assertTrue(PushConnect.pending(ctx).isEmpty())
+  }
+
+  @Test fun aSummarySentQuietlyKeepsItsFlagForTheRunsFallback() {
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org").copy(silent = true), false, t0)
+    PushConnect.remember(ctx, push("ann@example.org", "carol@example.org"), false, t0)
+    val all = PushConnect.take(ctx, t0 + 1)
+    assertTrue(all.first { it.jid == "bob@example.org" }.silent)
+    assertFalse(all.first { it.jid == "carol@example.org" }.silent)
+    // not the mute's quiet: that is apart
+    assertFalse(all.first { it.jid == "bob@example.org" }.quiet)
+  }
+
+  @Test fun aNotifySentQuietlySaysSoHoweverTheWireSpellsIt() {
+    val chats = mapOf("bob@example.org" to PushConnect.Chat("Bob", false))
+    for (v in listOf("true", "1", "\"1\"")) {
+      val n = PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","nick":"bob","body":"night","silent":$v}"""), chats, emptyMap(), t0)!!
+      assertTrue(v, n.silent)
+      assertEquals("night", n.text)
+    }
+    assertFalse(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"x"}"""), chats, emptyMap(), t0)!!.silent)
+    assertFalse(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"x","silent":false}"""), chats, emptyMap(), t0)!!.silent)
+  }
+
   @Test fun theBackendsFramesAreReadAsTheWireWritesThem() {
     assertEquals(PushConnect.Frame.Result("headless-status", "plaintext"), PushConnect.parse("""["result","headless-status","plaintext"]"""))
     assertEquals(PushConnect.Frame.Error("headless-accounts", "no"), PushConnect.parse("""["error","headless-accounts","no"]"""))
@@ -229,36 +263,36 @@ class PushConnectTest {
     assertEquals("no enabled account", none.over(t0 + 10, false))
   }
 
-  @Test fun aRunWhoseStoreOpenedForCallsOnlyIsBrokenAndShowsTheSummaries() {
-    // the status asked again after `unlock {key}`: a split store says `call`
-    assertEquals(PushConnect.CALL_ONLY, PushConnect.afterUnlock("call"))
-    assertEquals("the store opened for calls only", PushConnect.CALL_ONLY)
+  @Test fun aRunWhoseStoreOpenedForCallsOnlyGoesOnAndShowsTheSummaries() {
+    // the status asked again after `unlock {key}`: a split store says
+    // `call`, where the run goes on sealing (the user, 2026-10-27)
+    assertNull(PushConnect.afterUnlock("call"))
     assertNull(PushConnect.afterUnlock("unlocked"))
     assertNull(PushConnect.afterUnlock("plaintext"))
     assertEquals("the store is locked (locked)", PushConnect.afterUnlock("locked"))
 
     val run = PushConnect.Run(t0)
-    run.broke(PushConnect.afterUnlock("call")!!)
-    assertEquals(PushConnect.CALL_ONLY, run.over(t0 + 10, false))
+    run.callOnly = true
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0 + 10)
+    run.catchup("ann@example.org", true, t0 + 20)
+    assertEquals("done", run.over(t0 + 20 + PushConnect.QUIET_MS, false))
+    // Settled, but nothing read: the summaries are the notices.
+    assertFalse(run.succeeded("ann@example.org", t0 + 20 + PushConnect.QUIET_MS))
     val left = run.fallback(listOf(pending("ann@example.org", "bob@example.org"), pending("ann@example.org", "carol@example.org")), t0 + 10)
     assertEquals(listOf("bob@example.org", "carol@example.org"), left.map { it.jid })
   }
 
-  @Test fun aSplitStoreBreaksTheRunBeforeAnyUnlock() {
-    // `storage info` asked first (the review of 2026-10-20): split means
-    // the call tier at most, so nothing is unlocked and nothing connects
-    assertEquals(PushConnect.CALL_ONLY, PushConnect.beforeUnlock(JSONObject().put("status", "locked").put("split", true)))
-    assertEquals(PushConnect.CALL_ONLY, PushConnect.beforeUnlock(JSONObject().put("split", 1)))
-    assertNull(PushConnect.beforeUnlock(JSONObject().put("status", "locked").put("split", false)))
-    // an older backend's answer without `split`, or none at all: on to the status
-    assertNull(PushConnect.beforeUnlock(JSONObject().put("status", "locked")))
-    assertNull(PushConnect.beforeUnlock(null))
-    assertNull(PushConnect.beforeUnlock("locked"))
-
-    val run = PushConnect.Run(t0)
-    run.broke(PushConnect.beforeUnlock(JSONObject().put("split", true))!!)
-    assertEquals(PushConnect.CALL_ONLY, run.over(t0 + 1, false))
-    assertEquals(1, run.fallback(listOf(pending("ann@example.org", "bob@example.org")), t0 + 1).size)
+  @Test fun aSplitStoreIsACallTierRun() {
+    // `storage info` asked first: split means the call tier, where the
+    // run seals; nothing more is opened
+    assertTrue(PushConnect.callOnly(JSONObject().put("status", "locked").put("split", true)))
+    assertTrue(PushConnect.callOnly(JSONObject().put("split", 1)))
+    assertFalse(PushConnect.callOnly(JSONObject().put("status", "locked").put("split", false)))
+    // an older backend's answer without `split`, or none at all: the status after the unlock says
+    assertFalse(PushConnect.callOnly(JSONObject().put("status", "locked")))
+    assertFalse(PushConnect.callOnly(null))
+    assertFalse(PushConnect.callOnly("locked"))
   }
 
   @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {

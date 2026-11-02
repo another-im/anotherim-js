@@ -83,7 +83,8 @@ async function prime(): Promise<void> {
 }
 
 
-function pack(id: string, name: string, summary: string, color: (i: number) => string, names: string[][]): StickerPack {
+/** A pack whose pictures are at `host`: our own server's for the catalogue's and ours, Mira's for hers (a contact on another server). */
+function pack(id: string, name: string, summary: string, color: (i: number) => string, names: string[][], host = 'stickers.mock.another.im'): StickerPack {
     const stickers: Sticker[] = names.map(([desc, ...suggest], i) => {
         const sid = `${id}-${i}`;
         return {
@@ -92,7 +93,7 @@ function pack(id: string, name: string, summary: string, color: (i: number) => s
             mime: 'image/png',
             name: desc,
             suggest,
-            url: face(color(i), i % 4, `https://stickers.mock.another.im/${encodeURIComponent(sid)}.png`),
+            url: face(color(i), i % 4, `https://${host}/${encodeURIComponent(sid)}.png`),
             width: 96,
             height: 96,
             size: 2048,
@@ -145,7 +146,7 @@ function world(ctx: MockContext): StickerState {
                     ['\u{1f41f}', 'fish'],
                     ['\u{1f422}', 'turtle'],
                     ['\u{1f99f}', 'mosquito'],
-                ]),
+                ], 'stickers.example.org'),
             ],
         };
         ctx.state.set('stickers', s);

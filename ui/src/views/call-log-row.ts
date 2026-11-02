@@ -70,8 +70,17 @@ export class AimCallLogRow extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            /* One line, cut short when the bubble is narrower than it (a
+               phone under a large interface scale): it ran under the button. */
             .meta {
                 white-space: nowrap;
+                min-width: 0;
+            }
+
+            .when {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             .arrow {
@@ -97,8 +106,10 @@ export class AimCallLogRow extends LitElement {
                 color: color-mix(in srgb, var(--negative) 70%, var(--bubble-out-text));
             }
 
-            /* A little into the bubble's padding, so the bubble is no
-               taller than its two lines need. */
+            /* A little into the bubble's padding above and below, so the
+               bubble is no taller than its two lines need; not past its
+               content's right edge, where it poked out of the bubble's
+               box (the UI audit of 2026-10-27, C5). */
             .back {
                 flex: 0 0 auto;
                 display: inline-flex;
@@ -106,7 +117,7 @@ export class AimCallLogRow extends LitElement {
                 justify-content: center;
                 width: 36px;
                 height: 36px;
-                margin: -4px -6px -4px 0;
+                margin: -4px 0;
                 padding: 0;
                 border: 0;
                 border-radius: 50%;

@@ -20,6 +20,7 @@ import type {
     MatrixTrust,
     Mention,
     MessageOwnReadReply,
+    MessageReader,
     MessageRevision,
     Mood,
     MoodValue,
@@ -30,7 +31,9 @@ import type {
     OmemoWipe,
     PendingUpload,
     PinnedMessage,
+    ScheduleSupport,
     ServerInfo,
+    Status,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -81,11 +84,11 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
  * the backend names it.
  *
  * The method list is anotherim-desktop's -- the C++ side is the complete surface,
- * because QML reaches the backend only through the models (README.md §4.5).
+ * because QML reaches the backend only through the models (libtacky's docs/using.md, "Requests, replies, events").
  * Anything the Qt client calls, this client may call; anything it does not is
  * not guaranteed to have a schema on the far side.
  *
- * Two rules from §4.5 are encoded here rather than left to callers:
+ * Two rules of that protocol are encoded here rather than left to callers:
  *
  * - the account key is **`acc`**, never `jid`;
  * - `account.add`, `account.enable` and `account.disable` are **notifies**,
@@ -354,6 +357,21 @@ export class TackyApi {
      */
     storageUnlockWithKey(key: string, mainKey?: string): Promise<unknown> {
         return this.wire.storage.unlock(mainKey ? { key, mainKey } : { key });
+    }
+
+    /**
+     * Close the main tier of an unlocked split store (`storage close_main`):
+     * its stores shut and its key dropped, the accounts kept connected in
+     * the call tier; libtacky then tells `storage <Locked> -reason main`.
+     * A call or a transfer under way holds the close until it ends.
+     */
+    storageCloseMain(): Promise<unknown> {
+        return this.wire.storage.close_main({});
+    }
+
+    /** Call a close of the main tier that waits on a call or a transfer off (`storage close_main -cancel 1`); `closed` says whether it went already. */
+    storageCloseMainCancel(): Promise<unknown> {
+        return this.wire.storage.close_main({ cancel: true });
     }
 
     /**
@@ -716,17 +734,55 @@ export class TackyApi {
         acc: string,
         jid: string,
         body: string,
-        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } = {},
+        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } & SendOptions = {},
     ): Promise<number> {
         return this.wire.message.send<number>({
             acc,
             chat: jid,
             body,
+            ...sendOptions(opts),
+            ...(opts.linkPreview === false ? { link_preview: 0 as const } : {}),
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
             ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
             ...(opts.thread ? { thread: opts.thread } : {}),
             ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
         });
+    }
+
+    // -- scheduled messages (urn:tacky:schedule:0, libtacky 1.1.4) --------
+
+    /**
+     * Whether messages to the chat can be scheduled, and the latest time its
+     * scheduler takes (`max_at`, microseconds); `reason` when not (`secret`,
+     * `pm`, `not_subscribed`, `unsupported`, `offline`).
+     */
+    scheduleSupported(acc: string, jid: string): Promise<ScheduleSupport> {
+        return this.wire.schedule.supported<ScheduleSupport>({ acc, chat: jid });
+    }
+
+    /** The chat's scheduled messages by their time (every chat's without `jid`). */
+    async scheduleList(acc: string, jid = ''): Promise<Message[]> {
+        const r = await this.wire.schedule.list<Message[]>(jid ? { acc, chat: jid } : { acc });
+        return Array.isArray(r) ? r : [];
+    }
+
+    /** A scheduled message's new words, new time, or both. */
+    scheduleEdit(acc: string, jid: string, timestamp: number, change: { body?: string; at?: number }): Promise<string> {
+        return this.wire.schedule.edit<string>({
+            acc,
+            chat: jid,
+            timestamp,
+            ...(change.body !== undefined ? { body: change.body } : {}),
+            ...(change.at ? { at: Math.round(change.at) } : {}),
+        });
+    }
+
+    scheduleCancel(acc: string, jid: string, timestamp: number): Promise<string> {
+        return this.wire.schedule.cancel<string>({ acc, chat: jid, timestamp });
+    }
+
+    scheduleSendNow(acc: string, jid: string, timestamp: number): Promise<string> {
+        return this.wire.schedule.send_now<string>({ acc, chat: jid, timestamp });
     }
 
     /** The chat's XEP-0201 threads, newest activity first, roots included where stored. */
@@ -762,6 +818,15 @@ export class TackyApi {
      */
     messageRevisions(acc: string, jid: string, timestamp: number): Promise<MessageRevision[]> {
         return this.wire.message.revisions<MessageRevision[]>({ acc, chat: jid, timestamp });
+    }
+
+    /**
+     * Who read a room (libtacky 1.1.14, `message readers`): each occupant's
+     * newest displayed marker, newest first; with `timestamp`, only those
+     * who read that message. A 1:1 chat answers [].
+     */
+    messageReaders(acc: string, jid: string, timestamp = 0): Promise<MessageReader[]> {
+        return this.wire.message.readers<MessageReader[]>({ acc, chat: jid, ...(timestamp ? { timestamp } : {}) });
     }
 
     /**
@@ -846,11 +911,28 @@ export class TackyApi {
             /** A picture's or a video's size in pixels (XEP-0446), a video note's square. */
             width?: number;
             height?: number;
-        },
-    ): void {
-        this.wire.tell.message.send_file({
+            /** The file's SHA-256, base64 (libtacky 1.1.5): what a url share needs for anotherim-desktop to take it. */
+            hash?: string;
+            /** Words under the file (libtacky 1.1.5): sent after it as its caption (XEP-0367). */
+            caption?: string;
+            /** The message this one answers: carried by the caption when there is one. */
+            replyTo?: number;
+            /** Mentions in the caption (code points into it): they ride on the caption message. */
+            mentions?: Mention[];
+        } & SendOptions,
+    ): Promise<unknown> | undefined {
+        // A scheduled one is a request: libtacky refuses it now and keeps
+        // nothing ({SCHEDULE TOO_FAR|NOT_READY|...}), and the page puts the
+        // draft back on that answer (the audit of 2026-10-26, finding 8).
+        // A plain send stays the notify it always was.
+        const args = {
+            ...(share.hash ? { hash: share.hash } : {}),
+            ...(share.caption?.trim() ? { caption: share.caption } : {}),
+            ...(share.replyTo ? { reply_to_ts: share.replyTo } : {}),
+            ...(share.caption?.trim() && share.mentions?.length ? { mentions: share.mentions } : {}),
             acc,
             chat: jid,
+            ...sendOptions(share),
             url: share.url,
             ...(share.path ? { path: share.path } : {}),
             name: share.name ?? '',
@@ -861,7 +943,10 @@ export class TackyApi {
             'thumb-height': share.thumbHeight ?? 0,
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
-        });
+        };
+        if (share.at) return this.wire.message.send_file(args);
+        this.wire.tell.message.send_file(args);
+        return undefined;
     }
 
     /**
@@ -871,13 +956,26 @@ export class TackyApi {
      * by one and the caption after; either way every row comes back as
      * `message <New>`.
      */
-    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = ''): void {
-        this.wire.tell.message.send_album({
+    messageSendAlbum(
+        acc: string,
+        jid: string,
+        files: AlbumShare[],
+        caption = '',
+        replyTo = 0,
+        mentions: Mention[] = [],
+        opts: SendOptions = {},
+    ): Promise<unknown> | undefined {
+        // Scheduled: a request, as `messageSendFile`'s.
+        const args = {
             acc,
             chat: jid,
+            ...sendOptions(opts),
             caption,
+            ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...(caption.trim() && mentions.length ? { mentions } : {}),
             files: files.map((f) => ({
                 ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
+                ...(f.hash && !f.path ? { hash: f.hash } : {}),
                 name: f.name ?? '',
                 size: f.size ?? '',
                 mime: f.mime ?? '',
@@ -885,7 +983,10 @@ export class TackyApi {
                 ...(f.duration ? { duration: Math.round(f.duration) } : {}),
                 ...(f.width && f.height ? { width: Math.round(f.width), height: Math.round(f.height) } : {}),
             })),
-        });
+        };
+        if (opts.at) return this.wire.message.send_album(args);
+        this.wire.tell.message.send_album(args);
+        return undefined;
     }
 
     /**
@@ -930,6 +1031,19 @@ export class TackyApi {
     /** Stop a transfer, in either direction. */
     fileCancel(acc: string, id: number): void {
         this.wire.file.cancel({ acc, id });
+    }
+
+    /**
+     * Have the backend fetch a file to its own store (`file download`) and
+     * wait for it: what a Telegram secret chat's `mtproto:` file needs
+     * before `fileRead`, since only the backend can ask the gateway for it.
+     * Answers the local path, '' for a file kept encrypted at rest (always
+     * so for an `mtproto:` file since libtacky 1.1.3, unless attachments
+     * are kept decrypted); a failure is the error reply. Untimed
+     * (`Backend.UNTIMED`): the backend bounds the transfer itself.
+     */
+    async fileDownload(acc: string, url: string): Promise<string> {
+        return String((await this.wire.file.download<string>({ acc, url })) ?? '');
     }
 
     /**
@@ -1047,6 +1161,31 @@ export class TackyApi {
         return this.wire.mood.clear({ acc });
     }
 
+    // -- the one status (libtacky's status module, since 1.1.7) ---------
+
+    /**
+     * A JID's one status, ours included: their mood's text, else the
+     * presence <status/> of the device they used last that has one; all ''
+     * for none. A leading emoji comes apart as `emoji`.
+     */
+    statusGet(acc: string, jid: string): Promise<Status> {
+        return this.wire.status.get<Status>({ acc, jid });
+    }
+
+    /**
+     * Set our one status: published as our mood (<undefined/> with the line
+     * "EMOJI TEXT"), which every device of ours mirrors into its presence
+     * <status/>, so a client that reads only presence sees it too.
+     */
+    statusSet(acc: string, emoji: string, text: string): Promise<unknown> {
+        return this.wire.status.set({ acc, ...(emoji ? { emoji } : {}), ...(text ? { text } : {}) });
+    }
+
+    /** Take our status back: an empty <mood/>, and every device's presence status empties. */
+    statusClear(acc: string): Promise<unknown> {
+        return this.wire.status.clear({ acc });
+    }
+
     // -- MUC -----------------------------------------------------------
 
     mucOccupants(acc: string, jid: string): Promise<Occupant[]> {
@@ -1057,14 +1196,25 @@ export class TackyApi {
 
     /**
      * Another JID's vCard name fields out of `vcard fetch`'s VcardCard:
-     * {fn, given, family, nickname}, each empty when they published none. A
-     * field the backend leaves out reads as empty. The card's other fields
-     * (email and tel lists, org, title, url, ...) are not shown yet.
+     * {fn, given, family, nickname} and what a gateway's contact card adds
+     * (desc, tel, bday, url), each empty when they published none. A field
+     * the backend leaves out reads as empty; email, org, title and role are
+     * not shown yet.
      */
     async vcardFetch(acc: string, jid: string): Promise<VCardName> {
         const v = await this.wire.vcard.fetch<VcardCard>({ acc, jid });
-        const pick = (k: keyof VCardName) => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
-        return { fn: pick('fn'), given: pick('given'), family: pick('family'), nickname: pick('nickname') };
+        const pick = (k: 'fn' | 'given' | 'family' | 'nickname' | 'desc' | 'bday' | 'url') => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
+        const tel = Array.isArray(v?.tel) ? v.tel.map(String).filter((x) => x.trim() !== '') : [];
+        return {
+            fn: pick('fn'),
+            given: pick('given'),
+            family: pick('family'),
+            nickname: pick('nickname'),
+            desc: pick('desc'),
+            tel,
+            bday: pick('bday'),
+            url: pick('url'),
+        };
     }
 
     // -- registration --------------------------------------------------
@@ -1387,23 +1537,6 @@ export class TackyApi {
         this.wire.setting.set({ key, value });
     }
 
-    // -- autofetch: the auto-download hosts (autofetch.tcl) -------------
-
-    /** The hosts whose files are fetched without asking, lowercase, in the order added; one list for every account, synced to the user's other devices. */
-    autofetchHosts(): Promise<string[]> {
-        return this.wire.autofetch.hosts<string[]>();
-    }
-
-    /** List a host (a URL's host name, exactly: a subdomain is a host of its own); answers the list, and `autofetch <Changed>` follows when it was not listed. */
-    autofetchAdd(host: string): Promise<string[]> {
-        return this.wire.autofetch.add<string[]>({ host });
-    }
-
-    /** Take a host off the list; answers the list, and `autofetch <Changed>` follows when it was listed. */
-    autofetchRemove(host: string): Promise<string[]> {
-        return this.wire.autofetch.remove<string[]>({ host });
-    }
-
     // -- audio (calls) -------------------------------------------------
 
     audioEnumerateDevices(): Promise<{ capture: AudioDevice[]; playback: AudioDevice[] }> {
@@ -1483,6 +1616,16 @@ export class TackyApi {
     /** The camera on or off on a live video call, where the backend owns it; the peer is told (a Jingle <mute/>). */
     callsSetVideo(acc: string, sid: string, on: boolean): Promise<string> {
         return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0 });
+    }
+
+    /**
+     * Tell the peer we stopped (or started again) sending one medium: a
+     * Jingle <mute/> or <unmute/> session-info, which its screen shows. With
+     * the native engine the backend also silences that medium for the call.
+     * Refused while the call has no session on the wire yet.
+     */
+    callsSetMute(acc: string, sid: string, media: 'audio' | 'video', on: boolean): Promise<string> {
+        return this.wire.calls.set_mute<string>({ acc, sid, media, on: on ? 1 : 0 });
     }
 
     /** Every call in flight for an account: what a page that reloaded has to ask. */
@@ -1570,6 +1713,8 @@ export interface AlbumShare {
     duration?: number;
     width?: number;
     height?: number;
+    /** A url file's SHA-256, base64 (libtacky 1.1.5): without it the album goes as separate files. */
+    hash?: string;
 }
 
 /** Whether `b` opens like an image a thumbnail is kept as: PNG, JPEG, GIF, WebP, AVIF or BMP. */
@@ -1601,4 +1746,30 @@ export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     } catch {
         return b;
     }
+}
+
+/**
+ * How a send goes out besides its content (libtacky 1.1.4): `silent` asks
+ * the recipient's client and push to announce it quietly
+ * (urn:tacky:silent:0); `at` (microseconds) hands it to the chat's
+ * scheduler to be sent then (urn:tacky:schedule:0) instead of now.
+ */
+export interface SendOptions {
+    silent?: boolean;
+    at?: number;
+    /**
+     * `false`: the words go without a XEP-0511 preview, nothing fetched
+     * (the composer's chip removed, state/link-previews.ts); libtacky reads
+     * it only under `link_previews` `always`. A message's own; files and
+     * albums take no such option.
+     */
+    linkPreview?: boolean;
+}
+
+/** The send's `silent` and `at`, each only when set: a send without them is as before. */
+export function sendOptions(o: SendOptions): { silent?: 1; at?: number } {
+    return {
+        ...(o.silent ? { silent: 1 as const } : {}),
+        ...(o.at ? { at: Math.round(o.at) } : {}),
+    };
 }

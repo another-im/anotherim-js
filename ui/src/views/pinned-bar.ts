@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { Message } from '../protocol/model.js';
-import { messageBody } from '../protocol/model.js';
+import { messageBody, retractedWords } from '../protocol/model.js';
 import { pins } from '../state/pins.js';
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
@@ -16,7 +16,9 @@ import { sharedStyles } from './shared-styles.js';
  * more -- a tap going to it and, on the next tap, to the one pinned before,
  * and a cross that unpins the one shown. A pin made on another device for a
  * message this one has not fetched yet is neither shown nor counted. Pins are
- * this account's own (state/pins.ts): the peer sees nothing.
+ * this account's own (state/pins.ts): the peer sees nothing. The words come
+ * from the row the chat has loaded, else from the row pins.ts reads from the
+ * store and keeps.
  */
 @customElement('aim-pinned-bar')
 export class AimPinnedBar extends LitElement {
@@ -76,7 +78,7 @@ export class AimPinnedBar extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
     @property({ type: String }) acc = '';
     @property({ type: String }) jid = '';
-    /** The rows the chat has loaded, for the shown pin's words. */
+    /** The rows the chat has loaded, for the shown pin's words (else pins.ts reads and keeps the row). */
     @property({ attribute: false }) messages: readonly Message[] = [];
 
     /** Which pin is shown: 0 the newest, 1 the one pinned before it, ... */
@@ -111,9 +113,17 @@ export class AimPinnedBar extends LitElement {
         if (!shown.length) return nothing;
         const at = this.at % shown.length;
         const pin = shown[at]!;
-        const row = this.messages.find((m) => m.timestamp === pin.timestamp);
+        // The row loaded in the chat, else the one kept from the store: a pin
+        // beyond the window, or one the window let go after a jump, still
+        // has its words. "Further up" only where the store has no row at
+        // its stamp; nothing while that is being read.
+        const p = pins(store);
+        const loaded = this.messages.find((m) => m.timestamp === pin.timestamp);
+        if (loaded) p.remember(this.acc, this.jid, loaded);
+        const row = loaded ?? p.row(this.acc, this.jid, pin.timestamp);
         // A tombstone has no body: the words its row shows, not "Attachment".
-        const words = !row ? t('A message further up') : row.retracted ? t('Message retracted') : messageBody(row) || t('Attachment');
+        const words =
+            row === undefined ? '' : !row ? t('A message further up') : row.retracted ? retractedWords(row) : messageBody(row) || t('Attachment');
         const label = shown.length > 1 ? t('Pinned message {n} of {count}', { n: at + 1, count: shown.length }) : t('Pinned message');
         return html`<div class="bar" role="region" aria-label=${t('Pinned messages')}>
             <button type="button" class="go" title=${t('Go to the pinned message')} @click=${() => this.#go(pin.timestamp, shown.length)}>

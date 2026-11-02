@@ -3,6 +3,12 @@ import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
+import type { SendOptions } from '../protocol/api.js';
+import { schedule } from './schedule.js';
+import { fitMentions } from './mentions.js';
+import { errorText } from './observable.js';
+import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
+import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -41,7 +47,25 @@ export interface Draft {
     reply: ReplyTarget | null;
     /** The stamp of the own message being edited, or 0. */
     editing: number;
+    /**
+     * The message being edited is a scheduled one (`schedule list`), not one
+     * of the history: Send saves its words with `schedule edit`.
+     */
+    scheduled?: boolean;
+    /**
+     * The edit is of a media row's caption (libtacky 1.1.5's `message
+     * set_caption`): Edit caption or Add caption from its menu. Words or
+     * none: an empty caption removes it.
+     */
+    caption?: boolean;
     tray: QueuedFile[];
+    /**
+     * Messages picked in the forward picker for this chat alone, waiting
+     * over the composer for a comment (state/forward.ts): Send sends the
+     * words, then them. Exclusive with a reply, as in Telegram; an edit
+     * covers it while it is up and leaves it for after.
+     */
+    forward?: PendingForward | null;
     /**
      * When the words last changed, ms since the epoch: typed here, now;
      * taken from another device, its draft's stamp (0 when it had none).
@@ -51,7 +75,12 @@ export interface Draft {
     at: number;
 }
 
+/** How long words go when the reader was asked (state/long-message.ts): as a text file, or split. */
+export type LongWay = 'file' | 'split';
+
 const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [], at: 0 };
+/** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
+export const REPLY_KEEP_MS = 120_000;
 
 type Listener = () => void;
 
@@ -108,24 +137,88 @@ export class Drafts {
         }
     }
 
-    /** Answer a message: the banner goes up, the draft stays. */
+    /** Answer a message: the banner goes up, the draft stays (a pending forward goes: one or the other). */
     replyTo(acc: string, jid: string, m: Message): void {
         this.cancelEdit(acc, jid);
+        this.#dropThumb(this.get(acc, jid).forward);
         this.#put(acc, jid, {
             reply: { ts: m.timestamp, body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
+            forward: null,
         });
+    }
+
+    /**
+     * Hold a forward over this chat's composer (`from`: the chat the
+     * messages are in, on the same account): the bar goes up in place of a
+     * reply, the words stay. A picture the page drew (`preview.src`, an
+     * object URL its chat revokes when left) is copied into one of our own.
+     */
+    forward(acc: string, jid: string, from: string, timestamps: readonly number[], preview: ForwardPreview): void {
+        this.#dropThumb(this.get(acc, jid).forward);
+        const { src, ...shown } = preview;
+        const pending: PendingForward = { ...shown, chat: from, timestamps: [...timestamps] };
+        this.#put(acc, jid, { forward: pending, reply: null });
+        if (!pending.thumb && src) void this.#copyThumb(acc, jid, pending, src);
+    }
+
+    /** Drop the forward waiting over this chat's composer. */
+    cancelForward(acc: string, jid: string): void {
+        const f = this.get(acc, jid).forward;
+        if (!f) return;
+        this.#dropThumb(f);
+        this.#put(acc, jid, { forward: null });
+    }
+
+    async #copyThumb(acc: string, jid: string, pending: PendingForward, src: string): Promise<void> {
+        let url = '';
+        try {
+            const blob = await (await fetch(src)).blob();
+            url = URL.createObjectURL(blob);
+        } catch {
+            return;
+        }
+        // Still the same forward: else the copy has nobody to show it.
+        if (this.get(acc, jid).forward !== pending) {
+            URL.revokeObjectURL(url);
+            return;
+        }
+        this.#put(acc, jid, { forward: { ...pending, thumb: url } });
+    }
+
+    #dropThumb(f: PendingForward | null | undefined): void {
+        if (f?.thumb.startsWith('blob:')) URL.revokeObjectURL(f.thumb);
     }
 
     cancelReply(acc: string, jid: string): void {
         if (this.get(acc, jid).reply) this.#put(acc, jid, { reply: null });
     }
 
-    /** Put an own message's words in the field; sending sends an edit. */
+    /** Put an own message's words in the field; sending sends an edit (a file's: its caption, `editCaption`). */
     edit(acc: string, jid: string, m: Message): void {
+        if (m.content?.type === 'media' && !m.sticker) return this.editCaption(acc, jid, m);
         const k = key(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: m.timestamp, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, caption: false, scheduled: false, text: messageBody(m) });
+    }
+
+    /**
+     * Put an own media row's caption in the field (none for Add caption);
+     * sending sets it (`message set_caption`), and sending it empty removes it.
+     */
+    editCaption(acc: string, jid: string, m: Message): void {
+        const k = key(acc, jid);
+        const d = this.get(acc, jid);
+        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, caption: true, scheduled: false, text: messageBody(m) });
+    }
+
+    /** Put a scheduled message's words in the field; Send saves them to it (`schedule edit`). */
+    editScheduled(acc: string, jid: string, m: Message): void {
+        const k = key(acc, jid);
+        const d = this.get(acc, jid);
+        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, scheduled: true, caption: false, text: messageBody(m) });
     }
 
     cancelEdit(acc: string, jid: string): void {
@@ -133,7 +226,7 @@ export class Drafts {
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
-        this.#put(acc, jid, { editing: 0, text: back });
+        this.#put(acc, jid, { editing: 0, scheduled: false, caption: false, text: back });
     }
 
     /** Queue files for the next send, in the order they were picked. */
@@ -160,46 +253,137 @@ export class Drafts {
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
     }
 
-    /** Whether Send would do anything: words, or files in the tray. */
+    /** Whether Send would do anything: words, files in the tray, or a forward waiting. */
     canSend(acc: string, jid: string): boolean {
         const d = this.get(acc, jid);
-        return d.editing ? !!d.text.trim() : !!d.text.trim() || d.tray.length > 0;
+        // A caption may be sent empty: that removes it.
+        if (d.editing && d.caption) return true;
+        return d.editing ? !!d.text.trim() : !!d.text.trim() || d.tray.length > 0 || !!d.forward;
     }
 
     /**
      * Send the open chat's draft, as `ChatSession::sendDraft`: an edit goes
-     * out as an edit; two queued files or more as one album with the words
-     * as its caption; otherwise the file as a message of its own, then the
-     * words, carrying the reply. The banner goes either way: left up, it would thread the next
-     * message instead.
+     * out as an edit, a caption's as `set_caption`; two queued files or more
+     * as one album and one file as a file, the words as their caption under
+     * them and the reply on it (libtacky 1.1.5, anotherim-desktop's captions);
+     * words alone as a message, carrying the reply. The banner goes either
+     * way: left up, it would thread the next message instead. A forward
+     * waiting goes after whatever else is sent, the words being its comment
+     * (state/forward.ts); it is not scheduled (the Send menu offers no
+     * schedule while one waits), and goes with a sound whatever the words do.
      */
-    send(acc: string, jid: string, mentions: Mention[] = []): void {
+    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}, long?: LongWay): void {
         const d = this.get(acc, jid);
-        const body = d.text.trim();
+        let body = d.text.trim();
+        if (d.editing && d.caption) {
+            const ts = d.editing;
+            const fit = fitMentions(body, mentions);
+            this.#store.api.wire.message.set_caption({ acc, chat: jid, timestamp: ts, caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
+                this.#store.ui.toast(errorText(err), 4000);
+            });
+            this.cancelEdit(acc, jid);
+            return;
+        }
         if (d.editing) {
             if (!body) return;
-            this.#store.api.messageEdit(acc, jid, d.editing, body);
+            if (d.scheduled) void schedule(this.#store).edit(acc, jid, d.editing, body);
+            else this.#store.api.messageEdit(acc, jid, d.editing, body);
             // The field gets back what the edit displaced.
             this.cancelEdit(acc, jid);
             return;
         }
-        if (!body && !d.tray.length) return;
-        // Two files or more go as one album with the words as its caption
-        // (anotherim-desktop's albums); a reply stays a message of its own,
-        // since an album carries no reply.
-        const album = d.tray.length >= 2 && !d.reply;
-        if (album) {
-            this.#store.sendAlbum(
-                d.tray.map((f) => f.file),
-                body,
-            );
-        } else if (d.tray.length) {
-            this.#store.sendFile(d.tray.map((f) => f.file));
+        const fwd = d.forward ?? null;
+        if (!body && !d.tray.length && !fwd) return;
+        const replyTo = d.reply?.ts ?? 0;
+        // A scheduled one may be refused at once; its reply banner is
+        // remembered so `restore` can put it back as it was.
+        // Kept a couple of minutes, past any answer's timeout: an accepted
+        // one is never asked for again (the audit of 2026-10-27, U5).
+        const now = Date.now();
+        for (const [k, r] of this.#replies) if (now - r.at > REPLY_KEEP_MS) this.#replies.delete(k);
+        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.ts}`, { reply: d.reply, at: now });
+        // Sent without sound or scheduled (the Send button's menu): the
+        // options go with the files and their caption too (libtacky sends a
+        // scheduled caption a second after its file); a plain send is
+        // called as it always was.
+        const plain = !opts.silent && !opts.at && opts.linkPreview !== false;
+        // Long words (state/long-message.ts), as the reader chose: a text
+        // file among the files, its first line the caption; or numbered
+        // parts after the files, the reply on the first thing sent.
+        const files = d.tray.map((f) => f.file);
+        let parts: ReturnType<typeof splitMessage> = [];
+        if (long === 'file' && body) {
+            files.push(textFile(body));
+            body = textFileCaption(body);
+            mentions = [];
+        } else if (long === 'split' && body) {
+            parts = splitMessage(body, partLimit(longThreshold(learnedLimit(acc))));
+            body = '';
+        }
+        if (files.length >= 2) {
+            if (plain) this.#store.sendAlbum(files, body, replyTo, mentions);
+            else this.#store.sendAlbum(files, body, replyTo, mentions, opts);
+        } else if (files.length) {
+            this.#store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
         }
         for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
-        if (body && !album) this.#store.send(body, d.reply?.ts ?? 0, mentions);
-        this.#put(acc, jid, { text: '', tray: [], reply: null });
+        if (body && !files.length) {
+            if (plain) this.#store.send(body, replyTo, mentions);
+            else this.#store.send(body, replyTo, mentions, opts);
+        }
+        parts.forEach((p, i) => {
+            const reply = i === 0 && !files.length ? replyTo : 0;
+            // Scheduled, each a second after the one before, so they arrive in order.
+            const at = opts.at ? { at: opts.at + i * 1_000_000 } : {};
+            const o = { ...opts, ...at };
+            if (plain) this.#store.send(p.text, reply, partMentions(mentions, p));
+            else this.#store.send(p.text, reply, partMentions(mentions, p), o);
+        });
+        // A scheduled send leaves the forward waiting: it cannot be scheduled.
+        const forwarding = !!fwd && !opts.at;
+        if (fwd && forwarding) {
+            // The words went above (with their mentions): the forwards alone now.
+            forwardWithComment(this.#store, acc, fwd.chat, fwd.timestamps, jid, '');
+            this.#dropThumb(fwd);
+        }
+        this.#put(acc, jid, { text: '', tray: [], reply: null, forward: forwarding ? null : fwd });
         this.onSent?.(acc, jid);
+    }
+
+    /** Reply banners of scheduled sends not answered yet, by chat and stamp. */
+    #replies = new Map<string, { reply: ReplyTarget; at: number }>();
+
+    /**
+     * A scheduled message the backend refused at once (store.ts,
+     * `onScheduleRestore`; the audit of 2026-10-26, finding 8): its words,
+     * files and reply go back into the chat's composer. Words typed since
+     * stay, after the refused ones; files picked since stay, after them; a
+     * reply begun since wins over the old one. An edit up in the chat is
+     * left alone: what it displaced (the stash) gets the words instead.
+     */
+    restore(sent: { acc: string; chat: string; body: string; replyTo: number; files: readonly File[] }): void {
+        const { acc, chat } = sent;
+        const k = key(acc, chat);
+        const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`)?.reply : undefined;
+        if (sent.replyTo) this.#replies.delete(`${k}\n${sent.replyTo}`);
+        const join = (old: string) => (sent.body && old.trim() ? `${sent.body}\n${old}` : sent.body || old);
+        const d = this.get(acc, chat);
+        if (d.editing) {
+            this.#stash.set(k, join(this.#stash.get(k) ?? ''));
+        } else {
+            this.#put(acc, chat, {
+                text: join(d.text),
+                at: Date.now(),
+                reply: d.reply ?? reply ?? (sent.replyTo ? { ts: sent.replyTo, body: '', outgoing: false, author: '' } : null),
+            });
+        }
+        if (sent.files.length) {
+            const before = this.get(acc, chat).tray;
+            this.#put(acc, chat, { tray: [] });
+            this.attach(acc, chat, sent.files);
+            this.#put(acc, chat, { tray: [...this.get(acc, chat).tray, ...before] });
+        }
+        this.onText?.(acc, chat, this.get(acc, chat).text);
     }
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
@@ -252,6 +436,8 @@ export function drafts(store: Store): Drafts {
         const d = new Drafts(s);
         // The PEP half (NOTIFY.md §3) rides on the same object.
         attachDraftSync(s, d);
+        // A scheduled send refused at once comes back into its composer.
+        s.onScheduleRestore = (sent) => d.restore(sent);
         return d;
     });
 }

@@ -6,10 +6,18 @@ import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import type { SignInStage } from './signin-card.js';
 import './signin-card.js';
+import { registerDialogMeta } from '../state/dialogs.js';
+
+/*
+ * The add-account sheet is drawn by the shell (app-shell.ts `sheet === 'account'`,
+ * its sign-in flow tangled with the shell's events), not by the overlays; it
+ * is a dialog all the same, and a popup always (design §1c).
+ */
+registerDialogMeta('add-account', { surfaces: ['modal'] });
 
 /**
  * Adding an account after the first: the same sign-in flow the welcome
- * screen has (`<aim-signin-card>`, README.md "Build-time knobs"), as a sheet over the
+ * screen has (`<aim-signin-card>`, docs/building.md, the build knobs under "In containers"), as a sheet over the
  * shell. The card's menu gets a Back arrow that closes the sheet; every
  * process screen's Back returns to the menu, and so do Esc and the Android
  * back gesture, which close it from the menu (`back`, `state/shell.ts`
