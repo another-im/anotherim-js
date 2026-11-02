@@ -55,8 +55,8 @@ export async function begunStore(status: string) {
  * audio engine, an empty account list and the calls.
  */
 export async function answerEmptyLoad(transport: FakeTransport) {
-    await until(() => transport.calls('setting', 'get').length > 0 || transport.calls('audio', 'engine').length > 0 || transport.calls('account', 'list').length > 0, 'the load');
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    await until(() => transport.calls('setting', 'get').length > 0 || transport.calls('setting', 'get_many').length > 0 || transport.calls('audio', 'engine').length > 0 || transport.calls('account', 'list').length > 0, 'the load');
+    transport.answerSettings();
     await flush();
     if (transport.calls('audio', 'engine').length) transport.answer('audio', 'engine', 'native');
     await flush();
@@ -80,8 +80,12 @@ export function autoAnswer(transport: FakeTransport, answers: Record<string, Wir
         send(frame);
         const [module, method, args, token] = frame as unknown as [string, string, Record<string, unknown>, number | undefined];
         const key = `${module}.${method}`;
-        if (token === undefined || !(key in answers)) return;
-        const a = answers[key];
+        // A batched read (`setting get_many`) answers each key as `setting get` would.
+        const one = answers['setting.get'];
+        const many = (x: Record<string, unknown>) =>
+            Object.fromEntries(((x.keys as string[] | undefined) ?? []).map((k) => [k, typeof one === 'function' ? (one as (y: Record<string, unknown>) => unknown)({ ...x, key: k }) : one]));
+        if (token === undefined || !(key in answers || (key === 'setting.get_many' && 'setting.get' in answers))) return;
+        const a = key in answers ? answers[key] : many;
         queueMicrotask(() => {
             let v: unknown;
             try {

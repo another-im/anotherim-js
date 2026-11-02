@@ -130,7 +130,7 @@ describe('chatlist events, once per burst', () => {
             transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: 'mira@x' }) as never });
             transport.event('account', 'Removed', { acc: WORK });
             await flush();
-            for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+            transport.answerSettings();
             await flush();
             transport.answer('account', 'list', [ANN]);
             await flush();

@@ -425,7 +425,7 @@ export type ChatEntry = {
     room_state?: string;
     /** Which list the chat is in: `roster` (a contact), `bookmarks` (a room), or `free` -- history with someone in neither, who has no roster item to rename or remove and is offered "Add to contacts" instead (`ChatRowMenu.qml`). */
     source?: string;
-    /** The JID of the XEP-0503 space the room belongs to (SERVICE/NODE, as spaces list names it), from the room's disco#info (a urn:xmpp:spaces:0 form's parent, or muc#roomconfig_pubsub) once it has answered, kept across restarts; absent for a room in none and for a 1:1 chat. Since 1.2.0 (reserved at 0.9.9-alpha6). */
+    /** The JID of the XEP-0503 space the room belongs to (SERVICE/NODE, as spaces list names it), from the room's disco#info (a urn:xmpp:spaces:0 form's parent, or muc#roomconfig_pubsub in a room that advertises urn:xmpp:spaces:0) once it has answered, kept across restarts; the room's claim, not checked against the space's items; absent for a room in none and for a 1:1 chat. Since 1.2.0 (reserved at 0.9.9-alpha6). */
     space?: Jid;
     /** Since 1.1.7. A 1:1 contact's one status (module `status`: their XEP-0107 mood's text, else the presence <status/> of the device they used last that has one), the emoji and the text as one line; "" for none and always for a room. tacky re-emits the row when it moves (status <Changed>). */
     status?: string;
@@ -7214,6 +7214,13 @@ export type SettingGetArgs = {
     key: string;
 };
 
+export type SettingGetManyArgs = {
+    /** The account's bare JID. */
+    acc?: Jid;
+    /** The setting keys. */
+    keys: string[];
+};
+
 export type SettingIgnoreCertificateErrorsArgs = {
     /** The host the certificate was checked against, as `setting <CertificateUntrusted>` named it; ASCII case does not count. */
     host: string;
@@ -8944,7 +8951,7 @@ export type MessageReadersEvent = {
     timestamp?: TimestampUs;
 };
 
-/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. An MTProto secret chat's message deleted by the peer (DeleteMessages), by `message retract` or by its self-destruct timer is never told so: it is retracted (`<Retracted>`), what it said kept as its history. */
+/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run, or (since 1.2.0) a Matrix placeholder whose late key showed a reaction or another event, no message. A view drops the row at `timestamp`. An MTProto secret chat's message deleted by the peer (DeleteMessages), by `message retract` or by its self-destruct timer is never told so: it is retracted (`<Retracted>`), what it said kept as its history. */
 export type MessageRemovedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -13257,6 +13264,11 @@ export class SettingWire {
         return this.#backend.request<T>('setting', 'get', args);
     }
 
+    /** Since 1.2.0. Several settings' values at once, keyed by the setting key as given: each the value `get` answers for that key (empty when unset), so a host reading many at start makes one round trip. */
+    get_many<T = Record<string, string>>(args: SettingGetManyArgs): Promise<T> {
+        return this.#backend.request<T>('setting', 'get_many', args);
+    }
+
     /** Accept any certificate on the host that fails verification for seven days in the requests of no account, answering the end (seconds since the epoch). A pin held for the host stays. Nothing is retried: the host repeats the request it made. */
     ignore_certificate_errors<T = TimestampS>(args: SettingIgnoreCertificateErrorsArgs): Promise<T> {
         return this.#backend.request<T>('setting', 'ignore_certificate_errors', args);
@@ -13288,7 +13300,7 @@ export class SettingWire {
     }
 }
 
-/** Signal chats through a gateway, end to end on the device (urn:tacky:signal-e2e:0, docs/protocol/signal-e2e-0.md): the gateway is a key-less courier that holds a linked device's Signal service credentials and relays envelopes; the device holds the account's identity keys, its pre-keys and every session and runs the Signal Protocol itself (X3DH and the Double Ratchet, message version 3, over tacky::omemo's ratchet; the protocol layer is tacky::xmpp::signal). A skeleton since 1.2.0, not implemented: every method answers "not implemented: signal <method> (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)", nothing is sent and urn:tacky:signal-e2e:0 is not advertised. */
+/** Signal chats through a gateway, end to end on the device (urn:tacky:signal-e2e:0, docs/protocol/signal-e2e-0.md): the gateway is a key-less courier that holds a linked device's Signal service credentials and relays envelopes; the device holds the account's identity keys, its pre-keys and every session and will run the Signal Protocol itself (X3DH and the Double Ratchet). WIP since 1.2.0: the design and these API stubs exist, the session layer is to come; every method is not implemented and every method answers "not implemented: signal <method> (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)", nothing is sent and urn:tacky:signal-e2e:0 is not advertised. */
 export class SignalWire {
     readonly #backend: WireBackend;
 
@@ -13748,7 +13760,7 @@ export class VideoWire {
     }
 }
 
-/** XEP-0491 WebXDC apps in a chat, since 1.2.0 (reserved at 0.9.9-alpha6, a skeleton in 1.1.6). An app is a .xdc file share whose message carries a <thread/>: that thread is the instance's app_id. A received app is an ordinary Message whose `media` names `webxdc` (beside `file`) and whose `thread` is the app_id. Its state updates are XEP-0491 messages of the thread (<x xmlns='urn:xmpp:webxdc:0'/>: document, summary, the XEP-0335 JSON payload, the info as the body), never chat rows: each is filed in the webxdc_update table, numbered per instance in arrival order, deduplicated on its message id and sender, and told as <Update>; `message clear_history` clears them with the chat. Realtime data (XEP-0491 section 8) is told live as <Realtime> and never stored. Missing: updates and realtime data go in the clear, in an OMEMO chat too; the host renders and sandboxes the app. */
+/** XEP-0491 WebXDC apps in a chat, since 1.2.0 (reserved at 0.9.9-alpha6, a skeleton in 1.1.6). An app is a .xdc file share whose message carries a <thread/>: that thread is the instance's app_id. A received app is an ordinary Message whose `media` names `webxdc` (beside `file`) and whose `thread` is the app_id. Its state updates are XEP-0491 messages of the thread (<x xmlns='urn:xmpp:webxdc:0'/>: document, summary, the XEP-0335 JSON payload, the info as the body), never chat rows: each is filed in the webxdc_update table, numbered per instance in arrival order, deduplicated on its message id and sender, and told as <Update>; `message clear_history` clears them with the chat. Realtime data (XEP-0491 section 8) is told live as <Realtime> and never stored. In a chat whose OMEMO is on, send_update and send_realtime refuse (error code WEBXDC ENCRYPTED) rather than go in the clear, as they do (with that module's error) in an OTR or MTProto secret chat or an encrypted Matrix chat. Missing: updates and realtime data in an OMEMO chat (no envelope for them); the host renders and sandboxes the app. */
 export class WebxdcWire {
     readonly #backend: WireBackend;
 
@@ -13761,12 +13773,12 @@ export class WebxdcWire {
         return this.#backend.request<T>('webxdc', 'send_app', args);
     }
 
-    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 section 8): a headline message (a groupchat one in a room) of the instance's thread with <no-store/> and the data in base64, never archived or stored. Answers the message's id. */
+    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 section 8): a headline message (a groupchat one in a room) of the instance's thread with <no-store/> and the data in base64, never archived or stored. Answers the message's id. Refused (WEBXDC ENCRYPTED) in a chat whose OMEMO is on, and with the module's own error in an OTR or MTProto secret chat or an encrypted Matrix chat. */
     send_realtime<T = string>(args: WebxdcSendRealtimeArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_realtime', args);
     }
 
-    /** Send a state update of an app instance to the chat: a message of the instance's thread carrying <x xmlns='urn:xmpp:webxdc:0'/> with the payload in XEP-0335 <json/>, the document and summary, and the info as its body. It is filed as ours at once (<Update>). Answers the message's id. */
+    /** Send a state update of an app instance to the chat: a message of the instance's thread carrying <x xmlns='urn:xmpp:webxdc:0'/> with the payload in XEP-0335 <json/>, the document and summary, and the info as its body. It is filed as ours at once (<Update>). Answers the message's id. Refused (WEBXDC ENCRYPTED) in a chat whose OMEMO is on, and with the module's own error in an OTR or MTProto secret chat or an encrypted Matrix chat: nothing is sent in the clear there. */
     send_update<T = string>(args: WebxdcSendUpdateArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_update', args);
     }
@@ -16205,6 +16217,10 @@ export class SettingTell {
         this.#backend.notify('setting', 'get', args);
     }
 
+    get_many(args: SettingGetManyArgs): void {
+        this.#backend.notify('setting', 'get_many', args);
+    }
+
     ignore_certificate_errors(args: SettingIgnoreCertificateErrorsArgs): void {
         this.#backend.notify('setting', 'ignore_certificate_errors', args);
     }
@@ -17403,6 +17419,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'search.unlist': 'request',
     'setting.certificates': 'request',
     'setting.get': 'request',
+    'setting.get_many': 'request',
     'setting.ignore_certificate_errors': 'request',
     'setting.list': 'request',
     'setting.pull': 'request',

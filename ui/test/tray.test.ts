@@ -83,7 +83,7 @@ async function booted(shellOpts: Parameters<typeof fakeShell>[0] = {}) {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();

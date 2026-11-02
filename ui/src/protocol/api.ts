@@ -1474,6 +1474,34 @@ export class TackyApi {
         return this.wire.setting.get<string>({ key });
     }
 
+    /**
+     * Several settings in one request (`setting get_many`, libtacky 1.2): each
+     * key asked to what `settingGet` answers for it. A backend that does not
+     * know the method is asked key by key instead, and a key whose own read
+     * fails is left out of the map.
+     */
+    async settingGetMany(keys: readonly string[]): Promise<Record<string, string>> {
+        if (!keys.length) return {};
+        try {
+            const values = await this.wire.setting.get_many<Record<string, string> | null>({ keys: [...keys] });
+            if (values && typeof values === 'object') return values;
+        } catch {
+            // Asked one by one below.
+        }
+        const out: Record<string, string> = {};
+        await Promise.all(
+            keys.map((key) =>
+                this.settingGet(key).then(
+                    (v) => {
+                        out[key] = v ?? '';
+                    },
+                    () => undefined,
+                ),
+            ),
+        );
+        return out;
+    }
+
     settingSet(key: string, value: string): void {
         this.wire.setting.set({ key, value });
     }

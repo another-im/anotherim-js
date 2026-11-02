@@ -251,7 +251,7 @@ describe('Notifications.activate: a notice clicked', () => {
         notifications.activate(WORK, ROOM);
         transport.answer('storage', 'status', 'plaintext');
         await flush();
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('audio', 'engine', 'native');
         await flush();
@@ -279,7 +279,7 @@ describe('Notifications.activate: a notice clicked', () => {
         notifications.activate(WORK, MIRA);
         transport.answer('storage', 'status', 'plaintext');
         await flush();
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('audio', 'engine', 'native');
         await flush();

@@ -193,7 +193,14 @@ async function storeWith(accounts = [ACC]) {
         for (const f of transport.sent) {
             const token = f[3] as number | undefined;
             const key = `${f[0]}.${f[1]}`;
-            if (token === undefined || answered.has(token) || !(key in answers)) continue;
+            if (token === undefined || answered.has(token)) continue;
+            if (key === 'setting.get_many') {
+                answered.add(token);
+                const keys = (f[2] as { keys?: string[] }).keys ?? [];
+                transport.deliver(['result', token, Object.fromEntries(keys.map((k) => [k, '']))]);
+                continue;
+            }
+            if (!(key in answers)) continue;
             answered.add(token);
             transport.deliver(['result', token, answers[key] as never]);
         }

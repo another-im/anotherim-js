@@ -61,9 +61,7 @@ async function seeded() {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [args, token] of transport.calls('setting', 'get')) {
-        transport.deliver(['result', token!, args.key === 'attachment_autofetch_foreign' ? '1' : '']);
-    }
+    transport.answerSettings((key) => (key === 'attachment_autofetch_foreign' ? '1' : ''));
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();

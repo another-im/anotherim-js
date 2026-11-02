@@ -22,7 +22,7 @@ async function begun(accounts: string[], front = '') {
     const done = store.begin(front);
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();

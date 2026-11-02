@@ -34,7 +34,7 @@ async function seeded() {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, t] of transport.calls('setting', 'get')) transport.deliver(['result', t!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();

@@ -66,7 +66,7 @@ describe('a window beside the main one', () => {
         const begun = store.begin(WORK);
         transport.answer('storage', 'status', 'plaintext');
         await flush();
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('audio', 'engine', 'native');
         await flush();

@@ -209,11 +209,11 @@ describe('the policy read at the start', () => {
         // before the six answers come back with what was there before.
         a.applySetting(KEEP_DECRYPTED, '1');
         a.applySetting(AUTOFETCH, 'never');
-        const gets = transport.calls('setting', 'get');
-        expect(gets).toHaveLength(6);
-        for (const [args, token] of gets) {
-            transport.deliver(['result', token!, args.key === AUTOFETCH ? 'everyone' : '']);
-        }
+        // The six go out as one `setting get_many`.
+        const gets = transport.calls('setting', 'get_many');
+        expect(gets).toHaveLength(1);
+        expect(gets[0]![0].keys).toHaveLength(6);
+        transport.answerSettings((key) => (key === AUTOFETCH ? 'everyone' : ''));
         await loaded;
         expect(a.keepDecrypted).toBe(true);
         // No migration of the older `everyone`; the foreign-host gate follows Never.
