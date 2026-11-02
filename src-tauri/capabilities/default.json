@@ -1,7 +1,7 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "What the main window, and every page window opened beside it (main-N, src/page_window.rs), is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults, and setting the window's title (core:window:allow-set-title, for the unread count; the launcher badge is the app's own unread_badge), and on Linux, where the page draws the title bar (src/window_frame.rs), minimising, maximising, closing (the same CloseRequested as the window manager's close), moving and resizing the window, and on macOS, under the overlay title bar, moving it and the title bar's double-click (zoom or minimise). Of the call window commands, the page windows have open, raise and close (the main window owns the calls); a call window (call-N, src/call_window.rs) has its own, smaller capability (call.json). The XML console windows have their own, smaller capability (xml-console.json).",
+    "description": "What the main window, and every page window opened beside it (main-N, src/page_window.rs), is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults, and setting the window's title (core:window:allow-set-title, for the unread count; the launcher badge is the app's own unread_badge), and on Linux, where the page draws the title bar (src/window_frame.rs), minimising, maximising, closing (the same CloseRequested as the window manager's close), moving and resizing the window, and on macOS, under the overlay title bar, moving it and the title bar's double-click (zoom or minimise). Of the call window commands, the page windows have open, rang, raise and close (the main window owns the calls); a call window (call-N, src/call_window.rs) has its own, smaller capability (call.json). The XML console windows have their own, smaller capability (xml-console.json).",
     "windows": [
         "main",
         "main-*"
@@ -31,6 +31,7 @@
         "allow-notify-withdraw",
         "allow-notify-call",
         "allow-notify-call-withdraw",
+        "allow-notify-context",
         "allow-unifiedpush-status",
         "allow-unifiedpush-register",
         "allow-unifiedpush-map",
@@ -55,6 +56,7 @@
         "allow-xml-console-window",
         "allow-xml-console-close-all",
         "allow-call-window-open",
+        "allow-call-window-rang",
         "allow-call-window-raise",
         "allow-call-window-close",
         "allow-tray-status",
@@ -66,6 +68,7 @@
         "allow-link-open",
         "allow-deep-link-take",
         "allow-build-kind",
+        "allow-update-status",
         "allow-device-screen-locked",
         "allow-window-frame",
         "allow-window-frame-set",

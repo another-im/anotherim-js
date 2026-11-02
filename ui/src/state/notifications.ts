@@ -230,10 +230,18 @@ export interface Alert {
     ids?: string[];
     /**
      * The message's stamp (`notify <Notify>` `timestamp`, microseconds):
-     * the Android shell's Mark as read reads the chat up to it
-     * (NoticeActions.kt).
+     * what a notice's Mark as read reads the chat up to -- the Android
+     * shell's (NoticeActions.kt) and the Mac's, which also offers Reply on
+     * a notice that has one (macos-2). Absent on a sealed notice, a summary
+     * and a nudge.
      */
     stamp?: number;
+    /**
+     * The notice sound by name (Settings, Notification sound) for a notifier
+     * whose notices carry their own sound (the Mac's, macos-2); absent when
+     * Settings' Sound is off or the notice is quiet.
+     */
+    sound?: string;
 }
 
 /** The message's ids an event of `notify` names, "" ones left out. */
@@ -250,11 +258,12 @@ export interface Notifier {
     /** Whether notices can be shown right now (permission granted). */
     ready(): boolean;
     /**
-     * `quiet`: shown without sound or vibration, where the notifier can say so.
-     * A promise answers whether the app's own notice sound plays for it: the
-     * desktop shell's say, which on Windows is no while the user is busy or
-     * in Do Not Disturb (notify.rs, the shell audit's windows-5); none
-     * answered is yes.
+     * `quiet`: shown without sound or vibration, where the notifier can say
+     * so. A promise answers whether the app's own notice sound plays for
+     * it, the desktop shell's say: on Windows no while the user is busy or
+     * in Do Not Disturb (the shell audit's windows-5), on a Mac no when the
+     * notice carried its own sound (`alert.sound`), which Focus and Do Not
+     * Disturb govern (macos-2); none answered is yes.
      */
     show(key: string, alert: Alert, quiet?: boolean): void | Promise<boolean>;
     withdraw(key: string): void;
@@ -532,10 +541,10 @@ export class Notifications {
             void this.#notifier.show(key, alert, true);
             return;
         }
-        const sounds = this.#notifier.show(key, alert);
-        const sound = this.#sound;
-        if (!sound || !soundOn(this.#store)) return;
-        if (sounds instanceof Promise) void sounds.then((yes) => yes && sound());
+        const sound = this.#sound && soundOn(this.#store) ? this.#sound : null;
+        const plays = this.#notifier.show(key, sound ? { ...alert, sound: noticeSoundName(this.#store) } : alert);
+        if (!sound) return;
+        if (plays instanceof Promise) void plays.then((yes) => yes && sound(), () => sound());
         else sound();
     }
 
@@ -731,9 +740,17 @@ export class TauriNotifier implements Notifier {
     constructor(onClick: (acc: string, jid: string) => void, onReply?: (acc: string, jid: string, text: string) => void) {
         this.#replies = !!onReply;
         void import('@tauri-apps/api/event').then(({ listen }) => {
-            void listen<{ key: string }>('notification://activated', (e) => {
+            void listen<{ key: string; acc?: string; jid?: string }>('notification://activated', (e) => {
                 const a = this.#alerts.get(e.payload.key);
-                if (a) onClick(a.acc, a.jid);
+                if (a) {
+                    onClick(a.acc, a.jid);
+                    return;
+                }
+                // A notice this page did not post, which the shell names the
+                // chat of: the Mac shell's own, or one an earlier run left in
+                // Notification Center (macos-2, macos-8).
+                const { acc, jid } = e.payload;
+                if (acc && jid) onClick(acc, jid);
             });
             if (onReply)
                 void listen<{ key: string; text: string }>('notification://reply', (e) => {
@@ -747,13 +764,28 @@ export class TauriNotifier implements Notifier {
         return true;
     }
 
-    /** `quiet`, or a message sent quietly: low urgency and no sound (notify.rs). */
-    /** Answers whether the page's notice sound plays (notify.rs; yes from a shell that does not say). */
+    /**
+     * `quiet`, or a message sent quietly: low urgency and no sound
+     * (notify.rs). A Reply box where the shell offers one (Windows), and for
+     * the Mac the notice's own sound, the stamp with whether it offers Reply
+     * and Mark as read, and the ids (macos-2). Answers whether the page's
+     * notice sound plays (yes from a shell that does not say).
+     */
     show(key: string, a: Alert, quiet = false): Promise<boolean> {
         this.#alerts.set(key, a);
         const silent = quiet || !!a.silent;
         const reply = this.#replies && !a.sealed && key !== SUMMARY_KEY ? { replyLabel: t('Reply'), replyHint: t('Write a message…') } : {};
-        return ask('notify_show', { key, title: a.title, body: a.body, icon: a.icon ?? null, ...(silent ? { silent: true } : {}), ...reply }).then((v) => v !== false);
+        return ask('notify_show', {
+            key,
+            title: a.title,
+            body: a.body,
+            icon: a.icon ?? null,
+            ...(silent ? { silent: true } : {}),
+            ...reply,
+            ...(a.sound && !silent ? { sound: a.sound } : {}),
+            ...(a.stamp ? { ts: a.stamp, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
+            ...(a.ids?.length ? { ids: a.ids } : {}),
+        }).then((v) => v !== false);
     }
 
     withdraw(key: string): void {

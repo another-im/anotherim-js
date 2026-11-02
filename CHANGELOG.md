@@ -20,6 +20,22 @@ new words: the end-to-end tests find controls by their English labels.
   on; the system asks once, and the app then keeps running among the
   system's background apps (GNOME's quick settings menu) when its window
   is closed. "Start with the system" now works in the Flatpak too.
+- On a Mac, notices are the system's own kind: a chat has one notice,
+  replaced as messages arrive and taken away when the chat is read on any
+  device; a click opens the chat (and brings a hidden window back); a
+  message's notice offers Reply and Mark read; the sound is the notice's
+  own, so Focus and Do Not Disturb silence it; and the chat's picture is
+  on it. While the window is hidden, notices come from the app's core at
+  once instead of waiting for the hidden window to wake.
+- On a Mac, the Touch ID that unlocks the Mac after it slept also opens
+  your messages, within 30 seconds, instead of asking a second time. The
+  messages still close at every sleep.
+- On a Mac, an incoming call comes up in front of whatever you are doing
+  without taking the keyboard from it, and the Dock icon bounces until you
+  answer.
+- On a Mac, Settings, About says when a newer version of another.im is
+  out ("another.im X is available", with Open for the release page). The
+  app checks once a day and downloads nothing.
 
 - Linux: the tray icon is drawn black on a light panel (KDE Plasma's
   default, light XFCE, Cinnamon and MATE themes) and white on a dark one,

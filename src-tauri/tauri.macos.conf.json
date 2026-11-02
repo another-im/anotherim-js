@@ -6,7 +6,15 @@
         "macOS": {
             "minimumSystemVersion": "11.0",
             "entitlements": "Entitlements.plist",
-            "files": { "Resources/Assets.car": "icons/macos/Assets.car" },
+            "files": {
+                "Resources/Assets.car": "icons/macos/Assets.car",
+                "Resources/notice-rising-pair.wav": "../ui/public/sounds/notification.wav",
+                "Resources/notice-soft-pop.wav": "../ui/public/sounds/message.wav",
+                "Resources/notice-chime.wav": "../ui/public/sounds/chime.wav",
+                "Resources/notice-bell.wav": "../ui/public/sounds/bell.wav",
+                "Resources/notice-click.wav": "../ui/public/sounds/click.wav",
+                "Resources/notice-drop.wav": "../ui/public/sounds/drop.wav"
+            },
             "dmg": {
                 "windowSize": { "width": 540, "height": 380 }
             }

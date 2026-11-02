@@ -231,6 +231,53 @@ describe('the main window owns the call windows', () => {
         expect(h.log.some((l) => l.startsWith('raise'))).toBe(false);
     });
 
+    it('says a ring is a ring, and tells the shell once when it stops ringing (macos-9)', async () => {
+        const { transport, store } = await booted();
+        const h = hostShell();
+        const specs: Array<{ key: string; ringing?: boolean }> = [];
+        const open = h.shell.open.bind(h.shell);
+        h.shell.open = (spec) => {
+            specs.push(spec);
+            return open(spec);
+        };
+        h.shell.rang = async (key) => {
+            h.log.push(`rang ${key}`);
+        };
+        useCallWindows(store, h.shell, true);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'in', from: PEER });
+        await flush();
+        expect(specs).toEqual([expect.objectContaining({ key: 'in', raise: true, ringing: true })]);
+        expect(h.log).not.toContain('rang in');
+        transport.event('calls', 'Active', { acc: ACC, sid: 'in' });
+        await flush();
+        transport.event('calls', 'Warning', { acc: ACC, sid: 'in', text: 'x' });
+        await flush();
+        expect(h.log.filter((l) => l === 'rang in')).toHaveLength(1);
+        // A call we place is no ring, and nothing stops for it.
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 'out', to: PEER, video: false });
+        await flush();
+        expect(specs.at(-1)).toEqual(expect.not.objectContaining({ ringing: true }));
+        store.callAction('out', 'dismiss');
+        await flush();
+        expect(h.log).not.toContain('rang out');
+    });
+
+    it('tells the shell the ring stopped when the ringing call goes away unanswered (macos-9)', async () => {
+        const { transport, store } = await booted();
+        const h = hostShell();
+        h.shell.rang = async (key) => {
+            h.log.push(`rang ${key}`);
+        };
+        useCallWindows(store, h.shell, true);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'gone', from: PEER });
+        await flush();
+        transport.event('calls', 'Ended', { acc: ACC, sid: 'gone', reason: 'cancel' });
+        await flush();
+        store.callAction('gone', 'dismiss');
+        await flush();
+        expect(h.log.filter((l) => l === 'rang gone')).toHaveLength(1);
+    });
+
     it('makes the window back without the focus for a call found running after a reload', async () => {
         const rows = [{ sid: 'r1', peer: PEER, state: 'active', direction: 'outgoing', video_local: false, video_remote: false, peer_ringing: false }];
         const { store } = await booted('native', rows);

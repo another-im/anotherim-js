@@ -222,6 +222,112 @@ the system's, and it closes the messages as designed. The
 lock's log also says how long the sleep waited for libtacky's close (at most
 two seconds) and how many requests were answered in time.
 
+The Touch ID that unlocks the Mac after such a sleep opens the messages
+too, so the person is not asked twice (`src-tauri/src/touch_reuse.rs`).
+Every presence key read first evaluates a LocalAuthentication context with
+`touchIDAuthenticationAllowableReuseDuration` set to 30 seconds and no
+interaction allowed. When the Mac was unlocked with Touch ID within those
+30 seconds, the evaluation succeeds by itself and the context goes into the
+keychain query (`kSecUseAuthenticationContext`), so the enclave key, the
+ACL'd item or the plain entry opens with no second sheet. Otherwise (the
+unlock was older, or by password, or there is no Touch ID) the read asks
+as before. The window is fixed at 30 seconds and has no setting. The
+messages still close at every sleep: only the second prompt goes. The
+lock's log says each time whether the unlock was reused
+("reused the Mac's own Touch ID unlock") or not.
+
+## Notifications
+
+The notices go through UNUserNotificationCenter (`src-tauri/src/notify_mac.rs`
+over the rules in `notice_mac.rs`). Each chat has one notice. Its
+identifier is the chat (`chat ACCOUNT JID`), so a new message replaces it
+in place. Reading the chat on any device withdraws it, even one an earlier
+run left in Notification Center. The account is the notice's thread, so
+Notification Center groups an account's chats. A click opens the chat and
+brings the window back if it was hidden. A chat's message offers **Reply**
+(the words are sent to the chat, and the chat is read up to that message)
+and **Mark as read**. The sound is the notice's own: the one chosen in
+Settings, Notifications, bundled as `Contents/Resources/notice-NAME.wav`
+(`tauri.macos.conf.json`). So Focus, Do Not Disturb and System Settings'
+"Play sound for notifications" decide whether it plays, and the page plays
+none of its own. A message sent quietly is a passive notice (macOS 12 and
+later): no banner and no sound. The chat's picture is the notice's
+attachment.
+
+The first start asks for leave to notify. The center needs the app bundle:
+started as a bare binary, or if the center refuses the build outright, the
+app falls back to the old NSUserNotification path through notify-rust,
+where a notice is shown and nothing more, and the page plays its own
+sound. If the person turned notices off, nothing falls back: the system
+keeps them back as asked.
+
+### Notices while the window is hidden (macos-8)
+
+With the window hidden, macOS puts the app under App Nap, and WebKit
+throttles the hidden page's timers. libtacky's own thread keeps running,
+but the page's script runs late, so a notice the page posts can come
+seconds or more after the message. The shell therefore posts a message's
+notice itself, from libtacky's `notify <Notify>` frame on its way to the
+page (`notify.rs`, `mac::on_frame`), the way Android's shell tells sealed
+messages from the backend's frame. It does so only when all of the
+following hold:
+
+- the main window is hidden or minimised (in sight, the page posts its own);
+- the page has told the shell how it words and mutes notices
+  (`notify_context`, `ui/src/state/notice-shell.ts`: every chat's name,
+  whether it is a room and how quiet, the throttle, the sound, the actions'
+  words), and the page's throttle is off, since a throttle holds notices
+  back on purpose;
+- the chat is not muted (the shell's mute list, `push_mutes`), not set to
+  nothing, and, for a room on mentions only, the message is a mention;
+- the page has not told this message already (same message id).
+
+The words are the page's: the chat's name over the message, a room's with
+the sender's nick first. The page stays the fallback and the richer
+source. When its notice for the same message comes, it only replaces the
+shell's quietly, adding the chat's picture, and the page plays no sound for
+it. A message read meanwhile is withdrawn from the frame as well (`message
+<OwnRead>`, `notify <SealedRead>`), so a read on another device does not
+wait for the page to wake either.
+
+## The update check (macos-18)
+
+The Mac app has no updater, so a dmg user did not learn that a new version
+existed. Now, a minute after start and then once a day, the shell asks the
+forge for the app's releases (`src-tauri/src/update.rs`, through
+libtacky's `http request`; the shell has no HTTP client of its own). It
+takes the newest final release of the 0.x line, ignoring drafts and
+prereleases, and keeps the answer in `update-check.txt` beside the app's
+other settings. When that release is newer than the running one, Settings,
+About shows "another.im X is available" with a button that opens the
+release page. Nothing is downloaded or installed, and the request carries
+nothing of the person's. Linux and Windows do not check.
+
+## Screenshot protection on macOS 15 and later (macos-10)
+
+Settings' screenshot protection sets `NSWindow.sharingType = .none` on every
+window of the app (`src-tauri/src/screen_protect.rs`, through Tauri's
+`set_content_protected`). That property belongs to the window server's
+older capture path: `CGWindowListCreateImage` and the capture built on it
+get the window empty. Since macOS 14 the Screenshot app and `screencapture`
+capture through ScreenCaptureKit, and on macOS 15 QuickTime's recording and
+most screen sharers do too. Developers report, and Apple's replies on its
+developer forums agree, that ScreenCaptureKit on macOS 15 no longer leaves
+out a window whose `sharingType` is `.none`: the window is captured like
+any other. No public API lets an app keep its own window out of another
+app's ScreenCaptureKit capture. `SCContentFilter` and
+`SCContentSharingPicker` exclusions are the capturing app's choice, not
+the captured app's. So there is nothing better to implement here, and the
+switch stays as it is.
+
+What still holds is unchecked here and needs a Mac on macOS 15 or later:
+turn the protection on, then try Cmd+Shift+3, Cmd+Shift+4 with Space on the
+window, Cmd+Shift+5's recording, a QuickTime screen recording and a
+screen share. Where these show the chats, the setting on a Mac promises
+more than the OS gives. The choice is the user's: word it as "hides the
+windows from some screen capture" on macOS 15 and later, or hide it there.
+Android's `FLAG_SECURE` is unaffected.
+
 ## The shell's log
 
 An app started from the Finder or the Dock has nowhere to write its stderr,

@@ -58,6 +58,12 @@ pub mod portal_logic;
 // Background portal (Linux).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod background_portal;
+// macOS's notices on UNUserNotificationCenter (notify.rs), over notice_mac's
+// rules, which are plain std (`make test-shell`).
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod notify_mac;
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod notice_mac;
 // The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;
@@ -256,6 +262,16 @@ mod app_menu;
 // Open at Login on macOS (background.rs): plain std, `make test-shell`.
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod login_item;
+// The Mac app's once-a-day update check (macos-18), over update_check's
+// rules, which are plain std (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod update;
+#[cfg(feature = "desktop")]
+mod update_check;
+// Touch ID reuse after the Mac's own unlock (presence_keyring.rs): plain
+// std, `make test-shell`.
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod touch_reuse;
 // The tray's badge, what closing the window does (hide or quit) and its menu's words: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod tray_logic;

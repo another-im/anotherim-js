@@ -97,8 +97,8 @@ describe("the shell's commands", () => {
                 'core:window:allow-start-resize-dragging',
             ].sort(),
         );
-        // The page windows open, raise and close the calls' windows; the call windows' own commands are theirs alone.
-        expect(allowed()).toEqual(expect.arrayContaining(['call_window_open', 'call_window_raise', 'call_window_close']));
-        expect(allowed().filter((c) => c.startsWith('call_window_')).sort()).toEqual(['call_window_close', 'call_window_open', 'call_window_raise']);
+        // The page windows open, raise and close the calls' windows, and say when a ring stopped (macos-9); the call windows' own commands are theirs alone.
+        expect(allowed()).toEqual(expect.arrayContaining(['call_window_open', 'call_window_raise', 'call_window_close', 'call_window_rang']));
+        expect(allowed().filter((c) => c.startsWith('call_window_')).sort()).toEqual(['call_window_close', 'call_window_open', 'call_window_raise', 'call_window_rang']);
     });
 });
