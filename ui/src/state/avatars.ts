@@ -2,7 +2,12 @@ import type { Backend } from '../protocol/backend.js';
 import type { TackyApi } from '../protocol/api.js';
 import { roomOf } from '../protocol/model.js';
 
-type Listener = () => void;
+/**
+ * Told after a change, with which pictures it touched: `changed(acc, jid)`
+ * says whether that JID's may now be another. Never omitted here; a source
+ * that cannot tell passes none, and every picture is then asked again.
+ */
+type Listener = (changed?: (acc: string, jid: string) => boolean) => void;
 
 /**
  * The avatar layer, the web twin of the Qt client's `AvatarController`.
@@ -40,7 +45,7 @@ export class Avatars {
             if (a.hash) this.#hash.set(k, a.hash);
             else this.#hash.delete(k);
             if (a.hash) void this.#fetch(a.acc ?? '', a.hash);
-            this.#changed();
+            this.#changed((acc, jid) => key(acc, jid) === k);
         });
     }
 
@@ -108,13 +113,24 @@ export class Avatars {
         } catch {
             this.#bytes.delete(hash);
         }
-        this.#changed();
+        // Every JID showing this hash, not only the one that asked: two
+        // rooms' bookmarks, a contact and their secret chat.
+        this.#changed((acc, jid) => this.#hash.get(key(acc, jid)) === hash);
     }
 
-    #changed() {
+    /*
+     * Each change names what it touched, so a picture arriving repaints the
+     * avatars of its JID and not every one on the page: at start-up tacky
+     * answers every row's `visible` mark with an <Update> of its own, each
+     * in its own task, and with all of them repainting all of them a list
+     * of 2000 chats made five million avatar redraws as its 1300 pictures came in
+     * (tools/perf/bench-lists-webkit.py, the user, 2026-11-02: "please all
+     * the attention on optimization and speed").
+     */
+    #changed(changed: (acc: string, jid: string) => boolean) {
         for (const fn of this.#listeners) {
             try {
-                fn();
+                fn(changed);
             } catch (err) {
                 console.error('anotherim: avatar listener threw', err);
             }
