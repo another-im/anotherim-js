@@ -77,6 +77,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         const { MockTransport } = await import('./protocol/mock/mock-transport.js');
         // `?showcase`: the README's invented world instead of the test fixtures.
         if (params.has('showcase')) (await import('./protocol/mock/showcase.js')).useShowcase();
+        // `?big` (or `?big=chats,contacts,rows`): a heavy user's world, for timing the lists (tools/perf/bench-lists-webkit.py).
+        if (params.has('big')) (await import('./protocol/mock/big-world.js')).useBigWorld(params.get('big') ?? '');
         // `?keyonly` with `?storage=locked`: a store this device's key
         // alone opened, whose key the stand-in keyring (`?keyring=`) no
         // longer has -- the gate's "Your data cannot be opened".
