@@ -14,7 +14,7 @@ import { mockHandler, type MockContext } from './handlers.js';
  * the module emits them.
  *
  * The world: Pavel is online on two devices (the picker), Mira on one
- * (straight in), anyone else on none. One secret chat with Mira's desk is
+ * (straight in), anyone else on none; both announce OTR. One secret chat with Mira's desk is
  * encrypted and not verified. `mock otrRequest` has Pavel's phone ask for
  * one, `mock otrSmpAsk` has the peer ask an SMP question, `mock
  * otrKeyChange` brings the peer another key (the chat held until seen),
@@ -125,6 +125,16 @@ function row(body: string, outgoing: boolean, ago: number): Message {
 }
 HISTORY[MIRA_SECRET] = [row('Off the record, then: the release slips a week.', false, 120), row('Understood. Not a word.', true, 60)];
 CHATS.push(secretEntry(MIRA_SECRET, { state: 'encrypted', trust: 'untrusted' }));
+// Who announces OTR (libtacky 1.2): Pavel's devices, this app's, carry
+// urn:tacky:otr:0 in their caps; Mira's client tags its plaintext with
+// OTR's whitespace tag. "Start secret chat" prefers OTR for both.
+for (const [jid, flag] of [
+    ['pavel@another.im', 'otr_capable'],
+    ['mira@example.org', 'otr_tagged'],
+] as const) {
+    const c = CHATS.find((x) => x.jid === jid);
+    if (c) c[flag] = true;
+}
 
 function sessions(ctx: MockContext): Map<string, Session> {
     let m = ctx.state.get('otr') as Map<string, Session> | undefined;

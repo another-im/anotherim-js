@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import type { Store } from '../state/store.js';
-import type { DialogSpec, MenuSpec, UiState } from '../state/ui.js';
+import type { DialogSpec, MenuItem, MenuSpec, UiState } from '../state/ui.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -11,9 +11,14 @@ import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
 import { holdLayer, letGo, trapTab } from './modal-layer.js';
+import { holdUntilLift } from './hold-until-lift.js';
 import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
 import './features.js';
+
+/** How long a finger rests on a menu item before its own menu (`context`) opens, and how far it may stray meanwhile; message-row.ts's long press. */
+const ITEM_LONG_PRESS_MS = 500;
+const ITEM_SLOP_PX = 8;
 
 /**
  * Everything `Ui` holds, drawn: the sheet stack, the popup menu, the dialog
@@ -661,9 +666,14 @@ export class AimOverlays extends LitElement {
                                 ? (e: MouseEvent) => {
                                       e.preventDefault();
                                       e.stopPropagation();
+                                      this.#cancelItemPress();
                                       this.store.ui.menu({ x: m.x, y: m.y, title: i.label, items: i.context! });
                                   }
                                 : nothing}
+                            @pointerdown=${i.context ? (e: PointerEvent) => this.#pressItem(e, m, i.label, i.context!) : nothing}
+                            @pointermove=${i.context ? (e: PointerEvent) => this.#moveItemPress(e) : nothing}
+                            @pointerup=${i.context ? () => this.#cancelItemPress() : nothing}
+                            @pointercancel=${i.context ? () => this.#cancelItemPress() : nothing}
                         >
                             ${i.avatar
                                 ? html`<span class="icon-slot avatar"
@@ -683,6 +693,41 @@ export class AimOverlays extends LitElement {
                 )}
             </div>
         </div>`;
+    }
+
+    /*
+     * A long press on an item with a menu of its own (`context`) opens that
+     * menu, as a right click does with a mouse: a finger has no right
+     * button, and the engine's own touch-and-hold contextmenu comes late or
+     * not at all. The finger is still down on the new menu, so what the
+     * engine makes of its lift is swallowed (holdUntilLift, heard on the
+     * item too, which the new menu may have taken out of the page) -- the
+     * tap on the kind now under the finger among it.
+     */
+    #itemPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
+
+    #pressItem(e: PointerEvent, m: MenuSpec, title: string, items: MenuItem[]) {
+        if (e.pointerType === 'mouse') return;
+        this.#cancelItemPress();
+        const held = e.currentTarget as HTMLElement;
+        const timer = setTimeout(() => {
+            this.#itemPress = null;
+            this.store.ui.menu({ x: m.x, y: m.y, title, items });
+            // The new menu may take this item out of the page (Lit keeps
+            // only as many buttons as it has items).
+            holdUntilLift(held);
+        }, ITEM_LONG_PRESS_MS);
+        this.#itemPress = { timer, x: e.clientX, y: e.clientY };
+    }
+
+    #moveItemPress(e: PointerEvent) {
+        const p = this.#itemPress;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > ITEM_SLOP_PX) this.#cancelItemPress();
+    }
+
+    #cancelItemPress() {
+        if (this.#itemPress) clearTimeout(this.#itemPress.timer);
+        this.#itemPress = null;
     }
 
     /*

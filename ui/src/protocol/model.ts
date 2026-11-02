@@ -1144,8 +1144,12 @@ export interface ChatEntry {
     mtproto_device?: string;
     /** A kind `mtproto` row: the user compared the key with the peer (`mtproto verify`). */
     mtproto_verified?: boolean;
-    /** An ordinary contact with a device online that speaks the direct mode: "Start Telegram-style secret chat (experimental)" is offered. */
+    /** An ordinary contact with a device online that speaks the direct mode: "Start secret chat" may start a Telegram-style one. */
     mtproto_direct_capable?: boolean;
+    /** A contact with a device online whose caps announce OTR (urn:tacky:otr:0, libtacky 1.2): "Start secret chat" prefers OTR. */
+    otr_capable?: boolean;
+    /** A contact whose message once carried OTR's v3 whitespace tag (libtacky 1.2, remembered): OTR counts as announced. */
+    otr_tagged?: boolean;
     /**
      * A XEP-0045 private message with one of a room's occupants: the row's
      * `jid` is `room@muc/nick`, the only chat JID with a resource, and

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
+import type { MenuItem } from '../src/state/ui.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { DIRECT_OFFERED } from '../src/protocol/mock/mtproto.js';
@@ -91,22 +92,36 @@ describe('the words', () => {
 });
 
 describe('starting one', () => {
-    const START = 'Start Telegram-style secret chat (experimental)';
+    const START = 'Start secret chat';
+    const KIND = 'Telegram-style secret chat';
+    /** The Telegram-style kind under the one "Start secret chat" of a menu, or undefined. */
+    const kindIn = (items: MenuItem[]) => items.find((i) => i.label === START)?.context?.find((c) => c.label === KIND);
 
-    it("is offered where libtacky says the contact's device speaks it, and nowhere else", async () => {
+    it("is a kind of the one Start secret chat, open where libtacky says the contact's device speaks it and greyed elsewhere", async () => {
         const { store } = await world([contact(), chatRow({ jid: 'juliet@example.net', name: 'Juliet' }), direct(CHAT, 'ready')]);
         const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
-        expect(menuItems('chat-header', { acc: ACC, chat: row(PEER) }, store).map((i) => i.label)).toContain(START);
-        expect(menuItems('chat-row', { acc: ACC, chat: row(PEER) }, store).map((i) => i.label)).toContain(START);
-        expect(menuItems('contact-info', { acc: ACC, jid: PEER, chat: row(PEER), kind: 'contact', address: PEER }, store).map((i) => i.label)).toContain(START);
-        expect(menuItems('contact-info', { acc: ACC, jid: PEER, chat: row(PEER), kind: 'stranger', address: PEER }, store).map((i) => i.label)).not.toContain(START);
-        expect(menuItems('chat-header', { acc: ACC, chat: row('juliet@example.net') }, store).map((i) => i.label)).not.toContain(START);
-        expect(menuItems('chat-header', { acc: ACC, chat: row(CHAT) }, store).map((i) => i.label)).not.toContain(START);
-        expect(menuItems('chat-header', { acc: ACC, chat: chatRow({ jid: 'room@muc.example', groupchat: true, mtproto_direct_capable: true }) }, store).map((i) => i.label)).not.toContain(START);
+        const labels = (items: MenuItem[]) => items.map((i) => i.label);
+        for (const items of [
+            menuItems('chat-header', { acc: ACC, chat: row(PEER) }, store),
+            menuItems('chat-row', { acc: ACC, chat: row(PEER) }, store),
+            menuItems('contact-info', { acc: ACC, jid: PEER, chat: row(PEER), kind: 'contact', address: PEER }, store),
+        ]) {
+            expect(labels(items).filter((l) => l.startsWith('Start'))).toEqual([START]);
+            expect(kindIn(items)).toMatchObject({ disabled: false, checked: true, subtitle: 'Experimental' });
+        }
+        expect(labels(menuItems('contact-info', { acc: ACC, jid: PEER, chat: row(PEER), kind: 'stranger', address: PEER }, store))).not.toContain(START);
+        expect(kindIn(menuItems('chat-header', { acc: ACC, chat: row('juliet@example.net') }, store))).toMatchObject({
+            disabled: true,
+            checked: false,
+            subtitle: 'No device of theirs takes it',
+        });
+        expect(labels(menuItems('chat-header', { acc: ACC, chat: row(CHAT) }, store))).not.toContain(START);
+        expect(labels(menuItems('chat-header', { acc: ACC, chat: chatRow({ jid: 'room@muc.example', groupchat: true, mtproto_direct_capable: true }) }, store))).not.toContain(START);
     });
 
     it('starts at once with the one device, never with a bare JID, and opens the chat', async () => {
         const { transport, store } = await world();
+        // Romeo's device announces this and not OTR: the tap starts it.
         menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === PEER)! }, store)
             .find((i) => i.label === START)!
             .run();
@@ -147,7 +162,7 @@ describe('starting one', () => {
         document.body.appendChild(sheet);
         await sheet.updateComplete;
         const root = sheet.shadowRoot!;
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Start Telegram-style secret chat');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Start secret chat');
         expect(root.querySelector('.caption .exp-badge')!.textContent).toBe('Experimental');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('button.device')];
         expect(rows.map((b) => b.querySelector('strong')!.textContent)).toEqual(['phone', 'laptop']);

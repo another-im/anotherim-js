@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { isPm } from '../state/muc-pm.js';
 import { isMtproto, mtproto } from '../state/mtproto.js';
 import { refusal, secretChats } from '../state/otr.js';
@@ -25,9 +25,10 @@ import './sheet.js';
 
 /*
  * OTR secret chats, the feature module (libtacky module `otr`; the state is
- * state/otr.ts and state/secret-chat.ts): "Start secret chat" on a contact,
- * which never happens by itself and asks which device when the contact is
- * online on several; a secret chat's own verbs on its row and header; the
+ * state/otr.ts and state/secret-chat.ts): the one "Start secret chat" on a
+ * contact, OTR or a Telegram-style chat (mtproto-direct.ts) by the tap rule,
+ * either on a right click or a long press, which never happens by itself
+ * and asks which device when the contact is online on several; a secret chat's own verbs on its row and header; the
  * composer's stand-in while nothing can be sent; the device picker and the
  * verification sheet (SMP first, the fingerprints by hand second); and the
  * module's errors for a chat not on screen.
@@ -108,9 +109,79 @@ function secretVerbs(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
     return items;
 }
 
+/** The kinds of secret chat this app starts with an XMPP contact. */
+export type SecretKind = 'otr' | 'mtproto';
+
+/** One kind as the start entry's own menu lists it. */
+export interface SecretOption {
+    kind: SecretKind;
+    /** Whether the contact can take it now. */
+    available: boolean;
+    /** Why not, one line; '' when it is available. */
+    reason: string;
+}
+
+/**
+ * Which kinds a contact can take, and the one a tap starts -- the user's
+ * rule, 2026-11-02: "if [OTR is] announced - prefer it. Then, if MTProto
+ * PFS is announced (while no OTR) - use it. If both announced - prefer OTR
+ * (because of SMP)." OTR is announced by the caps of a device of theirs
+ * (urn:tacky:otr:0, `otr_capable`) or by OTR's whitespace tag on a message
+ * of theirs (`otr_tagged`); MTProto by a device online taking the direct
+ * mode (`mtproto_direct_capable`). With neither, a tap is OTR all the same:
+ * its query is answered by any OTR client. OTR needs a device online (the
+ * row's presence says when there is none); the Telegram-style chat needs
+ * one that takes it.
+ */
+export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind } {
+    const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
+    const offline = row?.presence === '';
+    const otrAnnounced = row?.otr_capable === true || row?.otr_tagged === true;
+    const mtprotoAnnounced = mtproto(store).directCapable(acc, chat.jid);
+    const preferred: SecretKind = !otrAnnounced && mtprotoAnnounced ? 'mtproto' : 'otr';
+    return {
+        preferred,
+        options: [
+            { kind: 'otr', available: !offline, reason: offline ? t('No device of theirs is online') : '' },
+            { kind: 'mtproto', available: mtprotoAnnounced, reason: mtprotoAnnounced ? '' : t('No device of theirs takes it') },
+        ],
+    };
+}
+
+function startKind(store: Store, acc: string, jid: string, kind: SecretKind): void {
+    if (kind === 'mtproto') void mtproto(store).startDirect(acc, jid);
+    else void startSecretChat(store, acc, jid);
+}
+
+/**
+ * The one "Start secret chat" (the user, 2026-11-02: "normally we have one
+ * 'Start secret chat' button, but right click/long tap to it allows to open
+ * any supported type of secret chats, while other types will be
+ * inactive"): a tap starts the kind secretOptions prefers; a right click,
+ * a long press or the context-menu key opens a menu of every kind, those
+ * the contact cannot take disabled with the reason under them, the one a
+ * tap starts checked.
+ */
 function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem | null {
     if (!chat || !canStartSecretChat(store, acc, chat)) return null;
-    return { label: t('Start secret chat'), icon: 'lock', run: () => void startSecretChat(store, acc, chat.jid) };
+    const { options, preferred } = secretOptions(store, acc, chat);
+    const label = (kind: SecretKind) => (kind === 'otr' ? t('OTR secret chat') : t('Telegram-style secret chat'));
+    return {
+        label: t('Start secret chat'),
+        icon: 'lock',
+        run: () => startKind(store, acc, chat.jid, preferred),
+        context: options.map((o): MenuItem => {
+            const line = o.reason || (o.kind === 'mtproto' ? t('Experimental') : '');
+            return {
+                label: label(o.kind),
+                icon: o.kind === 'otr' ? 'lock' : 'secretChat',
+                disabled: !o.available,
+                checked: o.kind === preferred,
+                ...(line ? { subtitle: line } : {}),
+                run: () => startKind(store, acc, chat.jid, o.kind),
+            };
+        }),
+    };
 }
 
 contribute('chat-header', 110, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : [startEntry(store, acc, chat)]));
@@ -200,7 +271,7 @@ export class AimSecretStart extends LitElement {
         const row = this.store.state.chats.find((c) => c.jid === this.jid);
         const name = row?.name || this.jid;
         const tg = this.protocol === 'mtproto';
-        return html`<aim-sheet data-sheet="secret-start" heading=${tg ? t('Start Telegram-style secret chat') : t('Start secret chat')}>
+        return html`<aim-sheet data-sheet="secret-start" heading=${t('Start secret chat')}>
             <p class="caption">
                 ${tg
                     ? html`${experimentalBadge()}

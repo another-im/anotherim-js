@@ -506,3 +506,74 @@ describe('the mock', () => {
         await backend.stop();
     });
 });
+
+describe('the one Start secret chat (the user, 2026-11-02)', () => {
+    const START = 'Start secret chat';
+    const start = (store: Store, row: ChatEntry) => menuItems('chat-header', { acc: ACC, chat: row }, store).find((i) => i.label === START)!;
+    const kinds = (store: Store, row: ChatEntry) =>
+        start(store, row).context!.map((c) => ({ label: c.label, disabled: !!c.disabled, checked: !!c.checked, subtitle: c.subtitle ?? '' }));
+
+    /** What a tap on the entry asked of libtacky first: OTR's resources or the direct mode's devices. */
+    async function tapAsks(over: Partial<ChatEntry>): Promise<string> {
+        const { transport, store } = await world([chatRow({ jid: PEER, name: 'Romeo', source: 'roster', presence: 'available', ...over })]);
+        start(store, store.state.chats.find((c) => c.jid === PEER)!).run();
+        await flush();
+        if (transport.calls('otr', 'resources').length) return 'otr';
+        if (transport.calls('mtproto', 'devices').length) return 'mtproto';
+        return 'nothing';
+    }
+
+    it('is one entry wherever both kinds could be started', async () => {
+        const { store } = await world([contact(), chatRow({ jid: 'juliet@example.net', name: 'Juliet', presence: 'available', mtproto_direct_capable: true })]);
+        const juliet = store.state.chats.find((c) => c.jid === 'juliet@example.net')!;
+        for (const items of [
+            menuItems('chat-header', { acc: ACC, chat: juliet }, store),
+            menuItems('chat-row', { acc: ACC, chat: juliet }, store),
+            menuItems('contact-info', { acc: ACC, jid: juliet.jid, chat: juliet, kind: 'contact', address: juliet.jid }, store),
+        ]) {
+            expect(items.map((i) => i.label).filter((l) => /secret chat/i.test(l))).toEqual([START]);
+        }
+    });
+
+    it('taps into OTR when it is announced, by caps or by the whitespace tag, whatever else is', async () => {
+        expect(await tapAsks({ otr_capable: true })).toBe('otr');
+        expect(await tapAsks({ otr_capable: true, mtproto_direct_capable: true })).toBe('otr');
+        expect(await tapAsks({ otr_tagged: true, mtproto_direct_capable: true })).toBe('otr');
+    });
+
+    it('taps into the Telegram-style chat when only it is announced, and into OTR when nothing is', async () => {
+        expect(await tapAsks({ mtproto_direct_capable: true })).toBe('mtproto');
+        expect(await tapAsks({})).toBe('otr');
+    });
+
+    it('lists every kind on its own menu, the tap one checked and what they cannot take greyed with the reason', async () => {
+        const { store } = await world([
+            chatRow({ jid: PEER, name: 'Romeo', presence: 'available', mtproto_direct_capable: true }),
+            chatRow({ jid: 'juliet@example.net', name: 'Juliet', presence: 'available', otr_capable: true }),
+            chatRow({ jid: 'mira@example.net', name: 'Mira', presence: '' }),
+        ]);
+        const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
+        expect(kinds(store, row(PEER))).toEqual([
+            { label: 'OTR secret chat', disabled: false, checked: false, subtitle: '' },
+            { label: 'Telegram-style secret chat', disabled: false, checked: true, subtitle: 'Experimental' },
+        ]);
+        expect(kinds(store, row('juliet@example.net'))).toEqual([
+            { label: 'OTR secret chat', disabled: false, checked: true, subtitle: '' },
+            { label: 'Telegram-style secret chat', disabled: true, checked: false, subtitle: 'No device of theirs takes it' },
+        ]);
+        expect(kinds(store, row('mira@example.net'))).toEqual([
+            { label: 'OTR secret chat', disabled: true, checked: true, subtitle: 'No device of theirs is online' },
+            { label: 'Telegram-style secret chat', disabled: true, checked: false, subtitle: 'No device of theirs takes it' },
+        ]);
+    });
+
+    it('starts the kind picked on its own menu, not the one a tap would', async () => {
+        const { transport, store } = await world([chatRow({ jid: PEER, name: 'Romeo', presence: 'available', otr_capable: true, mtproto_direct_capable: true })]);
+        start(store, store.state.chats.find((c) => c.jid === PEER)!)
+            .context!.find((c) => c.label === 'Telegram-style secret chat')!
+            .run();
+        await flush();
+        expect(transport.calls('mtproto', 'devices').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER }]);
+        expect(transport.calls('otr', 'resources')).toEqual([]);
+    });
+});
