@@ -8,7 +8,8 @@
 //! `create` signal, and `app.rs` does not; a link without a target would
 //! load the address into the app's own window. So the page takes every
 //! click and asks for this, and the address goes to the platform's opener
-//! (`xdg-open`, `open`, `rundll32`), as `sso_open`'s and `file_open`'s do.
+//! (`xdg-open`, `open`, Windows' ShellExecuteExW), as `sso_open`'s and
+//! `file_open`'s do.
 //!
 //! The check is narrow on purpose: the address is a remote sender's, and
 //! the opener runs what it is given. Only `http://`, `https://`,
@@ -21,6 +22,7 @@
 //! with the same check.
 
 use std::borrow::Cow;
+#[cfg(not(all(target_os = "windows", feature = "desktop")))]
 use std::process::Command;
 
 /// Longer than any address a person pastes; anything past it is not one.
@@ -68,13 +70,22 @@ pub fn openable(url: &str) -> Result<Cow<'_, str>, String> {
 
 /// Hand `url` to the platform's opener; the child is reaped on a thread of
 /// its own, since `xdg-open` may wait for the browser it started.
+/// On Windows the shell's own ShellExecuteExW (shell_exec_windows.rs), so a
+/// failure comes back rather than dying with a rundll32 child.
 pub fn open_link(url: &str) -> Result<(), String> {
     let url = openable(url)?;
-    let mut child = opener(&url).spawn().map_err(|e| format!("could not open the link: {e}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    #[cfg(all(target_os = "windows", feature = "desktop"))]
+    {
+        crate::shell_exec_windows::open(&url).map_err(|code| format!("could not open the link: Windows error {code}"))
+    }
+    #[cfg(not(all(target_os = "windows", feature = "desktop")))]
+    {
+        let mut child = opener(&url).spawn().map_err(|e| format!("could not open the link: {e}"))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -84,7 +95,7 @@ fn opener(url: &str) -> Command {
     c
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(feature = "desktop")))]
 fn opener(url: &str) -> Command {
     // Not `cmd /c start`, which reads `&` in a query as a command separator.
     let mut c = Command::new("rundll32");

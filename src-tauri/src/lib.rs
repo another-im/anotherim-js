@@ -141,6 +141,9 @@ pub mod loopback;
 // The check behind `file_open` (`src/files.rs`): plain `std`, tested alone
 // under `make test-shell` like the loopback.
 pub mod open;
+// The Windows opener behind open.rs and links.rs: ShellExecuteExW.
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod shell_exec_windows;
 // The files just dropped on a page window, which `src/files.rs`'s
 // `file_dropped` reads back to its page and nothing else: plain `std`,
 // tested alone under `make test-shell` like the two above.
