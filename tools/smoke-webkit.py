@@ -6364,6 +6364,112 @@ SCREENS += [
 ]
 
 
+# -- unified dialogs (0.8): the companions beside the chat (W3)
+# Design §3b's kinds that gain a column (the user, 2026-10-27: "all of these
+# dialogs - can be in two modes -- default (modal popups) or attached (like
+# the muc members or so on). and the mode depends on platform, resolution and
+# settings we have"): at 1100x720 under Auto each opens in the right column
+# (`aside.details.companion[data-kind]`), its own element inline at its
+# column's width, at the window's edge, the chat keeping its 380, the focus
+# in the column and Esc pressed there putting it away; at 900 (Auto under
+# 1100) the same opener gives its sheet over the window; Popups gives the
+# sheet at 1100; a phone the full window.
+def COMPANION(kind):
+    return f"{SHELL}.querySelector('.panes > aside.details.companion[data-kind=\"{kind}\"]')"
+
+
+def COMPANION_SHEET(kind, tag):
+    return f"{COMPANION(kind)}.querySelector('{tag}').shadowRoot.querySelector('aim-sheet')"
+
+
+COMPANIONS = [
+    # kind, element, props, column width
+    ('contacts', 'aim-contacts-sheet', "{ acc: 'ann@another.im' }", 380),
+    ('calls', 'aim-calls-sheet', "{ acc: 'ann@another.im' }", 340),
+    ('media-browser', 'aim-media-browser', "{ acc: 'ann@another.im', jid: 'pavel@another.im', name: 'Pavel' }", 380),
+    ('disco', 'aim-disco-browser', "{ acc: 'ann@another.im', jid: 'another.im' }", 380),
+    ('server-info', 'aim-server-info', "{ acc: 'ann@another.im' }", 380),
+    ('scheduled-messages', 'aim-scheduled-view', "{ acc: 'ann@another.im', jid: 'pavel@another.im' }", 340),
+    ('threads', 'aim-threads-sheet', "{ acc: 'ann@another.im', chat: 'pavel@another.im' }", 340),
+    ('encryption-info', 'aim-encryption-info', "{ acc: 'ann@another.im', jid: 'pavel@another.im' }", 380),
+]
+
+
+def companion_screens(kind, tag, props, width):
+    sheet = COMPANION_SHEET(kind, tag)
+    return [
+        (f'companion {kind} beside the chat', 1100, 720, [
+            OPEN_PAVEL,
+            '',
+            ('Auto puts it beside the chat', f"anotherim.store.ui.show('{kind}', {props}) === 'attached'"),
+            '',
+            (f'the column at the right edge, {width} wide, its element inline, no sheet over the window', f"(() => {{ const a = {COMPANION(kind)}; const r = a.getBoundingClientRect(); return !!a.querySelector('{tag}[inline]') && Math.abs(r.width - {width}) <= 1 && Math.abs(r.right - innerWidth) <= 1 && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0; }})()"),
+            ('a column, not a dialog: no scrim, no aria-modal, the full height', f"(() => {{ const s = {sheet}; const c = s.shadowRoot.querySelector('.card'); return s.inline && c.getAttribute('role') === 'complementary' && !c.hasAttribute('aria-modal') && getComputedStyle(s).position === 'static' && Math.abs(c.getBoundingClientRect().height - {COMPANION(kind)}.getBoundingClientRect().height) <= 1; }})()"),
+            ('its body scrolls on its own, nothing sideways', f"(() => {{ const b = {sheet}.shadowRoot.querySelector('.body'); return getComputedStyle(b).overflowY === 'auto' && b.scrollWidth <= b.clientWidth + 1; }})()"),
+            ('the chat keeps its 380 beside it', f"{SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+            ('the column has the focus', f"(() => {{ let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; const a = {COMPANION(kind)}; for (let n = e; n; n = n.parentNode ?? n.host) if (n === a) return true; return false; }})()"),
+            f"{sheet}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true, cancelable: true }}))",
+            '',
+            ('Esc in the column puts it away', f"!{COMPANION(kind)} && anotherim.store.ui.state.attached.length === 0"),
+        ]),
+        (f'companion {kind} narrow window', 900, 720, [
+            OPEN_PAVEL,
+            '',
+            ('under 1100, Auto gives the sheet', f"anotherim.store.ui.show('{kind}', {props}) === 'modal'"),
+            '',
+            ('over the window, nothing in the panes', f"!!{OVERLAYS}.querySelector('{tag}') && !{OVERLAYS}.querySelector('{tag}').hasAttribute('inline') && !{SHELL}.querySelector('.panes > aside.companion')"),
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ]),
+    ]
+
+
+for _c in COMPANIONS:
+    SCREENS += companion_screens(*_c)
+
+SCREENS += [
+    ('companion popups', 1100, 720, [
+        "anotherim.store.settings.set('dialog_mode', 'modal')",
+        OPEN_PAVEL,
+        '',
+        ('Popups: the Contacts window over the window, even at 1100', "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' }) === 'modal'"),
+        '',
+        ('as its 560 card, nothing in the panes', f"Math.abs({OVERLAYS}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width - 560) <= 1 && !{SHELL}.querySelector('.panes > aside.companion')"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.settings.set('dialog_mode', 'auto')",
+    ]),
+    ('companion contacts page back', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' })",
+        '',
+        f"{COMPANION('contacts')}.querySelector('aim-contacts-sheet').push({{ kind: 'bookmark', jid: '' }})",
+        '',
+        ('a page of its own in the column', f"{COMPANION_SHEET('contacts', 'aim-contacts-sheet')}.dataset.page === 'bookmark'"),
+        f"{COMPANION_SHEET('contacts', 'aim-contacts-sheet')}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true, cancelable: true }}))",
+        '',
+        ('Esc steps back to the list first, the column stays', f"!!{COMPANION('contacts')} && {COMPANION_SHEET('contacts', 'aim-contacts-sheet')}.dataset.page === 'contacts'"),
+        f"{COMPANION_SHEET('contacts', 'aim-contacts-sheet')}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true, cancelable: true }}))",
+        '',
+        ('then the column goes', f"!{COMPANION('contacts')}"),
+    ]),
+    ('companion contacts pick stays', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' })",
+        '',
+        f"{COMPANION('contacts')}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('.entry.contact[data-jid=\"reed@example.net\"] button.open').click()",
+        '',
+        ('a contact opened from the column leaves the column standing', f"!!{COMPANION('contacts')} && anotherim.store.state.openChat === 'reed@example.net'"),
+    ]),
+    ('companion contacts phone', 360, 720, [
+        "anotherim.store.settings.set('dialog_mode', 'attached')",
+        ('Beside the chat still gives a phone the sheet', "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' }) === 'modal'"),
+        '',
+        ('the full window, nothing in the panes', f"({FULL_WINDOW})({OVERLAYS}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card')) && {NO_COLUMNS}"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.settings.set('dialog_mode', 'auto')",
+    ]),
+]
+
+
 def check(name, ok, detail=''):
     global failures
     _counts['ok' if ok else 'fail'] += 1
