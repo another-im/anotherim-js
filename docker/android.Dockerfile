@@ -10,7 +10,7 @@
 # Derived from this client's own web image (docker/web.Dockerfile, which
 # run.sh builds first and passes in as BASE): that one already has the
 # backend's toolchain (Tcl 9 for the host tclsh the cross passes run, cmake,
-# ninja), node for the UI, the Rust 1.90 that builds everything native and
+# ninja), node for the UI, the Rust 1.99.1 that builds everything native and
 # the Tauri CLI at the pinned version. What only Android needs is added
 # here, the same set the workspace's docker/android.Dockerfile and
 # docker/tauri-android.Dockerfile carried: a JDK for gradle, the NDK r29 the
@@ -81,7 +81,7 @@ ENV NDK_HOME=${ANDROID_NDK}
 RUN mkdir -p ${ANDROID_HOME}/ndk \
     && ln -s ${ANDROID_NDK} ${ANDROID_HOME}/ndk/$(sed -n 's/^Pkg.Revision = //p' ${ANDROID_NDK}/source.properties)
 
-# Rust's Android standard libraries for the native toolchain (1.90, the one
+# Rust's Android standard libraries for the native toolchain (1.99.1, the one
 # on PATH): aarch64 builds the backend's tacky-core staticlib (android.mk)
 # and the shell's library; the other three are there because cargo-mobile2
 # installs whatever of them is missing through rustup at run time, into this

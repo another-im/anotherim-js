@@ -10,7 +10,7 @@ name = "anotherim-tauri"
 description = "The Tauri desktop shell for anotherim-js: a host of Tacky's JSON protocol over libtacky.a"
 version = "0.7.21"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 license = "MPL-2.0"
 
 [lib]
@@ -44,7 +44,7 @@ fake-tacky = ["dep:serde_json"]
 # tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;
 # on Linux it loads libayatana-appindicator3 at run time, which the AppImage
 # and the Flatpak bring (docker/appimage.sh, flatpak/im.another.messenger.yml).
-tauri = { version = "2", optional = true, features = ["tray-icon"] }
+tauri = { version = "2.12.5", optional = true, features = ["tray-icon"] }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }
 # No HTTP client here: the page's uploads, downloads and the SSO token
@@ -88,10 +88,10 @@ webkit2gtk = { version = "2.0", optional = true }
 # neither has anything to do there (the activity is one; the system shows
 # notifications, or nothing does).
 [target.'cfg(not(target_os = "android"))'.dependencies]
-tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2.5.5", optional = true }
 # The platform's save dialog for `file_save` (src/files.rs), called from Rust
 # alone; the page is granted none of its commands. Android keeps no dialog.
-tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2.8.4", optional = true }
 notify-rust = { version = "4", optional = true }
 # The message store's device key (src/device_keyring.rs): Secret Service on
 # Linux over zbus with RustCrypto (no libdbus, no OpenSSL; the Flatpak talks
@@ -100,7 +100,7 @@ notify-rust = { version = "4", optional = true }
 keyring = { version = "3", optional = true, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 # The tray icon is the monochrome glyph (icons/tray-template.png), decoded
 # at start: a template on macOS, tinted for the panel elsewhere (tray.rs).
-tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
+tauri = { version = "2.12.5", optional = true, features = ["tray-icon", "image-png"] }
 
 # The overlay's traffic lights, centred in the page's header bars by an
 # empty unified toolbar (src/window_frame.rs), and the media viewer's Copy
@@ -135,9 +135,11 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
 # ITaskbarList3 made through System.Com, its overlay icon drawn with
 # UI.WindowsAndMessaging's CreateIcon.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-# IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
-windows-future = { version = "0.2", optional = true }
+windows = { version = "0.62", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# IAsyncOperation and its blocking wait, out of `windows` since 0.61
+# (`get` until 0.2, `join` since 0.3). The version windows 0.62 goes with:
+# the one tao and wry link since Tauri 2.12, whose HWND `hwnd()` hands out.
+windows-future = { version = "0.3", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The push entries Kotlin calls (src/push_android.rs).
@@ -149,7 +151,7 @@ jni = { version = "0.21", optional = true }
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [build-dependencies]
-tauri-build = { version = "2", optional = true , features = [] }
+tauri-build = { version = "2.7.4", optional = true , features = [] }
 
 [profile.release]
 debug = 1

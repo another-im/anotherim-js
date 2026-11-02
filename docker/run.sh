@@ -27,7 +27,10 @@
 # rebuilt when (and only when) those files change. The tags are this
 # client's own: the workspace's another-im-build:* tags are shared by every
 # tree on the machine and a different Dockerfile behind one of them rebuilds
-# it on every call.
+# it on every call. ANOTHER_IM_IMAGE_SUFFIX=<s> appends <s> to every one of
+# them (anotherim-js-build:web<s>, ...): a branch that changes a Dockerfile
+# builds its images beside the ones other worktrees are using, rather than
+# having each tree rebuild the shared tag back to its own file on every call.
 #
 # THIS CHECKOUT ALONE is bind-mounted at /src. The backend is the nested
 # submodule libtacky/, and a clone's submodule git directories live inside its
@@ -110,13 +113,14 @@ esac
 # '/lib64/ld-linux-x86-64.so.2'". Pinned, the whole image is amd64 and is
 # emulated as one (slowly) there, and nothing changes on an x86_64 host.
 platform=linux/amd64
+suffix=${ANOTHER_IM_IMAGE_SUFFIX-}
 
 # ensure_image <profile> <checksum> [build args...]: build anotherim-js-build:<profile>
 # from docker/<profile>.Dockerfile unless the label says it already is.
 # DOCKERFILE=<path> builds from another file (the windows base: the backend's).
 ensure_image() {
     local p=$1 sum=$2; shift 2
-    local img=anotherim-js-build:$p have file=${DOCKERFILE:-$here/$p.Dockerfile}
+    local img=anotherim-js-build:$p$suffix have file=${DOCKERFILE:-$here/$p.Dockerfile}
     have=$("$engine" image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
         "$img" 2>/dev/null || true)
     if [ "$sum" != "$have" ]; then
@@ -130,23 +134,23 @@ if [ "$profile" = windows ]; then
     base_sum=$(sha256sum "$base_file" | cut -d' ' -f1)
     DOCKERFILE=$base_file ensure_image windows-base "$base_sum"
     windows_sum=$(cat "$base_file" "$here/windows.Dockerfile" | sha256sum | cut -d' ' -f1)
-    ensure_image windows "$windows_sum" --build-arg BASE=anotherim-js-build:windows-base
-    image=anotherim-js-build:windows
+    ensure_image windows "$windows_sum" --build-arg BASE=anotherim-js-build:windows-base$suffix
+    image=anotherim-js-build:windows$suffix
 elif [ "$profile" = flatpak ]; then
     ensure_image flatpak "$(sha256sum "$here/flatpak.Dockerfile" | cut -d' ' -f1)"
-    image=anotherim-js-build:flatpak
+    image=anotherim-js-build:flatpak$suffix
 elif [ "$profile" = appimage ]; then
     ensure_image appimage "$(sha256sum "$here/appimage.Dockerfile" | cut -d' ' -f1)"
-    image=anotherim-js-build:appimage
+    image=anotherim-js-build:appimage$suffix
 else
     web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
     ensure_image web "$web_sum"
-    image=anotherim-js-build:web
+    image=anotherim-js-build:web$suffix
 fi
 if [ "$profile" = android ]; then
     android_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" | sha256sum | cut -d' ' -f1)
-    ensure_image android "$android_sum" --build-arg BASE=anotherim-js-build:web
-    image=anotherim-js-build:android
+    ensure_image android "$android_sum" --build-arg BASE=anotherim-js-build:web$suffix
+    image=anotherim-js-build:android$suffix
 fi
 
 : "${SOURCE_DATE_EPOCH:=$(git -C "$checkout" log -1 --format=%ct 2>/dev/null || echo 0)}"

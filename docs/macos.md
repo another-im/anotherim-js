@@ -11,7 +11,7 @@ Tools only, no full Xcode) on 2026-10-05.
 brew install rustup cmake ninja make node
 export PATH=$(brew --prefix make)/libexec/gnubin:$(brew --prefix rustup)/bin:$HOME/.cargo/bin:$PATH
 rustup default stable
-cargo install --locked tauri-cli --version 2.9.1   # the images' pin (docker/web.Dockerfile)
+cargo install --locked tauri-cli --version 2.12.4  # the images' pin (docker/web.Dockerfile)
 ```
 
 GNU make 4.3 or later is required. `/usr/bin/make` is 3.81, which does not

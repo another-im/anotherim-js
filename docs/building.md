@@ -30,6 +30,11 @@ compiled from source. `docker/appimage.sh` refuses a bundle that needs
 glibc above 2.35 or libstdc++ above 3.4.29. The first image build takes
 about an hour.
 
+The web image (`docker/web.Dockerfile`, which the Android one builds
+on) carries emsdk's Emscripten 6.0.13 and one Rust, 1.99.1, with the
+`wasm32-unknown-emscripten` standard library: the same compiler builds
+the native parts and the wasm worker.
+
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are
 set.

@@ -111,7 +111,9 @@ fi
 echo "==> cargo tauri android build ($push, $mode)"
 # The previous run's apk would satisfy the glob below if this one left none.
 rm -rf gen/android/app/build/outputs/apk
-cargo tauri android build --ci --apk true --aab false --target aarch64 --features desktop "${debug_args[@]}"
+# --apk alone: since tauri-cli 2.12 --apk and --aab are plain flags (2.9 took
+# true/false and refuses nothing else now), and naming one builds only that.
+cargo tauri android build --ci --apk --target aarch64 --features desktop "${debug_args[@]}"
 
 # One target, so gradle's "universal" apk is the arm64 one.
 shopt -s nullglob

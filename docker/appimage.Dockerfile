@@ -377,16 +377,16 @@ RUN curl -fsSL --retry 5 --retry-delay 10 -o /tmp/node.tar.xz \
 ENV PATH=/opt/node/bin:$PATH
 
 # Rust from rustup, the one toolchain docker/web.Dockerfile puts on PATH
-# (1.90.0: Tauri's dependency tree is above the backend's 1.85 floor). It
+# (1.99.1: Tauri's dependency tree is above the backend's 1.85 floor). It
 # builds both libtacky.a's crates and the shell, so one std meets itself in
 # the link (appimage.sh checks it). CARGO_HOME is set for these RUNs only;
 # docker/run.sh points it under build/ at run time. rustup-init pinned by
 # version and checksum as the web image pins it.
-ARG RUST_VERSION=1.90.0
+ARG RUST_VERSION=1.99.1
 ENV RUSTUP_HOME=/opt/rustup
 ENV PATH=/opt/cargo/bin:$PATH
-ARG RUSTUP_VERSION=1.29.1
-ARG RUSTUP_SHA256=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71
+ARG RUSTUP_VERSION=1.29.2
+ARG RUSTUP_SHA256=5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4
 RUN curl -fsSL --retry 5 --retry-delay 10 -o /tmp/rustup-init \
         https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init \
     && printf '%s  %s\n' "${RUSTUP_SHA256}" /tmp/rustup-init | sha256sum -c - \
@@ -398,7 +398,7 @@ RUN curl -fsSL --retry 5 --retry-delay 10 -o /tmp/rustup-init \
 
 # The Tauri CLI, pinned, `--locked` so its own dependency tree is the one its
 # authors tested.
-ARG TAURI_CLI_VERSION=2.9.1
+ARG TAURI_CLI_VERSION=2.12.4
 RUN CARGO_HOME=/opt/cargo cargo install --locked tauri-cli --version ${TAURI_CLI_VERSION} \
     && rm -rf /opt/cargo/registry /opt/cargo/git \
     && chmod -R a+rX /opt/cargo \

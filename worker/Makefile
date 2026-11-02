@@ -172,7 +172,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
-           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS \
+           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS \
            --js-library js/fsync.js --js-library js/pthread_stub.js --js-library js/opfsfs.js \
            -lwebsocket.js -lidbfs.js
 INCLUDES := -I$(BACKEND_WASM)/include -Isrc
@@ -199,8 +199,8 @@ deps: toolchain
 toolchain:
 	@command -v $(EMCC) >/dev/null 2>&1 || { \
 	    echo "emcc not found: Tcl and the crates are compiled to wasm with Emscripten."; \
-	    echo "    sudo apt install emscripten        # Debian/Ubuntu (3.1.69 is what the build images carry)"; \
-	    echo "    or emsdk (https://emscripten.org/docs/getting_started/), then EMCC=<path> if it is off PATH"; \
+	    echo "    emsdk (https://emscripten.org/docs/getting_started/; 6.0.13 is what the build image carries),"; \
+	    echo "    then EMCC=<path> if it is off PATH (Debian's 3.1.69 is too old for a Rust past 1.85)"; \
 	    exit 1; }
 	@command -v $(NODE) >/dev/null 2>&1 || { \
 	    echo "node not found: the UI is built and the suites run under node (20.19 or newer)."; \
