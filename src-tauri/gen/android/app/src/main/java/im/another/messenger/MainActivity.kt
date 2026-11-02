@@ -90,7 +90,7 @@ class MainActivity : TauriActivity() {
     if (!now) overLock(false)
   }
 
-  /** The next [overLockForCall] while the window is over the keyguard for a call (asked again every DeviceLock.REASK_MS). */
+  /** The one re-ask after the window first went over the keyguard for a call (DeviceLock.REASK_MS), for the cold start's race. */
   private val reaskHandler by lazy { Handler(Looper.getMainLooper()) }
   private val reask = Runnable { if (!isDestroyed) overLockForCall() }
 
@@ -117,8 +117,12 @@ class MainActivity : TauriActivity() {
    * locked phone), then set by the store's own status, asked off the main
    * thread; asked again whenever the screen goes off during a call
    * (DeviceLock), the only moment the keyguard can lock. While the window
-   * is over the keyguard it is asked again every DeviceLock.REASK_MS too,
-   * and at once after every deviceUnlock answer (the audit of 2026-10-27,
+   * is over the keyguard it is asked again on the store's own word,
+   * `storage <Unlocked>`, `<Locked>` or `<MigrationComplete>` forwarded by
+   * native_calls.rs ([storageChanged]; the shell audit of 2026-11-02,
+   * android-15: until then every DeviceLock.REASK_MS), once
+   * DeviceLock.REASK_MS after the first ask for a cold start's race, and
+   * at once after every deviceUnlock answer (the audit of 2026-10-27,
    * finding 1): the gate may open the store meanwhile -- an unsplit store
    * opens with K1 alone, without a prompt -- and an Answer from a cold
    * start asks before the backend is up; the window leaves the keyguard
@@ -137,10 +141,14 @@ class MainActivity : TauriActivity() {
         if (isDestroyed) return@runOnUiThread
         val show = DeviceLock.showsOverLock(calls.coordinator.hasCalls(), open)
         overLock(show)
-        reaskHandler.removeCallbacks(reask)
-        if (show) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
+        if (show && first) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
       }
     }
+  }
+
+  /** The store's own word (NativeCalls, `storage.*`): over the keyguard for a call, the status asked again. */
+  fun storageChanged() {
+    if (!isDestroyed && overLocked) overLockForCall()
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

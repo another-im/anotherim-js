@@ -443,6 +443,41 @@ class MainActivityTest {
     assertTrue(NativeFake.requests.none { it == "storage status {}" })
   }
 
+  @Test fun overTheKeyguardTheStoresOwnWordIsWaitedForNotPolled() {
+    // The shell audit of 2026-11-02, android-15: one re-ask for a cold
+    // start's race, then nothing until the store says something
+    // (`storage <Unlocked>`, forwarded by native_calls.rs).
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "call"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"$status\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked, and once more") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      NativeFake.requests.count { it == "storage status {}" } >= 2
+    }
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    Thread.sleep(50)
+    NativeFake.requests.clear()
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+    // The gate opened the messages: the store says so, the window leaves the keyguard.
+    status = "unlocked"
+    NativeCalls.onCallEvent("storage.Unlocked", """{"tier":"main"}""")
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
+    // Not over the keyguard: the store's word asks nothing.
+    NativeFake.requests.clear()
+    NativeCalls.onCallEvent("storage.Locked", """{"reason":"main"}""")
+    shadowOf(Looper.getMainLooper()).idle()
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
   @Test fun overTheKeyguardTheStatusIsAskedAgainOnlyWhileACallIsUp() {
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
     NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"call\"}" else "{\"ok\":null}" }
