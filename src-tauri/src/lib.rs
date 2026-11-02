@@ -93,6 +93,12 @@ mod aumid_windows;
 mod win_registry;
 // The autostart's `Run` value on Windows: plain std (`make test-shell`).
 pub mod autostart_run;
+// The log file on Windows and the start's message boxes: plain std
+// (`make test-shell`), the pipe, the panic hook and the boxes in log_windows.rs.
+pub mod log_file;
+pub mod startup_text;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod log_windows;
 // The xmpp: scheme and the Default apps entry on Windows: plain std
 // (`make test-shell`), written at start by url_scheme_windows.rs.
 pub mod url_scheme;

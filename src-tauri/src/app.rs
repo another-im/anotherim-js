@@ -852,6 +852,11 @@ pub(crate) fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Windows: stderr and panics into %LOCALAPPDATA%\another.im\logs, since
+    // a release build has no console (log_file.rs); first, so that what
+    // follows is in it.
+    #[cfg(target_os = "windows")]
+    crate::log_windows::at_start();
     // `--profile NAME` (or ANOTHER_IM_PROFILE) that cannot name a directory:
     // said and refused before anything opens (profile.rs).
     #[cfg(not(target_os = "android"))]
@@ -883,10 +888,25 @@ pub fn run() {
     // (url_scheme.rs); the default instance's alone.
     #[cfg(target_os = "windows")]
     crate::url_scheme_windows::at_start();
-    builder()
-        .build(context())
-        .expect("anotherim: the Tauri app failed to start")
-        .run(on_run_event);
+    // Windows: no WebView2 runtime (a portable copy on LTSC or Server, a
+    // broken Evergreen install) is said in a box that offers Microsoft's
+    // installer, rather than a process that ends unseen.
+    #[cfg(target_os = "windows")]
+    if !crate::log_windows::webview2_present() {
+        crate::log_windows::say_webview2_missing();
+        std::process::exit(1);
+    }
+    let app = match builder().build(context()) {
+        Ok(app) => app,
+        Err(e) => {
+            // In a box on Windows, naming the log, before the panic that
+            // ends the process and goes into the log too.
+            #[cfg(target_os = "windows")]
+            crate::log_windows::say_start_failed(&e.to_string());
+            panic!("anotherim: the Tauri app failed to start: {e}");
+        }
+    };
+    app.run(on_run_event);
 }
 
 /// The app's config and assets. On macOS and Linux the main window is made
