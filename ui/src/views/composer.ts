@@ -1152,7 +1152,10 @@ export class AimComposer extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#offLayer ??= onDismissLayer(this.#dismissLayer);
+        this.#offLayer ??= onDismissLayer(
+            this.#dismissLayer,
+            () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.length),
+        );
     }
 
     /**

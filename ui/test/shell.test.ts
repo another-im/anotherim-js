@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { CSI_HIDDEN_MS, CSI_UNFOCUSED_MS, installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from '../src/state/shell.js';
+import { CSI_HIDDEN_MS, CSI_UNFOCUSED_MS, backAtRoot, installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, onDismissLayer, resetBackHandled } from '../src/state/shell.js';
+import { certificates } from '../src/state/certificates.js';
 import { chatSearch } from '../src/state/chat-search.js';
 
 /*
@@ -32,6 +33,66 @@ async function onMock() {
 afterEach(() => {
     vi.unstubAllGlobals();
     delete (globalThis as { __anotherBack?: Back }).__anotherBack;
+});
+
+describe("the shell back gesture's owner (android-14: predictive back at the root)", () => {
+    afterEach(() => resetBackHandled());
+
+    async function withShell() {
+        const said: boolean[] = [];
+        vi.stubGlobal('AndroidShell', { pushStatus: () => '{}', setBackHandled: (h: boolean) => void said.push(h) });
+        width(true);
+        const store = await onMock();
+        return { store, said };
+    }
+
+    it('says the list is the root, and that anything open or floating is the page\'s', async () => {
+        const { store, said } = await withShell();
+        expect(said).toEqual([false]);
+        await store.openChat(PAVEL);
+        expect(said.at(-1)).toBe(true);
+        // The back gesture closes the chat: the root again, said at once.
+        expect(back()()).toBe(true);
+        expect(said.at(-1)).toBe(false);
+        store.ui.open('preferences');
+        expect(said.at(-1)).toBe(true);
+        store.ui.close();
+        expect(said.at(-1)).toBe(false);
+        store.ui.menu({ x: 0, y: 0, items: [{ label: 'One', run: () => {} }] });
+        expect(said.at(-1)).toBe(true);
+        store.ui.closeMenu();
+        expect(said.at(-1)).toBe(false);
+        // Only a change goes over the bridge.
+        const n = said.length;
+        store.ui.toast('hello');
+        expect(said).toHaveLength(n);
+    });
+
+    it('counts a layer that may be open, and one that cannot say, as open', async () => {
+        const { store } = await withShell();
+        expect(backAtRoot(store)).toBe(true);
+        let open = true;
+        const off = onDismissLayer(() => false, () => open);
+        expect(backAtRoot(store)).toBe(false);
+        open = false;
+        expect(backAtRoot(store)).toBe(true);
+        off();
+        const offUnsaid = onDismissLayer(() => false);
+        expect(backAtRoot(store)).toBe(false);
+        offUnsaid();
+        expect(certificates(store).pending).toBeNull();
+        store.ui.shellModal = true;
+        expect(backAtRoot(store)).toBe(false);
+        store.ui.shellModal = false;
+    });
+
+    it('says nothing to a shell without setBackHandled', async () => {
+        vi.stubGlobal('AndroidShell', { pushStatus: () => '{}' });
+        width(true);
+        const store = await onMock();
+        await store.openChat(PAVEL);
+        expect(back()()).toBe(true);
+    });
 });
 
 describe('the shell back gesture', () => {

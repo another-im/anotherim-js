@@ -80,9 +80,39 @@ pub fn read_event(frame: &str) -> Option<(&'static str, &str)> {
     module_event(frame, "message").filter(|(name, _)| *name == "OwnRead").map(|(_, object)| (OWN_READ, object))
 }
 
+/// The names Kotlin hears the store's own word by: the messages' tier
+/// opened or closed (`storage <Unlocked>`, `<Locked>`) or a migration done
+/// (`<MigrationComplete>`), the events the page's store re-asks the status
+/// on. The window kept over the keyguard for a call (MainActivity
+/// `overLockForCall`) asks again on them instead of every 2 s (the shell
+/// audit of 2026-11-02, android-15).
+pub const STORAGE_EVENTS: [(&str, &str); 3] =
+    [("Unlocked", "storage.Unlocked"), ("Locked", "storage.Locked"), ("MigrationComplete", "storage.MigrationComplete")];
+
+/// libtacky's `storage <Unlocked>`, `<Locked>` or `<MigrationComplete>`:
+/// Kotlin's name for it and the argument object's JSON.
+pub fn storage_event(frame: &str) -> Option<(&'static str, &str)> {
+    let (name, object) = module_event(frame, "storage")?;
+    STORAGE_EVENTS.iter().find(|(n, _)| *n == name).map(|(_, kotlin)| (*kotlin, object))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stores_own_word_is_told_by_its_kotlin_name() {
+        assert_eq!(
+            storage_event(r#"["event","storage","Unlocked",{"tier":"main"}]"#),
+            Some(("storage.Unlocked", r#"{"tier":"main"}"#))
+        );
+        assert_eq!(storage_event(r#"["event","storage","Locked",{"reason":"main"}]"#), Some(("storage.Locked", r#"{"reason":"main"}"#)));
+        assert_eq!(storage_event(r#"["event","storage","MigrationComplete",{}]"#), Some(("storage.MigrationComplete", "{}")));
+        // Another of the store's events, or another module's Unlocked: not one.
+        assert_eq!(storage_event(r#"["event","storage","Imported",{}]"#), None);
+        assert_eq!(storage_event(r#"["event","conn","Unlocked",{}]"#), None);
+        assert_eq!(storage_event(r#"["result","t1","unlocked"]"#), None);
+    }
 
     #[test]
     fn a_calls_event_is_its_name_and_its_object() {

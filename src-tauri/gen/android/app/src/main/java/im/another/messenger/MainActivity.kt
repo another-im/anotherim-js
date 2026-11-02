@@ -90,7 +90,7 @@ class MainActivity : TauriActivity() {
     if (!now) overLock(false)
   }
 
-  /** The next [overLockForCall] while the window is over the keyguard for a call (asked again every DeviceLock.REASK_MS). */
+  /** The one re-ask after the window first went over the keyguard for a call (DeviceLock.REASK_MS), for the cold start's race. */
   private val reaskHandler by lazy { Handler(Looper.getMainLooper()) }
   private val reask = Runnable { if (!isDestroyed) overLockForCall() }
 
@@ -117,8 +117,12 @@ class MainActivity : TauriActivity() {
    * locked phone), then set by the store's own status, asked off the main
    * thread; asked again whenever the screen goes off during a call
    * (DeviceLock), the only moment the keyguard can lock. While the window
-   * is over the keyguard it is asked again every DeviceLock.REASK_MS too,
-   * and at once after every deviceUnlock answer (the audit of 2026-10-27,
+   * is over the keyguard it is asked again on the store's own word,
+   * `storage <Unlocked>`, `<Locked>` or `<MigrationComplete>` forwarded by
+   * native_calls.rs ([storageChanged]; the shell audit of 2026-11-02,
+   * android-15: until then every DeviceLock.REASK_MS), once
+   * DeviceLock.REASK_MS after the first ask for a cold start's race, and
+   * at once after every deviceUnlock answer (the audit of 2026-10-27,
    * finding 1): the gate may open the store meanwhile -- an unsplit store
    * opens with K1 alone, without a prompt -- and an Answer from a cold
    * start asks before the backend is up; the window leaves the keyguard
@@ -137,13 +141,29 @@ class MainActivity : TauriActivity() {
         if (isDestroyed) return@runOnUiThread
         val show = DeviceLock.showsOverLock(calls.coordinator.hasCalls(), open)
         overLock(show)
-        reaskHandler.removeCallbacks(reask)
-        if (show) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
+        if (show && first) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
       }
     }
   }
 
+  /** The store's own word (NativeCalls, `storage.*`): over the keyguard for a call, the status asked again. */
+  fun storageChanged() {
+    if (!isDestroyed && overLocked) overLockForCall()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    // A WebView too old for the page (WebViewFloor; the shell audit of
+    // 2026-11-02, android-13): a screen that says so and where to update
+    // it, instead of a blank window. The Tauri side still comes up with
+    // super.onCreate, which an Activity must call, and goes with finish().
+    val engine = WebViewFloor.current()
+    if (engine != null && WebViewFloor.tooOld(engine.second)) {
+      Log.w(TAG, "Android System WebView ${engine.second} (${engine.first}) is under ${WebViewFloor.MIN_MAJOR}: the update screen instead")
+      super.onCreate(savedInstanceState)
+      startActivity(WebViewUpdateActivity.intent(this, engine.first, engine.second))
+      finish()
+      return
+    }
     enableEdgeToEdge()
     // The webrtc media backend, before the backend starts (super.onCreate
     // brings the Rust side up); once per process, a push's headless run
@@ -194,18 +214,26 @@ class MainActivity : TauriActivity() {
     // (handleBackNavigation = false), so without this the system finished
     // the activity: a swipe in a chat closed the app (the user, 2026-09-28).
     // moveTaskToBack keeps the process, and the backend in it, alive.
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-      override fun handleOnBackPressed() {
-        val wv = webView
-        if (wv == null) {
-          moveTaskToBack(true)
-          return
-        }
-        wv.evaluateJavascript("(typeof window.__anotherBack === 'function' && window.__anotherBack()) ? 1 : 0") { result ->
-          if (result != "1") moveTaskToBack(true)
-        }
+    // At the chat list's root the page turns this off (setBackHandled; the
+    // shell audit of 2026-11-02, android-14) and the system's own back
+    // applies: on Android 12+ a root launcher activity goes to the
+    // background, as moveTaskToBack did, and 15/16 animate the predictive
+    // back-to-home, which a callback that is always on never let them.
+    onBackPressedDispatcher.addCallback(this, backCallback)
+  }
+
+  /** The page's back, on until the page says it has nothing to close (setBackHandled). */
+  private val backCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val wv = webView
+      if (wv == null) {
+        moveTaskToBack(true)
+        return
       }
-    })
+      wv.evaluateJavascript("(typeof window.__anotherBack === 'function' && window.__anotherBack()) ? 1 : 0") { result ->
+        if (result != "1") moveTaskToBack(true)
+      }
+    }
   }
 
   // Liveness, as the Qt client's Android side does it (LIVENESS §6a, §9):
@@ -544,6 +572,8 @@ class MainActivity : TauriActivity() {
   // the bridge is in the page's window from its first script on.
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
+    // A new page (a renderer recreated) is asked until it says otherwise.
+    backCallback.isEnabled = true
     webView.addJavascriptInterface(ShellBridge(), "AndroidShell")
     RendererGuard.wrap(webView, ::rendererGone)
   }
@@ -684,7 +714,19 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun pushMap(tag: String, acc: String) = PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
+    fun pushMap(tag: String, acc: String) {
+      PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
+      if (acc.isEmpty()) PushTargets.forgetTag(this@MainActivity, tag)
+    }
+
+    /**
+     * An account's registration as the page declared it (state/push.ts,
+     * `{acc, service, node, options, muteLists, tag, via}`): kept, so a new
+     * token or endpoint is declared from here while no page is up
+     * (PushTargets, PushServiceImpl.moved).
+     */
+    @JavascriptInterface
+    fun pushRegistered(json: String) = PushTargets.remember(this@MainActivity, json)
 
     /**
      * The account's muted chats, `[{"jid","until","mentions"}]`, replacing
@@ -752,6 +794,15 @@ class MainActivity : TauriActivity() {
           page("window.__anotherCallPermission && window.__anotherCallPermission(" + (if (granted) "true" else "false") + ")")
         }
       }
+    }
+
+    /**
+     * Whether a step back is the page's now (state/shell.ts backMayChange):
+     * false at the chat list's root (Back.enabled says when that is taken).
+     */
+    @JavascriptInterface
+    fun setBackHandled(handled: Boolean) {
+      runOnUiThread { backCallback.isEnabled = Back.enabled(handled, Build.VERSION.SDK_INT) }
     }
 
     /**
@@ -1321,4 +1372,15 @@ class MainActivity : TauriActivity() {
       return (0xFF000000L or rgb).toInt()
     }
   }
+}
+
+/**
+ * When the shell's back callback is on (the shell audit of 2026-11-02,
+ * android-14): while the page has something to close, and always before
+ * Android 12, where the system's back finishes even a root launcher
+ * activity and so would close the messages with the task (DeviceLock):
+ * there the page is asked and the app moved back by hand, as before.
+ */
+object Back {
+  fun enabled(pageHandles: Boolean, sdk: Int): Boolean = pageHandles || sdk < 31
 }

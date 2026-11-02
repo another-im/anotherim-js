@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -129,13 +128,9 @@ class ConnectedService : Service() {
     /** The quiet "connection" channel, also PushConnectWorker's on API 30. */
     fun channel(context: Context) {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      if (nm.getNotificationChannel(Background.CHANNEL) == null) {
-        nm.createNotificationChannel(
-          NotificationChannel(Background.CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Shown while another.im stays connected in the background"
-            setShowBadge(false)
-          }
-        )
+      NoticeWords.channel(nm, Background.CHANNEL, context.getString(R.string.channel_connection), NotificationManager.IMPORTANCE_LOW) {
+        description = context.getString(R.string.channel_connection_description)
+        setShowBadge(false)
       }
     }
 
@@ -148,8 +143,8 @@ class ConnectedService : Service() {
       )
       return NotificationCompat.Builder(context, Background.CHANNEL)
         .setSmallIcon(R.drawable.ic_stat_notify)
-        .setContentTitle("another.im is connected")
-        .setContentText("Messages arrive while the app is in the background.")
+        .setContentTitle(context.getString(R.string.connected_title))
+        .setContentText(context.getString(R.string.connected_text))
         .setCategory(Notification.CATEGORY_SERVICE)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setOngoing(true)

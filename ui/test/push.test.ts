@@ -445,6 +445,7 @@ describe('Push', () => {
             map: vi.fn(async () => {}),
             unsubscribe: vi.fn(async () => {}),
             via: () => 'fcm',
+            registered: vi.fn(),
         };
         let changed: (() => void) | undefined;
         const { transport, push, records } = await setup({
@@ -476,6 +477,16 @@ describe('Push', () => {
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         // What a session of the call tier declares a new token with.
         expect(records.get('ann@another.im')).toMatchObject({ module: 'androidFromDisco', muteLists: false });
+        // And what the Android shell declares one with while no page is up (android-10, PushTargets.kt).
+        expect(shell.registered).toHaveBeenCalledWith({
+            acc: 'ann@another.im',
+            service: 'push.another.im',
+            node: 'fcm-token-1',
+            options: { pushModule: 'androidFromDisco', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
+            muteLists: false,
+            tag: records.get('ann@another.im')!.tag,
+            via: 'fcm',
+        });
         // A new token: registered again, the old node withdrawn.
         token = 'fcm-token-2';
         changed!();
@@ -619,6 +630,7 @@ describe('Push in the call tier (storage `call`: the messages locked)', () => {
             unsubscribe: vi.fn(async () => {}),
             via: () => via,
             current: async () => current,
+            registered: vi.fn(),
         };
         const t = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
         const real = t.store.state;
@@ -656,6 +668,7 @@ describe('Push in the call tier (storage `call`: the messages locked)', () => {
         expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ANN, serviceJid: 'push.another.im', node: 'fcm-token-1' });
         expect(records.get(ANN)?.node).toBe('fcm-token-2');
         expect(push.state.accounts[ANN]?.status).toBe('on');
+        expect(shell.registered).toHaveBeenCalledWith(expect.objectContaining({ acc: ANN, service: 'push.another.im', node: 'fcm-token-2', tag: 'TAG', via: 'fcm' }));
     });
 
     it('with the token as registered, sends nothing: libtacky enables the kept targets itself', async () => {

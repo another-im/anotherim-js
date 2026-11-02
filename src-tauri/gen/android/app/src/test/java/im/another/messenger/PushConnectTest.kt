@@ -47,6 +47,34 @@ class PushConnectTest {
     assertEquals(setOf("push_connect"), ctx.prefs.keys)
   }
 
+  @Test fun aSummaryShownAtOnceKeepsItsIdsAndIsNoFallback() {
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org").copy(ids = listOf("m1", "A1")), false, t0, shown = true)
+    PushConnect.remember(ctx, push("ann@example.org", "team@rooms.example.org"), false, t0, shown = true)
+    PushConnect.remember(ctx, push("ann@example.org", "carol@example.org"), false, t0)
+    val all = PushConnect.pending(ctx)
+    assertEquals(listOf("m1", "A1"), all.first { it.jid == "bob@example.org" }.ids)
+    assertTrue(all.first { it.jid == "bob@example.org" }.shown)
+    // only an older build's kept summary is still to show
+    assertEquals(listOf("carol@example.org"), PushConnect.unshown(all).map { it.jid })
+    // an idless shown summary quiets the room's notice, under its ?join too; one with ids leaves that to the ids
+    assertTrue(PushConnect.quietOver(all, "ann@example.org\u001fteam@rooms.example.org?join"))
+    assertFalse(PushConnect.quietOver(all, "ann@example.org\u001fbob@example.org"))
+    assertFalse(PushConnect.quietOver(all, "ann@example.org\u001fcarol@example.org"))
+  }
+
+  @Test fun aRunSettlingAShownSummarysAccountWithNoNoticeCallsItStale() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0)
+    run.catchup("ann@example.org", true, t0 + 1)
+    run.shown.add(PushConnect.chatKey(PushNotices.keyOf("ann@example.org", "bob@example.org")))
+    val bob = pending("ann@example.org", "bob@example.org").copy(shown = true)
+    val cid = pending("ann@example.org", "cid@example.org").copy(shown = true)
+    val old = pending("ann@example.org", "dan@example.org")
+    val zed = pending("zed@example.org", "eve@example.org").copy(shown = true)
+    assertEquals(listOf("cid@example.org"), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+  }
+
   @Test fun aChatReadElsewhereLosesItsKeptSummaryAndNoOtherDoes() {
     PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 2), false, t0)
     PushConnect.remember(ctx, push("ann@example.org", "team@rooms.example.org"), false, t0)

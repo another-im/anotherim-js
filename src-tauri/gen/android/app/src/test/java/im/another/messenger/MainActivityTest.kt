@@ -148,6 +148,49 @@ class MainActivityTest {
     assertFalse(s.activity.isFinishing)
   }
 
+  @Test fun atTheChatListsRootTheSystemsBackApplies() {
+    // The shell audit of 2026-11-02, android-14: the page says it has
+    // nothing to close, the callback goes off, and the dispatcher has no
+    // callback left of ours -- the system's predictive back-to-home.
+    val s = Shell()
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    s.bridge.setBackHandled(false)
+    Shell.idle()
+    assertFalse(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    s.bridge.setBackHandled(true)
+    Shell.idle()
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    s.activity.onBackPressedDispatcher.onBackPressed()
+    assertEquals(1, s.page.scripts.count { it.contains("__anotherBack") })
+    // Turned off, then a new page (a renderer recreated): asked again until it says.
+    s.bridge.setBackHandled(false)
+    Shell.idle()
+    s.activity.onWebViewCreate(s.page)
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+  }
+
+  @Config(sdk = [30])
+  @Test fun onAndroid11ThePageIsAlwaysAskedForTheSystemWouldFinishTheApp() {
+    val s = Shell()
+    s.bridge.setBackHandled(false)
+    Shell.idle()
+    assertTrue(s.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    assertTrue(Back.enabled(false, 30))
+    assertFalse(Back.enabled(false, 31))
+    assertTrue(Back.enabled(true, 36))
+  }
+
+  @Test fun theAppIsAPhoneLauncherEntryAndNoTvOneWithNoTemplateLayoutLeft() {
+    // The shell audit of 2026-11-02, android-16: the template's TV launcher
+    // category and its "Hello World" layout went.
+    val pm = app.packageManager
+    val tv = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER).setPackage(app.packageName)
+    assertTrue(pm.queryIntentActivities(tv, 0).isEmpty())
+    val phone = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+    assertEquals(MainActivity::class.java.name, pm.queryIntentActivities(phone, 0).single().activityInfo.name)
+    assertEquals(0, app.resources.getIdentifier("activity_main", "layout", app.packageName))
+  }
+
   @Test fun backWithNoPageYetLeavesTheAppRunning() {
     val c = Robolectric.buildActivity(MainActivity::class.java).setup()
     c.get().onBackPressedDispatcher.onBackPressed()
@@ -407,6 +450,41 @@ class MainActivityTest {
     // left alone once off it: no more asking
     NativeFake.requests.clear()
     shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
+  @Test fun overTheKeyguardTheStoresOwnWordIsWaitedForNotPolled() {
+    // The shell audit of 2026-11-02, android-15: one re-ask for a cold
+    // start's race, then nothing until the store says something
+    // (`storage <Unlocked>`, forwarded by native_calls.rs).
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "call"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"$status\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked, and once more") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      NativeFake.requests.count { it == "storage status {}" } >= 2
+    }
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    Thread.sleep(50)
+    NativeFake.requests.clear()
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+    // The gate opened the messages: the store says so, the window leaves the keyguard.
+    status = "unlocked"
+    NativeCalls.onCallEvent("storage.Unlocked", """{"tier":"main"}""")
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
+    // Not over the keyguard: the store's word asks nothing.
+    NativeFake.requests.clear()
+    NativeCalls.onCallEvent("storage.Locked", """{"reason":"main"}""")
+    shadowOf(Looper.getMainLooper()).idle()
     Thread.sleep(50)
     assertTrue(NativeFake.requests.none { it == "storage status {}" })
   }

@@ -66,6 +66,13 @@ export interface AndroidShell {
     pushMap(tag: string, acc: string): void;
     pushUnregister(): void;
     /**
+     * An account's registration as declared (`{acc, service, node, options,
+     * muteLists, tag, via}` JSON), kept so the shell declares a new FCM
+     * token or UnifiedPush endpoint while no page is up (PushTargets.kt).
+     * Since 0.7.21.
+     */
+    pushRegistered?(json: string): void;
+    /**
      * An account's muted chats, `[{jid, until, mentions}]` as JSON, replacing
      * the list before (state/shell-mutes.ts, PushMutes.kt): what a push for
      * one of them becomes.
@@ -225,6 +232,12 @@ export interface AndroidShell {
     deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
+    /**
+     * Whether a step back is the page's now (state/shell.ts backMayChange):
+     * false at the chat list's root, where the system's own back applies
+     * (predictive back-to-home, the app to the background). Since 0.7.21.
+     */
+    setBackHandled?(handled: boolean): void;
 }
 
 /** What `deviceUnlock` is asked to do (see there). */

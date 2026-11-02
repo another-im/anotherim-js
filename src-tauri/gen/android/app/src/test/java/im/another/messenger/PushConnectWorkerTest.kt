@@ -42,6 +42,7 @@ class PushConnectWorkerTest {
     Robo.reset()
     Robo.grantNotifications()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     online(true)
   }
 
@@ -149,6 +150,83 @@ class PushConnectWorkerTest {
     assertTrue(PushConnect.pending(app).isEmpty())
   }
 
+  /** A push for `jid` as PushServiceImpl handles it now: its summary shown at once, kept as shown. */
+  private fun deliverFor(jid: String, count: Int = 1, ids: List<String> = emptyList()) {
+    NativeFake.opened = JSONObject().put("acc", "ann@x").put("jid", jid).put("count", count).put("ids", JSONArray(ids)).toString()
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+  }
+
+  private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
+
+  @Test fun theSummaryRingsFirstAndTheRunsNoticeReplacesItQuietly() {
+    // The shell audit of 2026-11-02, android-1: the push's summary goes up
+    // when the push comes; the run, later, reads the message and replaces
+    // it without a second sound -- by its ids, even in a process that died
+    // since (the in-memory record gone), or, with none named, by the chat.
+    WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    deliverFor("bob@x", ids = listOf("m1"))
+    deliverFor("room@muc.x")
+    deliverFor("cid@x", count = 2)
+    val sealed = chat("ann@x", "bob@x")!!
+    assertEquals(PushNotices.newMessages(1), sealed.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertFalse(quiet(sealed))
+    assertNotNull(chat("ann@x", "room@muc.x"))
+    assertTrue(PushConnect.pending(app).all { it.shown })
+    // A new process for the run, past the repeat window.
+    PushNotices.forgetTold()
+    @Suppress("UNCHECKED_CAST")
+    (Robo.getStatic(PushNotices::class.java, "alertedAt") as HashMap<String, Long>).clear()
+    val b = Backend()
+    b.events.addAll(
+      listOf(
+        connected(), catchup(false),
+        // unread 2 over a summary of 1: more than the push rang for, so
+        // ChatNotices' own echo rule does not quiet it; the ids and the
+        // chat's idless summary do.
+        event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("body", "hi").put("unread", 2).put("id", "m1")),
+        event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "room@muc.x?join").put("body", "yo").put("nick", "mira").put("unread", 2)),
+        catchup(true),
+      ),
+    )
+    b.install()
+    run()
+    val bob = chat("ann@x", "bob@x")!!
+    assertEquals(listOf("hi"), lines(bob))
+    assertTrue(quiet(bob))
+    val room = chat("ann@x", "room@muc.x")!!
+    assertEquals(listOf("yo"), lines(room))
+    assertTrue(quiet(room))
+    // cid@x's account settled with nothing to tell for it: its summary goes,
+    // as it never showed before android-1.
+    assertNull(chat("ann@x", "cid@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun aShownSummaryIsNotShownAgainWhenTheRunFailsAndAnotherMessageRings() {
+    WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    deliverFor("bob@x", count = 3, ids = listOf("m1"))
+    val first = chat("ann@x", "bob@x")!!
+    // The account fails: the summary stays as it was, not posted again.
+    val b = Backend()
+    b.events.add(event("conn", "AuthError", JSONObject().put("acc", "ann@x")))
+    b.install()
+    run()
+    val after = chat("ann@x", "bob@x")!!
+    assertEquals(first.`when`, after.`when`)
+    assertEquals(PushNotices.newMessages(3), after.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertTrue(PushConnect.pending(app).isEmpty())
+    // A message of the same chat the push did not name rings.
+    Robo.nm.cancelAll()
+    deliverFor("bob@x", ids = listOf("m1"))
+    @Suppress("UNCHECKED_CAST")
+    (Robo.getStatic(PushNotices::class.java, "alertedAt") as HashMap<String, Long>).clear()
+    val c = Backend()
+    c.events.addAll(listOf(connected(), event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("body", "new").put("unread", 4).put("id", "m2")), catchup(true)))
+    c.install()
+    run()
+    assertFalse(quiet(chat("ann@x", "bob@x")!!))
+  }
+
   @Test fun aNoticeBeforeItsChatListWaitsForTheNamesAndOwnReadsWithdraw() {
     pushFor("bob@x")
     val b = Backend()
@@ -186,6 +264,55 @@ class PushConnectWorkerTest {
     run()
     val n = chat("ann@x", "bob@x")!!
     assertEquals(PushNotices.newMessages(3), n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  // -- a new token or endpoint (android-10) -----------------------------------------------
+
+  @Test fun aRunDeclaresANewEndpointForTheRegistrationsMadeWithTheOldOne() {
+    val shadow = shadowOf(app.packageManager)
+    shadow.installPackage(android.content.pm.PackageInfo().apply {
+      packageName = "org.example.distributor"
+      applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = "org.example.distributor" }
+    })
+    val c = android.content.ComponentName("org.example.distributor", "org.example.distributor.Distributor")
+    shadow.addReceiverIfNotPresent(c)
+    shadow.addIntentFilterForReceiver(c, android.content.IntentFilter("org.unifiedpush.android.distributor.REGISTER"))
+    shadow.addResolveInfoForIntent(
+      android.content.Intent("org.unifiedpush.android.distributor.REGISTER"),
+      android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "org.example.distributor"; name = c.className; exported = true } },
+    )
+    PushServiceImpl.forgetDistributors()
+    val old = PushTargets.encodeNode("https://up.example/old", "P", "A", "TAG")
+    PushTargets.remember(app, JSONObject().put("acc", "ann@x").put("service", "push.x").put("node", old).put("options", JSONObject().put("pushModule", "webpush")).put("tag", "TAG").put("via", "unifiedpush").toString())
+    PushServiceImpl.prefs(app).edit().putString("endpoint", "https://up.example/new").putString("p256dh", "P").putString("auth", "A").commit()
+    PushTargets.want(app, true)
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(true)))
+    b.install()
+    val install = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      val f = JSONArray(text)
+      if (f.getString(1) == "set_target") NativeFake.frames.add(result(f.getString(3), ""))
+      install(text)
+    }
+    // No push waiting: the run is for the new endpoint alone.
+    assertTrue(PushConnect.pending(app).isEmpty())
+    run()
+    val node = PushTargets.encodeNode("https://up.example/new", "P", "A", "TAG")
+    val set = NativeFake.sent.map { JSONArray(it) }.single { it.getString(1) == "set_target" }
+    assertEquals(node, set.getJSONObject(2).getString("node"))
+    assertEquals("push.x", set.getJSONObject(2).getString("serviceJid"))
+    val removed = NativeFake.sent.map { JSONArray(it) }.single { it.getString(1) == "remove_target" }
+    assertEquals(old, removed.getJSONObject(2).getString("node"))
+    assertFalse(PushTargets.wanted(app))
+    assertEquals(node, PushTargets.all(app).single().node)
+    // Declared already: the next run has nothing to do and starts nothing.
+    PushTargets.want(app, true)
+    val sent = NativeFake.sent.size
+    run()
+    assertEquals(sent, NativeFake.sent.size)
+    assertFalse(PushTargets.wanted(app))
+    PushTargets.clear(app)
   }
 
   // -- runs that break -------------------------------------------------------------------

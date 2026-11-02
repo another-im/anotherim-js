@@ -55,9 +55,6 @@
         </intent>
     </queries>
 
-    <!-- AndroidTV support -->
-    <uses-feature android:name="android.software.leanback" android:required="false" />
-
     <!-- No backup and no device-to-device transfer of anything the app keeps:
          the store with its OMEMO identity, the push keys, the preferences
          (res/xml/backup_rules.xml for Android 11 and older,
@@ -69,7 +66,8 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.anotherim_tauri"
-        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
+        android:enableOnBackInvokedCallback="true">
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"
@@ -79,8 +77,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- AndroidTV support -->
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- xmpp: links (RFC 5122) clicked in a browser or another app: a
                  chat, a room, an invitation; the page decides (takeIntent). -->
@@ -123,6 +119,13 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- An Android System WebView too old for the page (WebViewFloor):
+             what to update, in native views. -->
+        <activity
+            android:name=".WebViewUpdateActivity"
+            android:exported="false"
+            android:theme="@style/Theme.anotherim_tauri" />
 
         <!-- The incoming call over a locked or dark screen: the ringing
              notification's full-screen intent (CallNotifier, IncomingCallActivity). -->

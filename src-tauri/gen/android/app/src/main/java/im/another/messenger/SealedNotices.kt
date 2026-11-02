@@ -81,6 +81,7 @@ object SealedNotices {
   /** Show one, as decided. */
   fun show(context: Context, args: JSONObject, now: Long = System.currentTimeMillis()) {
     val s = parse(args) ?: return
+    NoticeWords.install(context)
     val decision = decide(s, PushMutes.rules(context, s.acc), now)
     if (decision == PushMutes.Decision.DROP) return
     val key = ChatNotices.key(s.key)

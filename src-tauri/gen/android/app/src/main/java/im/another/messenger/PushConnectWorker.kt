@@ -20,8 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * here headless (HeadlessBackend), on the same store as the app's, connects
  * every enabled account as a normal start does, catches up, and its
  * `notify <Notify>` events become real notices with sender and text, as
- * the page would post them. Then, after a quiet spell, it stops. Whatever
- * the run could not settle falls back to the push's own summary.
+ * the page would post them, replacing the push's summary PushServiceImpl
+ * posted at once, quietly. Then, after a quiet spell, it stops. Whatever
+ * the run could not settle keeps the push's own summary.
  *
  * An expedited WorkManager job, because that is what Android offers for a
  * minute of work started from the background: a foreground service may not
@@ -60,7 +61,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     ConnectedService.channel(ctx)
     val n = NotificationCompat.Builder(ctx, Background.CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
-      .setContentTitle("Checking for new messages")
+      .setContentTitle(ctx.getString(R.string.checking_messages))
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)
       .setSilent(true)
@@ -70,10 +71,18 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
   }
 
   private fun connect(ctx: Context) {
-    if (PushConnect.pending(ctx).isEmpty()) return
+    // A new token or endpoint to declare (PushTargets, android-10), or
+    // nothing left of one: the page declared it meanwhile.
+    var targets = PushTargets.wanted(ctx)
+    if (targets && PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).isEmpty()) {
+      PushTargets.want(ctx, false)
+      targets = false
+    }
+    if (PushConnect.pending(ctx).isEmpty() && !targets) return
     // The activity came up since the push, or the app's backend runs
     // without it: today's path for what is waiting.
     if (!PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      if (targets) PushServiceImpl.moved(ctx)
       handOff(ctx)
       return
     }
@@ -111,8 +120,14 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     private val parked = HashMap<String, MutableList<JSONObject>>()
     private val ringing = AtomicBoolean(false)
     private val callsChanged: () -> Unit = { ringing.set(calls.coordinator.hasCalls()) }
+    /** The chats whose idless summary has quieted one notice of this run already (PushConnect.quietOver). */
+    private val covered = HashSet<String>()
 
     fun go() {
+      // The summaries went up when their pushes came, maybe in a process
+      // gone since: their messages are told of by a push, so the readable
+      // notice for one replaces the summary without a second sound.
+      for (p in PushConnect.pending(ctx)) if (p.shown) PushNotices.noteTold(p.key, p.ids, byPush = true)
       calls.onMain {
         calls.coordinator.addListener(callsChanged)
         callsChanged()
@@ -158,7 +173,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       HeadlessBackend.stop()
       // Its calls go with it: a ringing one would ring on with nothing to end it.
       calls.onMain { calls.coordinator.backendGone() }
-      fallback(ctx, run.fallback(PushConnect.take(ctx, decidedAt), decidedAt))
+      val taken = PushConnect.take(ctx, decidedAt)
+      for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
+      fallback(ctx, run.fallback(taken, decidedAt))
     }
 
     private fun send(frame: String) {
@@ -210,6 +227,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         ACCOUNTS -> {
           val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
           run.expect(list)
+          declareTargets()
           list.forEachIndexed { i, acc ->
             val token = "$CHATS$i"
             chatTokens[token] = acc
@@ -218,10 +236,36 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
           // A notice parked for an account not among them has no list coming.
           for (acc in parked.keys.toList()) if (acc !in list) flush(acc)
         }
-        else -> chatTokens.remove(token)?.let { acc ->
-          chats[acc] = PushConnect.chats(data)
-          flush(acc)
+        else -> {
+          targetTokens.remove(token)?.let { c ->
+            // The new node stands: the old one withdrawn (never answered).
+            send(PushConnect.request("push", "remove_target", c.removeTarget))
+            PushTargets.declared(ctx, c)
+            return
+          }
+          chatTokens.remove(token)?.let { acc ->
+            chats[acc] = PushConnect.chats(data)
+            flush(acc)
+          }
         }
+      }
+    }
+
+    private val targetTokens = HashMap<String, PushTargets.Change>()
+
+    /**
+     * A new token or endpoint (PushTargets, android-10): declared for each
+     * registration made with the old one, as the page would, before the
+     * accounts connect -- libtacky keeps a target and sends it at every
+     * fresh session -- in the call tier too.
+     */
+    private fun declareTargets() {
+      if (!PushTargets.wanted(ctx)) return
+      PushTargets.want(ctx, false)
+      PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).forEachIndexed { i, c ->
+        val token = "$TARGET$i"
+        targetTokens[token] = c
+        send(PushConnect.request("push", "set_target", c.setTarget, token))
       }
     }
 
@@ -231,7 +275,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         // a split store is then caught after the unlock (RESTATUS).
         INFO -> status()
         STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
-        else -> chatTokens.remove(token)?.let { acc ->
+        else -> if (targetTokens.remove(token) != null) {
+          // Refused: wanted still, for the next run or the page.
+          Log.w(PushConnect.TAG, "push set_target for a new node refused: $message")
+          PushTargets.want(ctx, true)
+        } else chatTokens.remove(token)?.let { acc ->
           chats[acc] = emptyMap()
           flush(acc)
         }
@@ -310,8 +358,13 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       // A catch-up can alert several times for one chat: the first rings,
       // the rest within the window only update it (PushNotices.alerts).
       val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
+      // A summary that named no message rang for this chat already: the
+      // first notice read for it replaces it quietly.
+      val chat = PushConnect.chatKey(n.key)
+      val announced = chat !in covered && PushConnect.quietOver(PushConnect.pending(ctx), n.key)
+      if (announced) covered.add(chat)
       ShellNotifications.showMessage(
-        ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat, quietChannel = n.silent,
+        ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || announced, quietChannel = n.silent,
         ids = PushNotices.idsOf(args),
       )
       run.shown.add(PushConnect.chatKey(n.key))
@@ -329,6 +382,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
     private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
+    private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
 
     private fun now() = System.currentTimeMillis()
 
@@ -344,9 +398,13 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
     }
 
-    /** The push's own summaries, as PushServiceImpl showed them before connect-on-push. */
+    /**
+     * The push's own summaries, as PushServiceImpl showed them before
+     * connect-on-push: those it did not show at once already (a summary
+     * an older build kept for the run).
+     */
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {
-      for (p in pending) {
+      for (p in PushConnect.unshown(pending)) {
         val repeat = !PushNotices.alerts(p.key, System.currentTimeMillis())
         ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat, quietChannel = p.silent)
       }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { androidEnv } from '../src/state/push.js';
+import { androidEnv, encodeNode } from '../src/state/push.js';
 import { AndroidNotifier } from '../src/state/notifications.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
@@ -96,6 +96,17 @@ describe('the Android push environment', () => {
         status.via = 'unifiedpush';
         expect(env.shell!.via!()).toBe('unifiedpush');
         expect(androidEnv(fakeShell({ available: true }).shell).shell!.via!()).toBe('');
+    });
+
+    it("hands each registration to the shell, and an older shell without pushRegistered is left alone", () => {
+        const got: string[] = [];
+        const { shell } = fakeShell();
+        const r = { acc: 'ann@x', service: 'push.x', node: 'N', options: { pushModule: 'webpush' }, muteLists: false, tag: 'T', via: 'unifiedpush' };
+        androidEnv({ ...shell, pushRegistered: (j: string) => void got.push(j) }).shell!.registered!(r);
+        expect(got.map((j) => JSON.parse(j) as unknown)).toEqual([r]);
+        expect(() => androidEnv(shell).shell!.registered!(r)).not.toThrow();
+        // The shell encodes a new node as this does (PushTargetsTest pins the same text).
+        expect(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG')).toBe('eyJlIjoiaHR0cHM6Ly91cC5leGFtcGxlL25ldyIsImsiOiJCUCIsImEiOiJBVSIsInQiOiJUQUcifQ');
     });
 
     it('hears a new FCM token as the subscription changing', () => {

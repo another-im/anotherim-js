@@ -104,6 +104,11 @@ class ShellBridgeTest {
     assertEquals("no UnifiedPush distributor is installed", JSONObject(answers("__anotherPushEndpoint")[0]).getString("error"))
     bridge.pushMap("tag1", "ann@x")
     assertEquals(listOf("tag1=ann@x"), NativeFake.maps)
+    // The page's registration kept for a new token (PushTargets, android-10); the tag forgotten with it.
+    bridge.pushRegistered("""{"acc":"ann@x","service":"push.x","node":"n1","options":{},"muteLists":false,"tag":"tag1","via":"unifiedpush"}""")
+    assertEquals(listOf("n1"), PushTargets.all(app).map { it.node })
+    bridge.pushMap("tag1", "")
+    assertTrue(PushTargets.all(app).isEmpty())
     // A chat muted outright loses its notice; one muted with mentions on keeps it.
     bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "")
     bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "")
