@@ -150,8 +150,9 @@ pub mod config_file;
 // plain `std`, tested alone under `make test-shell`.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub mod nvidia_wayland;
-// WebKitGTK's damage propagation off on every page window, so no frame
-// keeps a stale corner: plain `std` (`make test-shell`), applied in app.rs.
+// WebKitGTK's compositor painting whole frames on every page window, so no
+// buffer keeps a stale corner, the window still redrawing only what changed:
+// plain `std` (`make test-shell`), applied in app.rs.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub mod webkit_damage;
 #[cfg(feature = "desktop")]
