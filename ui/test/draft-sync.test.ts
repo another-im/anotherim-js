@@ -178,3 +178,23 @@ describe('stampMs', () => {
         expect(stampMs('yesterday')).toBe(0);
     });
 });
+
+describe('a secret chat (U1-1, U1-5)', () => {
+    // The user, 2026-11-02 ("Keep, local only"): a secret chat's draft is
+    // handed to libtacky's `chats draft` like any chat's; libtacky saves it
+    // on this device and never publishes it (chatsync.tcl, `Secret`).
+    it("hands an OTR or MTProto chat's draft to libtacky, which keeps it on this device", async () => {
+        const OTR = `${REED}/phone`;
+        const TG = `${MOLE}/mtproto-1`;
+        const { transport, d, sync } = await synced({
+            [ANN]: [chatRow({ jid: REED }), chatRow({ jid: OTR, kind: 'secret', peer: REED }), chatRow({ jid: TG, kind: 'mtproto' })],
+        });
+        d.setText(ANN, OTR, 'quiet words');
+        d.setText(ANN, TG, 'other words');
+        sync.flushAll();
+        expect(transport.calls('chats', 'draft').map(([a]) => a)).toEqual([
+            { acc: ANN, jid: OTR, text: 'quiet words' },
+            { acc: ANN, jid: TG, text: 'other words' },
+        ]);
+    });
+});
