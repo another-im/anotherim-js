@@ -230,6 +230,21 @@ pub fn close_step(attached: bool, released: bool) -> CloseStep {
     if attached && !released { CloseStep::AskPage } else { CloseStep::Close }
 }
 
+/// Whether the display's idle sleep is to be held off now, given whether it
+/// is (`held`) and how many call windows there are: begun as the first one
+/// opens (Some(true)), ended as the last one goes (Some(false)), else
+/// nothing (macos-7). The far end's video is drawn from `tackyvideo:`
+/// frames, not a `<video>` element, so WebKit takes no display assertion
+/// of its own, and the screen dimmed, slept and locked in the middle of a
+/// video call nobody typed in.
+pub fn awake_change(held: bool, calls: usize) -> Option<bool> {
+    match (held, calls > 0) {
+        (false, true) => Some(true),
+        (true, false) => Some(false),
+        _ => None,
+    }
+}
+
 /// One call window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
@@ -394,6 +409,14 @@ mod tests {
 
     const SCREEN: Rect = Rect::new(0.0, 0.0, 1920.0, 1080.0);
     const SECOND: Rect = Rect::new(1920.0, 0.0, 1280.0, 1024.0);
+
+    #[test]
+    fn the_display_is_kept_awake_while_a_call_has_a_window() {
+        assert_eq!(awake_change(false, 1), Some(true));
+        assert_eq!(awake_change(true, 2), None);
+        assert_eq!(awake_change(true, 0), Some(false));
+        assert_eq!(awake_change(false, 0), None);
+    }
 
     #[test]
     fn labels_and_numbers_go_both_ways() {

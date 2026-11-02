@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On a Mac the screen no longer dims, sleeps and locks in the middle of a
+  call nobody types in: the display is kept awake while a call has its
+  window.
 - On a Mac and on Windows, going to sleep now waits up to two seconds
   for the messages to be closed before the computer sleeps; before, the
   computer could fall asleep first, with the messages' key still in memory
