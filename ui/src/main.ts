@@ -6,6 +6,7 @@ import { applyScale } from './state/scale.js';
 import { setLanguage } from './i18n/index.js';
 import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
+import { startMark } from './startup-trace.js';
 
 /**
  * Boot, the first half. Two things have to be settled before any view module
@@ -20,6 +21,7 @@ import { captureInstallPrompt } from './state/install.js';
  * in English, not blank.
  */
 async function start(): Promise<void> {
+    startMark('script');
     // The browser's offer to install the page as an app (`state/install.ts`)
     // can come before the first paint, so it is listened for first of all.
     captureInstallPrompt();
@@ -33,6 +35,7 @@ async function start(): Promise<void> {
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
+    startMark('language');
     // The XML console's own window (state/xml-console-window.ts): the
     // console alone, with no backend of its own.
     if (new URLSearchParams(location.search).get('view') === 'xml-console') {
@@ -48,6 +51,7 @@ async function start(): Promise<void> {
         return;
     }
     const { main } = await import('./boot.js');
+    startMark('views');
     await main();
 }
 

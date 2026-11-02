@@ -29,6 +29,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
+import { startMark, startSink, traceRequests, tracingStart, watchStart } from './startup-trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
@@ -121,6 +122,7 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 export async function main(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
+    traceRequests(transport);
     // One of the desktop app's windows beside the main one (state/windows.ts):
     // its own block of request tokens, and the main window's duties left to it.
     const win = pageWindow(params);
@@ -300,6 +302,15 @@ export async function main(): Promise<void> {
     shell.store = store;
     document.body.textContent = '';
     document.body.append(shell);
+    startMark('shell');
+    if (tracingStart) {
+        const root = (el: Element | null | undefined) => el?.shadowRoot ?? null;
+        watchStart({
+            open: () => !store.state.storageBlocked && store.state.storageStatus !== '',
+            listRows: () => root(root(shell)?.querySelector('aim-chat-list'))?.querySelectorAll('li').length ?? 0,
+            chatRows: () => (store.state.openChat ? (root(root(shell)?.querySelector('aim-chat-view'))?.querySelectorAll('aim-message-row').length ?? 0) : 0),
+        });
+    }
     // Its resize edges and drag listeners, where the page draws the title bar.
     installWindowFrame();
     // A link goes out of the app, never into its window: the shell's
@@ -320,6 +331,7 @@ export async function main(): Promise<void> {
     if (!beside && android) installShareIn(store, android);
 
     await backend.start();
+    startMark('backend');
     // The page engine's own online/offline, read once the backend is up: an
     // offline start (a gap after an unlock, a handover, Doze) is said to it
     // then, never into a boot still under way.
@@ -361,6 +373,8 @@ export async function main(): Promise<void> {
      * one flag is the whole point.
      */
     traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
+    // The start's timeline (startup-trace.ts) at `warning`, which the default log keeps.
+    startSink((line) => store.api.logWrite('warning', line, 'frontend.start'));
     const traceAsked = params.get('trace');
     if (traceAsked !== null) {
         traceTopics(traceAsked);
@@ -387,6 +401,7 @@ export async function main(): Promise<void> {
 
     // A window beside the main one opens on the account it was opened for.
     await store.begin(win.acc);
+    startMark('begun');
 
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the URL (push/sw.ts, `focusChat`).
