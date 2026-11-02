@@ -45,6 +45,21 @@ export class FakeTransport implements Transport {
         this.deliver(['result', c[1], value]);
     }
 
+    /**
+     * Answer every settings read sent so far, `setting get` and the batched
+     * `setting get_many` alike (Settings sends a turn's reads as one), each
+     * key with `value(key)`, "" unless said.
+     */
+    answerSettings(value: (key: string) => string = () => '') {
+        for (const [args, token] of this.calls('setting', 'get')) {
+            if (token !== undefined) this.deliver(['result', token, value(String(args.key ?? ''))]);
+        }
+        for (const [args, token] of this.calls('setting', 'get_many')) {
+            const keys = Array.isArray(args.keys) ? args.keys.map(String) : [];
+            if (token !== undefined) this.deliver(['result', token, Object.fromEntries(keys.map((k) => [k, value(k)]))]);
+        }
+    }
+
     fail(module: string, method: string, why: string) {
         const c = this.calls(module, method).at(-1);
         if (!c || c[1] === undefined) throw new Error(`no ${module}.${method} request to fail`);

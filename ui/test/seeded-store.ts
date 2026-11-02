@@ -13,7 +13,7 @@ export async function seededStore(lists: Record<string, ChatEntry[]>) {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();

@@ -42,7 +42,7 @@ async function seeded(lists: Record<string, ChatEntry[]>) {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();
@@ -87,7 +87,7 @@ describe('the list of every account', () => {
         const begun = store.begin();
         transport.answer('storage', 'status', 'plaintext');
         await flush();
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('audio', 'engine', 'native');
         await flush();
@@ -147,7 +147,7 @@ describe('the list of every account', () => {
         transport.event('account', 'Removed', { acc: WORK });
         await flush();
         // The attachment policy is read again first.
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('account', 'list', [ANN]);
         await flush();

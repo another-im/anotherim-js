@@ -86,6 +86,78 @@ describe('Settings', () => {
         expect(seen).toEqual(['chat_avatars=', 'chat_avatars=0']);
     });
 
+    it('loads a view\'s keys as one get_many, each answer under its own key, joining a read already out', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const lone = settings.read('chat_avatars');
+        const all = settings.load(['chat_avatars', 'enter_mode', 'status_dots', 'enter_mode']);
+        expect(transport.calls('setting', 'get').map(([a]) => a.key)).toEqual(['chat_avatars']);
+        expect(transport.calls('setting', 'get_many').map(([a]) => a.keys)).toEqual([['enter_mode', 'status_dots']]);
+        // A read asked meanwhile joins the batch.
+        void settings.read('status_dots');
+        expect(transport.calls('setting', 'get')).toHaveLength(1);
+        transport.answerSettings((k) => ({ chat_avatars: '0', enter_mode: '2' })[k] ?? '');
+        await all;
+        expect(await lone).toBe('0');
+        expect([settings.get('chat_avatars'), settings.get('enter_mode'), settings.get('status_dots', 'x')]).toEqual(['0', '2', 'x']);
+        expect(settings.has('status_dots')).toBe(true);
+    });
+
+    it('a set wins over a batched read that went out before it, key by key', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const seen: string[] = [];
+        settings.subscribe((k, v) => seen.push(`${k}=${v}`));
+        const loaded = settings.load(['store_plain', 'enter_mode']);
+        settings.set('store_plain', '1');
+        // A read asked after the write does not join the batch sent before it.
+        const after = settings.read('store_plain');
+        expect(transport.calls('setting', 'get').map(([a]) => a.key)).toEqual(['store_plain']);
+        // Older than the write: store_plain keeps what was written, enter_mode takes its answer.
+        const [[, many]] = transport.calls('setting', 'get_many');
+        transport.deliver(['result', many!, { store_plain: '', enter_mode: '2' }]);
+        await loaded;
+        expect(settings.get('store_plain')).toBe('1');
+        expect(settings.get('enter_mode')).toBe('2');
+        transport.answer('setting', 'get', '1');
+        expect(await after).toBe('1');
+        expect(seen).toEqual(['store_plain=1', 'enter_mode=2']);
+    });
+
+    it('a key a batch leaves out is not cached, and a failed batch fails its keys', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        await Promise.all([
+            settings.load(['store_plain', 'enter_mode']),
+            (async () => {
+                const [[, token]] = transport.calls('setting', 'get_many');
+                transport.deliver(['result', token!, { store_plain: '1' }]);
+            })(),
+        ]);
+        expect(settings.get('store_plain')).toBe('1');
+        expect(settings.has('enter_mode')).toBe(false);
+        const again = settings.load(['enter_mode', 'chat_avatars']);
+        // The backend refuses the batch and each key alone (asked key by key after the refusal).
+        transport.fail('setting', 'get_many', 'locked');
+        await flush();
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['error', token!, 'locked']);
+        await again;
+        expect(settings.has('enter_mode') || settings.has('chat_avatars')).toBe(false);
+    });
+
+    it('asks key by key when the backend does not know get_many', async () => {
+        const { transport, backend } = await fakeBackend();
+        const api = new TackyApi(backend);
+        const got = api.settingGetMany(['store_plain', 'enter_mode']);
+        transport.fail('setting', 'get_many', 'unknown method get_many');
+        await flush();
+        const gets = transport.calls('setting', 'get');
+        expect(gets.map(([a]) => a.key)).toEqual(['store_plain', 'enter_mode']);
+        transport.deliver(['result', gets[0]![1]!, '1']);
+        transport.deliver(['error', gets[1]![1]!, 'locked']);
+        expect(await got).toEqual({ store_plain: '1' });
+    });
+
     it('writes as a notify and applies it at once', async () => {
         const { transport, backend } = await fakeBackend();
         const settings = new Settings(backend, new TackyApi(backend));

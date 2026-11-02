@@ -1136,6 +1136,8 @@ export class MockTransport implements Transport {
                 return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? (jid === acc ? (jid.split('@')[0] ?? jid) : '');
             case 'setting.get':
                 return this.#settings.get(String(args.key ?? '')) ?? '';
+            case 'setting.get_many':
+                return Object.fromEntries(((args.keys as string[] | undefined) ?? []).map((k) => [k, this.#settings.get(String(k)) ?? '']));
             case 'setting.set':
                 this.#settings.set(String(args.key ?? ''), String(args.value ?? ''));
                 // tacky's history switch: off keeps nothing and erases what was kept.

@@ -41,8 +41,28 @@ export class Settings {
         });
     }
 
-    /** Read the keys a view needs before it draws; one request per key. */
+    /**
+     * Read the keys a view needs before it draws, in one request (`setting
+     * get_many`): Preferences reads some forty-five at the start, which were
+     * as many round trips. A key already being read, by a read that went out
+     * after its last write, is joined rather than asked again; each key
+     * keeps its own number, so a write to one wins over this answer's value
+     * for it while the others take theirs.
+     */
     async load(keys: readonly string[]): Promise<void> {
+        const ask = [...new Set(keys)].filter((k) => !this.#joinable(k));
+        if (ask.length > 1) {
+            const values = this.#api.settingGetMany(ask);
+            for (const key of ask) {
+                this.#track(
+                    key,
+                    values.then((v) => {
+                        if (!Object.prototype.hasOwnProperty.call(v, key)) throw new Error(`setting ${key} not read`);
+                        return v[key] ?? '';
+                    }),
+                );
+            }
+        }
         await Promise.all(keys.map((k) => this.read(k).catch(() => '')));
     }
 
@@ -66,10 +86,20 @@ export class Settings {
      */
     read(key: string): Promise<string> {
         const inflight = this.#pending.get(key);
-        if (inflight && inflight.gen > (this.#written.get(key) ?? 0)) return inflight.p;
+        if (inflight && this.#joinable(key)) return inflight.p;
+        return this.#track(key, this.#api.settingGet(key));
+    }
+
+    /** A read of the key is out and went out after the key's last write. */
+    #joinable(key: string): boolean {
+        const inflight = this.#pending.get(key);
+        return !!inflight && inflight.gen > (this.#written.get(key) ?? 0);
+    }
+
+    /** Cache what `answer` says of the key unless the key was written since it was asked. */
+    #track(key: string, answer: Promise<string>): Promise<string> {
         const gen = ++this.#gen;
-        const p = this.#api
-            .settingGet(key)
+        const p = answer
             .then((v) => {
                 const value = v ?? '';
                 if ((this.#written.get(key) ?? 0) > gen) return this.#values.get(key) ?? value;

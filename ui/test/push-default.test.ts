@@ -120,7 +120,7 @@ async function began(chats: ChatEntry[] = [], roster: unknown[] = []) {
     const begun = s.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();
@@ -181,7 +181,7 @@ describe('the mirror', () => {
         transport.event('account', 'Removed', { acc: ACC });
         await flush();
         // The attachment policy is read again first.
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('account', 'list', []);
         await flush();

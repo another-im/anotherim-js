@@ -16,9 +16,7 @@ describe('Preferences', () => {
         const { transport, store } = await setup();
         const p = new Preferences(store);
         const done = p.refresh();
-        for (const [args, token] of transport.calls('setting', 'get')) {
-            transport.deliver(['result', token!, stored[String(args.key)] ?? '']);
-        }
+        transport.answerSettings((key) => stored[key] ?? '');
         await done;
         return { transport, store, p };
     }

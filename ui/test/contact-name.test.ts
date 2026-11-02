@@ -119,7 +119,7 @@ describe("the contact page's Send contact request", () => {
         const begun = store.begin();
         transport.answer('storage', 'status', 'plaintext');
         await flush();
-        for (const [, tk] of transport.calls('setting', 'get')) transport.deliver(['result', tk!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('audio', 'engine', 'native');
         await flush();

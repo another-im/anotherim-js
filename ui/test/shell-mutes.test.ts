@@ -45,7 +45,7 @@ async function seeded(chats: ChatEntry[], accounts = [ACC]) {
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    transport.answerSettings();
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();
@@ -207,7 +207,7 @@ describe('the mute list for the shell', () => {
         transport.event('account', 'Removed', { acc: OTHER });
         await flush();
         // The attachment policy is read again first.
-        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        transport.answerSettings();
         await flush();
         transport.answer('account', 'list', [ACC]);
         await flush();

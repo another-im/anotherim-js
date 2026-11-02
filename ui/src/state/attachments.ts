@@ -338,14 +338,16 @@ export class Attachments {
      */
     async loadPolicy(): Promise<void> {
         const gen = ++this.#gen;
-        const [stored, max, foreign, keep, stickers, metered] = await Promise.all([
-            this.#api.settingGet(AUTOFETCH).catch(() => ''),
-            this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
-            this.#api.settingGet(AUTOFETCH_FOREIGN).catch(() => ''),
-            this.#api.settingGet(KEEP_DECRYPTED).catch(() => ''),
-            this.#api.settingGet(AUTOFETCH_STICKERS).catch(() => ''),
-            this.#api.settingGet(AUTOFETCH_METERED).catch(() => ''),
-        ]);
+        // One request for the six (`setting get_many`).
+        const read = await this.#api
+            .settingGetMany([AUTOFETCH, AUTOFETCH_MAX, AUTOFETCH_FOREIGN, KEEP_DECRYPTED, AUTOFETCH_STICKERS, AUTOFETCH_METERED])
+            .catch((): Record<string, string> => ({}));
+        const stored = read[AUTOFETCH] ?? '';
+        const max = read[AUTOFETCH_MAX] ?? '';
+        const foreign = read[AUTOFETCH_FOREIGN] ?? '';
+        const keep = read[KEEP_DECRYPTED] ?? '';
+        const stickers = read[AUTOFETCH_STICKERS] ?? '';
+        const metered = read[AUTOFETCH_METERED] ?? '';
         /*
          * "Auto-download from contacts" is one switch since 0.7.5 (the user,
          * 2026-10-27): a contact's files from any server, or nothing;
