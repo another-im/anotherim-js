@@ -10,7 +10,8 @@
  * default, about a mid-range Android phone against this machine's cores).
  *
  * The same marks as tools/perf/startup-webkit.py, from navigation start:
- * defined (boot's module graph in), chats (the store holds chats), list
+ * pack (with STARTUP_LANG: the language pack's chunk in to the language in
+ * force, its parse and evaluation), defined (boot's module graph in), chats (the store holds chats), list
  * (the first chat-list row in a frame), busy and longest (the main thread);
  * and the page's own counters over the load (Performance.getMetrics):
  * script (ScriptDuration), layout and style.
@@ -117,6 +118,9 @@ try { localStorage.setItem('anotherim.theme', 'night'); localStorage.setItem('an
     };
     ch.port2.postMessage(0);
     customElements.whenDefined('aim-app-shell').then(() => { S.defined = performance.now(); });
+    // The language pack in force (i18n/index.ts setLanguage marks <html lang>).
+    new MutationObserver(() => { if (!S.lang && document.documentElement.lang && document.documentElement.lang !== 'en') S.lang = performance.now(); })
+        .observe(document, { attributes: true, subtree: true, attributeFilter: ['lang'] });
     const frame = () => {
         const a = window.anotherim;
         if (!S.chats && a && a.store && a.store.state.chats.length) S.chats = performance.now();
@@ -134,7 +138,8 @@ const REPORT = `(() => {
     const S = window.__startup;
     const js = performance.getEntriesByType('resource').filter((e) => e.responseEnd <= S.list && /\\.m?js$/.test(e.name));
     const busy = S.busy.filter(([a]) => a < S.list);
-    return { defined: S.defined, chats: S.chats || S.list, list: S.list,
+    const pack = performance.getEntriesByType('resource').find((x) => /assets\\/(ru|uk|et|es)-/.test(x.name));
+    return { pack: pack && S.lang ? S.lang - pack.responseEnd : 0, defined: S.defined, chats: S.chats || S.list, list: S.list,
         busy: busy.reduce((s, [a, b]) => s + Math.min(b, S.list) - a, 0),
         longest: busy.reduce((m, [a, b]) => Math.max(m, b - a), 0),
         js: js.reduce((s, e) => s + (e.decodedBodySize || 0), 0), chunks: js.length };
@@ -254,7 +259,7 @@ try {
         await send('Target.disposeBrowserContext', { browserContextId }).catch(() => undefined);
         return r;
     };
-    const KEYS = ['defined', 'chats', 'list', 'busy', 'longest', 'script', 'layout', 'style'];
+    const KEYS = ['pack', 'defined', 'chats', 'list', 'busy', 'longest', 'script', 'layout', 'style'];
     const WKEYS = ['worker mjs', 'worker wasm', 'worker data'];
     const runs = roots.map(() => []);
     for (let i = 0; i <= REPS; i++) {

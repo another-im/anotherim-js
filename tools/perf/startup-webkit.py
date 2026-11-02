@@ -10,6 +10,8 @@ launch with the files in the OS cache), and measures from navigation start:
 - entry:   the entry chunk's response end;
 - fetched: the last script before `defined` in (so defined - fetched is
            mostly the module graph's parse, compile and evaluation);
+- pack:    with STARTUP_LANG, from the language pack's chunk in to the
+           language in force (the pack's parse and evaluation);
 - defined: aim-app-shell defined, i.e. boot's module graph fetched, parsed,
            compiled and evaluated;
 - chats:   the frame the store first holds chats (the backend answered:
@@ -115,6 +117,9 @@ try { localStorage.setItem('anotherim.theme', 'night'); localStorage.setItem('an
     };
     ch.port2.postMessage(0);
     customElements.whenDefined('aim-app-shell').then(() => { S.defined = performance.now(); });
+    // The language pack in force (i18n/index.ts setLanguage marks <html lang>).
+    new MutationObserver(() => { if (!S.lang && document.documentElement.lang && document.documentElement.lang !== 'en') S.lang = performance.now(); })
+        .observe(document, { attributes: true, subtree: true, attributeFilter: ['lang'] });
     const frame = () => {
         const a = window.anotherim;
         if (!S.chats && a && a.store && a.store.state.chats.length) S.chats = performance.now();
@@ -161,6 +166,7 @@ REPORT = r"""
     const busy = S.busy.filter(([a]) => a < S.list);
     return JSON.stringify({
         entry: entry ? entry.responseEnd : 0, chats: S.chats || S.list,
+        pack: (() => { const e = res.find((x) => /assets\/(ru|uk|et|es)-/.test(x.name)); return e && S.lang ? S.lang - e.responseEnd : 0; })(),
         fetched: js.filter((e) => e.responseEnd <= S.defined).reduce((m, e) => Math.max(m, e.responseEnd), 0),
         defined: S.defined, list: S.list,
         busy: busy.reduce((s, [a, b]) => s + Math.min(b, S.list) - a, 0),
@@ -218,7 +224,7 @@ def run(url: str) -> dict:
     return out
 
 
-KEYS = ('entry', 'fetched', 'defined', 'chats', 'list', 'busy', 'longest')
+KEYS = ('entry', 'fetched', 'pack', 'defined', 'chats', 'list', 'busy', 'longest')
 runs = [[] for _ in roots]
 for i in range(REPS + 1):
   for n, url in enumerate(urls):
