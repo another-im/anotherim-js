@@ -9,8 +9,8 @@ import { listRow } from './jid.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
 import './avatar.js';
-import { strangerAddress } from '../state/stranger-name.js';
-import { addressStyles, addressTag } from './address-tag.js';
+import { hinted, NO_HINT, strangerHint } from '../state/stranger-name.js';
+import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 
 /** Long enough that a burst of typing is one search (`MessageHits.qml`). */
 const DEBOUNCE_MS = 150;
@@ -135,12 +135,12 @@ export class AimMessageHits extends LitElement {
         const name = this.#chatLabel(h.chat_jid);
         const who = this.#author(h);
         // A stranger's chosen name with their address beside it, as the chat list has it.
-        const address = chat ? strangerAddress(this.store, this.acc, chat) : '';
+        const hint = chat ? strangerHint(this.store, this.acc, chat) : NO_HINT;
         return html`<button class="row hit" @click=${() => void this.#open(h)}>
             <aim-avatar .acc=${this.acc} .jid=${chat?.jid ?? h.chat_jid} .name=${name} ?room=${this.#isRoom(h)}></aim-avatar>
             <span class="who">
                 <span class="line">
-                    <span class="title"><span class="name ${address ? 'name--stranger' : ''}">${name}</span>${addressTag(address)}</span>
+                    <span class="title">${strangerGlyph(hint)}<span class="name ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>${addressTag(hint.address)}</span>
                     <span class="when">${stamp(h.timestamp)}</span>
                 </span>
                 <span class="line">

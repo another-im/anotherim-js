@@ -114,8 +114,8 @@ import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
 import './sticker-picker.js';
-import { strangerAddress } from '../state/stranger-name.js';
-import { addressStyles, addressTag } from './address-tag.js';
+import { NO_HINT, strangerHint } from '../state/stranger-name.js';
+import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -2158,8 +2158,10 @@ export class AimChatView extends LitElement {
         const secret = isMtproto(chat);
         const plain = self || chat.groupchat || pm || secret;
         // A name its person chose and nobody vouched for: their address
-        // leads the line under it (state/stranger-name.ts).
-        const address = plain ? '' : strangerAddress(store, this.acc, chat);
+        // leads the line under it, or a gateway network's mark stands
+        // before it (state/stranger-name.ts).
+        const hint = plain ? NO_HINT : strangerHint(store, this.acc, chat);
+        const address = hint.address;
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
@@ -2173,7 +2175,7 @@ export class AimChatView extends LitElement {
                 ></aim-avatar>
                 <span class="who">
                     <span class="title">
-                        <span class="name">${name}</span>
+                        ${strangerGlyph(hint)}<span class="name">${name}</span>
                         ${self ? presenceDot(this.#ownLine()) : plain ? nothing : presenceDot(this.#peerLine(chat))}
                         ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>

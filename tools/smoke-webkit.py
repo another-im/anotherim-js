@@ -3802,7 +3802,9 @@ SCREENS += [
 # stranger-name.ts; the user, 2026-10-26: "yes, show the address beside a
 # stranger's name"): Kadri Kask's name is the one her message carried; a
 # stranger through the Telegram gateway calls themselves after the roster's
-# Mari Kask and shows "via Telegram"; one with a long name and a long
+# Mari Kask and wears the Telegram mark before the name, no words (the
+# user, 2026-11-02: "via Telegram" was "looking awful"), while the roster's
+# Mari Kask has nothing beside her name; one with a long name and a long
 # address keeps both readable on one line, the address cut in the middle.
 # The list row (one height), the chat header (the address leads the line
 # under the name) and the contact page (the address whole), in Night and
@@ -3823,10 +3825,13 @@ SAME_HEIGHT = ("(() => {{ const h = (j) => {LIST}.querySelector(`li[data-jid=\"$
                "return Math.abs(h('kadri.kask@another.im') - h('pavel@another.im')) < 1 && Math.abs(h({long!r}) - h('pavel@another.im')) < 1; }})()").format(LIST=LIST, long=LONG_JID)
 LIST_CHECKS = [
     ("Kadri's row has her address beside the name, on its line", ROW_ADDRESS.format(row=srow('kadri.kask@another.im'), addr='kadri.kask@another.im')),
-    ('the Telegram stranger named after Mari Kask says via Telegram', ROW_ADDRESS.format(row=srow('100200399@telegram.another.im'), addr='via Telegram')),
+    ('the Telegram stranger named after Mari Kask wears the Telegram mark before the name, no words, on its line',
+     f"(() => {{ const r = {srow('100200399@telegram.another.im')}; const g = r && r.querySelector('.title .net-glyph'); if (!g || g.dataset.network !== 'telegram' || g.title !== 'Telegram' || r.querySelector('.addr')) return false; "
+     "const n = r.querySelector('.title .name'); const a = g.getBoundingClientRect(); const b = n.getBoundingClientRect(); "
+     "return g.nextElementSibling === n && a.right <= b.left + 1 && a.width >= 10 && a.width <= 20 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 4 && !/via/.test(r.querySelector('.title').textContent); })()"),
     ('a long name and a long address both stay readable, the address cut in the middle', ROW_ADDRESS.format(row=srow(LONG_JID), addr=LONG_JID)
         + f" && {srow(LONG_JID)}.querySelector('.addr-head').scrollWidth > {srow(LONG_JID)}.querySelector('.addr-head').clientWidth"),
-    ("the roster's Mari Kask and Pavel have none", f"!{srow('100200300@telegram.another.im')}.querySelector('.addr') && !{srow('pavel@another.im')}.querySelector('.addr')"),
+    ("the roster's Mari Kask and Pavel have none", f"!{srow('100200300@telegram.another.im')}.querySelector('.addr, .net-glyph') && !{srow('pavel@another.im')}.querySelector('.addr, .net-glyph')"),
     ('every row keeps one height', SAME_HEIGHT),
 ]
 HEADER_ADDRESS = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); return !!l && l.firstElementChild.dataset.address === 'kadri.kask@another.im' "

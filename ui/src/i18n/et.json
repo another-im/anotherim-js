@@ -2106,7 +2106,6 @@
     "unavailable: {reason}": "pole saadaval: {reason}",
     "updated {time}": "uuendatud {time}",
     "via server": "serveri kaudu",
-    "via {network}": "võrgu {network} kaudu",
     "video": "video",
     "wants to be a contact": "soovib saada kontaktiks",
     "wants to send you a file": "soovib sulle faili saata",

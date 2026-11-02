@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Telegram contacts in the roster no longer have "via Telegram" beside
+  their names: a contact behind a gateway the server lists is taken as
+  vouched for by the gateway. Someone behind a gateway who is not in the
+  roster still never shows a name alone, but now with the network's small
+  mark before the name (its tooltip names the network) instead of words; a
+  Matrix stranger keeps the Matrix ID beside the name, anyone else the
+  address. Notification titles say "Name (Telegram)".
 - Linux: the tray icon is drawn black on a light panel (KDE Plasma's
   default, light XFCE, Cinnamon and MATE themes) and white on a dark one,
   following the desktop's light or dark setting as it changes; it was
