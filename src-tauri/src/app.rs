@@ -909,6 +909,31 @@ pub fn run() {
     app.run(on_run_event);
 }
 
+/// Stop every page window's taskbar flash (attention.rs). Directly, since
+/// Tauri's `request_user_attention(None)` skips the window in front.
+#[cfg(target_os = "windows")]
+fn stop_flashing(app: &AppHandle) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{FLASHW_STOP, FLASHWINFO, FlashWindowEx};
+    for (label, w) in app.webview_windows() {
+        if !page_windows::is_page(&label) {
+            continue;
+        }
+        let Ok(hwnd) = w.hwnd() else { continue };
+        let info = FLASHWINFO {
+            cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+            hwnd: HWND(hwnd.0 as *mut std::ffi::c_void),
+            dwFlags: FLASHW_STOP,
+            uCount: 0,
+            dwTimeout: 0,
+        };
+        // SAFETY: a live window of this app, on its own (the main) thread.
+        unsafe {
+            let _ = FlashWindowEx(&info);
+        }
+    }
+}
+
 /// The app's config and assets. On macOS and Linux the main window is made
 /// in setup rather than from the config: with the overlay title bar or
 /// not, with an alpha channel (window_frame.rs).
@@ -1152,6 +1177,12 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // click, a second launch): the tray's Show / Hide item follows.
             tauri::WindowEvent::Focused(focused) if page_windows::is_page(window.label()) => {
                 page_window::on_focus(window, *focused);
+                // A taskbar button lit for a message (attention.rs) goes
+                // out as the app is brought forward.
+                #[cfg(target_os = "windows")]
+                if *focused {
+                    stop_flashing(window.app_handle());
+                }
                 if window.label() == MAIN_WINDOW {
                     tray::refresh(window.app_handle());
                 }

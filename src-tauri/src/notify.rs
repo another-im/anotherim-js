@@ -70,6 +70,8 @@ impl Notices {
 /// 2026-10-18). Off the main thread it waits on a condvar instead.
 #[tauri::command]
 pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>, silent: Option<bool>) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    flash_for(&app, silent.unwrap_or(false));
     tauri::async_runtime::spawn_blocking(move || {
         use tauri::Manager;
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
@@ -77,6 +79,24 @@ pub async fn notify_show(app: AppHandle, key: String, title: String, body: Strin
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Windows: the taskbar button of the window used last flashes for a
+/// notice while the app is shown but not in front (attention.rs).
+#[cfg(target_os = "windows")]
+fn flash_for(app: &AppHandle, silent: bool) {
+    use tauri::Manager;
+    let windows: Vec<crate::attention::Shown> = app
+        .webview_windows()
+        .into_iter()
+        .filter(|(label, _)| crate::page_windows::is_page(label))
+        .map(|(_, w)| crate::attention::Shown { visible: w.is_visible().unwrap_or(false), focused: w.is_focused().unwrap_or(false) })
+        .collect();
+    if crate::attention::flash_for_notice(&windows, silent) {
+        if let Some(window) = crate::page_window::latest(app) {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+    }
 }
 
 /// The picture of a `data:` URL as a file in the app's cache, written once
