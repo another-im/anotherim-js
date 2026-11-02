@@ -15,6 +15,7 @@ import { copyText } from './clipboard.js';
 import type { IconName } from '../views/icon.js';
 import {
     ATTACHED_SLOTS,
+    boundToChat,
     dialogMeta,
     dialogMode,
     readEnv,
@@ -334,6 +335,19 @@ export class Ui {
         attached.sort((a, b) => ATTACHED_SLOTS.indexOf(a.slot) - ATTACHED_SLOTS.indexOf(b.slot));
         this.#patch({ attached });
         return spec;
+    }
+
+    /**
+     * Another chat, or another account, came to the front: the chat-bound
+     * companions beside the chat (state/dialogs.ts `chatBound`: scheduled
+     * messages, threads, media, OMEMO keys) that are not that chat's go
+     * away, the one rule for all of them, so none goes on listing, or
+     * acting on, a chat that is no longer on screen (audit 2026-11-02 U4-4,
+     * UI3-2). The details column follows the open chat on its own.
+     */
+    chatChanged(acc: string, jid: string): void {
+        const attached = this.#state.attached.filter((a) => !dialogMeta(a.kind).chatBound || boundToChat(a.props, acc, jid));
+        if (attached.length !== this.#state.attached.length) this.#patch({ attached });
     }
 
     /** Put a column away: the one in this slot, or the one with this id. */

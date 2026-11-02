@@ -38,6 +38,10 @@ new words: the end-to-end tests find controls by their English labels.
 - OMEMO keys: "Set all keys…" asks before it changes anything, and
   leaves a key you marked Not trusted as it is unless you tick it in
   that question.
+- Scheduled messages, threads, media and OMEMO keys beside the chat
+  name the chat in their heading and close when another chat or account
+  is opened. A window beside the chat that moves over it (or back) for
+  want of room or by the setting keeps its page and what was typed.
 - Encryption information is now "OMEMO keys", a key list like Gajim's:
   each key on one row with its name, number and OMEMO version (Both,
   OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint
