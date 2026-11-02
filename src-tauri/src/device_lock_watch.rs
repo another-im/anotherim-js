@@ -54,7 +54,6 @@ pub fn install(app: &AppHandle) {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod linux {
     use zbus::MatchRule;
-    use zbus::blocking::MessageIterator;
     use zbus::message::Type;
 
     pub fn install() {
@@ -72,7 +71,7 @@ mod linux {
                 .and_then(|b| b.interface("org.freedesktop.login1.Manager"))
                 .and_then(|b| b.member("PrepareForSleep"))
                 .map(|b| b.build());
-            let signals = match rule.and_then(|r| MessageIterator::for_match_rule(r, &conn, None)) {
+            let signals = match crate::bus::signals(&conn, rule) {
                 Ok(it) => it,
                 Err(err) => {
                     eprintln!("anotherim: no wake heard after a sleep: {err}");

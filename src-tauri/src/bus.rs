@@ -30,3 +30,22 @@ pub fn system() -> Result<Connection, String> {
     static BUS: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
     kept(&BUS, Connection::system, "system")
 }
+
+/// The signals `rule` matches on `conn`, the match added on the bus and
+/// removed with the iterator (zbus's own bookkeeping, in place of each
+/// watcher's hand-rolled AddMatch and filtering of every message).
+pub fn signals(conn: &Connection, rule: zbus::Result<zbus::MatchRule<'static>>) -> Result<zbus::blocking::MessageIterator, String> {
+    rule.and_then(|r| zbus::blocking::MessageIterator::for_match_rule(r, conn, None)).map_err(|e| e.to_string())
+}
+
+/// The match for `NameOwnerChanged` of the one name `name`.
+pub fn owner_changes(name: &'static str) -> zbus::Result<zbus::MatchRule<'static>> {
+    const DBUS: &str = "org.freedesktop.DBus";
+    Ok(zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(DBUS)?
+        .interface(DBUS)?
+        .member("NameOwnerChanged")?
+        .arg(0, name)?
+        .build())
+}

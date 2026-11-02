@@ -188,7 +188,7 @@ pub(crate) fn escape(s: &str) -> String {
 mod platform {
     use std::collections::HashMap;
 
-    use zbus::blocking::{Connection, MessageIterator};
+    use zbus::blocking::Connection;
     use zbus::zvariant::Value;
 
     const DEST: &str = "org.freedesktop.Notifications";
@@ -260,20 +260,9 @@ mod platform {
             .name("notices".into())
             .spawn(move || {
                 let Ok(conn) = session() else { return };
-                let rule = format!("type='signal',interface='{DEST}'");
-                if conn
-                    .call_method(
-                        Some("org.freedesktop.DBus"),
-                        "/org/freedesktop/DBus",
-                        Some("org.freedesktop.DBus"),
-                        "AddMatch",
-                        &(rule.as_str(),),
-                    )
-                    .is_err()
-                {
-                    return;
-                }
-                for msg in MessageIterator::from(&conn) {
+                let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(DEST).map(|b| b.build());
+                let Ok(signals) = crate::bus::signals(&conn, rule) else { return };
+                for msg in signals {
                     let Ok(msg) = msg else { continue };
                     let header = msg.header();
                     if header.interface().map(|i| i.as_str()) != Some(DEST) {

@@ -598,7 +598,6 @@ fn global_default(key: &str) -> Option<String> {
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod portal {
-    use zbus::blocking::Connection;
     use zbus::zvariant::{OwnedValue, Value};
 
     const DEST: &str = "org.freedesktop.portal.Desktop";
@@ -610,7 +609,7 @@ mod portal {
     /// interface), else the older `Read`, whose answer is a variant in a
     /// variant.
     pub fn read(key: &str) -> Option<String> {
-        let conn = Connection::session().ok()?;
+        let conn = crate::bus::session().ok()?;
         let ask = |method: &str| {
             conn.call_method(Some(DEST), PATH, Some(IFACE), method, &(NAMESPACE, key))
                 .ok()
