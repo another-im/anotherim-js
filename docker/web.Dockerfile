@@ -72,12 +72,13 @@ RUN apt-get update \
 
 # Rust, from rustup, two toolchains in one RUSTUP_HOME.
 #
-# 1.90.0 is the one on PATH and builds everything native -- the backend's
+# 1.99.1 is the one on PATH and builds everything native -- the backend's
 # crates inside libtacky.a, the Tauri shell, the fake peer, the embed test --
 # so one standard library meets itself in every link. Tauri's dependency
 # tree does not keep to the backend's 1.85 floor (yoke-derive 0.8.3 calls an
 # inherent stabilised in 1.87), which is why the native one is this and not
-# the distribution's 1.85.
+# the distribution's 1.85; 1.99.1 is the one libtacky 1.2's images use
+# (the user's ruling of 2026-11-02, with Tauri 2.12).
 #
 # 1.85.1 carries wasm32-unknown-emscripten and builds only the worker's wasm
 # archive, named by ANOTHER_IM_WASM_CARGO / ANOTHER_IM_WASM_RUSTC (the names
@@ -88,14 +89,14 @@ RUN apt-get update \
 # CARGO_HOME is set for these RUNs and not kept: docker/run.sh runs as the
 # invoking user, who cannot write a root-owned registry; run.sh points
 # CARGO_HOME under build/ instead. Only the binaries go on PATH.
-ARG RUST_VERSION=1.90.0
+ARG RUST_VERSION=1.99.1
 ARG RUST_WASM_VERSION=1.85.1
 ENV RUSTUP_HOME=/opt/rustup
 ENV PATH=/opt/cargo/bin:$PATH
 # rustup-init pinned by version and checksum, as common.Dockerfile pins it
 # (the 2026-09-29 review, M5: this piped whatever the installer URL served).
-ARG RUSTUP_VERSION=1.29.1
-ARG RUSTUP_SHA256=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71
+ARG RUSTUP_VERSION=1.29.2
+ARG RUSTUP_SHA256=5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4
 RUN curl -fsSL -o /tmp/rustup-init.sh \
         https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init \
     && printf '%s  %s\n' "${RUSTUP_SHA256}" /tmp/rustup-init.sh | sha256sum -c - \
@@ -111,7 +112,7 @@ ENV ANOTHER_IM_WASM_RUSTC=/opt/rustup/toolchains/${RUST_WASM_VERSION}-x86_64-unk
 
 # The Tauri CLI, pinned, `--locked` so its own dependency tree is the one its
 # authors tested.
-ARG TAURI_CLI_VERSION=2.9.1
+ARG TAURI_CLI_VERSION=2.12.4
 RUN CARGO_HOME=/opt/cargo cargo install --locked tauri-cli --version ${TAURI_CLI_VERSION} \
     && rm -rf /opt/cargo/registry /opt/cargo/git \
     && chmod -R a+rX /opt/cargo

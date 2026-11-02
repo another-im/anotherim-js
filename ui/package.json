@@ -15,7 +15,7 @@
     "i18n:check": "node ../tools/i18n-extract.mjs --check"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/api": "^2.12.4",
     "fast-average-color": "^9.6.0",
     "lit": "^3.3.1"
   },

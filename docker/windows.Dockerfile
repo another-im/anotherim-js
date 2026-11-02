@@ -18,16 +18,17 @@
 #   node, npm        the UI (vite, tsc), from nodejs.org's release tarball:
 #                    EL9's module streams are not in the vault snapshot's
 #                    pinned form, the tarball is
-#   makensis         NSIS 3.11, which the tauri CLI runs from PATH to build
+#   makensis         NSIS 3.13 (the bundler's own pin since tauri-cli
+#                    2.12.3), which the tauri CLI runs from PATH to build
 #                    the installer on a Linux host. Not packaged for EL9
 #                    (neither is scons), so the compiler is built from the
 #                    source tarball and the stubs and plugins it prepends are
 #                    the official zip's prebuilt Windows binaries
 #   nsis_tauri_utils the NSIS plugin tauri's installer template calls, which
 #                    the bundler would otherwise download at packaging time
-#                    (tauri-bundler 2.7.1 pins v0.5.1 by SHA-1; staged here
+#                    (tauri-bundler 2.10.4 pins v0.5.3 by SHA-1; staged here
 #                    and copied into its tools cache by docker/tauri-windows.sh)
-#   tauri-cli        2.9.1, `cargo install --locked --version`, the same pin as
+#   tauri-cli        2.12.4, `cargo install --locked --version`, the same pin as
 #                    docker/web.Dockerfile
 #   wine, Xvfb, 7z   the smoke run only (docker/smoke-windows.sh): unpack the
 #                    installer and start its exe for a few seconds, headless.
@@ -57,9 +58,9 @@ ARG SCONS_VERSION=4.9.1
 # PyPI's sha256 of its wheel and of its sdist: pip takes the one whose hash matches.
 ARG SCONS_WHL_SHA256=d2db1a22eb6039e97cbbb0106f18f435af033d0aad190299c9688378e2810a5e
 ARG SCONS_SDIST_SHA256=bacac880ba2e86d6a156c116e2f8f2bfa82b257046f3ac2666c85c53c615c338
-ARG NSIS_VERSION=3.11
-ARG NSIS_SRC_SHA256=19e72062676ebdc67c11dc032ba80b979cdbffd3886c60b04bb442cdd401ff4b
-ARG NSIS_BIN_SHA256=c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1
+ARG NSIS_VERSION=3.13
+ARG NSIS_SRC_SHA256=a8ffe024602d46b6d766f9e1ce30c324ad2a24daeacd3efc2642d436a0c157ac
+ARG NSIS_BIN_SHA256=ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8
 RUN python3 -m venv /opt/scons \
     && printf 'scons==%s --hash=sha256:%s --hash=sha256:%s\n' "${SCONS_VERSION}" "${SCONS_WHL_SHA256}" "${SCONS_SDIST_SHA256}" > /tmp/scons.txt \
     && /opt/scons/bin/pip install --no-cache-dir --require-hashes -r /tmp/scons.txt \
@@ -84,8 +85,8 @@ RUN python3 -m venv /opt/scons \
     && NSISDIR=/usr/local/share/nsis makensis -VERSION
 ENV NSISDIR=/usr/local/share/nsis
 
-ARG NSIS_TAURI_UTILS_VERSION=0.5.1
-ARG NSIS_TAURI_UTILS_SHA256=3697d11bdbe1e34daa26b1e89d84276d9ff28148906943d0fe888354c3b13620
+ARG NSIS_TAURI_UTILS_VERSION=0.5.3
+ARG NSIS_TAURI_UTILS_SHA256=5ba143b5db4a87d32d6e7802e033330aae56cbceabe0d1e3ba41948385ad4709
 RUN mkdir -p /opt/tauri-nsis \
     && curl -fsSL -o /opt/tauri-nsis/nsis_tauri_utils.dll \
         https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v${NSIS_TAURI_UTILS_VERSION}/nsis_tauri_utils.dll \
@@ -94,7 +95,7 @@ RUN mkdir -p /opt/tauri-nsis \
 
 # The tauri CLI into the image's CARGO_HOME (world-readable, on PATH);
 # docker/run.sh points CARGO_HOME under build/ at run time.
-ARG TAURI_CLI_VERSION=2.9.1
+ARG TAURI_CLI_VERSION=2.12.4
 RUN CARGO_HOME=/opt/cargo cargo install --locked tauri-cli --version ${TAURI_CLI_VERSION} \
     && rm -rf /opt/cargo/registry /opt/cargo/git \
     && chmod -R a+rX /opt/cargo \
