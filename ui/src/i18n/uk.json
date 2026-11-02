@@ -1665,6 +1665,7 @@
     "The passwords do not match.": "Паролі не збігаються.",
     "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Каталог людей — це список на вашому сервері тих, хто погодився, щоб їх знаходили за ім’ям, номером телефону або особистим кодом. На {domain} його немає, але ви все одно можете додати будь-кого за адресою.",
     "The picture is too large to show.": "Зображення завелике для показу.",
+    "The program this starts at login was moved or removed. Turn it off and on again to start this copy.": "Програму, яку це запускає під час входу, переміщено або видалено. Вимкніть і знову ввімкніть, щоб запускати цю копію.",
     "The proxy was refused": "Проксі відмовив",
     "The right answer": "Правильна відповідь",
     "The room did not let you in.": "Кімната вас не впустила.",

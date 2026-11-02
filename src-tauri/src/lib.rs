@@ -143,6 +143,9 @@ pub mod links;
 // An `xmpp:` URI the system opened the app with, kept for the page: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod deep_link;
+// The XDG autostart entry's rules (what it starts, its name per profile,
+// whether it is stale): plain `std`, tested alone under `make test-shell`.
+pub mod autostart_entry;
 // The shell's settings files, each written whole or not at all: plain
 // `std` but for finding the directory (`make test-shell`).
 pub mod config_file;

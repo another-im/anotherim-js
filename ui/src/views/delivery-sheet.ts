@@ -359,6 +359,11 @@ export class AimDeliverySheet extends LitElement {
                       onChange: (on) => void d.setDesktop({ autostart: on }),
                   })
                 : noteRow(t('Starting with the system is not available on this platform yet; add another.im to your session\'s autostart by hand.'), { cls: 'no-autostart' }),
+            // background.rs: the entry starts a program that is gone (an
+            // AppImage moved or deleted); writing it again points it here.
+            bg?.autostartAvailable && bg.autostart && bg.autostartStale
+                ? noteRow(t('The program this starts at login was moved or removed. Turn it off and on again to start this copy.'), { cls: 'autostart-stale' })
+                : nothing,
         ]);
         return html`${push}${background}`;
     }

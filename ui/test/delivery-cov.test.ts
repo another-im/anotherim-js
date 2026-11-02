@@ -120,7 +120,7 @@ describe('the desktop shell', () => {
         const env = await desktopDeliveryEnv(() => fakePush({ enabled: true, permission: 'granted', accounts: {} }));
         expect(env.platform).toBe('desktop');
         expect(env.pushSupported()).toBe(true);
-        expect(await env.desktop!.status()).toEqual({ hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true });
+        expect(await env.desktop!.status()).toEqual({ hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true, autostartStale: false });
         const d = new Delivery(store, fakePush({ enabled: true, permission: 'granted', accounts: { [ACC]: { status: 'on', detail: '', service: 'p' } } }), env);
         await d.refresh();
         await d.setDesktop({ hideOnClose: true });

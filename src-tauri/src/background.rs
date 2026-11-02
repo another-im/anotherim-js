@@ -13,25 +13,27 @@
 //!   (`notify::listen` shows it) or launching the app again, which the
 //!   single-instance plugin turns into a show of this one (`app.rs`). Its
 //!   old value in `background.json` carries over once.
-//! - `autostart`: an XDG autostart entry (`~/.config/autostart/<id>.desktop`)
-//!   that starts the app hidden at login, `--background`, kept in
-//!   `background.json` beside `unifiedpush.json`. Linux only: on Windows and
-//!   macOS the setting reads as unavailable and the page says so.
+//! - `autostart`: an XDG autostart entry (`~/.config/autostart/<id>.desktop`,
+//!   `<id>.profile-NAME.desktop` for a profile) that starts the app hidden at
+//!   login, `--background`; what it starts and how it is named are
+//!   autostart_entry.rs's rules (the AppImage itself, not its mount). The
+//!   file is the setting; `background.json` keeps a copy. An entry whose
+//!   program is gone reads as on and stale, which the page says. Linux
+//!   only: on Windows and macOS the setting reads as unavailable and the
+//!   page says so.
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
 //! again after 90 s when no notice is clicked; `tray.rs` shows it again
 //! unless closing would hide it too.
 
-#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), test))]
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
-pub const BACKGROUND_FLAG: &str = "--background";
+pub use crate::autostart_entry::BACKGROUND_FLAG;
 
 /// Whether this start was asked to keep its window hidden.
 pub fn started_in_background() -> bool {
@@ -78,23 +80,27 @@ impl Background {
 }
 
 /// What the page reads: the two settings, whether hiding on close acts now
-/// (the tray icon shown), and whether autostart can be set here.
+/// (the tray icon shown), whether autostart can be set here, and whether
+/// the entry there starts a program that is gone.
 #[derive(Serialize)]
 pub struct Status {
     hide_on_close: bool,
     hide_on_close_available: bool,
     autostart: bool,
     autostart_available: bool,
+    autostart_stale: bool,
 }
 
 fn status(app: &AppHandle, bg: &Background) -> Result<Status, String> {
-    let s = bg.settings.lock().map_err(|_| "lock")?;
+    use crate::autostart_entry::State;
     let tray = app.try_state::<crate::tray::Tray>().map(|t| t.state());
+    let entry = autostart::state(&bg.id);
     Ok(Status {
         hide_on_close: tray.map(|t| t.stay_connected).unwrap_or(false),
         hide_on_close_available: tray.map(|t| t.stay_available()).unwrap_or(false),
-        autostart: s.autostart && autostart::enabled(&bg.id),
+        autostart: entry != State::Off,
         autostart_available: autostart::available(),
+        autostart_stale: entry == State::Stale,
     })
 }
 
@@ -117,8 +123,7 @@ pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Op
             if on && !autostart::available() {
                 return Err("autostart is not available on this platform".into());
             }
-            let exec = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
-            autostart::set(&bg.id, &exec, on)?;
+            autostart::set(&bg.id, on)?;
             s.autostart = on;
         }
     }
@@ -126,32 +131,10 @@ pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Op
     status(&app, &bg)
 }
 
-/// The XDG autostart entry's text: the app, started hidden.
-#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), test))]
-pub fn autostart_entry(exec: &Path) -> String {
-    // A path with a space or a quote is quoted as the Desktop Entry spec
-    // wants (backslash-escaped inside double quotes).
-    let path = exec.to_string_lossy();
-    let quoted = if path.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
-        format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
-    } else {
-        path.into_owned()
-    };
-    format!(
-        "[Desktop Entry]\n\
-         Type=Application\n\
-         Name=another.im\n\
-         Comment=Started with the session so messages arrive while the window is closed\n\
-         Exec={quoted} {BACKGROUND_FLAG}\n\
-         Icon=im.another.messenger\n\
-         Terminal=false\n\
-         X-GNOME-Autostart-enabled=true\n"
-    )
-}
-
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod autostart {
-    use std::path::{Path, PathBuf};
+    use crate::autostart_entry::{self, State};
+    use std::path::PathBuf;
 
     fn dir() -> Option<PathBuf> {
         if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
@@ -161,7 +144,8 @@ mod autostart {
     }
 
     fn file(id: &str) -> Option<PathBuf> {
-        dir().map(|d| d.join(format!("{id}.desktop")))
+        let name = autostart_entry::file_name(id, crate::profile::current().as_deref());
+        dir().map(|d| d.join(name))
     }
 
     pub fn available() -> bool {
@@ -169,18 +153,28 @@ mod autostart {
         dir().is_some() && std::env::var_os("FLATPAK_ID").is_none()
     }
 
-    /// Whether the entry is there: the setting read back from the file system, not from memory.
-    pub fn enabled(id: &str) -> bool {
-        file(id).map(|f| f.exists()).unwrap_or(false)
+    /// The setting read back from the file system, not from memory: off
+    /// without the entry, stale when what it starts is gone.
+    pub fn state(id: &str) -> State {
+        let text = file(id).and_then(|f| std::fs::read_to_string(f).ok());
+        let path = std::env::var_os("PATH");
+        autostart_entry::state(text.as_deref(), path.as_deref(), |p| p.is_file())
     }
 
-    pub fn set(id: &str, exec: &Path, on: bool) -> Result<(), String> {
+    /// What the entry starts (autostart_entry::launcher): the AppImage, else
+    /// the launcher on PATH that is this binary, else this binary.
+    fn launcher() -> Result<PathBuf, String> {
+        let exe = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
+        let appimage = std::env::var_os("APPIMAGE");
+        let path = std::env::var_os("PATH");
+        Ok(autostart_entry::launcher(appimage.as_deref(), &exe, path.as_deref(), |p| std::fs::canonicalize(p).ok()))
+    }
+
+    pub fn set(id: &str, on: bool) -> Result<(), String> {
         let path = file(id).ok_or("no home directory for the autostart entry")?;
         if on {
-            if let Some(d) = path.parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
-            }
-            std::fs::write(&path, super::autostart_entry(exec)).map_err(|e| format!("cannot write {}: {e}", path.display()))
+            let text = autostart_entry::entry(&launcher()?, crate::profile::current().as_deref());
+            crate::config_file::save(&path, text.as_bytes(), false).map_err(|e| format!("cannot write {}: {e}", path.display()))
         } else {
             match std::fs::remove_file(&path) {
                 Ok(()) => Ok(()),
@@ -193,15 +187,15 @@ mod autostart {
 
 #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
 mod autostart {
-    use std::path::Path;
+    use crate::autostart_entry::State;
 
     pub fn available() -> bool {
         false
     }
-    pub fn enabled(_: &str) -> bool {
-        false
+    pub fn state(_: &str) -> State {
+        State::Off
     }
-    pub fn set(_: &str, _: &Path, _: bool) -> Result<(), String> {
+    pub fn set(_: &str, _: bool) -> Result<(), String> {
         Err("autostart is not available on this platform".into())
     }
 }
@@ -209,16 +203,6 @@ mod autostart {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_autostart_entry_starts_the_app_hidden_and_quotes_a_path_with_spaces() {
-        let plain = autostart_entry(Path::new("/usr/bin/anotherim"));
-        assert!(plain.starts_with("[Desktop Entry]\nType=Application\n"), "{plain}");
-        assert!(plain.contains("\nExec=/usr/bin/anotherim --background\n"), "{plain}");
-        assert!(plain.contains("\nTerminal=false\n"));
-        let spaced = autostart_entry(Path::new("/home/ann/Apps/another im/anotherim.AppImage"));
-        assert!(spaced.contains("\nExec=\"/home/ann/Apps/another im/anotherim.AppImage\" --background\n"), "{spaced}");
-    }
 
     #[test]
     fn settings_read_back_what_was_written_and_default_to_off() {

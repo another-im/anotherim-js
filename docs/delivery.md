@@ -150,13 +150,17 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   show of the one window. An old `background.json` `hide_on_close` or
   `tray.json` `close_to_tray` that was on carries over once.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
-  im.another.messenger.desktop`, `Exec=<this executable> --background`; read
-  back from the file system, so an entry removed by hand reads as off.
-  Linux only -- Windows and macOS report `autostart_available: false` and
-  the sheet says to add it by hand -- and not in a Flatpak, whose home is
-  the sandbox's (the portal's background permission is the way there, not
-  done). An AppImage moved after the entry was written leaves a dead
-  entry; turning the switch off and on rewrites it.
+  im.another.messenger.desktop` (`im.another.messenger.profile-NAME.desktop`
+  and `--profile NAME` in the command for a profile), `Exec=<launcher>
+  --background`, the launcher being the AppImage itself (`$APPIMAGE`, not
+  its `/tmp/.mount_*` mount), else the launcher on `PATH` that resolves to
+  this binary (a package's `/usr/bin/anotherim`), else this binary
+  (`autostart_entry.rs`). Read back from the file system, so an entry
+  removed by hand reads as off, and one whose program is gone (the AppImage
+  moved or deleted) reads as on and `autostart_stale`, which the sheet says
+  under the switch; turning it off and on writes it afresh. Linux only --
+  Windows and macOS report `autostart_available: false` and the sheet says
+  to add it by hand -- and not in a Flatpak, whose home is the sandbox's.
 - `autostart` is kept in `background.json` beside `unifiedpush.json` in
   the app's config directory.
 - `--background`: the window hidden at start, and shown again once the
@@ -175,8 +179,11 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   platform's main case; the Preferences row.
 - `BackgroundTest.kt`: the status JSON, the resume rule, the exemption
   rule, the restart rule, the service type's value.
-- `background.rs` tests: the autostart entry (quoting a path with
-  spaces), the settings' JSON.
+- `autostart_entry.rs` tests (`make test-shell`): the launcher (the
+  AppImage, the PATH link, the binary), the file name and command per
+  profile, quoting and reading back the program, the stale entry;
+  `background.rs`: the settings' JSON; `app_tests.rs` the commands on the
+  real app, a stale entry included.
 - **Not tested on a device.** No phone was at hand: whether the WebView
   keeps running the page while the activity is backgrounded under the
   service (wry does not pause it; the live notices depend on that),

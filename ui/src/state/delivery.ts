@@ -61,6 +61,8 @@ export interface DesktopBackground {
     autostart: boolean;
     /** Whether this platform's shell can set the autostart (XDG autostart on Linux). */
     autostartAvailable: boolean;
+    /** The autostart entry starts a program that is gone (an AppImage moved or deleted): on, and starting nothing. */
+    autostartStale?: boolean;
 }
 
 export interface DeliveryInput {
@@ -370,7 +372,8 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.desktop?.hideOnClose === b.desktop?.hideOnClose &&
         a.desktop?.hideOnCloseAvailable === b.desktop?.hideOnCloseAvailable &&
         a.desktop?.autostart === b.desktop?.autostart &&
-        a.desktop?.autostartAvailable === b.desktop?.autostartAvailable
+        a.desktop?.autostartAvailable === b.desktop?.autostartAvailable &&
+        !!a.desktop?.autostartStale === !!b.desktop?.autostartStale
     );
 }
 
@@ -488,12 +491,13 @@ export function androidPushAvailable(shell: AndroidShell): boolean {
 /** The desktop shell: the UnifiedPush connector's word, and the background settings behind two commands. */
 export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()): Promise<DeliveryEnv> {
     const { invoke } = await import('@tauri-apps/api/core');
-    type Wire = { hide_on_close: boolean; hide_on_close_available: boolean; autostart: boolean; autostart_available: boolean };
+    type Wire = { hide_on_close: boolean; hide_on_close_available: boolean; autostart: boolean; autostart_available: boolean; autostart_stale?: boolean };
     const read = (w: Wire): DesktopBackground => ({
         hideOnClose: !!w.hide_on_close,
         hideOnCloseAvailable: !!w.hide_on_close_available,
         autostart: !!w.autostart,
         autostartAvailable: !!w.autostart_available,
+        autostartStale: !!w.autostart_stale,
     });
     return {
         platform: 'desktop',

@@ -909,6 +909,13 @@ fn background(cx: &Ctx) {
     let text = std::fs::read_to_string(&entry).unwrap();
     let exe = std::env::current_exe().unwrap();
     assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
+    assert_eq!(s["autostart_stale"], json!(false));
+    // An entry left by an AppImage's mount, gone since: on, and stale.
+    std::fs::write(&entry, "[Desktop Entry]\nType=Application\nExec=/tmp/.mount_gone/usr/bin/anotherim --background\n").unwrap();
+    let s = ok(&main, "background_status", json!({}));
+    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(true)), "{s}");
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart_stale"], json!(false), "written afresh: {s}");
     let s = ok(&main, "background_set", json!({ "autostart": false }));
     assert_eq!(s["autostart"], json!(false));
     assert!(!entry.exists());
