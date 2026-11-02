@@ -256,6 +256,32 @@ pub fn awake_change(held: bool, calls: usize) -> Option<bool> {
     }
 }
 
+/// How a call's window comes up (macos-9): with the keyboard focus, or in
+/// front of every app without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Showing {
+    /// Made key, the app activated (`bring_up`): a call we placed, a
+    /// "Return to call".
+    pub focus: bool,
+    /// Ordered in front of every app's windows without taking the keyboard
+    /// (`orderFrontRegardless`), and floating until answered.
+    pub front_quietly: bool,
+    /// The Dock icon bounces until the app is activated, or the ring stops.
+    pub bounce: bool,
+}
+
+/// The call window's showing: `raise` as the page asks it, `ringing` an
+/// incoming call not yet answered, `mac` the platform where a ring must not
+/// take the keyboard. On a Mac an incoming call activated the app mid-
+/// sentence in another one, and a Return or Space meant for that app landed
+/// on the call's focused Answer button; FaceTime and Zoom show the ring in
+/// front without making it key and bounce the Dock instead. Elsewhere, and
+/// for a call of our own, the window comes up with the focus as before.
+pub fn showing(raise: bool, ringing: bool, mac: bool) -> Showing {
+    let quiet = raise && ringing && mac;
+    Showing { focus: raise && !quiet, front_quietly: quiet, bounce: quiet }
+}
+
 /// One call window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
@@ -636,5 +662,16 @@ mod tests {
         assert_eq!(frame_seen(seen, before, false), Rect::new(300.0, 200.0, 800.0, 600.0));
         assert_eq!(frame_seen(seen, before, true), seen);
         assert_eq!(frame_seen(seen, None, false), seen, "nothing kept before: as seen");
+    }
+
+    #[test]
+    fn a_ring_on_a_mac_comes_up_in_front_without_the_keyboard() {
+        assert_eq!(showing(true, true, true), Showing { focus: false, front_quietly: true, bounce: true });
+        // A call we placed takes the focus, as everywhere.
+        assert_eq!(showing(true, false, true), Showing { focus: true, front_quietly: false, bounce: false });
+        // Elsewhere a ring comes up with the focus, as before.
+        assert_eq!(showing(true, true, false), Showing { focus: true, front_quietly: false, bounce: false });
+        // A call found running (the page reloaded) is not raised at all.
+        assert_eq!(showing(false, true, true), Showing { focus: false, front_quietly: false, bounce: false });
     }
 }

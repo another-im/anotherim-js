@@ -65,19 +65,39 @@ pub(crate) static CALLS: Registry = Registry::new();
 /// `title` is the page's, in its language ("Call with …"). Answers the
 /// window's label.
 #[tauri::command]
-pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String, acc: String, sid: String, title: String, raise: bool) -> Result<String, String> {
+/// `ringing`: an incoming call not yet answered, which on a Mac comes up in
+/// front without the keyboard and bounces the Dock (macos-9); optional, so
+/// a page from before it raises as it did.
+pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String, acc: String, sid: String, title: String, raise: bool, ringing: Option<bool>) -> Result<String, String> {
     from_page(&window)?;
     if !crate::call_windows::ids_fit(&key, &acc, &sid) {
         return Err("no call".to_owned());
     }
     #[cfg(mobile)]
     {
-        let _ = (app, key, acc, sid, title, raise);
+        let _ = (app, key, acc, sid, title, raise, ringing);
         Err(MOBILE.to_owned())
     }
     #[cfg(desktop)]
     {
-        desk::call_window_open(app, key, acc, sid, title, raise)
+        desk::call_window_open(app, key, acc, sid, title, raise, ringing.unwrap_or(false))
+    }
+}
+
+/// The call no longer rings (answered, declined, over): on a Mac the Dock
+/// stops bouncing and the window stops floating unless pinned (macos-9).
+#[tauri::command]
+pub async fn call_window_rang(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
+    from_page(&window)?;
+    key_fits(&key)?;
+    #[cfg(mobile)]
+    {
+        let _ = (app, key);
+        Err(MOBILE.to_owned())
+    }
+    #[cfg(desktop)]
+    {
+        desk::call_window_rang(app, key)
     }
 }
 
@@ -363,16 +383,17 @@ mod desk {
     /// Open the call's window, or bring up the one there is when `raise`.
     /// `title` is the page's, in its language ("Call with …"). Answers the
     /// window's label.
-    pub(super) fn call_window_open(app: AppHandle, key: String, acc: String, sid: String, title: String, raise: bool) -> Result<String, String> {
+    pub(super) fn call_window_open(app: AppHandle, key: String, acc: String, sid: String, title: String, raise: bool, ringing: bool) -> Result<String, String> {
         let key = key.trim();
         if key.is_empty() || sid.trim().is_empty() {
             return Err("no call".to_owned());
         }
+        let showing = call_windows::showing(raise, ringing, cfg!(target_os = "macos"));
         if let Some(label) = CALLS.label_of(key) {
             if let Some(w) = app.get_webview_window(&label) {
                 if raise {
                     set_mini(&w, false);
-                    crate::app::bring_up(&w);
+                    show(&w, showing);
                 }
                 return Ok(label);
             }
@@ -393,8 +414,8 @@ mod desk {
             .inner_size(w, h)
             .min_inner_size(call_windows::MIN_SIZE.0, call_windows::MIN_SIZE.1)
             .resizable(true)
-            .always_on_top(k.pinned)
-            .focused(raise)
+            .always_on_top(k.pinned || showing.front_quietly)
+            .focused(showing.focus)
             // Nothing is dropped on a call.
             .disable_drag_drop_handler();
         let builder = match at {
@@ -412,9 +433,7 @@ mod desk {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
                 awake(CALLS.labels().len());
-                if raise {
-                    crate::app::bring_up(&window);
-                }
+                show(&window, showing);
                 Ok(label)
             }
             Err(err) => {
@@ -424,6 +443,53 @@ mod desk {
                 Err(err.to_string())
             }
         }
+    }
+
+    /// A call window brought up as `showing` says: with the focus, or (a
+    /// ring on a Mac) in front of every app without it, floating, the Dock
+    /// bouncing until the app is activated or the ring stops.
+    fn show(window: &WebviewWindow, showing: call_windows::Showing) {
+        if showing.focus {
+            crate::app::bring_up(window);
+            return;
+        }
+        if !showing.front_quietly {
+            return;
+        }
+        let _ = window.unminimize();
+        let _ = window.set_always_on_top(true);
+        #[cfg(target_os = "macos")]
+        {
+            let w = window.clone();
+            let _ = window.run_on_main_thread(move || front_regardless(&w));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = window.show();
+        if showing.bounce {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        }
+    }
+
+    /// `orderFrontRegardless`: in front of the active app's windows, the
+    /// app left inactive and the keyboard where it was. On the main thread.
+    #[cfg(target_os = "macos")]
+    fn front_regardless(window: &WebviewWindow) {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        let Ok(ns) = window.ns_window() else { return };
+        let Some(ns) = (unsafe { (ns as *mut AnyObject).as_ref() }) else { return };
+        let _: () = unsafe { msg_send![ns, orderFrontRegardless] };
+    }
+
+    /// The ring is over: no more bouncing, and floating only when pinned.
+    pub(super) fn call_window_rang(app: AppHandle, key: String) -> Result<(), String> {
+        let Some(label) = CALLS.label_of(&key) else { return Ok(()) };
+        let Some(w) = app.get_webview_window(&label) else { return Ok(()) };
+        let _ = w.request_user_attention(None);
+        // The tile floats as well, whatever the pin.
+        let floats = CALLS.get(&label).is_some_and(|e| e.pinned || e.mini);
+        let _ = w.set_always_on_top(floats);
+        Ok(())
     }
 
     /// The call's window brought up, out of the tile.
