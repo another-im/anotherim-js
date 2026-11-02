@@ -19,6 +19,12 @@
 //!   The main window lives as long as the app: closing it to the tray
 //!   hides it.
 //!
+//! - Linux: logind's `PrepareForSleep` on the system bus. No lock is kept on
+//!   sleep here; the wake sends `conn network_changed` alone
+//!   (device_lock.rs `linux_sleep_frame`), so a stream that died in the
+//!   sleep is reconnected at once (the Flatpak has
+//!   `--system-talk-name=org.freedesktop.login1` for it).
+//!
 //! Each request goes to the backend from a thread of its own, since the
 //! shell's request waits for libtacky's answer and these hooks run on the
 //! UI thread. Neither arm can be run here (the build host is Linux): the
@@ -35,8 +41,57 @@ pub fn install(app: &AppHandle) {
     mac::install(app.clone());
     #[cfg(target_os = "windows")]
     win::install(app);
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let _ = app;
+        linux::install();
+    }
+    #[cfg(target_os = "android")]
     let _ = app;
+}
+
+/// logind's sleep and wake on the system bus, heard on a thread of its own.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+mod linux {
+    use zbus::MatchRule;
+    use zbus::blocking::MessageIterator;
+    use zbus::message::Type;
+
+    pub fn install() {
+        let spawned = std::thread::Builder::new().name("logind".into()).spawn(|| {
+            let conn = match crate::bus::system() {
+                Ok(c) => c,
+                Err(err) => {
+                    eprintln!("anotherim: no wake heard after a sleep: {err}");
+                    return;
+                }
+            };
+            let rule = MatchRule::builder()
+                .msg_type(Type::Signal)
+                .sender("org.freedesktop.login1")
+                .and_then(|b| b.interface("org.freedesktop.login1.Manager"))
+                .and_then(|b| b.member("PrepareForSleep"))
+                .map(|b| b.build());
+            let signals = match rule.and_then(|r| MessageIterator::for_match_rule(r, &conn, None)) {
+                Ok(it) => it,
+                Err(err) => {
+                    eprintln!("anotherim: no wake heard after a sleep: {err}");
+                    return;
+                }
+            };
+            for msg in signals {
+                let Ok(msg) = msg else { continue };
+                let Ok(start) = msg.body().deserialize::<bool>() else { continue };
+                crate::lock_log::note(&format!("logind said PrepareForSleep({start})"));
+                if let Some((module, method)) = crate::device_lock::linux_sleep_frame(start) {
+                    let _ = crate::app::shell_request(module, method, "{}");
+                }
+            }
+        });
+        if let Err(err) = spawned {
+            eprintln!("anotherim: no wake heard after a sleep: {err}");
+        }
+    }
 }
 
 /// The device's lock, as the shell keeps it (device_lock.rs [SleepLock]).

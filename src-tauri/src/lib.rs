@@ -43,7 +43,7 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
-// The process's kept session D-Bus connection on Linux.
+// The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;
 // The desktop kept awake during a call (Linux), over inhibit_logic's
