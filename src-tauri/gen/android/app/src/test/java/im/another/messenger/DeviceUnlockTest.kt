@@ -332,6 +332,34 @@ class DeviceUnlockTest {
     assertEquals(0, ctx.dir.list()!!.size)
   }
 
+  // -- database encryption off (the user, 2026-11-02) --------------------------
+
+  @Test fun decryptingTheStoreForgetsBothKeysOnceItIsPlaintext() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    PresenceUnlock.turnOnWith(ctx, FakePresencePrompt(), "t", "s") { "" }
+
+    val backend = Backend()
+    assertEquals("", DeviceUnlock.decrypt(ctx, backend.request))
+    assertEquals(listOf("storage" to "decrypt"), backend.sent.map { it.first to it.second })
+    assertFalse(DeviceUnlock.saved(ctx))
+    assertFalse(PresenceUnlock.saved(ctx))
+    assertNull(sealer.key)
+    assertNull(presence.key)
+    assertEquals(0, ctx.dir.list()!!.size)
+  }
+
+  @Test fun aDecryptTheStoreRefusesKeepsBothKeys() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    PresenceUnlock.turnOnWith(ctx, FakePresencePrompt(), "t", "s") { "" }
+    val k1 = DeviceUnlock.key(ctx)
+
+    val refused = Backend { """{"error":"storage migration failed: no space left on device"}""" }
+    assertEquals("storage migration failed: no space left on device", DeviceUnlock.decrypt(ctx, refused.request))
+    assertTrue(DeviceUnlock.saved(ctx))
+    assertTrue(PresenceUnlock.saved(ctx))
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+  }
+
   // -- encryption on by default (the user, 2026-10-25) -------------------------
 
   /** A store in `status` with `slots`, as `storage info` says it; every other request answered by `other`. */

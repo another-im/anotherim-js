@@ -841,9 +841,10 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         await go(el, 'storage');
-        const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
-        expect(passphrase.textContent).toContain('Encrypt with a passphrase');
-        const card = passphrase.closest('.card')!;
+        // One switch (the user, 2026-11-02), off on the mock's plaintext store.
+        const sw = root.querySelector<HTMLElement>('.switch.db-encryption')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        const card = sw.closest('.card')!;
         // On Media and storage's Database card since 2026-11-01 (the user:
         // "second section is 'Database': Database encryption ...; Attachments
         // encryption ...; Write log file (from Advanced); Backup"), its
@@ -875,8 +876,9 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'storage');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
-        expect(action().textContent).toContain('Encrypt with a passphrase');
-        action().click();
+        const sw = () => root.querySelector<HTMLButtonElement>('.switch.db-encryption')!;
+        expect(action()).toBeNull();
+        sw().click();
         const d = store.ui.state.dialog!;
         expect(d.type === 'confirm' && d.text).toContain('no way to recover');
         if (d.type === 'confirm') d.resolve(true);
@@ -885,6 +887,8 @@ describe('the preferences sheet', () => {
             expect(store.state.storageStatus).toBe('pending-encrypt');
             expect(store.state.storageBlocked).toBe(false);
             expect(action().textContent).toContain('Cancel pending encryption');
+            // A pending change holds the switch.
+            expect(sw().disabled).toBe(true);
         }, WAIT);
         action().click();
         await vi.waitFor(async () => {
@@ -945,18 +949,20 @@ describe('Encryption, encrypted by default', () => {
         expect(store.state.storageStatus).toBe('plaintext');
         expect(store.state.storageBlocked).toBe(false);
         expect(status(root)).toContain('No keyring was found on this system.');
-        expect(root.querySelector('.storage-action')!.textContent).toContain('Encrypt with a passphrase');
-        expect(root.querySelector('.encrypt-now')).toBeNull();
+        expect(root.querySelector('.switch.db-encryption')!.getAttribute('aria-checked')).toBe('false');
+        expect(root.querySelector('.storage-action')).toBeNull();
         await backend.stop();
     });
 
-    it('on a store this device’s key opens, has no switch to turn encryption off, and says where the key is kept', async () => {
+    it('on a store this device’s key opens, says where the key is kept, its switch on and no other way out', async () => {
         const { load } = keyShell({ device_key_probe: true, device_key_read: K, presence_key_probe: { available: true, hardware: false, kind: 'secret-service' } });
         const { backend, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => desktopKey(s, load, 'linux'));
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
         expect(status(root)).toContain('Key in your login keyring (GNOME Keyring or KWallet).');
         expect(status(root)).toContain('Readable while you are logged in.');
-        // No Remove encryption, no switch, no recovery key.
+        // No Remove encryption, no recovery key: the switch is the way off (the user, 2026-11-02).
+        expect(root.querySelector('.switch.db-encryption')!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector<HTMLButtonElement>('.switch.db-encryption')!.disabled).toBe(false);
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.querySelector('.device-unlock')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
@@ -969,13 +975,100 @@ describe('Encryption, encrypted by default', () => {
         await backend.stop();
     });
 
-    it('a plaintext store where the keyring answers is encrypted by Encrypt now, with no question and no passphrase', async () => {
+    // The user, 2026-11-02: "Turning off database encryption - optional setting that disable encryption after a
+    // confirmation. This also automatically disables attachment [encryption]".
+    it('its switch turns encryption off after one confirm, holding attachment encryption off with its reason', async () => {
+        const { asked, load } = keyShell({ device_key_probe: true, device_key_read: K, device_key_create: K, presence_key_probe: { available: false, hardware: false, kind: 'none' } });
+        const { backend, store, el, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => desktopKey(s, load, 'linux'));
+        const sw = () => root.querySelector<HTMLButtonElement>('.switch.db-encryption')!;
+        const att = () => root.querySelector<HTMLButtonElement>('.attachments-encryption')!;
+        expect(att().getAttribute('aria-checked')).toBe('true');
+        sw().click();
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'confirm' && d.title).toBe('Turn off database encryption?');
+        if (d.type !== 'confirm') throw new Error('no confirm');
+        // What is lost, said once: no phrase to type.
+        expect(d.list).toHaveLength(2);
+        expect(d.list!.join(' ')).toContain('can read your messages and the keys');
+        expect(d.list!.join(' ')).toContain('attachment encryption turns off too');
+        expect([d.danger, d.safeFocus, d.typePhrase]).toEqual([true, true, undefined]);
+        d.resolve(true);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.state.storageStatus).toBe('plaintext');
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+            expect(att().getAttribute('aria-checked')).toBe('false');
+            expect(att().disabled).toBe(true);
+            expect(att().closest('.row')!.textContent).toContain('Off while the database is not encrypted');
+            expect(status(root)).toContain('Anyone with the files can read your messages.');
+            expect(root.querySelector('.key-loss')).toBeNull();
+        }, WAIT);
+        expect(asked).toEqual(expect.arrayContaining(['device_key_delete', 'presence_key_delete']));
+        // The files kept encrypted are decrypted by libtacky in the background, counted on the card.
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.attachments-unsealing')?.textContent).toMatch(/Decrypting stored attachments: \d of 4/);
+        }, WAIT);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.attachments-unsealing')).toBeNull();
+        }, WAIT);
+        // On again: the Encrypt it was, and attachment encryption back on.
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.state.storageStatus).toBe('unlocked');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+            expect(att().getAttribute('aria-checked')).toBe('true');
+            expect(att().disabled).toBe(false);
+        }, WAIT);
+        expect(store.ui.state.dialog).toBeFalsy();
+        await backend.stop();
+    });
+
+    it('a cancelled confirm leaves the store encrypted and its switch on', async () => {
+        const { load } = keyShell({ device_key_probe: true, device_key_read: K, presence_key_probe: { available: false, hardware: false, kind: 'none' } });
+        const { backend, store, el, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => desktopKey(s, load, 'linux'));
+        root.querySelector<HTMLButtonElement>('.switch.db-encryption')!.click();
+        const d = store.ui.state.dialog!;
+        if (d.type === 'confirm') d.resolve(false);
+        await el.updateComplete;
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(root.querySelector('.switch.db-encryption')!.getAttribute('aria-checked')).toBe('true');
+        expect(store.settings.get('store_plain')).not.toBe('1');
+        await backend.stop();
+    });
+
+    it('a decrypt the store refuses keeps it encrypted, and the card says why', async () => {
+        const { load } = keyShell({ device_key_probe: true, device_key_read: K, presence_key_probe: { available: false, hardware: false, kind: 'none' } });
+        const transport = { decryptFailure: 'storage migration failed: no space left on device' };
+        const { backend, store, el, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => {
+            desktopKey(s, load, 'linux');
+            const decrypt = s.api.storageDecrypt.bind(s.api);
+            s.api.storageDecrypt = () => (transport.decryptFailure ? Promise.reject(new Error(transport.decryptFailure)) : decrypt());
+        });
+        root.querySelector<HTMLButtonElement>('.switch.db-encryption')!.click();
+        const d = store.ui.state.dialog!;
+        if (d.type === 'confirm') d.resolve(true);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.storage-error')?.textContent).toContain('no space left on device');
+            // The choice undone, last of all.
+            expect(store.settings.get('store_plain')).toBe('0');
+        }, WAIT);
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(root.querySelector('.switch.db-encryption')!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector<HTMLButtonElement>('.attachments-encryption')!.disabled).toBe(false);
+        await backend.stop();
+    });
+
+    it('a plaintext store where the keyring answers is encrypted by its switch, with no question and no passphrase', async () => {
         const { asked, load } = keyShell({ device_key_probe: true, device_key_create: K, presence_key_probe: { available: false, hardware: false, kind: 'none' } });
         // The keyring answers after the start (no hold, no encryption at begin).
         const { backend, store, el, root } = await page({}, undefined, (s) => void desktopKey(s, load, 'linux'));
         await el.updateComplete;
-        const now = root.querySelector<HTMLButtonElement>('.encrypt-now')!;
-        expect(now.textContent).toContain('Encrypt now');
+        const now = root.querySelector<HTMLButtonElement>('.switch.db-encryption')!;
+        expect(now.getAttribute('aria-checked')).toBe('false');
         expect(status(root)).toContain('This device can keep the key.');
         now.click();
         await vi.waitFor(async () => {
@@ -1068,14 +1161,14 @@ describe('Media and storage', () => {
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Attachments', 'Database']);
         // No mobile data on a desktop, and no compression row.
         expect(rows('attachments')).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Send files directly', 'Cache limit', 'Clear cache…']);
-        expect(rows('database').slice(0, 3)).toEqual(['Database encryption', 'Encrypt with a passphrase…', 'Attachments encryption']);
+        expect(rows('database').slice(0, 2)).toEqual(['Database encryption', 'Attachments encryption']);
         // The log off: its switch alone, then the backup.
-        expect(rows('database').slice(3)).toEqual(['Write a log file', 'Back up…']);
+        expect(rows('database').slice(2)).toEqual(['Write a log file', 'Back up…']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('database').slice(3, 6)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(rows('database').slice(2, 5)).toEqual(['Write a log file', 'Log level', 'View log…']);
             expect(rows('database').at(-1)).toBe('Back up…');
             expect(root.querySelector('.database .log-warning')).toBeTruthy();
         }, WAIT);
@@ -1180,7 +1273,7 @@ describe('the settings categories', () => {
             'send-chat-states': 'privacy',
             'send-chat-markers': 'privacy',
             'send-idle': 'privacy',
-            'storage-action': 'storage',
+            'db-encryption': 'storage',
             'notify-throttle': 'notifications',
             '[data-group="log-level"]': 'storage',
         };
@@ -1589,11 +1682,11 @@ describe('unlock with this device', () => {
         }
     });
 
-    it('on a phone that keeps the key, a plaintext store offers Encrypt now, which asks the shell', async () => {
+    it('on a phone that keeps the key, a plaintext store’s switch asks the shell to encrypt it', async () => {
         const s = keystoreShell();
         const { backend, root } = await page('plaintext');
-        const now = root.querySelector<HTMLButtonElement>('.storage-action.encrypt-now')!;
-        expect(now.textContent).toContain('Encrypt now');
+        const now = root.querySelector<HTMLButtonElement>('.switch.db-encryption')!;
+        expect(now.getAttribute('aria-checked')).toBe('false');
         now.click();
         await vi.waitFor(async () => {
             expect(s.actions).toEqual(['encrypt']);

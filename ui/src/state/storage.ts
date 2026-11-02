@@ -1,4 +1,4 @@
-import { onPlaintextStart, type Store } from './store.js';
+import { onPlaintextStart, onStoreOpen, type Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
@@ -6,6 +6,7 @@ import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
+import { KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
 
 /**
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
@@ -33,8 +34,15 @@ export type DeviceUnlockShell = Pick<
     | 'deviceLocked'
     | 'deviceRelockPending'
     | 'deviceUnlockEncrypt'
+    | 'deviceUnlockDecrypt'
     | 'deviceUnlockStrongBox'
 >;
+
+/** Where an account's walk over its stored encrypted files stands (`file <Sweep>`, libtacky 1.2.0). */
+export interface SweepProgress {
+    done: number;
+    total: number;
+}
 
 /**
  * Whether a prompt's answer was the person backing out rather than a
@@ -143,6 +151,10 @@ export class StorageControl extends Observable {
     #startingOver = false;
     /** The shell said the silent reopen opened the messages; the status is being read again. */
     #reopened = false;
+    /** `decryptStore` is out: the store's reopen in its course is not a decrypt that never finished. */
+    #decrypting = false;
+    /** Each account's unsealing walk still under way (`file <Sweep>` mode `unseal`, done below total). */
+    #unsealing = new Map<string, SweepProgress>();
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -153,6 +165,19 @@ export class StorageControl extends Observable {
         store.backend.on('storage', 'MigrateProgress', (args) => {
             this.#done = Number(args.done) || 0;
             this.#total = Number(args.total) || 0;
+            this.changed();
+        });
+        // The walk that decrypts the stored attachments in place once
+        // they are kept decrypted (libtacky's file.tcl Sweep, resumed at
+        // the account's next start after a kill), for the Database card's
+        // progress line. A sealing walk is not shown: it only follows an
+        // Encrypt, which says itself.
+        store.backend.on('file', 'Sweep', (args) => {
+            const acc = typeof args.acc === 'string' ? args.acc : '';
+            const done = Number(args.done) || 0;
+            const total = Number(args.total) || 0;
+            if (args.mode === 'unseal' && done < total) this.#unsealing.set(acc, { done, total });
+            else if (!this.#unsealing.delete(acc)) return;
             this.changed();
         });
         // The shell tried the silent reopen at the phone's unlock: the gate
@@ -254,6 +279,26 @@ export class StorageControl extends Observable {
     /** The Android shell encrypts a plaintext store with its own key (`deviceUnlockEncrypt`): encryption is forced on there. */
     get deviceEncrypt(): boolean {
         return typeof this.#device?.deviceUnlockEncrypt === 'function';
+    }
+
+    /**
+     * The stored attachments still being decrypted in place, over every
+     * account, after attachment encryption went off; null when none is.
+     */
+    get attachmentsUnsealing(): SweepProgress | null {
+        if (!this.#unsealing.size) return null;
+        let done = 0;
+        let total = 0;
+        for (const p of this.#unsealing.values()) {
+            done += p.done;
+            total += p.total;
+        }
+        return { done, total };
+    }
+
+    /** The person turned database encryption off and the store is plaintext by that choice (`store_plain`, as last read). */
+    get plainChosen(): boolean {
+        return this.#store.settings.get(STORE_PLAIN) === '1';
     }
 
     /** Whether this shell can keep a device key at all: the Android app. */
@@ -462,6 +507,12 @@ export class StorageControl extends Observable {
             this.#slots = [];
         }
         this.changed();
+        // The person's choice of a plain store, which the card words; read
+        // beside, not waited for.
+        void this.#store.settings.read(STORE_PLAIN).then(
+            () => this.changed(),
+            () => undefined,
+        );
     }
 
     /**
@@ -528,8 +579,106 @@ export class StorageControl extends Observable {
         await this.#act(() => desktopKey(this.#store).encryptStore());
         if (this.#error) return false;
         this.#hardware = undefined;
+        this.#leavePlain();
         await this.readSlots();
         return true;
+    }
+
+    /**
+     * The store is encrypted again (or will be, at the next start) after
+     * the person had turned encryption off: start-up may encrypt it again,
+     * and attachment encryption is back on, its default (the
+     * media-and-storage rework of 2026-11-01). A store never decrypted by
+     * choice keeps the attachments as they were set.
+     */
+    #leavePlain(): void {
+        const settings = this.#store.settings;
+        const leave = (v: string) => {
+            if (v !== '1') return;
+            settings.set(STORE_PLAIN, '0');
+            settings.set(KEEP_DECRYPTED, '0');
+        };
+        if (settings.has(STORE_PLAIN)) leave(settings.get(STORE_PLAIN));
+        else void settings.read(STORE_PLAIN).then(leave, () => undefined);
+    }
+
+    /**
+     * Turn database encryption off (the user, 2026-11-02: "optional setting
+     * that disable encryption after a confirmation. This also automatically
+     * disables attachment [encryption]: without db encryption keeping
+     * [attachments encrypted] means nothing useful"), behind the card's
+     * confirm. The choice is written first and read back, so the store
+     * carries it into its plaintext copy and a start after a kill
+     * mid-decrypt never encrypts it again; then libtacky's `storage
+     * decrypt`, one staged migration that leaves the store encrypted or
+     * plaintext and never half of each (resumed at the next start once
+     * past its commit point), both keyrings gone with it. On Android the
+     * shell runs it and forgets the Keystore's keys (`deviceUnlockDecrypt`);
+     * on the desktop the credential store's are forgotten after; a browser
+     * has none. Then attachment encryption goes off, which has libtacky
+     * decrypt the files kept encrypted in the background
+     * (`attachmentsUnsealing`). A failure leaves the store encrypted, the
+     * choice undone, and `error` says why. Resolves whether the store is
+     * plaintext now.
+     */
+    async decryptStore(): Promise<boolean> {
+        if (this.#busy || this.#decrypting || this.#store.state.storageStatus !== 'unlocked') return false;
+        this.#decrypting = true;
+        try {
+            const settings = this.#store.settings;
+            settings.set(STORE_PLAIN, '1');
+            await settings.read(STORE_PLAIN).catch(() => '');
+            const d = this.#device;
+            const viaShell = typeof d?.deviceUnlockDecrypt === 'function';
+            await this.#act(() => (viaShell ? this.#answered(() => d!.deviceUnlockDecrypt!()) : this.#store.api.storageDecrypt()));
+            if (this.#error) {
+                // An error after the swap (the plaintext files live, a
+                // reopen refused) still leaves the store plaintext: asked,
+                // not assumed.
+                const status = await this.#store.api.storageStatus().catch(() => '');
+                if (status !== 'plaintext') {
+                    settings.set(STORE_PLAIN, '0');
+                    console.warn('anotherim: the store was not decrypted; it stays encrypted', this.#error);
+                    this.changed();
+                    return false;
+                }
+                this.#error = '';
+                await this.#store.recheckStorage().catch(() => undefined);
+            }
+            if (!viaShell) await desktopKey(this.#store).forget();
+            settings.set(KEEP_DECRYPTED, '1');
+            this.#hardware = undefined;
+            this.#strongBox = undefined;
+            await this.readSlots();
+            return true;
+        } finally {
+            this.#decrypting = false;
+            this.changed();
+        }
+    }
+
+    /**
+     * At every open of the store (`installAutoEncrypt`): what the person's
+     * choice of a plain store asks of it. Plaintext by choice: attachment
+     * encryption stays off -- a kill between the decrypt and that write
+     * leaves it to this start, and libtacky's walk then decrypts the files
+     * (resumed per account at its start). Encrypted with the choice still
+     * written: a decrypt that never finished (killed before its commit
+     * point), so the store is as it was; the choice is undone and the card
+     * says so.
+     */
+    async reconcilePlain(): Promise<void> {
+        const settings = this.#store.settings;
+        if ((await settings.read(STORE_PLAIN).catch(() => '')) !== '1') return;
+        const status = this.#store.state.storageStatus;
+        if (status === 'plaintext') {
+            if ((await settings.read(KEEP_DECRYPTED).catch(() => '')) !== '1') settings.set(KEEP_DECRYPTED, '1');
+            return;
+        }
+        if (status !== 'unlocked' || this.#busy || this.#decrypting) return;
+        settings.set(STORE_PLAIN, '0');
+        this.#error = t('Turning off database encryption did not finish. Your data is still encrypted.');
+        this.changed();
     }
 
     /**
@@ -543,6 +692,7 @@ export class StorageControl extends Observable {
         // The shell made both keys: where they are kept is asked again.
         this.#hardware = undefined;
         this.#strongBox = undefined;
+        if (!this.#error) this.#leavePlain();
         await this.readSlots();
         return !this.#error;
     }
@@ -576,6 +726,8 @@ export class StorageControl extends Observable {
         if (d ? typeof d.deviceUnlockEncrypt !== 'function' : !desktop) return;
         this.hold('encrypt');
         try {
+            // The person turned encryption off (STORE_PLAIN): it stays off.
+            if ((await this.#store.settings.read(STORE_PLAIN).catch(() => '')) === '1') return;
             let timer: ReturnType<typeof setTimeout> | undefined;
             const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), KEY_STORE_WAIT_MS)));
             const can = await Promise.race([this.canEncryptWithDevice(true), late]);
@@ -586,7 +738,7 @@ export class StorageControl extends Observable {
         } finally {
             this.release();
         }
-        if (this.keyStoreMissing) this.#warnPlain();
+        if (this.keyStoreMissing && !this.plainChosen) this.#warnPlain();
     }
 
     /**
@@ -843,8 +995,9 @@ export class StorageControl extends Observable {
         return this.#act(() => this.#store.api.storageDecrypt());
     }
 
-    requestEncrypt(): Promise<void> {
-        return this.#act(() => this.#store.api.storageRequestEncrypt());
+    async requestEncrypt(): Promise<void> {
+        await this.#act(() => this.#store.api.storageRequestEncrypt());
+        if (!this.#error) this.#leavePlain();
     }
 
     requestDecrypt(): Promise<void> {
@@ -916,7 +1069,13 @@ export function storageControl(store: Store): StorageControl {
  * still be loading then, through the import cycle with desktop-key.ts).
  */
 export function installAutoEncrypt(): () => void {
-    return onPlaintextStart((store) => void storageControl(store).autoEncrypt());
+    const offStart = onPlaintextStart((store) => void storageControl(store).autoEncrypt());
+    // The person's choice of a plain store, settled at every open (`reconcilePlain`).
+    const offOpen = onStoreOpen((store) => void storageControl(store).reconcilePlain());
+    return () => {
+        offStart();
+        offOpen();
+    };
 }
 
 /**
@@ -954,6 +1113,11 @@ export function mockDeviceUnlockShell(store: Store, kind: string): DeviceUnlockS
                 if (action === 'off') return (kept.k1 = kept.k2 = null);
                 if (!kept.k1) throw new Error('this device keeps no key that opens the store');
                 return store.api.storageUnlockWithKey(kept.k1, action === 'open-main' ? (kept.k2 ?? undefined) : undefined);
+            }),
+        deviceUnlockDecrypt: () =>
+            answer(async () => {
+                await store.api.storageDecrypt();
+                kept.k1 = kept.k2 = null;
             }),
         deviceUnlockEncrypt: () =>
             answer(async () => {

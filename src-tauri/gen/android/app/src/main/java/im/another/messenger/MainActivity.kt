@@ -925,6 +925,22 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * Database encryption off (the user, 2026-11-02): the store written back
+     * out as plaintext, then the keys that opened it forgotten
+     * (DeviceUnlock.decrypt), the silent reopen's copy of K2 with them.
+     * Answered as `__anotherDeviceUnlock(error)` like [deviceUnlock]; on a
+     * refusal the store stays encrypted and every key is kept.
+     */
+    @JavascriptInterface
+    fun deviceUnlockDecrypt() {
+      deviceWork.execute {
+        val err = DeviceUnlock.decrypt(this@MainActivity, deviceRequest())
+        if (err.isEmpty()) Relock.drop()
+        deviceUnlockAnswer("decrypt", err)
+      }
+    }
+
     /** Whether the store's device key (K1) is sealed by StrongBox; false where it is not, or where Android cannot tell (11). */
     @JavascriptInterface
     fun deviceUnlockStrongBox(): Boolean = DeviceUnlock.strongBox()

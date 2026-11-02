@@ -80,7 +80,7 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // `?keyonly` with `?storage=locked`: a store this device's key
         // alone opened, whose key the stand-in keyring (`?keyring=`) no
         // longer has -- the gate's "Your data cannot be opened".
-        return new MockTransport({
+        const mock = new MockTransport({
             storageStatus: params.get('storage') ?? undefined,
             ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
             accounts: params.has('fresh') ? [] : undefined,
@@ -92,6 +92,9 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             // storage has its cache rows.
             ...(params.has('uploads') ? { hostUploads: true } : {}),
         });
+        // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
+        if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';
+        return mock;
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps
     // its own names and stays a sibling; see worker/web/tacky-worker.js.

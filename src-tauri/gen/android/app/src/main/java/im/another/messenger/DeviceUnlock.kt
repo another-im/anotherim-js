@@ -472,6 +472,25 @@ object DeviceUnlock {
     return ""
   }
 
+  /**
+   * Database encryption turned off (the user, 2026-11-02: "optional setting
+   * that disable encryption after a confirmation"): `storage decrypt`
+   * writes every file back out as plaintext and deletes both keyrings in
+   * one staged migration, then both sealed keys (K1's and PresenceUnlock's
+   * K2) and their Keystore entries go, as they open nothing any more. A
+   * refusal keeps them: the store is as it was, encrypted, and needs them;
+   * a decrypt that answered an error after its swap left the store
+   * plaintext, where the kept keys open nothing and the next encrypt
+   * forgets them first. "" when done, else why not.
+   */
+  fun decrypt(context: Context, request: Request): String {
+    val err = refusal(request.send("storage", "decrypt", "{}"))
+    if (err.isNotEmpty()) return err
+    forget(context)
+    PresenceUnlock.forget(context)
+    return ""
+  }
+
   /** Whether the kept K1's Keystore key is in StrongBox; false when it cannot be told. */
   fun strongBox(): Boolean = try {
     sealer.strongBox()

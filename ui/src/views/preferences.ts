@@ -11,6 +11,7 @@ import {
     AUTOFETCH_MAX,
     AUTOFETCH_METERED,
     KEEP_DECRYPTED,
+    STORE_PLAIN,
     LINK_PREVIEWS,
     linkPreviewMode,
     PRESERVE_HISTORY,
@@ -1546,14 +1547,30 @@ export class AimPreferences extends LitElement {
      * received encrypted media stays encrypted on disk and is decrypted
      * only while shown; off, it is decrypted once when downloaded.
      */
-    #attachmentsEncryption(p: Preferences) {
-        return toggleRow({
-            title: t('Attachments encryption'),
-            subtitle: t('Received encrypted media stays encrypted on disk. Off: it is decrypted once when downloaded.'),
-            checked: p.get(KEEP_DECRYPTED) !== '1',
-            cls: 'attachments-encryption',
-            onChange: (on) => p.set(KEEP_DECRYPTED, on ? '0' : '1'),
-        });
+    #attachmentsEncryption(p: Preferences): unknown[] {
+        // Off and held off while the database is plain by the person's
+        // choice (the user, 2026-11-02: "without db encryption keeping
+        // [attachments encrypted] means nothing useful"): each file's key
+        // would sit in plain beside it.
+        const plain = p.get(STORE_PLAIN) === '1' && this.store.state.storageStatus === 'plaintext';
+        const unsealing = this.#storage?.attachmentsUnsealing ?? null;
+        return [
+            toggleRow({
+                title: t('Attachments encryption'),
+                subtitle: plain
+                    ? t('Off while the database is not encrypted: the keys to the files would be stored beside them.')
+                    : t('Received encrypted media stays encrypted on disk. Off: it is decrypted once when downloaded.'),
+                checked: !plain && p.get(KEEP_DECRYPTED) !== '1',
+                cls: 'attachments-encryption',
+                disabled: plain,
+                onChange: (on) => p.set(KEEP_DECRYPTED, on ? '0' : '1'),
+            }),
+            // libtacky decrypts the files kept encrypted in the background,
+            // a few at a time, and carries on at the next start after a kill.
+            unsealing
+                ? noteRow(t('Decrypting stored attachments: {done} of {total}', { done: unsealing.done, total: unsealing.total }), { cls: 'attachments-unsealing' })
+                : nothing,
+        ];
     }
 
     /*
@@ -1700,7 +1717,7 @@ export class AimPreferences extends LitElement {
     #database(p: Preferences) {
         return card({ title: t('Database'), cls: 'database lock storage' }, [
             ...this.#encryptionRows(),
-            this.#attachmentsEncryption(p),
+            ...this.#attachmentsEncryption(p),
             ...this.#logRows(p),
             modules.backup
                 ? actionRow({
@@ -1827,20 +1844,26 @@ export class AimPreferences extends LitElement {
         }
         const lock = status === 'unlocked' ? lockLine(c, desktop ? dk : null) : '';
         const action: Record<string, string> = {
-            plaintext: keyStore ? t('Encrypt now') : t('Encrypt with a passphrase…'),
             'pending-encrypt': t('Cancel pending encryption'),
             'pending-decrypt': t('Cancel pending removal'),
         };
-        // No action on an encrypted store (the review of 2026-10-27: one
-        // status row, and its action only when Not encrypted); a pending
-        // change keeps its Cancel.
+        // The person's choice of a plain store, said where the key would be.
+        if (status === 'plaintext' && c.plainChosen) detail = t('Turned off. Anyone with the files can read your messages.');
+        // One row, a switch (the user, 2026-11-02: "optional setting that
+        // disable encryption after a confirmation"): on is the Encrypt it
+        // always was, off decrypts the store behind a confirm. Its line
+        // says the state, where the key is, and when the messages lock. A
+        // pending change keeps its Cancel and holds the switch.
         return [
-            // One status row: the state, where the key is, and when the
-            // messages lock, in its line.
-            infoRow({
-                label: t('Database encryption'),
-                value: html`<span class="storage-status">${value}</span>`,
-                subtitle: lock ? html`${detail ?? ''} <span class="device-lock">${lock}</span>` : detail,
+            toggleRow({
+                title: t('Database encryption'),
+                subtitle: html`<span class="storage-status">${value}</span>${detail ? html` · ${detail}` : nothing}${lock
+                    ? html` <span class="device-lock">${lock}</span>`
+                    : nothing}`,
+                checked: status === 'unlocked' || status === 'pending-decrypt',
+                cls: 'db-encryption',
+                disabled: c.busy || (status !== 'plaintext' && status !== 'unlocked'),
+                onChange: (on) => void this.#setDbEncryption(on, keyStore),
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
             // The only key to the messages is this device's: say what loses
@@ -1852,10 +1875,14 @@ export class AimPreferences extends LitElement {
             action[status]
                 ? actionRow({
                       title: action[status]!,
-                      cls: `storage-action${status === 'plaintext' && keyStore ? ' encrypt-now' : ''}`,
+                      cls: 'storage-action',
                       disabled: c.busy,
                       onClick: () => void this.#storageAction(pending, keyStore),
                   })
+                : nothing,
+            // The store being written out as plaintext, or encrypted, file by file.
+            c.busy && c.progressTotal
+                ? noteRow(t('{done} of {total} files', { done: c.progressDone, total: c.progressTotal }), { cls: 'storage-progress' })
                 : nothing,
             // A way to open the store without typing the passphrase, after
             // the passphrase it stands in for: the store's device slot, its
@@ -1953,6 +1980,38 @@ export class AimPreferences extends LitElement {
         } catch (err) {
             this.store.ui.toast(errorText(err));
         }
+    }
+
+    /**
+     * The Database encryption switch. Off asks once, saying what is lost,
+     * then decrypts the store (`decryptStore`); on is the Encrypt path.
+     * Cancel, Esc and back leave it as it was.
+     */
+    async #setDbEncryption(on: boolean, keyStore: boolean) {
+        if (on) {
+            await this.#storageAction(false, keyStore);
+            this.rev++;
+            return;
+        }
+        const ok = await this.store.ui.confirm({
+            title: t('Turn off database encryption?'),
+            text: t('Your messages, contacts and keys are then kept in plain files on this device:'),
+            list: [
+                t('anyone who can read those files can read your messages and the keys of your accounts and encrypted chats;'),
+                t('attachment encryption turns off too, and the attachments kept encrypted are decrypted.'),
+            ],
+            note: t('You can turn encryption on again at any time.'),
+            confirm: t('Turn off'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) {
+            this.rev++;
+            return;
+        }
+        const c = this.#storage!;
+        if (!(await c.decryptStore()) && c.error) this.store.ui.toast(c.error, 5000);
+        this.rev++;
     }
 
     async #storageAction(pending: boolean, keyStore: boolean) {
