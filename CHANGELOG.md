@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- `xmpp:` links (a room invite, a contact's address) now open in the Mac
+  app: it registers itself for them, and a click in Safari or Mail opens
+  the chat or the room as on Linux and Windows.
 - On a Mac, clicking the app's Dock icon brings its window back after it
   was closed with "Stay connected when closed" on; before, the click did
   nothing and only the menu-bar icon could bring it back. A call's window
