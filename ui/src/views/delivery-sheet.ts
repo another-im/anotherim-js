@@ -27,13 +27,26 @@ import { trayOf } from '../state/tray.js';
  * answers, so its line says what one would do instead (Settings,
  * Notifications; the user, 2026-10-27).
  */
-export function stayConnectedRow(available: boolean, supported: boolean, checked: boolean, onChange: (on: boolean) => void, hint = false) {
+export function stayConnectedRow(
+    available: boolean,
+    supported: boolean,
+    checked: boolean,
+    onChange: (on: boolean) => void,
+    hint = false,
+    where: 'tray' | 'background' | '' = 'tray',
+) {
     return toggleRow({
         title: t('Stay connected when closed'),
         subtitle: available
             ? hint && !checked
                 ? t('Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.')
-                : t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
+                : where === 'background'
+                  ? // No tray here (GNOME without the AppIndicator extension):
+                    // the Flatpak asks the desktop's Background portal, and
+                    // the desktop lists the app among its background apps
+                    // (linux-8, the supervisor's ruling R2).
+                    t('Closing the window keeps another.im running in the background, where the system lists it among its background apps (on GNOME, in the quick settings menu): it stays connected and announces messages. Quit from there or with Ctrl+Q. Off, closing the window quits.')
+                  : t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
             : supported
               ? t('Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.')
               : t('Needs a tray icon, which this desktop cannot show. Closing the window quits.'),
@@ -343,13 +356,25 @@ export class AimDeliverySheet extends LitElement {
         }
         const push = card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;
+        const where = bg?.hideOnCloseWhere ?? 'tray';
         const background = card({ title: t('In the background'), cls: 'background' }, [
-            noteRow(t('Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.'), {
-                cls: 'background-note',
-            }),
+            noteRow(
+                where === 'background'
+                    ? t('Or keep another.im running: closing the window leaves it running in the background, listed among the system’s background apps; the connection stays up, and a message is announced like any other.')
+                    : t('Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.'),
+                { cls: 'background-note' },
+            ),
             // The tray's "Stay connected when closed" (background.rs reads and
-            // sets it as hide_on_close): only while the tray icon is shown.
-            stayConnectedRow(!!bg?.hideOnCloseAvailable, trayOf(this.store)?.supported ?? false, !!bg?.hideOnClose, (on) => void d.setDesktop({ hideOnClose: on }).then(() => trayOf(this.store)?.refresh())),
+            // sets it as hide_on_close): only while the tray icon is shown,
+            // or the desktop lists the app among its background apps.
+            stayConnectedRow(
+                !!bg?.hideOnCloseAvailable,
+                trayOf(this.store)?.supported ?? false,
+                !!bg?.hideOnClose,
+                (on) => void d.setDesktop({ hideOnClose: on }).then(() => trayOf(this.store)?.refresh()),
+                false,
+                where,
+            ),
             bg?.autostartAvailable
                 ? toggleRow({
                       title: t('Start with the system'),

@@ -23,7 +23,10 @@
 //!   bring it back -- the host gone, the icon turned off, a `--background`
 //!   start without staying connected (`tray_logic::show_hidden_window`).
 //!   It replaces "Close to tray" and "Keep running in the background"
-//!   (`background.rs`), either of which carries over.
+//!   (`background.rs`), either of which carries over. With no tray to show
+//!   the icon, the Flatpak asks the desktop's Background portal instead
+//!   (background_portal.rs, linux-8): once allowed, the desktop lists the
+//!   app among its background apps, which counts as shown.
 //! - Quit (the menu, or the page's Ctrl+Q through `app_quit`) closes the XML
 //!   console windows and exits; `RunEvent::Exit` stops the backend.
 //!
@@ -32,7 +35,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -75,6 +78,11 @@ pub struct Tray {
     /// The window was hidden by a `--background` start and not yet
     /// checked against the tray's state.
     start_pending: AtomicBool,
+    /// The desktop's background apps (`tray_logic::Background` as a number).
+    background: AtomicU8,
+    /// The Background portal is being asked at start: a hidden start waits
+    /// for its answer before it is checked.
+    background_pending: AtomicBool,
     #[cfg(desktop)]
     built: Mutex<Option<Built>>,
 }
@@ -116,6 +124,8 @@ impl Tray {
             host: AtomicBool::new(false),
             host_known: AtomicBool::new(false),
             start_pending: AtomicBool::new(false),
+            background: AtomicU8::new(0),
+            background_pending: AtomicBool::new(false),
             #[cfg(desktop)]
             built: Mutex::new(None),
         }
@@ -142,7 +152,29 @@ impl Tray {
             supported: tray_logic::tray_supported(built, self.host.load(Ordering::SeqCst)),
             show_icon: self.show_icon.load(Ordering::SeqCst),
             stay_connected: self.stay_connected.load(Ordering::SeqCst),
+            background: match self.background.load(Ordering::SeqCst) {
+                1 => tray_logic::Background::Possible,
+                2 => tray_logic::Background::Granted,
+                _ => tray_logic::Background::None,
+            },
         }
+    }
+
+    /// The desktop's background apps, as the portal answered.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    pub fn set_background(&self, b: tray_logic::Background) {
+        let n = match b {
+            tray_logic::Background::None => 0,
+            tray_logic::Background::Possible => 1,
+            tray_logic::Background::Granted => 2,
+        };
+        self.background.store(n, Ordering::SeqCst);
+    }
+
+    /// The Background portal is (or is no longer) being asked at start.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    pub fn set_background_pending(&self, on: bool) {
+        self.background_pending.store(on, Ordering::SeqCst);
     }
 
     /// The stored "Stay connected when closed", set from `background.rs`'s
@@ -159,6 +191,7 @@ impl Tray {
             available: s.icon_shown(),
             show_icon: s.show_icon,
             stay_connected: s.stay_connected,
+            background: s.background.word(),
         }
     }
 }
@@ -173,6 +206,9 @@ pub struct Status {
     available: bool,
     show_icon: bool,
     stay_connected: bool,
+    /// The desktop's background apps, where there is no icon: "",
+    /// "possible" (not asked yet) or "granted" (linux-8).
+    background: &'static str,
 }
 
 #[tauri::command]
@@ -181,20 +217,29 @@ pub fn tray_status(tray: State<'_, Tray>) -> Status {
 }
 
 /// Set either setting; `null` leaves one as it is. The icon is shown or
-/// hidden at once.
+/// hidden at once. "Stay connected" turned on with no icon shown, where the
+/// desktop may list background apps, asks the Background portal first and
+/// answers once the person has (background_portal.rs).
 #[tauri::command]
-pub fn tray_set(app: AppHandle, show_icon: Option<bool>, stay_connected: Option<bool>, tray: State<'_, Tray>) -> Status {
-    if let Some(on) = show_icon {
-        tray.show_icon.store(on, Ordering::SeqCst);
+pub async fn tray_set(app: AppHandle, show_icon: Option<bool>, stay_connected: Option<bool>) -> Result<Status, String> {
+    {
+        let tray = app.state::<Tray>();
+        if let Some(on) = show_icon {
+            tray.show_icon.store(on, Ordering::SeqCst);
+        }
+        if let Some(on) = stay_connected {
+            tray.stay_connected.store(on, Ordering::SeqCst);
+        }
+        tray.save();
     }
-    if let Some(on) = stay_connected {
-        tray.stay_connected.store(on, Ordering::SeqCst);
-    }
-    tray.save();
     if show_icon.is_some() {
         apply_visibility(&app);
     }
-    tray.status()
+    #[cfg(all(desktop, unix, not(target_os = "macos")))]
+    if stay_connected == Some(true) {
+        crate::background_portal::ask_if_wanted(&app).await;
+    }
+    Ok(app.state::<Tray>().status())
 }
 
 /// The icon put on the panel or taken off it, as "Show icon in the tray"
@@ -216,7 +261,7 @@ fn apply_visibility(app: &AppHandle) {
 /// Show the hidden main window when nothing else could bring it back
 /// (`tray_logic::show_hidden_window`). Runs on the main thread.
 #[cfg(desktop)]
-fn settle(app: &AppHandle) {
+pub(crate) fn settle(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let tray = handle.state::<Tray>();
@@ -224,6 +269,10 @@ fn settle(app: &AppHandle) {
         // hidden start waits rather than flashing the window.
         let built = tray.built.lock().map(|b| b.is_some()).unwrap_or(false);
         if built && !tray.host_known.load(Ordering::SeqCst) {
+            return;
+        }
+        // Nor while the Background portal is being asked at start.
+        if tray.background_pending.load(Ordering::SeqCst) {
             return;
         }
         let pending = tray.start_pending.swap(false, Ordering::SeqCst);
@@ -375,7 +424,13 @@ fn quit(app: &AppHandle) {
 pub fn setup(app: &AppHandle, hidden_start: bool) {
     let tray = Tray::load(app);
     tray.start_pending.store(hidden_start, Ordering::SeqCst);
+    // The Flatpak asks the desktop's Background portal before a hidden
+    // start is checked (background_portal.rs).
+    #[cfg(all(desktop, unix, not(target_os = "macos")))]
+    tray.background_pending.store(crate::portal::in_flatpak(), Ordering::SeqCst);
     app.manage(tray);
+    #[cfg(all(desktop, unix, not(target_os = "macos")))]
+    crate::background_portal::start(app);
     #[cfg(desktop)]
     {
         let built = build(app);
@@ -736,6 +791,17 @@ fn flatpak_icon_dir() -> Option<PathBuf> {
     let id = std::env::var_os("FLATPAK_ID")?;
     let run = std::env::var_os("XDG_RUNTIME_DIR")?;
     Some(PathBuf::from(run).join("app").join(id).join("tray-icon"))
+}
+
+/// The desktop's background apps answered (background_portal.rs): the page
+/// told, as for a host, and a hidden window checked again.
+#[cfg(desktop)]
+#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+pub(crate) fn background_changed(app: &AppHandle) {
+    use tauri::Emitter;
+    let supported = app.state::<Tray>().state().supported;
+    let _ = app.emit_to(MAIN_WINDOW, HOST_EVENT, serde_json::json!({ "supported": supported }));
+    settle(app);
 }
 
 /// The host came or went: the page told, and a hidden window shown again

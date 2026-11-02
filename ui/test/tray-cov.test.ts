@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
-import { Tray, mockTrayShell, trayOf, useTrayShell, type TrayShell } from '../src/state/tray.js';
+import { Tray, mockTrayShell, trayOf, useTrayShell, type TrayShell, type TrayState } from '../src/state/tray.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 import { chatRow } from './seeded-store.js';
 import { autoAnswer, until } from './state-cov-helpers.js';
@@ -179,6 +179,26 @@ describe('the mock build’s tray', () => {
 
         const none = mockTrayShell(false);
         expect((await none.status()).available).toBe(false);
+    });
+
+    it('with no tray, keeps the app among the desktop’s background apps once allowed (linux-8)', async () => {
+        const { store } = await opened([]);
+        let st: TrayState = { supported: false, available: false, showIcon: true, stayConnected: true, background: 'possible' };
+        const shell = { ...mockTrayShell(false), status: async () => st, set: async () => st };
+        const tray = new Tray(store, shell, null);
+        await tray.refresh();
+        // Offered, kept in the background, but not acting until the desktop allows it.
+        expect([tray.available, tray.keptIn, tray.staysConnected]).toEqual([true, 'background', false]);
+        st = { ...st, background: 'granted' };
+        await tray.refresh();
+        expect([tray.available, tray.keptIn, tray.staysConnected]).toEqual([true, 'background', true]);
+        st = { ...st, background: '' };
+        await tray.refresh();
+        expect([tray.available, tray.keptIn, tray.staysConnected]).toEqual([false, '', false]);
+        // An icon shown is where it is kept.
+        st = { ...st, supported: true, available: true };
+        await tray.refresh();
+        expect([tray.available, tray.keptIn, tray.staysConnected]).toEqual([true, 'tray', true]);
     });
 
     it('drives a tray over the page: Show icon off turns Stay connected off in effect', async () => {

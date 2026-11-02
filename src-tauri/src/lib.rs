@@ -54,6 +54,10 @@ pub mod call_notice_logic;
 mod portal;
 #[cfg(unix)]
 pub mod portal_logic;
+// Staying in the background and autostart in the Flatpak through the
+// Background portal (Linux).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod background_portal;
 // The process's kept D-Bus connections on Linux (session and system).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;

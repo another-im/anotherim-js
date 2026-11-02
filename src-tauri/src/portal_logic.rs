@@ -107,6 +107,29 @@ pub fn saved_path(uris: &[String]) -> Option<PathBuf> {
     uris.iter().find_map(|u| file_uri_path(u))
 }
 
+/// What the Background portal's autostart entry starts (linux-8): the
+/// Flatpak's command, hidden, in the profile when one is named
+/// (autostart_entry.rs's arguments).
+pub fn background_commandline(profile: Option<&str>) -> Vec<String> {
+    let mut cmd = vec!["anotherim".to_owned(), "--background".to_owned()];
+    if let Some(p) = profile {
+        cmd.push("--profile".to_owned());
+        cmd.push(p.to_owned());
+    }
+    cmd
+}
+
+/// What RequestBackground's answer comes to: whether the app may run in the
+/// background (and is listed among the desktop's background apps), and
+/// whether its autostart entry is there. Anything but an answer that says
+/// so is a no; a missing result is a no.
+pub fn background_outcome(answer: Answer, background: Option<bool>, autostart: Option<bool>) -> (bool, bool) {
+    match answer {
+        Answer::Granted => (background.unwrap_or(false), autostart.unwrap_or(false)),
+        Answer::Cancelled | Answer::Failed => (false, false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +156,22 @@ mod tests {
         assert_eq!(parent_x11(0), "");
         assert_eq!(parent_wayland("6d0c7f3a-1"), "wayland:6d0c7f3a-1");
         assert_eq!(parent_wayland(""), "");
+    }
+
+    #[test]
+    fn the_background_entry_starts_the_flatpaks_command_hidden_in_its_profile() {
+        assert_eq!(background_commandline(None), ["anotherim", "--background"]);
+        assert_eq!(background_commandline(Some("work")), ["anotherim", "--background", "--profile", "work"]);
+    }
+
+    #[test]
+    fn only_a_granted_answer_that_says_so_allows_the_background() {
+        assert_eq!(background_outcome(Answer::Granted, Some(true), Some(true)), (true, true));
+        assert_eq!(background_outcome(Answer::Granted, Some(true), Some(false)), (true, false));
+        assert_eq!(background_outcome(Answer::Granted, Some(false), None), (false, false));
+        assert_eq!(background_outcome(Answer::Granted, None, None), (false, false));
+        assert_eq!(background_outcome(Answer::Cancelled, Some(true), Some(true)), (false, false));
+        assert_eq!(background_outcome(Answer::Failed, Some(true), Some(true)), (false, false));
     }
 
     #[test]

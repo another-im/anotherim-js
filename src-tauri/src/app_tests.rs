@@ -499,9 +499,38 @@ impl Chooser {
         zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
     }
 
-    #[zbus(property)]
+    #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
         4
+    }
+}
+
+/// The XDG Background portal's RequestBackground: the options asked,
+/// answered with `answer` (the response code, and the `background` and
+/// `autostart` results).
+#[derive(Default, Clone)]
+struct Backgrounder {
+    asked: Arc<Mutex<Vec<HashMap<String, OwnedValue>>>>,
+    answer: Arc<Mutex<(u32, bool, bool)>>,
+    conn: Arc<Mutex<Option<zbus::blocking::Connection>>>,
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.Background")]
+impl Backgrounder {
+    fn request_background(&self, _parent: String, options: HashMap<String, OwnedValue>, #[zbus(header)] header: zbus::message::Header<'_>) -> zbus::zvariant::OwnedObjectPath {
+        let path = request_of(&header, &options);
+        self.asked.lock().unwrap().push(options);
+        let (code, background, autostart) = *self.answer.lock().unwrap();
+        let mut results = HashMap::new();
+        results.insert("background".to_owned(), owned(ZValue::from(background)));
+        results.insert("autostart".to_owned(), owned(ZValue::from(autostart)));
+        respond(self.conn.lock().unwrap().clone().unwrap(), path.clone(), code, results);
+        zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        2
     }
 }
 
@@ -1252,12 +1281,12 @@ fn badge(cx: &Ctx) {
 fn tray(cx: &Ctx) {
     let app = &cx.app;
     let main = cx.main();
-    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true, "background": "" }));
     let hosts = hear(app, "tray://host");
     let watcher = Watcher::default();
     let watching = serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher.clone());
     assert_eq!(next(&hosts), json!({ "supported": true }));
-    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": true, "available": true, "show_icon": true, "stay_connected": true }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": true, "available": true, "show_icon": true, "stay_connected": true, "background": "" }));
 
     // The item, its menu, as the panel finds them.
     until("the tray item", || !watcher.items.lock().unwrap().is_empty());
@@ -1314,7 +1343,7 @@ fn tray(cx: &Ctx) {
     main.hide().unwrap();
     until("hidden", || !main.is_visible().unwrap());
     let s = ok(&main, "tray_set", json!({ "showIcon": false }));
-    assert_eq!(s, json!({ "supported": true, "available": false, "show_icon": false, "stay_connected": true }));
+    assert_eq!(s, json!({ "supported": true, "available": false, "show_icon": false, "stay_connected": true, "background": "" }));
     until("shown again with no icon", || main.is_visible().unwrap());
     assert_eq!(ok(&main, "tray_set", json!({ "showIcon": true }))["available"], json!(true));
     assert_eq!(ok(&main, "tray_set", json!({ "stayConnected": false }))["stay_connected"], json!(false));
@@ -1918,7 +1947,90 @@ fn portal_save(cx: &Ctx) {
     portal.object_server().remove::<Chooser, _>("/org/freedesktop/portal/desktop").unwrap();
 }
 
-/// A second launch, as the single-instance plugin hands it over the bus:/// A second launch, as the single-instance plugin hands it over the bus:
+/// linux-8: in the Flatpak with no tray icon, "Stay connected" and
+/// autostart go through the Background portal; once it allows, closing the
+/// window hides it (the desktop lists the app among its background apps).
+fn background_portal(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let tray = || ok(&main, "tray_status", json!({}));
+    let status = || ok(&main, "background_status", json!({}));
+    let before = tray();
+    ok(&main, "tray_set", json!({ "showIcon": false, "stayConnected": false }));
+    ok(&main, "background_set", json!({ "autostart": false }));
+    let portal = portal_conn(cx);
+    let bgp = Backgrounder::default();
+    *bgp.conn.lock().unwrap() = Some(portal.clone());
+    assert!(portal.object_server().at("/org/freedesktop/portal/desktop", bgp.clone()).unwrap());
+    let opt = |o: &HashMap<String, OwnedValue>, k: &str| -> String {
+        let Some(v) = o.get(k) else { return String::new() };
+        if let Ok(b) = bool::try_from(v) {
+            return b.to_string();
+        }
+        if let Ok(list) = Vec::<String>::try_from(v.try_clone().unwrap()) {
+            return list.join(" ");
+        }
+        String::try_from(v.try_clone().unwrap()).unwrap_or_default()
+    };
+
+    // Outside the Flatpak: nothing asked, nothing offered without the icon.
+    crate::background_portal::start(app);
+    assert_eq!(tray()["background"], json!(""));
+    assert_eq!(status()["hide_on_close_available"], json!(false));
+
+    crate::portal::FORCE_FLATPAK.store(true, Ordering::SeqCst);
+    app.state::<crate::tray::Tray>().set_background_pending(true);
+    crate::background_portal::start(app);
+    until("the portal found", || tray()["background"] == json!("possible"));
+    assert!(bgp.asked.lock().unwrap().is_empty(), "nothing wanted, nothing asked");
+    let s = status();
+    assert_eq!((s["hide_on_close_available"].clone(), s["hide_on_close_where"].clone()), (json!(true), json!("background")), "{s}");
+    assert_eq!((s["autostart_available"].clone(), s["autostart"].clone()), (json!(true), json!(false)), "{s}");
+    // Not allowed yet: closing still quits, so the window is not left hidden by it.
+    // Turned on: asked, allowed, kept among the background apps.
+    *bgp.answer.lock().unwrap() = (0, true, false);
+    let t = ok(&main, "tray_set", json!({ "stayConnected": true }));
+    assert_eq!((t["background"].clone(), t["stay_connected"].clone()), (json!("granted"), json!(true)), "{t}");
+    let asked = bgp.asked.lock().unwrap()[0].clone();
+    assert_eq!(opt(&asked, "autostart"), "false");
+    assert_eq!(opt(&asked, "commandline"), "anotherim --background");
+    assert!(opt(&asked, "reason").contains("Stay connected"), "{}", opt(&asked, "reason"));
+    main.close().unwrap();
+    until("hidden, not quit", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown again", || main.is_visible().unwrap());
+    // Autostart: the portal writes the entry, and says so.
+    *bgp.answer.lock().unwrap() = (0, true, true);
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart"], json!(true), "{s}");
+    assert_eq!(opt(bgp.asked.lock().unwrap().last().unwrap(), "autostart"), "true");
+    *bgp.answer.lock().unwrap() = (0, true, false);
+    assert_eq!(ok(&main, "background_set", json!({ "autostart": false }))["autostart"], json!(false));
+    assert_eq!(opt(bgp.asked.lock().unwrap().last().unwrap(), "autostart"), "false");
+    // Refused: nothing offered, closing quits again, autostart unavailable.
+    app.state::<crate::tray::Tray>().set_background(crate::tray_logic::Background::Possible);
+    *bgp.answer.lock().unwrap() = (1, false, false);
+    let t = ok(&main, "tray_set", json!({ "stayConnected": true }));
+    assert_eq!(t["background"], json!(""), "{t}");
+    let s = status();
+    assert_eq!((s["hide_on_close_available"].clone(), s["autostart_available"].clone(), s["hide_on_close_where"].clone()), (json!(false), json!(false), json!("")), "{s}");
+    assert_eq!(err(&main, "background_set", json!({ "autostart": true })), "autostart is not available on this platform");
+    ok(&main, "background_set", json!({ "autostart": false }));
+    // At start with "Stay connected" on: asked at once.
+    app.state::<crate::tray::Tray>().set_background(crate::tray_logic::Background::None);
+    *bgp.answer.lock().unwrap() = (0, true, false);
+    let n = bgp.asked.lock().unwrap().len();
+    crate::background_portal::start(app);
+    until("asked at start", || bgp.asked.lock().unwrap().len() == n + 1);
+    until("allowed at start", || tray()["background"] == json!("granted"));
+
+    crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
+    app.state::<crate::tray::Tray>().set_background(crate::tray_logic::Background::None);
+    portal.object_server().remove::<Backgrounder, _>("/org/freedesktop/portal/desktop").unwrap();
+    ok(&main, "tray_set", json!({ "showIcon": before["show_icon"], "stayConnected": before["stay_connected"] }));
+}
+
+/// A second launch, as the single-instance plugin hands it over the bus:/// A second launch, as the single-instance plugin hands it over the bus:/// A second launch, as the single-instance plugin hands it over the bus:
 /// an `xmpp:` link kept for the page, the window used last brought up.
 fn second_launch(cx: &Ctx) {
     let app = &cx.app;
@@ -2050,7 +2162,7 @@ fn background_start(cx: &Ctx) {
     let main = cx.main();
     until("the window shown with no tray to bring it back", || main.is_visible().unwrap());
     assert_eq!(ok(&main, "build_kind", json!({})), json!("appimage"));
-    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": false, "stay_connected": false }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": false, "stay_connected": false, "background": "" }));
     let e = err(&main, "unifiedpush_status", json!({}));
     assert!(e.contains("does not read as push keys") && e.contains("pushes stay off"), "{e}");
     assert_eq!(err(&main, "unifiedpush_register", json!({ "vapid": "" })), e);
@@ -2502,6 +2614,7 @@ fn the_app_on_a_real_display() {
                 ("call_windows", call_windows),
                 ("call_notices", call_notices),
                 ("portal_save", portal_save),
+                ("background_portal", background_portal),
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("unanswered", unanswered),

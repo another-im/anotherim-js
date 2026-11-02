@@ -148,7 +148,15 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   comes back from the tray, a notice's click (`notify::listen` shows it) or
   launching the app again, which the single-instance plugin turns into a
   show of the one window. An old `background.json` `hide_on_close` or
-  `tray.json` `close_to_tray` that was on carries over once.
+  `tray.json` `close_to_tray` that was on carries over once. In the Flatpak
+  on a desktop with no tray host (GNOME without the AppIndicator
+  extension), the XDG Background portal stands in for the icon
+  (`background_portal.rs`, linux-8): turning the setting on asks
+  `RequestBackground`, and once allowed the desktop lists the app among
+  its background apps (GNOME's quick settings), from where it is reopened
+  or quit, which counts as shown; `hide_on_close_where` says `tray` or
+  `background` and the sheet words it so. Outside the Flatpak there is no
+  such list for the app (GNOME's is of sandboxed apps), so it still quits.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
   im.another.messenger.desktop` (`im.another.messenger.profile-NAME.desktop`
   and `--profile NAME` in the command for a profile), `Exec=<launcher>
@@ -158,9 +166,11 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   (`autostart_entry.rs`). Read back from the file system, so an entry
   removed by hand reads as off, and one whose program is gone (the AppImage
   moved or deleted) reads as on and `autostart_stale`, which the sheet says
-  under the switch; turning it off and on writes it afresh. On Linux, and
-  not in a Flatpak, whose home is the sandbox's (the portal's background
-  permission is the way there, not done). On Windows it is the
+  under the switch; turning it off and on writes it afresh. On Linux outside a
+  Flatpak; in the Flatpak, whose home is the sandbox's, the Background
+  portal writes the entry on the host (`autostart: true`, `anotherim
+  --background [--profile NAME]` in the sandbox), and the setting is what
+  the portal last answered. On Windows it is the
   value `im.another.messenger` (`.profile-NAME` under a profile) under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `"<this exe>"
   --background [--profile NAME]` (`autostart_run.rs`); it reads as on only

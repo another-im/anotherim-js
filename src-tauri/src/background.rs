@@ -24,7 +24,9 @@
 //!   the app registered as its own login item (SMAppService, login_item.rs),
 //!   started hidden the same way. On macOS 11 and 12 the setting reads as
 //!   unavailable and the
-//!   page says so.
+//!   page says so. In the Flatpak the entry is the Background portal's to
+//!   write on the host (background_portal.rs, linux-8), so there the stored
+//!   setting is what the portal last said.
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
@@ -80,6 +82,20 @@ impl Background {
         self.settings.lock().map(|s| s.hide_on_close).unwrap_or(false)
     }
 
+    /// The stored autostart (in the Flatpak, the portal's last word).
+    pub fn autostart_stored(&self) -> bool {
+        self.settings.lock().map(|s| s.autostart).unwrap_or(false)
+    }
+
+    /// The portal's word on autostart, kept (background_portal.rs).
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    pub fn set_autostart_stored(&self, on: bool) {
+        if let Ok(mut s) = self.settings.lock() {
+            s.autostart = on;
+        }
+        self.save();
+    }
+
     fn save(&self) {
         let Ok(settings) = self.settings.lock() else { return };
         if let Ok(text) = serde_json::to_vec_pretty(&*settings) {
@@ -95,20 +111,38 @@ impl Background {
 pub struct Status {
     hide_on_close: bool,
     hide_on_close_available: bool,
+    /// Where the hidden window is found again: "tray", "background" (the
+    /// desktop's background apps, linux-8), or "".
+    hide_on_close_where: &'static str,
     autostart: bool,
     autostart_available: bool,
     autostart_stale: bool,
 }
 
+/// Whether the app runs in the Flatpak, where autostart is the Background
+/// portal's (background_portal.rs).
+fn portal_autostart() -> bool {
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    return crate::portal::in_flatpak();
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+    false
+}
+
 fn status(app: &AppHandle, bg: &Background) -> Result<Status, String> {
     use crate::autostart_entry::State;
     let tray = app.try_state::<crate::tray::Tray>().map(|t| t.state());
-    let entry = autostart::state(&bg.id);
+    let (entry, available) = if portal_autostart() {
+        let on = if bg.autostart_stored() { State::On } else { State::Off };
+        (on, tray.is_some_and(|t| t.background != crate::tray_logic::Background::None))
+    } else {
+        (autostart::state(&bg.id), autostart::available())
+    };
     Ok(Status {
         hide_on_close: tray.map(|t| t.stay_connected).unwrap_or(false),
         hide_on_close_available: tray.map(|t| t.stay_available()).unwrap_or(false),
+        hide_on_close_where: tray.map(|t| t.kept_in()).unwrap_or(""),
         autostart: entry != State::Off,
-        autostart_available: autostart::available(),
+        autostart_available: available,
         autostart_stale: entry == State::Stale,
     })
 }
@@ -118,17 +152,22 @@ pub fn background_status(app: AppHandle, bg: State<'_, Background>) -> Result<St
     status(&app, &bg)
 }
 
-/// Set either setting; `null` leaves one as it is. Autostart writes or removes the entry.
+/// Set either setting; `null` leaves one as it is. Autostart writes or
+/// removes the entry; in the Flatpak the Background portal does, and "Stay
+/// connected" turned on with no tray asks it too (background_portal.rs):
+/// the answer comes once the person has given theirs.
 #[tauri::command]
-pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Option<bool>, bg: State<'_, Background>) -> Result<Status, String> {
+pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Option<bool>) -> Result<Status, String> {
+    let portal = portal_autostart() && autostart.is_some();
     {
+        let bg = app.state::<Background>();
         let mut s = bg.settings.lock().map_err(|_| "lock")?;
         if let Some(on) = hide_on_close {
             if let Some(tray) = app.try_state::<crate::tray::Tray>() {
                 tray.set_stay_connected(on);
             }
         }
-        if let Some(on) = autostart {
+        if let (Some(on), false) = (autostart, portal) {
             if on && !autostart::available() {
                 return Err("autostart is not available on this platform".into());
             }
@@ -136,7 +175,16 @@ pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Op
             s.autostart = on;
         }
     }
-    bg.save();
+    app.state::<Background>().save();
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        if let (Some(on), true) = (autostart, portal) {
+            crate::background_portal::set_autostart(&app, on).await?;
+        } else if hide_on_close == Some(true) {
+            crate::background_portal::ask_if_wanted(&app).await;
+        }
+    }
+    let bg = app.state::<Background>();
     status(&app, &bg)
 }
 
