@@ -2409,7 +2409,7 @@ SCREENS = [
         ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
         ('the two version lines under the list, the app\'s then libtacky\'s', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.settings > .version-lines .version-line')]; return l.length === 2 && l[0].classList.contains('app-version') && l[1].classList.contains('tacky-version') && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.categories').getBoundingClientRect().bottom; }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
-        ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
+        ('Accounts & connection opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts & connection' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
@@ -4095,7 +4095,7 @@ SCREENS += [
         "anotherim.store.ui.open('preferences', { section: 'accounts' })",
         f"{ACCT_ROW('ann@another.im')}.click()",
         "",
-        ("the account's page, headed with the account, nothing sideways", f"(() => {{ const b = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{ACCT}.querySelector('aim-account-fields') && {ACCT}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts' && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ("the account's page, headed with the account, nothing sideways", f"(() => {{ const b = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{ACCT}.querySelector('aim-account-fields') && {ACCT}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts & connection' && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {ACCT}.querySelector('aim-account-fields').shadowRoot.querySelector('.card.account').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
         # Android's back (the shell's onBack) closes the page and nothing else.
         "anotherim.store.ui.back()",

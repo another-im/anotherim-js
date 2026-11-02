@@ -30,6 +30,7 @@ new words: the end-to-end tests find controls by their English labels.
   the settings list, "anotherim-js 0.7.20 (Linux, flatpak)" and
   "libtacky 1.1.18 (3d7e9f3a)", each copied with a tap; the app's
   certificates moved to the end of Accounts.
+- Settings: the category "Accounts" is now "Accounts & connection".
 - Encryption information is now "OMEMO keys", a key list like Gajim's:
   each key on one row with its name, number and OMEMO version (Both,
   OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint
