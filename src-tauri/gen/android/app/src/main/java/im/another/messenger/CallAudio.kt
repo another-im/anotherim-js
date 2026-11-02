@@ -34,6 +34,13 @@ import android.util.Log
  *   back, `false` and it resumes. A transient loss that may duck is a
  *   notification sound and changes nothing.
  *
+ * - **The system's**: while Telecom holds the call that is up ([router],
+ *   SystemCalls over core-telecom; the shell audit of 2026-11-02,
+ *   android-7) it owns the focus, the mode and the route: no focus is asked
+ *   and no mode set here, and the route is read from and asked of
+ *   Telecom's endpoints. Should Telecom drop the call, this takes them
+ *   back as above ([ownerChanged]).
+ *
  * - **Proximity**: a PROXIMITY_SCREEN_OFF wake lock while the sound goes to
  *   the earpiece of a voice call, as a phone call has it, so a cheek does
  *   not press buttons; released on the speaker, a headset, the camera on,
@@ -47,14 +54,29 @@ class CallAudio(private val context: Context) {
   private var video = false
   private var lostFocus = false
   private var watching: AudioDeviceCallback? = null
+  private var up = false
 
   /** Told `true` when another app's call took the audio, `false` when it gave it back; on the main thread. */
   var onFocus: (Boolean) -> Unit = {}
 
+  /** The system's call audio (SystemCalls), when it has a call; null: all of it is done here. */
+  var router: AudioRouter? = null
+
+  private val system: AudioRouter? get() = router?.takeIf { it.owns() }
+
   /** Whether a call's audio is set up now. */
-  val active: Boolean get() = focus != null
+  val active: Boolean get() = up
 
   fun begin() {
+    if (up) return
+    up = true
+    if (system == null) take()
+    watchDevices()
+    report()
+  }
+
+  /** Focus and the communication mode, asked here: no system holds the call. */
+  private fun take() {
     if (focus != null) return
     val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
       .setAudioAttributes(
@@ -69,21 +91,47 @@ class CallAudio(private val context: Context) {
     focus = request
     lostFocus = false
     am.mode = AudioManager.MODE_IN_COMMUNICATION
-    watchDevices()
-    report()
   }
 
-  fun end() {
+  /** What [take] asked given back: the system took the call, or it is over. */
+  private fun release() {
     val f = focus ?: return
     am.abandonAudioFocusRequest(f)
     focus = null
-    watching?.let { runCatching { am.unregisterAudioDeviceCallback(it) } }
-    watching = null
     lostFocus = false
-    video = false
     route("")
     am.mode = AudioManager.MODE_NORMAL
+  }
+
+  fun end() {
+    if (!up) return
+    up = false
+    release()
+    watching?.let { runCatching { am.unregisterAudioDeviceCallback(it) } }
+    watching = null
+    video = false
     proximity(false)
+  }
+
+  /**
+   * The system took the call's audio or gave it back (SystemCalls), or its
+   * routes changed: hand over or take back, and tell the page.
+   */
+  fun ownerChanged() {
+    if (!up) return
+    if (system != null) {
+      // Telecom sets the mode and the route for its call; the focus asked
+      // here and a route set here go, so neither fights it.
+      focus?.let {
+        am.abandonAudioFocusRequest(it)
+        route("")
+      }
+      focus = null
+      lostFocus = false
+    } else {
+      take()
+    }
+    report()
   }
 
   /** The call shows video (ours or theirs): the screen is looked at, so no proximity screen-off. */
@@ -102,7 +150,8 @@ class CallAudio(private val context: Context) {
    * that resulted.
    */
   fun setRoute(route: String): String {
-    route(route)
+    val s = system
+    if (s != null) s.setRoute(route) else route(route)
     return report()
   }
 
@@ -131,6 +180,7 @@ class CallAudio(private val context: Context) {
   /** Where the call's sound goes right now. */
   @Suppress("DEPRECATION")
   fun route(): String {
+    system?.let { s -> return s.route().ifEmpty { "earpiece" } }
     if (Build.VERSION.SDK_INT >= 31) return am.communicationDevice?.let { routeOf(it.type).ifEmpty { null } } ?: "earpiece"
     return when {
       am.isSpeakerphoneOn -> "speaker"
@@ -147,6 +197,7 @@ class CallAudio(private val context: Context) {
    */
   @Suppress("DEPRECATION")
   fun routes(): List<String> {
+    system?.let { s -> return s.routes().ifEmpty { listOf(route()) } }
     val there = HashSet<String>()
     if (Build.VERSION.SDK_INT >= 31) {
       for (d in am.availableCommunicationDevices) there.add(routeOf(d.type))
@@ -192,17 +243,17 @@ class CallAudio(private val context: Context) {
     if (watching != null) return
     val cb = object : AudioDeviceCallback() {
       override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) {
-        if (focus != null) report()
+        if (up) report()
       }
 
       override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) {
-        if (focus != null) report()
+        if (up) report()
       }
     }
     runCatching { am.registerAudioDeviceCallback(cb, main) }.onSuccess { watching = cb }
   }
 
-  private fun wantsProximity(): Boolean = focus != null && !video && route() == "earpiece"
+  private fun wantsProximity(): Boolean = up && !video && route() == "earpiece"
 
   private fun proximity(on: Boolean) {
     val held = proximity?.isHeld == true

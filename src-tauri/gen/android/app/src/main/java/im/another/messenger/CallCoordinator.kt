@@ -33,6 +33,14 @@ class CallCoordinator(
   private val ui: CallUi,
   private val backend: CallBackend,
   private val scheduler: Scheduler,
+  /**
+   * The system's own record of the calls (Telecom, through core-telecom:
+   * SystemCalls, TelecomCalls; the shell audit of 2026-11-02, android-7),
+   * so a headset's, a car's or a watch's buttons answer and hang up, and a
+   * cellular call puts ours on hold. Told every change; what it asks comes
+   * back as [systemDisconnect], [systemHold], [systemMuted] and [answer].
+   */
+  private val system: CallSystem = CallSystem.NONE,
   private val now: () -> Long = System::currentTimeMillis,
 ) {
   /** What the notification layer draws for a call ringing here; `sid` is "" until the backend knows it. */
@@ -81,6 +89,9 @@ class CallCoordinator(
   /** The calls put on hold here because another app's call took the audio, to resume when it gives it back. */
   private val heldForFocus = LinkedHashSet<String>()
 
+  /** The calls the system put on hold (a cellular call answered over ours), to resume when it says. */
+  private val heldBySystem = LinkedHashSet<String>()
+
   /**
    * Whether the page is in front (the activity resumed). In front, the page
    * draws its own incoming-call dialog and no notification rings; the moment
@@ -107,6 +118,7 @@ class CallCoordinator(
     val exp = Expected(acc, peer)
     expected[key] = exp
     exp.cancel = scheduler.after(PUSH_RING_MS) { expire(key) }
+    system.added(key, acc, peer, video = false, incoming = true)
     if (!inFront) ui.showIncoming(Ringing(key, acc, peer, false, ""))
     backend.poke()
     changed()
@@ -114,6 +126,7 @@ class CallCoordinator(
 
   private fun expire(key: String) {
     val exp = expected.remove(key) ?: return
+    system.ended(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
     ui.hideIncoming(key)
     // The answered push's screen goes, another live call's stays (or comes back).
     if (exp.answered) showOngoingOrNone()
@@ -135,20 +148,24 @@ class CallCoordinator(
       "Outgoing" -> {
         val c = Call(sid, acc, peer, video, incoming = false, phase = Phase.CALLING)
         calls[sid] = c
+        system.added(c.key, acc, peer, video, incoming = false)
         ui.showOngoing(ongoingOf(c))
       }
       "Active" -> {
         val c = calls[sid] ?: return
         c.phase = Phase.ACTIVE
         if (c.startedAt == 0L) c.startedAt = now()
+        system.active(c.key)
         ui.hideIncoming(c.key)
         ui.showOngoing(ongoingOf(c))
       }
       "Ended", "Failed" -> {
         val c = calls.remove(sid) ?: return
+        val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
+        system.ended(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
         ui.hideIncoming(c.key)
         showOngoingOrNone()
-        if (c.incoming && c.phase == Phase.RINGING && outcome == "missed") ui.showMissed(c.acc, c.peer)
+        if (missed) ui.showMissed(c.acc, c.peer)
       }
       else -> return
     }
@@ -171,6 +188,8 @@ class CallCoordinator(
         accept(c)
         return
       }
+    } else {
+      system.added(c.key, acc, peer, video, incoming = true)
     }
     if (!inFront) ui.showIncoming(ringingOf(c)) else ui.hideIncoming(c.key)
   }
@@ -187,6 +206,7 @@ class CallCoordinator(
     val gone = calls.values.toList()
     calls.clear()
     for (c in gone) {
+      system.ended(c.key, if (c.incoming && c.phase == Phase.RINGING) EndCause.MISSED else EndCause.REMOTE)
       ui.hideIncoming(c.key)
       if (c.incoming && c.phase == Phase.RINGING) ui.showMissed(c.acc, c.peer)
     }
@@ -207,6 +227,7 @@ class CallCoordinator(
     val exp = expected[key] ?: return
     exp.answered = true
     exp.declined = false
+    system.answered(key, video = false)
     ui.hideIncoming(key)
     ui.showOngoing(Ongoing("", exp.acc, exp.peer, false, incoming = true, connected = false, startedAt = 0))
     changed()
@@ -215,6 +236,7 @@ class CallCoordinator(
   private fun accept(c: Call) {
     c.phase = Phase.ANSWERING
     backend.accept(c.acc, c.sid)
+    system.answered(c.key, c.video)
     ui.hideIncoming(c.key)
     ui.showOngoing(ongoingOf(c))
     ui.openCall(c.sid)
@@ -226,6 +248,7 @@ class CallCoordinator(
     if (c != null) {
       calls.remove(c.sid)
       backend.reject(c.acc, c.sid)
+      system.ended(key, EndCause.REJECTED)
       ui.hideIncoming(key)
       showOngoingOrNone()
       changed()
@@ -234,6 +257,7 @@ class CallCoordinator(
     val exp = expected[key] ?: return
     exp.declined = true
     exp.answered = false
+    system.ended(key, EndCause.REJECTED)
     ui.hideIncoming(key)
     // As a known call's decline: another live call keeps its screen.
     showOngoingOrNone()
@@ -244,6 +268,7 @@ class CallCoordinator(
   fun hangup(sid: String) {
     val c = calls.remove(sid) ?: return
     backend.hangup(c.acc, c.sid)
+    system.ended(c.key, EndCause.LOCAL)
     ui.hideIncoming(c.key)
     showOngoingOrNone()
     changed()
@@ -294,10 +319,47 @@ class CallCoordinator(
     val c = calls[sid] ?: return
     if (c.phase != Phase.RINGING) return
     c.phase = Phase.ANSWERING
+    system.answered(c.key, c.video)
     ui.hideIncoming(c.key)
     ui.showOngoing(ongoingOf(c))
     changed()
   }
+
+  // -- what the system asks (Telecom: a headset, a car, a watch, the dialer) --
+
+  /**
+   * The system ends the call under `key`: one ringing is declined (a push's
+   * when its propose comes), one up is hung up, a push's answered before
+   * its propose came is given up.
+   */
+  fun systemDisconnect(key: String) {
+    if (ringing(key) != null) return decline(key)
+    calls.values.lastOrNull { it.key == key }?.let { return hangup(it.sid) }
+    val exp = expected[key] ?: return
+    if (!exp.answered) return
+    exp.answered = false
+    exp.declined = true
+    showOngoingOrNone()
+    changed()
+  }
+
+  /**
+   * The system holds the call under `key` (`on`: a cellular call was
+   * answered over it, the dialer's swap) or makes it active again: the
+   * backend's hold (`calls set_hold`), and only a call the system held is
+   * resumed by it.
+   */
+  fun systemHold(key: String, on: Boolean) {
+    val c = calls.values.lastOrNull { it.key == key && it.phase == Phase.ACTIVE } ?: return
+    if (on) {
+      if (heldBySystem.add(c.sid)) backend.hold(c.acc, c.sid, true)
+    } else if (heldBySystem.remove(c.sid)) {
+      backend.hold(c.acc, c.sid, false)
+    }
+  }
+
+  /** The system's mute (a car's or a watch's button): as the notification's Mute. */
+  fun systemMuted(on: Boolean) = setMuted(on)
 
   // -- what the surface asks -------------------------------------------------
 
@@ -338,6 +400,7 @@ class CallCoordinator(
 
   private fun showOngoingOrNone() {
     heldForFocus.retainAll(calls.keys)
+    heldBySystem.retainAll(calls.keys)
     val c = ongoingCall()
     if (c != null) ui.showOngoing(ongoingOf(c))
     else if (expected.values.none { it.answered }) {
@@ -393,4 +456,32 @@ interface CallBackend {
 /** Time, so a test can run it. `after` answers the cancel. */
 fun interface Scheduler {
   fun after(ms: Long, run: () -> Unit): () -> Unit
+}
+
+/** How a call ended, as the system is told it (android.telecom.DisconnectCause's four a self-managed call may give). */
+enum class EndCause { LOCAL, REMOTE, REJECTED, MISSED }
+
+/**
+ * The system's record of the calls (SystemCalls over core-telecom), told
+ * each change by key ([CallCoordinator.ringKey]); nothing here waits.
+ */
+interface CallSystem {
+  /** A call rings here (`incoming`) or is being placed. */
+  fun added(key: String, acc: String, peer: String, video: Boolean, incoming: Boolean)
+  /** The incoming call was answered here. */
+  fun answered(key: String, video: Boolean)
+  /** The call is up. */
+  fun active(key: String)
+  /** The call is over. */
+  fun ended(key: String, cause: EndCause)
+
+  companion object {
+    /** No system: the tests', and a device where Telecom will not take the app's calls. */
+    val NONE = object : CallSystem {
+      override fun added(key: String, acc: String, peer: String, video: Boolean, incoming: Boolean) {}
+      override fun answered(key: String, video: Boolean) {}
+      override fun active(key: String) {}
+      override fun ended(key: String, cause: EndCause) {}
+    }
+  }
 }

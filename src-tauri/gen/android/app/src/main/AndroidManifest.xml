@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The default-network callback and the resume's "is there a network" (NetworkWatch: its callback and hasInternet). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -33,6 +34,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <!-- core-telecom (TelecomCalls.kt) asks for BLUETOOTH_CONNECT, a runtime
+         permission the app never requests: without it Telecom still routes
+         to the active Bluetooth headset and only other paired devices'
+         names go unlisted. Left out, so the app's permissions stay as they were. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
     <!-- A voice call on the earpiece turns the screen off at the ear
          (CallAudio's proximity wake lock); on Android 11 a Bluetooth
          headset is picked with SCO, which wants BLUETOOTH. -->
