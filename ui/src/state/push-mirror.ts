@@ -2,14 +2,15 @@ import type { Store } from './store.js';
 import { pushMute } from './mute.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import { plainName } from './stranger-name.js';
+import { Coalesced, steadySchedule } from './batch.js';
 
 /**
  * What the page mirrors into IndexedDB for the service worker (push.md
  * "Sender names", NOTIFY.md §2): the roster names of the account in front
  * and the chat names of every account, so a push's notice can say who wrote, and the mute list, so a
  * muted chat's push stays quiet -- with whether mentions get through, so a
- * push the summary flags a mention rings in a room on mentions only. Written on every store change, only the
- * rows that changed; the worker reads them with no session of its own.
+ * push the summary flags a mention rings in a room on mentions only. Written after store changes, only the
+ * rows that changed, once per batch of changes (state/batch.ts); the worker reads them with no session of its own.
  */
 export interface MirrorStore {
     name(acc: string, jid: string, name: string): Promise<unknown>;
@@ -35,7 +36,12 @@ export class PushMirror {
     constructor(store: Store, into: MirrorStore) {
         this.#store = store;
         this.#into = into;
-        store.subscribe(() => this.sync());
+        // Once per batch of store changes, not once per change: each pass
+        // walks the whole roster and chat list, and a catch-up changes the
+        // store hundreds of times (every live row of the open chat is a
+        // change) while the names and mutes it reads rarely move.
+        const soon = new Coalesced(() => this.sync(), steadySchedule());
+        store.subscribe(() => soon.request());
         this.sync();
     }
 
