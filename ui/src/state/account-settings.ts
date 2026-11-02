@@ -145,6 +145,15 @@ export class AccountSettings extends Observable {
     }
 
     #refreshedAt = 0;
+    /**
+     * Every read's start and every write takes the next number; the last
+     * write of each part of the row keeps its number, so a read that went
+     * out before it does not put back what the save replaced.
+     */
+    #gen = 0;
+    #endpointAt = 0;
+    #passwordAt = 0;
+    #routeAt = 0;
 
     /** (Re)read the stored credential and the cached nickname. */
     refresh(): void {
@@ -154,21 +163,26 @@ export class AccountSettings extends Observable {
         const now = Date.now();
         if (now - this.#refreshedAt < 500) return;
         this.#refreshedAt = now;
+        const gen = ++this.#gen;
         // A failed read (no such account yet) leaves the fields alone rather
         // than blanking what the reader typed; only a write is reported.
         this.#store.api.accountGet(this.acc).then(
             (row) => {
-                // An older backend's row has no `websocket_url`, which reads
-                // as "" -- TCP, which is what such a backend dials.
-                this.#websocketUrl = String(row.websocket_url ?? '');
-                // Likewise the TCP endpoint (schema v8): absent, null or ""
-                // is unset, and the port arrives as a number.
-                this.#host = String(row.host ?? '');
-                this.#port = portOf(row.port);
-                this.#directTls = row.tls === 'direct';
+                // A save made while the read was out wrote its fields
+                // already; the answer has what was there before it.
+                if (this.#endpointAt < gen) {
+                    // An older backend's row has no `websocket_url`, which reads
+                    // as "" -- TCP, which is what such a backend dials.
+                    this.#websocketUrl = String(row.websocket_url ?? '');
+                    // Likewise the TCP endpoint (schema v8): absent, null or ""
+                    // is unset, and the port arrives as a number.
+                    this.#host = String(row.host ?? '');
+                    this.#port = portOf(row.port);
+                    this.#directTls = row.tls === 'direct';
+                }
                 // A backend before the route columns: direct.
-                this.#route = routeOf(row);
-                this.#password = String(row.password ?? '');
+                if (this.#routeAt < gen) this.#route = routeOf(row);
+                if (this.#passwordAt < gen) this.#password = String(row.password ?? '');
                 this.changed();
             },
             () => undefined,
@@ -211,11 +225,13 @@ export class AccountSettings extends Observable {
             this.#host = hostTrimmed;
             this.#port = portValue;
             this.#directTls = directTls;
+            this.#endpointAt = ++this.#gen;
             wrote = true;
         }
         if (password !== this.#password) {
             api.accountAdd({ acc: this.acc, password });
             this.#password = password;
+            this.#passwordAt = ++this.#gen;
             wrote = true;
         }
         if (nick !== this.#nick) {
@@ -255,6 +271,7 @@ export class AccountSettings extends Observable {
             () => {
                 this.#saving = false;
                 this.#route = route;
+                this.#routeAt = ++this.#gen;
                 // The rail's "via Tor" follows at once.
                 this.#store.peekFeature<AccountsState>('accounts')?.setRoute(this.acc, route);
                 this.#setStatus(t('Saved'), false);

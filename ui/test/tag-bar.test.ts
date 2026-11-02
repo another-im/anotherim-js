@@ -5,6 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import { fakeBackend } from './fake-transport.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import '../src/views/overlays.js';
@@ -243,5 +244,26 @@ describe('the tag editor', () => {
         expect(r.querySelector('#tag-more-rows')).not.toBeNull();
         expect(r.querySelector<HTMLInputElement>('.ticks.groups input[data-group="Duck pond"]')!.checked).toBe(true);
         expect(ed.filter()).toEqual({ groups: ['Duck pond'] });
+    });
+});
+
+describe('the tag in front', () => {
+    it('a tab chosen while the store-open read is out is not undone by its older answer', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const t = tags(store);
+        const listed = [
+            { id: 'all', name: 'All chats', filter: {}, builtin: true },
+            { id: 't0c0ffee0', name: 'Work', filter: {}, builtin: false },
+            { id: 't0badcafe', name: 'Duck pond', filter: {}, builtin: false },
+        ];
+        transport.event('tags', 'Changed', { tags: listed, active: 'all' });
+        const read = t.refresh();
+        t.select('t0badcafe');
+        transport.answer('tags', 'list', listed);
+        transport.answer('tags', 'active', 'all');
+        transport.answer('setting', 'get', '1');
+        await read;
+        expect(t.active).toBe('t0badcafe');
     });
 });

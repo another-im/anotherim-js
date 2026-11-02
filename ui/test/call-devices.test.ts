@@ -97,6 +97,27 @@ describe('devices where the backend owns the media', () => {
         expect([d.state.capture.id, d.state.camera.id]).toEqual(['hw:1', '/dev/video0']);
     });
 
+    it('a pick made while the refresh is out is not undone by its older answers', async () => {
+        const { transport, d } = await native();
+        const done = d.refresh();
+        d.setDevice('capture', 'hw:1');
+        d.setDevice('camera', '/dev/video0');
+        d.setVolume('playback', 0.5);
+        transport.answer('audio', 'enumerate_devices', { capture: [], playback: [] });
+        const [capDev, playDev] = transport.calls('audio', 'get_preferred_device');
+        transport.deliver(['result', capDev![1]!, '']);
+        transport.deliver(['result', playDev![1]!, 'hw:2']);
+        const [capVol, playVol] = transport.calls('audio', 'get_volume');
+        transport.deliver(['result', capVol![1]!, 0.4]);
+        transport.deliver(['result', playVol![1]!, 1]);
+        transport.answer('video', 'enumerate_cameras', []);
+        transport.answer('video', 'get_preferred_camera', '');
+        await done;
+        expect([d.state.capture.id, d.state.camera.id, d.state.playback.volume]).toEqual(['hw:1', '/dev/video0', 0.5]);
+        // What no pick touched is the answers'.
+        expect([d.state.playback.id, d.state.capture.volume]).toEqual(['hw:2', 0.4]);
+    });
+
     it('mutes as gain 0 and unmutes to the level it left, not to unity', async () => {
         const { transport, d, captureVolumes } = await native();
         await answerAll(transport, d.refresh());

@@ -24,6 +24,19 @@ describe('AccountSettings', () => {
         return { transport, store, s };
     }
 
+    it('a save made while the read is out is not undone by its older answer', async () => {
+        const { transport, store } = await setup();
+        const s = new AccountSettings(store, ACC);
+        transport.answer('nick', 'get', 'Me');
+        await flush();
+        s.save('new', 'Me', 'wss://h/ws', 'xmpp.h', 5223, true);
+        transport.answer('account', 'get', { acc: ACC, enabled: true, password: 'old', proxy: 'socks5://p:1' });
+        await flush();
+        expect([s.password, s.websocketUrl, s.host, s.port, s.directTls]).toEqual(['new', 'wss://h/ws', 'xmpp.h', 5223, true]);
+        // The part no save touched is the row's.
+        expect(s.route.proxy).toBe('socks5://p:1');
+    });
+
     it('reads the password, the WebSocket URL (missing is TCP) and the nick', async () => {
         const { s } = await loaded();
         expect([s.password, s.websocketUrl, s.nick]).toEqual(['old', '', 'Me']);

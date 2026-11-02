@@ -34,13 +34,26 @@ export class Tags extends Observable {
     #store: Store;
     #list: readonly Tag[] = [];
     #active = 'all';
+    /**
+     * Every read's start and every write takes the next number; the list
+     * and the active id keep the number of their last write, so a `refresh`
+     * that went out before it (a `select` shown at once, a `<Changed>`)
+     * does not put back what was there.
+     */
+    #gen = 0;
+    #listAt = 0;
+    #activeAt = 0;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         store.backend.on('tags', 'Changed', (args) => {
             this.#list = tagList(args.tags);
-            if (typeof args.active === 'string' && args.active) this.#active = args.active;
+            this.#listAt = ++this.#gen;
+            if (typeof args.active === 'string' && args.active) {
+                this.#active = args.active;
+                this.#activeAt = this.#gen;
+            }
             this.changed();
         });
         store.settings.subscribe((key) => {
@@ -98,13 +111,14 @@ export class Tags extends Observable {
     /** Read the list, the active id and the bar's place: what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { wire } = this.#store.api;
+        const gen = ++this.#gen;
         const [list, active] = await Promise.all([
             wire.tags.list<unknown>({}),
             wire.tags.active<unknown>({}),
             this.#store.settings.read(TAGS_BAR).catch(() => ''),
         ]);
-        this.#list = tagList(list);
-        if (typeof active === 'string' && active) this.#active = active;
+        if (this.#listAt < gen) this.#list = tagList(list);
+        if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;
         this.changed();
     }
 
@@ -115,6 +129,7 @@ export class Tags extends Observable {
     select(id: string): void {
         if (id === this.active) return;
         this.#active = id;
+        this.#activeAt = ++this.#gen;
         this.changed();
         const { wire } = this.#store.api;
         wire.tags.select({ id }).catch(() =>

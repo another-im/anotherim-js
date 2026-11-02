@@ -102,6 +102,13 @@ export class OmemoDevices extends Observable {
     #all: OmemoDevice[] = [];
     #rows: OmemoDevice[] = [];
     #blindTrust = false;
+    /**
+     * Every blind-trust read and write takes the next number, and the switch
+     * keeps the number of its last write (ours, or `<BlindTrust>`): a read
+     * that went out before it answers what was there before, and is dropped.
+     */
+    #gen = 0;
+    #blindAt = 0;
     #ownFingerprint = '';
     #ownDevice = 0;
     #ownLabel = '';
@@ -133,6 +140,7 @@ export class OmemoDevices extends Observable {
         store.backend.on('omemo', 'TrustChanged', reread);
         store.backend.on('omemo', 'BlindTrust', (args) => {
             if (args.acc !== acc) return;
+            this.#blindAt = ++this.#gen;
             this.#applyBlind(truthy(args.value));
         });
         // A new account (or a backup import) makes its identity only once
@@ -225,8 +233,9 @@ export class OmemoDevices extends Observable {
         api.omemoTrustList(acc, jid).then((rows) => {
             if (current()) this.#applyList(rows as unknown as JsonValue);
         }, quiet);
+        const gen = ++this.#gen;
         api.omemoBlindTrust(acc).then((on) => {
-            if (current()) this.#applyBlind(truthy(on as unknown as JsonValue));
+            if (current() && this.#blindAt < gen) this.#applyBlind(truthy(on as unknown as JsonValue));
         }, quiet);
         if (!this.isOwn) return;
         api.omemoOwnFingerprint(acc).then((fp) => {
@@ -381,6 +390,7 @@ export class OmemoDevices extends Observable {
     setBlindTrust(on: boolean): void {
         if (this.#blindTrust === on) return;
         this.#blindTrust = on;
+        this.#blindAt = ++this.#gen;
         this.changed();
         if (this.acc) this.#store.api.omemoSetBlindTrust(this.acc, on);
     }

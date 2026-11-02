@@ -141,6 +141,15 @@ describe('OmemoDevices', () => {
         expect(d.blindTrust).toBe(false);
     });
 
+    it('a blind-trust flip made while the read is out is not undone by its older answer', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        d.setBlindTrust(true);
+        transport.answer('omemo', 'blind_trust', false);
+        await flush();
+        expect(d.blindTrust).toBe(true);
+    });
+
     it('asks everything again when the account connects', async () => {
         const { transport, store } = await setup();
         omemoDevices(store, ACC, ACC);
