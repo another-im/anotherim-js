@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: far less CPU while idle, reconnecting, catching up and in full
+  screen. 0.7.20 had WebKit paint the whole window for any change, to
+  stop the chat header blinking with old content; now only WebKit's
+  compositor paints whole frames (where the stale frames came from), and
+  the window itself redraws only what changed, so a pulsing dot or a
+  caret no longer repaints a full-screen window at the frame rate.
+  ANOTHERIM_WEBKIT_DAMAGE=0 brings back 0.7.20's way, =1 WebKit's own.
+
 - The build image's browser toolchain is emsdk's Emscripten 6.0.13 in place
   of Debian's 3.1.69, and one Rust, 1.99.1, builds both the native parts and
   the wasm worker (it was 1.90.0 and, for the worker alone, 1.85.1). Nothing

@@ -323,38 +323,49 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     let _ = window;
 }
 
-/// WebKitGTK's damage propagation off on the window's view
+/// WebKitGTK's compositor set to paint whole frames on the window's view
 /// (webkit_damage.rs), first thing after the view exists and so before
 /// its page's layer tree reads the features: the header's blink between
-/// two chats on NVIDIA under Wayland. Said once, for the first window.
+/// two chats, a buffer of the compositor's swap chain kept stale. The
+/// damage still reaches the UI process, which redraws only what changed.
+/// Said once, for the first window.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn whole_frames(window: &tauri::WebviewWindow) {
     use crate::webkit_damage::{self, Applied};
-    if !webkit_damage::wanted(std::env::var(webkit_damage::KEEP_VAR).ok().as_deref()) {
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let keep = std::env::var(webkit_damage::KEEP_VAR).ok();
+    let off = webkit_damage::off_features(keep.as_deref());
+    if off.is_empty() {
+        if !SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            eprintln!("anotherim: WebKitGTK's damage features kept as they are ({}={})", webkit_damage::KEEP_VAR, keep.unwrap_or_default());
+        }
         return;
     }
-    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let done = window.with_webview(|wv| {
+    let done = window.with_webview(move |wv| {
         use gtk::glib::translate::ToGlibPtr;
         use webkit2gtk::WebViewExt;
         let Some(settings) = wv.inner().settings() else {
-            eprintln!("anotherim: the webview has no settings, WebKit's damage propagation stays on");
+            eprintln!("anotherim: the webview has no settings, WebKit's damage features stay as they are");
             return;
         };
         let raw: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
         // SAFETY: the view's own WebKitSettings, alive for the call, on GTK's thread.
-        let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>()) };
+        let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>(), off) };
         if SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         match applied {
-            Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage propagation left as it is"),
-            Applied::Off(off) if off.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage propagation feature, nothing to turn off"),
-            Applied::Off(off) => eprintln!("anotherim: WebKitGTK damage propagation off ({}); {}=1 keeps it", off.join(", "), webkit_damage::KEEP_VAR),
+            Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage features left as they are"),
+            Applied::Off(turned) if turned.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage feature, nothing to turn off"),
+            Applied::Off(turned) => eprintln!(
+                "anotherim: WebKitGTK damage features off: {} ({}=1 keeps WebKit's default, =0 turns both off)",
+                turned.join(", "),
+                webkit_damage::KEEP_VAR
+            ),
         }
     });
     if let Err(err) = done {
-        eprintln!("anotherim: WebKit's damage propagation stays on, the webview was not reached: {err}");
+        eprintln!("anotherim: WebKit's damage features stay as they are, the webview was not reached: {err}");
     }
 }
 

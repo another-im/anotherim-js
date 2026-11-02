@@ -1,21 +1,38 @@
-//! WebKitGTK's damage propagation off, so every frame is drawn whole.
+//! WebKitGTK's compositor paints whole frames again, while the window
+//! still redraws only what changed.
 //!
-//! WebKitGTK 2.52 turned on damage propagation by default (the features
-//! `PropagateDamagingInformation` and `UseDamagingInformationForCompositing`,
-//! both still "testable", not stable): the page reports the rectangles that
-//! changed, and the compositor redraws only those, into a swap chain of
-//! two or three buffers. On NVIDIA under Wayland (explicit sync off,
-//! nvidia_wayland.rs) the chat header blinked between the chat open and
-//! the one before it, the two frames taking turns while the line under
-//! the name changed (the user, 2026-10-31: "when the chat header bar is
-//! redraws ... it may start blinking with old content"), and before that
-//! the typing dots stayed drawn over the status line (b0890d0a): damage
-//! applied to one buffer and not the other, the page's own paint being
-//! right. Off, WebKit paints the whole view each frame, as 2.50 and
-//! earlier did. A WebKitGTK without the feature API (before 2.42) is left
-//! as it is; so is one whose list has none of the two.
+//! WebKitGTK 2.52 turned on damage propagation by default, two features,
+//! both still "testable", not stable. `PropagateDamagingInformation` has
+//! the page collect the rectangles that changed and hand them on with
+//! each frame: on GTK3 the UI process then invalidates only those
+//! rectangles of the widget (gtk_widget_queue_draw_area per rect, in
+//! WebKit's AcceleratedBackingStore) instead of the whole view.
+//! `UseDamagingInformationForCompositing` has the compositor itself draw
+//! only those rectangles into its swap chain of two or three buffers,
+//! scissored, each buffer patched with what changed since it was last
+//! used. That second one is where frames went stale: the chat header
+//! blinked between the chat open and the one before it, the two buffers
+//! taking turns while the line under the name changed (the user,
+//! 2026-10-31: "when the chat header bar is redraws ... it may start
+//! blinking with old content"), and before that the typing dots stayed
+//! drawn over the status line (b0890d0a); seen on NVIDIA under Wayland
+//! first and on other drivers too (the user, 2026-11-02).
 //!
-//! `ANOTHERIM_WEBKIT_DAMAGE=1` keeps WebKit's default, to compare.
+//! 0.7.20 (20d53159) turned both off. With the first one gone the UI
+//! process redrew the whole window for any change -- the reconnect
+//! notice's pulsing dot, the catch-up spinner, the composer's caret --
+//! at the frame rate, which on Intel under Wayland showed as a third of
+//! a core idle, more while reconnecting or catching up, and a whole core
+//! with the window full screen (the user, 2026-11-02). So now only the
+//! compositing one is turned off: the compositor paints each frame
+//! whole, as 2.50 and earlier did, so no buffer keeps a stale corner,
+//! and the frame's damage still reaches the UI process, which repaints
+//! the dot and not the window.
+//!
+//! `ANOTHERIM_WEBKIT_DAMAGE=1` keeps WebKit's default, both on, to
+//! compare; `ANOTHERIM_WEBKIT_DAMAGE=0` turns both off, as 0.7.20 did.
+//! A WebKitGTK without the feature API (before 2.42) is left as it is;
+//! so is one whose list has none of the two.
 //!
 //! The features are read once, when the page's layer tree is first built,
 //! so they are turned off as soon as a window's view exists (app.rs
@@ -23,21 +40,34 @@
 
 use std::ffi::{CStr, c_char, c_void};
 
-/// The variable that keeps WebKit's default.
+/// The variable that picks the features (`off_features`).
 pub const KEEP_VAR: &str = "ANOTHERIM_WEBKIT_DAMAGE";
 
-/// The features turned off, by WebKit's identifiers.
-pub const FEATURES: [&str; 2] = ["PropagateDamagingInformation", "UseDamagingInformationForCompositing"];
+/// The compositor's use of the damage, off by default: the stale frames.
+pub const COMPOSITING: &str = "UseDamagingInformationForCompositing";
+/// The propagation of the damage to the UI process, kept by default: the
+/// window's partial redraws.
+pub const PROPAGATION: &str = "PropagateDamagingInformation";
 
-/// Whether to turn the features off: unless `ANOTHERIM_WEBKIT_DAMAGE` is
-/// set to something other than empty or 0.
-pub fn wanted(keep: Option<&str>) -> bool {
-    !keep.is_some_and(|v| !v.is_empty() && v != "0")
+/// Both, by WebKit's identifiers, for `ANOTHERIM_WEBKIT_DAMAGE=0`.
+pub const BOTH: [&str; 2] = [COMPOSITING, PROPAGATION];
+/// The compositing one alone: the default.
+pub const DEFAULT: [&str; 1] = [COMPOSITING];
+
+/// The features to turn off, from `ANOTHERIM_WEBKIT_DAMAGE`: unset or
+/// empty, the compositor's use alone; `0`, both (0.7.20's whole frames
+/// everywhere); anything else, none (WebKit's default).
+pub fn off_features(keep: Option<&str>) -> &'static [&'static str] {
+    match keep {
+        Some("0") => &BOTH,
+        Some(v) if !v.is_empty() => &[],
+        _ => &DEFAULT,
+    }
 }
 
-/// Whether a feature of WebKit's list is one of ours.
-pub fn targeted(identifier: &str) -> bool {
-    FEATURES.contains(&identifier)
+/// Whether a feature of WebKit's list is one of `off`.
+pub fn targeted(identifier: &str, off: &[&str]) -> bool {
+    off.contains(&identifier)
 }
 
 /// What `apply` did.
@@ -49,12 +79,13 @@ pub enum Applied {
     Off(Vec<String>),
 }
 
-/// Turns the features off on `settings`, a `WebKitSettings*`. The feature
-/// API is looked up rather than linked, for a WebKitGTK older than 2.42.
+/// Turns the features `off` off on `settings`, a `WebKitSettings*`. The
+/// feature API is looked up rather than linked, for a WebKitGTK older
+/// than 2.42.
 ///
 /// # Safety
 /// `settings` is a live `WebKitSettings*`, and this runs on GTK's thread.
-pub unsafe fn apply(settings: *mut c_void) -> Applied {
+pub unsafe fn apply(settings: *mut c_void, off: &[&str]) -> Applied {
     unsafe extern "C" {
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     }
@@ -91,7 +122,7 @@ pub unsafe fn apply(settings: *mut c_void) -> Applied {
         if list.is_null() {
             return Applied::Off(Vec::new());
         }
-        let mut off = Vec::new();
+        let mut turned = Vec::new();
         for i in 0..length(list) {
             let feature = get(list, i);
             if feature.is_null() {
@@ -102,36 +133,39 @@ pub unsafe fn apply(settings: *mut c_void) -> Applied {
                 continue;
             }
             let id = CStr::from_ptr(id).to_string_lossy();
-            if targeted(&id) {
+            if targeted(&id, off) {
                 set(settings, feature, 0);
-                off.push(id.into_owned());
+                turned.push(id.into_owned());
             }
         }
         unref(list);
-        Applied::Off(off)
+        Applied::Off(turned)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Applied, apply, targeted, wanted};
+    use super::{Applied, BOTH, COMPOSITING, DEFAULT, PROPAGATION, apply, off_features, targeted};
 
     #[test]
-    fn off_unless_kept() {
-        assert!(wanted(None));
-        assert!(wanted(Some("")), "an empty value is none");
-        assert!(wanted(Some("0")));
-        assert!(!wanted(Some("1")), "the user keeps WebKit's default");
-        assert!(!wanted(Some("yes")));
+    fn the_compositing_one_alone_unless_told() {
+        assert_eq!(off_features(None), &DEFAULT);
+        assert_eq!(off_features(Some("")), &DEFAULT, "an empty value is none");
+        assert_eq!(off_features(Some("0")), &BOTH, "0: whole frames everywhere, as 0.7.20");
+        assert!(off_features(Some("1")).is_empty(), "the user keeps WebKit's default");
+        assert!(off_features(Some("yes")).is_empty());
     }
 
     #[test]
     fn the_two_damage_features_and_no_other() {
-        assert!(targeted("PropagateDamagingInformation"));
-        assert!(targeted("UseDamagingInformationForCompositing"));
-        assert!(!targeted("UnifyDamagedRegions"), "a refinement of the first, moot with it off");
-        assert!(!targeted("AsyncFrameScrollingEnabled"));
-        assert!(!targeted(""));
+        assert_eq!(COMPOSITING, "UseDamagingInformationForCompositing");
+        assert_eq!(PROPAGATION, "PropagateDamagingInformation");
+        assert!(targeted(COMPOSITING, &DEFAULT));
+        assert!(!targeted(PROPAGATION, &DEFAULT), "the window's partial redraws stay");
+        assert!(targeted(PROPAGATION, &BOTH));
+        assert!(!targeted("UnifyDamagedRegions", &BOTH), "a refinement of the propagation, left to it");
+        assert!(!targeted("AsyncFrameScrollingEnabled", &BOTH));
+        assert!(!targeted("", &BOTH));
     }
 
     // Under `make test-shell` alone (rustc, no WebKitGTK linked); the
@@ -142,6 +176,6 @@ mod tests {
         // The test binary links no WebKitGTK: the lookup finds no feature
         // API and says so, calling nothing with the null settings.
         // SAFETY: with no API found no pointer is used.
-        assert_eq!(unsafe { apply(std::ptr::null_mut()) }, Applied::NoApi);
+        assert_eq!(unsafe { apply(std::ptr::null_mut(), &BOTH) }, Applied::NoApi);
     }
 }
