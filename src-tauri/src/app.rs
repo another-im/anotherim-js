@@ -39,6 +39,35 @@ const FRAMES_EVENT: &str = "tacky://frames";
 /// which every page window gets (`page_windows.rs`).
 static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 
+/// The main page listens for frames: set by its first `tacky_ready`.
+static PAGE_READY: ReadyFlag = ReadyFlag::new();
+
+/// How long the frames wait for the main page before they go anyway.
+const PAGE_READY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A flag set once, with a wait for it.
+struct ReadyFlag {
+    set: Mutex<bool>,
+    changed: std::sync::Condvar,
+}
+
+impl ReadyFlag {
+    const fn new() -> Self {
+        Self { set: Mutex::new(false), changed: std::sync::Condvar::new() }
+    }
+
+    fn set(&self) {
+        *self.set.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.changed.notify_all();
+    }
+
+    /// Until it is set, or `limit` has passed.
+    fn wait(&self, limit: std::time::Duration) {
+        let guard = self.set.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = self.changed.wait_timeout_while(guard, limit, |set| !*set);
+    }
+}
+
 /// Hand each page window its share of the queued frames, a run per event,
 /// for as long as the app runs. On a thread of its own, so the backend's
 /// emit callback only queues. `Emitter::emit_str_to` takes the payload as
@@ -46,6 +75,13 @@ static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 /// business with the backend's frames (and no permission to listen for
 /// them).
 fn send_frames(app: AppHandle) {
+    // Nothing until the main page listens (`tacky_ready`): what the backend
+    // says as it starts (`account <Added>` for every account it knows) would
+    // otherwise reach a page that has no listener yet and be lost, which
+    // the backend's start begun before the window makes likelier. Queued
+    // meanwhile; a page that never says so (it failed to start) gets them
+    // after PAGE_READY_WAIT, as before.
+    PAGE_READY.wait(PAGE_READY_WAIT);
     loop {
         let run = FRAMES.take(frame_batch::GATHER);
         // The page windows and the call windows (call_window.rs), each by
@@ -302,6 +338,9 @@ pub(crate) fn app_up() -> bool {
 #[tauri::command]
 fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
     crate::start_trace::step("ready");
+    // Called once the page listens (ui/src/protocol/tauri-transport.ts):
+    // the frames held for it go now (`send_frames`).
+    PAGE_READY.set();
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     Ok(guard.is_some())
 }
