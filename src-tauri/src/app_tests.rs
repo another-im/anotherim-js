@@ -1821,43 +1821,83 @@ fn portal_drop(cx: &Ctx) {
     std::fs::create_dir_all(&doc).unwrap();
     let portal = doc.join("portal-copy.txt");
     std::fs::write(&portal, b"through the portal").unwrap();
+    let second = doc.join("portal-second.txt");
+    std::fs::write(&second, b"the second drag").unwrap();
     let drops = hear(app, crate::files::DROP_EVENT);
-    let (h, p) = (host.clone(), portal.clone());
-    let (tx, rx) = channel();
-    main.with_webview(move |wv| {
-        let view = wv.inner();
-        // WebKit's own handlers (RUN_LAST) are kept out: this is no drag of
-        // the pointer, which they would go looking for.
-        let mut ours = Vec::new();
-        for signal in ["drag-motion", "drag-data-received", "drag-leave", "drag-drop"] {
-            ours.push(view.connect_local(signal, false, move |args| {
-                let w = args[0].get::<gtk::Widget>().unwrap();
-                w.stop_signal_emission_by_name(signal);
-                if signal == "drag-motion" || signal == "drag-drop" { Some(false.to_value()) } else { None }
-            }));
-        }
-        let gdk_window = view.window().unwrap();
-        let atoms = [gtk::gdk::Atom::intern("application/vnd.portal.files"), gtk::gdk::Atom::intern("text/uri-list")];
-        let ctx = gtk::gdk::DragContext::drag_begin(&gdk_window, &atoms).expect("a drag");
-        view.emit_by_name::<bool>("drag-motion", &[&ctx, &10i32, &10i32, &0u32]);
-        view.emit_by_name::<bool>("drag-motion", &[&ctx, &12i32, &12i32, &0u32]);
-        // WebKit's URI list (info 2): the host's path, which wry takes.
-        view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[&h]), &2u32, &0u32]);
-        // The portal's key, answered with nothing, then with its file.
-        view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[]), &0x5050u32, &0u32]);
-        view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[&p]), &0x5050u32, &0u32]);
-        view.emit_by_name::<()>("drag-leave", &[&ctx, &0u32]);
-        let taken = view.emit_by_name::<bool>("drag-drop", &[&ctx, &10i32, &10i32, &0u32]);
-        for id in ours {
-            view.disconnect(id);
-        }
-        let _ = tx.send(taken);
-    })
-    .unwrap();
-    assert!(rx.recv_timeout(WAIT).unwrap(), "wry took the drop");
+    let asks = crate::app::PORTAL_ASKS.load(std::sync::atomic::Ordering::SeqCst);
+    thread_local! {
+        /// The one GdkDragContext of every drag, as GTK 3 on Wayland has one
+        /// per seat for the whole run.
+        static DRAG: std::cell::RefCell<Option<gtk::gdk::DragContext>> = const { std::cell::RefCell::new(None) };
+    }
+    // One drag over the view, on the GTK thread: WebKit's URI list (info 2)
+    // with the host's path, which wry takes; the portal's answers (info
+    // 0x5050, None for no files), one set per entry over the view
+    // (`entries`, a leave between two); the leave GTK sends before the
+    // drop; the drop. Whether wry took it.
+    let drag = |entries: Vec<Vec<Option<std::path::PathBuf>>>| {
+        let host = host.clone();
+        let (tx, rx) = channel();
+        main.with_webview(move |wv| {
+            let view = wv.inner();
+            // WebKit's own handlers (RUN_LAST) are kept out: this is no drag
+            // of the pointer, which they would go looking for.
+            let mut ours = Vec::new();
+            for signal in ["drag-motion", "drag-data-received", "drag-leave", "drag-drop"] {
+                ours.push(view.connect_local(signal, false, move |args| {
+                    let w = args[0].get::<gtk::Widget>().unwrap();
+                    w.stop_signal_emission_by_name(signal);
+                    if signal == "drag-motion" || signal == "drag-drop" { Some(false.to_value()) } else { None }
+                }));
+            }
+            let ctx = DRAG.with(|d| {
+                d.borrow_mut()
+                    .get_or_insert_with(|| {
+                        let atoms = [gtk::gdk::Atom::intern("application/vnd.portal.files"), gtk::gdk::Atom::intern("text/uri-list")];
+                        gtk::gdk::DragContext::drag_begin(&view.window().unwrap(), &atoms).expect("a drag")
+                    })
+                    .clone()
+            });
+            for (i, answers) in entries.iter().enumerate() {
+                if i > 0 {
+                    view.emit_by_name::<()>("drag-leave", &[&ctx, &0u32]);
+                }
+                view.emit_by_name::<bool>("drag-motion", &[&ctx, &10i32, &10i32, &0u32]);
+                view.emit_by_name::<bool>("drag-motion", &[&ctx, &12i32, &12i32, &0u32]);
+                if i == 0 {
+                    view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[&host]), &2u32, &0u32]);
+                }
+                for answer in answers {
+                    view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(answer.as_deref().as_slice()), &0x5050u32, &0u32]);
+                }
+            }
+            view.emit_by_name::<()>("drag-leave", &[&ctx, &0u32]);
+            let taken = view.emit_by_name::<bool>("drag-drop", &[&ctx, &10i32, &10i32, &0u32]);
+            for id in ours {
+                view.disconnect(id);
+            }
+            let _ = tx.send(taken);
+        })
+        .unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    // The portal's key answered with nothing, then with its file.
+    assert!(drag(vec![vec![None, Some(portal.clone())]]), "wry took the drop");
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
     assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [portal] }), "the portal's file in place of the host's path");
+    // A second drag, the same GdkDragContext (the user, 2026-11-02, the
+    // Flatpak on GNOME: "it shows drop area but nothing happens", from the
+    // second drag of a run on). It leaves the view and comes back before it
+    // drops: its own file, not the first's nor the host's.
+    assert!(drag(vec![vec![Some(second.clone())], vec![Some(second.clone())]]), "wry took the second drop");
+    assert_eq!(next(&drops), json!({ "stage": "enter" }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [second] }), "the second drag's own file through the portal");
+    // Looked at once in the first drag, and in the second both at its
+    // first motion and when it came back: not once for the run, as when
+    // it went by the GdkDragContext.
+    assert_eq!(crate::app::PORTAL_ASKS.load(std::sync::atomic::Ordering::SeqCst) - asks, 3, "every drag over the view looked at for the portal's key");
     assert_eq!(invoke(&main, "file_dropped", json!({ "path": portal })).unwrap().raw(), b"through the portal");
+    assert_eq!(invoke(&main, "file_dropped", json!({ "path": second })).unwrap().raw(), b"the second drag");
     assert!(invoke(&main, "file_dropped", json!({ "path": host })).is_err(), "the host's path is not the page's to read");
 }
 
