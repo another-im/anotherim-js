@@ -891,8 +891,10 @@ pub fn run() {
     // Windows: no WebView2 runtime (a portable copy on LTSC or Server, a
     // broken Evergreen install) is said in a box that offers Microsoft's
     // installer, rather than a process that ends unseen.
+    // ANOTHERIM_SKIP_WEBVIEW2_CHECK: the wine smoke's, which has no
+    // runtime and wants the exe to go on to its window as before.
     #[cfg(target_os = "windows")]
-    if !crate::log_windows::webview2_present() {
+    if std::env::var_os("ANOTHERIM_SKIP_WEBVIEW2_CHECK").is_none() && !crate::log_windows::webview2_present() {
         crate::log_windows::say_webview2_missing();
         std::process::exit(1);
     }

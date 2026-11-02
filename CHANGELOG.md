@@ -8,6 +8,24 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: "Start with the system" works (it was "not available"): the app
+  starts hidden at login, each profile on its own, and Task Manager's
+  Startup tab can still turn it off. `xmpp:` links from a browser open the
+  app, which also appears in Settings > Default apps. The main window comes
+  back where it was, maximised if it was. Waking the computer reconnects at
+  once rather than after a timeout (macOS too). A new message flashes the
+  taskbar button while another program is in front. The tray icon follows
+  the taskbar's light or dark theme as it changes and is drawn sharp at
+  the screen's scale. A missing WebView2 runtime is said in a message box
+  that offers Microsoft's installer, and the app keeps a log in
+  %LOCALAPPDATA%\another.im\logs. Files and links open through Windows
+  itself, so "no program opens this kind" says the file was saved. A
+  `--profile` keeps its own WebView2 data. Windows Hello's dialog stays in
+  front until it is answered, Preferences says "hardware" only where a TPM
+  2.0 holds the key, and the first time Hello may ask twice, which the app
+  now says. The portable copy no longer leaves a toast registration that
+  outlives it or competes with an installed copy. None of this has been
+  run on Windows yet.
 - Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
   while the Link sheet is open the app no longer asks the gateway whether
   the account is linked each time the gateway's presence moves, a question
