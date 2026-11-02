@@ -160,16 +160,14 @@ describe('the room state line', () => {
 });
 
 describe('the padlock in a room', () => {
-    it('is closed in an eligible room, opens its menu on a tap, and switches nothing', async () => {
+    it('is closed in an eligible room, opens the OMEMO keys window on a tap, and switches nothing', async () => {
         const { store, frames, lock, notice, done } = await page();
         expect(lock()).not.toBeNull();
         expect(lock()!.classList.contains('lock--off')).toBe(false);
         expect(notice()).toBeNull();
         lock()!.click();
         expect(frames('omemo', 'set_enabled')).toEqual([]);
-        expect(store.ui.state.sheets).toHaveLength(0);
-        expect(store.ui.state.menu!.title).toBe('Encrypted with OMEMO');
-        store.ui.state.menu!.items.at(-1)!.run();
+        expect(store.ui.state.menu).toBeNull();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
         await done();
     });
@@ -194,18 +192,19 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('offers OMEMO and the window from its menu on a tap, no versions; OMEMO off only after a confirm', async () => {
+    it('offers OMEMO and No encryption on a right click, nothing else; No encryption only after a confirm', async () => {
         const { store, overlays, frames, lock, redraw, done } = await page();
         const menu = () => {
-            lock()!.click();
+            lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
             return store.ui.state.menu!.items;
         };
         let items = menu();
         expect(items.map((i) => [i.label, i.checked])).toEqual([
             ['OMEMO', true],
-            ['Encryption information…', undefined],
+            ['No encryption', false],
         ]);
-        items[0]!.run();
+        expect(store.ui.state.sheets).toHaveLength(0);
+        items[1]!.run();
         await settle();
         await overlays.updateComplete;
         const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
@@ -217,7 +216,7 @@ describe('the padlock in a room', () => {
         items = menu();
         expect(items.map((i) => [i.label, i.checked])).toEqual([
             ['OMEMO', false],
-            ['Encryption information…', undefined],
+            ['No encryption', true],
         ]);
         // On again at once, with no confirm.
         items[0]!.run();
@@ -226,8 +225,8 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('opens the room\'s Encryption information on a right-click of the padlock', async () => {
-        const { store, lock, done } = await page();
+    it('keeps a room that cannot use OMEMO as it was: a right click opens the window', async () => {
+        const { store, lock, done } = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], members: [], member_list: 'none' }));
         lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
         expect(store.ui.state.menu).toBeNull();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });

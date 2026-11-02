@@ -104,8 +104,10 @@ describe('the message details', () => {
     });
 });
 
-describe('<aim-encryption-info> version line', () => {
-    it('says the version a send would use and, when mixed, who is still on 0.3', async () => {
+describe('<aim-encryption-info> without a version line', () => {
+    // The user, 2026-11-01: the OMEMO keys window says no version and offers
+    // no per-chat versions; the profile becomes the account's.
+    it('says neither the version a send would use nor who is still on 0.3, and offers no versions', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void store.begin();
@@ -126,8 +128,10 @@ describe('<aim-encryption-info> version line', () => {
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.why.version')?.textContent?.trim()).toBe('Version: OMEMO 2 + 0.3');
-        expect(root.querySelector('.why.legacy')?.textContent?.trim()).toBe(`Still on OMEMO 0.3: ${PEER}`);
+        expect(root.querySelector('.title')?.textContent?.trim()).toBe('Encrypted with OMEMO');
+        expect(root.querySelectorAll('.status .why')).toHaveLength(1);
+        expect(root.querySelector('.why.version, .why.legacy, [data-group=omemo-mode]')).toBeNull();
+        expect(transport.calls('omemo', 'mode')).toEqual([]);
         el.remove();
     });
 });

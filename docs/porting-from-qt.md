@@ -688,7 +688,7 @@ What the client does with them:
   - `omemo set_blind_trust {acc, value:0|1}` — notify
   - Events: `omemo TrustList {acc, jid, trustList}`, `omemo BlindTrust {acc, value}`; re-read on connected.
 - **JS:** missing. `omemoTrustList` and `omemoTrust` exist but are unused; `blind_trust`, `own_fingerprint` and `device_id` are absent.
-- **Status:** done. `state/omemo.ts` (`omemoDevices(store, acc, jid)`, one controller per pair) and `views/trust-list.ts`: `<aim-trust-list .store .acc .jid ?own>`, with `<aim-trust-picker>` inside; `views/fingerprint.ts`: `<aim-fingerprint .value .note .ui>` (8-hex groups in Qt's `columnsFor` columns, click copies with spaces, and fires `copy-fingerprint`). With `own`, this device's fingerprint, the blind-trust switch and "Other devices" head the list. The picker is tap-only (no drag).
+- **Status:** done, then reshaped (2026-11-01, the OMEMO keys window after Gajim's key list): the three-way picker gave way to the trust word as a button opening a menu of Verified (`trusted`), Accepted (`trusted`, `blind: 1`) and Not trusted, with no Undecided; "Set all" became "Set all keys…" at the foot (`setAllLevel`, active keys only). `state/omemo.ts` (`omemoDevices(store, acc, jid)`, one controller per pair) and `views/trust-list.ts`: `<aim-trust-list .store .acc .jid ?own>`; `views/fingerprint.ts`: `<aim-fingerprint .value .note .ui ?colored>` (8-hex groups, in colour each by its first byte with `colored` in Qt's `columnsFor` columns, click copies with spaces, and fires `copy-fingerprint`). With `own`, this device's fingerprint, the blind-trust switch and "Other devices" head the list. The picker is tap-only (no drag).
 
 ### F2. Per-chat encryption switch — size S
 - **Qt behaviour:** a padlock in the composer, 1:1 only. It is drawn only once the state is known. Tap toggles; long-press or right-click opens a menu with "OMEMO keys…" (the contact page). When encryption is on, keys are fetched in advance once per chat per session.
@@ -699,7 +699,7 @@ What the client does with them:
   - `omemo prepare_chat {acc, jid}` — **notify only**: its reply shape blocks a request
   - Event `omemo Enabled {acc, jid, value}`; re-read on connected.
 - **JS:** missing. It only draws a 🔒 on rows with `encryption=="omemo"`.
-- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's).
+- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's). Since 2026-11-01 the padlock is in the chat header and its gestures are the other way round: a tap opens the OMEMO keys window (`encryption-info`), a right click, a long press or the context-menu key a two-entry selector, OMEMO or No encryption (chat-view.ts `#lockSelector`); a chat that cannot be encrypted keeps the tap menu that says why.
 
 ---
 

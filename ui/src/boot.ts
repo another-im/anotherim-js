@@ -38,6 +38,7 @@ import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
+import { installOmemoModeReset } from './state/omemo-mode-reset.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
 
 /**
@@ -232,6 +233,9 @@ export async function main(): Promise<void> {
     // A room's level and pin read back from its bookmark when another
     // client changes them (state/room-mirror.ts): the main window's alone.
     if (!beside) roomMirror(store).watch();
+    // The chats left on one OMEMO version put back to auto, once per
+    // account (state/omemo-mode-reset.ts): the main window's alone.
+    if (!beside) installOmemoModeReset(store);
     // The chat on screen as the phone locked opens again once the messages
     // are open (Android's silent reopen at the unlock, state/device-lock.ts).
     if (notifications) reopenLockChat(store, activate);

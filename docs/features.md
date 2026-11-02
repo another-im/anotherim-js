@@ -45,6 +45,12 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Encryption
 
 - OMEMO in chats and private group chats
+- OMEMO keys window: one row per key with its versions, last seen and a
+  colour-coded fingerprint; Verified, Accepted or Not trusted from the
+  trust word's menu; inactive keys under a fold
+- The header's padlock: a tap opens the OMEMO keys window; a right click,
+  a long press or the context-menu key chooses OMEMO or No encryption
+  (turning it off asks first)
 - Key verification by QR code
 - Telegram secret chats through the gateway (apps only)
 - Local store encrypted by default with the system keyring

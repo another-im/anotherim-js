@@ -82,13 +82,13 @@ describe("the account's own list", () => {
         const rows = [...root.querySelectorAll<HTMLElement>('.device')];
         expect(rows.map((r) => r.dataset.device)).toEqual(['12', '14', '15', '11', '13', '16', '17']);
         expect(rows.map((r) => r.querySelector('.seen')!.textContent!.trim())).toEqual([
-            '· Used today',
-            '· Silent for 3 days',
-            '· Silent for 8 days',
-            '· Silent for 40 days',
-            '· Not seen yet',
-            '· Not seen yet',
-            '· Not seen yet',
+            'Used today',
+            'Silent for 3 days',
+            'Silent for 8 days',
+            'Silent for 40 days',
+            'Not seen yet',
+            'Not seen yet',
+            'Not seen yet',
         ]);
     });
 

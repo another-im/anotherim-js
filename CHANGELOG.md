@@ -20,6 +20,26 @@ new words: the end-to-end tests find controls by their English labels.
   the settings list, "anotherim-js 0.7.20 (Linux, flatpak)" and
   "libtacky 1.1.18 (3d7e9f3a)", each copied with a tap; the app's
   certificates moved to the end of Accounts.
+- Encryption information is now "OMEMO keys", a key list like Gajim's:
+  each key on one row with its name, number and OMEMO version (Both,
+  OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint
+  with every group in its own colour. The trust word at the row's end
+  opens a menu: Verified (checked by you), Accepted (trusted, not
+  checked) or Not trusted. Renamed: the window's title "Encryption
+  information" is "OMEMO keys"; "Their devices" is "{name}'s keys";
+  "Set all" (a picker) is the button "Set all keys…"; "Clear inactive
+  devices" is "Remove unused keys…"; "Show {n} inactive devices" is the
+  fold "Inactive keys"; "Trusted, not verified" is "Accepted". The
+  three-glyph trust picker (Trust / Undecided / Don't trust) is gone.
+- The per-chat OMEMO versions choice (Auto, OMEMO 2 only, Legacy only)
+  and the version lines are gone from that window; a chat that was set
+  to one version is put back to automatic once.
+- The header's padlock swaps its two gestures: a tap (a left click) now
+  opens OMEMO keys, and a right click, a long press or the context-menu
+  key opens a small choice of "OMEMO" or "No encryption" (the old menu's
+  "OMEMO" switch and its "Encryption information…" entry are gone from
+  it). A chat that cannot be encrypted, such as one through a gateway,
+  keeps the padlock as it was.
 
 ## 0.7.21 — 2026-11-02
 
