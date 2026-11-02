@@ -310,7 +310,8 @@ export class AimSecretStart extends LitElement {
     @property({ attribute: false }) notes: Record<string, string> = {};
 
     override render() {
-        const row = this.store.state.chats.find((c) => c.jid === this.jid);
+        // This account's row: another account may know the same JID by another name.
+        const row = this.store.state.chats.find((c) => sameChat(c, this.acc, this.jid));
         const name = row?.name || this.jid;
         const tg = this.protocol === 'mtproto';
         return html`<aim-sheet data-sheet="secret-start" heading=${t('Start secret chat')}>

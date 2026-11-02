@@ -201,6 +201,23 @@ describe('starting one', () => {
         expect(transport.calls('otr', 'start').map(([a]) => a)).toEqual([{ acc: ACC, jid: CHAT }]);
     });
 
+    it("names the contact as this account knows them, not another account's row (audit 2026-11-02 U4-7)", async () => {
+        const { store } = await seededStore({
+            'ann@work.example': [chatRow({ jid: PEER, name: 'Mr Montague' })],
+            [ACC]: [contact()],
+        });
+        const sheet = document.createElement('aim-secret-start') as AimSecretStart;
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.jid = PEER;
+        sheet.devices = [ASKING, CHAT];
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        const caption = sheet.shadowRoot!.querySelector('.caption')!.textContent!;
+        expect(caption).toContain('Romeo');
+        expect(caption).not.toContain('Montague');
+    });
+
     it('says so when no device of theirs is online, and says a refusal in words', async () => {
         const { transport, store } = await world();
         const toast = vi.spyOn(store.ui, 'toast');
