@@ -140,8 +140,26 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   that is not there; the next opening of the app starts it again. A
   restart refused by the system (not exempt from battery optimisation,
   so no foreground start from the background) stops it the same way.
+- **The keepalive alarm** (`KeepaliveReceiver`, android-6). A foreground
+  service keeps the process, not the CPU: in Doze, and in plain
+  screen-off suspend, libtacky's own keepalive timer (90 s) does not fire,
+  and a mobile carrier's NAT that drops an idle flow after 5-30 minutes
+  leaves a dead socket that nobody notices until the screen goes on. While
+  the service runs, an inexact `AlarmManager.setAndAllowWhileIdle`
+  (`ELAPSED_REALTIME_WAKEUP`) fires about every 15 minutes
+  (`Background.KEEPALIVE_MS`; in Doze the system allows such an alarm at
+  most once per 9-15 minutes and may batch it into its own window), takes
+  a partial wake lock of at most 15 s (`KEEPALIVE_WAKE_MS`, released by
+  its timeout) and sends `conn network_changed`: a live stream is asked
+  for an `<r/>` or pinged, and redialled when the answer does not come
+  within its grace; a waiting reconnect dials at once. No exact alarm, no
+  `SCHEDULE_EXACT_ALARM`, nothing held between pokes; when NetworkWatch
+  knows there is no network the poke is skipped and the next one set.
 - **Battery.** More than push, less than polling; the sheet says so and
-  puts the distributor first.
+  puts the distributor first. The keepalive costs one radio wake-up per
+  quarter hour at most (a few hundred bytes each way); a delivered message
+  costs what it did before. A dead link is now noticed within that
+  window instead of at the next screen-on.
 
 ## The desktop background path
 

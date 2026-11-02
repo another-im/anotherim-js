@@ -67,6 +67,7 @@ object Robo {
     // The service's headless session (android-5) runs only where a test asks for it.
     ConnectedService.holding = false
     ConnectedService.runner = { }
+    KeepaliveReceiver.clock = { android.os.SystemClock.elapsedRealtime() }
     setStatic(DeviceLock::class.java, "watching", false)
     setStatic(DeviceLock::class.java, "closedAway", false)
     setStatic(DeviceLock::class.java, "hadActivity", false)

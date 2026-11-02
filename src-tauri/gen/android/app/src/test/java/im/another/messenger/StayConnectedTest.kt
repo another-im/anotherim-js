@@ -1,9 +1,11 @@
 package im.another.messenger
 
+import android.app.AlarmManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.PowerManager
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -17,23 +19,27 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowPowerManager
 import java.util.concurrent.TimeUnit
 
 /*
  * "Stay connected" without the activity (the shell audit of 2026-11-02):
  * back after a reboot, an update and the system's restart of the sticky
  * service, connected through the headless backend's session while no
- * activity is up (android-5). The backend is NativeFake's.
+ * activity is up (android-5), and poked by the keepalive alarm while it
+ * runs (android-6). The backend is NativeFake's.
  */
 @RunWith(RobolectricTestRunner::class)
 class StayConnectedTest {
   private val app get() = Robo.app
+  private val am get() = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
   @Before fun setUp() {
     Robo.reset()
     Robo.grantNotifications()
     ConnectedService.prefs(app).edit().clear().commit()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
+    KeepaliveReceiver.clock = { 1_000L }
   }
 
   private fun want(on: Boolean) {
@@ -85,7 +91,7 @@ class StayConnectedTest {
 
   @Test fun theReceiversAreDeclaredNotExported() {
     val pm = app.packageManager
-    for (cls in listOf(BootReceiver::class.java)) {
+    for (cls in listOf(BootReceiver::class.java, KeepaliveReceiver::class.java)) {
       val info = pm.getReceiverInfo(android.content.ComponentName(app, cls), 0)
       assertFalse(cls.simpleName, info.exported)
     }
@@ -204,5 +210,56 @@ class StayConnectedTest {
     assertEquals("no second backend", 0, NativeFake.attached)
     assertTrue(NativeFake.sent.isEmpty())
     assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  // -- the keepalive alarm ---------------------------------------------------------------
+
+  @Test fun theServiceSetsTheKeepaliveAndItsStopCancelsIt() {
+    val c = Robolectric.buildService(ConnectedService::class.java).create()
+    c.get().onStartCommand(Intent(app, ConnectedService::class.java), 0, 1)
+    val alarm = shadowOf(am).peekNextScheduledAlarm()!!
+    assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
+    assertEquals(1_000L + Background.KEEPALIVE_MS, alarm.triggerAtMs)
+    assertTrue("allowed while idle", alarm.isAllowWhileIdle)
+    assertEquals("one alarm, not a repeating one", 0L, alarm.intervalMs)
+    assertEquals(1, shadowOf(am).scheduledAlarms.size)
+    c.destroy()
+    assertTrue(shadowOf(am).scheduledAlarms.isEmpty())
+  }
+
+  @Test fun aPokeProbesTheStreamsHoldsAShortWakeLockAndSetsTheNext() {
+    ConnectedService.running = true
+    ShadowPowerManager.clearWakeLocks()
+    KeepaliveReceiver().onReceive(app, Intent(KeepaliveReceiver.ACTION))
+    waitForRequests(1)
+    assertEquals(listOf("conn network_changed {}"), NativeFake.requests)
+    val lock = ShadowPowerManager.getLatestWakeLock()!!
+    assertTrue(lock.isHeld)
+    assertFalse(shadowOf(lock).isReferenceCounted)
+    assertEquals(1_000L + Background.KEEPALIVE_MS, shadowOf(am).peekNextScheduledAlarm()!!.triggerAtMs)
+  }
+
+  @Test fun aPokeWithTheServiceGoneDoesNothingAndSetsNoMore() {
+    KeepaliveReceiver().onReceive(app, Intent(KeepaliveReceiver.ACTION))
+    Thread.sleep(100)
+    assertTrue(NativeFake.requests.isEmpty())
+    assertNull(ShadowPowerManager.getLatestWakeLock()?.takeIf { it.isHeld })
+    assertTrue(shadowOf(am).scheduledAlarms.isEmpty())
+  }
+
+  @Test fun offlineThePokeWaitsForTheNetworkButTheChainGoesOn() {
+    ConnectedService.running = true
+    Robo.setStatic(NetworkWatch::class.java, "watching", true)
+    // NetworkWatch's word: no network (a new state says offline until told).
+    assertFalse(NetworkWatch.online)
+    KeepaliveReceiver().onReceive(app, Intent(KeepaliveReceiver.ACTION))
+    Thread.sleep(100)
+    assertTrue(NativeFake.requests.isEmpty())
+    assertNotNull(shadowOf(am).peekNextScheduledAlarm())
+  }
+
+  private fun waitForRequests(n: Int) {
+    val deadline = System.currentTimeMillis() + 5_000
+    while (NativeFake.requests.size < n && System.currentTimeMillis() < deadline) Thread.sleep(10)
   }
 }

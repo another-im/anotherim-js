@@ -11,7 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- "Stay connected" comes back after a reboot (BootReceiver: BOOT_COMPLETED; an update's
-         MY_PACKAGE_REPLACED needs no permission). -->
+         MY_PACKAGE_REPLACED needs no permission), and its keepalive alarm holds a short wake lock
+         (KeepaliveReceiver; WAKE_LOCK is asked for below, for the calls). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Calls (docs/android-calls.md). The microphone and the camera are the
@@ -184,6 +185,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- The connected service's keepalive alarm (KeepaliveReceiver), set by an explicit PendingIntent. -->
+        <receiver
+            android:name=".KeepaliveReceiver"
+            android:exported="false" />
 
         <!-- The exported log, cache/logs only (LogFileProvider, res/xml/log_paths.xml). -->
         <provider

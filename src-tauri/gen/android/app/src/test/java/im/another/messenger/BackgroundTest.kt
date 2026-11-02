@@ -62,4 +62,21 @@ class BackgroundTest {
     assertEquals("no enabled account", Background.held(none))
   }
 
+  // -- android-6: the keepalive alarm ---------------------------------------------------
+
+  @Test fun theKeepaliveIsInexactAndNoMoreOftenThanAQuarterHour() {
+    assertEquals(15 * 60_000L, Background.KEEPALIVE_MS)
+    assertEquals(1_000L + 15 * 60_000L, Background.nextKeepalive(1_000L))
+    // The poke's wake lock: seconds, not minutes.
+    assertTrue(Background.KEEPALIVE_WAKE_MS in 1_000L..30_000L)
+    assertTrue(Background.KEEPALIVE_REQUEST != Background.NOTICE_ID)
+  }
+
+  @Test fun aPokeGoesOnlyWithTheServiceUpAndNotKnownOffline() {
+    assertTrue(Background.pokes(serviceUp = true, watching = true, online = true))
+    assertTrue("no callback: no knowing, so it pokes", Background.pokes(serviceUp = true, watching = false, online = false))
+    assertFalse(Background.pokes(serviceUp = true, watching = true, online = false))
+    assertFalse(Background.pokes(serviceUp = false, watching = true, online = true))
+    assertFalse(Background.pokes(serviceUp = false, watching = false, online = false))
+  }
 }

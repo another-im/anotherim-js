@@ -48,6 +48,9 @@ import kotlin.concurrent.thread
  * session cannot go on (the store shut, no account) the service stops
  * rather than announce a connection that does not exist; the next resume
  * starts it again.
+ *
+ * While it runs, the keepalive alarm (KeepaliveReceiver, android-6) wakes
+ * the app now and then to probe the streams.
  */
 class ConnectedService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
@@ -74,6 +77,7 @@ class ConnectedService : Service() {
       return START_NOT_STICKY
     }
     running = true
+    KeepaliveReceiver.schedule(this)
     session()
     return START_STICKY
   }
@@ -81,6 +85,7 @@ class ConnectedService : Service() {
   override fun onDestroy() {
     running = false
     holding = false
+    KeepaliveReceiver.cancel(this)
     super.onDestroy()
   }
 

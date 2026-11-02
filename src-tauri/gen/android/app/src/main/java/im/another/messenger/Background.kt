@@ -90,4 +90,38 @@ object Background {
   const val BEGIN_RETRY_MS = 5_000L
   const val BEGIN_RETRIES = 60
 
+  // -- the keepalive alarm (android-6) -------------------------------------------
+
+  /**
+   * How often the alarm pokes the connection while the service runs. A
+   * foreground service keeps the process, not the CPU: in Doze and in
+   * ordinary screen-off suspend libtacky's own keepalive timer (90 s, its
+   * `-ping-interval`) does not fire, and a carrier NAT that drops the idle
+   * flow (5-30 min on mobile) leaves a dead link nobody notices. An inexact
+   * AlarmManager.setAndAllowWhileIdle every 15 minutes (Doze stretches it
+   * to its own window, at least 9 minutes apart) wakes the app to probe:
+   * no exact alarm, no SCHEDULE_EXACT_ALARM.
+   */
+  const val KEEPALIVE_MS = 15 * 60_000L
+
+  /**
+   * The partial wake lock a poke holds, released by its own timeout: long
+   * enough for the probe (an `<r/>` or a ping) to be answered within its
+   * grace or found unanswered and the redial begun, and no longer.
+   */
+  const val KEEPALIVE_WAKE_MS = 15_000L
+
+  /** The alarm's PendingIntent request code. */
+  const val KEEPALIVE_REQUEST = 0x7f0a0003
+
+  /** When the next poke is due on the elapsed-realtime clock, from `now` on it. */
+  fun nextKeepalive(now: Long): Long = now + KEEPALIVE_MS
+
+  /**
+   * Whether a poke is sent: the service up in this process, and the network
+   * there as far as NetworkWatch knows (offline, `network_changed` would only
+   * dial into nothing; the network's own callback says when it is back).
+   * Without the callback registered there is no knowing, so it pokes.
+   */
+  fun pokes(serviceUp: Boolean, watching: Boolean, online: Boolean): Boolean = serviceUp && (!watching || online)
 }
