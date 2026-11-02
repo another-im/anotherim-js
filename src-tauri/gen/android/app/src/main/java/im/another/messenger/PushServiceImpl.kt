@@ -80,6 +80,7 @@ class PushServiceImpl : PushService() {
         Log.i(TAG, "push: the app is in front, its live session tells of it")
         return
       }
+      NoticeWords.install(context)
       val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
       // Who and how many, never what was said (PushNotices, push_notice.rs).
       val push = if (out.has("error")) null else PushNotices.fromOpen(out)

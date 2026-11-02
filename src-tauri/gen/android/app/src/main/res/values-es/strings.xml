@@ -15,4 +15,37 @@
     <string name="channel_call">Llamada en curso</string>
     <string name="channel_call_description">La llamada que está en curso</string>
     <string name="channel_missed">Llamadas perdidas</string>
+
+    <string name="channel_messages">Mensajes</string>
+    <string name="channel_messages_description">Mensajes nuevos y llamadas</string>
+    <string name="channel_quiet">Mensajes silenciosos</string>
+    <string name="channel_quiet_description">Mensajes enviados sin sonido</string>
+    <string name="channel_connection">Conexión</string>
+    <string name="channel_connection_description">Se muestra mientras another.im sigue conectado en segundo plano</string>
+    <string name="channel_saved">Archivos guardados</string>
+    <string name="channel_saved_description">Archivos guardados en Descargas</string>
+    <string name="connected_title">another.im está conectado</string>
+    <string name="connected_text">Los mensajes llegan mientras la app está en segundo plano.</string>
+    <string name="checking_messages">Buscando mensajes nuevos</string>
+    <string name="notice_you">Tú</string>
+    <string name="notice_new_message">Mensaje nuevo</string>
+    <string name="notice_mentioned">Te mencionó</string>
+    <string name="notice_mentioned_count">Te mencionó · %1$s</string>
+    <string name="notice_messages_from">%1$s de %2$s</string>
+    <string name="notice_open_to_answer">Abre another.im para responder.</string>
+    <plurals name="notice_new_messages">
+        <item quantity="one">%d mensaje nuevo</item>
+        <item quantity="many">%d mensajes nuevos</item>
+        <item quantity="other">%d mensajes nuevos</item>
+    </plurals>
+    <plurals name="notice_more_new_messages">
+        <item quantity="one">%d mensaje nuevo más</item>
+        <item quantity="many">%d mensajes nuevos más</item>
+        <item quantity="other">%d mensajes nuevos más</item>
+    </plurals>
+    <plurals name="notice_from_chats">
+        <item quantity="one">de %d chat</item>
+        <item quantity="many">de %d chats</item>
+        <item quantity="other">de %d chats</item>
+    </plurals>
 </resources>

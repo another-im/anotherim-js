@@ -189,7 +189,7 @@ object ChatNotices {
   }
 
   /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */
-  fun moreText(more: Int): String = if (more <= 1) "1 more new message" else "$more more new messages"
+  fun moreText(more: Int): String = NoticeWords.current.moreNewMessages(more)
 
   // -- the shade ---------------------------------------------------------------
 
@@ -221,13 +221,13 @@ object ChatNotices {
     if (notices.size < 2) return null
     val all = notices.toList()
     val total = all.sumOf { it.count }
-    return Summary(PushNotices.newMessages(total), "from ${all.size} chats", all.map(::line))
+    return Summary(PushNotices.newMessages(total), NoticeWords.current.fromChats(all.size), all.map(::line))
   }
 
   /** A chat's line in the summary: "Bob: hi" when read, "3 new messages from bob" when sealed. */
   fun line(n: Notice): String = when {
     n.readable -> "${n.title}: ${n.text}"
-    n.sealed >= 1 -> "${PushNotices.newMessages(n.sealed)} from ${n.title}"
+    n.sealed >= 1 -> NoticeWords.current.messagesFrom(PushNotices.newMessages(n.sealed), n.title)
     else -> n.title
   }
 

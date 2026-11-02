@@ -3,7 +3,6 @@ package im.another.messenger
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -81,23 +80,16 @@ object ShellNotifications {
     return NotificationManagerCompat.from(context).areNotificationsEnabled()
   }
 
+  /** The two message channels, named in the app's language (renamed when it changes). */
   private fun channel(context: Context) {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (nm.getNotificationChannel(CHANNEL) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
-          description = "New messages and calls"
-        }
-      )
+    NoticeWords.channel(nm, CHANNEL, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH) {
+      description = context.getString(R.string.channel_messages_description)
     }
-    if (nm.getNotificationChannel(QUIET_CHANNEL) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(QUIET_CHANNEL, "Quiet messages", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Messages sent without sound"
-          enableVibration(false)
-          setSound(null, null)
-        }
-      )
+    NoticeWords.channel(nm, QUIET_CHANNEL, context.getString(R.string.channel_quiet), NotificationManager.IMPORTANCE_LOW) {
+      description = context.getString(R.string.channel_quiet_description)
+      enableVibration(false)
+      setSound(null, null)
     }
   }
 
@@ -128,6 +120,7 @@ object ShellNotifications {
     ids: List<String> = emptyList(),
   ) {
     if (!allowed(context)) return
+    NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
@@ -150,6 +143,7 @@ object ShellNotifications {
   @Synchronized
   fun sealAll(context: Context) {
     sealing = true
+    NoticeWords.install(context)
     SavedFiles.sealAll(context)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
@@ -223,6 +217,7 @@ object ShellNotifications {
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
   ): Boolean {
     if (!allowed(context)) return false
+    NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     // The live session (or an earlier push) told of this message already
     // (PushNotices.told): nothing to add, whether its notice still shows,
@@ -251,6 +246,7 @@ object ShellNotifications {
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
   ) {
     if (!allowed(context)) return
+    NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
@@ -300,7 +296,7 @@ object ShellNotifications {
 
   /** A readable notice's messages: a room's under its name, each by its sender; a 1:1's by the chat. */
   private fun messaging(n: ChatNotices.Notice): NotificationCompat.MessagingStyle {
-    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName(NoticeWords.current.you()).build())
     val room = n.lines.any { it.sender.isNotEmpty() }
     if (room) {
       style.setConversationTitle(n.title)

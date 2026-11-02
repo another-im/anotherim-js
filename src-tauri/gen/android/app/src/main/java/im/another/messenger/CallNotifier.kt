@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -48,38 +47,27 @@ import androidx.core.content.ContextCompat
 class CallNotifier(private val context: Context) : CallUi {
   private fun channels() {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (nm.getNotificationChannel(CHANNEL_RINGING) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_RINGING, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH).apply {
-          description = context.getString(R.string.channel_calls_description)
-          setSound(
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            AudioAttributes.Builder()
-              .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-              .build(),
-          )
-          enableVibration(true)
-          vibrationPattern = longArrayOf(0, 1000, 1000)
-          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
+    // Named in the app's language, renamed when it changes (NoticeWords.channel).
+    NoticeWords.channel(nm, CHANNEL_RINGING, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH) {
+      description = context.getString(R.string.channel_calls_description)
+      setSound(
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build(),
       )
+      enableVibration(true)
+      vibrationPattern = longArrayOf(0, 1000, 1000)
+      lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     }
-    if (nm.getNotificationChannel(CHANNEL_ONGOING) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ONGOING, context.getString(R.string.channel_call), NotificationManager.IMPORTANCE_LOW).apply {
-          description = context.getString(R.string.channel_call_description)
-          setSound(null, null)
-          enableVibration(false)
-          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
-      )
+    NoticeWords.channel(nm, CHANNEL_ONGOING, context.getString(R.string.channel_call), NotificationManager.IMPORTANCE_LOW) {
+      description = context.getString(R.string.channel_call_description)
+      setSound(null, null)
+      enableVibration(false)
+      lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     }
-    if (nm.getNotificationChannel(CHANNEL_MISSED) == null) {
-      nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_MISSED, context.getString(R.string.channel_missed), NotificationManager.IMPORTANCE_DEFAULT)
-      )
-    }
+    NoticeWords.channel(nm, CHANNEL_MISSED, context.getString(R.string.channel_missed), NotificationManager.IMPORTANCE_DEFAULT)
   }
 
   private fun activity(code: Int, intent: Intent): PendingIntent =

@@ -15,4 +15,34 @@
     <string name="channel_call">Käimasolev kõne</string>
     <string name="channel_call_description">Parajasti käiv kõne</string>
     <string name="channel_missed">Vastamata kõned</string>
+
+    <string name="channel_messages">Sõnumid</string>
+    <string name="channel_messages_description">Uued sõnumid ja kõned</string>
+    <string name="channel_quiet">Vaiksed sõnumid</string>
+    <string name="channel_quiet_description">Ilma helita saadetud sõnumid</string>
+    <string name="channel_connection">Ühendus</string>
+    <string name="channel_connection_description">Näidatakse, kui another.im on taustal ühenduses</string>
+    <string name="channel_saved">Salvestatud failid</string>
+    <string name="channel_saved_description">Allalaadimistesse salvestatud failid</string>
+    <string name="connected_title">another.im on ühendatud</string>
+    <string name="connected_text">Sõnumid saabuvad ka siis, kui rakendus on taustal.</string>
+    <string name="checking_messages">Uute sõnumite kontrollimine</string>
+    <string name="notice_you">Sina</string>
+    <string name="notice_new_message">Uus sõnum</string>
+    <string name="notice_mentioned">Mainis sind</string>
+    <string name="notice_mentioned_count">Mainis sind · %1$s</string>
+    <string name="notice_messages_from">%2$s: %1$s</string>
+    <string name="notice_open_to_answer">Vastamiseks ava another.im.</string>
+    <plurals name="notice_new_messages">
+        <item quantity="one">%d uus sõnum</item>
+        <item quantity="other">%d uut sõnumit</item>
+    </plurals>
+    <plurals name="notice_more_new_messages">
+        <item quantity="one">Veel %d uus sõnum</item>
+        <item quantity="other">Veel %d uut sõnumit</item>
+    </plurals>
+    <plurals name="notice_from_chats">
+        <item quantity="one">%d vestlusest</item>
+        <item quantity="other">%d vestlusest</item>
+    </plurals>
 </resources>

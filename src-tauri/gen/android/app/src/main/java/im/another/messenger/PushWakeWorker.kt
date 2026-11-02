@@ -52,7 +52,7 @@ class PushWakeWorker(context: Context, params: WorkerParameters) : Worker(contex
     ConnectedService.channel(ctx)
     val n = NotificationCompat.Builder(ctx, Background.CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
-      .setContentTitle("Checking for new messages")
+      .setContentTitle(ctx.getString(R.string.checking_messages))
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)
       .setSilent(true)
