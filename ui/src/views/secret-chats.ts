@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isPm } from '../state/muc-pm.js';
-import { isMtproto } from '../state/mtproto.js';
+import { isMtproto, mtproto } from '../state/mtproto.js';
 import { refusal, secretChats } from '../state/otr.js';
 import { bareJid, isSecret, isVerified, otrGroups, resourceOf, secretName, secretRow } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -19,6 +19,7 @@ import { secretLock, secretLockStyles } from './secret-lock.js';
 import { sharedStyles } from './shared-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { trustText } from './secret-words.js';
+import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './secret-bar.js';
 import './sheet.js';
 
@@ -156,6 +157,7 @@ export class AimSecretStart extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        experimentalBadgeStyles,
         css`
             :host {
                 display: contents;
@@ -184,22 +186,35 @@ export class AimSecretStart extends LitElement {
     @property({ type: String }) acc = '';
     /** The contact's bare JID. */
     @property({ type: String }) jid = '';
-    /** Their online full JIDs, most available first (`otr resources`). */
+    /** Their online full JIDs, most available first (`otr resources`, `mtproto devices`). */
     @property({ attribute: false }) devices: string[] = [];
+    /**
+     * Which secret chat starts: `otr` (OTR, `otr start`) or `mtproto` (a
+     * Telegram-style one, experimental: `mtproto start` with the device).
+     */
+    @property({ type: String }) protocol: 'otr' | 'mtproto' = 'otr';
+    /** A line per device under its name (the app and presence); its full JID where there is none. */
+    @property({ attribute: false }) notes: Record<string, string> = {};
 
     override render() {
         const row = this.store.state.chats.find((c) => c.jid === this.jid);
         const name = row?.name || this.jid;
-        return html`<aim-sheet heading=${t('Start secret chat')}>
-            <p class="caption">${t('A secret chat is with one device of {name}’s, and is kept on this device only. Which device?', { name })}</p>
+        const tg = this.protocol === 'mtproto';
+        return html`<aim-sheet heading=${tg ? t('Start Telegram-style secret chat') : t('Start secret chat')}>
+            <p class="caption">
+                ${tg
+                    ? html`${experimentalBadge()}
+                      ${t('A Telegram-style secret chat is with one device of {name}’s, and is kept on this device only. Which device?', { name })}`
+                    : t('A secret chat is with one device of {name}’s, and is kept on this device only. Which device?', { name })}
+            </p>
             <ul class="rows">
                 ${this.devices.map(
                     (full) => html`<li>
                         <button class="pick device" data-jid=${full} @click=${() => this.#pick(full)}>
-                            ${icon('lock', 18)}
+                            ${icon(tg ? 'secretChat' : 'lock', 18)}
                             <span>
                                 <strong>${resourceOf(full) || full}</strong>
-                                <small>${full}</small>
+                                <small>${this.notes[full] || full}</small>
                             </span>
                         </button>
                     </li>`,
@@ -212,7 +227,8 @@ export class AimSecretStart extends LitElement {
 
     #pick(full: string) {
         this.#close();
-        void secretChats(this.store).start(this.acc, full);
+        if (this.protocol === 'mtproto') void mtproto(this.store).start(this.acc, full, true);
+        else void secretChats(this.store).start(this.acc, full);
     }
 
     #close = () => {
@@ -223,7 +239,16 @@ export class AimSecretStart extends LitElement {
 registerSheet('secret-start', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const devices = Array.isArray(props.devices) ? props.devices.map(String) : [];
-    return html`<aim-secret-start .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .devices=${devices}></aim-secret-start>`;
+    const protocol = props.protocol === 'mtproto' ? 'mtproto' : 'otr';
+    const notes = props.notes && typeof props.notes === 'object' && !Array.isArray(props.notes) ? (props.notes as Record<string, string>) : {};
+    return html`<aim-secret-start
+        .store=${store}
+        .acc=${acc}
+        .jid=${String(props.jid ?? '')}
+        .devices=${devices}
+        .protocol=${protocol}
+        .notes=${notes}
+    ></aim-secret-start>`;
 });
 
 /**

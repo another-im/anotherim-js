@@ -9,10 +9,10 @@ import { lockLabel, lockTone } from '../state/secret-chat.js';
  * of 'group chat' indicator"). The colour is the trust in the peer's key --
  * `--lock-unverified`, `--lock-smp` or `--lock-manual` (styles/theme.css)
  * -- and the words say the same for a tooltip and a screen reader, since a
- * colour alone tells nothing to someone who cannot see it.
+ * colour alone tells nothing to someone who cannot see it. A
+ * Telegram-style secret chat wears it too, in its own words (`label`).
  */
-export function secretLock(trust: string | undefined, size = 14): TemplateResult {
-    const label = lockLabel(trust);
+export function secretLock(trust: string | undefined, size = 14, label = lockLabel(trust)): TemplateResult {
     return html`<span class="secret-lock secret-lock--${lockTone(trust)}" role="img" aria-label=${label} title=${label}
         >${icon('lock', size)}</span
     >`;
