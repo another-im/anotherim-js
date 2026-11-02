@@ -462,6 +462,45 @@ describe('notifications', () => {
             [keyFor(ACC, ASKING), 'Secret chat', 'Someone asks for a secret chat'],
         ]);
     });
+
+    it('keep a quiet message quiet and carry its ids (audit 2026-11-02 UI2-4)', async () => {
+        const { transport, store } = await world();
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        transport.event('notify', 'Notify', { acc: ACC, jid: CHAT, body: 'Secret message', nick: 'Romeo', unread: 1, silent: true, id: 'o-1', server_id: 's-1' });
+        expect(n.shown).toHaveLength(1);
+        expect(n.shown[0]![1]).toMatchObject({ title: 'Secret chat', body: 'Secret message', silent: true, ids: ['o-1', 's-1'] });
+    });
+
+    it('name no full JID for a 1:1 message whose row has not come yet, and leave a room PM alone (UI2-4)', async () => {
+        const ROOM = 'pond@conference.example.net';
+        const { transport, store } = await world([contact(), chatRow({ jid: `${ROOM}?join`, groupchat: true, name: 'Pond' })]);
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        transport.event('notify', 'Notify', { acc: ACC, jid: `${PEER}/tablet`, body: 'Secret message', nick: 'Romeo', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ACC, jid: `${ROOM}/reed`, body: 'hi', nick: 'reed', unread: 1 });
+        expect(n.shown.map(([, a]) => [a.title, a.body, a.icon])).toEqual([
+            ['Secret chat', 'Secret message', undefined],
+            [expect.stringContaining('reed'), 'hi', undefined],
+        ]);
+        expect(n.shown[0]![1].title).not.toContain(PEER);
+    });
+
+    it("obey the contact's mute and the pending row's for a request (UI2-3)", async () => {
+        const muted: Partial<ChatEntry> = { muted: true };
+        const quietContact = { ...contact(), ...muted };
+        for (const rows of [
+            [quietContact, secret(ASKING, 'pending')],
+            [contact(), secret(ASKING, 'pending', 'untrusted', muted)],
+        ]) {
+            const { transport, store } = await world(rows);
+            const n = new Recorder();
+            new Notifications(store, n, () => false);
+            await flush();
+            transport.event('otr', 'Request', { acc: ACC, jid: ASKING, name: 'Romeo' });
+            expect(n.shown).toEqual([]);
+        }
+    });
 });
 
 describe('the mock', () => {

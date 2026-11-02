@@ -10,6 +10,7 @@ import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './pr
 import { t, tn } from '../i18n/index.js';
 import { addressText, plainName, withAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
+import { bareJid as bareOf } from './secret-chat.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -339,9 +340,23 @@ export class Notifications {
             // A secret chat's notice names neither the message nor its
             // sender, nor shows their picture: "Secret message" under
             // "Secret chat", as libtacky's own body says (OTR, this device
-            // only; a lock screen is no place for it).
-            if (row?.kind === 'secret') {
-                this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Secret message'), unread, mention: false });
+            // only; a lock screen is no place for it). A quiet message stays
+            // quiet and its ids go with it, as on the ordinary path. A 1:1
+            // whose row has not come yet (rows arrive batched) is one too
+            // when its JID has a device and no room in the list is its
+            // bare part: never a device's full JID on a lock screen (audit
+            // 2026-11-02 UI2-4).
+            if (row ? row.kind === 'secret' : this.#unknownDevice(acc, jid)) {
+                this.#deliver(keyFor(acc, jid), {
+                    acc,
+                    jid,
+                    title: t('Secret chat'),
+                    body: t('Secret message'),
+                    unread,
+                    mention: false,
+                    ...(flag(args.silent) ? { silent: true } : {}),
+                    ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                });
                 return;
             }
             const room = !!row?.groupchat;
@@ -482,6 +497,11 @@ export class Notifications {
             const acc = str(args.acc);
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready() || focused()) return;
+            // A contact the user muted asks quietly: neither the pending
+            // row nor the contact's ordinary chat being muted lets it sound
+            // (audit 2026-11-02 UI2-3).
+            const muted = mutes(this.#store);
+            if (muted.silences(acc, jid, false) || muted.silences(acc, bareOf(jid), false)) return;
             this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Someone asks for a secret chat'), unread: 0, mention: false });
         };
         for (const name of ['Request', '<Request>']) store.backend.on('otr', name, onSecretRequest);
@@ -508,6 +528,17 @@ export class Notifications {
         const at = Number(args.timestamp);
         if (!Number.isFinite(at) || at <= 0) return true;
         return this.#clock.now() - at / 1000 < SEALED_FRESH_MS;
+    }
+
+    /**
+     * Whether `jid`, with no row in the list, is a contact's device (a
+     * secret chat's row still on its way) rather than a room's member: a
+     * resource, no `?join`, and no room in the list at its bare part.
+     */
+    #unknownDevice(acc: string, jid: string): boolean {
+        if (!jid.includes('/') || jid.endsWith('?join')) return false;
+        const bare = bareOf(jid);
+        return !this.#store.state.chats.some((c) => !!c.groupchat && roomOf(c.jid) === bare && (!c.acc || c.acc === acc));
     }
 
     /** Whether a message of `jid` is for the open chat while a media viewer lies over it. */
