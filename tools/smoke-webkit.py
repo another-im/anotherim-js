@@ -506,6 +506,8 @@ OTR_BAR = f"{CHAT}.querySelector('aim-secret-bar').shadowRoot"
 OTR_GATE = f"{CHAT}.querySelector('aim-secret-gate').shadowRoot"
 OTR_VERIFY = sheet('aim-secret-verify')
 OTR_START = sheet('aim-secret-start')
+# The one "Start secret chat" in an open menu (secret-chats.ts).
+SECRET_START_ITEM = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start secret chat')"
 OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .secret-lock')"
 # The lock's colour is its trust's palette token, not the words'.
 OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && getComputedStyle(el).color === "
@@ -513,7 +515,6 @@ OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && 
 OTR_TYPE = ("((root, sel, v) => { const i = root.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input')); })")
 # Telegram-style secret chats with an XMPP contact (experimental; mock/mtproto.ts):
 # Pavel's two devices and Mira's one speak libtacky's direct mode.
-TG_START = 'Start Telegram-style secret chat (experimental)'
 TG_DIRECT_OFFER = 'pavel@another.im/mtproto-4242'
 TG_OPEN_MIRA = ("anotherim.backend.request('mtproto', 'start', { acc: 'ann@another.im', jid: 'mira@example.org/desk' })"
                 ".then((c) => { anotherim.backend.notify('mock', 'mtprotoPeerAccepts', { chat: c }); return anotherim.store.openChat(c); })")
@@ -1551,7 +1552,7 @@ SCREENS = [
         ('Escape puts the name back and the page stays', f"!{CI}.querySelector('.head .name-input') && !!{CI}.querySelector('.head .rename')"),
         # Pin chat on More (the user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that").
         f"{CI}.querySelector('.tile.more').click()",
-        ('More offers Mute… and then Pin chat, the chat menus\' own entries, after the secret chats\' starts; four tiles, no Mute among them (the user, 2026-10-25)', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => !x.startsWith('Start secret chat') && !x.startsWith('Start Telegram-style secret chat')); return l[0] === 'Mute…' && (l[1] === 'Pin chat' || l[1] === 'Unpin chat') && {CI}.querySelectorAll('.tiles .tile').length === 4 && !{CI}.querySelector('.tile.mute'); }})()"),
+        ('More offers Mute… and then Pin chat, the chat menus\' own entries, after the secret chats\' starts; four tiles, no Mute among them (the user, 2026-10-25)', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => !x.startsWith('Start secret chat')); return l[0] === 'Mute…' && (l[1] === 'Pin chat' || l[1] === 'Unpin chat') && {CI}.querySelectorAll('.tiles .tile').length === 4 && !{CI}.querySelector('.tile.mute'); }})()"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
         ('Mute… opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
     ]),
@@ -2019,17 +2020,23 @@ SCREENS = [
     ]),
     # Telegram-style secret chats between two XMPP contacts (the user,
     # 2026-10-26: "telegram secret chats between two XMPP contacts - why
-    # not?"), experimental: started only from the menu, with one device
-    # picked, the key compared by its picture before it counts as verified.
+    # not?"), experimental: started only from the menu -- since 2026-11-02
+    # the one "Start secret chat"'s own menu (a right click, a long press),
+    # where Pavel's devices announcing OTR too make OTR the tap's -- with one
+    # device picked, the key compared by its picture before it counts as
+    # verified.
     ('tgstyle start', 1100, 720, [
         OPEN_PAVEL,
         "",
         f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
         "",
-        ("Pavel's chat menu offers the Telegram-style one beside Start secret chat", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return l.includes('{TG_START}') && l.includes('Start secret chat'); }})()"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === '{TG_START}').click()",
+        ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
+        f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ("two devices: OTR's picker in its Telegram-style form asks which, with the badge, the app and the presence", f"(() => {{ const r = {OTR_START}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Start Telegram-style secret chat' && !!r.querySelector('.caption .exp-badge') && [...r.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop' && [...r.querySelectorAll('button.device small')].map((s) => s.textContent).join() === 'Another IM · Online,Another IM · Away'; }})()"),
+        ("a right click lists both kinds under its title, OTR the tap's, the Telegram-style one open and experimental", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.map((x) => (x.querySelector('.line1') ?? x.querySelector('.label')).textContent.trim()).join() === 'OTR secret chat,Telegram-style secret chat' && b[0].getAttribute('aria-checked') === 'true' && b[1].getAttribute('aria-checked') === 'false' && !b[0].disabled && !b[1].disabled && b[1].querySelector('.line2').textContent === 'Experimental'; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
+        "",
+        ("two devices: OTR's picker in its Telegram-style form asks which, with the badge, the app and the presence", f"(() => {{ const r = {OTR_START}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Start secret chat' && !!r.querySelector('.caption .exp-badge') && [...r.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop' && [...r.querySelectorAll('button.device small')].map((s) => s.textContent).join() === 'Another IM · Online,Another IM · Away'; }})()"),
         ('the picker fits', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"[...{OTR_START}.querySelectorAll('button.device')][1].click()",
         "",
@@ -2082,8 +2089,9 @@ SCREENS = [
         "",
         f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
         "",
-        ("Pavel's chat menu offers Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Start secret chat')"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start secret chat').click()",
+        ("Pavel's chat menu offers Start secret chat", f"!!{SECRET_START_ITEM}"),
+        # A tap: Pavel's devices announce OTR (urn:tacky:otr:0), so OTR.
+        f"{SECRET_START_ITEM}.click()",
         "",
         ('online on two devices: the picker asks which, phone and laptop', f"[...{OTR_START}.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop'"),
         ('the picker fits', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
@@ -2148,6 +2156,27 @@ SCREENS = [
         "anotherim.store.ui.open('secret-start', { acc: 'ann@another.im', jid: 'pavel@another.im', devices: ['pavel@another.im/phone', 'pavel@another.im/laptop'] })",
         "",
         ('the device picker fits a phone', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{OTR_START}.querySelectorAll('button.device')].every((d) => d.getBoundingClientRect().right <= innerWidth); }})()"),
+    ]),
+    # The one "Start secret chat" on a phone: a finger held on it opens its
+    # own menu of kinds (the user, 2026-11-02: "right click/long tap to it
+    # allows to open any supported type"), and the lift picks nothing.
+    ('secret start phone', 380, 720, [
+        OPEN_PAVEL,
+        "",
+        f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
+        "",
+        ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
+        f"(() => {{ const b = {SECRET_START_ITEM}; window.__smokeHeld = b; const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: r.left + 20, clientY: r.top + 10, bubbles: true, composed: true, cancelable: true }})); }})()",
+        "",
+        ("held: the kinds' menu in its place, titled, OTR the tap's, on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 2 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
+        "(() => { const b = window.__smokeHeld; b.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, composed: true, cancelable: true })); const e = new Event('touchend', { bubbles: true, composed: true, cancelable: true }); b.dispatchEvent(e); window.__smokeLift = e.defaultPrevented; })()",
+        "",
+        ('the lift is swallowed', "window.__smokeLift === true"),
+        ('the menu stays', f"!!{OVERLAYS}.querySelector('.menu .menu-title')"),
+        ('nothing started', f"!{OVERLAYS}.querySelector('aim-secret-start')"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+        "",
+        ('OTR picked: its picker asks which of the two devices', f"[...{OTR_START}.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop'"),
     ]),
     ('pwa', 1100, 720, [
         ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),

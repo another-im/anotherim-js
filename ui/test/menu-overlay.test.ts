@@ -229,3 +229,64 @@ describe('the popup menu and a resized window', () => {
         expect(store.ui.state.menu).toBeNull();
     });
 });
+
+describe("an item's own menu (context)", () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const pointer = (target: EventTarget, type: string, pointerType: string, x = 50, y = 60) => {
+        const e = new PointerEvent(type, { pointerType, pointerId: 3, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true });
+        target.dispatchEvent(e);
+        return e;
+    };
+    const kinds: MenuItem[] = [
+        { label: 'OTR secret chat', checked: true, run: () => undefined },
+        { label: 'Telegram-style secret chat', disabled: true, subtitle: 'No device of theirs takes it', run: () => undefined },
+    ];
+
+    it('opens on a long press of a finger in the menu\'s place, titled by the item, and the lift starts nothing', async () => {
+        const { store, open, buttons, overlays } = await mounted();
+        let tapped = 0;
+        // Third of three: the kinds' menu has two, so the held button leaves the page.
+        await open([
+            { label: 'Search this chat', icon: 'search', run: () => undefined },
+            { label: 'Details…', icon: 'info', run: () => undefined },
+            { label: 'Start secret chat', icon: 'lock', context: kinds, run: () => tapped++ },
+        ]);
+        const item = buttons()[2]!;
+        pointer(item, 'pointerdown', 'touch');
+        await wait(560);
+        expect(store.ui.state.menu?.title).toBe('Start secret chat');
+        expect(store.ui.state.menu?.items.map((i) => i.label)).toEqual(['OTR secret chat', 'Telegram-style secret chat']);
+        await overlays.updateComplete;
+        expect(buttons().map((b) => b.disabled)).toEqual([false, true]);
+        expect(buttons()[1]!.querySelector('.line2')!.textContent).toBe('No device of theirs takes it');
+        expect(item.isConnected).toBe(false);
+        // The lift: its touchend is cancelled, so no tap lands on what is under the finger now.
+        pointer(item, 'pointerup', 'touch');
+        const end = new Event('touchend', { bubbles: true, composed: true, cancelable: true });
+        item.dispatchEvent(end);
+        expect(end.defaultPrevented).toBe(true);
+        expect(tapped).toBe(0);
+    });
+
+    it('opens on a right click too, and not on a mouse held down, a finger that moves or one lifted early', async () => {
+        const { store, open, buttons } = await mounted();
+        await open([{ label: 'Start secret chat', icon: 'lock', context: kinds, run: () => undefined }]);
+        const title = () => store.ui.state.menu?.title;
+        pointer(buttons()[0]!, 'pointerdown', 'mouse');
+        await wait(560);
+        expect(title()).toBeUndefined();
+        pointer(buttons()[0]!, 'pointerdown', 'touch');
+        pointer(buttons()[0]!, 'pointermove', 'touch', 80, 60);
+        await wait(560);
+        expect(title()).toBeUndefined();
+        pointer(buttons()[0]!, 'pointerdown', 'touch');
+        await wait(200);
+        pointer(buttons()[0]!, 'pointerup', 'touch');
+        await wait(400);
+        expect(title()).toBeUndefined();
+        const cm = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        buttons()[0]!.dispatchEvent(cm);
+        expect(cm.defaultPrevented).toBe(true);
+        expect(title()).toBe('Start secret chat');
+    });
+});

@@ -195,10 +195,9 @@ describe('pinned chats', () => {
             // "Threads…" only with "Use threads" on.
             'Details…',
             'Pin chat',
-            // An OTR secret chat, with one of Pavel's devices.
+            // A secret chat, with one of Pavel's devices: OTR or, as his
+            // devices speak it, a Telegram-style one, from its own menu.
             'Start secret chat',
-            // A Telegram-style one (experimental): Pavel's devices speak it.
-            'Start Telegram-style secret chat (experimental)',
             'Mute…',
             'Close chat',
         ]);

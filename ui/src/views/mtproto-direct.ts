@@ -1,9 +1,5 @@
 import { css, html, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
-import { mtproto } from '../state/mtproto.js';
-import type { Store } from '../state/store.js';
-import type { MenuItem } from '../state/ui.js';
-import { contribute } from './menus.js';
 
 /*
  * Telegram-style secret chats with an XMPP contact (libtacky's `mtproto`
@@ -11,11 +7,12 @@ import { contribute } from './menus.js';
  * user, 2026-10-26: "Among OTR we can try to add mtproto pfs for test
  * purposes and for lulz - yes, telegram secret chats between two XMPP
  * contacts - why not?"). The chat itself is a Telegram secret chat's row,
- * bar and key sheet (e2e-bar.ts, e2e-key-sheet.ts); what is its own is here:
- * the start entry beside "Start secret chat" (OTR), never automatic, which
- * asks which device through OTR's picker (aim-secret-start, `protocol`
- * mtproto) when there are several; and the "Experimental" badge it wears
- * wherever it is named.
+ * bar and key sheet (e2e-bar.ts, e2e-key-sheet.ts); it is started from the
+ * one "Start secret chat" (secret-chats.ts: a tap when the contact
+ * announces it and not OTR, or its own menu), never automatically, and asks
+ * which device through OTR's picker (aim-secret-start, `protocol` mtproto)
+ * when there are several. What is its own here is the "Experimental" badge
+ * it wears wherever it is named.
  */
 
 /** The "Experimental" pill: on the row, in the header's line, the bar and the sheets. */
@@ -41,16 +38,3 @@ export const experimentalBadgeStyles = css`
     }
 `;
 
-/** "Start Telegram-style secret chat (experimental)" on a contact whose device speaks it. */
-function startEntry(store: Store, acc: string, jid: string): MenuItem | null {
-    if (!mtproto(store).directCapable(acc, jid)) return null;
-    return {
-        label: t('Start Telegram-style secret chat (experimental)'),
-        icon: 'secretChat',
-        run: () => void mtproto(store).startDirect(acc, jid),
-    };
-}
-
-contribute('chat-header', 111, ({ acc, chat }, store) => [startEntry(store, acc, chat.jid)]);
-contribute('chat-row', 156, ({ acc, chat }, store) => [startEntry(store, acc, chat.jid)]);
-contribute('contact-info', 91, ({ acc, jid, kind }, store) => [kind === 'contact' && startEntry(store, acc, jid)]);

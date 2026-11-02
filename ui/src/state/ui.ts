@@ -101,7 +101,8 @@ export interface MenuItem {
     /**
      * A menu of its own, in this menu's place, on a right-click, a long
      * press or the context-menu key: an account's "Open in this window" and
-     * "Open in new window" in the account menu.
+     * "Open in new window" in the account menu, every kind of secret chat
+     * under "Start secret chat" (secret-chats.ts).
      */
     context?: MenuItem[];
     run: () => void;
