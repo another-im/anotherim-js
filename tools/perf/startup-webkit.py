@@ -12,6 +12,9 @@ launch with the files in the OS cache), and measures from navigation start:
            mostly the module graph's parse, compile and evaluation);
 - defined: aim-app-shell defined, i.e. boot's module graph fetched, parsed,
            compiled and evaluated;
+- chats:   the frame the store first holds chats (the backend answered:
+           here the mock, in the shells libtacky) -- so list - chats is the
+           first list's render and layout;
 - list:    the first chat-list row in a frame (requestAnimationFrame polls),
            the first useful paint;
 - busy:    the main thread's busy time up to `list` (a MessageChannel loop;
@@ -19,7 +22,7 @@ launch with the files in the OS cache), and measures from navigation start:
            single block, which is mostly the module graph's evaluation;
 - js:      bytes of script the page fetched up to `list`.
 
-    python3 tools/perf/startup-webkit.py [build/ui-mock]   (STARTUP_REPS=9)
+    python3 tools/perf/startup-webkit.py [build/ui-mock [other-tree ...]]   (STARTUP_REPS=9)
 
 Each run's numbers go to stdout, then the median and the spread (min..max)
 of each, and the load average. Nothing is asserted: a benchmark.
@@ -39,11 +42,16 @@ import atexit
 
 print = functools.partial(print, flush=True)  # noqa: A001
 
-root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'build/ui-mock').resolve()
-if not (root / 'index.html').exists():
-    sys.exit(f'{root}/index.html is missing; run `make build-mock` first')
+# Several trees (A B ...) are run in turn, A B A B ..., so a machine whose
+# load changes under the runs weighs on each alike.
+roots = [pathlib.Path(a).resolve() for a in (sys.argv[1:] or ['build/ui-mock'])]
+for root in roots:
+    if not (root / 'index.html').exists():
+        sys.exit(f'{root}/index.html is missing; run `make build-mock` first')
 REPS = int(os.environ.get('STARTUP_REPS') or 9)
 QUERY = os.environ.get('STARTUP_QUERY') or '?backend=mock&quiet'
+# STARTUP_LANG=ru: the page in that language (its pack is a chunk of its own, loaded before boot).
+LANG = os.environ.get('STARTUP_LANG') or ''
 
 
 def free_display() -> int:
@@ -66,18 +74,21 @@ os.environ['GDK_BACKEND'] = 'broadway'
 os.environ['BROADWAY_DISPLAY'] = f':{display}'
 
 
-class Quiet(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *a, **kw):
-        super().__init__(*a, directory=str(root), **kw)
+def serve(root: pathlib.Path) -> str:
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(root), **kw)
 
-    def log_message(self, *a):
-        pass
+        def log_message(self, *a):
+            pass
+
+    Quiet.extensions_map['.js'] = 'text/javascript'
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f'http://127.0.0.1:{server.server_address[1]}/{QUERY}'
 
 
-Quiet.extensions_map['.js'] = 'text/javascript'
-server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
-threading.Thread(target=server.serve_forever, daemon=True).start()
-url = f'http://127.0.0.1:{server.server_address[1]}/{QUERY}'
+urls = [serve(root) for root in roots]
 
 import gi  # noqa: E402
 
@@ -92,7 +103,7 @@ Gtk.Settings.get_default().set_property('gtk-xft-dpi', 96 * 1024)
 Gdk.Screen.get_default().set_resolution(96.0)
 
 PROBE = r"""
-try { localStorage.setItem('anotherim.theme', 'night'); localStorage.setItem('anotherim.delivery.seen', '1') } catch (e) {}
+try { localStorage.setItem('anotherim.theme', 'night'); localStorage.setItem('anotherim.delivery.seen', '1'); if ('@LANG@') localStorage.setItem('anotherim.language', '@LANG@') } catch (e) {}
 (() => {
     const S = window.__startup = { busy: [], last: performance.now(), on: true };
     const ch = new MessageChannel();
@@ -105,6 +116,8 @@ try { localStorage.setItem('anotherim.theme', 'night'); localStorage.setItem('an
     ch.port2.postMessage(0);
     customElements.whenDefined('aim-app-shell').then(() => { S.defined = performance.now(); });
     const frame = () => {
+        const a = window.anotherim;
+        if (!S.chats && a && a.store && a.store.state.chats.length) S.chats = performance.now();
         const shell = document.querySelector('aim-app-shell');
         const list = shell && shell.shadowRoot && shell.shadowRoot.querySelector('aim-chat-list');
         if (list && list.shadowRoot && list.shadowRoot.querySelector('li')) {
@@ -147,7 +160,7 @@ REPORT = r"""
     const entry = js.find((e) => /assets\/index-/.test(e.name));
     const busy = S.busy.filter(([a]) => a < S.list);
     return JSON.stringify({
-        entry: entry ? entry.responseEnd : 0,
+        entry: entry ? entry.responseEnd : 0, chats: S.chats || S.list,
         fetched: js.filter((e) => e.responseEnd <= S.defined).reduce((m, e) => Math.max(m, e.responseEnd), 0),
         defined: S.defined, list: S.list,
         busy: busy.reduce((s, [a, b]) => s + Math.min(b, S.list) - a, 0),
@@ -159,13 +172,13 @@ REPORT = r"""
 """
 
 
-def run() -> dict:
+def run(url: str) -> dict:
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(1400, 800)
     view = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral())
     view.get_user_content_manager().add_script(WebKit2.UserScript(
-        PROBE + (TRACE if TRACING else ''), WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+        PROBE.replace('@LANG@', LANG) + (TRACE if TRACING else ''), WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()
     out = {}
@@ -205,17 +218,18 @@ def run() -> dict:
     return out
 
 
-KEYS = ('entry', 'fetched', 'defined', 'list', 'busy', 'longest')
-runs = []
+KEYS = ('entry', 'fetched', 'defined', 'chats', 'list', 'busy', 'longest')
+runs = [[] for _ in roots]
 for i in range(REPS + 1):
-    r = run()
+  for n, url in enumerate(urls):
+    r = run(url)
     if 'error' in r:
-        sys.exit(f'run {i}: {r["error"]}')
+        sys.exit(f'run {i} of {roots[n]}: {r["error"]}')
     line = '  '.join(f'{k} {r[k]:7.1f}' for k in KEYS) + f'  js {r["js"] / 1024:7.1f} KiB in {r["chunks"]}'
-    # The first run warms the OS cache and the server; it is printed, not counted.
-    print(f'run {i}{" (warm-up, not counted)" if i == 0 else ""}: {line}')
+    # The first round warms the OS cache and the servers; it is printed, not counted.
+    print(f'{"ABCDEFGH"[n]} run {i}{" (warm-up, not counted)" if i == 0 else ""}: {line}')
     if i:
-        runs.append(r)
+        runs[n].append(r)
     if TRACING and r.get('renders'):
         top = sorted(r['renders'].items(), key=lambda kv: -kv[1][1])[:12]
         print('    renders: ' + '; '.join(f'{k} x{c} {ms:.0f} ms' for k, (c, ms) in top))
@@ -226,8 +240,9 @@ def med(xs):
     return xs[len(xs) // 2]
 
 
-print(f'median of {REPS} (min..max), ms from navigation start; load {open("/proc/loadavg").read().split()[:3]}:')
-for k in KEYS:
-    xs = [r[k] for r in runs]
-    print(f'  {k:8} {med(xs):7.1f}  ({min(xs):.1f}..{max(xs):.1f})')
-print(f'  js       {runs[0]["js"] / 1024:7.1f} KiB in {runs[0]["chunks"]} chunks')
+for n, root in enumerate(roots):
+    print(f'{"ABCDEFGH"[n]} = {root}: median of {REPS} (min..max), ms from navigation start; load {open("/proc/loadavg").read().split()[:3]}:')
+    for k in KEYS:
+        xs = [r[k] for r in runs[n]]
+        print(f'  {k:8} {med(xs):7.1f}  ({min(xs):.1f}..{max(xs):.1f})')
+    print(f'  js       {runs[n][0]["js"] / 1024:7.1f} KiB in {runs[n][0]["chunks"]} chunks')

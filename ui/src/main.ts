@@ -30,25 +30,49 @@ async function start(): Promise<void> {
     startAccent();
     // The interface scale kept in this browser (`state/scale.ts`).
     applyScale();
+    // The main window's boot chunks fetched and parsed while the language
+    // pack loads; not run until the import below. The console's and a
+    // call's windows load none of them.
+    const view = new URLSearchParams(location.search).get('view');
+    if (view !== 'xml-console' && view !== 'call') preloadBoot(document, __BOOT_PRELOAD__, import.meta.url);
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
     // The XML console's own window (state/xml-console-window.ts): the
     // console alone, with no backend of its own.
-    if (new URLSearchParams(location.search).get('view') === 'xml-console') {
+    if (view === 'xml-console') {
         const { startConsoleWindow } = await import('./console-window.js');
         startConsoleWindow();
         return;
     }
     // A call's own window on the desktop (state/call-window.ts): the call
     // alone, over the main window's backend.
-    if (new URLSearchParams(location.search).get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
+    if (view === 'call' && '__TAURI_INTERNALS__' in globalThis) {
         const { startCallWindow } = await import('./call-window.js');
         await startCallWindow();
         return;
     }
     const { main } = await import('./boot.js');
     await main();
+}
+
+/**
+ * A `<link rel="modulepreload">` for each of boot's chunks, which the build
+ * names in `names` (vite.config.ts bootPreload: comma-separated, relative to
+ * this chunk, space-padded); nothing where it names none, as in the dev
+ * server and the tests, whose marker holds no `.js`.
+ */
+export function preloadBoot(doc: Document, names: string, base: string): void {
+    for (const name of names.split(',')) {
+        const file = name.trim();
+        if (!file.endsWith('.js')) continue;
+        const link = doc.createElement('link');
+        link.rel = 'modulepreload';
+        // As the entry script is fetched (index.html's crossorigin), so the import finds the same request.
+        link.crossOrigin = '';
+        link.href = new URL(file, base).href;
+        doc.head.append(link);
+    }
 }
 
 void start().catch((err: unknown) => {
