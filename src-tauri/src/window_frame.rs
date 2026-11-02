@@ -188,12 +188,14 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 /// Loads the setting, then makes the main window: with the overlay title
 /// bar unless the setting is on (macOS); with an alpha channel, and without
 /// the window manager's frame when the app draws its own (Linux). Called
-/// from `app.rs`'s setup, before anything else looks for the window.
-pub fn setup(app: &AppHandle) {
+/// from `app.rs`'s setup, before anything else looks for the window, or
+/// once a push start is clicked (`rise`), when `chat` names the account and
+/// the chat its page opens at start.
+pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
     let mut frame = WindowFrame::load(app);
     frame.alpha = frame_logic::use_transparent(LINUX);
     if MACOS || LINUX || WINDOWS {
-        match build_main(app, frame.overlay, frame.alpha, frame.csd()) {
+        match build_main(app, frame.overlay, frame.alpha, frame.csd(), chat) {
             Ok(inset) => frame.traffic_lights = inset,
             Err(e) => {
                 eprintln!("anotherim: the main window could not be made: {e}");
@@ -221,11 +223,22 @@ pub fn setup(app: &AppHandle) {
 /// with Tauri's drag-and-drop handler on (`files.rs`, `NATIVE_DROPS`).
 /// Otherwise it is the config's window as it stands (Tauri's visible title
 /// bar).
-fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::Result<Option<f64>> {
+fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Option<(String, String)>) -> tauri::Result<Option<f64>> {
     let Some(mut config) = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).cloned() else {
         return Ok(None);
     };
     config.create = true;
+    // The chat the page opens once up (ui/src/boot.ts, `chat` and `acc`).
+    if let (Some((acc, jid)), tauri::WebviewUrl::App(path)) = (chat, &config.url) {
+        let query = tauri::Url::parse("app:/")
+            .map(|mut u| {
+                u.query_pairs_mut().append_pair("acc", &acc).append_pair("chat", &jid);
+                u.query().unwrap_or_default().to_owned()
+            })
+            .unwrap_or_default();
+        let page = if path.as_os_str().is_empty() { "index.html".into() } else { path.to_string_lossy().into_owned() };
+        config.url = tauri::WebviewUrl::App(format!("{page}?{query}").into());
+    }
     if overlay {
         config.title_bar_style = tauri::TitleBarStyle::Overlay;
         config.hidden_title = true;

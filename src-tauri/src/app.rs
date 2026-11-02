@@ -21,6 +21,7 @@
 //! the desktop, and what has no meaning there -- one instance per session,
 //! D-Bus notifications, the UnifiedPush connector -- is compiled out.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
@@ -878,13 +879,174 @@ fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn
 /// How the D-Bus service file (dbus/) starts the app for a push.
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
-/// How long an app the distributor started for a push stays without a
-/// window before it leaves again (`run`'s setup). Short in the tests, which
-/// watch it leave (app_tests.rs).
-const PUSH_START_LINGER: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 8 } else { 90 });
-
 pub(crate) fn started_for_a_push() -> bool {
     std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
+}
+
+/// Whether the whole app is made: the main window, the tray, the backend.
+/// At once for any start but a push's; for a push's once a notice is
+/// clicked or the app launched again (`rise`).
+static RISEN: AtomicBool = AtomicBool::new(false);
+
+/// The push start's clock (push_linger.rs), once it runs.
+static LINGER: Mutex<Option<crate::push_linger::Linger>> = Mutex::new(None);
+
+/// Milliseconds on the process's monotonic clock.
+fn mono_ms() -> u64 {
+    static T0: OnceLock<std::time::Instant> = OnceLock::new();
+    T0.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+}
+
+/// The main window and what goes with it (window_frame.rs): on Linux with
+/// an alpha channel and, when the app draws its own title bar, no frame
+/// from its first drawing on; on macOS with the overlay title bar.
+/// `chat`: the account and the chat the page opens at start (a push's
+/// notice clicked before there was a page, boot.ts's `chat`).
+fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
+    window_frame::setup(app, chat);
+    // The system's sleep closes the messages' tier on macOS and Windows,
+    // the screen's lock holds the prompt (device_lock.rs); nothing on
+    // Linux and Android.
+    #[cfg(not(target_os = "android"))]
+    if let Some(dir) = crate::profile::data_dir() {
+        crate::lock_log::set_file(dir.join("lock.log"));
+        crate::lock_log::note(&format!("started, version {}", env!("CARGO_PKG_VERSION")));
+    }
+    crate::device_lock_watch::install(app);
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        page_window_made(&w);
+        // "another.im — NAME" under a profile (profile.rs), so two
+        // instances are told apart; the page keeps the name on when it
+        // sets the unread count (ui/src/state/unread.ts).
+        if let (Some(_), Ok(t)) = (crate::profile::current(), w.title()) {
+            let _ = w.set_title(&crate::profile::title(&t));
+        }
+    }
+}
+
+/// The tray, the menus, the frames' thread and the backend: the app's
+/// setup after its window, and a push start's `rise`.
+fn make_the_rest(app: &AppHandle, hidden_start: bool) -> Result<(), Box<dyn std::error::Error>> {
+    // The tray icon and its host watch (tray.rs), after the hidden start
+    // above, so its Show / Hide item reads the window right.
+    tray::setup(app, hidden_start);
+    // macOS's menu bar and Dock menu (app_menu.rs): English until the page
+    // says its words through `tray_labels`.
+    crate::app_menu::setup(app);
+
+    // Before the backend, which may emit while it is made.
+    let frames_app = app.clone();
+    std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
+
+    // On Android a push may have started the backend already, with no
+    // activity (headless.rs): the app takes that one over, its sessions
+    // connected, rather than start a second on the same store, which the
+    // profile lock would refuse anyway.
+    #[cfg(target_os = "android")]
+    let adopted = crate::headless::adopt();
+    #[cfg(not(target_os = "android"))]
+    let adopted: Option<Tacky> = None;
+    let tacky = match adopted {
+        Some(tacky) => tacky,
+        None => {
+            let mut args = backend_args();
+            media_args(app, &mut args);
+            android_dirs(app, &mut args)?;
+            let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+            Tacky::new(&argv, |frame| {
+                if !shell_takes(frame) {
+                    to_page(frame);
+                }
+            })?
+        }
+    };
+
+    let state = app.state::<Backend>();
+    let mut guard = state.0.lock().expect("backend lock");
+    *guard = Some(tacky);
+    Ok(())
+}
+
+/// A push start waiting with its notices (linux-3, push_linger.rs): it
+/// leaves once none of its notices is up and no push came for a while, or
+/// after a long while with no push at all, unless the app was made
+/// meanwhile. The decision is the main thread's, after any `rise` queued
+/// before it.
+fn linger(app: AppHandle) {
+    let (grace, cap, tick) = if cfg!(test) {
+        (LINGER_TEST_GRACE_MS, crate::push_linger::IDLE_CAP_MS, 100)
+    } else {
+        (crate::push_linger::GRACE_MS, crate::push_linger::IDLE_CAP_MS, crate::push_linger::TICK_MS)
+    };
+    if let Ok(mut l) = LINGER.lock() {
+        *l = Some(crate::push_linger::Linger::new(mono_ms(), grace, cap));
+    }
+    let watcher = app.clone();
+    let spawned = std::thread::Builder::new().name("push-linger".into()).spawn(move || {
+        let app = watcher;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(tick));
+            if RISEN.load(Ordering::SeqCst) {
+                return;
+            }
+            let up = app.state::<notify::Notices>().any_up();
+            let leaves = LINGER.lock().ok().and_then(|mut l| l.as_mut().map(|l| l.leaves(mono_ms(), up))).unwrap_or(true);
+            if leaves {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if !RISEN.load(Ordering::SeqCst) {
+                        handle.exit(0);
+                    }
+                });
+                return;
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("anotherim: the push start cannot wait for its notices: {e}");
+        app.exit(0);
+    }
+}
+
+/// The push start's grace in the glue's tests (app_tests.rs), which watch
+/// it leave.
+const LINGER_TEST_GRACE_MS: u64 = 2_000;
+
+/// A push heard by the connector (unifiedpush.rs): a push start's clock
+/// starts again.
+#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+pub(crate) fn push_heard() {
+    if let Ok(mut l) = LINGER.lock() {
+        if let Some(l) = l.as_mut() {
+            l.heard(mono_ms());
+        }
+    }
+}
+
+/// Make the whole app in a push start, once (linux-3): a notice of its
+/// clicked (`chat`: the notice's account and chat, opened by the page at
+/// start) or the app launched again. Then, and in an app already made,
+/// the window used last brought up with the click's or the launch's
+/// startup token (activation.rs). On the main thread.
+pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String, String)>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if !RISEN.swap(true, Ordering::SeqCst) {
+            make_window(&handle, chat);
+            if let Err(e) = make_the_rest(&handle, false) {
+                eprintln!("anotherim: the app could not be made after a push: {e}");
+            }
+        }
+        if let Some(window) = page_window::latest(&handle) {
+            bring_up_with(&window, token);
+        }
+    });
+}
+
+/// Whether the whole app is made (`RISEN`).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn risen() -> bool {
+    RISEN.load(Ordering::SeqCst)
 }
 
 /// The application. On Android this is what the activity calls.
@@ -1115,9 +1277,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             }
             // The window used last, of those shown; else the main one,
             // with the second launch's startup token (activation.rs).
-            if let Some(window) = page_window::latest(app) {
-                bring_up_with(&window, crate::activation_logic::token_in(argv.iter()));
-            }
+            // A push start (linux-3) makes the whole app first (`rise`).
+            rise(app, crate::activation_logic::token_in(argv.iter()), None);
         }))
     };
     #[cfg(not(target_os = "android"))]
@@ -1194,28 +1355,12 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
             }
-            // The main window (window_frame.rs): on Linux with an alpha
-            // channel and, when the app draws its own title bar, no frame
-            // from its first drawing on; on macOS with the overlay title
-            // bar. Made here, so before anything below looks for it.
-            window_frame::setup(app.handle());
-            // The system's sleep closes the messages' tier on macOS and
-            // Windows, the screen's lock holds the prompt (device_lock.rs);
-            // nothing on Linux and Android.
-            #[cfg(not(target_os = "android"))]
-            if let Some(dir) = crate::profile::data_dir() {
-                crate::lock_log::set_file(dir.join("lock.log"));
-                crate::lock_log::note(&format!("started, version {}", env!("CARGO_PKG_VERSION")));
-            }
-            crate::device_lock_watch::install(app.handle());
-            if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-                page_window_made(&w);
-                // "another.im — NAME" under a profile (profile.rs), so two
-                // instances are told apart; the page keeps the name on
-                // when it sets the unread count (ui/src/state/unread.ts).
-                if let (Some(_), Ok(t)) = (crate::profile::current(), w.title()) {
-                    let _ = w.set_title(&crate::profile::title(&t));
-                }
+            // Started by the UnifiedPush distributor for a push (linux-3):
+            // no window, no backend, until a notice is clicked or the app
+            // is launched (`rise`); only the connector and the notices.
+            let push = started_for_a_push();
+            if !push {
+                make_window(app.handle(), None);
             }
             notify::listen(app.handle().clone());
             call_notice::listen(app.handle().clone());
@@ -1225,7 +1370,11 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             app.manage(unifiedpush::load_mutes(app.handle()));
             unifiedpush::serve(app.handle().clone());
             app.manage(background::Background::load(app.handle()));
-            let hidden_start = background::started_in_background() && !started_for_a_push();
+            if push {
+                linger(app.handle().clone());
+                return Ok(());
+            }
+            let hidden_start = background::started_in_background();
             if hidden_start {
                 // Autostarted with the session (background.rs): connected,
                 // announcing, no window until a notice is clicked or the app
@@ -1236,62 +1385,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     let _ = w.hide();
                 }
             }
-            if started_for_a_push() {
-                // Started by the UnifiedPush distributor, for a push: no
-                // window unless a notice is clicked, and gone again if none is.
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.hide();
-                }
-                let handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(PUSH_START_LINGER);
-                    let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
-                    if !shown {
-                        stop_backend(&handle);
-                        handle.exit(0);
-                    }
-                });
-            }
-            // The tray icon and its host watch (tray.rs), after the hidden
-            // starts above, so its Show / Hide item reads the window right.
-            tray::setup(app.handle(), hidden_start);
-            // macOS's menu bar and Dock menu (app_menu.rs): English until
-            // the page says its words through `tray_labels`.
-            crate::app_menu::setup(app.handle());
-            // The Mac app's update check, once a day (update.rs, macos-18).
-            crate::update::start(app.handle());
-
-            // Before the backend, which may emit while it is made.
-            let frames_app = app.handle().clone();
-            std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
-
-            // On Android a push may have started the backend already, with
-            // no activity (headless.rs): the app takes that one over, its
-            // sessions connected, rather than start a second on the same
-            // store, which the profile lock would refuse anyway.
-            #[cfg(target_os = "android")]
-            let adopted = crate::headless::adopt();
-            #[cfg(not(target_os = "android"))]
-            let adopted: Option<Tacky> = None;
-            let tacky = match adopted {
-                Some(tacky) => tacky,
-                None => {
-                    let mut args = backend_args();
-                    media_args(app.handle(), &mut args);
-                    android_dirs(app.handle(), &mut args)?;
-                    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-                    Tacky::new(&argv, |frame| {
-                        if !shell_takes(frame) {
-                            to_page(frame);
-                        }
-                    })?
-                }
-            };
-
-            let state = app.state::<Backend>();
-            let mut guard = state.0.lock().expect("backend lock");
-            *guard = Some(tacky);
-            Ok(())
+            RISEN.store(true, Ordering::SeqCst);
+            make_the_rest(app.handle(), hidden_start)
         })
         // The main window's close (tray.rs): hidden to the tray with the
         // icon shown and "Stay connected when closed" on, the app going on

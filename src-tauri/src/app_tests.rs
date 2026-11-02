@@ -653,7 +653,17 @@ fn seed_config() -> crate::push_crypto::Keys {
     let x: Vec<u8> = (1..=32).collect();
     keys.x25519_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(x);
     keys.token = "anotherim-test".into();
+    // A push start's tag (linux-3): no page there to map it.
+    if crate::app::started_for_a_push() {
+        keys.tags.insert("T1".into(), "ann@another.im".into());
+    }
     std::fs::write(dir.join("unifiedpush.json"), serde_json::to_vec(&keys).unwrap()).unwrap();
+    // A profile's own (profile.rs), where the push start reads them.
+    if let Ok(name) = std::env::var("ANOTHER_IM_PROFILE") {
+        let own = dir.join("profiles").join(name);
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("unifiedpush.json"), serde_json::to_vec(&keys).unwrap()).unwrap();
+    }
     std::fs::write(dir.join("background.json"), br#"{"hide_on_close":true}"#).unwrap();
     // The Flatpak's drops (app.rs's in_flatpak, a file of the tests' own).
     std::fs::write(std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".flatpak-info"), b"[Application]
@@ -2113,13 +2123,78 @@ fn quit(cx: &Ctx) {
     let _ = invoke(&cx.main(), "app_quit", json!({}));
 }
 
+/// The processes this one started that run WebKit (its web and network
+/// processes), by their parent and their name.
+fn webkit_children() -> Vec<String> {
+    let me = std::process::id().to_string();
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else { continue };
+        // pid (comm) state ppid ...: the name may hold spaces, the ppid
+        // follows its closing parenthesis.
+        let Some(close) = stat.rfind(')') else { continue };
+        let ppid = stat[close + 1..].split_whitespace().nth(1).unwrap_or("");
+        let comm = stat.find('(').map(|o| stat[o + 1..close].to_owned()).unwrap_or_default();
+        if ppid == me && comm.contains("WebKit") {
+            found.push(comm);
+        }
+    }
+    found
+}
+
+/// A push as the distributor hands it to the connector.
+fn push_message(cx: &Ctx, bytes: Vec<u8>) {
+    let mut args: HashMap<&str, ZValue<'_>> = HashMap::new();
+    args.insert("token", ZValue::from("anotherim-test"));
+    args.insert("message", ZValue::from(bytes));
+    args.insert("id", ZValue::from("m1"));
+    cx.bus
+        .call_method(Some("im.another.messenger"), "/org/unifiedpush/Connector", Some("org.unifiedpush.Connector2"), "Message", &(args,))
+        .unwrap();
+}
+
+/// Whether the event loop still runs: the main thread answers.
+fn loop_runs(app: &AppHandle) -> bool {
+    let (tx, rx) = channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(());
+    })
+    .is_ok()
+        && rx.recv_timeout(Duration::from_secs(2)).is_ok()
+}
+
 /// Started by the distributor for a push (`--unifiedpush --background`),
-/// under a profile: no window, and gone again when no notice is clicked.
+/// under a profile (linux-3): no window, no WebKit, no backend; the push's
+/// notice up, and the app still there past the grace while it is; a click
+/// on it makes the whole app, its page opening the notice's chat.
 fn push_start(cx: &Ctx) {
     let app = &cx.app;
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(app.webview_windows().is_empty(), "no window for a push");
+    assert!(webkit_children().is_empty(), "no WebKit for a push: {:?}", webkit_children());
+    assert!(fake_tacky::log("").is_empty(), "no backend for a push");
+    assert!(!crate::app::risen());
+    // The push: its notice.
+    push_message(cx, push_for(&cx.keys, "T1"));
+    until("the push's notice", || cx.notices.shown.lock().unwrap().len() == 1);
+    let n = cx.notices.shown.lock().unwrap()[0].clone();
+    assert!(n.summary.contains("Pavel") || n.body.contains("Pavel"), "{n:?}");
+    // Past the grace (2 s in the tests), the notice up: still here, still
+    // nothing made.
+    std::thread::sleep(Duration::from_millis(3_000));
+    assert!(loop_runs(app), "the push start stays while its notice is up");
+    assert!(app.webview_windows().is_empty() && fake_tacky::log("").is_empty());
+    // The click, with the server's token: the window, the backend, the chat.
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActivationToken", &(n.id, "notice-token_TIME42")).unwrap();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(n.id, "default")).unwrap();
     until("the backend", || fake_tacky::log("").iter().any(|e| matches!(e, Event::Created(_))));
     let main = cx.main();
-    assert!(!main.is_visible().unwrap(), "no window for a push");
+    until("the window shown", || main.is_visible().unwrap());
+    assert!(crate::app::risen());
+    let url = main.url().unwrap();
+    let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    assert_eq!(query.get("acc").map(String::as_str), Some("ann@another.im"), "{url}");
+    assert!(query.get("chat").is_some_and(|c| c.starts_with("pavel@")), "{url}");
     assert_eq!(main.title().unwrap(), "another.im \u{2014} work");
     let Some(Event::Created(args)) = fake_tacky::log("").into_iter().next() else { unreachable!() };
     let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
@@ -2135,9 +2210,12 @@ fn push_start(cx: &Ctx) {
     assert_eq!(at("--debug-file"), std::env::var("ANOTHERIM_DEBUG_FILE").ok());
     assert!(at("--config-dir").is_some_and(|d| d.ends_with("by-hand")), "{args:?}");
     assert_eq!(at("-config-dir"), None, "the command line's directory, not the profile's too: {args:?}");
+    // Past the grace again, the app made: it stays, made once.
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(loop_runs(app));
+    assert_eq!(fake_tacky::log("").iter().filter(|e| matches!(e, Event::Created(_))).count(), 1);
 
     // Started for an xmpp: link too: the page takes it.
-    let main = cx.main();
     assert_eq!(ok(&main, "deep_link_take", json!({})), json!("xmpp:carol@example.org"));
     // In the Flatpak (FLATPAK_ID): said so, and no autostart.
     assert_eq!(ok(&main, "build_kind", json!({})), json!("flatpak"));
@@ -2152,9 +2230,30 @@ fn push_start(cx: &Ctx) {
     let saved = invoke_raw(&main, "file_save", InvokeBody::Raw(b"x".to_vec()), &[("x-name", hv(b"q.txt")), ("x-quiet", hv(b"1"))]).unwrap().json();
     let downloads = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("Dl");
     assert_eq!(std::path::Path::new(saved.as_str().unwrap()).parent(), Some(downloads.as_path()));
-    // No notice is clicked: the app leaves again by itself.
-    let _ = app;
+    // The app made from a push leaves as any other.
+    let _ = invoke(&main, "app_quit", json!({}));
 }
+
+/// Started by the distributor for a push (`--unifiedpush` alone, linux-3):
+/// it stays while its notice is up, a second push holding it, and leaves by
+/// itself, made of nothing, once the notice is dismissed.
+fn push_leave(cx: &Ctx) {
+    let app = &cx.app;
+    push_message(cx, push_for(&cx.keys, "T1"));
+    until("the push's notice", || cx.notices.shown.lock().unwrap().len() == 1);
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(loop_runs(app), "the push start stays while its notice is up");
+    // Dismissed: gone after the grace.
+    let n = cx.notices.shown.lock().unwrap()[0].clone();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(n.id, 2u32)).unwrap();
+    let closed = Instant::now();
+    until("the push start leaving", || PUSH_START_LEFT.load(Ordering::SeqCst));
+    assert!(closed.elapsed() >= Duration::from_millis(1_500), "not before the grace: {:?}", closed.elapsed());
+    assert!(app.webview_windows().is_empty() && webkit_children().is_empty());
+}
+
+/// Set as the app's event loop ends (the test's run handler).
+static PUSH_START_LEFT: AtomicBool = AtomicBool::new(false);
 
 /// Started with the session (`--background`) as an AppImage, the tray icon
 /// off: the window, hidden at start, is shown, since nothing else could
@@ -2577,6 +2676,8 @@ fn the_app_on_a_real_display() {
     store::install();
     let seeded = seed_config();
     let push = crate::app::started_for_a_push();
+    // The push start clicked carries a link too; the one left alone none.
+    let linked = std::env::args().any(|a| a.starts_with("xmpp:"));
     let hidden = crate::background::started_in_background() && !push;
     // The background start finds the connector's bus name taken (another
     // instance's): it serves no pushes, and says so.
@@ -2588,8 +2689,10 @@ fn the_app_on_a_real_display() {
     let failed: Arc<Mutex<Option<Box<dyn std::any::Any + Send>>>> = Arc::default();
     let (failure, scx) = (failed.clone(), cx.clone());
     let scenarios = std::thread::spawn(move || {
-        let steps: &[(&str, fn(&Ctx))] = if push {
+        let steps: &[(&str, fn(&Ctx))] = if push && linked {
             &[("push_start", push_start)]
+        } else if push {
+            &[("push_leave", push_leave)]
         } else if hidden {
             &[("background_start", background_start)]
         } else {
@@ -2634,12 +2737,21 @@ fn the_app_on_a_real_display() {
             }
         }
     });
-    let code = app.run_return(|app, event| crate::app::on_run_event(app, event));
+    let code = app.run_return(|app, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            PUSH_START_LEFT.store(true, Ordering::SeqCst);
+        }
+        crate::app::on_run_event(app, event)
+    });
     scenarios.join().unwrap();
     if let Some(e) = failed.lock().unwrap().take() {
         std::panic::resume_unwind(e);
     }
     assert_eq!(code, 0);
+    if push && !linked {
+        assert!(fake_tacky::log("").is_empty(), "a push start left alone made no backend");
+        return;
+    }
     assert_eq!(fake_tacky::log("").last(), Some(&Event::DestroyedWaiting(10_000)), "the backend was stopped on the way out, waited for");
     // With the backend gone, the shell's requests are refused at once.
     assert_eq!(crate::app::shell_request("roster", "get", "{}").unwrap_err(), "backend is not running");

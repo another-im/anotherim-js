@@ -342,7 +342,7 @@ pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>
 /// could not be made), nor kept hidden from a `--background` start
 /// (`start_pending`, until the tray's state is first known) unless closing
 /// would hide it too. A start for a push (`--unifiedpush`) is left alone:
-/// it shows itself on a notice's click and leaves after 90 s otherwise.
+/// it makes its window on a notice's click, shown (app.rs `rise`).
 pub fn show_hidden_window(window_visible: bool, state: TrayState, start_pending: bool, push_start: bool) -> bool {
     !window_visible && !push_start && (!state.can_bring_back() || (start_pending && !state.may_start_hidden()))
 }

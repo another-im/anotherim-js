@@ -29,9 +29,10 @@
 //!   setting is what the portal last said.
 //!
 //! `--background` (`started_in_background`) hides the window at start and
-//! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
-//! again after 90 s when no notice is clicked; `tray.rs` shows it again
-//! unless closing would hide it too.
+//! otherwise changes nothing -- unlike `--unifiedpush`, which makes no
+//! window nor backend until a notice is clicked and leaves once its
+//! notices are gone (app.rs `linger`, push_linger.rs); `tray.rs` shows it
+//! again unless closing would hide it too.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
