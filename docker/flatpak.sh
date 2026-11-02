@@ -8,10 +8,11 @@
 # The GNOME sdk and platform, and the rust-stable and node22 extensions the
 # manifest names, go into a user installation under build/.flatpak
 # (FLATPAK_USER_DIR), kept between runs: the first one downloads about 2GB
-# from flathub, a later one nothing. The sdk and platform are then held to
-# the commits flatpak/runtime.pin records -- an older commit than the
-# branch's tip is installed by commit, the way check-runtime-pin.sh says --
-# so the bundle is built against the runtime it was tested with.
+# from flathub, a later one nothing. The sdk, the platform and the two
+# extensions are then held to the commits flatpak/runtime.pin records -- an
+# older commit than the branch's tip is installed by commit, the way
+# check-runtime-pin.sh says -- so the bundle is built against the runtime and
+# the Rust it was tested with.
 #
 # Leaves dist/another-im-tauri-<version>-x86_64.flatpak (flatpak/build.sh).
 set -euo pipefail
@@ -44,13 +45,15 @@ for ref in $(flatpak --user list --runtime --columns=ref | grep -E '^org\.freede
 done
 
 pin=flatpak/runtime.pin
-for ref in org.gnome.Sdk org.gnome.Platform; do
+for refb in "org.gnome.Sdk//$branch" "org.gnome.Platform//$branch" \
+    "org.freedesktop.Sdk.Extension.rust-stable//$ext_branch" "org.freedesktop.Sdk.Extension.node22//$ext_branch"; do
+    ref=${refb%%//*}
     want=$(awk -v r="$ref" '$1 == r { print $2 }' "$pin")
     [ -n "$want" ] || continue
-    have=$(flatpak --user info --show-commit "$ref//$branch")
+    have=$(flatpak --user info --show-commit "$refb")
     if [ "$have" != "$want" ]; then
-        echo "==> $ref//$branch to the pinned $want (installed: $have)"
-        flatpak --user update -y --noninteractive --commit="$want" "$ref//$branch"
+        echo "==> $refb to the pinned $want (installed: $have)"
+        flatpak --user update -y --noninteractive --commit="$want" "$refb"
     fi
 done
 
