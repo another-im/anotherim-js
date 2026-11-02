@@ -162,4 +162,14 @@ class NetworkStateTest {
     assertFalse(NetworkState.notThereYet("{\"ok\":\"the app is not up\"}"))
     assertFalse(NetworkState.notThereYet(""))
   }
+
+  @Test fun meteredIsANetworkTheSystemDoesNotCallUnmetered() {
+    // Mobile data, or a Wi-Fi marked metered: held.
+    assertTrue(NetworkState.metered(hasNetwork = true, notMetered = false, temporarilyNotMetered = false))
+    // Wi-Fi, and a plan's unmetered spell: not.
+    assertFalse(NetworkState.metered(hasNetwork = true, notMetered = true, temporarilyNotMetered = false))
+    assertFalse(NetworkState.metered(hasNetwork = true, notMetered = false, temporarilyNotMetered = true))
+    // No network at all is not metered: nothing would download, and nothing is held once one comes.
+    assertFalse(NetworkState.metered(hasNetwork = false, notMetered = false, temporarilyNotMetered = false))
+  }
 }

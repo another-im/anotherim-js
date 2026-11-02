@@ -6,6 +6,21 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- Settings: "Data and storage" is now "Media and storage", in two
+  parts. Attachments: auto-download from contacts, the largest image,
+  "Auto-download on mobile data" (Android, off by default: on mobile
+  data or a metered Wi-Fi nothing downloads by itself), send files
+  directly, and last the cache limit (now with Unlimited) and Clear
+  cache. Database: database encryption, "Attachments encryption" (on by
+  default; it replaces "Keep attachments decrypted on disk", the other
+  way round), the log file and backup.
+- Settings: Advanced is gone. The version is two lines at the foot of
+  the settings list, "anotherim-js 0.7.20 (Linux, flatpak)" and
+  "libtacky 1.1.18 (3d7e9f3a)", each copied with a tap; the app's
+  certificates moved to the end of Accounts.
+
 ## 0.7.21 — 2026-11-02
 
 Built on libtacky 1.1.21; pairs with tackygram 0.3.15.

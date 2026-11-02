@@ -175,16 +175,28 @@ describe('the settings search', () => {
         }
     });
 
-    it('finds what moved on 2026-10-27 under its new place: database encryption on Advanced, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+    it('finds what moved under its new place: database encryption on Media and storage, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
             await search(el, 'database encryption');
-            expect(shown(root).pages).toEqual(['Advanced']);
+            expect(shown(root).pages).toEqual(['Media and storage']);
+            expect(shown(root).rows).toContain('Database encryption');
+            // Media and storage's rows of 2026-11-01, and none of what went.
+            await search(el, 'attachments encryption');
+            expect(shown(root).rows).toEqual(['Attachments encryption']);
+            await search(el, 'back up');
+            expect(shown(root).rows).toEqual(['Back up…']);
+            await search(el, 'log level');
+            expect(shown(root).pages).toEqual(['Media and storage']);
+            for (const gone of ['keep attachments decrypted', 'advanced', 'diagnostics', 'copy all', 'sent-file']) {
+                await search(el, gone);
+                expect(shown(root).rows, gone).toEqual([]);
+            }
             await search(el, 'combine');
             expect(shown(root).pages).toEqual(['Notifications']);
             expect(shown(root).rows).toEqual(['Combine notifications']);
             await search(el, 'auto-download');
-            expect(shown(root).pages).toEqual(['Chats', 'Data and storage']);
+            expect(shown(root).pages).toEqual(['Chats', 'Media and storage']);
             expect(shown(root).rows).toEqual(['Auto-download stickers', 'Auto-download from contacts']);
             await search(el, 'other servers');
             expect(shown(root).rows).toEqual([]);

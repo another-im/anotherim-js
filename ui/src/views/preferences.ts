@@ -9,6 +9,7 @@ import {
     AUTOFETCH_STICKERS,
     FILE_TRANSFER_P2P,
     AUTOFETCH_MAX,
+    AUTOFETCH_METERED,
     KEEP_DECRYPTED,
     LINK_PREVIEWS,
     linkPreviewMode,
@@ -174,12 +175,16 @@ const MAX_OPTIONS = [
     { label: t('Unlimited'), value: '0' },
 ];
 
-/** The bound on the kept copies of sent files, in bytes (`SENT_FILES_CAP`). */
-const SENT_FILES_CAP_OPTIONS = [
+/**
+ * The cache limit: the bound on the kept copies of sent files, in bytes
+ * (`SENT_FILES_CAP`), Unlimited (`0`) last (the user, 2026-11-01).
+ */
+const CACHE_LIMIT_OPTIONS = [
     { label: t('128 MB'), value: String(128 * 1024 * 1024) },
     { label: t('512 MB'), value: String(512 * 1024 * 1024) },
     { label: t('2 GB'), value: String(2 * 1024 * 1024 * 1024) },
     { label: t('8 GB'), value: String(8 * 1024 * 1024 * 1024) },
+    { label: t('Unlimited'), value: '0' },
 ];
 
 /**
@@ -488,6 +493,46 @@ export class AimPreferences extends LitElement {
                 color: var(--accent);
             }
 
+            /* The foot of the list: the version lines, small and dim, each a
+               button that copies it. Down the dialog's side they sit at its
+               bottom. */
+            .version-lines {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                margin: 4px 0 8px;
+            }
+
+            .side .version-lines {
+                margin-top: auto;
+                padding-top: 16px;
+                align-items: flex-start;
+            }
+
+            .version-line {
+                max-width: 100%;
+                padding: 2px 6px;
+                border: 0;
+                border-radius: 4px;
+                background: none;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                text-align: left;
+                overflow-wrap: anywhere;
+                cursor: pointer;
+            }
+
+            .version-line:hover {
+                color: var(--text-primary);
+            }
+
+            .side .card.install {
+                margin-top: 12px;
+            }
+
             /* A window just over phone width: a narrower list, less margin. */
             @media (max-width: 960px) {
                 .side {
@@ -664,7 +709,6 @@ export class AimPreferences extends LitElement {
     #sections(p: Preferences): Section[] {
         const sent = this.#outbox!.available;
         const backup = modules.backup;
-        const install = !!installPrompt()?.available;
         const desktopShell = TauriTransport.available() && !androidShell();
         return [
             {
@@ -672,7 +716,9 @@ export class AimPreferences extends LitElement {
                 title: t('Accounts'),
                 subtitle: t('Add an account, or open one to edit it'),
                 icon: 'login',
-                cards: () => [this.#accounts()],
+                // The app's own certificates last (they were on Advanced until
+                // 2026-11-01; 0.8's "Accounts & connection" takes them too).
+                cards: () => [this.#accounts(), this.#certificatesCard()],
             },
             {
                 id: 'appearance',
@@ -710,29 +756,24 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#privacy(p)],
             },
             {
+                // "Media and storage" since 2026-11-01 (the user: "'Data and
+                // storage' rename to 'Media and storage', three sections"),
+                // two cards: Attachments, then Database -- its encryption,
+                // the attachments', the log file and the backup. The id
+                // stays, so a link or a search to it still lands; Advanced
+                // went with it, its version lines to the foot of the list.
                 id: 'storage',
-                title: t('Data and storage'),
+                title: t('Media and storage'),
                 subtitle:
                     sent && backup
-                        ? t('Auto-download, media on disk, sent files, backup')
+                        ? t('Auto-download, cache, encryption, log, backup')
                         : sent
-                          ? t('Auto-download, media on disk, sent files')
+                          ? t('Auto-download, cache, encryption, log')
                           : backup
-                            ? t('Auto-download, media on disk, backup')
-                            : t('Auto-download, media on disk'),
+                            ? t('Auto-download, encryption, log, backup')
+                            : t('Auto-download, encryption, log'),
                 icon: 'hardDrive',
-                cards: () => [this.#media(p), this.#sentFiles(), this.#backup()],
-            },
-            {
-                // About and Advanced are one page since 2026-10-27 (the user:
-                // "in settings Advanced we have literally just one - log file.
-                // maybe we can merge it with about", then "maybe we should name
-                // the category "Diagnostics" or "Advanced"").
-                id: 'advanced',
-                title: t('Advanced'),
-                subtitle: install ? t('Version, build, encryption, log, install') : t('Version, build, encryption, log'),
-                icon: 'wrench',
-                cards: () => [this.#about(), this.#encryption(), this.#diagnostics(p), this.#certificatesCard()],
+                cards: () => [this.#attachments(p), this.#database(p)],
             },
         ];
     }
@@ -814,7 +855,44 @@ export class AimPreferences extends LitElement {
                     </button>`,
                 )}
             </div>
-        </section>`;
+        </section>
+        ${this.#foot()}`;
+    }
+
+    /**
+     * The foot of the category list, in the phone's list and down the
+     * dialog's side (the user, 2026-11-01: Advanced "is just disappearing
+     * except version info: it goes to settings bottom which will have two
+     * strings"): Install app where the browser offers it, then the app's
+     * line and libtacky's, small and dim, each copied with a tap; the
+     * media engine a third line only while it is unavailable.
+     */
+    #foot() {
+        const install = installPrompt();
+        const shell: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
+        const lines = [
+            { cls: 'app-version', text: appVersionLine(__APP_VERSION__, shell, this.buildKind, shell === 'desktop' ? desktopKey(this.store).os : undefined) },
+            { cls: 'tacky-version', text: tackyVersionLine(__TACKY_VERSION__) },
+            ...(this.#engineUnavailable() ? [{ cls: 'media-fixed', text: this.#engineReason() }] : []),
+        ];
+        return html`${install?.available
+                ? card({ title: t('Install app'), cls: 'install', bare: true }, [
+                      actionRow({
+                          title: t('Install app'),
+                          subtitle: t('Open another.im in its own window, with its icon among your apps.'),
+                          cls: 'install-app',
+                          trailing: { button: t('Install') },
+                          onClick: () => void install.install(),
+                      }),
+                  ])
+                : nothing}
+            <div class="version-lines">
+                ${lines.map(
+                    (l) => html`<button type="button" class="version-line ${l.cls}" title=${t('Copy')} @click=${() => void this.store.ui.copy(l.text)}>
+                        ${l.text}
+                    </button>`,
+                )}
+            </div>`;
     }
 
     /**
@@ -956,6 +1034,7 @@ export class AimPreferences extends LitElement {
                             <span class="label">${s.title}</span>
                         </button>`,
                     )}
+                    ${this.#foot()}
                 </nav>
                 <div class="pane">
                     ${this.query.trim()
@@ -1303,11 +1382,13 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * MEDIA.md §5.3 and §0.2: what is fetched without asking, and how what
-     * was fetched is kept. Every account shares these.
+     * Media and storage's first card (the user, 2026-11-01: "Attachments
+     * (auto download, largest image, auto download on wifi and other
+     * options from Conversations, send file directly and (last option)
+     * cache limit and clear cache)"). Every account shares these.
      */
-    #media(p: Preferences) {
-        return card({ title: t('Media'), cls: 'media' }, [
+    #attachments(p: Preferences) {
+        return card({ title: t('Attachments'), cls: 'attachments' }, [
             // One switch (the user, 2026-10-27: "Auto-download from contacts
             // yes/no", and with it the files of a contact on any server):
             // on, `attachment_autofetch` contacts and
@@ -1333,7 +1414,18 @@ export class AimPreferences extends LitElement {
                 value: p.get(AUTOFETCH_MAX),
                 onPick: (v) => p.set(AUTOFETCH_MAX, v),
             }),
-            this.#keepDecrypted(p),
+            // Conversations' Wi-Fi rule, off by default: only the Android
+            // app is ever on a metered connection (state/metered.ts), so
+            // the row is the Android app's alone.
+            androidShell()
+                ? toggleRow({
+                      title: t('Auto-download on mobile data'),
+                      subtitle: t('Off: on mobile data or a metered Wi-Fi nothing downloads without a tap.'),
+                      checked: p.get(AUTOFETCH_METERED) === '1',
+                      cls: 'autofetch-metered',
+                      onChange: (on) => p.set(AUTOFETCH_METERED, on ? '1' : '0'),
+                  })
+                : nothing,
             // Off by default: a file goes through the server (the user, 2026-10-23).
             toggleRow({
                 title: t('Send files directly'),
@@ -1344,27 +1436,18 @@ export class AimPreferences extends LitElement {
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
             }),
+            ...this.#cacheRows(),
         ]);
     }
 
-    /*
-     * Not a choice, so information on the About page (it was a Calls page
-     * of one row): which side holds a call's media and, where the backend
-     * does, the backend `media status` says opened, or why none would (a
-     * build whose media binding is missing boots with calls unavailable).
-     */
-    #engineLine(): { value: string; plain: string } {
-        const both = (value: string, plain = value) => ({ value, plain });
-        if (this.store.state.mediaEngine === 'remote') return both(t('This browser (WebRTC)'), 'browser (WebRTC)');
+    /** The media engine's line at the foot of the list, while none opened: why. */
+    #engineReason(): string {
         const st = this.mediaStatus;
-        if (st === null) return both(t('Checking…'), 'checking');
-        if (st === 'error') return both('libwebrtc');
-        if (st.backend) return both(st.backend === 'webrtc' ? 'webrtc (libwebrtc)' : st.backend);
-        const reason = st.reason || 'no media backend in this build';
-        return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
+        const reason = (st && st !== 'error' && st.reason) || 'no media backend in this build';
+        return t('Media engine unavailable: {reason}', { reason });
     }
 
-    /** No media backend opened: a build without its binding, said on About. */
+    /** No media backend opened: a build without its binding, said at the foot of the list. */
     #engineUnavailable(): boolean {
         const st = this.mediaStatus;
         return this.store.state.mediaEngine !== 'remote' && st !== null && st !== 'error' && !st.backend;
@@ -1456,15 +1539,20 @@ export class AimPreferences extends LitElement {
         });
     }
 
-    #keepDecrypted(p: Preferences) {
+    /*
+     * "Attachments encryption" (the user, 2026-11-01: "enabled by default -
+     * replaces current Keep attachment decrypted"): `keep_attachments_decrypted`
+     * read inverted, so a store that kept them decrypted shows it off. On,
+     * received encrypted media stays encrypted on disk and is decrypted
+     * only while shown; off, it is decrypted once when downloaded.
+     */
+    #attachmentsEncryption(p: Preferences) {
         return toggleRow({
-            title: t('Keep attachments decrypted on disk'),
-            subtitle: t(
-                'Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.',
-            ),
-            checked: p.get(KEEP_DECRYPTED) === '1',
-            cls: 'keep-attachments-decrypted',
-            onChange: (on) => p.set(KEEP_DECRYPTED, on ? '1' : '0'),
+            title: t('Attachments encryption'),
+            subtitle: t('Received encrypted media stays encrypted on disk. Off: it is decrypted once when downloaded.'),
+            checked: p.get(KEEP_DECRYPTED) !== '1',
+            cls: 'attachments-encryption',
+            onChange: (on) => p.set(KEEP_DECRYPTED, on ? '0' : '1'),
         });
     }
 
@@ -1596,26 +1684,33 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * How this device's store is encrypted, on the About page since
-     * 2026-10-27 (the user: "Move the database encryption information to
-     * the About from the Privacy and security"): its state, where the key
-     * is, what would lose it, and what can still be done about it. There is
-     * no app lock (the user, 2026-10-25): the messages lock with the device
-     * and open with its own prompt (state/device-lock.ts), which the status
-     * lines say. The card keeps both old classes, `lock` and `storage`, for
-     * the selectors that know them.
+     * Media and storage's second card, Database (the user, 2026-11-01:
+     * "Database encryption (enabled by default); Attachments encryption
+     * (enabled by default ...); Write log file (from Advanced); Backup"):
+     * how this device's store is encrypted -- its state, where the key is,
+     * what would lose it, what can still be done about it --, the
+     * attachments' encryption, the log file with the rows that are its own,
+     * and the backup. There is no app lock (the user, 2026-10-25): the
+     * messages lock with the device and open with its own prompt
+     * (state/device-lock.ts), which the status line says. No help line (the
+     * user, 2026-10-25: "remove verbose description in App lock /
+     * Encryption"). The card keeps the old classes `lock` and `storage`
+     * for the selectors that know them.
      */
-    #encryption() {
-        return card(
-            {
-                title: t('Database encryption'),
-                cls: 'lock storage',
-                // No help line (the user, 2026-10-25: "remove verbose
-                // description in App lock / Encryption"): each row says its
-                // one thing in a line.
-            },
-            this.#encryptionRows(),
-        );
+    #database(p: Preferences) {
+        return card({ title: t('Database'), cls: 'database lock storage' }, [
+            ...this.#encryptionRows(),
+            this.#attachmentsEncryption(p),
+            ...this.#logRows(p),
+            modules.backup
+                ? actionRow({
+                      title: t('Back up…'),
+                      subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
+                      cls: 'backup',
+                      onClick: () => this.store.ui.open('backup'),
+                  })
+                : nothing,
+        ]);
     }
 
     /** Screenshot protection (state/screen-protect.ts), where the system has it: Android and macOS. */
@@ -1743,7 +1838,7 @@ export class AimPreferences extends LitElement {
             // One status row: the state, where the key is, and when the
             // messages lock, in its line.
             infoRow({
-                label: t('Status'),
+                label: t('Database encryption'),
                 value: html`<span class="storage-status">${value}</span>`,
                 subtitle: lock ? html`${detail ?? ''} <span class="device-lock">${lock}</span>` : detail,
             }),
@@ -1806,48 +1901,45 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The copies of sent files the shell keeps (`state/outbox.ts`): where the
-     * backend uploads from a path -- the desktop and Android apps -- every
-     * file sent is copied into the app's data first, so a failed upload can
-     * be retried after a restart. The user (2026-10-01): keep them as the
-     * local copy of what was sent, bounded by a size; the oldest go first,
-     * and one whose upload has not succeeded never does. A browser tab keeps
-     * no copies, and shows no card.
+     * The cache, last on Attachments (the user, 2026-11-01: "cache limit
+     * and clear cache"): the copies of sent files the shell keeps
+     * (`state/outbox.ts`), the one store of files here with a bound.
+     * Where the backend uploads from a path -- the desktop and Android
+     * apps -- every file sent is copied into the app's data first, so a
+     * failed upload can be retried after a restart; the oldest go first,
+     * and one whose upload has not succeeded never does. A browser tab
+     * keeps no copies, and has no such rows. What was downloaded has no
+     * bound or clear of its own in libtacky yet, per file only (`file
+     * uncache`), so it is not counted here.
      */
-    #sentFiles() {
+    #cacheRows(): unknown[] {
         const o = this.#outbox!;
-        if (!o.available) return nothing;
+        if (!o.available) return [];
         const usage = o.usage;
-        return card(
-            {
-                title: t('Sent files'),
-                cls: 'sent-files',
-                desc: t('A copy of each file you send, so a failed upload can be retried. The oldest go first.'),
-            },
-            [
-                choiceRow({
-                    title: t('Keep copies of sent files up to'),
-                    name: 'sent-files-cap',
-                    options: SENT_FILES_CAP_OPTIONS,
-                    value: String(o.cap),
-                    control: 'select',
-                    onPick: (v) => o.setCap(Number(v)),
-                }),
-                // What they take now, in the row that clears them (the
-                // review of 2026-10-27: one row, not a figure and a button).
-                actionRow({
-                    title: usage === null ? t('Clear sent-file copies…') : t('Clear sent-file copies ({size})…', { size: sizeText(usage) }),
-                    subtitle: t('Files already sent stay on the server and in your chats; only the local copies go.'),
-                    cls: 'clear-sent-files',
-                    onClick: () => void this.#clearSentFiles(),
-                }),
-            ],
-        );
+        return [
+            choiceRow({
+                title: t('Cache limit'),
+                subtitle: t('Copies of the files you send, so a failed upload can be retried. The oldest go first.'),
+                name: 'cache-limit',
+                options: CACHE_LIMIT_OPTIONS,
+                value: String(o.cap),
+                control: 'select',
+                onPick: (v) => o.setCap(Number(v)),
+            }),
+            // What they take now, in the row that clears them (the review
+            // of 2026-10-27: one row, not a figure and a button).
+            actionRow({
+                title: t('Clear cache…'),
+                subtitle: usage === null ? undefined : t('{size} used', { size: sizeText(usage) }),
+                cls: 'clear-cache',
+                onClick: () => void this.#clearSentFiles(),
+            }),
+        ];
     }
 
     async #clearSentFiles() {
         const ok = await this.store.ui.confirm({
-            title: t('Clear sent-file copies?'),
+            title: t('Clear the cache?'),
             text: t(
                 'Every local copy of a file you sent is removed, except those still being sent or waiting for Retry. The files themselves stay on the server and in your chats.',
             ),
@@ -1857,23 +1949,10 @@ export class AimPreferences extends LitElement {
         if (!ok) return;
         try {
             const r = await this.#outbox!.clear();
-            if (r) this.store.ui.toast(t('Removed {size} of sent-file copies', { size: sizeText(r.freed) }), 4000);
+            if (r) this.store.ui.toast(t('Freed {size}', { size: sizeText(r.freed) }), 4000);
         } catch (err) {
             this.store.ui.toast(errorText(err));
         }
-    }
-
-    /** The backup on its own; what it seals is the whole store, encrypted or not. */
-    #backup() {
-        if (!modules.backup) return nothing;
-        return card({ title: t('Backup'), cls: 'backups' }, [
-            actionRow({
-                title: t('Back up…'),
-                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
-                cls: 'backup',
-                onClick: () => this.store.ui.open('backup'),
-            }),
-        ]);
     }
 
     async #storageAction(pending: boolean, keyStore: boolean) {
@@ -1900,158 +1979,121 @@ export class AimPreferences extends LitElement {
         if (ok) await c.requestEncrypt();
     }
 
-    #diagnostics(p: Preferences) {
-        // A log file is only somewhere to open in the desktop shell; in a
-        // browser the backend's filesystem is the page's own memory. Where
-        // there is a file, its level, the WebRTC loggers, View log and the
-        // path show only while it is written (the review of 2026-10-27); a
-        // browser tab, whose log is the console, keeps the level alone.
+    /*
+     * The log, on Database since 2026-11-01 (it was Advanced's Diagnostics):
+     * a log file is only somewhere to open in the desktop and Android
+     * apps; in a browser the backend's filesystem is the page's own memory,
+     * and the log is the console, so the level is the one row there. Where
+     * there is a file, its level, the WebRTC loggers, View log, the path
+     * and what the log holds show only while it is written (the review of
+     * 2026-10-27): the log's own rows, under its switch.
+     */
+    #logRows(p: Preferences): unknown[] {
         const fileLog = TauriTransport.available();
         const writing = !fileLog || p.get(LOG_TO_FILE) !== '0';
-        return card(
-            {
-                title: t('Diagnostics'),
-                cls: 'diagnostics',
-                desc: t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.'),
-            },
-            [
-                fileLog
-                    ? toggleRow({
-                          title: t('Write a log file'),
-                          subtitle: t('Turn this on, do the thing that goes wrong, then send the log with your report.'),
-                          checked: p.get(LOG_TO_FILE) !== '0',
-                          cls: 'log-to-file',
-                          onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
-                      })
-                    : nothing,
-                writing
-                    ? choiceRow({
-                          title: t('Log level'),
-                          subtitle: fileLog
-                              ? t('Debug and Verbose add every stanza the connection carries, message text included.')
-                              : t(
-                                    "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
-                                ),
-                          name: 'log-level',
-                          options: LEVEL_OPTIONS,
-                          value: p.get(LOG_LEVEL),
-                          control: 'select',
-                          onPick: (v) => p.set(LOG_LEVEL, v),
-                      })
-                    : nothing,
-                writing && p.nativeLogs
-                    ? toggleRow({
-                          title: t('Log WebRTC internals'),
-                          subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
-                          checked: p.get(LOG_NATIVE) !== '0',
-                          cls: 'log-native',
-                          onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
-                      })
-                    : nothing,
-                // Android keeps the file in the app's private storage, so
-                // reading it here is the only way to it there.
-                fileLog && writing
-                    ? actionRow({
-                          title: t('View log…'),
-                          subtitle: t('The newest lines of the log file, to read, copy or save.'),
-                          cls: 'view-log',
-                          onClick: () => this.store.ui.open('log-view'),
-                      })
-                    : nothing,
-                writing && p.logPath
-                    ? infoRow({
-                          label: t('Log file'),
-                          subtitle: t('Tap to copy the path.'),
-                          value: p.logPath,
-                          mono: true,
-                          cls: 'path',
-                          title: t('Copy the path'),
-                          onClick: () => void this.store.ui.copy(p.logPath, t('Path copied')),
-                      })
-                    : nothing,
-            ],
-        );
-    }
-
-    /**
-     * Where the page runs, with the build where the app says it: the
-     * Android app's free or gms build, the desktop's package. In English,
-     * for Copy all alone (a developer's line, not drawn since 2026-10-27).
-     */
-    #runsIn(): string {
-        const kind = this.buildKind;
-        if (androidShell()) return kind === 'free' || kind === 'gms' ? `Android app (${kind})` : 'Android app';
-        if (TauriTransport.available()) {
-            const build = DESKTOP_BUILDS[kind];
-            return build ? `desktop app (${build})` : 'desktop app';
-        }
-        return 'browser';
-    }
-
-    /** About's lines as label and value, in the order drawn; the media engine only where calls are built in. */
-    #aboutLines(): AboutLine[] {
         return [
-            { key: 'version', label: t('Version'), value: __APP_VERSION__ },
-            { key: 'commit', label: t('Commit'), value: describeLabel(__APP_COMMIT__) },
-            { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
-            { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
-            ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
-            { key: 'runs-in', label: t('Runs in'), value: this.#runsIn() },
-        ];
-    }
-
-    /*
-     * What this build is, each line copied with a tap, and all of them at
-     * once as plain text for a bug report (the user, 2026-10-10: "put
-     * version in the About, client version etc."). Drawn: the version and
-     * libtacky, and the media engine only when it is unavailable (the
-     * review of 2026-10-27); the commit, the build date, where it runs and a
-     * working engine are a developer's, in Copy all alone.
-     */
-    #about() {
-        const lines = this.#aboutLines().filter((l) => l.key === 'version' || l.key === 'tacky' || (l.key === 'engine' && this.#engineUnavailable()));
-        const cls: Record<AboutLine['key'], string> = {
-            version: 'version',
-            commit: 'commit',
-            tacky: 'tacky-version',
-            built: 'build-date',
-            engine: 'media-fixed',
-            'runs-in': 'runs-in',
-        };
-        return card({ title: t('About'), cls: 'about', bare: true }, [
-            ...lines.map((l) =>
-                infoRow({
-                    label: l.label,
-                    value: l.value,
-                    mono: true,
-                    cls: cls[l.key],
-                    title: t('Copy'),
-                    onClick: () => void this.store.ui.copy(l.value),
-                }),
-            ),
-            actionRow({
-                title: t('Copy all'),
-                subtitle: t('The version, commit, build date and where it runs, as plain text for a bug report.'),
-                cls: 'copy-about',
-                trailing: { button: t('Copy') },
-                onClick: () => void this.store.ui.copy(aboutText(this.#aboutLines()), t('Copied')),
-            }),
-            // Only while the browser offers it (`state/install.ts`).
-            installPrompt()?.available
-                ? actionRow({
-                      title: t('Install app'),
-                      subtitle: t('Open another.im in its own window, with its icon among your apps.'),
-                      cls: 'install-app',
-                      trailing: { button: t('Install') },
-                      onClick: () => void installPrompt()?.install(),
+            fileLog
+                ? toggleRow({
+                      title: t('Write a log file'),
+                      subtitle: t('Turn this on, do the thing that goes wrong, then send the log with your report.'),
+                      checked: p.get(LOG_TO_FILE) !== '0',
+                      cls: 'log-to-file',
+                      onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
                   })
                 : nothing,
-        ]);
+            writing
+                ? choiceRow({
+                      title: t('Log level'),
+                      subtitle: fileLog
+                          ? t('Debug and Verbose add every stanza the connection carries, message text included.')
+                          : t(
+                                "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
+                            ),
+                      name: 'log-level',
+                      options: LEVEL_OPTIONS,
+                      value: p.get(LOG_LEVEL),
+                      control: 'select',
+                      onPick: (v) => p.set(LOG_LEVEL, v),
+                  })
+                : nothing,
+            writing && p.nativeLogs
+                ? toggleRow({
+                      title: t('Log WebRTC internals'),
+                      subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
+                      checked: p.get(LOG_NATIVE) !== '0',
+                      cls: 'log-native',
+                      onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
+                  })
+                : nothing,
+            // Android keeps the file in the app's private storage, so
+            // reading it here is the only way to it there.
+            fileLog && writing
+                ? actionRow({
+                      title: t('View log…'),
+                      subtitle: t('The newest lines of the log file, to read, copy or save.'),
+                      cls: 'view-log',
+                      onClick: () => this.store.ui.open('log-view'),
+                  })
+                : nothing,
+            writing && p.logPath
+                ? infoRow({
+                      label: t('Log file'),
+                      subtitle: t('Tap to copy the path.'),
+                      value: p.logPath,
+                      mono: true,
+                      cls: 'path',
+                      title: t('Copy the path'),
+                      onClick: () => void this.store.ui.copy(p.logPath, t('Path copied')),
+                  })
+                : nothing,
+            fileLog && writing
+                ? noteRow(t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.'), { cls: 'log-warning' })
+                : nothing,
+        ];
     }
 }
 
-/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs): names, not translated. */
-const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage', flatpak: 'Flatpak', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+/** The system each desktop `build_kind` word runs on (src-tauri/src/app.rs), as the version line names it. */
+const DESKTOP_OS: Readonly<Record<string, string>> = { appimage: 'Linux', flatpak: 'Linux', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/** The same, from the webview's own word where the build kind is not known yet. */
+const OS_WORDS: Readonly<Record<DesktopOs, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/** Where the page runs, for the version line. */
+export type VersionHost = 'android' | 'desktop' | 'browser';
+
+/**
+ * The app's line at the foot of the settings (the user, 2026-11-01:
+ * "'anotherim-js 0.7.20 (Linux, flatpak)'"): the name, the version, then
+ * in brackets the system and the build kind as `buildKindOf` gives it --
+ * `(Android, gms)`, `(Windows, windows)` -- or `(browser)` in a tab. Not
+ * translated: a line to paste into a report.
+ */
+export function appVersionLine(version: string, host: VersionHost, kind: string, os?: DesktopOs): string {
+    if (host === 'browser') return `anotherim-js ${version} (browser)`;
+    const system = host === 'android' ? 'Android' : (DESKTOP_OS[kind] ?? (os ? OS_WORDS[os] : 'desktop'));
+    const known = host === 'android' ? kind === 'free' || kind === 'gms' : kind in DESKTOP_OS;
+    return `anotherim-js ${version} (${known ? `${system}, ${kind}` : system})`;
+}
+
+/**
+ * libtacky's line under it ("'libtacky 1.2.11 (commit id)'"), from the
+ * build's `git describe --tags --long --always --dirty`: the tag without
+ * its `v`, `+N` for the commits since it, and the commit alone in the
+ * brackets, `-dirty` with it -- `libtacky 1.1.18 (3d7e9f3a)`,
+ * `libtacky 1.1.18+3 (1a2b3c4-dirty)`. A bare hash (no tag to describe
+ * by) is the brackets alone; anything else is shown as it came.
+ */
+export function tackyVersionLine(describe: string): string {
+    const d = describe.trim();
+    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(d);
+    if (m) {
+        const [, tag, since, hash, dirty] = m;
+        return `libtacky ${tag!.replace(/^v(?=\d)/, '')}${since === '0' ? '' : `+${since}`} (${hash}${dirty ?? ''})`;
+    }
+    if (/^[0-9a-f]{7,}(-dirty)?$/.test(d)) return `libtacky (${d})`;
+    return `libtacky ${d}`;
+}
 
 /**
  * Which build of the app runs this page: the Android shell's `buildKind`
@@ -2071,62 +2113,14 @@ export async function buildKindOf(): Promise<string> {
 }
 
 /**
- * A build's `git describe --long --always --dirty` as About shows it: the
- * tag, the commits since it when there are any, and the commit itself --
- * `v1.0.0-beta4 · 7cf64163`, `v0.4.4 +3 · 1a2b3c4-dirty` -- so a build on a
- * tag still names its commit (the user, 2026-10-12: "about-page should
- * include libtacky version and commit hash"). A bare hash (no tag to
- * describe by), "unknown" and anything else are shown as they came.
- */
-export function describeLabel(describe: string): string {
-    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
-    if (!m) return describe;
-    const [, tag, since, hash, dirty] = m;
-    return `${tag}${since === '0' ? '' : ` +${since}`} · ${hash}${dirty ?? ''}`;
-}
-
-/** One line of About: which, its label as drawn, its value. */
-export interface AboutLine {
-    key: 'version' | 'commit' | 'tacky' | 'built' | 'engine' | 'runs-in';
-    label: string;
-    value: string;
-    /** The value in English, where the drawn one is in the interface's language. */
-    plain?: string;
-}
-
-/**
- * About's "Copy all": the lines as plain text for a bug report, labelled in
- * English whatever the interface speaks, since the one reading it is a
- * developer and the values are what matter; the first line names the
- * product and its version.
- */
-export function aboutText(lines: readonly AboutLine[]): string {
-    const words: Record<AboutLine['key'], string> = {
-        version: 'Version',
-        commit: 'Commit',
-        tacky: 'libtacky',
-        built: 'Built',
-        engine: 'Media engine',
-        'runs-in': 'Runs in',
-    };
-    const out = [`another.im ${lines.find((l) => l.key === 'version')?.value ?? ''}`.trim()];
-    for (const l of lines) {
-        if (l.key === 'version') continue;
-        out.push(`${words[l.key]}: ${l.plain ?? l.value}`);
-    }
-    return out.join('\n');
-}
-
-/**
  * The page ids the sheet had before, to the page that holds their rows now:
- * Security's lock and encryption under Privacy and security (its app
- * certificates went to Advanced, 2026-10-10), Appearance's rows on Chats and
- * appearance (2026-10-12), About's version, build and encryption on
- * Advanced beside the log and certificates (2026-10-27). A `section` from anywhere goes through this, so a
- * shortcut written for the old pages still lands. `calls` is a page again
- * (its devices) since 2026-10-12; the media engine stays on About.
+ * Security's lock and encryption under Privacy and security (2026-10-10),
+ * then Advanced's database encryption and log on Media and storage
+ * (2026-11-01), and About, whose version lines are the foot of the list
+ * now, to the list (''). A `section` from anywhere goes through this, so a
+ * shortcut written for the old pages still lands.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', about: 'advanced' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', advanced: 'storage', about: '' };
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

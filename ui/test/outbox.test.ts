@@ -305,7 +305,7 @@ describe('a failed upload whose copy is gone', () => {
     });
 });
 
-describe('the Sent files card in Preferences', () => {
+describe('the cache rows on Media and storage', () => {
     async function prefs(transport: MockTransport) {
         const backend = new Backend(transport, { timeoutMs: 2000 });
         await backend.start();
@@ -330,17 +330,23 @@ describe('the Sent files card in Preferences', () => {
         return { backend, store, el, root: el.shadowRoot!, stop: () => backend.stop() };
     }
 
-    it('shows the cap, and Clear with the folder\'s size where the shell keeps copies', async () => {
+    it('shows the cache limit, and Clear cache with the folder\'s size where the shell keeps copies', async () => {
         const transport = new MockTransport({ autoScript: false, hostUploads: true });
         const page = await boot(transport);
         await send(page, file('one.pdf', 2048), '');
         await page.stop();
         const p = await prefs(transport);
         // What they take, in the row that clears them (the review of 2026-10-27).
-        const clear = () => p.root.querySelector('.clear-sent-files .title')?.textContent?.trim();
-        await until(() => clear() === 'Clear sent-file copies (2 KB)…');
-        const select = p.root.querySelector<HTMLSelectElement>('select[data-group="sent-files-cap"]')!;
+        const clear = () => p.root.querySelector('.attachments .clear-cache .sub')?.textContent?.trim();
+        expect(p.root.querySelector('.attachments .clear-cache .title')?.textContent?.trim()).toBe('Clear cache…');
+        await until(() => clear() === '2 KB used');
+        // Last on the Attachments card: the limit, then Clear cache.
+        const rows = [...p.root.querySelectorAll('.attachments .rows > *')];
+        expect(rows.at(-1)!.classList.contains('clear-cache')).toBe(true);
+        const select = p.root.querySelector<HTMLSelectElement>('select[data-group="cache-limit"]')!;
+        expect(rows.at(-2)!.contains(select)).toBe(true);
         expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe(String(512 * 1024 * 1024));
+        expect([...select.options].map((o) => o.textContent?.trim())).toEqual(['128 MB', '512 MB', '2 GB', '8 GB', 'Unlimited']);
         // A smaller cap chosen: stored, and applied at once.
         select.value = String(128 * 1024 * 1024);
         select.dispatchEvent(new Event('change'));
@@ -348,15 +354,36 @@ describe('the Sent files card in Preferences', () => {
         expect(await p.store.api.settingGet(SENT_FILES_CAP)).toBe(String(128 * 1024 * 1024));
         // Clear, confirmed: the copy goes and the size says so.
         p.store.ui.confirm = async () => true;
-        p.root.querySelector<HTMLButtonElement>('.clear-sent-files')!.click();
+        p.root.querySelector<HTMLButtonElement>('.clear-cache')!.click();
         await until(() => transport.outboxPaths.length === 0);
-        await until(() => clear() === 'Clear sent-file copies (0 B)…');
+        await until(() => clear() === '0 B used');
+        await p.stop();
+    });
+
+    it('trims nothing with the limit at Unlimited, and Clear cache still clears', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const page = await boot(transport);
+        await send(page, file('one.pdf', 2048), '');
+        await send(page, file('two.pdf', 2048), '');
+        await page.stop();
+        const p = await prefs(transport);
+        const select = p.root.querySelector<HTMLSelectElement>('select[data-group="cache-limit"]')!;
+        select.value = '0';
+        select.dispatchEvent(new Event('change'));
+        await until(() => p.store.settings.get(SENT_FILES_CAP) === '0');
+        // Not a bound of nothing: every copy stays, through a run after an upload too.
+        await outbox(p.store).trim();
+        expect(transport.outboxPaths).toHaveLength(2);
+        expect(outbox(p.store).usage).toBe(4096);
+        p.store.ui.confirm = async () => true;
+        p.root.querySelector<HTMLButtonElement>('.clear-cache')!.click();
+        await until(() => transport.outboxPaths.length === 0);
         await p.stop();
     });
 
     it('is not shown in a browser tab', async () => {
         const p = await prefs(new MockTransport({ autoScript: false }));
-        expect(p.root.querySelector('.sent-files')).toBeNull();
+        expect(p.root.querySelector('.clear-cache, [data-group="cache-limit"]')).toBeNull();
         await p.stop();
     });
 });

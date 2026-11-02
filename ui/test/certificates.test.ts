@@ -302,8 +302,9 @@ describe('the app-wide certificates card in preferences', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         // One page per category since 2026-10-05: straight to the one this
-        // looks at, Advanced since 2026-10-10 (it was Security).
-        store.ui.open('preferences', { section: 'advanced' });
+        // looks at, Accounts since 2026-11-01 (Advanced before, Security
+        // before that).
+        store.ui.open('preferences', { section: 'accounts' });
         await wait(50);
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
@@ -325,6 +326,9 @@ describe('the app-wide certificates card in preferences', () => {
         await none.backend.stop();
         const { backend, root } = await prefs(true, [{ host: 'sso.example.org', sha256: SHA }]);
         expect([...root.querySelectorAll('.app-certificates .cert')].map((r) => r.querySelector('.title')?.textContent)).toEqual(['sso.example.org']);
+        // The end of the Accounts page, after the accounts and Add an account.
+        const cards = [...root.querySelectorAll('.settings > .card')];
+        expect(cards.map((c) => c.classList.contains('accounts') ? 'accounts' : c.classList.contains('app-certificates') ? 'certificates' : '?')).toEqual(['accounts', 'certificates']);
         await backend.stop();
     });
 });

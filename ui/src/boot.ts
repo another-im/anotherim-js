@@ -86,6 +86,10 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             autoScript: !params.has('quiet'),
             // `?offline`: the installation was left in offline mode (state/offline.ts).
             ...(params.has('offline') ? { settings: { offline: '1' } } : {}),
+            // `?uploads`: the backend uploads from a path, as in the apps, so
+            // sent files leave copies (state/outbox.ts) and Media and
+            // storage has its cache rows.
+            ...(params.has('uploads') ? { hostUploads: true } : {}),
         });
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps

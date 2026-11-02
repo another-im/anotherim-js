@@ -1,8 +1,8 @@
 /** The UI's version, package.json's, put in by vite.config.ts's `define`. */
 declare const __APP_VERSION__: string;
-/** The commit the UI was built from (`git describe --long --always --dirty`), or "unknown"; About shows it through describeLabel. */
+/** The commit the UI was built from (`git describe --long --always --dirty`), or "unknown". */
 declare const __APP_COMMIT__: string;
-/** The libtacky the build embeds (`git describe --tags --long --always --dirty` of the tree built), or "unknown"; About shows it through describeLabel. */
+/** The libtacky the build embeds (`git describe --tags --long --always --dirty` of the tree built), or "unknown"; the settings' foot shows it through tackyVersionLine. */
 declare const __TACKY_VERSION__: string;
 /** When it was built, "YYYY-MM-DD HH:MMZ" (SOURCE_DATE_EPOCH's time where the build sets it). */
 declare const __BUILD_DATE__: string;

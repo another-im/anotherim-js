@@ -653,9 +653,13 @@ class MainActivity : TauriActivity() {
       return what.toString()
     }
 
-    /** Which build this is, `free` or `gms` (app/build.gradle.kts), for About's "Runs in". */
+    /** Which build this is, `free` or `gms` (app/build.gradle.kts), for the settings' version line. */
     @JavascriptInterface
     fun buildKind(): String = BuildConfig.FLAVOR_push
+
+    /** Whether the default network is metered now, for the auto-download's Wi-Fi rule (state/metered.ts). */
+    @JavascriptInterface
+    fun metered(): Boolean = NetworkWatch.metered(this@MainActivity)
 
     // -- push (state/push.ts, the Android environment) -------------------------
 
