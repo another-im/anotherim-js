@@ -197,4 +197,15 @@ class ShareInboxTest {
     inbox.take(req(1), listOf(src("b", "", byteArrayOf(2))))!!
     assertTrue(File(first.files[0].path).exists())
   }
+
+  @Test fun aShareSentToAChatsOwnTargetNamesItForThePage() {
+    val inbox = ShareInbox(tmp.root)
+    val to = inbox.take(req(0, "hi"), emptyList(), "ann@x", "room@muc.x?join")!!
+    val json = to.toJson()
+    assertEquals("ann@x", json.getString("acc"))
+    assertEquals("room@muc.x?join", json.getString("jid"))
+    // Without one, the page asks: neither key there.
+    val asked = inbox.take(req(0, "hi"), emptyList())!!.toJson()
+    assertFalse(asked.has("acc") || asked.has("jid"))
+  }
 }

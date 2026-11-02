@@ -1,0 +1,256 @@
+package im.another.messenger
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * Reply and Mark as read on a chat's readable notice (the shell audit of
+ * 2026-11-02, android-2): what Conversations and Signal offer, and what
+ * Android Auto and Wear OS read a messaging notice by (the semantic actions,
+ * a RemoteInput, no activity shown). A sealed notice offers neither
+ * (ChatNotices.actions).
+ *
+ * The press comes to [Receiver], which the system starts with the notice's
+ * chat; it tells the backend past the page -- `message send` with the
+ * reply, `message mark_own_read` and `mark_displayed` up to the notice's
+ * newest message, as the page's chatMarkRead does -- through the shell's own
+ * request (NativeCalls, the path the call buttons and NetworkWatch take),
+ * whichever backend runs: the app's, or a push run's headless one. With
+ * none running the errand waits here, in memory only (a reply's words are
+ * never written by the shell), and a push run (PushConnectWorker) starts the
+ * backend headless and does it once the store is open ([take]).
+ *
+ * The notice then shows the reply under the messages, as Android expects of
+ * an inline reply (ShellNotifications.replied), or "Not sent: …" when the
+ * backend refused it or no run could open the messages; Mark as read
+ * withdraws it at once.
+ */
+object NoticeActions {
+  const val ACTION_REPLY = "im.another.messenger.NOTICE_REPLY"
+  const val ACTION_MARK_READ = "im.another.messenger.NOTICE_MARK_READ"
+  const val EXTRA_KEY = "im.another.messenger.noticeKey"
+  const val EXTRA_ACC = "im.another.messenger.noticeAcc"
+  const val EXTRA_JID = "im.another.messenger.noticeJid"
+  const val EXTRA_STAMP = "im.another.messenger.noticeStamp"
+  /** The RemoteInput's result key: the reply's words. */
+  const val REPLY_INPUT = "im.another.messenger.reply"
+  const val TAG = "anotherim-noticeact"
+
+  /** What a press asks of the backend. */
+  enum class Kind { REPLY, MARK_READ }
+
+  /** A press waiting for a backend: the chat (`key` the notice's, `jid` the backend's), the reply or the stamp. */
+  data class Errand(val kind: Kind, val key: String, val acc: String, val jid: String, val text: String = "", val stamp: Long = 0)
+
+  /** How a request went: done, no backend to take it (the errand waits for a run), or refused. */
+  sealed class Outcome {
+    object Done : Outcome()
+    object NoBackend : Outcome()
+    data class Refused(val why: String) : Outcome()
+  }
+
+  /** The presses waiting for a push run, oldest first. */
+  private val waiting = ArrayList<Errand>()
+
+  // -- pure ---------------------------------------------------------------------
+
+  /** `message send`'s arguments: the chat's JID as the backend named it (a room's `?join` kept). */
+  fun sendArgs(acc: String, jid: String, body: String): JSONObject = JSONObject().put("acc", acc).put("chat", jid).put("body", body)
+
+  /** `message mark_own_read`'s and `mark_displayed`'s arguments: the chat read up to `stamp`. */
+  fun markArgs(acc: String, jid: String, stamp: Long): JSONObject = JSONObject().put("acc", acc).put("chat", jid).put("timestamp", stamp)
+
+  /** The frames (module, method, args) an errand sends the backend, in order. */
+  fun requests(e: Errand): List<Triple<String, String, JSONObject>> = when (e.kind) {
+    Kind.REPLY -> listOf(Triple("message", "send", sendArgs(e.acc, e.jid, e.text)))
+    Kind.MARK_READ -> listOf(
+      Triple("message", "mark_own_read", markArgs(e.acc, e.jid, e.stamp)),
+      Triple("message", "mark_displayed", markArgs(e.acc, e.jid, e.stamp)),
+    )
+  }
+
+  /**
+   * A NativeCalls reply read: `{"ok":…}` is done; the shell's own "backend
+   * is not running" (app.rs backend_send), or no library to ask, means no
+   * backend now; any other error is the backend's refusal.
+   */
+  fun outcome(reply: String): Outcome {
+    val o = try {
+      JSONObject(reply)
+    } catch (_: org.json.JSONException) {
+      return Outcome.Refused("not understood")
+    }
+    if (!o.has("error")) return Outcome.Done
+    val why = o.optString("error")
+    // A process whose library did not load cannot ask: as good as no backend.
+    val unlinked = why.contains("No implementation found") || why.contains("anotherim_tacky")
+    return if (why == NOT_RUNNING || unlinked) Outcome.NoBackend else Outcome.Refused(why)
+  }
+
+  /** The errand a press carries, or null when it is not one of ours or says nothing to do (an empty reply). */
+  fun errandOf(action: String?, key: String, acc: String, jid: String, reply: String?, stamp: Long): Errand? {
+    if (key.isEmpty() || acc.isEmpty() || jid.isEmpty()) return null
+    return when (action) {
+      ACTION_REPLY -> reply?.trim()?.takeIf { it.isNotEmpty() }?.let { Errand(Kind.REPLY, key, acc, jid, text = it) }
+      ACTION_MARK_READ -> if (stamp > 0) Errand(Kind.MARK_READ, key, acc, jid, stamp = stamp) else null
+      else -> null
+    }
+  }
+
+  // -- the presses waiting --------------------------------------------------------
+
+  @Synchronized
+  fun queue(e: Errand) {
+    waiting.add(e)
+  }
+
+  /** Whether a press waits for a run (PushConnectWorker starts one for it). */
+  @Synchronized
+  fun waiting(): Boolean = waiting.isNotEmpty()
+
+  /** The presses waiting, taken: the run's to do now. */
+  @Synchronized
+  fun take(): List<Errand> {
+    val out = ArrayList(waiting)
+    waiting.clear()
+    return out
+  }
+
+  // -- doing one ----------------------------------------------------------------
+
+  /**
+   * Send `e` through whichever backend runs: the outcome of the first frame
+   * that was not done (a reply's one frame; a mark's two).
+   */
+  fun send(e: Errand, request: (String, String, String) -> String = NativeCalls::requestOrError): Outcome {
+    for ((module, method, args) in requests(e)) {
+      val out = outcome(request(module, method, args.toString()))
+      if (out != Outcome.Done) return out
+    }
+    return Outcome.Done
+  }
+
+  /** What the notice shows after `e` went as `out` (ShellNotifications). */
+  fun settle(context: Context, e: Errand, out: Outcome) {
+    when (e.kind) {
+      Kind.REPLY -> when (out) {
+        is Outcome.Refused -> {
+          Log.w(TAG, "the reply was refused: ${out.why}")
+          ShellNotifications.replied(context, e.key, NoticeWords.current.notSent(e.text))
+        }
+        else -> ShellNotifications.replied(context, e.key, e.text)
+      }
+      // Read: the notice goes whatever the backend said; a refusal is only logged.
+      Kind.MARK_READ -> {
+        if (out is Outcome.Refused) Log.w(TAG, "mark as read was refused: ${out.why}")
+        ShellNotifications.withdraw(context, e.key)
+      }
+    }
+  }
+
+  /** A press that waited and could not be done (no run could open the messages): a reply says so, a mark is done with. */
+  fun failed(context: Context, e: Errand) {
+    if (e.kind == Kind.REPLY) ShellNotifications.replied(context, e.key, NoticeWords.current.notSent(e.text))
+  }
+
+  /**
+   * A press, on the receiver's worker: done at once where a backend runs,
+   * else kept for a push run, which is started; the notice updated either
+   * way, so the reply's spinner ends and Mark as read takes effect at once.
+   */
+  fun handle(context: Context, e: Errand, request: (String, String, String) -> String = NativeCalls::requestOrError, startRun: (Context) -> Unit = { PushConnectWorker.enqueue(it) }) {
+    NoticeWords.install(context)
+    val out = send(e, request)
+    if (out == Outcome.NoBackend) {
+      Log.i(TAG, "no backend runs: the ${e.kind} waits for a run")
+      queue(e)
+      startRun(context)
+    }
+    settle(context, e, out)
+  }
+
+  // -- the notice's actions ---------------------------------------------------------
+
+  /** The actions to add to a readable notice `n` (ChatNotices.actions), in the person's language. */
+  fun actions(context: Context, n: ChatNotices.Notice): List<NotificationCompat.Action> =
+    ChatNotices.actions(n).map { a ->
+      when (a) {
+        ChatNotices.Action.REPLY -> {
+          val input = RemoteInput.Builder(REPLY_INPUT).setLabel(NoticeWords.current.reply()).build()
+          NotificationCompat.Action.Builder(R.drawable.ic_stat_notify, NoticeWords.current.reply(), pending(context, ACTION_REPLY, n, mutable = true))
+            .addRemoteInput(input)
+            .setAllowGeneratedReplies(true)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .build()
+        }
+        ChatNotices.Action.MARK_READ ->
+          NotificationCompat.Action.Builder(R.drawable.ic_stat_notify, NoticeWords.current.markRead(), pending(context, ACTION_MARK_READ, n, mutable = false))
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
+            .build()
+      }
+    }
+
+  /**
+   * The press's intent to [Receiver], with the chat and the shell's token
+   * (ShellIntents). Reply's is mutable, as a RemoteInput needs to put the
+   * words in; explicit, so nothing else can be made of it.
+   */
+  private fun pending(context: Context, action: String, n: ChatNotices.Notice, mutable: Boolean): PendingIntent {
+    val intent = ShellIntents.stamp(
+      context,
+      Intent(context, Receiver::class.java)
+        .setAction(action)
+        .putExtra(EXTRA_KEY, n.key)
+        .putExtra(EXTRA_ACC, n.acc)
+        .putExtra(EXTRA_JID, n.jid)
+        .putExtra(EXTRA_STAMP, n.stamp),
+    )
+    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+    return PendingIntent.getBroadcast(context, n.key.hashCode(), intent, flags)
+  }
+
+  /** app.rs backend_send's word when neither the app's backend nor a headless one runs. */
+  const val NOT_RUNNING = "backend is not running"
+
+  private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "notice-actions").apply { isDaemon = true } }
+
+  /** Reply and Mark as read pressed (manifest: not exported). */
+  class Receiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (!ShellIntents.trusted(context, intent)) {
+        Log.w(TAG, "${intent.action} without the shell's token: ignored")
+        return
+      }
+      val app = context.applicationContext ?: context
+      val key = intent.getStringExtra(EXTRA_KEY) ?: ""
+      val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_INPUT)?.toString()
+      val e = errandOf(intent.action, key, intent.getStringExtra(EXTRA_ACC) ?: "", intent.getStringExtra(EXTRA_JID) ?: "", reply, intent.getLongExtra(EXTRA_STAMP, 0))
+      if (e == null) {
+        // An empty reply: the notice as it was, which ends the spinner.
+        if (intent.action == ACTION_REPLY && key.isNotEmpty()) ShellNotifications.replied(app, key, null)
+        return
+      }
+      // The backend's answer is waited for off the main thread. (No
+      // pending result when called outside a broadcast, as the tests do.)
+      val done: PendingResult? = goAsync()
+      worker.execute {
+        try {
+          handle(app, e)
+        } catch (t: Throwable) {
+          Log.w(TAG, "a notice action failed: $t")
+        } finally {
+          done?.finish()
+        }
+      }
+    }
+  }
+}

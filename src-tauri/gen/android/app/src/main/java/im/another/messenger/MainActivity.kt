@@ -392,8 +392,10 @@ class MainActivity : TauriActivity() {
     // The intent's own type stands in for a stream's only when it names one type.
     val given = intent.type?.takeIf { !it.contains('*') } ?: ""
     shareWork.execute {
+      // Sent to a chat's own target in the share sheet's direct-share row (ChatShortcuts).
+      val to = ChatShortcuts.sharedTo(intent)
       val share = try {
-        shares.take(request, request.uris.map { sourceOf(Uri.parse(it), given) })
+        shares.take(request, request.uris.map { sourceOf(Uri.parse(it), given) }, to?.first ?: "", to?.second ?: "")
       } catch (e: Exception) {
         Log.w(TAG, "a share could not be copied in: $e")
         null
@@ -619,12 +621,26 @@ class MainActivity : TauriActivity() {
      * sound (the throttle's catch-up, state/notifications.ts), `silent` the
      * message was sent quietly (`notify <Notify>`): the quiet channel;
      * `ids` the message's id and archive id, one a line, which a push for
-     * the same message is matched against (PushNotices.told).
+     * the same message is matched against (PushNotices.told); `stamp` its
+     * timestamp in microseconds as a decimal string ("" not known), which
+     * Mark as read reads up to; `icon` the chat's picture as a `data:` URL,
+     * "" for none (NoticeActions, ChatShortcuts).
      */
     @JavascriptInterface
-    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String) {
-      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids))
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String, stamp: String, icon: String) {
+      ShellNotifications.showMessage(
+        this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids),
+        stamp = stamp.toLongOrNull() ?: 0L, icon = icon,
+      )
     }
+
+    /**
+     * The recent chats as the system's conversations (ChatShortcuts,
+     * ui/src/state/shell-shortcuts.ts): `[{acc, jid, name, avatar}]` JSON,
+     * newest first, `avatar` a `data:` URL or "".
+     */
+    @JavascriptInterface
+    fun chatShortcuts(json: String) = ChatShortcuts.publish(this@MainActivity, json)
 
     /**
      * A message that came while the messages were locked with the phone

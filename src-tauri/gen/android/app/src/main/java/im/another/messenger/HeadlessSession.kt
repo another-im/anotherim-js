@@ -23,6 +23,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * after each poll; either one's reason ends the session. When the activity
  * is created meanwhile, its setup adopts the backend: the session leaves
  * it running and returns false.
+ *
+ * A notice's Reply or Mark as read pressed while no backend ran
+ * (NoticeActions, android-2) waits for a session: once the store is open
+ * and the accounts are listed it is sent ([errands]); in the call tier or
+ * for an account not listed the reply says it was not sent.
  */
 class HeadlessSession(
   private val ctx: Context,
@@ -144,6 +149,7 @@ class HeadlessSession(
         val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
         run.expect(list)
         declareTargets()
+        errands(list)
         list.forEachIndexed { i, acc ->
           val token = "$CHATS$i"
           chatTokens[token] = acc
@@ -153,6 +159,7 @@ class HeadlessSession(
         for (acc in parked.keys.toList()) if (acc !in list) flush(acc)
       }
       else -> {
+        if (errandTokens.remove(token) != null) return
         targetTokens.remove(token)?.let { c ->
           // The new node stands: the old one withdrawn (never answered).
           send(PushConnect.request("push", "remove_target", c.removeTarget))
@@ -168,6 +175,27 @@ class HeadlessSession(
   }
 
   private val targetTokens = HashMap<String, PushTargets.Change>()
+
+  /** The replies sent for a notice, by token: a refusal says so on the notice. */
+  private val errandTokens = HashMap<String, NoticeActions.Errand>()
+
+  /**
+   * The notices' presses that waited for this session (NoticeActions): sent
+   * now the store is open and the accounts are listed -- a reply is
+   * stored and goes out as the account connects -- or, in the call tier
+   * or for an account not among them, not sent. The notice already shows
+   * the reply, or has gone for Mark as read.
+   */
+  private fun errands(accounts: List<String>) {
+    NoticeActions.take().forEachIndexed { i, e ->
+      if (run.callOnly || e.acc !in accounts) return@forEachIndexed NoticeActions.failed(ctx, e)
+      NoticeActions.requests(e).forEachIndexed { j, (module, method, args) ->
+        val token = "$ERRAND$i-$j"
+        errandTokens[token] = e
+        send(PushConnect.request(module, method, args, token))
+      }
+    }
+  }
 
   /**
    * A new token or endpoint (PushTargets, android-10): declared for each
@@ -191,7 +219,11 @@ class HeadlessSession(
       // a split store is then caught after the unlock (RESTATUS).
       INFO -> status()
       STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
-      else -> if (targetTokens.remove(token) != null) {
+      else -> if (errandTokens.containsKey(token)) {
+        val e = errandTokens.remove(token)!!
+        Log.w(NoticeActions.TAG, "the run's ${e.kind} was refused: $message")
+        NoticeActions.failed(ctx, e)
+      } else if (targetTokens.remove(token) != null) {
         // Refused: wanted still, for the next run or the page.
         Log.w(PushConnect.TAG, "push set_target for a new node refused: $message")
         PushTargets.want(ctx, true)
@@ -281,7 +313,7 @@ class HeadlessSession(
     if (announced) covered.add(chat)
     ShellNotifications.showMessage(
       ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || announced, quietChannel = n.silent,
-      ids = PushNotices.idsOf(args),
+      ids = PushNotices.idsOf(args), stamp = n.stamp,
     )
     run.shown.add(PushConnect.chatKey(n.key))
   }
@@ -295,6 +327,7 @@ class HeadlessSession(
     private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
     private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
+    private const val ERRAND = PushConnect.TOKEN_PREFIX + "errand-"
 
     private fun now() = System.currentTimeMillis()
 

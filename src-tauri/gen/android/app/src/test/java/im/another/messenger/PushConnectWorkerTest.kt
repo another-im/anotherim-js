@@ -554,4 +554,92 @@ class PushConnectWorkerTest {
     val infos = WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get()
     assertTrue(infos.isNotEmpty())
   }
+
+  // -- a notice's press with no backend (NoticeActions, android-2) -----------------------------
+
+  /** Bob's readable notice, and a press of it kept for the run as NoticeActions keeps one with no backend. */
+  private fun pressed(kind: NoticeActions.Kind, text: String = "") {
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", unread = 1, stamp = 42)
+    NoticeActions.queue(NoticeActions.Errand(kind, "ann@x\u001fbob@x", "ann@x", "bob@x", text, 42))
+  }
+
+  /** The backend's answer to the run's errands: `refuse` an error for a `message send`. */
+  private fun answerErrands(refuse: String? = null) {
+    val before = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      before(text)
+      val f = JSONArray(text)
+      if (f.getString(0) == "message" && f.length() > 3) {
+        val token = f.getString(3)
+        NativeFake.frames.add(if (refuse != null && f.getString(1) == "send") error(token, refuse) else result(token, "1"))
+      }
+    }
+  }
+
+  private fun framesOf(module: String, method: String) = NativeFake.sent.map { JSONArray(it) }.filter { it.getString(0) == module && it.getString(1) == method }
+
+  @Test fun aReplyPressedWithNoBackendStartsARunThatSendsItOnceTheAccountsAreListed() {
+    pressed(NoticeActions.Kind.REPLY, "on my way")
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    answerErrands()
+    run()
+    val send = framesOf("message", "send").single()
+    assertEquals("""{"acc":"ann@x","chat":"bob@x","body":"on my way"}""", send.getJSONObject(2).toString())
+    // After the account list, before the chat lists' events.
+    assertTrue(b.asked.indexOf("account list") < NativeFake.sent.indexOfFirst { it.contains("\"send\"") })
+    assertFalse(NoticeActions.waiting())
+    assertEquals(1, NativeFake.stopped)
+  }
+
+  @Test fun aMarkPressedWithNoBackendIsSentByTheRunToo() {
+    pressed(NoticeActions.Kind.MARK_READ)
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    answerErrands()
+    run()
+    assertEquals(42L, framesOf("message", "mark_own_read").single().getJSONObject(2).getLong("timestamp"))
+    assertEquals(1, framesOf("message", "mark_displayed").size)
+  }
+
+  @Test fun aReplyTheBackendRefusesSaysItWasNotSent() {
+    pressed(NoticeActions.Kind.REPLY, "nope")
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    answerErrands(refuse = "{OTR NOT_ENCRYPTED}")
+    run()
+    assertEquals("Not sent: nope", lines(chat("ann@x", "bob@x")!!)!!.last())
+  }
+
+  @Test fun inTheCallTierOrWithNoNetworkTheReplyIsNotSent() {
+    pressed(NoticeActions.Kind.REPLY, "sealed")
+    val b = Backend()
+    b.status = "call"
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    run()
+    assertTrue(framesOf("message", "send").isEmpty())
+    assertEquals("Not sent: sealed", lines(chat("ann@x", "bob@x")!!)!!.last())
+    assertFalse(NoticeActions.waiting())
+    // No network: no run at all, and the reply says so.
+    Robo.reset()
+    Robo.grantNotifications()
+    online(false)
+    pressed(NoticeActions.Kind.REPLY, "offline")
+    run()
+    assertEquals(0, NativeFake.attached)
+    assertEquals("Not sent: offline", lines(chat("ann@x", "bob@x")!!)!!.last())
+  }
+
+  @Test fun withThePageUpThePressGoesToItsBackend() {
+    pressed(NoticeActions.Kind.REPLY, "here")
+    NativeFake.appUp = true
+    run()
+    assertEquals(0, NativeFake.attached)
+    assertEquals(listOf("message send"), NativeFake.requests.map { it.substringBefore(" {") })
+    assertFalse(NoticeActions.waiting())
+  }
 }

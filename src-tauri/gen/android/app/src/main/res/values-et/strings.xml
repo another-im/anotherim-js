@@ -33,6 +33,9 @@
     <string name="notice_mentioned_count">Mainis sind · %1$s</string>
     <string name="notice_messages_from">%2$s: %1$s</string>
     <string name="notice_open_to_answer">Vastamiseks ava another.im.</string>
+    <string name="notice_reply">Vasta</string>
+    <string name="notice_mark_read">Märgi loetuks</string>
+    <string name="notice_not_sent">Saatmata: %1$s</string>
     <plurals name="notice_new_messages">
         <item quantity="one">%d uus sõnum</item>
         <item quantity="other">%d uut sõnumit</item>

@@ -256,6 +256,8 @@ object PushConnect {
     val sender: String = "", val text: String = body, val unread: Int = 0,
     /** The message was sent quietly (`notify <Notify>`'s `silent`): the quiet channel. */
     val silent: Boolean = false,
+    /** The message's `timestamp` (microseconds), what the notice's Mark as read reads up to; 0 not said. */
+    val stamp: Long = 0,
   )
 
   /**
@@ -281,7 +283,8 @@ object PushConnect {
     val sender = if (room) nick else ""
     val unread = args.optInt("unread", 0).coerceAtLeast(0)
     val silent = flag(args.opt("silent"))
-    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent)
+    val stamp = args.optLong("timestamp", 0).coerceAtLeast(0)
+    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, stamp)
   }
 
   /** A bool of tacky's JSON wire: `true`, or 1 / "1" as an older backend wrote it. */

@@ -33,6 +33,9 @@
     <string name="notice_mentioned_count">Te mencionó · %1$s</string>
     <string name="notice_messages_from">%1$s de %2$s</string>
     <string name="notice_open_to_answer">Abre another.im para responder.</string>
+    <string name="notice_reply">Responder</string>
+    <string name="notice_mark_read">Marcar como leído</string>
+    <string name="notice_not_sent">No enviado: %1$s</string>
     <plurals name="notice_new_messages">
         <item quantity="one">%d mensaje nuevo</item>
         <item quantity="many">%d mensajes nuevos</item>

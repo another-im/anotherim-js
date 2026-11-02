@@ -6,7 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { drafts } from '../src/state/drafts.js';
-import { installShareIn, parseShare, readShared, shareIn, shareText, type IncomingShare, type ShareShell } from '../src/state/share-in.js';
+import { installShareIn, parseShare, readShared, shareIn, shareTarget, shareText, type IncomingShare, type ShareShell } from '../src/state/share-in.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-picker.js';
 import { sheetRenderer } from '../src/views/sheets/registry.js';
@@ -130,6 +130,47 @@ describe('the shell side', () => {
         expect(notes.type).toBe('text/plain');
         expect(await notes.text()).toBe('hello');
         await expect(readShared(shell, { path: '/elsewhere', name: 'x', mime: '', size: 0 })).rejects.toThrow('not a shared file');
+    });
+});
+
+describe("a share sent to a chat's own target (the direct-share row, ChatShortcuts.kt)", () => {
+    it('reads the chat the shell names, and only a whole one', () => {
+        expect(parseShare(JSON.stringify({ ...aShare(), acc: ACC, jid: PAVEL }))).toMatchObject({ acc: ACC, jid: PAVEL });
+        expect(parseShare(JSON.stringify({ ...aShare(), jid: PAVEL }))!.jid).toBeUndefined();
+    });
+
+    it("finds the chat by the shell's key -- a room without its ?join, any case -- and says when to wait", () => {
+        const room = { jid: 'lobby@rooms.example.net?join', groupchat: true, acc: ACC } as never;
+        const pavel = { jid: PAVEL, groupchat: false, acc: ACC } as never;
+        expect(shareTarget({ acc: ACC, jid: 'lobby@rooms.example.net' }, [pavel, room], ACC, [ACC])).toBe(room);
+        expect(shareTarget({ acc: 'Ann@Another.im', jid: 'Pavel@another.im' }, [pavel, room], ACC, [ACC])).toBe(pavel);
+        // Not in a list that has come: the picker; no list yet: wait; no such account: the picker.
+        expect(shareTarget({ acc: ACC, jid: 'gone@x' }, [pavel], ACC, [ACC])).toBeNull();
+        expect(shareTarget({ acc: ACC, jid: PAVEL }, [], ACC, [ACC])).toBeUndefined();
+        expect(shareTarget({ acc: 'old@x', jid: PAVEL }, [pavel], ACC, [ACC])).toBeNull();
+        expect(shareTarget({}, [pavel], ACC, [ACC])).toBeNull();
+    });
+
+    it('opens that chat with the share in it, no picker, nothing sent', async () => {
+        const store = await aStore([ACC]);
+        const send = vi.spyOn(store, 'send');
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare({ acc: ACC, jid: PAVEL }));
+        expect(sheets(store)).toEqual([]);
+        await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2), WAIT);
+        expect(store.state.openChat).toBe(PAVEL);
+        expect(drafts(store).get(ACC, PAVEL).text).toBe('The beach\nhttps://example.org/beach');
+        expect(send).not.toHaveBeenCalled();
+        expect(shareIn(store)!.pending).toBeNull();
+    });
+
+    it('asks with the picker when the chat is no longer there', async () => {
+        const store = await aStore([ACC]);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare({ acc: ACC, jid: 'gone@example.org' }));
+        expect(sheets(store)).toEqual(['share-to']);
     });
 });
 

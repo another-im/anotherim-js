@@ -33,6 +33,12 @@ import androidx.work.WorkerParameters
  * If the activity is created meanwhile, the app's setup takes the backend
  * over (HeadlessBackend.adopted): the job leaves it running and drops its
  * summaries, the page then has the connected session.
+ *
+ * A notice's Reply or Mark as read pressed while no backend ran
+ * (NoticeActions, the shell audit of 2026-11-02, android-2) starts a run
+ * too: once the store is open and the accounts are listed, the session
+ * sends them (HeadlessSession's errands); a run that cannot open the
+ * messages says the reply was not sent.
  */
 class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
@@ -43,6 +49,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       connect(ctx)
     } catch (e: Throwable) {
       Log.w(PushConnect.TAG, "the run failed: $e")
+      NoticeActions.take().forEach { NoticeActions.failed(ctx, it) }
       if (!HeadlessBackend.adopted()) {
         runCatching { HeadlessBackend.stop() }
         CallsShell.current()?.let { calls -> calls.onMain { calls.coordinator.backendGone() } }
@@ -75,7 +82,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       PushTargets.want(ctx, false)
       targets = false
     }
-    if (PushConnect.pending(ctx).isEmpty() && !targets) return
+    if (PushConnect.pending(ctx).isEmpty() && !targets && !NoticeActions.waiting()) return
     // The activity came up since the push, or the app's backend runs
     // without it, or "Stay connected" holds the headless backend's session
     // (ConnectedService, android-5): today's path for what is waiting.
@@ -87,13 +94,17 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     // The job has network access while it runs.
     if (!NetworkWatch.hasInternet(ctx)) {
       Log.i(PushConnect.TAG, "no network: the summaries")
+      NoticeActions.take().forEach { NoticeActions.failed(ctx, it) }
       fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       return
     }
     val err = HeadlessSession.begin(ctx)
     if (err.isNotEmpty()) {
       Log.w(PushConnect.TAG, "no headless backend: $err")
-      if (HeadlessBackend.appUp() || ConnectedService.holding) handOff(ctx) else fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
+      if (HeadlessBackend.appUp() || ConnectedService.holding) handOff(ctx) else {
+        NoticeActions.take().forEach { NoticeActions.failed(ctx, it) }
+        fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
+      }
       return
     }
     HeadlessSession(
@@ -103,8 +114,16 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     ).go()
   }
 
-  /** What waits goes the way it went before connect-on-push: nothing while the page is in front, else the summaries. */
+  /**
+   * What waits goes the way it went before connect-on-push: nothing while
+   * the page is in front, else the summaries; a notice's press to the
+   * backend that runs now.
+   */
   private fun handOff(ctx: Context) {
+    for (e in NoticeActions.take()) {
+      val out = NoticeActions.send(e)
+      if (out != NoticeActions.Outcome.Done) NoticeActions.failed(ctx, e)
+    }
     val left = PushConnect.take(ctx, Long.MAX_VALUE)
     if (!MainActivity.inFront) fallback(ctx, left)
   }

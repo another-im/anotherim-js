@@ -89,6 +89,13 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(n.shown.map(([, a]) => a.ids)).toEqual([['m1', 'A1'], ['R2'], undefined]);
     });
 
+    it("carries the message's stamp, for the Android shell's Mark as read", async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, timestamp: 1761900000123456 });
+        transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: 'two', unread: 1 });
+        expect(n.shown.map(([, a]) => a.stamp)).toEqual([1761900000123456, undefined]);
+    });
+
     it('leaves the picture out while none is loaded', async () => {
         const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })], [WORK]: [] });
         transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
