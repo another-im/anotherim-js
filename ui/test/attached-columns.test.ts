@@ -365,7 +365,7 @@ describe('the attached columns', () => {
         expect(column(root)).not.toBeNull();
     });
 
-    it('moves the columns with the setting: Popups over the window, Auto under 1100 px too, Beside the chat back', async () => {
+    it('moves the columns with the setting: Popups over the window, a 0.8 companion under 1100 px on Auto too, Beside the chat back', async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);
         const { store, shell, root } = await mounted();
@@ -386,13 +386,15 @@ describe('the attached columns', () => {
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual([COMPANION]);
         store.ui.closeAll();
         store.ui.attach(COMPANION, {});
-        // Auto on a window under 1100 px: popups.
+        // Auto on a window under 1100 px: the 0.8 companion is a popup,
+        // 0.7's console docks still (the user, 2026-11-02).
         store.settings.set(DIALOG_MODE, 'auto');
         vi.stubGlobal('innerWidth', 1000);
         store.ui.envChanged();
         await settle(shell);
         expect(column(root)).toBeNull();
         expect(overSheet(root)).not.toBeNull();
+        expect(docked(root)).not.toBeNull();
         // Beside the chat there: columns again.
         store.settings.set(DIALOG_MODE, 'attached');
         await settle(shell);

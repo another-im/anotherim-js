@@ -20,15 +20,18 @@ import {
  * 0.8.0-beta1) cell by cell: every kind class (modal-only, the details
  * column's own pages, a room's people, the console, a companion such as
  * contacts) × platform × phone × width × dialog_mode × room × console ×
- * subject. `spec` below restates §3b as written, independently of
- * dialogs.ts: Android and phone width modal always; Popups modal; Beside
- * the chat attached with room; Auto attached at >= 1100 px with room; the
- * details pages only for the open conversation's own; never a window.
+ * subject. `spec` below restates §3b with the user's rulings of
+ * 2026-11-02, independently of dialogs.ts: phone width modal always; the
+ * Android app always Auto, by the same widths, the console never docked
+ * there (0.7); Popups modal; Beside the chat attached with room; Auto
+ * attached with room, 0.7's columns (details, people, console) at any
+ * width past a phone's and the 0.8 companions from 1100 px; the details
+ * pages only for the open conversation's own; never a window.
  */
 
-const DETAILS: DialogMeta = { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide', follow: 'open-chat' };
-const PEOPLE: DialogMeta = { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide', follow: 'open-chat' };
-const CONSOLE: DialogMeta = { surfaces: ['modal', 'attached', 'window'], slot: 'console', columnMin: 320, noRoom: 'modal' };
+const DETAILS: DialogMeta = { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide', follow: 'open-chat', autoAnyWidth: true };
+const PEOPLE: DialogMeta = { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 340, noRoom: 'hide', follow: 'open-chat', autoAnyWidth: true };
+const CONSOLE: DialogMeta = { surfaces: ['modal', 'attached', 'window'], slot: 'console', columnMin: 320, noRoom: 'modal', autoAnyWidth: true };
 const COMPANION: DialogMeta = { surfaces: ['modal', 'attached'], slot: 'details', columnWidth: 380, noRoom: 'modal' };
 
 const META: Record<string, DialogMeta> = {
@@ -64,15 +67,19 @@ const CONSOLES: Array<number | null> = [null, 320, 380, 700];
 /** The console's share of the room: only docked, its width within the room. */
 function specTaken(e: Omit<DialogEnv, 'taken'>, consoleWidth: number | null): number {
     if (consoleWidth === null) return 0;
-    return specAllowed(e) && e.room >= 320 ? Math.max(320, Math.min(consoleWidth, e.room)) : 0;
+    return specAllowed(e, 'xml-console') && e.room >= 320 ? Math.max(320, Math.min(consoleWidth, e.room)) : 0;
 }
 
-/** §3b's gate before the room: the platform, the window, the setting. */
-function specAllowed(e: Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>): boolean {
-    if (e.platform === 'android' || e.phone) return false;
-    if (e.settings.dialogMode === 'modal') return false;
-    if (e.settings.dialogMode === 'attached') return true;
-    return e.width >= 1100;
+/** §3b's gate before the room: the platform, the window, the setting, the kind's age. */
+function specAllowed(e: Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>, kind = 'contacts (companion)'): boolean {
+    if (e.phone) return false;
+    const android = e.platform === 'android';
+    if (android && kind === 'xml-console') return false;
+    const setting = android ? 'auto' : e.settings.dialogMode;
+    if (setting === 'modal') return false;
+    if (setting === 'attached') return true;
+    const of07 = kind === 'contact-info' || kind === 'muc-details' || kind === 'muc-people' || kind === 'xml-console';
+    return of07 || e.width >= 1100;
 }
 
 /** §3b as written. */
@@ -80,7 +87,7 @@ function spec(kind: string, own: boolean, e: DialogEnv): DialogMode {
     const meta = META[kind];
     if (!meta) return 'modal';
     if (meta.follow && !own) return 'modal';
-    if (!specAllowed(e)) return 'modal';
+    if (!specAllowed(e, kind)) return 'modal';
     if (kind === 'xml-console') return e.room >= 320 ? 'attached' : 'modal';
     return e.room - (e.taken ?? 0) >= (meta.columnWidth ?? 340) ? 'attached' : 'modal';
 }
@@ -116,13 +123,27 @@ describe('dialogMode: the 0.8 policy is design §3b', () => {
     // The rules spelled out, so a reader of a failure need not run the table in their head.
     const own = { acc: ACC, jid: CHAT };
 
-    it('Auto: companions beside the chat at 1100 px and more with room, popups below', () => {
-        for (const [kind, meta] of [['contact-info', DETAILS], ['muc-people', PEOPLE], ['contacts', COMPANION]] as const) {
+    it("Auto: 0.7's columns beside the chat wherever they fit, the 0.8 companions from 1100 px", () => {
+        for (const [kind, meta] of [['contact-info', DETAILS], ['muc-people', PEOPLE]] as const) {
             expect(dialogMode(kind, meta, own, env('desktop', 1100, 'auto', 400, null), ctx), kind).toBe('attached');
-            expect(dialogMode(kind, meta, own, env('desktop', 1099, 'auto', 400, null), ctx), kind).toBe('modal');
+            expect(dialogMode(kind, meta, own, env('desktop', 900, 'auto', 400, null), ctx), kind).toBe('attached');
+            expect(dialogMode(kind, meta, own, env('desktop', 900, 'auto', 339, null), ctx), kind).toBe('modal');
         }
+        expect(dialogMode('contacts', COMPANION, own, env('desktop', 1100, 'auto', 400, null), ctx)).toBe('attached');
+        expect(dialogMode('contacts', COMPANION, own, env('desktop', 1099, 'auto', 400, null), ctx)).toBe('modal');
         expect(dialogMode('xml-console', CONSOLE, own, env('browser', 1280, 'auto', 320, null), ctx)).toBe('attached');
-        expect(dialogMode('xml-console', CONSOLE, own, env('browser', 900, 'auto', 320, null), ctx)).toBe('modal');
+        expect(dialogMode('xml-console', CONSOLE, own, env('browser', 900, 'auto', 320, null), ctx)).toBe('attached');
+    });
+
+    it('the Android app: always Auto, by the same widths, a tablet keeping the columns, the console never docked', () => {
+        for (const setting of SETTINGS) {
+            expect(dialogMode('muc-people', PEOPLE, own, env('android', 900, setting, 400, null), ctx), setting).toBe('attached');
+            expect(dialogMode('contact-info', DETAILS, own, env('android', 900, setting, 400, null), ctx), setting).toBe('attached');
+            expect(dialogMode('contacts', COMPANION, own, env('android', 900, setting, 400, null), ctx), setting).toBe('modal');
+            expect(dialogMode('contacts', COMPANION, own, env('android', 1280, setting, 400, null), ctx), setting).toBe('attached');
+            expect(dialogMode('xml-console', CONSOLE, own, env('android', 1280, setting, Infinity, null), ctx), setting).toBe('modal');
+            expect(dialogMode('muc-people', PEOPLE, own, env('android', 600, setting, Infinity, null), ctx), setting).toBe('modal');
+        }
     });
 
     it('Auto: a companion without room for its own column is a popup', () => {
@@ -139,11 +160,11 @@ describe('dialogMode: the 0.8 policy is design §3b', () => {
         expect(dialogMode('contacts', COMPANION, {}, env('desktop', 900, 'attached', 200, null), ctx)).toBe('modal');
     });
 
-    it('a phone and the Android app: modal always, whatever the setting', () => {
+    it('a phone: modal always, whatever the setting', () => {
         for (const setting of SETTINGS)
             for (const [kind, meta] of Object.entries(META)) {
-                expect(dialogMode(kind, meta, own, env('android', 1280, setting, Infinity, null), ctx), `${kind} android ${setting}`).toBe('modal');
                 expect(dialogMode(kind, meta, own, env('browser', 360, setting, Infinity, null), ctx), `${kind} phone ${setting}`).toBe('modal');
+                expect(dialogMode(kind, meta, own, env('android', 360, setting, Infinity, null), ctx), `${kind} android phone ${setting}`).toBe('modal');
             }
     });
 
@@ -179,7 +200,11 @@ describe('dialogMode: the 0.8 policy is design §3b', () => {
 
     it('columnAllowed: an env with no width or settings reads as wide and Auto', () => {
         expect(columnAllowed({})).toBe(true);
-        expect(columnAllowed({ platform: 'android' })).toBe(false);
+        expect(columnAllowed({ platform: 'android' })).toBe(true);
+        expect(columnAllowed({ platform: 'android' }, CONSOLE)).toBe(false);
+        expect(columnAllowed({ platform: 'android', width: 900, settings: { dialogMode: 'modal' } }, PEOPLE)).toBe(true);
+        expect(columnAllowed({ width: 900 }, PEOPLE)).toBe(true);
+        expect(columnAllowed({ width: 900, settings: { dialogMode: 'modal' } }, PEOPLE)).toBe(false);
         expect(columnAllowed({ phone: true })).toBe(false);
         expect(columnAllowed({ width: 1099 })).toBe(false);
         expect(columnAllowed({ width: 1099, settings: { dialogMode: 'attached' } })).toBe(true);
@@ -255,8 +280,8 @@ describe('slotVisible: the shell\'s room arithmetic', () => {
         expect(slotVisible([people, consoleCol()], 340, metaOf)).toEqual({ details: false, console: true });
     });
 
-    it('drops every column in the Android app and at phone width', () => {
-        expect(slotVisible([people, consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toEqual({ details: false, console: false });
+    it('drops the console over the window in the Android app, every column at phone width', () => {
+        expect(slotVisible([people, consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toEqual({ details: true, console: false });
         expect(slotVisible([consoleCol()], 2000, metaOf, { platform: 'desktop', phone: true }).console).toBe(false);
         expect(slotsTaken([consoleCol()], 2000, metaOf, { platform: 'android', phone: false })).toBe(0);
     });
@@ -273,12 +298,14 @@ describe('slotVisible: the shell\'s room arithmetic', () => {
                     }
     });
 
-    it('moves the columns with the setting and the window: Popups or a narrow Auto window takes them all off', () => {
+    it('moves the columns with the setting and the window: Popups takes them all off, a narrow Auto window the 0.8 ones', () => {
         const comp = { kind: 'contacts (companion)', slot: 'details' as const };
         const wide = { platform: 'desktop' as const, phone: false, width: 1280 };
         expect(slotVisible([comp, consoleCol()], 2000, metaOf, { ...wide, settings: { dialogMode: 'auto' } })).toEqual({ details: true, console: true });
         expect(slotVisible([comp, consoleCol()], 2000, metaOf, { ...wide, settings: { dialogMode: 'modal' } })).toEqual({ details: false, console: false });
-        expect(slotVisible([comp, consoleCol()], 2000, metaOf, { ...wide, width: 1000, settings: { dialogMode: 'auto' } })).toEqual({ details: false, console: false });
+        // Auto at 1000: the 0.8 companion is a popup, 0.7's console still docks.
+        expect(slotVisible([comp, consoleCol()], 2000, metaOf, { ...wide, width: 1000, settings: { dialogMode: 'auto' } })).toEqual({ details: false, console: true });
+        expect(slotVisible([people], 2000, metaOf, { ...wide, width: 1000, settings: { dialogMode: 'auto' } }).details).toBe(true);
         expect(slotVisible([comp, consoleCol()], 2000, metaOf, { ...wide, width: 1000, settings: { dialogMode: 'attached' } })).toEqual({ details: true, console: true });
         // The companion's own 380 out of what the console leaves.
         expect(slotVisible([comp, consoleCol()], 759, metaOf, { ...wide, settings: { dialogMode: 'auto' } })).toEqual({ details: false, console: true });

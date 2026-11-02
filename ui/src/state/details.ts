@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { sameChat } from '../protocol/model.js';
 import { DIALOG_MODE, ROOM_MEMBERS } from './preferences.js';
-import { DETAILS_COLUMN_WIDTH, columnAllowed, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
+import { DETAILS_COLUMN_WIDTH, columnAllowed, currentPlatform, dialogMeta, dialogMode, readEnv, registerDialogMeta, type DialogMeta, type DialogMode } from './dialogs.js';
 import type { AttachedSpec, UiEnv } from './ui.js';
 
 /*
@@ -10,8 +10,9 @@ import type { AttachedSpec, UiEnv } from './ui.js';
  * room's for a group chat -- and where it is drawn. As a column beside the
  * chat that stays up while the chat is read and written in, as Telegram for
  * macOS keeps its info panel, where Preferences' `dialog_mode` and the
- * window let the dialogs sit beside the chat (state/dialogs.ts: Auto on a
- * window 1100 px wide or more, Beside the chat wherever it fits); else as
+ * window let it (state/dialogs.ts: Auto and Beside the chat wherever it
+ * fits on a window wider than a phone, the Android app's tablets too, as
+ * in 0.7; Popups never); else as
  * a sheet over the panes, the way `ContactDetailsPage.qml` is pushed in the
  * Qt client. (0.7 had a switch of its own for this column, `details_pane`,
  * folded into `dialog_mode` in 0.8.)
@@ -61,6 +62,7 @@ export const CONTACT_INFO_META: DialogMeta = {
     columnWidth: DETAILS_COLUMN_WIDTH,
     noRoom: 'hide',
     follow: 'open-chat',
+    autoAnyWidth: true,
 };
 /** A room's own page beside it. */
 export const MUC_DETAILS_META: DialogMeta = { ...CONTACT_INFO_META, width: '520px' };
@@ -71,6 +73,7 @@ export const MUC_PEOPLE_META: DialogMeta = {
     columnWidth: DETAILS_COLUMN_WIDTH,
     noRoom: 'hide',
     follow: 'open-chat',
+    autoAnyWidth: true,
 };
 
 /*
@@ -126,8 +129,9 @@ export class Details extends Observable {
         // Switched to Popups while the column is up: it goes, rather than
         // waiting out of sight for a setting that no longer allows it. Not
         // the people's `room_members`: the person did not put them away.
+        // Not in the Android app, which reads no setting and is Auto.
         store.settings.subscribe((key, value) => {
-            if (key === DIALOG_MODE && value === 'modal' && this.shown) store.ui.detach('details');
+            if (key === DIALOG_MODE && value === 'modal' && this.shown && currentPlatform() !== 'android') store.ui.detach('details');
         });
         store.subscribe(() => this.#opened());
         // The column's watchers are told when the slot moves or the room
@@ -255,7 +259,7 @@ export class Details extends Observable {
         // A room's row may land after it is opened (a join): asked again then.
         if (jid && !chat) return;
         this.#seen = key;
-        if (!chat?.groupchat || this.#store.ui.attached('details') || !columnAllowed(readEnv(this.#store))) return;
+        if (!chat?.groupchat || this.#store.ui.attached('details') || !columnAllowed(readEnv(this.#store), MUC_PEOPLE_META)) return;
         if (this.#store.settings.get(ROOM_MEMBERS, '1') === '0') return;
         this.#show('people', acc, jid, true);
     }

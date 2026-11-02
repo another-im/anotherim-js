@@ -133,12 +133,14 @@ export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
  * user, 2026-10-27: "all of these dialogs - can be in two modes -- default
  * (modal popups) or attached ... and the mode depends on platform,
  * resolution and settings we have"): `auto` (the default) puts the
- * companions -- the conversation's details, a room's members, the console,
- * contacts, calls, media, service discovery and the like -- beside the chat
- * on a window 1100 px wide or more with room for them; `modal` ("Popups")
- * keeps every dialog over the window; `attached` ("Beside the chat") puts
- * every companion beside the chat wherever it fits. A phone's window and
- * the Android app have one pane and take the popups whatever it says.
+ * conversation's details, a room's members and the console beside the chat
+ * wherever they fit, as 0.7 did, and the companions attached since 0.8 --
+ * contacts, calls, media, service discovery and the like -- on a window
+ * 1100 px wide or more with room for them (the user, 2026-11-02); `modal`
+ * ("Popups") keeps every dialog over the window; `attached` ("Beside the
+ * chat") puts every companion beside the chat wherever it fits. A phone's
+ * window has one pane and takes the popups whatever it says; the Android
+ * app has no row for it and is always Auto.
  */
 export const DIALOG_MODE = 'dialog_mode';
 /**
