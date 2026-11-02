@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { html } from 'lit';
 import { Backend } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MATRIX_BOB, MATRIX_DAVE, MATRIX_ROOM, MOCK_SAS_EMOJI } from '../src/protocol/mock/matrix.js';
+import { MATRIX_BOB, MATRIX_DAVE, MATRIX_FILE_URL, MATRIX_ROOM, MOCK_SAS_EMOJI } from '../src/protocol/mock/matrix.js';
+import type { TackyApi } from '../src/protocol/api.js';
+import { Attachments, isGatewayFileUrl, isMatrixUrl } from '../src/state/attachments.js';
+import { carriesEncryptedFile } from '../src/state/forward.js';
+import { canStartSecretChat } from '../src/views/secret-chats.js';
+import { menuItems } from '../src/views/menus.js';
+import '../src/views/attach-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatTrustOf, matrixChats, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
 import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
@@ -486,5 +492,68 @@ describe('the key-review card', () => {
         matrixChats(store).setTrust(store.state.activeAccount, '@bob:matrix.org', 'BOBPHONE01', 'unverified');
         await redraw();
         await until(() => card().hidden);
+    });
+});
+
+describe('a Matrix chat in 0.8: files, calls, the paperclip, secret chats', () => {
+    it("fetches a Matrix file through the backend on a tap, never by itself, and asks before forwarding it in the clear", async () => {
+        expect(isMatrixUrl(MATRIX_FILE_URL) && isGatewayFileUrl(MATRIX_FILE_URL)).toBe(true);
+        expect(isMatrixUrl('https://x/y.png') || isGatewayFileUrl('aesgcm://x/y#00')).toBe(false);
+        const onDisk = new Set<string>();
+        const calls: string[] = [];
+        const api = {
+            fileDownload: async (_acc: string, url: string) => {
+                calls.push(`download ${url}`);
+                onDisk.add(url);
+                return '';
+            },
+            fileRead: async (_acc: string, url: string) => {
+                calls.push(`read ${url}`);
+                if (!onDisk.has(url)) throw new Error('file is not on disk');
+                return new Uint8Array([7, 8, 9]);
+            },
+            fileThumbnail: async () => null,
+            settingGet: async () => '',
+        } as unknown as TackyApi;
+        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:mx', revokeObjectURL: () => undefined }));
+        const att = new Attachments(api, () => undefined);
+        att.useAccount(() => 'ann@another.im');
+        att.useContactTest(() => true);
+        // A row draws it: nothing is asked of the gateway, only whether the device holds it.
+        att.want(MATRIX_FILE_URL, { auto: true, mime: 'application/pdf', from: MATRIX_BOB });
+        await until(() => calls.length === 1);
+        await settle();
+        expect(att.get(MATRIX_FILE_URL)?.state).toBe('idle');
+        expect(calls).toEqual([`read ${MATRIX_FILE_URL}`]);
+        // A tap: the backend downloads it through the gateway (hash checked, decrypted there), then file read.
+        att.want(MATRIX_FILE_URL, { mime: 'application/pdf' });
+        await until(() => att.get(MATRIX_FILE_URL)?.state === 'done');
+        expect(calls.slice(1)).toEqual([`download ${MATRIX_FILE_URL}`, `read ${MATRIX_FILE_URL}`]);
+        vi.unstubAllGlobals();
+        const row = { content: { type: 'media', attachments: [{ url: MATRIX_FILE_URL }] } } as unknown as Message;
+        expect(carriesEncryptedFile(row)).toBe(true);
+    });
+
+    it('offers the call button where the gateway carries calls, and no secret chat in a Matrix chat', async () => {
+        const { root, store } = await page(MATRIX_BOB);
+        expect(root.querySelector('.tool.call')).not.toBeNull();
+        const acc = store.state.activeAccount;
+        for (const jid of [MATRIX_BOB, MATRIX_DAVE]) {
+            expect(canStartSecretChat(store, acc, store.state.chats.find((c) => c.jid === jid))).toBe(false);
+        }
+    });
+
+    it("leaves Location out of an encrypted Matrix chat's paperclip menu, which libtacky would refuse", async () => {
+        const { store } = await world();
+        Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: () => undefined }, configurable: true });
+        try {
+            const acc = store.state.activeAccount;
+            const labels = (jid: string) =>
+                menuItems('attach', { acc, chat: store.state.chats.find((c) => c.jid === jid)!, pickFiles: () => undefined }, store).map((i) => i.label);
+            expect(labels(MATRIX_BOB)).toEqual(['File', 'Contact']);
+            expect(labels(MATRIX_DAVE)).toEqual(['File', 'Location', 'Contact']);
+        } finally {
+            delete (navigator as unknown as Record<string, unknown>).geolocation;
+        }
     });
 });

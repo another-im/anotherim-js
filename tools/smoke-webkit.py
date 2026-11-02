@@ -3683,8 +3683,10 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # an encrypted DM (two devices, neither verified), Dave in a plain one, and
 # the encrypted Matrix lounge. The DM's header wears the shield and its rows
 # theirs; a message waiting for its key is the pill, and turns into the
-# message when asked again; a retracted row says Show history; Encryption
-# information lists Bob's devices with Matrix's picker; the emoji
+# message when asked again; a retracted row says Show history; his file
+# waits for a tap; the call button is there (the gateway carries calls);
+# the Matrix keys window lists Bob's devices, each trust word opening
+# Matrix's menu (0.8's OMEMO keys window's pattern); the emoji
 # verification shows the seven emoji, and a request from Bob asks Accept or
 # Ignore; a room says it is encrypted on Matrix. In Night and Day.
 MX_ADD = "anotherim.backend.notify('mock', 'matrix', {})"
@@ -3709,6 +3711,8 @@ def matrix_screens(theme):
             ('the message waiting for its key is the pill', f"!!{MX_UTD} && {MX_UTD}.shadowRoot.querySelector('.pill .what').textContent === 'Waiting for the key…'"),
             ('the retracted row says Show history', f"{ROWS}.some((r) => r.message?.retracted && r.shadowRoot.querySelector('.show-history')?.textContent.trim() === 'Show history')"),
             ('no "not encrypted" card over the chat', f"!{CHAT}.querySelector('.plain-card')"),
+            ("his file is an mxc share", f"{ROWS}.some((r) => !r.message?.is_outgoing && JSON.stringify(r.message ?? {{}}).includes('mxc://'))"),
+            ('the call button is there', f"!!{CHAT}.querySelector('.tool.call')"),
         ], '', None, theme),
         (f'matrix key arrives {theme}', 1100, 720, [
             MX_ADD,
@@ -3723,9 +3727,13 @@ def matrix_screens(theme):
             f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
             "",
             ('the window says Via Matrix, end-to-end encrypted', f"{MX_EI}.querySelector('.status.matrix .title').textContent.trim() === 'Via Matrix, end-to-end encrypted'"),
-            ("Bob's two devices, each with Matrix's picker", f"{MX_EI}.querySelectorAll('.matrix-member[data-mxid=\"@bob:matrix.org\"] .mx-device').length === 2 && [...{MX_EI}.querySelectorAll('.matrix-member .mx-device aim-trust-picker')].every((p) => [...p.shadowRoot.querySelectorAll('button')].map((b) => b.title).join() === 'Verified,Not verified,Blocked')"),
+            ('the window is Matrix keys', f"{MX_EI}.querySelector('aim-sheet').getAttribute('heading') === 'Matrix keys'"),
+            ("Bob's two devices, each with its trust word", f"{MX_EI}.querySelectorAll('.matrix-member[data-mxid=\"@bob:matrix.org\"] .mx-device button.trust').length === 2"),
             ('and Verify with emoji', f"!!{MX_EI}.querySelector('.matrix-member .verify-emoji')"),
             ('our own devices, cross-signed', f"{MX_EI}.querySelectorAll('.matrix-own .mx-device').length === 2"),
+            f"{MX_EI}.querySelector('.matrix-member .mx-device button.trust').click()",
+            "",
+            ("the word opens Matrix's menu", "anotherim.store.ui.state.menu?.items.map((i) => i.label).join() === 'Verified,Not verified,Blocked'"),
         ], '', None, theme),
         (f'matrix verify {theme}', 1100, 720, [
             MX_ADD,
@@ -3760,7 +3768,7 @@ def matrix_screens(theme):
             MX_ADD,
             f"anotherim.store.openChat('{MX_DAVE}')",
             "",
-            ('the padlock is open, offering to encrypt', f"!!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.querySelector('.sr-only').textContent.includes('not end-to-end encrypted')"),
+            ('the padlock is open, offering to encrypt', f"!!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.querySelector('.sr-only').textContent.includes('No end-to-end encryption')"),
         ], '', None, theme),
     ]
 

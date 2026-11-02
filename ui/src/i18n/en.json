@@ -2600,7 +2600,7 @@
   "{trust} ({version})": "",
   "{version} · {trust}": "",
   "{what}; tap for the OMEMO keys, hold to choose the encryption": "",
-  "{what}; tap for the encryption, hold for encryption information": "",
+  "{what}; tap for the encryption, hold for the Matrix keys": "",
   "{what}; tap to choose the encryption, hold for encryption information": "",
   "{who} could not be made a member of {room}: {why}": "",
   "{who}:": "",

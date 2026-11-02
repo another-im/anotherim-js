@@ -1,13 +1,13 @@
 import type { Args, JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import type { MatrixDevice, MatrixMember, MatrixTrust } from '../generated/api.js';
-import { nowUs } from './fixtures.js';
+import { nowUs, share } from './fixtures.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { addMockService, MATRIX_SERVICE } from './people.js';
 
 /*
- * libtacky's module `matrix` as the design's §3.3 has it (matrix-e2ee-design.md),
- * carried here until WP3's module lands: a Matrix gateway at
+ * libtacky's module `matrix` as libtacky 1.2 has it (docs/protocol/matrix-e2e-0.md,
+ * the schema's module `matrix`): a Matrix gateway at
  * matrix.another.im (people.ts lists it once the world is added), an encrypted DM with Bob of
  * matrix.org (two devices, neither verified), an unencrypted DM with Dave,
  * and an encrypted room, Matrix lounge, with Bob and Carol (Carol verified).
@@ -31,6 +31,8 @@ export const MATRIX_BOB = `bob%matrix.org@${MATRIX_GATEWAY}`;
 export const MATRIX_DAVE = `dave%matrix.org@${MATRIX_GATEWAY}`;
 export const MATRIX_ROOM = `!lounge%matrix.org@${MATRIX_GATEWAY}`;
 export const MATRIX_OWN = '@ann:another.im';
+/** Bob's file in the encrypted DM: `mxc://server/id#<hex iv><hex key><hex sha256>`, 160 hex digits. */
+export const MATRIX_FILE_URL = `mxc://matrix.org/MinutesOfTheLounge#${'0a1b2c3d4e5f6071'.padEnd(32, '0')}${'ab'.repeat(32)}${'cd'.repeat(32)}`;
 
 /** Seven of the spec's 64, as libtacky's SAS_EMOJI names them. */
 export const MOCK_SAS_EMOJI = [
@@ -175,6 +177,16 @@ function addWorld(ctx: MockContext): void {
         msg({ timestamp: now - 28 * MINUTE, is_outgoing: true, content: { type: 'text', body: 'Hello Bob! This is end-to-end encrypted on Matrix.' }, encryption: 'matrix', sender_fp: '', server_status: '', remote_status: 'read' }),
         msg({ timestamp: now - 20 * MINUTE, is_outgoing: false, from_jid: MATRIX_BOB, retracted: true, has_history: true, encryption: 'matrix', sender_fp: desk }),
         msg({ timestamp: now - UTD_TS_OFFSET, is_outgoing: false, from_jid: MATRIX_BOB, unreadable: 'matrix_key', content: { type: 'text', body: '' } }),
+        // A file of his, Matrix's EncryptedFile: an mxc with its iv, key and
+        // hash in the fragment, fetched through the gateway on a tap.
+        msg({
+            timestamp: now - MINUTE,
+            is_outgoing: false,
+            from_jid: MATRIX_BOB,
+            content: share({ url: MATRIX_FILE_URL, name: 'minutes.pdf', mime: 'application/pdf', size: 48_213 }),
+            encryption: 'matrix',
+            sender_fp: phone,
+        }),
     ];
     ctx.history[MATRIX_DAVE] = [msg({ timestamp: now - 3 * 60 * MINUTE, is_outgoing: false, from_jid: MATRIX_DAVE, content: { type: 'text', body: 'Plain old Matrix, no encryption here.' } })];
     ctx.history[MATRIX_ROOM] = [
@@ -197,6 +209,8 @@ function addWorld(ctx: MockContext): void {
         groups: [],
         pinned: 0,
         matrix: row(w, jid),
+        // The gateway carries calls (urn:tacky:matrix-e2e:0#calls): a 1:1 is callable.
+        ...(groupchat ? {} : { callable: true }),
     });
     const chats = [
         entry(MATRIX_BOB, 'Bob (Matrix)', false, ctx.history[MATRIX_BOB]![1]!),

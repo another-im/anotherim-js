@@ -50,20 +50,27 @@ new words: the end-to-end tests find controls by their English labels.
   keeps the padlock as it was.
 - Matrix chats can be end-to-end encrypted, with Matrix's own encryption,
   where your server's Matrix gateway supports it: the chat's padlock
-  becomes a shield (solid when every device of theirs is verified), its
-  menu offers Encrypt this chat (Matrix) or Verify with emoji, and the
-  line under it says "Via Matrix, end-to-end encrypted". Encryption
-  information lists each member's devices with their keys (as the app
-  shows keys and as Matrix apps do) and Verified, Not verified or Blocked
-  for each, and Verify with emoji compares seven emoji with the other
-  person's app, as Element does; a request from them asks you to Accept
-  or Ignore. A message whose key has not come yet says "Waiting for the
-  key…" and turns into the message when it does (a tap asks your other
-  devices again); a device that changed its key, or a new device of
-  someone you verified, shows in the key review bar. A retracted message
-  you can see the history of says Show history under it. Your own devices
-  are verified for Matrix through the device link, as for OMEMO. Rooms
-  through the gateway say whether they are encrypted on Matrix.
+  becomes a shield (solid when every device of theirs is verified), a tap
+  on it offers Encrypt this chat (Matrix), Verify with emoji and "Matrix
+  keys…", and the line under it says "Via Matrix, end-to-end encrypted"
+  (a Matrix chat that is not says "No end-to-end encryption", as other
+  gateway chats do). The new "Matrix keys" window lists each member's
+  devices with their keys (as the app shows keys and as Matrix apps do)
+  and a trust word that opens Verified, Not verified or Blocked, and
+  Verify with emoji compares seven emoji with the other person's app, as
+  Element does; a request from them asks you to Accept or Ignore. A
+  message whose key has not come yet says "Waiting for the key…" and
+  turns into the message when it does (a tap asks your other devices
+  again); a device that changed its key, or a new device of someone you
+  verified, shows in the key review bar. A retracted message you can see
+  the history of says Show history under it. Your own devices are
+  verified for Matrix through the device link, as for OMEMO. Rooms
+  through the gateway say whether they are encrypted on Matrix. A file in
+  an encrypted Matrix chat waits for a tap and is then fetched through
+  the gateway; the call button shows where the gateway carries calls; an
+  encrypted Matrix chat offers no Location in the paperclip's menu and is
+  not offered as a place to forward to, and no Matrix chat offers a
+  secret chat.
 
 ## 0.7.21 — 2026-11-02
 

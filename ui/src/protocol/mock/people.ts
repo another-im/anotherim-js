@@ -84,7 +84,7 @@ export const MATRIX_SERVICE: MockService = {
     name: 'Matrix',
     category: 'gateway',
     type: 'matrix',
-    features: ['http://jabber.org/protocol/disco#info', 'urn:tacky:matrix-e2e:0'],
+    features: ['http://jabber.org/protocol/disco#info', 'urn:tacky:matrix-e2e:0', 'urn:tacky:matrix-e2e:0#calls'],
     identities: [{ category: 'gateway', type: 'matrix', name: '' }],
 };
 

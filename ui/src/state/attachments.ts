@@ -171,6 +171,23 @@ export function isMtprotoUrl(url: string): boolean {
 }
 
 /**
+ * A Matrix file (libtacky's matrix.tcl, matrix-e2e-0.md "Media"):
+ * `mxc://server/id`, an encrypted one with its iv, key and SHA-256 in the
+ * fragment. Nothing to GET either: `file download` has the gateway say
+ * where its copy is, checks the ciphertext's hash and decrypts it into the
+ * attachments store, and `file read` gives the bytes, as for an `mtproto:`
+ * file -- and, like one, fetched only on the reader's tap.
+ */
+export function isMatrixUrl(url: string): boolean {
+    return /^mxc:\/\//i.test(url);
+}
+
+/** A file the backend fetches through its gateway (`mtproto:`, `mxc://`): `file download`, then `file read`. */
+export function isGatewayFileUrl(url: string): boolean {
+    return isMtprotoUrl(url) || isMatrixUrl(url);
+}
+
+/**
  * The file name an `mtproto:` url ends in, either shape: the chat tag is
  * the first 16 hex digits of the chat JID's SHA-1. '' for any other url.
  */
@@ -232,7 +249,7 @@ export function safeBlobType(mime: string): string {
  * and the trace goes to a log the reader may hand to someone.
  */
 function loggable(url: string): string {
-    if (!isAesgcmUrl(url)) return url;
+    if (!isAesgcmUrl(url) && !isMatrixUrl(url)) return url;
     const hash = url.indexOf('#');
     return hash < 0 ? url : `${url.slice(0, hash)}#...`;
 }
@@ -468,7 +485,7 @@ export class Attachments {
          * "nothing happened and nobody said why" looks like from the outside.
          */
         const direct = isDirectUrl(url);
-        const secret = isMtprotoUrl(url);
+        const secret = isGatewayFileUrl(url);
         // A direct file of our own keeps its path too: the backend rewrites
         // the url to `p2p:` once the contact's device has it, and the sender
         // reads the file where it was sent from (#47).
@@ -497,8 +514,8 @@ export class Attachments {
         // refusal would otherwise begin, `#fetch` and `#refuse`.)
         const draw = opts.auto === true || opts.draw === true;
         if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
-        // A Telegram secret chat's file is never fetched by itself: drawn
-        // when this device already holds it, else it waits for a tap.
+        // A Telegram secret chat's file, or a Matrix one, is never fetched by
+        // itself: drawn when this device already holds it, else it waits for a tap.
         if (opts.auto && secret) {
             this.#heldOrIdle(url, opts);
             return;
@@ -809,8 +826,8 @@ export class Attachments {
         if (local) return local.arrayBuffer();
         const own = await this.#ownBytes(url);
         if (own) return own.buffer.slice(own.byteOffset, own.byteOffset + own.byteLength) as ArrayBuffer;
-        if (isDirectUrl(url) || isMtprotoUrl(url)) {
-            const bytes = isMtprotoUrl(url) ? await this.#mtprotoBytes(url) : await this.#api.fileRead(this.#account(), url);
+        if (isDirectUrl(url) || isGatewayFileUrl(url)) {
+            const bytes = isGatewayFileUrl(url) ? await this.#mtprotoBytes(url) : await this.#api.fileRead(this.#account(), url);
             return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
         }
         const secret = parseAesgcmUrl(url);
@@ -1012,7 +1029,7 @@ export class Attachments {
         // the sender's store does not hold (#47).
         const own = await this.#ownBytes(url);
         if (!own && isDirectUrl(url)) return this.#read(url, mime);
-        if (!own && isMtprotoUrl(url)) return this.#fetchMtproto(url, mime);
+        if (!own && isGatewayFileUrl(url)) return this.#fetchMtproto(url, mime);
         if (own) {
             trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
             return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>

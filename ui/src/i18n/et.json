@@ -2596,7 +2596,6 @@
     "{name}'s device changed its key": "Kasutaja {name} seade vahetas võtit",
     "{name}'s device is verified. Their messages show the verified shield from now on.": "Kasutaja {name} seade on kontrollitud. Tema sõnumitel on nüüdsest kontrollitud kilp.",
     "Its messages are end-to-end encrypted with Matrix's own encryption: the keys are on your devices and theirs, and the gateway passes on what it cannot read.": "Selle sõnumid on otspunktkrüpteeritud Matrixi enda krüpteeringuga: võtmed on sinu ja tema seadmetes ning lüüs edastab, mida ta lugeda ei saa.",
-    "{what}; tap for the encryption, hold for encryption information": "{what}; puuduta krüpteerimiseks, hoia krüpteerimise teabe jaoks",
     "This room is not end-to-end encrypted on Matrix": "See ruum ei ole Matrixis otspunktkrüpteeritud",
     "This room's messages are not end-to-end encrypted: the servers it goes through can read them. Encrypt it to protect them with Matrix's own encryption; once on, it cannot be turned off.": "Selle ruumi sõnumid ei ole otspunktkrüpteeritud: serverid, mida ruum läbib, saavad neid lugeda. Krüpteeri ruum, et kaitsta neid Matrixi enda krüpteeringuga; kord sisse lülitatuna ei saa seda välja lülitada.",
     "Show history": "Näita ajalugu",
@@ -2604,5 +2603,8 @@
     "Could not ask for the key: {reason}": "Võtit ei õnnestunud küsida: {reason}",
     "The verification took too long and was cancelled.": "Kontroll kestis liiga kaua ja katkestati.",
     "The verification was cancelled ({code}).": "Kontroll katkestati ({code}).",
-    "The other app doesn't support this kind of verification.": "Teine rakendus ei toeta seda kontrolliviisi."
+    "The other app doesn't support this kind of verification.": "Teine rakendus ei toeta seda kontrolliviisi.",
+    "Matrix keys": "Matrixi võtmed",
+    "Matrix keys…": "Matrixi võtmed…",
+    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; puuduta krüpteerimise jaoks, hoia all Matrixi võtmete jaoks"
 }

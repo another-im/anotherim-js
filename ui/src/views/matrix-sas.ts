@@ -6,6 +6,13 @@ import { matrixChats, sasCancelText, type MatrixChats, type MatrixSasView } from
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
+import { registerDialogMeta } from '../state/dialogs.js';
+
+/*
+ * The emoji verification is drawn by the shell, not the overlays, as the
+ * new-device question is; a dialog all the same, and a popup always.
+ */
+registerDialogMeta('matrix-sas', { surfaces: ['modal'] });
 
 // The verifications are heard from the start, so a request asked of us
 // before the sheet is drawn is not lost.
@@ -151,7 +158,7 @@ export class AimMatrixSas extends LitElement {
         const s = this.#chats?.sas;
         if (!s) return nothing;
         const name = this.#name(s);
-        return html`<aim-sheet class="matrix-sas" data-stage=${s.stage} heading=${this.#heading(s, name)} @close=${() => this.#close(s)}>
+        return html`<aim-sheet class="matrix-sas" data-sheet="matrix-sas" data-stage=${s.stage} heading=${this.#heading(s, name)} @close=${() => this.#close(s)}>
             ${this.#body(s, name)}
         </aim-sheet>`;
     }

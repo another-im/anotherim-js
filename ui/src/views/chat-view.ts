@@ -3980,7 +3980,7 @@ export class AimChatView extends LitElement {
         const swaps = this.#lockSwitchable();
         const title = mx
             ? on
-                ? t('{what}; tap for the encryption, hold for encryption information', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
+                ? t('{what}; tap for the encryption, hold for the Matrix keys', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
                 : this.#matrixLine(false)
             : via
             ? gatewayLine()

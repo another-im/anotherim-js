@@ -2762,7 +2762,6 @@
     "{name}'s device changed its key": "Пристрій {name} змінив ключ",
     "{name}'s device is verified. Their messages show the verified shield from now on.": "Пристрій {name} перевірено. Його повідомлення тепер позначені щитом перевірки.",
     "Its messages are end-to-end encrypted with Matrix's own encryption: the keys are on your devices and theirs, and the gateway passes on what it cannot read.": "Його повідомлення захищені наскрізним шифруванням Matrix: ключі зберігаються на ваших пристроях і пристроях співрозмовника, а шлюз передає те, чого не може прочитати.",
-    "{what}; tap for the encryption, hold for encryption information": "{what}; торкніться для шифрування, утримуйте для відомостей про шифрування",
     "This room is not end-to-end encrypted on Matrix": "Ця кімната не захищена наскрізним шифруванням у Matrix",
     "This room's messages are not end-to-end encrypted: the servers it goes through can read them. Encrypt it to protect them with Matrix's own encryption; once on, it cannot be turned off.": "Повідомлення цієї кімнати не захищені наскрізним шифруванням: сервери, через які вона йде, можуть їх читати. Зашифруйте її, щоб захистити їх шифруванням Matrix; увімкнене шифрування вимкнути не можна.",
     "Show history": "Показати історію",
@@ -2770,5 +2769,8 @@
     "Could not ask for the key: {reason}": "Не вдалося запитати ключ: {reason}",
     "The verification took too long and was cancelled.": "Перевірка тривала задовго й була скасована.",
     "The verification was cancelled ({code}).": "Перевірку скасовано ({code}).",
-    "The other app doesn't support this kind of verification.": "Інший застосунок не підтримує такий спосіб перевірки."
+    "The other app doesn't support this kind of verification.": "Інший застосунок не підтримує такий спосіб перевірки.",
+    "Matrix keys": "Ключі Matrix",
+    "Matrix keys…": "Ключі Matrix…",
+    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; торкніться для шифрування, утримуйте для ключів Matrix"
 }
