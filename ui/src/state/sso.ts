@@ -4,7 +4,6 @@ import { Observable } from './observable.js';
 import { androidShell } from './android-shell.js';
 import { edition } from '../edition.js';
 import { t } from '../i18n/index.js';
-import { httpHalted } from '../protocol/http.js';
 
 /**
  * Signing in via the organisation's SSO broker: `backend/SsoLogin.{h,cpp}`.
@@ -328,8 +327,6 @@ export function redirectHost(win: Pick<Window, 'location' | 'sessionStorage'> = 
             win.sessionStorage.removeItem(PENDING_KEY);
         },
         async post(url, body) {
-            // Offline mode: nothing leaves the page (state/offline.ts).
-            if (httpHalted()) return { status: 0, text: '' };
             try {
                 const r = await fetch(url, {
                     method: 'POST',

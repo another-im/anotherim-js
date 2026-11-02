@@ -24,7 +24,7 @@ import { shellStatus } from './android-shell.js';
 import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
-import { offlineHeld, preservesHistory, USE_THREADS } from './preferences.js';
+import { preservesHistory, USE_THREADS } from './preferences.js';
 import { modules } from '../edition.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
@@ -189,8 +189,6 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  * `callable` (`CallsModel::startFailed`'s slot, drawn as the call notice).
  */
 export const CANNOT_CALL = t('This contact cannot take a call right now.');
-/** Said in the chat instead of ringing while offline mode holds the network (state/offline.ts). */
-export const OFFLINE_CALL = t('Offline mode is on: no calls until you go online.');
 
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
 /**
@@ -1374,10 +1372,6 @@ export class Store {
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
-        if (offlineHeld(this.settings)) {
-            this.#calls.notice(acc, jid, OFFLINE_CALL);
-            return;
-        }
         if (!this.peerCallable(acc, jid)) {
             this.#calls.notice(acc, jid, CANNOT_CALL);
             return;
@@ -1416,10 +1410,6 @@ export class Store {
         const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
             case 'again':
-                if (offlineHeld(this.settings)) {
-                    this.#calls.notice(call.acc, call.peer, OFFLINE_CALL);
-                    return;
-                }
                 // The same gate as `startCall`: the peer may have gone since
                 // the call that is over, and that is often why it is over.
                 if (!this.peerCallable(call.acc, call.peer)) {

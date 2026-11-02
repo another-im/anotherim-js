@@ -161,9 +161,9 @@ export class AccountsState extends Observable {
     /**
      * The account menu's Disconnect (the user, 2026-11-01: "sets offline
      * mode for account until 'reconnect' or 'set status' will be used"):
-     * offline mode for one account. Its push registration is withdrawn
-     * first, as offline mode withdraws every account's and Log out this
-     * one's, while the session can still send it, so the server stops
+     * the app's one offline mode, per account (the app-wide switch went on
+     * 2026-11-02). Its push registration is withdrawn first, as Log out
+     * withdraws it, while the session can still send it, so the server stops
      * waking this device for it; then the account is disabled, which
      * libtacky keeps across a restart. Reconnect, or Set status, enables it
      * again, and that connect registers push as every connect does.

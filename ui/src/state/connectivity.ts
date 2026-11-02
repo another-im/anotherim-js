@@ -2,7 +2,6 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { accountsState, type AccountsState } from './accounts.js';
 import { t } from '../i18n/index.js';
-import { offlineMode, type OfflineMode } from './offline.js';
 
 function bare(jid: string): string {
     const slash = jid.indexOf('/');
@@ -28,11 +27,11 @@ function bare(jid: string): string {
  * start-up handshake does not flash a bubble -- then one the host has told
  * there is no network (`offline`: quiet, no countdown, no retry -- the
  * network's return is what ends it, LIVENESS.md §9), then a sign-in that
- * was refused. A disabled account has nothing to say. Offline mode (the
- * user's own switch, state/offline.ts) outranks them all and is about every
- * account at once: `offline-mode`, with no account, for as long as it is on.
+ * was refused. A disabled account has nothing to say: Disconnect in the
+ * account menu (accounts.ts `disconnect`) is the user's own offline mode,
+ * and that menu's Reconnect ends it.
  */
-export type TroubleKind = 'reconnecting' | 'connecting' | 'offline' | 'auth-error' | 'offline-mode';
+export type TroubleKind = 'reconnecting' | 'connecting' | 'offline' | 'auth-error';
 
 export interface Trouble {
     kind: TroubleKind;
@@ -88,15 +87,12 @@ export class Connectivity extends Observable {
     /** Those of them that can only be linked again (`relink`). */
     #relink = new Set<string>();
     #timer: ReturnType<typeof setInterval> | undefined;
-    #mode: OfflineMode;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         this.#accounts = accountsState(store);
         this.#accounts.subscribe(() => this.#recompute());
-        this.#mode = offlineMode(store);
-        this.#mode.subscribe(() => this.#recompute());
         const { backend } = store;
         backend.on('conn', 'State', (a) => {
             const acc = String(a.acc ?? '');
@@ -157,7 +153,6 @@ export class Connectivity extends Observable {
 
     /** What the bubble shows, or null for nothing. */
     get trouble(): Trouble | null {
-        if (this.#mode.offline) return { kind: 'offline-mode', acc: '', count: 0, seconds: 0, attempt: 0, error: '', relink: false };
         const now = Date.now();
         let waiting: { acc: string; at: number } | null = null;
         let connecting: string | null = null;
@@ -239,7 +234,6 @@ export class Connectivity extends Observable {
 
     /** Whether anything is counting: a wait, or a connect that may turn into a bubble. */
     #ticking(): boolean {
-        if (this.#mode.offline) return false;
         for (const [acc] of this.#since) {
             if (!this.#accounts.enabled(acc)) continue;
             const state = this.#accounts.connState(acc);

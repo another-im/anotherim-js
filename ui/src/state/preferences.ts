@@ -45,15 +45,6 @@ export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 export const PRESERVE_HISTORY = 'preserve_history';
 
 /**
- * Offline mode (the user, 2026-10-27: a toggle "which halts all
- * networking"): libtacky's installation setting `offline`, `1` on and
- * anything else off. libtacky holds every account's stream closed and
- * refuses its own HTTP while it is on, at start too, since the word is in
- * the store; the page holds its own requests (state/offline.ts).
- */
-export const OFFLINE = 'offline';
-
-/**
  * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
  * making it optional"): libtacky's installation setting `link_previews`.
  * `never`: none is attached to what we send and none is shown; `sender`
@@ -70,11 +61,6 @@ export type LinkPreviewMode = 'never' | 'sender' | 'always';
 export function linkPreviewMode(settings: { get(key: string, dflt?: string): string } | undefined | null): LinkPreviewMode {
     const v = settings ? settings.get(LINK_PREVIEWS, 'sender') : 'sender';
     return v === 'never' || v === 'always' ? v : 'sender';
-}
-
-/** Whether the installation is in offline mode, as far as the settings read so far say. */
-export function offlineHeld(settings: { get(key: string, dflt?: string): string }): boolean {
-    return settings.get(OFFLINE, '0') === '1';
 }
 
 /** Whether tacky keeps history (`preserve_history`, on unless `0`). */

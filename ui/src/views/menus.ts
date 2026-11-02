@@ -21,7 +21,7 @@ export interface MenuContexts {
     /**
      * What the app adds at the end of its own items (account-menu.ts
      * `appMenuItems`: the aux account menu's),
-     * after New window: Offline mode (order 100), Install app (900).
+     * after New window: Install app (900).
      */
     settings: Record<string, never>;
     /** A row of the chat list. */
