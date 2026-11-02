@@ -2462,8 +2462,8 @@ SCREENS = [
 ] + [
     # Settings › Media and storage's Database card (About until 2026-11-01,
     # Privacy and security until 2026-10-27) over the stand-in keyring: encrypted at start, the status
-    # line per platform, no way back to plaintext; with no keyring, said so,
-    # with the passphrase offered.
+    # line per platform; with no keyring, said so, the switch off and held:
+    # no passphrase is offered (the user, 2026-10-25, again 2026-11-02).
     (f'settings database encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
         # No keyring: the first start warned that the data stays plain (the
         # user, 2026-10-25), a dialog with OK; the other kinds show none.
@@ -2476,9 +2476,9 @@ SCREENS = [
         ('the status line says where the key is kept, in its Database encryption row on the Database card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Database' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         # One switch (the user, 2026-11-02: "optional setting that disable
         # encryption after a confirmation"): on where the store is encrypted,
-        # off with no keyring, where turning it on asks for a passphrase.
-        ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off, the passphrase behind it',
-         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && !{PREFS}.querySelector('.storage-action')"),
+        # off and held with no keyring, where nothing could keep the key.
+        ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off and held, no passphrase offered',
+         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && {PREFS}.querySelector('.switch.db-encryption').disabled === {json.dumps(kind == 'no keyring')} && !{PREFS}.querySelector('.storage-action') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent.replace(({PREFS}.querySelector('.key-loss') ?? {{ textContent: '' }}).textContent, ''))"),
         # Nothing offers a recovery key; the warning under the status says
         # plainly there is none and what loses the key (the audit of
         # 2026-10-26, finding 5: "Warn and explain").
@@ -2541,23 +2541,19 @@ SCREENS = [
 ] + [
     # The browser build: no key store, a plaintext store, so attachment
     # encryption is held off (the user, 2026-11-02), the stored files
-    # decrypted in the background; turning the database's on asks for a
-    # passphrase, and the attachments stay held until it is encrypted.
+    # decrypted in the background; the database's switch is off and held,
+    # its reason said, and no passphrase is offered (the user, 2026-11-02).
     ('settings database plaintext browser', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        ('the browser’s store is plaintext, its switch off', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && !{DB_SWITCH}.disabled"),
+        ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
         ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
         ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
-        f"{DB_SWITCH}.click()",
-        ('turning the database’s on asks for a passphrase first', f"/no way to recover/.test({HISTORY_DLG}?.textContent ?? '')"),
-        f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Continue').click()",
-        ('pending, the attachments still held', f"anotherim.store.state.storageStatus === 'pending-encrypt' && {ATT_SWITCH}.disabled && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
-    ]),
+    ], '&browser'),
     ('settings database plaintext browser phone', 380, 760, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
-    ], '', None, 'day'),
+    ], '&browser', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{DB_SWITCH}.click()",

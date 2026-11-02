@@ -1809,20 +1809,24 @@ export class AimPreferences extends LitElement {
      * desktop's credential store, the Android Keystore (a shell with
      * `deviceUnlockEncrypt`) -- the store is encrypted with it at start, there
      * is no switch to turn that off, and the status line says where the key
-     * is kept, per platform (on Android `androidKeyStatus`). Where no key store answers the card says so and
-     * offers a passphrase, which (as removing it, where that is still
-     * offered) only requests a migration for the next start, where the
-     * storage gate collects it.
+     * is kept, per platform (on Android `androidKeyStatus`). Where no key
+     * store answers -- a browser, a desktop with no keyring -- the store
+     * stays plaintext and the switch is off and held, with the reason: no
+     * passphrase is offered anywhere (the user, 2026-10-25: "Remove it
+     * fully", again 2026-11-02). A store from before with a passphrase
+     * still opens with it (the gate) and its line says so; a migration an
+     * older version left pending keeps its Cancel.
      */
     #encryptionRows(): unknown[] {
         const c = this.#storage!;
         const status = this.store.state.storageStatus;
-        const pending = status.startsWith('pending-');
         const dk = desktopKey(this.store);
         const desktop = dk.present && !c.deviceAvailable;
         const deviceKeyed = c.slots.includes('device');
-        // This device keeps the store's key: encryption is forced on.
-        const keyStore = desktop ? dk.available === true || deviceKeyed : c.deviceEncrypt;
+        // This device can keep the store's key, or may (a desktop whose
+        // credential store has not answered yet is asked when the switch
+        // goes on): only then can encryption be turned on.
+        const keyStore = desktop ? !dk.missing || deviceKeyed : c.deviceEncrypt;
         // Android's default (2026-10-25): the phone's key is the store's only
         // way in, so the status line says where it is kept and there is no
         // switch for it. A store from before, with a passphrase, keeps
@@ -1839,11 +1843,11 @@ export class AimPreferences extends LitElement {
         // what the next step costs.
         let detail: string | undefined;
         if (status === 'plaintext') {
-            detail = c.keyStoreMissing
-                ? t('No keyring was found on this system.')
-                : keyStore
-                  ? t('This device can keep the key.')
-                  : t('A passphrase is asked for at every start and cannot be recovered.');
+            detail = keyStore
+                ? t('This device can keep the key.')
+                : this.store.backend.browser
+                  ? t('Not available in the browser')
+                  : t('No keyring was found on this system.');
         } else if (status === 'unlocked') {
             detail = desktop && deviceKeyed
                 ? deviceKeyStatus(dk.os, dk.presence, c.split)
@@ -1875,8 +1879,8 @@ export class AimPreferences extends LitElement {
                     : nothing}`,
                 checked: status === 'unlocked' || status === 'pending-decrypt',
                 cls: 'db-encryption',
-                disabled: c.busy || (status !== 'plaintext' && status !== 'unlocked'),
-                onChange: (on) => void this.#setDbEncryption(on, keyStore),
+                disabled: c.busy || (status !== 'plaintext' && status !== 'unlocked') || (status === 'plaintext' && !keyStore),
+                onChange: (on) => void this.#setDbEncryption(on),
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
             // The only key to the messages is this device's: say what loses
@@ -1890,12 +1894,16 @@ export class AimPreferences extends LitElement {
                       title: action[status]!,
                       cls: 'storage-action',
                       disabled: c.busy,
-                      onClick: () => void this.#storageAction(pending, keyStore),
+                      onClick: () => void c.cancelPending(),
                   })
                 : nothing,
-            // The store being written out as plaintext, or encrypted, file by file.
-            c.busy && c.progressTotal
-                ? noteRow(t('{done} of {total} files', { done: c.progressDone, total: c.progressTotal }), { cls: 'storage-progress' })
+            // The store being written out as plaintext, or encrypted, file by
+            // file; "Working…" before the first file names a total (the
+            // audit of 2026-11-02, P1: a large store takes minutes).
+            c.busy
+                ? noteRow(c.progressTotal ? t('{done} of {total} files', { done: c.progressDone, total: c.progressTotal }) : t('Working…'), {
+                      cls: 'storage-progress',
+                  })
                 : nothing,
             // A way to open the store without typing the passphrase, after
             // the passphrase it stands in for: the store's device slot, its
@@ -1997,12 +2005,14 @@ export class AimPreferences extends LitElement {
 
     /**
      * The Database encryption switch. Off asks once, saying what is lost,
-     * then decrypts the store (`decryptStore`); on is the Encrypt path.
+     * then decrypts the store (`decryptStore`); on encrypts it with this
+     * device's key (`encryptWithDevice`), the only way there is.
      * Cancel, Esc and back leave it as it was.
      */
-    async #setDbEncryption(on: boolean, keyStore: boolean) {
+    async #setDbEncryption(on: boolean) {
         if (on) {
-            await this.#storageAction(false, keyStore);
+            const c = this.#storage!;
+            if (!(await c.encryptWithDevice())) this.store.ui.toast(c.error || t('No keyring was found on this system.'), 5000);
             this.rev++;
             return;
         }
@@ -2025,30 +2035,6 @@ export class AimPreferences extends LitElement {
         const c = this.#storage!;
         if (!(await c.decryptStore()) && c.error) this.store.ui.toast(c.error, 5000);
         this.rev++;
-    }
-
-    async #storageAction(pending: boolean, keyStore: boolean) {
-        const c = this.#storage!;
-        if (pending) {
-            await c.cancelPending();
-            return;
-        }
-        // The one action left is Encrypt (the review of 2026-10-27: none on
-        // an encrypted store). This device keeps the key: nothing to ask,
-        // nothing to remember.
-        if (keyStore) {
-            if (!(await c.encryptWithDevice()) && c.error) this.store.ui.toast(c.error, 5000);
-            return;
-        }
-        // Asked twice: it costs the data if the passphrase is lost.
-        const ok = await this.store.ui.confirm({
-            title: t('Encrypt local storage'),
-            text: t(
-                'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?',
-            ),
-            confirm: t('Continue'),
-        });
-        if (ok) await c.requestEncrypt();
     }
 
     /*
