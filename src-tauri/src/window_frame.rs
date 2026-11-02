@@ -306,8 +306,8 @@ fn keep_frame(window: &tauri::WebviewWindow) {
 /// Every webview window of an instance with a store of its own keeps its
 /// WebView2 data beside that store (profile.rs `webview_dir`): Windows
 /// only, where every window of one process must name the same folder.
-/// Linux's WebKit data and macOS's stay as they are.
-#[cfg(desktop)]
+/// Linux's WebKit data, macOS's and Android's stay as they are. Not
+/// desktop-only: the main window is made through it on Android too.
 pub(crate) fn own_webview_data<'a, R: tauri::Runtime, M: Manager<R>>(builder: tauri::WebviewWindowBuilder<'a, R, M>) -> tauri::WebviewWindowBuilder<'a, R, M> {
     #[cfg(target_os = "windows")]
     if let Some(dir) = crate::profile::webview_dir() {
