@@ -8,6 +8,8 @@ import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../sta
 import { CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
 import { DIALOG_MODE } from '../state/preferences.js';
+import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
+import { isSecret, personOf } from '../state/secret-chat.js';
 import { dialogRenderer } from './sheets/registry.js';
 import { slotSize } from './overlays.js';
 import { t } from '../i18n/index.js';
@@ -219,10 +221,13 @@ export class AttachedColumns implements ReactiveController {
         if (people && !chat.groupchat) return nothing;
         // The column follows the open chat: its own page by its kind, whichever was opened.
         const kind = people ? 'muc-people' : chat.groupchat ? 'muc-details' : 'contact-info';
-        const page = this.#render(kind, a, 'attached', { acc, jid: chat.jid });
+        // A secret chat's page is its person's: its full JID would read as a
+        // room member's private message (audit 2026-11-02 UI3-1).
+        const subject = isSecret(chat) ? personOf(chat) : isMtproto(chat) ? mtprotoPeer(chat) : chat.jid;
+        const page = this.#render(kind, a, 'attached', { acc, jid: subject });
         if (!page) return nothing;
         return html`<aside class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
-            ${keyed(`${acc} ${chat.jid} ${people ? 'people' : 'info'}`, page)}
+            ${keyed(`${acc} ${subject} ${people ? 'people' : 'info'}`, page)}
         </aside>`;
     }
 
