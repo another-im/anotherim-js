@@ -24,6 +24,7 @@ import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.j
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
+import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './window-controls.js';
@@ -688,6 +689,51 @@ export class AimChatList extends LitElement {
 
     #offListSearch: (() => void) | undefined;
 
+    /** A row's key, the same in the chats and the contacts: its account and JID. */
+    #key = (c: ChatEntry) => chatKey(chatAcc(c, this.acc), c.jid);
+    /** The chats, and the search's contacts under them, each drawn by its window once it is long (row-window.ts). */
+    #rowsWindow = new RowWindow();
+    #foundWindow = new RowWindow();
+    #viewFrame = 0;
+    #viewResize: ResizeObserver | undefined;
+
+    /** The scroller moved or changed size: the windows' runs follow it, at most once a frame. */
+    #onScroll = {
+        handleEvent: () => this.#viewMoved(),
+        passive: true,
+    };
+
+    #viewMoved() {
+        if (this.#viewFrame || !(this.#rowsWindow.windowed || this.#foundWindow.windowed)) return;
+        this.#viewFrame = requestAnimationFrame(() => {
+            this.#viewFrame = 0;
+            const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
+            if (!scroller) return;
+            const rows = this.#rowsWindow.viewChanged(scroller, scroller.querySelector('ul.chats'));
+            const found = this.#foundWindow.viewChanged(scroller, scroller.querySelector('ul.contacts'));
+            if (rows || found) this.requestUpdate();
+        });
+    }
+
+    override updated() {
+        if (!(this.#rowsWindow.windowed || this.#foundWindow.windowed)) return;
+        const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
+        if (!scroller) return;
+        if (!this.#viewResize && typeof ResizeObserver !== 'undefined') {
+            this.#viewResize = new ResizeObserver(() => this.#viewMoved());
+            this.#viewResize.observe(scroller);
+        }
+        // The rows just drawn measured before the frame is painted, the
+        // padding drawn again if the guess for the others changed, and the
+        // run moved if the view did meanwhile.
+        requestAnimationFrame(() => {
+            const rows = this.#rowsWindow.measure(scroller, scroller.querySelector('ul.chats'));
+            const found = this.#foundWindow.measure(scroller, scroller.querySelector('ul.contacts'));
+            if (rows || found) this.requestUpdate();
+            else this.#viewMoved();
+        });
+    }
+
     override connectedCallback() {
         super.connectedCallback();
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
@@ -763,6 +809,10 @@ export class AimChatList extends LitElement {
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
+        this.#viewResize?.disconnect();
+        this.#viewResize = undefined;
+        cancelAnimationFrame(this.#viewFrame);
+        this.#viewFrame = 0;
     }
 
 
@@ -968,6 +1018,9 @@ export class AimChatList extends LitElement {
         const found = this.#contacts();
         const listed = this.#gatewayFound(rows, found);
         const many = this.#accounts(rows) > 1;
+        // A list of hundreds is drawn by the rows near the view (row-window.ts).
+        const shown = this.#rowsWindow.slice(rows, this.#key);
+        const shownFound = this.#foundWindow.slice(found, this.#key);
         return html`
             <header data-window-drag>
                 ${this.acc ? this.#title() : nothing}
@@ -996,21 +1049,21 @@ export class AimChatList extends LitElement {
                     ? html`<aim-tag-bar .store=${this.store!} .acc=${this.acc} .rows=${chatActions(this.store!).untagged(this.chats, this.acc)}></aim-tag-bar>`
                     : nothing}
             </header>
-            <div class="scroll">
+            <div class="scroll" @scroll=${this.#onScroll}>
                 ${this.store ? html`<aim-delivery-banner .store=${this.store}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
-                          <ul>
-                              ${repeat(rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
+                          <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
+                              ${repeat(shown.rows, this.#key, (c, i) => this.#row(c, many, shown.windowed ? [shown.first + i + 1, rows.length] : null))}
                           </ul>`
                     : this.store && this.filter
                       ? nothing
                       : html`<p class="empty">${this.#emptyText()}</p>`}
                 ${found.length
                     ? html`<div class="section">${t('Contacts')}</div>
-                          <ul class="contacts">
-                              ${repeat(found, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
+                          <ul class="contacts" style=${shownFound.windowed ? `padding-top:${shownFound.before}px;padding-bottom:${shownFound.after}px` : nothing}>
+                              ${repeat(shownFound.rows, this.#key, (c, i) => this.#row(c, many, shownFound.windowed ? [shownFound.first + i + 1, found.length] : null))}
                           </ul>`
                     : nothing}
                 ${listed.rows.length
@@ -1048,7 +1101,7 @@ export class AimChatList extends LitElement {
         return new Set(rows.map((c) => chatAcc(c, this.acc))).size;
     }
 
-    #row(c: ChatEntry, many: boolean) {
+    #row(c: ChatEntry, many: boolean, pos: [number, number] | null = null) {
         const acc = chatAcc(c, this.acc);
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
@@ -1114,6 +1167,8 @@ export class AimChatList extends LitElement {
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
         return html`<li
             aria-current=${open ? 'true' : 'false'}
+            aria-posinset=${pos ? pos[0] : nothing}
+            aria-setsize=${pos ? pos[1] : nothing}
             data-jid=${c.jid}
             data-secret=${secret ? sstate || 'unknown' : otr ? c.otr_state || 'plaintext' : nothing}
             ?data-pinned=${!!c.pinned}

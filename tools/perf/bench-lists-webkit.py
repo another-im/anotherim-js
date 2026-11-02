@@ -8,7 +8,8 @@ chat of 20000 rows with pictures, albums, files, voice notes, polls,
 reactions and quotes) in WebKit2GTK 4.1 over broadway, as
 tools/bench-catchup-webkit.py does, and times, in the page:
 
-- boot:   navigation to the chat list's rows all drawn, and on to the page quiet (no 50 ms of work in a
+- boot:   navigation to the chat list's first rows drawn with every chat loaded (the list drawn whole, or
+          its window of it), and on to the page quiet (no 50 ms of work in a
           second: the pictures coming in); the main thread's busy time until each;
 - search: each keystroke of a filter typed in the list's field, to the frame after it;
 - tags:   a tag tab put in front (Unread, All, Work, All ...), to the frame after it;
@@ -75,7 +76,7 @@ PROBE = r"""
         const l = list();
         const n = l ? l.querySelectorAll('li[data-jid]').length : 0;
         const want = window.anotherim && anotherim.store ? anotherim.store.state.chats.length : 0;
-        if (want > 100 && n >= want) {
+        if (want > 100 && n >= Math.min(want, 30)) {
             const c = new MessageChannel();
             c.port1.onmessage = () => { window.__boot = { t: performance.now(), rows: n }; };
             c.port2.postMessage(0);
