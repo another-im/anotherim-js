@@ -67,6 +67,24 @@ describe('Avatars', () => {
         await flush();
         expect(avatars.src('other@x', 'b@x')).toBe('');
     });
+    it('tells its listeners which JIDs a change touched: the one an <Update> names, every one showing the hash that arrived', async () => {
+        const { transport, avatars } = await setup();
+        const heard: Array<((acc: string, jid: string) => boolean) | undefined> = [];
+        avatars.subscribe((changed) => heard.push(changed));
+        transport.event('avatar', 'Update', { acc: 'a@x', jid: 'b@x', hash: 'same' });
+        transport.event('avatar', 'Update', { acc: 'a@x', jid: 'room@conf.x?join', hash: 'same' });
+        const [b, room] = heard;
+        expect(b!('a@x', 'b@x')).toBe(true);
+        expect(b!('a@x', 'c@x')).toBe(false);
+        expect(b!('z@x', 'b@x')).toBe(false);
+        expect(room!('a@x', 'room@conf.x')).toBe(true);
+        transport.answer('avatar', 'data', PNG);
+        await flush();
+        const fetched = heard[2]!;
+        expect(fetched('a@x', 'b@x')).toBe(true);
+        expect(fetched('a@x', 'room@conf.x?join')).toBe(true);
+        expect(fetched('a@x', 'c@x')).toBe(false);
+    });
 });
 
 describe('sniff', () => {
@@ -101,6 +119,36 @@ describe('<aim-avatar>', () => {
         expect(el.shadowRoot!.textContent?.trim()).toBe('');
         useAvatars(null);
         el.remove();
+    });
+
+    it('repaints only the avatars of the JIDs a change names, and all of them for a change that names none', async () => {
+        const listeners = new Set<(changed?: (acc: string, jid: string) => boolean) => void>();
+        useAvatars({ src: () => '', subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)) });
+        const make = (jid: string) => {
+            const el = document.createElement('aim-avatar') as AimAvatar;
+            el.acc = 'a@x';
+            el.jid = jid;
+            document.body.appendChild(el);
+            return el;
+        };
+        const b = make('b@x');
+        const c = make('c@x');
+        await Promise.all([b.updateComplete, c.updateComplete]);
+        let drawn: string[] = [];
+        for (const el of [b, c]) {
+            const update = el['update'].bind(el);
+            (el as unknown as { update: (ch: unknown) => void }).update = (ch) => (drawn.push(el.jid), update(ch as never));
+        }
+        for (const fn of listeners) fn((acc, jid) => acc === 'a@x' && jid === 'b@x');
+        await Promise.all([b.updateComplete, c.updateComplete]);
+        expect(drawn).toEqual(['b@x']);
+        drawn = [];
+        for (const fn of listeners) fn();
+        await Promise.all([b.updateComplete, c.updateComplete]);
+        expect(drawn.sort()).toEqual(['b@x', 'c@x']);
+        useAvatars(null);
+        b.remove();
+        c.remove();
     });
 
     it("draws an occupant's initial from the nick when it has no name, never the room's (#43)", async () => {

@@ -257,7 +257,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit release-check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup bench-lists perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -661,6 +661,16 @@ bench-store: web
 ##   the steady-state scenarios are modes too (BENCH_MODES=list40,chat200,typing,... BENCH_SPAN=20000, the list in the tool)
 bench-catchup: build-mock
 	$(PYTHON) tools/bench-catchup-webkit.py $(MOCKDIST)
+
+## bench-lists: time the chat list of 2000 chats and a chat of 20000 rows in WebKitGTK, the mock under ?big
+##   (tools/perf/bench-lists-webkit.py; BENCH_MODES=boot,search,tags,update,open,scroll,page,jump BENCH_REPS=5 BENCH_BIG=2000,5000,20000)
+bench-lists: build-mock
+	$(PYTHON) tools/perf/bench-lists-webkit.py $(MOCKDIST)
+
+## perf-lists-profile: where bench-lists' JavaScript goes -- the same world in happy-dom under V8's profiler, the top
+##   functions by self time per step, the profiles in build/perf/*.cpuprofile (ui/test/perf/lists.perf.ts; PERF_BIG=2000,5000,20000)
+perf-lists-profile: $(UI_MODULES)
+	cd $(UI) && $(UIENV) npx vitest run --config test/perf/vitest.config.ts
 
 ## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack;
 ##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default)

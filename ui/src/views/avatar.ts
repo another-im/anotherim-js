@@ -10,7 +10,8 @@ import { nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
 export interface AvatarSource {
     src(acc: string, jid: string): string;
-    subscribe(fn: () => void): () => void;
+    /** `changed(acc, jid)`: whether that JID's picture may be another now; none, every picture's may. */
+    subscribe(fn: (changed?: (acc: string, jid: string) => boolean) => void): () => void;
 }
 
 let source: AvatarSource | null = null;
@@ -24,10 +25,12 @@ let unsubscribe: (() => void) | undefined;
 export function useAvatars(s: AvatarSource | null): void {
     unsubscribe?.();
     source = s;
-    // One subscription for all of them: a change repaints every live avatar,
-    // which is cheap -- each is a lookup in a map and at most an attribute.
-    unsubscribe = s?.subscribe(() => {
-        for (const el of live) el.requestUpdate();
+    // One subscription for all of them: a change repaints the live avatars
+    // of the JIDs it names (every one, when it names none). Each repaint is
+    // cheap -- a lookup in a map and at most an attribute -- but a list of
+    // thousands of rows hears thousands of changes as its pictures come in.
+    unsubscribe = s?.subscribe((changed) => {
+        for (const el of live) if (!changed || changed(el.acc, el.jid)) el.requestUpdate();
     });
     for (const el of live) el.requestUpdate();
 }
