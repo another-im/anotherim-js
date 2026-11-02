@@ -418,13 +418,17 @@ USER_SELECT = "((el) => { const cs = getComputedStyle(el); return cs.getProperty
 
 
 def sheet(tag):
-    """The shadow root of the sheet element `tag` on top of the overlays."""
-    return f"{OVERLAYS}.querySelector('{tag}').shadowRoot"
+    """
+    The shadow root of the sheet element `tag` on top of the overlays, or of
+    the companion beside the chat where the dialogs' policy put it (0.8,
+    design §3b: Auto attaches a companion at 1100 px and up).
+    """
+    return f"({OVERLAYS}.querySelector('{tag}') ?? {SHELL}.querySelector('.panes > aside.companion > {tag}')).shadowRoot"
 
 
 FP = sheet('aim-find-people-sheet')
 AC = sheet('aim-add-contact-sheet')
-DISCO = f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot"
+DISCO = sheet('aim-disco-browser')
 GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
@@ -1258,14 +1262,16 @@ SCREENS = [
         f"{LIST}.querySelector('.title .me').click()",
         f"[...{OVERLAYS}.querySelector('.menu').querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Calls').click()",
         "",
-        ("the account menu's Calls opens the log of the account in front", "(() => { const s = anotherim.store.ui.state.sheets.at(-1); return !!s && s.kind === 'calls' && s.props.acc === 'ann@another.im'; })()"),
+        # At 1100 under Auto the log is a companion beside the chat (design §3b).
+        ("the account menu's Calls opens the log of the account in front, beside the chat", "(() => { const s = anotherim.store.ui.attached('details'); return !!s && s.kind === 'calls' && s.props.acc === 'ann@another.im' && !anotherim.store.ui.state.sheets.length; })()"),
         ('five calls with Pavel under a day heading, newest first', f"(() => {{ const s = {CS}; const r = [...s.querySelectorAll('li.call')]; return r.length === 5 && r.every((x) => x.dataset.jid === 'pavel@another.im' && x.querySelector('.name').textContent.trim() === 'Pavel') && s.querySelector('li.day') !== null && r[0].querySelector('.title-text').textContent.trim() === 'Missed video call'; }})()"),
         ('the arrows red for the missed and declined, green for the rest', f"[...{CS}.querySelectorAll('li.call .arrow')].map((a) => a.classList.contains('arrow--bad') ? 'r' : 'g').join('') === 'rgggr'"),
         ('a call back on each, the camera for a video call', f"[...{CS}.querySelectorAll('li.call .back')].map((b) => b.getAttribute('aria-label')).join() === 'Video call,Audio call,Video call,Audio call,Audio call'"),
         ('a row is one line of avatar, name over what, and the glyph', f"(() => {{ const r = {CS}.querySelector('li.call'); const a = r.querySelector('aim-avatar').getBoundingClientRect(); const b = r.querySelector('.back').getBoundingClientRect(); return Math.round(a.width) === 40 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3 && b.left > a.right; }})()"),
         ('the rows fit the sheet', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{CS}.querySelector('li.call button.row').click()",
-        ('a tap opens the chat and closes the sheet', "!anotherim.store.ui.state.sheets.some((s) => s.kind === 'calls') && anotherim.store.state.openChat === 'pavel@another.im'"),
+        ('a tap opens the chat, the log staying beside it', "anotherim.store.ui.attached('details')?.kind === 'calls' && anotherim.store.state.openChat === 'pavel@another.im'"),
+        "anotherim.store.ui.detach('details')",
     ]),
     ('calls sheet phone', 380, 720, [
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
