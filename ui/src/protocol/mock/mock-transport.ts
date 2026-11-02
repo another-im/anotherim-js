@@ -212,6 +212,12 @@ export class MockTransport implements Transport {
      */
     uploadFailure = '';
 
+    /**
+     * Why the next `storage decrypt` fails, as a staging that ran out of
+     * room does, or '' to let it run. A test sets it; `?decrypt=fail` too.
+     */
+    decryptFailure = '';
+
     /** The transfer folder's paths, for a test that wants it empty. */
     get xferPaths(): string[] {
         return [...this.#xfer.keys()];
@@ -673,8 +679,15 @@ export class MockTransport implements Transport {
                 this.#emit('storage', 'Destroyed', {});
                 return null;
             case 'storage.decrypt':
-                if (this.#storageStatus !== 'pending-decrypt') throw new Error('storage is not unlocked');
+                // As storage.tcl: from `unlocked`, a decrypt marked for the
+                // next start or not, split or not; both keyrings go with it.
+                // `decryptFailure` (`?decrypt=fail`) refuses it as a failed staging
+                // does, the store left encrypted.
+                if (this.#storageStatus !== 'pending-decrypt' && this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                if (this.decryptFailure) throw new Error(this.decryptFailure);
                 for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
+                this.#deviceKey = this.#passphrase = this.#mainKey = '';
+                this.#keyOnly = this.#split = false;
                 this.#storageStatus = 'plaintext';
                 return null;
 
@@ -1139,6 +1152,15 @@ export class MockTransport implements Transport {
                     }
                 }
                 this.#emit('setting', 'Changed', { key: String(args.key ?? ''), value: String(args.value ?? '') });
+                // The at-rest walk (file.tcl's Sweep, file <Sweep> since
+                // libtacky 1.2.0): each account's cached OMEMO files decrypted
+                // in place, or sealed again, in a few steps.
+                if (args.key === 'keep_attachments_decrypted') {
+                    const mode = String(args.value ?? '') === '1' ? 'unseal' : 'seal';
+                    for (const a of [...this.#enabled]) {
+                        for (let done = 1; done <= 4; done++) this.#later(() => this.#emit('file', 'Sweep', { acc: a, mode, done, total: 4 }), 250 * done);
+                    }
+                }
                 // Offline mode: every enabled account's stream closes, or dials again.
                 if (args.key === 'offline') {
                     for (const a of [...this.#enabled]) {

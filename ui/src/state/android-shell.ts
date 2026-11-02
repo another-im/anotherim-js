@@ -171,10 +171,18 @@ export interface AndroidShell {
      * window, where no prompt is put up. An encrypted store whose device
      * slot the phone keeps the key to answers '' at once. The page calls it
      * from its start (`StorageControl.autoEncrypt`), from Preferences'
-     * "Encrypt now" and from the gate's Start over; absent on a shell from
-     * before 2026-10-25, where the store is left as it is.
+     * Database encryption switch and from the gate's Start over; absent on
+     * a shell from before 2026-10-25, where the store is left as it is.
      */
     deviceUnlockEncrypt?(): void;
+    /**
+     * Database encryption off (the user, 2026-11-02): `storage decrypt`,
+     * then the keys that opened the store forgotten (DeviceUnlock.decrypt),
+     * answered as `__anotherDeviceUnlock` ('' done, or why not: the store
+     * is then as it was). Absent on a shell from before it, where the page
+     * decrypts the store itself and the shell keeps keys that open nothing.
+     */
+    deviceUnlockDecrypt?(): void;
     /**
      * Whether the store's device key (K1) is sealed by StrongBox: false
      * where it is in the TEE, and on Android 11, which cannot tell the two

@@ -379,6 +379,9 @@ def HISTORY_TYPE(text):
     return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
 
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
+# Media and storage's Database card: its encryption switch and the attachments'.
+DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
+ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
@@ -2429,8 +2432,11 @@ SCREENS = [
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
         ('the status line says where the key is kept, in its Database encryption row on the Database card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Database' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
-        ('no switch back to plaintext' if kind != 'no keyring' else 'the passphrase offered instead',
-         f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
+        # One switch (the user, 2026-11-02: "optional setting that disable
+        # encryption after a confirmation"): on where the store is encrypted,
+        # off with no keyring, where turning it on asks for a passphrase.
+        ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off, the passphrase behind it',
+         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && !{PREFS}.querySelector('.storage-action')"),
         # Nothing offers a recovery key; the warning under the status says
         # plainly there is none and what loses the key (the audit of
         # 2026-10-26, finding 5: "Warn and explain").
@@ -2459,6 +2465,49 @@ SCREENS = [
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
         ('android no lock', 'android-nolock', 'Key in the Android Keystore.', '', 'If that key is lost'),
     )
+] + [
+    # Database encryption off and on again (the user, 2026-11-02: "Turning off
+    # database encryption - optional setting that disable encryption after a
+    # confirmation. This also automatically disables attachment
+    # [encryption]"): the switch asks once, the store is decrypted, the
+    # attachments' switch goes off and is held with its reason while their
+    # files are decrypted in the background; on again is the Encrypt it was,
+    # and attachment encryption is back on.
+    (f'settings database decrypt {kind}{" day" if theme == "day" else ""}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
+        ('encrypted at start, its switch on', f"anotherim.store.state.storageStatus === 'unlocked' && {DB_SWITCH}.getAttribute('aria-checked') === 'true' && !{DB_SWITCH}.disabled"),
+        f"{DB_SWITCH}.click()",
+        ('turning it off asks once, saying what is lost', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?' && {HISTORY_DLG}.querySelectorAll('li').length === 2 && {HISTORY_DLG}.textContent.includes('attachment encryption turns off too') && !{HISTORY_DLG}.querySelector('input.type-phrase')"),
+        f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Turn off').click()",
+        ('a yes decrypts the store and keeps the choice', "anotherim.store.state.storageStatus === 'plaintext' && anotherim.store.settings.get('store_plain') === '1'"),
+        ('the switch reads off, its line says what that means', f"{DB_SWITCH}.getAttribute('aria-checked') === 'false' && !{DB_SWITCH}.disabled && {PREFS}.querySelector('.storage-status').closest('.row').textContent.includes('Anyone with the files can read your messages.') && !{PREFS}.querySelector('.key-loss')"),
+        ('attachment encryption off and held, with its reason', f"anotherim.store.settings.get('keep_attachments_decrypted') === '1' && {ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
+        ('the stored attachments are decrypted in the background, the card counting them', f"/Decrypting stored attachments: \\d+ of \\d+/.test({PREFS}.querySelector('.attachments-unsealing')?.textContent ?? '')"),
+        ('and the count goes once they are', f"!{PREFS}.querySelector('.attachments-unsealing')"),
+        f"{DB_SWITCH}.click()",
+        ('turning it on again encrypts the store, with no question', f"anotherim.store.state.storageStatus === 'unlocked' && !{OVERLAYS}.querySelector('.dialog') && {DB_SWITCH}.getAttribute('aria-checked') === 'true'"),
+        ('attachment encryption is back on, its default', f"anotherim.store.settings.get('store_plain') === '0' && {ATT_SWITCH}.getAttribute('aria-checked') === 'true' && !{ATT_SWITCH}.disabled"),
+    ], f'&keyring={param}', None, theme)
+    for kind, param, theme in (('linux', 'linux', 'night'), ('linux', 'linux', 'day'), ('android', 'android', 'night'))
+] + [
+    ('settings database decrypt cancel', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        f"{DB_SWITCH}.click()",
+        ('the confirm is up', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?'"),
+        f"{HISTORY_DLG}.querySelector('.cancel').click()",
+        ('Cancel leaves the store encrypted and the switch on', f"!{OVERLAYS}.querySelector('.dialog') && anotherim.store.state.storageStatus === 'unlocked' && {DB_SWITCH}.getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('store_plain') !== '1'"),
+    ], '&keyring=linux'),
+    # A decrypt the store refuses (`?decrypt=fail`, a staging out of room):
+    # nothing changes, and the card says why.
+    ('settings database decrypt fails', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        f"{DB_SWITCH}.click()",
+        f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Turn off').click()",
+        ('the store stays encrypted, the choice undone', f"anotherim.store.state.storageStatus === 'unlocked' && anotherim.store.settings.get('store_plain') === '0' && {DB_SWITCH}.getAttribute('aria-checked') === 'true'"),
+        ('and the card says why', f"{PREFS}.querySelector('.storage-error')?.textContent.includes('no space left on device') === true"),
+        ('attachment encryption untouched', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'true' && !{ATT_SWITCH}.disabled"),
+    ], '&keyring=linux&decrypt=fail'),
 ] + [
     # Android's lost key (a Keystore wiped, a restore onto a new phone): the
     # same card as the desktop's, in a phone's words, and Start over's confirm.

@@ -45,6 +45,17 @@ export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 /**
+ * Database encryption turned off by the person (the user, 2026-11-02:
+ * "Turning off database encryption - optional setting that disable
+ * encryption after a confirmation. This also automatically disables
+ * attachment [encryption]"): `1` while the store is plaintext by that
+ * choice, so no start encrypts it again (state/storage.ts `autoEncrypt`),
+ * `keep_attachments_decrypted` stays `1` and the Attachments encryption
+ * switch is off and disabled. Written before the decrypt runs and back to
+ * `0` when it fails or the store is encrypted again.
+ */
+export const STORE_PLAIN = 'store_plain';
+/**
  * libtacky's master switch of kept history (the user, 2026-10-25: "default
  * is on, preserve"). `1` or unset: no message is ever deleted -- each edit
  * and a retraction keep what the message said (`message revisions`, the
@@ -230,6 +241,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_METERED]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
+    [STORE_PLAIN]: '0',
     [PRESERVE_HISTORY]: '1',
     [LINK_PREVIEWS]: 'sender',
     [FILE_TRANSFER_P2P]: '0',
