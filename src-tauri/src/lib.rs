@@ -43,6 +43,14 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
+// The process's kept session D-Bus connection on Linux.
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod bus;
+// The desktop kept awake during a call (Linux), over inhibit_logic's
+// decisions, which are plain `std` (`make test-shell`).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod inhibit;
+pub mod inhibit_logic;
 #[cfg(feature = "desktop")]
 mod push_crypto;
 // A push's notice words, plain std (`make test-shell`).

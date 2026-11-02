@@ -349,6 +349,7 @@ mod desk {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
+                awake(CALLS.labels().len());
                 if raise {
                     crate::app::bring_up(&window);
                 }
@@ -555,10 +556,21 @@ mod desk {
         CALLS.with(label, |e| e.frame = Some(frame));
     }
 
+    /// The desktop kept from idling and suspending while there are call
+    /// windows (inhibit.rs, Linux). macOS's IOPMAssertion and Windows'
+    /// SetThreadExecutionState would hang here too.
+    fn awake(calls: usize) {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        crate::inhibit::calls(calls);
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        let _ = calls;
+    }
+
     /// A call window is gone: what it kept is written down, and its call hung
     /// up when nobody let it go (its page never came up, the app quitting).
     pub(super) fn gone(app: &AppHandle, label: &str) {
         let Some((e, hang)) = CALLS.gone(label) else { return };
+        awake(CALLS.labels().len());
         if let Some(frame) = e.frame {
             keep(app, |k| k.frame = Some(frame));
         }
