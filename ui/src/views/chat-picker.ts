@@ -510,8 +510,10 @@ export class AimChatPicker extends LitElement {
         const skip = (jid: string) => forward && acc === this.acc && jid === this.chat;
         // The conversations, and the rooms we are bookmarked in but left:
         // a room is a chat to pick whatever its join stands at. Nothing is
-        // forwarded into a Telegram secret chat (mtproto refuses it).
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(forward && (isMtproto(c) || isSecret(c))) && (isActive(c) || c.groupchat));
+        // forwarded or shared into a secret chat, OTR's or Telegram's: both
+        // carry text only and refuse a forward or a file (audit 2026-11-02 UI3-3).
+        const textOnly = forward || this.mode === 'share';
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c))) && (isActive(c) || c.groupchat));
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {

@@ -708,3 +708,23 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         expect(transport.calls('otr', 'resources')).toEqual([]);
     });
 });
+
+describe('files and a secret chat (audit 2026-11-02 UI3-3)', () => {
+    it('sends no file or album into one: no upload slot is asked for, so no plaintext copy goes up', async () => {
+        const { transport, store } = await world();
+        const toast = vi.spyOn(store.ui, 'toast');
+        void store.openChat(CHAT, ACC);
+        await flush();
+        expect(store.state.openChat).toBe(CHAT);
+        const a = new File(['a'], 'a.txt', { type: 'text/plain' });
+        const b = new File(['b'], 'b.txt', { type: 'text/plain' });
+        store.sendFile([a]);
+        store.sendAlbum([a, b], 'two');
+        await flush();
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+        expect(transport.calls('message', 'send_file')).toEqual([]);
+        expect(transport.calls('message', 'send_album')).toEqual([]);
+        expect(store.state.uploads).toEqual([]);
+        expect(toast).toHaveBeenCalledWith('A secret chat carries text only.', 5000);
+    });
+});
