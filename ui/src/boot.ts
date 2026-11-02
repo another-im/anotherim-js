@@ -3,6 +3,7 @@ import { routeHttpThroughBackend } from './protocol/http.js';
 import { serveWorkerHttp } from './protocol/worker-http.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
+import { chosenBackend, workerUrl } from './protocol/backend-choice.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
@@ -29,6 +30,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
+import { startMark, startSink, traceRequests, tracingStart, watchStart } from './startup-trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
@@ -63,11 +65,9 @@ import { tauriCallHost, useCallWindows } from './state/call-window.js';
  * worker, and the mock's code is not in the bundle at all.
  */
 async function pickTransport(params: URLSearchParams): Promise<Transport> {
-    const mockable = import.meta.env.DEV || import.meta.env.VITE_MOCK === '1';
-    const asked = params.get('backend') ?? import.meta.env.VITE_BACKEND ?? '';
-    const wanted = asked || (TauriTransport.available() ? 'tauri' : mockable ? 'mock' : 'worker');
+    const wanted = chosenBackend(params, TauriTransport.available());
     if (wanted === 'tauri') return new TauriTransport();
-    if (mockable && wanted !== 'worker') {
+    if (wanted === 'mock') {
         // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)
         // starts the mock behind the storage gate, to work on it;
         // `?fresh` starts it with no account, for the welcome screen;
@@ -99,7 +99,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps
     // its own names and stays a sibling; see worker/web/tacky-worker.js.
-    return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
+    // main.ts has started it already (backend-choice.ts).
+    return new WorkerTransport(workerUrl());
 }
 
 /**
@@ -121,6 +122,7 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 export async function main(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
+    traceRequests(transport);
     // One of the desktop app's windows beside the main one (state/windows.ts):
     // its own block of request tokens, and the main window's duties left to it.
     const win = pageWindow(params);
@@ -300,6 +302,15 @@ export async function main(): Promise<void> {
     shell.store = store;
     document.body.textContent = '';
     document.body.append(shell);
+    startMark('shell');
+    if (tracingStart) {
+        const root = (el: Element | null | undefined) => el?.shadowRoot ?? null;
+        watchStart({
+            open: () => !store.state.storageBlocked && store.state.storageStatus !== '',
+            listRows: () => root(root(shell)?.querySelector('aim-chat-list'))?.querySelectorAll('li').length ?? 0,
+            chatRows: () => (store.state.openChat ? (root(root(shell)?.querySelector('aim-chat-view'))?.querySelectorAll('aim-message-row').length ?? 0) : 0),
+        });
+    }
     // Its resize edges and drag listeners, where the page draws the title bar.
     installWindowFrame();
     // A link goes out of the app, never into its window: the shell's
@@ -320,6 +331,7 @@ export async function main(): Promise<void> {
     if (!beside && android) installShareIn(store, android);
 
     await backend.start();
+    startMark('backend');
     // The page engine's own online/offline, read once the backend is up: an
     // offline start (a gap after an unlock, a handover, Doze) is said to it
     // then, never into a boot still under way.
@@ -361,16 +373,25 @@ export async function main(): Promise<void> {
      * one flag is the whole point.
      */
     traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
+    // The start's timeline (startup-trace.ts) at `warning`, which the default log keeps.
+    startSink((line) => store.api.logWrite('warning', line, 'frontend.start'));
     const traceAsked = params.get('trace');
     if (traceAsked !== null) {
         traceTopics(traceAsked);
     } else {
-        try {
-            if (/^(debug|verbose)$/.test(await store.api.logGetLevel())) traceTopics('all');
-        } catch {
-            // An old backend without `get_level` is not a reason to fail to
-            // start; it only means tracing waits to be asked for by name.
-        }
+        // Not waited for: the store's first request goes out beside it, and
+        // the backend answers in order, so the traces are on before the
+        // store hears anything back -- the backend's own start is what the
+        // first answer waits for, and the store's no longer waits behind it
+        // for a round trip of its own. An old backend without `get_level`
+        // is not a reason to fail to start; it only means tracing waits to
+        // be asked for by name.
+        store.api.logGetLevel().then(
+            (level) => {
+                if (/^(debug|verbose)$/.test(level)) traceTopics('all');
+            },
+            () => undefined,
+        );
     }
 
     Object.defineProperty(globalThis, 'anotherim', {
@@ -387,6 +408,7 @@ export async function main(): Promise<void> {
 
     // A window beside the main one opens on the account it was opened for.
     await store.begin(win.acc);
+    startMark('begun');
 
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the URL (push/sw.ts, `focusChat`).

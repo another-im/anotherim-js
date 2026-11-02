@@ -90,6 +90,10 @@ Put a TLS proxy in front: the store, the service worker, the camera and the
 microphone need https. The client finds the XMPP WebSocket through the
 domain's host-meta, else at `wss://<domain>/xmpp-websocket`.
 
+`make web` leaves a gzip copy (`x.gz`) beside each text and wasm file. The
+image's nginx sends those as they are (`gzip_static`); another server should
+do the same, or compress `tacky/tacky.data` itself: it is 9 MB of text.
+
 ## The backend (libtacky)
 
 libtacky is the submodule `libtacky/`, tracking its `develop` branch. The

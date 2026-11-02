@@ -3,16 +3,17 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { Message } from '../protocol/model.js';
-import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
+import { messageAttachments, messageBody, sameChat, stickerWord } from '../protocol/model.js';
 import { schedule } from '../state/schedule.js';
 import { drafts } from '../state/drafts.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { asDate, laterDay, laterLabel } from './format.js';
+import { asDate, laterDay, laterLabel, shortJid } from './format.js';
 import { silentMark } from './message-row.js';
 import { LONG_PRESS_MS } from './composer.js';
+import { holdUntilLift } from './hold-until-lift.js';
 import './sheet.js';
 import './schedule-sheet.js';
 
@@ -152,7 +153,14 @@ export class AimScheduledView extends LitElement {
             return html`${head}${this.#item(m, now)}`;
         });
         const n = list.length;
-        return html`<aim-sheet data-sheet="scheduled-messages" ?inline=${this.inline} ?take-focus=${this.inline} heading=${n ? tn('{n} scheduled message', '{n} scheduled messages', n, { n }) : t('Scheduled messages')}>
+        // Beside the chat the heading names the chat whose list it is (audit
+        // 2026-11-02 U4-4); the column goes when another chat is opened.
+        const heading = this.inline
+            ? t('Scheduled messages — {name}', { name: this.#name() })
+            : n
+              ? tn('{n} scheduled message', '{n} scheduled messages', n, { n })
+              : t('Scheduled messages');
+        return html`<aim-sheet data-sheet="scheduled-messages" ?inline=${this.inline} ?take-focus=${this.inline} heading=${heading}>
             ${n ? rows : html`<p class="empty">${t('No scheduled messages in this chat.')}</p>`}
         </aim-sheet>`;
     }
@@ -188,14 +196,26 @@ export class AimScheduledView extends LitElement {
         </button>`;
     }
 
+    #name(): string {
+        const s = this.store.state;
+        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid));
+        return entry?.name || s.roster.find((r) => r.jid === this.jid)?.name || shortJid(this.jid);
+    }
+
     #onDown(e: PointerEvent, m: Message) {
         this.#held = false;
         clearTimeout(this.#hold);
         if (e.button !== 0) return;
         const { clientX: x, clientY: y } = e;
+        const finger = e.pointerType !== 'mouse';
+        const held = e.currentTarget as HTMLElement;
         this.#hold = setTimeout(() => {
             this.#held = true;
             this.#menu(m, x, y);
+            // A finger is still down on the menu now: what the engine makes
+            // of the same touch must not close it or pick from it (audit
+            // 2026-11-02 U4-3, as message-row and overlays do).
+            if (finger) holdUntilLift(held);
         }, LONG_PRESS_MS);
     }
 
@@ -290,7 +310,7 @@ function what(m: Message): string {
 
 registerDialog(
     'scheduled-messages',
-    { surfaces: ['modal', 'attached'], width: '520px' },
+    { surfaces: ['modal', 'attached'], width: '520px', chatBound: true },
     (props, { store, mode }) =>
         html`<aim-scheduled-view ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .jid=${String(props.jid ?? '')}></aim-scheduled-view>`,
 );

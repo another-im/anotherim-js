@@ -6,7 +6,8 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from '../src/state/preferences.js';
-import { StorageControl, installAutoEncrypt, storageControl, type DeviceUnlockShell } from '../src/state/storage.js';
+import { STATUS_TRIES, StorageControl, installAutoEncrypt, storageControl, type DeviceUnlockShell } from '../src/state/storage.js';
+import { BackendError } from '../src/protocol/backend.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { WAIT } from './timing.js';
 
@@ -147,6 +148,52 @@ describe('turning database encryption off on the desktop', () => {
         await stop(backend);
     });
 
+    // The audit of 2026-11-02, P1: a decrypt runs as long as the store is large, and a status asked meanwhile waits for it.
+    it('a decrypt given up on, whose status answers only once the migration ends, is a plaintext store: keys forgotten, the choice kept', async () => {
+        const { backend, store, shell, c } = await desktop();
+        const late = (method: string) => new BackendError('storage', method, 'no reply in 30000ms -- the backend must answer every token');
+        const decrypt = store.api.storageDecrypt.bind(store.api);
+        store.api.storageDecrypt = async () => {
+            await decrypt();
+            throw late('decrypt');
+        };
+        const status = store.api.storageStatus.bind(store.api);
+        let asked = 0;
+        store.api.storageStatus = async () => {
+            if (++asked <= 2) throw late('status');
+            return status();
+        };
+        expect(await c.decryptStore()).toBe(true);
+        expect(asked).toBeGreaterThanOrEqual(3);
+        expect(store.state.storageStatus).toBe('plaintext');
+        expect(c.error).toBe('');
+        expect([shell.kept.k1, shell.kept.k2]).toEqual([null, null]);
+        expect(store.settings.get(STORE_PLAIN)).toBe('1');
+        await stop(backend);
+    });
+
+    it('a decrypt whose outcome cannot be read keeps the keys and the choice, for the next open to settle', async () => {
+        const { backend, store, shell, c } = await desktop();
+        const k1 = shell.kept.k1;
+        const late = (method: string) => new BackendError('storage', method, 'no reply in 30000ms -- the backend must answer every token');
+        store.api.storageDecrypt = async () => {
+            throw late('decrypt');
+        };
+        let asked = 0;
+        store.api.storageStatus = async () => {
+            asked++;
+            throw late('status');
+        };
+        expect(await c.decryptStore()).toBe(false);
+        expect(asked).toBeGreaterThanOrEqual(STATUS_TRIES);
+        expect(c.error).toContain('no reply in');
+        expect(shell.kept.k1).toBe(k1);
+        expect(shell.asked).not.toContain('device_key_delete');
+        // Not put back: had the store gone plaintext, the next start would encrypt it again.
+        expect(store.settings.get(STORE_PLAIN)).toBe('1');
+        await stop(backend);
+    });
+
     it('does nothing on a store that is not open and encrypted', async () => {
         const { backend, store, c } = await desktop();
         await c.decryptStore();
@@ -173,14 +220,17 @@ describe('turning database encryption off on the desktop', () => {
         await stop(backend);
     });
 
-    it('a passphrase asked for on a store never decrypted by choice leaves the attachments as they were set', async () => {
-        const shell = keyShell();
-        const none = { ...shell, load: (async () => (async (cmd: string) => (cmd === 'device_key_probe' ? false : null)) as never) as never };
-        const { backend, store, c } = await desktop({ settings: { [KEEP_DECRYPTED]: '1' } }, none);
-        expect(store.state.storageStatus).toBe('plaintext');
-        await c.requestEncrypt();
-        expect(store.state.storageStatus).toBe('pending-encrypt');
+    // The audit of 2026-11-02, UI2-1: the hold holds only what it turned off.
+    it('attachment encryption the person turned off stays off through database encryption off and on again', async () => {
+        const { backend, store, c } = await desktop({ storageStatus: 'unlocked', settings: { [KEEP_DECRYPTED]: '1' } });
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(await c.decryptStore()).toBe(true);
+        expect(store.settings.get(KEEP_DECRYPTED)).toBe('1');
+        expect(await store.settings.read(ATTACHMENTS_HELD)).not.toBe('1');
+        expect(await c.encryptWithDevice()).toBe(true);
+        await wait(50);
         expect(await store.settings.read(KEEP_DECRYPTED)).toBe('1');
+        expect(await store.settings.read(ATTACHMENTS_HELD)).not.toBe('1');
         await stop(backend);
     });
 });
@@ -245,11 +295,12 @@ describe('attachment encryption on any plaintext store', () => {
         await stop(backend);
     });
 
-    it('with no keyring, the same; a passphrase asked for keeps it held until the store is encrypted', async () => {
-        const { backend, store, c } = await desktop({}, noKeyring());
+    it('with no keyring, the same; an encryption an older version left pending keeps it held until the store is encrypted', async () => {
+        const { backend, store } = await desktop({}, noKeyring());
         expect(store.state.storageStatus).toBe('plaintext');
         await until(() => store.settings.get(KEEP_DECRYPTED) === '1', 'attachment encryption off');
-        await c.requestEncrypt();
+        await backend.request('storage', 'request_encrypt', {});
+        await store.recheckStorage();
         expect(store.state.storageStatus).toBe('pending-encrypt');
         await wait(50);
         expect(await store.api.settingGet(KEEP_DECRYPTED)).toBe('1');

@@ -247,9 +247,9 @@ describe('the storage control and the backend', () => {
         void store.begin();
         transport.answer('storage', 'status', 'plaintext');
         await flush();
-        const undo = autoAnswer(transport, { 'storage.request_encrypt': null, 'storage.status': new Error('backend gone') });
+        const undo = autoAnswer(transport, { 'storage.request_decrypt': null, 'storage.status': new Error('backend gone') });
         const c = storageControl(store);
-        await c.requestEncrypt();
+        await c.requestDecrypt();
         expect(c.error).toBe('backend gone');
         undo();
     });

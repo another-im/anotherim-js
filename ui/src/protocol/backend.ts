@@ -49,9 +49,18 @@ export class Backend {
      * bounded as `message send_file`'s upload is): a pack of many pictures
      * took longer than 30 s and was given up on mid-upload (#39). A
      * Telegram secret chat's file is `file download`ed through its gateway
-     * (state/attachments.ts).
+     * (state/attachments.ts). libtacky's storage migrations answer when
+     * the migration ends, every store file written out again, which for a
+     * few hundred MB of history is well past 30 s; the migration is
+     * crash-safe meanwhile, and a decrypt given up on still finished,
+     * after the page had put the person's choice back (the audit of
+     * 2026-11-02, P1).
      */
     static readonly UNTIMED: ReadonlySet<string> = new Set([
+        'storage.decrypt',
+        'storage.encrypt',
+        'storage.split',
+        'storage.set_device_key',
         'http.upload',
         'http.download',
         'file.download',

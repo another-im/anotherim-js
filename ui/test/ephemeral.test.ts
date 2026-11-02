@@ -10,7 +10,7 @@ import { ChatHistory } from '../src/state/history.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
 import { revisionLabel, revisionText } from '../src/views/sheets/message-history.js';
-import { ephemeralChat } from '../src/views/ephemeral-actions.js';
+import { ephemeralChat, ephemeralSettable } from '../src/views/ephemeral-actions.js';
 import { serviceActor, serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/ephemeral-actions.js';
 import '../src/views/message-row.js';
@@ -100,6 +100,19 @@ describe('the chat timer', () => {
         expect(ephemeralChat(chat({ jid: ROOM, groupchat: true }))).toBe(false);
         expect(ephemeralChat(chat({ jid: `${ROOM}/reed` }))).toBe(false);
         expect(ephemeralChat(chat({ jid: '1@telegram.another.im/e2e-1', kind: 'mtproto' }))).toBe(false);
+    });
+
+    it('is not offered in an OTR secret chat, whose menu would set the ordinary chat\'s timer (audit 2026-11-02 U1-2)', async () => {
+        const { transport, store: s } = await store();
+        ephemeral(s).ensure(ACC, MIRA);
+        transport.answer('ephemeral', 'get_timer', 3600);
+        await flush();
+        const secret = chat({ jid: `${MIRA}/phone`, kind: 'secret', peer: MIRA });
+        expect(ephemeralChat(secret)).toBe(false);
+        expect(ephemeralSettable(s, ACC, secret)).toBe(false);
+        expect(menuItems('chat-header', { acc: ACC, chat: secret }, s).some((i) => i.label.startsWith('Disappearing'))).toBe(false);
+        // The contact's ordinary chat keeps its entry.
+        expect(menuItems('chat-header', { acc: ACC, chat: chat({ jid: MIRA }) }, s).some((i) => i.label.startsWith('Disappearing'))).toBe(true);
     });
 
     it('sets the timer for both sides, at once, and puts it back with a toast on a refusal', async () => {

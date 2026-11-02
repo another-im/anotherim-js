@@ -58,3 +58,26 @@ export function trustText(trust: string): string {
             return t('Not verified');
     }
 }
+
+/** libtacky's own words for an OTR message it could not read (otr.tcl), as `otr <Error>` sends them. */
+const OTR_UNREADABLE = 'an unreadable encrypted message arrived; the peer was told';
+/** libtacky's words for a peer's error that came with no text. */
+const OTR_PEER_ERROR = 'the peer reported an OTR error';
+/** How much of the peer's own error text is shown, in characters. */
+const OTR_THEIRS_MAX = 200;
+
+/**
+ * An `otr <Error>` in the app's words: `line` is ours, `theirs` the peer's
+ * own text ('' for none), cut short, which the app shows only quoted and
+ * marked as theirs. The peer chooses an OTR error's text (`?OTR Error:`), so
+ * it never speaks with the app's voice (audit 2026-11-02 U4-2).
+ */
+export function otrErrorWords(text: string): { line: string; theirs: string } {
+    const raw = text.trim();
+    if (raw === OTR_UNREADABLE) return { line: t('A message arrived that could not be read; the other side was told.'), theirs: '' };
+    const line = t('The other side reported an error');
+    if (!raw || raw === OTR_PEER_ERROR) return { line, theirs: '' };
+    const chars = [...raw];
+    const theirs = chars.length > OTR_THEIRS_MAX ? `${chars.slice(0, OTR_THEIRS_MAX).join('')}…` : raw;
+    return { line, theirs };
+}

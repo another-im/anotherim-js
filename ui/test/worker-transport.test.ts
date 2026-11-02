@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { InboundFrame } from '../src/protocol/frames.js';
 import { encodeFrame } from '../src/protocol/lenpipe.js';
 import { StoreBusyError, WorkerTransport } from '../src/protocol/worker-transport.js';
+import { chosenBackend, startWorkerEarly } from '../src/protocol/backend-choice.js';
 
 /**
  * A stand-in for the real worker: it records what the transport posts and lets
@@ -22,6 +23,11 @@ class FakeWorker {
     addEventListener(type: string, fn: ((ev: MessageEvent) => void) | ((ev: ErrorEvent) => void)): void {
         if (type === 'message') this.#listeners.push(fn as (ev: MessageEvent) => void);
         if (type === 'error') this.#errors.push(fn as (ev: ErrorEvent) => void);
+    }
+
+    removeEventListener(type: string, fn: unknown): void {
+        if (type === 'message') this.#listeners = this.#listeners.filter((f) => f !== fn);
+        if (type === 'error') this.#errors = this.#errors.filter((f) => f !== fn);
     }
 
     /** The worker's own `error` event, as an uncaught throw in it raises. */
@@ -71,6 +77,37 @@ describe('WorkerTransport', () => {
         await started;
         expect(seen).toHaveLength(1);
         expect(seen[0]).toEqual(['event', 'account', 'Added', { acc: 'a@b' }]);
+    });
+
+    /*
+     * main.ts starts the worker before the views are imported
+     * (protocol/backend-choice.ts): what it says before the transport takes
+     * it -- the frames of its start, its ready -- reaches the transport in
+     * order, and no second worker is made.
+     */
+    it('takes over a worker started early, with what it said meanwhile', async () => {
+        const url = new URL('http://x/early/tacky-worker.js');
+        startWorkerEarly(url);
+        const early = FakeWorker.last;
+        early.emit(frame('["event","account","Added",{"acc":"a@b"}]'));
+        early.emit({ type: 'ready' });
+        const seen: InboundFrame[] = [];
+        const t = new WorkerTransport(url);
+        await t.start((f) => seen.push(f));
+        expect(FakeWorker.last).toBe(early);
+        expect(seen).toEqual([['event', 'account', 'Added', { acc: 'a@b' }]]);
+        // Taken once: the next transport starts its own.
+        const second = new WorkerTransport(url);
+        const started = second.start(() => {});
+        expect(FakeWorker.last).not.toBe(early);
+        FakeWorker.last.emit({ type: 'ready' });
+        await started;
+    });
+
+    it('picks the worker in a browser build, the shell in Tauri, and as asked', () => {
+        expect(chosenBackend(new URLSearchParams(''), true)).toBe('tauri');
+        expect(chosenBackend(new URLSearchParams('backend=worker'), false)).toBe('worker');
+        expect(chosenBackend(new URLSearchParams('backend=tauri'), false)).toBe('tauri');
     });
 
     it('rejects start when the worker cannot boot', async () => {

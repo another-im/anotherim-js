@@ -47,7 +47,7 @@ async function seeded() {
     return { store, chatList };
 }
 
-async function mounted(mode: 'forward' | 'new-chat' | 'invite', over: Partial<AimChatPicker> = {}, before?: (store: Store) => void) {
+async function mounted(mode: 'forward' | 'new-chat' | 'invite' | 'share', over: Partial<AimChatPicker> = {}, before?: (store: Store) => void) {
     const { store, chatList } = await seeded();
     before?.(store);
     const el = document.createElement('aim-chat-picker');
@@ -755,5 +755,16 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
         await flush();
         await el.updateComplete;
         expect(row('uma@example.org').getAttribute('aria-pressed')).toBe('true');
+    });
+});
+
+describe('the Share to… picker (audit 2026-11-02 UI3-3)', () => {
+    it('lists no secret chat, OTR or Telegram, which carries no files', async () => {
+        const { store, el } = await mounted('share', { share: 'nothing-pending' });
+        expect(annChats(store).some((c) => c.kind === 'secret' || c.kind === 'mtproto')).toBe(true);
+        const listed = el.rows(ACC).map((r) => r.jid);
+        expect(listed.length).toBeGreaterThan(0);
+        const secret = annChats(store).filter((c) => c.kind === 'secret' || c.kind === 'mtproto').map((c) => c.jid);
+        expect(listed.filter((j) => secret.includes(j))).toEqual([]);
     });
 });

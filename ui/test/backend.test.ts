@@ -250,6 +250,24 @@ describe('Backend', () => {
         vi.useRealTimers();
     });
 
+    // The audit of 2026-11-02, P1: a migration answers when every store file is written out again.
+    it('waits for a storage migration as long as it runs, and still times out its status', async () => {
+        vi.useFakeTimers();
+        const transport = new FakeTransport();
+        const backend = new Backend(transport);
+        await backend.start();
+        const calls = ['decrypt', 'encrypt', 'split', 'set_device_key'].map((m) => backend.request('storage', m, {}));
+        const status = backend.request('storage', 'status', {});
+        vi.advanceTimersByTime(Backend.DEFAULT_TIMEOUT_MS + 1);
+        await expect(status).rejects.toThrow(/must answer every token/);
+        // Minutes on, the migrations are still waited for, and answered.
+        vi.advanceTimersByTime(10 * 60_000);
+        expect(backend.pendingCount).toBe(4);
+        calls.forEach((_, i) => transport.deliver(['result', transport.token(i), null]));
+        for (const c of calls) await expect(c).resolves.toBeNull();
+        vi.useRealTimers();
+    });
+
     it('fans an event out to matching subscribers only', async () => {
         const { transport, backend } = await started();
         const all: string[] = [];

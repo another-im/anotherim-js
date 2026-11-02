@@ -61,6 +61,28 @@ export interface DialogMeta {
      * AUTO_ATTACH_MIN_WIDTH.
      */
     autoAnyWidth?: boolean;
+    /**
+     * The companion belongs to one chat, named by its props (`acc` and
+     * `jid`, or `chat`): its scheduled messages, its threads, its media, its
+     * OMEMO keys. Beside the chat only for the open chat on the account in
+     * front, and put away when another chat or account comes to the front
+     * (`Ui.chatChanged`), so what it lists and what its buttons do are
+     * always the chat's on screen (audit 2026-11-02 U4-4, UI3-2). Over the
+     * window it is a dialog of its own, whatever is behind it.
+     */
+    chatBound?: boolean;
+}
+
+/**
+ * Whether a chat-bound companion's props name this chat on this account:
+ * `acc` (the account in front when absent) and `jid`, or `chat` (the
+ * threads list's). Props that name no chat (the media of every chat) are
+ * bound to none, so any chat is theirs.
+ */
+export function boundToChat(props: Record<string, unknown>, acc: string, jid: string): boolean {
+    const chat = String(props.jid ?? props.chat ?? '');
+    if (!chat) return true;
+    return String(props.acc ?? acc) === acc && chat === jid;
 }
 
 export interface DialogEnv {
@@ -176,6 +198,8 @@ export function dialogMode(
         const own = props.acc === ctx.activeAccount && props.jid === ctx.openChat && !props.room && !props.nick;
         if (!own) return 'modal';
     }
+    // Another chat's list beside this one would read as this chat's.
+    if (meta.chatBound && !boundToChat(props, ctx.activeAccount, ctx.openChat)) return 'modal';
     return columnAllowed(env, meta) && columnFits(meta, env) ? 'attached' : 'modal';
 }
 

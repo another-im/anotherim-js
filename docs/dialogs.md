@@ -46,6 +46,8 @@ host's choice, never the content's.
   room, or once the setting or the window no longer allow columns, the
   details column waits out of sight, and the console and every other
   companion are drawn over the window instead; with room they come back.
+  A companion moving between the two is the same element, drawn from its
+  column's place, so it keeps its page, its fields and its path.
 - **Window**: on the desktop only. The policy never picks it: the
   console's Pop out does, and a call takes it as it appears (the `call`
   kind's surfaces are `modal` and `window`; `state/call-window.ts` opens
@@ -81,6 +83,11 @@ The policy (design §3b):
 - The details column's pages (contact info, a room's details, its people)
   go beside the chat only for the open conversation's own; anyone else's
   page, a room member's included, is a sheet.
+- A companion of one chat (`chatBound`: scheduled messages, threads,
+  media, OMEMO keys) goes beside the chat only for the open chat, its
+  heading naming it, and goes away when another chat or account comes to
+  the front (`ui.chatChanged`), so nothing in the column acts on a chat
+  that is not on screen. Over the window it is a dialog of its own.
 
 The room is the panes less the list, its divider and the narrowest chat
 (380 px), less a docked console; a column needs its width (340 px unless

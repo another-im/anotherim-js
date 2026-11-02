@@ -71,6 +71,11 @@ registerDialog(COMPANION, { surfaces: ['modal', 'attached'], width: '560px', hei
     });
     return html`<aim-sheet data-sheet="ac-companion" heading="Companion" ?inline=${ctx.mode === 'attached'}><p>companion</p></aim-sheet>`;
 });
+/** A companion of one chat's (scheduled messages, threads, media, OMEMO keys: `chatBound`). */
+const BOUND = 'ac-chat-companion';
+registerDialog(BOUND, { surfaces: ['modal', 'attached'], columnWidth: 340, chatBound: true }, (props, ctx) =>
+    html`<aim-sheet data-sheet="ac-chat-companion" heading=${String(props.jid ?? '')} ?inline=${ctx.mode === 'attached'}><p>bound</p></aim-sheet>`,
+);
 const column = (root: ShadowRoot) => root.querySelector<HTMLElement>(`.panes > aside.details.companion[data-kind="${COMPANION}"]`);
 const overSheet = (root: ShadowRoot) => root.querySelector<HTMLElement>(`.attached-over[data-kind="${COMPANION}"] aim-sheet`);
 
@@ -134,6 +139,38 @@ describe('the attached columns', () => {
         await settle(shell);
         expect(root.querySelector('aside.details')).toBeNull();
         expect(details(store).shown).toBe(true);
+    });
+
+    it("draws the person's own page beside a secret chat, and the chat's Details attach as any chat's (audit 2026-11-02 UI3-1, U1-4)", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const OTR = `${REED}/phone`;
+        const TG = '42@telegram.example/e2e-7';
+        const seeded = await seededStore({
+            [ACC]: [
+                chatRow({ jid: REED, name: 'Reed' }),
+                chatRow({ jid: OTR, name: 'Reed', kind: 'secret', peer: REED, resource: 'phone', source: 'otr' }),
+                chatRow({ jid: TG, name: 'Tg', kind: 'mtproto', peer: '42@telegram.example' }),
+            ],
+        });
+        const shell = new AimAppShell();
+        shell.store = seeded.store;
+        document.body.replaceChildren(shell);
+        await shell.updateComplete;
+        const { store } = seeded;
+        const root = shell.shadowRoot!;
+        store.settings.set(ROOM_MEMBERS, '0');
+        void store.openChat(OTR);
+        // The header's Details… asks for the person: beside the chat, as for any chat.
+        details(store).open(ACC, REED, false);
+        expect(details(store).shown).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+        await settle(shell);
+        const info = () => root.querySelector('aside.details aim-contact-info') as HTMLElement & { acc: string; jid: string };
+        expect([info().acc, info().jid]).toEqual([ACC, REED]);
+        void store.openChat(TG);
+        await settle(shell);
+        expect(info().jid).toBe('42@telegram.example');
     });
 
     it("draws a room's people beside the room with the members width, and nothing beside a 1:1 chat", async () => {
@@ -350,7 +387,9 @@ describe('the attached columns', () => {
         expect(column(root)).toBeNull();
         const sheet = overSheet(root)!;
         expect(sheet.hasAttribute('inline')).toBe(false);
-        expect(sheet.closest('.panes')).toBeNull();
+        // Over the window from the column's place, no column of its own
+        // there (one element for both, UI3-4).
+        expect(sheet.closest('aside.details')).toBeNull();
         // Sized as its kind's card, and still the column's, not a sheet of the Ui's.
         expect(root.querySelector<HTMLElement>('.attached-over')!.style.getPropertyValue('--sheet-width')).toBe('560px');
         expect(store.ui.state.sheets).toEqual([]);
@@ -402,6 +441,89 @@ describe('the attached columns', () => {
         expect(docked(root)).not.toBeNull();
     });
 
+    it("keeps a companion's element, so its state, as it moves over the window and back (audit 2026-11-02 UI3-4)", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.ui.show(COMPANION, {});
+        await settle(shell);
+        const sheet = column(root)!.querySelector('aim-sheet') as HTMLElement & { marked?: string };
+        // What the element holds of its own: a page, a path, a form's fields.
+        sheet.marked = 'deep page';
+        store.ui.setRoom(379);
+        await settle(shell);
+        expect(column(root)).toBeNull();
+        expect(overSheet(root)).toBe(sheet);
+        expect(sheet.hasAttribute('inline')).toBe(false);
+        store.settings.set(DIALOG_MODE, 'modal');
+        store.ui.setRoom(1000);
+        await settle(shell);
+        expect(overSheet(root)).toBe(sheet);
+        store.settings.set(DIALOG_MODE, 'auto');
+        await settle(shell);
+        expect(column(root)!.querySelector('aim-sheet')).toBe(sheet);
+        expect(sheet.hasAttribute('inline')).toBe(true);
+        expect(sheet.marked).toBe('deep page');
+        // Put away and shown again: a new one, from its first page.
+        store.ui.detach('details');
+        await settle(shell);
+        store.ui.show(COMPANION, {});
+        await settle(shell);
+        expect(column(root)!.querySelector('aim-sheet')).not.toBe(sheet);
+    });
+
+    it('keeps Contacts on the bookmark editor, its fields as typed, as it moves over the window and back (UI3-4)', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        expect(store.ui.show('contacts', { acc: ACC })).toBe('attached');
+        await settle(shell);
+        const el = root.querySelector('.panes > aside.companion aim-contacts-sheet') as HTMLElement & { push(p: unknown): void; updateComplete: Promise<unknown> };
+        el.push({ kind: 'bookmark', jid: '' });
+        await el.updateComplete;
+        const page = () => (el as unknown as { page: string }).page;
+        expect(page()).toBe('bookmark');
+        const field = el.shadowRoot!.querySelector<HTMLInputElement>('input');
+        if (field) field.value = 'typed, not saved';
+        store.ui.setRoom(100);
+        await settle(shell);
+        expect(root.querySelector('.attached-over aim-contacts-sheet')).toBe(el);
+        expect(page()).toBe('bookmark');
+        if (field) expect(el.shadowRoot!.querySelector<HTMLInputElement>('input')!.value).toBe('typed, not saved');
+        store.ui.setRoom(1000);
+        await settle(shell);
+        expect(root.querySelector('.panes > aside.companion aim-contacts-sheet')).toBe(el);
+        expect(page()).toBe('bookmark');
+    });
+
+    it("puts a chat-bound companion away when another chat or no chat comes to the front, and attaches it only for the open chat (audit 2026-11-02 U4-4, UI3-2)", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.settings.set(ROOM_MEMBERS, '0');
+        void store.openChat(REED);
+        await settle(shell);
+        // Another chat's list would sit under this chat's header: a popup instead.
+        expect(store.ui.show(BOUND, { acc: ACC, jid: ROOM })).toBe('modal');
+        store.ui.closeAll();
+        expect(store.ui.show(BOUND, { acc: ACC, jid: REED })).toBe('attached');
+        await settle(shell);
+        expect(root.querySelector(`.panes > aside.companion[data-kind="${BOUND}"]`)).not.toBeNull();
+        // The same chat again (a re-render, a message): it stays.
+        void store.openChat(REED);
+        await settle(shell);
+        expect(store.ui.attached('details')?.kind).toBe(BOUND);
+        void store.openChat(ROOM);
+        await settle(shell);
+        expect(store.ui.attached('details')).toBeUndefined();
+        expect(root.querySelector(`.panes > aside.companion[data-kind="${BOUND}"]`)).toBeNull();
+        // A companion of no one chat (Contacts) stays through a switch.
+        store.ui.show(COMPANION, {});
+        void store.openChat(REED);
+        await settle(shell);
+        expect(store.ui.attached('details')?.kind).toBe(COMPANION);
+    });
+
     it('draws a companion over the window at phone width whatever the setting', async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(true);
@@ -413,5 +535,28 @@ describe('the attached columns', () => {
         await settle(shell);
         expect(column(root)).toBeNull();
         expect(overSheet(root)).not.toBeNull();
+    });
+});
+
+describe('Ui.chatChanged', () => {
+    it('lets go of the chat-bound companions of another chat or account, and keeps the open one\'s and the rest', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        const ui = store.ui;
+        ui.attach(BOUND, { acc: ACC, jid: REED });
+        ui.attach('xml-console', {});
+        ui.chatChanged(ACC, REED);
+        expect(ui.state.attached.map((a) => a.kind)).toEqual([BOUND, 'xml-console']);
+        // The threads list names its chat as `chat`, the account in front when no `acc`.
+        ui.chatChanged('bob@else.example', REED);
+        expect(ui.state.attached.map((a) => a.kind)).toEqual(['xml-console']);
+        ui.attach(BOUND, { chat: ROOM });
+        ui.chatChanged(ACC, ROOM);
+        expect(ui.state.attached.map((a) => a.kind)).toEqual([BOUND, 'xml-console']);
+        ui.chatChanged(ACC, '');
+        expect(ui.state.attached.map((a) => a.kind)).toEqual(['xml-console']);
+        // Media of every chat (no jid) is no one chat's.
+        ui.attach(BOUND, { acc: ACC, jid: '' });
+        ui.chatChanged(ACC, REED);
+        expect(ui.state.attached.map((a) => a.kind)).toEqual([BOUND, 'xml-console']);
     });
 });
