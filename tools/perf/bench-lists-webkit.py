@@ -116,7 +116,7 @@ const P = window.__probe;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The frame after now: a rAF callback runs before the frame's style and layout, a message posted from it after its paint.
 const painted = () => new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(performance.now()); c.port2.postMessage(0); }));
-const until = async (fn, ms = 20000) => { const t = performance.now(); while (!fn()) { if (performance.now() - t > ms) throw new Error('timed out'); await new Promise((r) => requestAnimationFrame(r)); } };
+const until = async (fn, ms = 90000) => { const t = performance.now(); while (!fn()) { if (performance.now() - t > ms) throw new Error('timed out'); await new Promise((r) => requestAnimationFrame(r)); } };
 const idle = async () => { for (let i = 0; i < 3; i++) await painted(); await sleep(300); };
 // Quiet: no 50 ms of work in the last second (up to two minutes), so a mode does not time the start-up's tail.
 const quiet = async () => {
@@ -342,7 +342,7 @@ def run(mode: str) -> dict:
     def ready(_):
         body = 'window.__result = null; ' + ('' if mode == 'boot' else "if (window.__trace) { __trace.on = false; __trace.renders = {}; } ")
         js = ("(() => { " + body + "(async () => { const SCROLL_MS = " + str(SCROLL_MS) + "; " + HELPERS +
-              ('' if mode == 'boot' else 'await quiet(); ') + MODE_JS[mode] + " })().then((r) => { if (window.__trace) r.trace = window.__trace.renders; window.__result = JSON.stringify(r) }, (e) => { window.__result = JSON.stringify({ error: String(e && e.stack || e) }) }); return '' })()")
+              ('' if mode == 'boot' else 'await quiet(); ') + MODE_JS[mode] + " })().then((r) => { if (window.__trace) r.trace = window.__trace.renders; window.__result = JSON.stringify(r) }, (e) => { window.__result = JSON.stringify({ error: String(e) + ' ' + String(e && e.stack) }) }); return '' })()")
         evaluate(js, lambda _: poll("window.__result || ''", got))
 
     def got(v):
