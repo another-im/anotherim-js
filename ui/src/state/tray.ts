@@ -42,6 +42,13 @@ export interface TrayState {
     available: boolean;
     showIcon: boolean;
     stayConnected: boolean;
+    /**
+     * With no icon to show, the desktop's own list of apps running in the
+     * background (the Flatpak's Background portal; GNOME's quick settings
+     * lists them): '' none, `possible` not asked yet, `granted` the app is
+     * allowed and listed there (linux-8). Absent from an older shell.
+     */
+    background?: '' | 'possible' | 'granted';
 }
 
 /** What the page asks of the shell; the Tauri commands, or a test's fake. */
@@ -150,6 +157,7 @@ export class Tray extends Observable {
     #supported = false;
     #showIcon = true;
     #stayConnected = false;
+    #background: TrayState['background'] = '';
     #known = false;
     /** acc -> jid -> what that chat adds to the count. */
     #unread = new Map<string, Map<string, number>>();
@@ -166,6 +174,8 @@ export class Tray extends Observable {
         shell.onHost((supported) => {
             this.#supported = supported;
             this.changed();
+            // The desktop's background list may have answered with it.
+            void this.refresh();
         });
         shell.onStatus((show) => {
             if ((STATUSES as readonly string[]).includes(show)) void this.setStatus(show as TrayStatus);
@@ -225,9 +235,18 @@ export class Tray extends Observable {
         return this.#supported;
     }
 
-    /** Whether the icon is shown, so "Stay connected when closed" can be turned on. */
+    /**
+     * Whether "Stay connected when closed" can be turned on: the icon is
+     * shown, or the desktop lists background apps (or may, once asked).
+     */
     get available(): boolean {
-        return this.#supported && this.#showIcon;
+        return (this.#supported && this.#showIcon) || !!this.#background;
+    }
+
+    /** Where a window closed with "Stay connected" on is found again: the tray, the desktop's background apps, or nowhere (''). */
+    get keptIn(): 'tray' | 'background' | '' {
+        if (this.#supported && this.#showIcon) return 'tray';
+        return this.#background ? 'background' : '';
     }
 
     /** "Show icon in the tray", as stored. */
@@ -240,9 +259,9 @@ export class Tray extends Observable {
         return this.#stayConnected;
     }
 
-    /** "Stay connected when closed" as it acts: only while the icon is shown. */
+    /** "Stay connected when closed" as it acts: only while the icon is shown, or the desktop lists the app in the background. */
     get staysConnected(): boolean {
-        return this.available && this.#stayConnected;
+        return ((this.#supported && this.#showIcon) || this.#background === 'granted') && this.#stayConnected;
     }
 
     /** Whether the shell has answered at all. */
@@ -282,6 +301,7 @@ export class Tray extends Observable {
         this.#supported = s.supported;
         this.#showIcon = s.showIcon;
         this.#stayConnected = s.stayConnected;
+        this.#background = s.background ?? '';
     }
 
     quit(): Promise<void> {
@@ -407,12 +427,13 @@ export function mockTrayShell(supported: boolean): TrayShell {
 
 /** The desktop shell's tray commands and events (src-tauri/src/tray.rs). */
 export function tauriTrayShell(): TrayShell {
-    type Wire = { supported: boolean; available: boolean; show_icon: boolean; stay_connected: boolean };
+    type Wire = { supported: boolean; available: boolean; show_icon: boolean; stay_connected: boolean; background?: string };
     const read = (w: Wire): TrayState => ({
         supported: !!w.supported,
         available: !!w.available,
         showIcon: !!w.show_icon,
         stayConnected: !!w.stay_connected,
+        background: w.background === 'possible' || w.background === 'granted' ? w.background : '',
     });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');

@@ -39,6 +39,7 @@ import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
+import { tauriCallNotices, useCallNotices } from './state/call-notices.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -193,6 +194,9 @@ export async function main(): Promise<void> {
         // A call in a window of its own (state/call-window.ts): the main
         // window makes and owns them, a window beside it brings one up.
         useCallWindows(store, tauriCallHost, !beside);
+        // A call ringing at us has a notice of its own, with Answer and
+        // Decline (state/call-notices.ts): the main window's, as its calls.
+        if (!beside) useCallNotices(store, tauriCallNotices);
     }
     else if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('windows')) {
         // The mock with a stand-in (`?windows`): the menu's entries, no window.

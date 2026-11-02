@@ -35,10 +35,14 @@ describe('the desktop shell’s tray', () => {
     it('sends the commands by their names and reads the wire’s snake case', async () => {
         const shell = tauriTrayShell();
         answers.tray_status = { supported: true, available: true, show_icon: true, stay_connected: false };
-        expect(await shell.status()).toEqual({ supported: true, available: true, showIcon: true, stayConnected: false });
-        answers.tray_set = { supported: true, available: false, show_icon: false, stay_connected: true };
-        expect(await shell.set({ showIcon: false })).toEqual({ supported: true, available: false, showIcon: false, stayConnected: true });
+        expect(await shell.status()).toEqual({ supported: true, available: true, showIcon: true, stayConnected: false, background: '' });
+        answers.tray_set = { supported: true, available: false, show_icon: false, stay_connected: true, background: 'granted' };
+        expect(await shell.set({ showIcon: false })).toEqual({ supported: true, available: false, showIcon: false, stayConnected: true, background: 'granted' });
         expect(invoked.at(-1)).toEqual(['tray_set', { showIcon: false, stayConnected: null }]);
+        answers.tray_status = { supported: false, available: false, show_icon: true, stay_connected: false, background: 'possible' };
+        expect((await shell.status()).background).toBe('possible');
+        answers.tray_status = { supported: false, available: false, show_icon: true, stay_connected: false, background: 'odd' };
+        expect((await shell.status()).background).toBe('');
         await shell.set({ stayConnected: true });
         expect(invoked.at(-1)).toEqual(['tray_set', { showIcon: null, stayConnected: true }]);
         await shell.unread(4);

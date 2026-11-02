@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "sticker_webp",
     "notify_show",
     "notify_withdraw",
+    "notify_call",
+    "notify_call_withdraw",
     "unifiedpush_status",
     "unifiedpush_register",
     "unifiedpush_map",

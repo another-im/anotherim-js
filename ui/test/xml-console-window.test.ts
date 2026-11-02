@@ -457,7 +457,7 @@ describe("the desktop console window's source", () => {
         const src = new TauriConsoleSource(invoke, async () => ({ onmessage: () => {} }));
         const bytes = new TextEncoder().encode('# ...\n<a/>\n\n');
         await expect(src.save('c.txt', bytes)).resolves.toBe('/home/ann/Downloads/c.txt');
-        expect(invoke).toHaveBeenCalledWith('file_save', bytes, { headers: { 'x-name': 'c.txt', 'x-size': String(bytes.byteLength) } });
+        expect(invoke).toHaveBeenCalledWith('file_save', bytes, { headers: { 'x-name': 'c.txt', 'x-size': String(bytes.byteLength), 'x-title': 'Save' } });
     });
 
     it("carries the shell's refusal to the console", async () => {

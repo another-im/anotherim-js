@@ -215,15 +215,47 @@ pub enum CloseAction {
     Quit,
 }
 
+/// The desktop's own list of apps running in the background, where there is
+/// no tray to show (linux-8, 2026-11-02): the Flatpak asks the XDG Background
+/// portal, and GNOME lists the app it allowed under "Background Apps" in
+/// its quick settings, from where it is reopened or quit. That counts as
+/// shown (the supervisor's ruling R2 on the 2026-10-12 rule "nothing left
+/// running unseen"). Outside the Flatpak it stays `None`: GNOME's list is of
+/// sandboxed apps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Background {
+    /// No such list here (no portal, not the Flatpak), or the person refused.
+    #[default]
+    None,
+    /// The portal is there, not yet asked: "Stay connected" may be turned
+    /// on, and asks it.
+    Possible,
+    /// Allowed: the app is listed among the background apps.
+    Granted,
+}
+
+impl Background {
+    /// The page's word for it (tray.ts `background`).
+    pub fn word(self) -> &'static str {
+        match self {
+            Background::None => "",
+            Background::Possible => "possible",
+            Background::Granted => "granted",
+        }
+    }
+}
+
 /// The tray's state as the close and the preferences read it: whether the
 /// system can show the icon at all (`supported`: the icon was made, and on
-/// Linux a StatusNotifierWatcher is there to show it), and the two settings,
-/// "Show icon in the tray" and "Stay connected when closed".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Linux a StatusNotifierWatcher is there to show it), the two settings,
+/// "Show icon in the tray" and "Stay connected when closed", and where there
+/// is no icon, the desktop's background apps (`background`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TrayState {
     pub supported: bool,
     pub show_icon: bool,
     pub stay_connected: bool,
+    pub background: Background,
 }
 
 impl TrayState {
@@ -232,21 +264,49 @@ impl TrayState {
         self.supported && self.show_icon
     }
 
+    /// A hidden window can be found again: the icon is shown, or the
+    /// desktop lists the app among its background apps.
+    pub fn can_bring_back(self) -> bool {
+        self.icon_shown() || self.background == Background::Granted
+    }
+
     /// "Stay connected when closed" can be turned on: only while the icon is
-    /// there to bring the window back (the user, 2026-10-12).
+    /// there to bring the window back (the user, 2026-10-12), or the desktop
+    /// lists background apps (or may, once asked).
     pub fn stay_available(self) -> bool {
-        self.icon_shown()
+        self.icon_shown() || self.background != Background::None
     }
 
-    /// The setting as it acts: on only while it can be.
+    /// The setting as it acts: on only while something brings the window back.
     pub fn stays_connected(self) -> bool {
-        self.stay_available() && self.stay_connected
+        self.can_bring_back() && self.stay_connected
     }
 
-    /// Closing hides to the tray only with the icon shown and "Stay
-    /// connected when closed" on; anything else quits, so the app is never
-    /// left running hidden with no icon to bring it back (the user,
-    /// 2026-10-12: a hidden process with no tray at all).
+    /// Where the window closed with the setting on is found again: "tray",
+    /// "background" (the desktop's background apps), or "" (nowhere: the
+    /// setting is unavailable).
+    pub fn kept_in(self) -> &'static str {
+        if self.icon_shown() {
+            "tray"
+        } else if self.background != Background::None {
+            "background"
+        } else {
+            ""
+        }
+    }
+
+    /// Whether the Background portal is to be asked now: not yet asked, and
+    /// wanted -- for the Flatpak's autostart (`autostart`), which only the
+    /// portal can write, or to stay connected with no icon shown.
+    pub fn asks_background(self, autostart: bool) -> bool {
+        self.background == Background::Possible && (autostart || (self.stay_connected && !self.icon_shown()))
+    }
+
+    /// Closing hides (to the tray, or among the desktop's background apps)
+    /// only with something to bring it back and "Stay connected when closed"
+    /// on; anything else quits, so the app is never left running hidden
+    /// with nothing to bring it back (the user, 2026-10-12: a hidden process
+    /// with no tray at all).
     pub fn close_action(self) -> CloseAction {
         if self.stays_connected() { CloseAction::HideToTray } else { CloseAction::Quit }
     }
@@ -284,7 +344,7 @@ pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>
 /// would hide it too. A start for a push (`--unifiedpush`) is left alone:
 /// it shows itself on a notice's click and leaves after 90 s otherwise.
 pub fn show_hidden_window(window_visible: bool, state: TrayState, start_pending: bool, push_start: bool) -> bool {
-    !window_visible && !push_start && (!state.icon_shown() || (start_pending && !state.may_start_hidden()))
+    !window_visible && !push_start && (!state.can_bring_back() || (start_pending && !state.may_start_hidden()))
 }
 
 /// What the Show / Hide item (and a left click on the icon) does.
@@ -611,7 +671,7 @@ mod tests {
             (true, true, true, CloseAction::HideToTray),
         ];
         for (supported, show_icon, stay_connected, want) in table {
-            let s = TrayState { supported, show_icon, stay_connected };
+            let s = TrayState { supported, show_icon, stay_connected, ..TrayState::default() };
             assert_eq!(s.close_action(), want, "{s:?}");
             assert_eq!(s.may_start_hidden(), want == CloseAction::HideToTray, "{s:?}");
             assert_eq!(s.stay_available(), supported && show_icon, "{s:?}");
@@ -636,7 +696,7 @@ mod tests {
 
     #[test]
     fn a_hidden_window_comes_back_whenever_nothing_else_could_bring_it_back() {
-        let on = TrayState { supported: true, show_icon: true, stay_connected: true };
+        let on = TrayState { supported: true, show_icon: true, stay_connected: true, background: Background::None };
         let no_host = TrayState { supported: false, ..on };
         let no_icon = TrayState { show_icon: false, ..on };
         let not_staying = TrayState { stay_connected: false, ..on };
@@ -649,6 +709,32 @@ mod tests {
         assert!(show_hidden_window(false, not_staying, true, false), "autostarted without staying connected");
         assert!(show_hidden_window(false, no_host, true, false), "autostarted with no tray at all");
         assert!(!show_hidden_window(false, no_host, true, true), "a push start keeps its own rule");
+    }
+
+    #[test]
+    fn with_no_tray_the_desktops_background_apps_keep_the_app_once_allowed() {
+        let gnome = TrayState { supported: false, show_icon: true, stay_connected: true, background: Background::Possible };
+        // Not yet asked: offered, but closing still quits until allowed.
+        assert!(gnome.stay_available() && !gnome.stays_connected());
+        assert_eq!((gnome.close_action(), gnome.kept_in()), (CloseAction::Quit, "background"));
+        assert!(gnome.asks_background(false), "staying connected asks");
+        assert!(TrayState { stay_connected: false, ..gnome }.asks_background(true), "the Flatpak's autostart asks");
+        assert!(!TrayState { stay_connected: false, ..gnome }.asks_background(false), "nothing wanted, nothing asked");
+        let allowed = TrayState { background: Background::Granted, ..gnome };
+        assert!(!allowed.asks_background(true), "asked once");
+        assert_eq!((allowed.close_action(), allowed.kept_in()), (CloseAction::HideToTray, "background"));
+        assert!(allowed.may_start_hidden());
+        assert!(!show_hidden_window(false, allowed, true, false), "autostarted, listed in the background");
+        assert!(show_hidden_window(false, gnome, false, false), "not allowed yet: shown");
+        let refused = TrayState { background: Background::None, ..gnome };
+        assert!(!refused.stay_available() && !refused.asks_background(true));
+        assert_eq!((refused.close_action(), refused.kept_in()), (CloseAction::Quit, ""));
+        // A shown icon is where it is kept; with one shown, staying connected asks nothing.
+        let tray = TrayState { supported: true, ..gnome };
+        assert_eq!(tray.kept_in(), "tray");
+        assert!(!tray.asks_background(false) && tray.asks_background(true));
+        assert_eq!([Background::None.word(), Background::Possible.word(), Background::Granted.word()], ["", "possible", "granted"]);
+        assert_eq!(Background::default(), Background::None);
     }
 
     #[test]

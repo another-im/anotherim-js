@@ -5,7 +5,7 @@ import type { ConsoleSource } from './xml-console.js';
 import { androidShell } from './android-shell.js';
 import { xmlConsoleDock } from './xml-console-dock.js';
 import { t } from '../i18n/index.js';
-import { bodyHeaders } from '../protocol/tauri-transport.js';
+import { saveHeaders } from '../protocol/tauri-transport.js';
 import { errorText } from './observable.js';
 
 /**
@@ -400,7 +400,7 @@ export class TauriConsoleSource implements ConsoleSource {
      * (capabilities/xml-console.json). The path it went to.
      */
     async save(name: string, bytes: Uint8Array): Promise<string> {
-        return String((await this.#invoke('file_save', bytes, { headers: bodyHeaders(name, bytes) })) ?? '');
+        return String((await this.#invoke('file_save', bytes, { headers: saveHeaders(name, bytes) })) ?? '');
     }
 
     #frame(frame: string): void {
