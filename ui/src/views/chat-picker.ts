@@ -29,6 +29,7 @@ import { accountsState } from '../state/accounts.js';
 import './sheet.js';
 import './avatar.js';
 import './account-select.js';
+import { isSecret } from '../state/secret-chat.js';
 
 /**
  * Which strip a row sits under. Forward and Share: an existing chat, or a
@@ -510,7 +511,7 @@ export class AimChatPicker extends LitElement {
         // The conversations, and the rooms we are bookmarked in but left:
         // a room is a chat to pick whatever its join stands at. Nothing is
         // forwarded into a Telegram secret chat (mtproto refuses it).
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(forward && isMtproto(c)) && (isActive(c) || c.groupchat));
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(forward && (isMtproto(c) || isSecret(c))) && (isActive(c) || c.groupchat));
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {
@@ -544,7 +545,7 @@ export class AimChatPicker extends LitElement {
         // is where the contacts are), plus any roster item the list has no
         // row for. A forward to one starts the chat as a new chat would.
         const listed = chats
-            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isMtproto(c) && !isActive(c) && c.jid !== acc)
+            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isMtproto(c) && !isSecret(c) && !isActive(c) && c.jid !== acc)
             .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: this.#seen(acc, c) }));
         const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
@@ -603,7 +604,7 @@ export class AimChatPicker extends LitElement {
         const roomRows = [...rooms.values()].sort((a, b) => a.name.localeCompare(b.name));
         const others = chats
             // Not a Telegram secret chat: it is its contact's, who is listed.
-            .filter((c) => !c.groupchat && !isSelfChat(c, acc) && !people.has(c.jid) && !isPm(c) && !isMtproto(c) && isActive(c))
+            .filter((c) => !c.groupchat && !isSelfChat(c, acc) && !people.has(c.jid) && !isPm(c) && !isMtproto(c) && !isSecret(c) && isActive(c))
             .map((c) => person(c.jid, c.name ?? '', 'others'));
         return [...contacts, ...roomRows, ...others];
     }

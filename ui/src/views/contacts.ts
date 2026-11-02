@@ -16,6 +16,7 @@ import './contact-info.js';
 import './find-people-sheet.js';
 import './command-sheet.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
+import { isSecret, personOf } from '../state/secret-chat.js';
 
 // Rename… and Remove…, kept in contact-edits.ts so a page can use them without this module's views.
 export { rename, remove };
@@ -190,7 +191,7 @@ contribute('compose', 120, (_ctx, store) => {
 contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details\u2026'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
-        : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, isMtproto(chat) ? mtprotoPeer(chat) : chat.jid, false) },
+        : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, isMtproto(chat) ? mtprotoPeer(chat) : personOf(chat), false) },
     // A room's way to invite someone, where it is looked for first (the
     // user, 2026-10-25: "i cannot invite even in '...' despite im an owner").
     chat.groupchat &&
@@ -201,6 +202,7 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
         },
     !chat.groupchat &&
         !isMtproto(chat) &&
+        !isSecret(chat) &&
         offersCommands(store, acc, chat.jid) && {
             label: t('Commands\u2026'),
             icon: 'terminal',

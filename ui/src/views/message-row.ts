@@ -3283,6 +3283,12 @@ export function failReasonText(reason: string | undefined): string {
         case 'mtproto':
             // A Telegram secret chat's message the gateway did not take; Retry sends it again.
             return t('Not sent: the Telegram gateway did not take it');
+        case 'otr':
+            // An OTR secret chat's message its session could not carry (not encrypted, or secret chats off).
+            return t('Not sent: the secret chat is not encrypted');
+        case 'otr_fingerprint_changed':
+            // Held: the peer's key changed and the user has not looked at the new one yet.
+            return t('Not sent: their key changed');
         default:
             return t('Not sent');
     }

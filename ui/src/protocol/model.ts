@@ -1102,17 +1102,33 @@ export interface ChatEntry {
     groupchat: boolean;
     /**
      * What kind of conversation the row is: `muc` for a XEP-0045 room,
-     * `mtproto` for a Telegram secret chat (state/mtproto.ts), `chat` for
-     * anyone else. Absent from an older backend, which reads as
+     * `secret` for an OTR v3 secret chat (state/otr.ts, libtacky module
+     * `otr`), `mtproto` for a Telegram secret chat (state/mtproto.ts),
+     * `chat` for anyone else. Absent from an older backend, which reads as
      * `groupchat ? 'muc' : 'chat'`.
+     *
+     * A secret chat is a row of its own beside the contact's `chat` row:
+     * its `jid` is the peer's FULL JID (one device of theirs), `peer` the
+     * contact's bare JID whose name, avatar and presence it shows, and
+     * `resource` that device; it lives on this device only, with its own
+     * unread count, order, pin and mute (`state/secret-chat.ts`).
      */
-    kind?: 'chat' | 'muc' | 'mtproto';
+    kind?: 'chat' | 'muc' | 'secret' | 'mtproto';
     /**
-     * A Telegram secret chat's contact (`kind` `mtproto`): the bare JID whose
-     * name, picture and presence the row shows; its own `jid` is
-     * `<peer>@<gateway>/e2e-<chat id>`. Absent on other rows.
+     * A secret chat's contact (`kind` `secret` or `mtproto`): the bare JID
+     * whose name, picture and presence the row shows. A Telegram secret
+     * chat's own `jid` is `<peer>@<gateway>/e2e-<chat id>`, an OTR one's the
+     * peer's full JID. Absent on other rows.
      */
     peer?: string;
+    /** A `secret` row's device: the resource of its full JID. */
+    resource?: string;
+    /** A `secret` row's OTR session state; absent on other rows. */
+    otr_state?: 'pending' | 'plaintext' | 'awaiting' | 'encrypted' | 'finished';
+    /** A `secret` row's trust in the peer's fingerprint: `untrusted`, `smp` or `manual`. */
+    otr_trust?: 'untrusted' | 'smp' | 'manual';
+    /** A `secret` row's peer key changed and the chat holds its sends until the user has seen it (libtacky 1.1.5). */
+    otr_fingerprint_changed?: boolean;
     /** A Telegram secret chat's state (MtprotoChatState); absent on other rows. */
     mtproto_state?: 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere' | (string & {});
     /** The device of ours that owns a Telegram secret chat, a resource; absent on other rows. */

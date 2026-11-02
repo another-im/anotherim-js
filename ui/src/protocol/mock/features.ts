@@ -10,6 +10,7 @@ import './omemo.js';
 import './preferences.js';
 import './chat.js';
 import './mtproto.js';
+import './otr.js';
 import './contacts.js';
 import './quiet.js';
 import './people.js';

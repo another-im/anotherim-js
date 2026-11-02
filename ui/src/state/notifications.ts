@@ -336,6 +336,14 @@ export class Notifications {
             // a contact's name, or the room's with the sender's nick leading
             // the words -- and the chat's picture beside them.
             const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
+            // A secret chat's notice names neither the message nor its
+            // sender, nor shows their picture: "Secret message" under
+            // "Secret chat", as libtacky's own body says (OTR, this device
+            // only; a lock screen is no place for it).
+            if (row?.kind === 'secret') {
+                this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Secret message'), unread, mention: false });
+                return;
+            }
             const room = !!row?.groupchat;
             // A name its person chose and nobody vouched for comes with the
             // address: "Alice (alice@evil.example)" (state/stranger-name.ts)
@@ -468,6 +476,15 @@ export class Notifications {
                 icon: this.#store.avatars?.src(acc, peer) || undefined,
             });
         };
+        // A contact asking for a secret chat: told while the window is away,
+        // never answered from the notice (the chat's bar asks first).
+        const onSecretRequest = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const jid = str(args.jid);
+            if (!acc || !jid || !this.#notifier.ready() || focused()) return;
+            this.#deliver(keyFor(acc, jid), { acc, jid, title: t('Secret chat'), body: t('Someone asks for a secret chat'), unread: 0, mention: false });
+        };
+        for (const name of ['Request', '<Request>']) store.backend.on('otr', name, onSecretRequest);
         store.backend.on('message', 'New', onNew);
         for (const name of ['Nudge', '<Nudge>']) store.backend.on('mtproto', name, onNudge);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);

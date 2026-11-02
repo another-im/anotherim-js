@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
+import { isSecret } from '../state/secret-chat.js';
 
 /*
  * The chat-row entries every chat has, whatever else contributes: the tail
@@ -11,7 +12,7 @@ import { isMtproto } from '../state/mtproto.js';
  */
 
 // A Telegram secret chat's address is no one's to copy, and its picture is the contact's.
-contribute('chat-row', 900, ({ acc, chat }, store) => isMtproto(chat) ? [] : [
+contribute('chat-row', 900, ({ acc, chat }, store) => isMtproto(chat) || isSecret(chat) ? [] : [
     {
         label: t('Refresh avatar'),
         icon: 'refresh',

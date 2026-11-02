@@ -6,8 +6,9 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { isListed } from '../state/chat-actions.js';
 import { isPm } from '../state/muc-pm.js';
 import { isMtproto } from '../state/mtproto.js';
+import { isSecret } from '../state/secret-chat.js';
 import { errorText } from '../state/observable.js';
-import { isSelfChat } from '../state/self-chat.js';
+import { isSelfChat, selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import { chatKeyOf, tags } from '../state/tags.js';
 import { shortJid } from './format.js';
@@ -426,7 +427,7 @@ export class AimTagEditorSheet extends LitElement {
         const seen = new Set<string>();
         const out: ChatEntry[] = [];
         for (const c of this.store.state.chats) {
-            if (chatAcc(c, acc) !== acc || !isListed(c) || isPm(c) || isMtproto(c)) continue;
+            if (chatAcc(c, acc) !== acc || !isListed(c) || isPm(c) || isMtproto(c) || isSecret(c)) continue;
             const key = chatKeyOf(c.jid);
             if (seen.has(key)) continue;
             seen.add(key);
@@ -436,7 +437,8 @@ export class AimTagEditorSheet extends LitElement {
     }
 
     #name(c: ChatEntry): string {
-        if (isSelfChat(c, chatAcc(c, this.#acc))) return t('Saved messages');
+        // The chat with ourselves goes by our own name (the user, 2026-10-27).
+        if (isSelfChat(c, chatAcc(c, this.#acc))) return selfName(this.store, chatAcc(c, this.#acc));
         return c.name || shortJid(c.jid);
     }
 

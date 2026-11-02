@@ -195,6 +195,8 @@ describe('pinned chats', () => {
             // "Threads…" only with "Use threads" on.
             'Details…',
             'Pin chat',
+            // An OTR secret chat, with one of Pavel's devices.
+            'Start secret chat',
             'Mute…',
             'Close chat',
         ]);
@@ -236,14 +238,17 @@ describe('pinned chats', () => {
         chatActions(store).pin(ACC, PAVEL);
         await settle();
         expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
-        // The unpinned rest keeps its activity order: the room, the private
-        // message with one of its occupants, the fixture contact who has
-        // never spoken, then the Telegram one, quiet for two days, and the
-        // Telegram secret chat with her, quiet an hour longer.
+        // The unpinned rest keeps its activity order: the room, the OTR
+        // secret chat with Mira's desk, quiet an hour longer than her own
+        // chat, the private message with one of the room's occupants, the
+        // fixture contact who has never spoken, then the Telegram one, quiet
+        // for two days, and the Telegram secret chat with her, quiet an hour
+        // longer.
         expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([
             MIRA,
             PAVEL,
             ROOM,
+            `${MIRA}/desk`,
             `${ROOM}/Kalev`,
             'nadia@example.org',
             TELEGRAM_PEER,
