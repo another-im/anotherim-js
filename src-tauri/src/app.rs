@@ -946,6 +946,8 @@ pub(crate) fn context() -> tauri::Context {
 /// The way out: the backend stopped once the event loop has ended.
 pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
     if let tauri::RunEvent::Exit = event {
+        #[cfg(target_os = "windows")]
+        window_frame::win_place::save(app);
         stop_backend(app);
     }
 }
@@ -1169,6 +1171,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // follows those rules.
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } if page_windows::is_page(window.label()) => {
+                #[cfg(target_os = "windows")]
+                if window.label() == MAIN_WINDOW {
+                    window_frame::win_place::save(window.app_handle());
+                }
                 if page_window::on_close_requested(window) {
                     api.prevent_close();
                 }
@@ -1182,6 +1188,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 #[cfg(target_os = "windows")]
                 if *focused {
                     stop_flashing(window.app_handle());
+                } else if window.label() == MAIN_WINDOW {
+                    window_frame::win_place::save(window.app_handle());
                 }
                 if window.label() == MAIN_WINDOW {
                     tray::refresh(window.app_handle());
@@ -1202,6 +1210,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 }
             }
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if call_windows::is_call_label(window.label()) => call_window::on_geometry(window),
+            // The main window's place, kept between starts on Windows (main_place.rs).
+            #[cfg(target_os = "windows")]
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if window.label() == MAIN_WINDOW => window_frame::win_place::moved(window),
             // The last one going runs the tray's rule a close of the last
             // page window left waiting for it (page_window.rs).
             tauri::WindowEvent::Destroyed if call_windows::is_call_label(window.label()) => {

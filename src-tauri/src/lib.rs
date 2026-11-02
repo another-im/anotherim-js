@@ -95,6 +95,9 @@ mod win_registry;
 pub mod autostart_run;
 // When a notice flashes the Windows taskbar button: plain std (`make test-shell`).
 pub mod attention;
+// The main window's place kept between starts on Windows: plain std
+// (`make test-shell`), the window's calls in window_frame.rs.
+pub mod main_place;
 // The log file on Windows and the start's message boxes: plain std
 // (`make test-shell`), the pipe, the panic hook and the boxes in log_windows.rs.
 pub mod log_file;
