@@ -6,7 +6,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { unreadTotal } from '../src/state/unread.js';
-import { accountMenuItems, accountSwitcherItems, changeAccountItems } from '../src/views/account-menu.js';
+import { accountLine, accountMenuItems, accountSwitcherItems, changeAccountItems } from '../src/views/account-menu.js';
 import '../src/views/chat-list.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -167,6 +167,26 @@ describe('Disconnect and Reconnect', () => {
         expect(items.map((i) => i.label)).not.toContain('Disconnect');
         items.find((i) => i.label === 'Reconnect')!.run();
         await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
+        await backend.stop();
+    });
+
+    it('a disconnected account says Disconnected on its row and in the menus, and Settings still says disabled', async () => {
+        const { backend, store } = await withAccounts([]);
+        const accounts = accountsState(store);
+        const list = document.createElement('aim-chat-list') as HTMLElement & { store: Store; acc: string; updateComplete: Promise<unknown>; requestUpdate(): void };
+        list.store = store;
+        list.acc = ACCOUNT;
+        document.body.replaceChildren(list);
+        const row = () => list.shadowRoot!.querySelector('.title .me .presence')!.textContent!.trim();
+        await vi.waitFor(() => expect(accounts.connState(ACCOUNT)).toBe('connected'), WAIT);
+        expect(accountLine(store, ACCOUNT).text).not.toBe('Disconnected');
+        accounts.disconnect(ACCOUNT);
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        expect(accountLine(store, ACCOUNT).text).toBe('Disconnected');
+        expect(accountLine(store, ACCOUNT, 'disabled').text).toBe('disabled');
+        list.requestUpdate();
+        await list.updateComplete;
+        expect(row()).toBe('Disconnected');
         await backend.stop();
     });
 

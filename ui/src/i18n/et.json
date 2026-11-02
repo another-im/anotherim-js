@@ -2371,6 +2371,7 @@
     "Bookmarks": "Järjehoidjad",
     "Change account": "Vaheta kontot",
     "Disconnect": "Katkesta ühendus",
+    "Disconnected": "Ühendus katkestatud",
     "Double Enter, avatars, stickers, text formatting": "Topelt-Enter, profiilipildid, kleepsud, teksti vormindus",
     "Enter adds a line, and Enter again sends. Off, Enter adds a line and Shift+Enter or the Send button sends.": "Enter lisab rea ja teine Enter saadab. Väljas olles lisab Enter rea ning Shift+Enter või saatmisnupp saadab.",
     "Enter adds a line, and Enter again sends. Off, Enter sends and Shift+Enter adds a line.": "Enter lisab rea ja teine Enter saadab. Väljas olles Enter saadab ja Shift+Enter lisab rea.",

@@ -178,12 +178,18 @@ import './sheets/disco-browser.js';
  * (chat-list.ts).
  */
 
-/** One account's line: its status while connected, else its connection in words; and the dot's tone. */
-export function accountLine(store: Store, acc: string): { text: string; tone: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle' } {
+/**
+ * One account's line: its status while connected, else its connection in
+ * words; and the dot's tone. A disabled account is "Disconnected", the
+ * account menu's Disconnect being the app's one offline mode (2026-11-02);
+ * `off` words it otherwise, as Settings does beside its Enable account.
+ */
+export function accountLine(store: Store, acc: string, off = t('Disconnected')): { text: string; tone: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle' } {
     const a = accountsState(store);
     const state = a.connState(acc);
     const enabled = a.enabled(acc);
     const known = a.known(acc);
+    if (known && !enabled) return { text: off, tone: stateTone(state, enabled, known) };
     if (state !== 'connected') return { text: stateText(state, enabled, known, a.routeKind(acc)), tone: stateTone(state, enabled, known) };
     const me = ownPresence(store).of(acc);
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };

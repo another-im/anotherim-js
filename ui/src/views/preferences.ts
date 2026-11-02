@@ -781,7 +781,7 @@ export class AimPreferences extends LitElement {
         const accounts = accountsState(this.store).listed(this.store.state.accounts);
         return card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
             ...accounts.map((x) => {
-                const line = accountLine(this.store, x);
+                const line = accountLine(this.store, x, t('disabled'));
                 const name = ownPresence(this.store).name(x) || shortJid(x);
                 return html`<button type="button" class="row action account-row" data-acc=${x} @click=${() => this.store.ui.open('account', { acc: x })}>
                     <span class="face"
