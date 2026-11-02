@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The Mac app keeps its own diagnostics in
+  `~/Library/Logs/another.im/shell.log` (Console.app shows it), so a bug
+  report can include what it said; started from the Dock they were lost
+  before.
 - On a Mac the screen no longer dims, sleeps and locks in the middle of a
   call nobody types in: the display is kept awake while a call has its
   window.

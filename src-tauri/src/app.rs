@@ -852,6 +852,11 @@ pub(crate) fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On a Mac started from the Finder or the Dock, stderr goes nowhere:
+    // there the shell's diagnostics go to ~/Library/Logs/another.im
+    // (lock_log.rs, shell_log). Before anything says anything.
+    #[cfg(target_os = "macos")]
+    stderr_to_log();
     // `--profile NAME` (or ANOTHER_IM_PROFILE) that cannot name a directory:
     // said and refused before anything opens (profile.rs).
     #[cfg(not(target_os = "android"))]
@@ -882,6 +887,35 @@ pub fn run() {
         .build(context())
         .expect("anotherim: the Tauri app failed to start")
         .run(on_run_event);
+}
+
+/// stderr into the shell log (lock_log.rs [`crate::lock_log::shell_log`]),
+/// unless it is a terminal (`make app`, a run from Terminal), where it is
+/// read as it comes. The file is cut at the start only; the shell says
+/// little once it runs, except under `ANOTHERIM_TRACE`, which is a
+/// terminal's.
+#[cfg(target_os = "macos")]
+fn stderr_to_log() {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    unsafe extern "C" {
+        fn isatty(fd: i32) -> i32;
+        fn dup2(from: i32, to: i32) -> i32;
+    }
+    // SAFETY: plain libc calls on fd 2.
+    if unsafe { isatty(2) } == 1 {
+        return;
+    }
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let path = crate::lock_log::shell_log(std::path::Path::new(&home), crate::profile::current().as_deref());
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let Ok(mut file) = crate::lock_log::open_trimmed(&path, crate::lock_log::SHELL_MAX_BYTES) else { return };
+    let _ = writeln!(file, "{}", crate::lock_log::started_line(env!("CARGO_PKG_VERSION")));
+    // SAFETY: both descriptors are open; fd 2 becomes a copy of the file's,
+    // which stays open after `file` is dropped.
+    unsafe { dup2(file.as_raw_fd(), 2) };
 }
 
 /// The app's config and assets. On macOS and Linux the main window is made
