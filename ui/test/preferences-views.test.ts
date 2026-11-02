@@ -24,8 +24,8 @@ import { fakeAndroidShell } from './android-shell-fake.js';
 import { WAIT } from './timing.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
-async function opened() {
-    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+async function opened(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
+    const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
@@ -91,7 +91,8 @@ describe('the preferences sheet', () => {
     afterEach(() => forgetTheme());
 
     it('opens from the app menu, and each option writes its setting at once', async () => {
-        const { backend, store, overlays } = await opened();
+        // An encrypted store: on a plaintext one Attachments encryption is held off.
+        const { backend, store, overlays } = await opened({ storageStatus: 'unlocked' });
         await quiet(store);
         appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
@@ -1193,7 +1194,7 @@ describe('Media and storage', () => {
     });
 
     it('reads a store that kept attachments decrypted as Attachments encryption off', async () => {
-        const { backend, store, el, root } = await page();
+        const { backend, store, el, root } = await page({ storageStatus: 'unlocked' });
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments-encryption')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         store.settings.set('keep_attachments_decrypted', '1');
@@ -1203,6 +1204,30 @@ describe('Media and storage', () => {
         }, WAIT);
         await backend.stop();
     });
+});
+
+// The user, 2026-11-02: "unencrypted database means attachment encryption makes no sense because the
+// decryption key for OMEMO file is in plain sqlite".
+describe('Attachments encryption on a plaintext store', () => {
+    for (const [what, status] of [
+        ['the browser build’s plaintext store', 'plaintext'],
+        ['a store waiting for its passphrase', 'pending-encrypt'],
+    ] as const) {
+        it(`is off and held off, with its reason, on ${what}`, async () => {
+            const { backend, store, overlays } = await opened({ storageStatus: status });
+            store.ui.open('preferences', { section: 'storage' });
+            const el = await sheet<Prefs>(overlays, 'aim-preferences');
+            await quiet(store);
+            await el.updateComplete;
+            const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.attachments-encryption')!;
+            expect(sw.getAttribute('aria-checked')).toBe('false');
+            expect(sw.disabled).toBe(true);
+            expect(sw.closest('.row')!.textContent).toContain('Off while the database is not encrypted');
+            sw.click();
+            expect(store.settings.get('keep_attachments_decrypted')).not.toBe('0');
+            await backend.stop();
+        });
+    }
 });
 
 describe('the settings categories', () => {

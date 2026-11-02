@@ -11,7 +11,6 @@ import {
     AUTOFETCH_MAX,
     AUTOFETCH_METERED,
     KEEP_DECRYPTED,
-    STORE_PLAIN,
     LINK_PREVIEWS,
     linkPreviewMode,
     PRESERVE_HISTORY,
@@ -1560,11 +1559,13 @@ export class AimPreferences extends LitElement {
      * only while shown; off, it is decrypted once when downloaded.
      */
     #attachmentsEncryption(p: Preferences): unknown[] {
-        // Off and held off while the database is plain by the person's
-        // choice (the user, 2026-11-02: "without db encryption keeping
-        // [attachments encrypted] means nothing useful"): each file's key
-        // would sit in plain beside it.
-        const plain = p.get(STORE_PLAIN) === '1' && this.store.state.storageStatus === 'plaintext';
+        // Off and held off while the database is plaintext, however it
+        // came to be (the user, 2026-11-02: "unencrypted database means
+        // attachment encryption makes no sense because the decryption key
+        // for OMEMO file is in plain sqlite"): by choice, with no keyring,
+        // in a browser.
+        const status = this.store.state.storageStatus;
+        const plain = status === 'plaintext' || status === 'pending-encrypt';
         const unsealing = this.#storage?.attachmentsUnsealing ?? null;
         return [
             toggleRow({

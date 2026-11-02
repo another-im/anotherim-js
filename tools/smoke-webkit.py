@@ -2343,7 +2343,10 @@ SCREENS = [
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
         # Media and storage (the user, 2026-11-01): Attachments, then Database.
-        ('Media and storage is two cards, Attachments and Database, Attachments encryption on', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Media and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Attachments,Database' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
+        # The browser's plaintext store holds Attachments encryption off (the
+        # user, 2026-11-02: "unencrypted database means attachment encryption
+        # makes no sense because the decryption key for OMEMO file is in plain sqlite").
+        ('Media and storage is two cards, Attachments and Database, Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Media and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Attachments,Database' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
@@ -2450,6 +2453,12 @@ SCREENS = [
         ('the warning says what loses the key' if loss else 'no warning where nothing is encrypted',
          f"(() => {{ const w = {PREFS}.querySelector('.key-loss'); return {json.dumps(loss)} ? !!w && w.textContent.includes({json.dumps(loss)}) && w.getBoundingClientRect().height > 0 : !w; }})()"),
         ('no switch for the device key', f"!{PREFS}.querySelector('.device-unlock')"),
+        # Attachment encryption follows the store's: on where it is encrypted,
+        # held off with its reason where it stays plaintext (no keyring; the
+        # user, 2026-11-02), the stored files then decrypted.
+        ('attachment encryption on, as the store is encrypted' if kind != 'no keyring' else 'attachment encryption held off with its reason, the files kept decrypted',
+         f"{ATT_SWITCH}.getAttribute('aria-checked') === 'true' && !{ATT_SWITCH}.disabled" if kind != 'no keyring'
+         else f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted') && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
         # No app lock (the user, 2026-10-25): the messages lock with the
         # device, one line where they do (Android, macOS, Windows), none on
         # Linux or with no keyring.
@@ -2497,6 +2506,25 @@ SCREENS = [
     ], f'&keyring={param}', None, theme)
     for kind, param, theme in (('linux', 'linux', 'night'), ('linux', 'linux', 'day'), ('android', 'android', 'night'))
 ] + [
+    # The browser build: no key store, a plaintext store, so attachment
+    # encryption is held off (the user, 2026-11-02), the stored files
+    # decrypted in the background; turning the database's on asks for a
+    # passphrase, and the attachments stay held until it is encrypted.
+    ('settings database plaintext browser', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        ('the browser’s store is plaintext, its switch off', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && !{DB_SWITCH}.disabled"),
+        ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
+        ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
+        f"{DB_SWITCH}.click()",
+        ('turning the database’s on asks for a passphrase first', f"/no way to recover/.test({HISTORY_DLG}?.textContent ?? '')"),
+        f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Continue').click()",
+        ('pending, the attachments still held', f"anotherim.store.state.storageStatus === 'pending-encrypt' && {ATT_SWITCH}.disabled && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
+    ]),
+    ('settings database plaintext browser phone', 380, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        f"{ATT_SWITCH}.scrollIntoView()",
+        ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
+    ], '', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{DB_SWITCH}.click()",

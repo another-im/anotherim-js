@@ -56,6 +56,17 @@ export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
  */
 export const STORE_PLAIN = 'store_plain';
 /**
+ * `1` while attachment encryption is held off because the store is
+ * plaintext (the user, 2026-11-02: "unencrypted database means attachment
+ * encryption makes no sense because the decryption key for OMEMO file is
+ * in plain sqlite"), whatever made it so: the person's choice, no key store
+ * answering, the browser build. state/storage.ts sets it with
+ * `keep_attachments_decrypted` `1`, and once the store is encrypted again
+ * puts attachment encryption back to its default, on, and this to `0`; a
+ * choice made on an encrypted store is never touched.
+ */
+export const ATTACHMENTS_HELD = 'attachments_held_plain';
+/**
  * libtacky's master switch of kept history (the user, 2026-10-25: "default
  * is on, preserve"). `1` or unset: no message is ever deleted -- each edit
  * and a retraction keep what the message said (`message revisions`, the
@@ -244,6 +255,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
     [STORE_PLAIN]: '0',
+    [ATTACHMENTS_HELD]: '0',
     [PRESERVE_HISTORY]: '1',
     [LINK_PREVIEWS]: 'sender',
     [FILE_TRANSFER_P2P]: '0',

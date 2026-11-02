@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { desktopKey } from '../src/state/desktop-key.js';
-import { KEEP_DECRYPTED, STORE_PLAIN } from '../src/state/preferences.js';
+import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from '../src/state/preferences.js';
 import { StorageControl, installAutoEncrypt, storageControl, type DeviceUnlockShell } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { WAIT } from './timing.js';
@@ -211,6 +211,71 @@ describe('the starts after it', () => {
         const { backend, store, sent } = await desktop();
         expect(sent).toContain('encrypt');
         expect(store.state.storageStatus).toBe('unlocked');
+        await stop(backend);
+    });
+});
+
+/*
+ * Every plaintext store (the user, 2026-11-02: "unencrypted database means
+ * attachment encryption makes no sense because the decryption key for OMEMO
+ * file is in plain sqlite"): by choice, with no keyring, in a browser.
+ */
+describe('attachment encryption on any plaintext store', () => {
+    /** A desktop whose credential store does not answer: the store stays plaintext. */
+    function noKeyring() {
+        const shell = keyShell();
+        return { ...shell, load: (async () => (async (cmd: string) => (cmd === 'device_key_probe' ? false : null)) as never) as never };
+    }
+
+    async function browser(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
+        const transport = new MockTransport({ autoScript: false, ...options });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        return { backend, store, c: storageControl(store) };
+    }
+
+    it('in a browser, a plaintext store holds it off, and libtacky decrypts the stored files', async () => {
+        const { backend, store } = await browser();
+        expect(store.state.storageStatus).toBe('plaintext');
+        await until(() => store.settings.get(KEEP_DECRYPTED) === '1', 'attachment encryption off');
+        expect(store.settings.get(ATTACHMENTS_HELD)).toBe('1');
+        expect(await store.api.settingGet(KEEP_DECRYPTED)).toBe('1');
+        await stop(backend);
+    });
+
+    it('with no keyring, the same; a passphrase asked for keeps it held until the store is encrypted', async () => {
+        const { backend, store, c } = await desktop({}, noKeyring());
+        expect(store.state.storageStatus).toBe('plaintext');
+        await until(() => store.settings.get(KEEP_DECRYPTED) === '1', 'attachment encryption off');
+        await c.requestEncrypt();
+        expect(store.state.storageStatus).toBe('pending-encrypt');
+        await wait(50);
+        expect(await store.api.settingGet(KEEP_DECRYPTED)).toBe('1');
+        await stop(backend);
+    });
+
+    it('the start after the passphrase encrypted it puts attachment encryption back on, its default', async () => {
+        const { backend, store } = await desktop({ storageStatus: 'unlocked', settings: { [KEEP_DECRYPTED]: '1', [ATTACHMENTS_HELD]: '1' } }, noKeyring());
+        await until(() => store.settings.get(KEEP_DECRYPTED) === '0', 'attachment encryption on');
+        expect(store.settings.get(ATTACHMENTS_HELD)).toBe('0');
+        await stop(backend);
+    });
+
+    it('a keyring that answers at a later start encrypts the store, and attachment encryption comes back on', async () => {
+        const { backend, store, sent } = await desktop({ settings: { [KEEP_DECRYPTED]: '1', [ATTACHMENTS_HELD]: '1' } });
+        expect(sent).toContain('encrypt');
+        expect(store.state.storageStatus).toBe('unlocked');
+        await until(() => store.settings.get(KEEP_DECRYPTED) === '0', 'attachment encryption on');
+        await stop(backend);
+    });
+
+    it('turned off by the person on an encrypted store, it stays off', async () => {
+        const { backend, store } = await desktop({ storageStatus: 'unlocked', settings: { [KEEP_DECRYPTED]: '1' } });
+        await wait(100);
+        expect(await store.api.settingGet(KEEP_DECRYPTED)).toBe('1');
+        expect(store.settings.get(ATTACHMENTS_HELD, '0')).toBe('0');
         await stop(backend);
     });
 });
