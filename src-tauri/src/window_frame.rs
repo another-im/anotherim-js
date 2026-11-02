@@ -261,7 +261,7 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     if place {
         config.visible = false;
     }
-    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    let window = own_webview_data(tauri::WebviewWindowBuilder::from_config(app, &config)?).build()?;
     if show {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         linux::bare(&window);
@@ -280,6 +280,19 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     }
     let _ = window;
     Ok(None)
+}
+
+/// Every webview window of an instance with a store of its own keeps its
+/// WebView2 data beside that store (profile.rs `webview_dir`): Windows
+/// only, where every window of one process must name the same folder.
+/// Linux's WebKit data and macOS's stay as they are.
+#[cfg(desktop)]
+pub(crate) fn own_webview_data<'a, R: tauri::Runtime, M: Manager<R>>(builder: tauri::WebviewWindowBuilder<'a, R, M>) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    #[cfg(target_os = "windows")]
+    if let Some(dir) = crate::profile::webview_dir() {
+        return builder.data_directory(dir);
+    }
+    builder
 }
 
 /// The main window's place on Windows, kept between starts (main_place.rs).

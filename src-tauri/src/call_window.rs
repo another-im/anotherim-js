@@ -345,7 +345,7 @@ mod desk {
         let (builder, bare) = crate::window_frame::dress_call(&app, builder);
         CALLS.add(&label, key, acc.trim(), sid.trim(), k.pinned);
         CALLS.with(&label, |e| e.bare = bare);
-        match builder.build() {
+        match crate::window_frame::own_webview_data(builder).build() {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
