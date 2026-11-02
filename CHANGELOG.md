@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On a Mac and on Windows, going to sleep now waits up to two seconds
+  for the messages to be closed before the computer sleeps; before, the
+  computer could fall asleep first, with the messages' key still in memory
+  until the wake.
 - `xmpp:` links (a room invite, a contact's address) now open in the Mac
   app: it registers itself for them, and a click in Safari or Mail opens
   the chat or the room as on Linux and Windows.

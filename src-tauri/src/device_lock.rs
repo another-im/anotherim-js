@@ -125,6 +125,43 @@ pub fn from_mac(name: &str) -> Option<Event> {
 /// would fail behind the lock screen.
 pub const WAKE_SETTLE_MS: u64 = 2000;
 
+/// How long the sleep's hook waits for libtacky's answer to its close
+/// before it returns (macos-4): AppKit lets the Mac sleep as soon as the
+/// `NSWorkspaceWillSleepNotification` observers return, and Windows gives
+/// `PBT_APMSUSPEND` about two seconds, so a close only spawned could lose
+/// the race and run after the wake, K2 and the open stores kept in memory
+/// (and in a hibernation image) through the sleep. Bounded, so a wedged or
+/// slow backend never holds the sleep: past it the close still runs, late.
+pub const SLEEP_WAIT_MS: u64 = 2000;
+
+/// How long the hook that heard `event` waits for libtacky's answers to
+/// the asks it made: the sleep's [SLEEP_WAIT_MS], nothing for the others,
+/// whose asks (a cancel, nothing at a lock) gain nothing from being waited
+/// for on the UI thread.
+pub fn wait_for(event: Event) -> Option<u64> {
+    match event {
+        Event::WillSleep => Some(SLEEP_WAIT_MS),
+        Event::ScreenLocked | Event::ScreenUnlocked | Event::DidWake => None,
+    }
+}
+
+/// Wait for every one of `answers` (a sender dropped counts as answered:
+/// the thread is over) until `budget_ms` has passed in all. Answers how
+/// many came in time and how long it waited, for the lock's log.
+pub fn wait_answers(answers: Vec<std::sync::mpsc::Receiver<()>>, budget_ms: u64) -> (usize, u64) {
+    let start = std::time::Instant::now();
+    let deadline = start + std::time::Duration::from_millis(budget_ms);
+    let mut answered = 0;
+    for rx in answers {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => answered += 1,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+    (answered, start.elapsed().as_millis() as u64)
+}
+
 /// What the shell does for what the platform said, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -272,6 +309,43 @@ pub fn screen_locked() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_sleep_waits_for_its_close() {
+        assert_eq!(wait_for(Event::WillSleep), Some(SLEEP_WAIT_MS));
+        assert!(SLEEP_WAIT_MS <= 2000, "Windows gives the suspend about two seconds");
+        for e in [Event::ScreenLocked, Event::ScreenUnlocked, Event::DidWake] {
+            assert_eq!(wait_for(e), None);
+        }
+        // The sleep asks for the close: that is what is waited for.
+        assert!(SleepLock::new().heard(Event::WillSleep).iter().any(|s| matches!(s, Step::Ask(_, "close_main", _))));
+    }
+
+    #[test]
+    fn the_wait_ends_at_the_answers_or_the_budget() {
+        use std::sync::mpsc::channel;
+        // Answered, and a thread over without a word: no wait.
+        let (tx1, rx1) = channel();
+        let (tx2, rx2) = channel::<()>();
+        tx1.send(()).unwrap();
+        drop(tx2);
+        let (n, ms) = wait_answers(vec![rx1, rx2], 2000);
+        assert_eq!(n, 2);
+        assert!(ms < 1000, "{ms}");
+        // An answer a moment later is waited for.
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let _ = tx.send(());
+        });
+        assert_eq!(wait_answers(vec![rx], 2000).0, 1);
+        // None at all: the budget, shared by all of them, and no more.
+        let (_held1, rx1) = channel::<()>();
+        let (_held2, rx2) = channel::<()>();
+        let (n, ms) = wait_answers(vec![rx1, rx2], 100);
+        assert_eq!(n, 0);
+        assert!((100..1000).contains(&ms), "{ms}");
+    }
 
     #[test]
     fn windows_session_lock_and_power_messages_are_the_events() {
