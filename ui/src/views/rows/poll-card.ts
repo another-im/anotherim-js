@@ -7,19 +7,24 @@ import { icon } from '../icon.js';
 import { cardEvent, cardStyles } from './card-styles.js';
 
 /**
- * A poll (urn:tacky:poll:0, libtacky's content `poll`): the question, its
- * options, and the votes folded in as libtacky keeps them -- or the
- * author's tally when a gateway sends Telegram's (`results`).
+ * A poll (ProcessOne's urn:fluux:poll:0 since libtacky 1.2.0, its content
+ * `poll`): the question, its description, its options each with the emoji
+ * a vote reacts with, and the counts as libtacky tallies the reactions --
+ * or the creator's (`results`). The protocol has no anonymous polls and no
+ * quizzes: a vote is a reaction everyone in the chat sees.
  *
- * Before we voted (and while it is open): a one-answer poll votes with a
- * tap on an option, as Telegram's does; a several-answer one ticks options
- * and votes with Vote. After, or once closed: each option's bar and share,
- * ours ticked, a quiz's right answer marked and its explanation under it.
- * "Retract vote" takes ours back (not a quiz's, which Telegram refuses);
- * the author has "Close poll". A poll a room has not confirmed yet has no
- * id to vote by, and says so. Every tap is a `card-action` for the chat view
- * (state/content.ts), which sends `polls vote` or `polls close`; the row
- * comes back as `message <Edited>`.
+ * Before we voted (and while it is open and its deadline has not passed):
+ * a one-answer poll votes with a tap on an option, as Telegram's does; a
+ * several-answer one ticks options and votes with Vote. After, or once
+ * closed: each option's bar and share, ours ticked; a poll whose creator
+ * asked to hide the results (`hide_results`) shows no counts before we
+ * voted, which the protocol leaves to the host. "Retract vote" takes ours
+ * back; the author has "Close poll". A poll a room has not confirmed yet
+ * has no id to vote by, and says so. A <poll-closed/> message (`closes`) is
+ * a row of its own, the creator's final tally, marked when libtacky could
+ * not yet check it against its poll (`verified` false). Every tap is a
+ * `card-action` for the chat view (state/content.ts), which sends `polls
+ * vote` or `polls close`; the row comes back as `message <Edited>`.
  */
 @customElement('aim-poll-card')
 export class AimPollCard extends LitElement {
@@ -126,8 +131,14 @@ export class AimPollCard extends LitElement {
                 color: var(--accent);
             }
 
-            .result .ticks .correct {
-                color: var(--positive, var(--accent));
+            .emoji {
+                flex: none;
+            }
+
+            .description {
+                overflow-wrap: anywhere;
+                white-space: pre-line;
+                margin-bottom: 4px;
             }
 
             .bar {
@@ -145,14 +156,13 @@ export class AimPollCard extends LitElement {
                 background: var(--accent);
             }
 
-            .solution {
+            .unverified {
                 display: flex;
                 gap: 6px;
-                align-items: flex-start;
+                align-items: center;
                 margin-top: 6px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-                overflow-wrap: anywhere;
             }
 
             .foot {
@@ -182,22 +192,31 @@ export class AimPollCard extends LitElement {
         if (!m || !p) return nothing;
         const mine = (p.my_choices ?? []).map(Number);
         const voted = mine.length > 0;
-        const results = voted || !!p.closed;
+        // A close's row is the creator's final tally and nothing to vote in.
+        const close = !!p.closes;
+        // libtacky refuses a vote past the deadline, so the poll reads as over.
+        const over = !!p.closed || close || pollPastDeadline(p);
+        const results = voted || over;
+        const hidden = !!p.hide_results && !voted && !over;
         const ready = !!p.id;
-        return html`<div class="poll ${p.multiple ? 'multiple' : ''}">
+        const multiple = !!p.allow_multiple;
+        return html`<div class="poll ${multiple ? 'multiple' : ''}">
             <div class="question">${p.question}</div>
+            ${p.description ? html`<div class="description">${p.description}</div>` : nothing}
             <div class="kind">${pollKind(p)}</div>
             ${results ? this.#results(p, mine) : this.#ballot(m, p, ready)}
-            ${p.solution && results ? html`<div class="solution">${icon('info', 14)}<span>${p.solution}</span></div>` : nothing}
+            ${close && p.verified === false
+                ? html`<div class="unverified">${icon('info', 14)}<span>${t('Not checked against its poll')}</span></div>`
+                : nothing}
             <div class="foot">
-                <span class="count">${tn('{n} vote', '{n} votes', Number(p.total) || 0)}</span>
-                ${!results && p.multiple
+                ${hidden ? nothing : html`<span class="count">${tn('{n} vote', '{n} votes', Number(p.total) || 0)}</span>`}
+                ${!results && multiple
                     ? html`<button class="act vote" type="button" ?disabled=${!ready || !this.picked.length} @click=${() => this.#vote(m, this.picked)}>${t('Vote')}</button>`
                     : nothing}
-                ${voted && !p.closed && !p.quiz
+                ${voted && !over
                     ? html`<button class="act retract" type="button" @click=${() => this.#vote(m, [])}>${t('Retract vote')}</button>`
                     : nothing}
-                ${m.is_outgoing && !p.closed && ready
+                ${m.is_outgoing && !over && ready
                     ? html`<button class="act close" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'close-poll' })}>${t('Close poll')}</button>`
                     : nothing}
             </div>
@@ -206,21 +225,23 @@ export class AimPollCard extends LitElement {
 
     /** The options to vote on: a tap votes for one answer; for several, a tick, then Vote. */
     #ballot(m: Message, p: Poll, ready: boolean) {
-        return html`<ul class="ballot" role=${p.multiple ? 'group' : 'radiogroup'} aria-label=${p.question}>
+        const multiple = !!p.allow_multiple;
+        return html`<ul class="ballot" role=${multiple ? 'group' : 'radiogroup'} aria-label=${p.question}>
             ${p.options.map((o, i) => {
                 const on = this.picked.includes(i);
                 return html`<li>
                     <button
                         class="option ${on ? 'on' : ''}"
                         type="button"
-                        role=${p.multiple ? 'checkbox' : 'radio'}
+                        role=${multiple ? 'checkbox' : 'radio'}
                         aria-checked=${on ? 'true' : 'false'}
                         ?disabled=${!ready}
                         title=${ready ? nothing : t('Waiting for the room to take the poll')}
-                        @click=${() => (p.multiple ? this.#tick(i) : this.#vote(m, [i]))}
+                        @click=${() => (multiple ? this.#tick(i) : this.#vote(m, [i]))}
                     >
                         <span class="mark">${on ? icon('check', 12) : nothing}</span>
-                        <span class="label">${o}</span>
+                        ${o.emoji ? html`<span class="emoji">${o.emoji}</span>` : nothing}
+                        <span class="label">${o.label}</span>
                     </button>
                 </li>`;
             })}
@@ -228,9 +249,8 @@ export class AimPollCard extends LitElement {
     }
 
     #results(p: Poll, mine: number[]) {
-        const counts = (p.counts ?? []).map((n) => Number(n) || 0);
+        const counts = p.options.map((o) => Number(o.count) || 0);
         const total = Number(p.total) || counts.reduce((a, b) => a + b, 0);
-        const correct = new Set((p.correct ?? []).map(Number));
         return html`<ul class="results">
             ${p.options.map((o, i) => {
                 const n = counts[i] ?? 0;
@@ -239,10 +259,8 @@ export class AimPollCard extends LitElement {
                 return html`<li class="result ${chosen ? 'chosen' : ''}" title=${tn('{n} vote', '{n} votes', n)}>
                     <span class="share">${share}%</span>
                     <span class="label"
-                        >${o}<span class="ticks"
-                            >${chosen ? html`<span class="chosen-mark" title=${t('Your vote')}>${icon('check', 14)}</span>` : nothing}${correct.has(i)
-                                ? html`<span class="correct" title=${t('The right answer')}>${icon('star', 14)}</span>`
-                                : nothing}</span
+                        >${o.emoji ? html`<span class="emoji">${o.emoji}</span>` : nothing}${o.label}<span class="ticks"
+                            >${chosen ? html`<span class="chosen-mark" title=${t('Your vote')}>${icon('check', 14)}</span>` : nothing}</span
                         ></span
                     >
                     <span class="n dim small">${n}</span>
@@ -262,11 +280,20 @@ export class AimPollCard extends LitElement {
     }
 }
 
-/** What kind of poll it is, in a line under the question. */
+/** Whether the poll's deadline (microseconds) has passed. */
+export function pollPastDeadline(p: Poll, nowUs = Date.now() * 1000): boolean {
+    const d = Number(p.deadline) || 0;
+    return d > 0 && d <= nowUs;
+}
+
+/**
+ * What kind of poll it is, in a line under the question. Every urn:fluux:poll:0
+ * poll is public: its votes are reactions the chat sees.
+ */
 export function pollKind(p: Poll): string {
-    if (p.closed) return t('Final results');
-    const kind = p.quiz ? (p.anonymous ? t('Anonymous quiz') : t('Quiz')) : p.anonymous ? t('Anonymous poll') : t('Public poll');
-    return p.multiple ? t('{kind} · several answers', { kind }) : kind;
+    if (p.closed || p.closes || pollPastDeadline(p)) return t('Final results');
+    const kind = t('Public poll');
+    return p.allow_multiple ? t('{kind} · several answers', { kind }) : kind;
 }
 
 declare global {

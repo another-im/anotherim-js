@@ -144,14 +144,14 @@ describe('cards and the attach menu', () => {
     it('a vote goes to polls vote, and the row comes back counted', async () => {
         const r = await rig();
         await r.store.openChat(PAVEL);
-        const ts = await r.store.api.wire.polls.send({ acc: r.acc, jid: PAVEL, question: 'Lunch?', options: ['Pizza', 'Ramen'], multiple: 0 });
+        const ts = await r.store.api.wire.polls.send({ acc: r.acc, jid: PAVEL, question: 'Lunch?', options: ['Pizza', 'Ramen'], allow_multiple: 0 });
         await until(() => r.store.state.messages.some((m) => m.timestamp === ts));
         const row = r.store.state.messages.find((m) => m.timestamp === ts)!;
         await cardAction(r.store, r.acc, PAVEL, row, { action: 'vote', choices: [1] });
         await until(() => (r.store.state.messages.find((m) => m.timestamp === ts)?.content?.poll?.total ?? 0) === 1);
         const p = r.store.state.messages.find((m) => m.timestamp === ts)!.content!.poll!;
         expect(p.my_choices).toEqual([1]);
-        expect(p.counts).toEqual([0, 1]);
+        expect(p.options.map((o) => o.count)).toEqual([0, 1]);
         expect(r.sent.find((s) => s.m === 'polls' && s.n === 'vote')!.a).toMatchObject({ jid: PAVEL, id: p.id, choices: [1] });
         await r.stop();
     });

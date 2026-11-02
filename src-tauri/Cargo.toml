@@ -10,7 +10,7 @@ name = "anotherim-tauri"
 description = "The Tauri desktop shell for anotherim-js: a host of Tacky's JSON protocol over libtacky.a"
 version = "0.7.21"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.91"
 license = "MPL-2.0"
 
 [lib]

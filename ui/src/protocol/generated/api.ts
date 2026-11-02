@@ -252,7 +252,7 @@ export type Bookmark = {
 export type CallRow = {
     /** We muted our audio (set_mute). */
     audio_muted: boolean;
-    /** What the peer's video shows (XEP-0507): `camera`, or `screen` while it shares its screen; absent on a call without video. Reserved at 0.9.9-alpha6: never set yet. */
+    /** Since 1.2.0. What the peer's video shows (XEP-0507): `camera`, or `screen` while it shares its screen (its video's category slides); absent on a call without video. */
     category?: ContentCategory;
     /** `none`, or `omemo` once the peer's DTLS fingerprint was opened with OMEMO. */
     encryption?: string;
@@ -346,7 +346,7 @@ export type ChatEntry = {
     /** `subscribe` while our own request is unanswered. */
     ask?: string;
     autojoin: boolean;
-    /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`tacky_caps`). */
+    /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`tacky_caps`), or the chat is a Matrix user's through a gateway that carries calls (urn:tacky:matrix-e2e:0#calls, since 1.2.0). */
     callable?: boolean;
     /** Whether the user closed the chat (`chatlist close`): the row stays -- a contact is still a contact, a room's bookmark still there -- but a front end leaves it out of its conversations until a new message or `chatlist reopen` clears it. */
     closed?: boolean;
@@ -367,13 +367,15 @@ export type ChatEntry = {
     last_activity: TimestampUs;
     /** The chat's newest message this device can read, whole, in the shape `message/history` returns; absent when the chat has no such history. */
     last_message?: Message;
+    /** Since 1.2.0. On a Matrix chat (a 1:1 or a room on a gateway with urn:tacky:matrix-e2e:0): whether it is encrypted and its trust in a word; absent on any other row. */
+    matrix?: MatrixChatEntry;
     /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry urn:tacky:mtproto-e2e:0: a front end offers "Start secret chat" (`mtproto start`). */
     mtproto_capable?: boolean;
     /** Since 1.2.0. A kind `mtproto` row of a direct chat: the resource of the peer's device the chat lives on; empty for a gateway's chat. */
     mtproto_device?: string;
-    /** Since 1.2.0. A kind `mtproto` row: a direct chat between two XMPP devices (urn:tacky:mtproto-direct:0, experimental), not one relayed by a gateway. */
+    /** Since 1.2.0. A kind `mtproto` row: a direct chat between two XMPP devices (urn:tacky:mtproto-direct:0, experimental: a "Telegram-style secret chat"), not one relayed by a gateway. */
     mtproto_direct?: boolean;
-    /** Since 1.2.0. A 1:1 contact who is no gateway's user, in the roster with a subscription, with a device online whose caps carry urn:tacky:mtproto-direct:0: a front end offers "Start MTProto secret chat (experimental)" (`mtproto start`, `mtproto devices` when there are several). */
+    /** Since 1.2.0. A 1:1 contact who is no gateway's user, in the roster with a subscription, with a device online whose caps carry urn:tacky:mtproto-direct:0: a front end offers "Start Telegram-style secret chat (experimental)" (`mtproto start`, `mtproto devices` when there are several). */
     mtproto_direct_capable?: boolean;
     /** Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one). */
     mtproto_owner?: string;
@@ -423,7 +425,7 @@ export type ChatEntry = {
     room_state?: string;
     /** Which list the chat is in: `roster` (a contact), `bookmarks` (a room), or `free` -- history with someone in neither, who has no roster item to rename or remove and is offered "Add to contacts" instead (`ChatRowMenu.qml`). */
     source?: string;
-    /** The JID of the XEP-0503 space the room belongs to (spaces list), absent for a room in none and for a 1:1 chat. Reserved at 0.9.9-alpha6: never set yet. */
+    /** The JID of the XEP-0503 space the room belongs to (SERVICE/NODE, as spaces list names it), from the room's disco#info (a urn:xmpp:spaces:0 form's parent, or muc#roomconfig_pubsub) once it has answered, kept across restarts; absent for a room in none and for a 1:1 chat. Since 1.2.0 (reserved at 0.9.9-alpha6). */
     space?: Jid;
     /** Since 1.1.7. A 1:1 contact's one status (module `status`: their XEP-0107 mood's text, else the presence <status/> of the device they used last that has one), the emoji and the text as one line; "" for none and always for a room. tacky re-emits the row when it moves (status <Changed>). */
     status?: string;
@@ -483,7 +485,7 @@ export type ColorOfReply = {
     rgb?: number[];
 };
 
-/** A device of a user on a mixed call (RFC 4575 <endpoint/>). Reserved since 1.1.6. Other fields may arrive, as strings. */
+/** A device of a user on a mixed call (RFC 4575 <endpoint/>). Since 1.2.0 (reserved at 1.1.6). Other fields may arrive, as strings. */
 export type ConferenceEndpoint = {
     /** Its name, '' when none. */
     display?: string;
@@ -495,7 +497,7 @@ export type ConferenceEndpoint = {
     status?: string;
 };
 
-/** A call's conference as its mixer describes it (XEP-0298 Coin over RFC 4575 conference-info). Reserved since 1.1.6; nothing returns it yet. Other fields may arrive, as strings. */
+/** A call's conference as its mixer describes it (XEP-0298 Coin over RFC 4575 conference-info). Since 1.2.0 (reserved at 1.1.6). Other fields may arrive, as strings. */
 export type ConferenceInfo = {
     /** The conference's URI as the mixer names it. */
     entity?: string;
@@ -511,7 +513,7 @@ export type ConferenceInfo = {
     version?: number;
 };
 
-/** A stream an endpoint sends on a mixed call (RFC 4575 <media/>). Reserved since 1.1.6. Other fields may arrive, as strings. */
+/** A stream an endpoint sends on a mixed call (RFC 4575 <media/>). Since 1.2.0 (reserved at 1.1.6). Other fields may arrive, as strings. */
 export type ConferenceMedia = {
     /** Its label for people, '' when none. */
     display?: string;
@@ -523,7 +525,7 @@ export type ConferenceMedia = {
     type?: string;
 };
 
-/** A user on a mixed call (RFC 4575 <user/>). Reserved since 1.1.6. Other fields may arrive, as strings. */
+/** A user on a mixed call (RFC 4575 <user/>). Since 1.2.0 (reserved at 1.1.6). Other fields may arrive, as strings. */
 export type ConferenceUser = {
     /** The name the mixer gives, '' when none. */
     display?: string;
@@ -533,11 +535,11 @@ export type ConferenceUser = {
     entity: string;
 };
 
-/** A session's state, as `conn <State>` reports it (connection.tcl). */
+/** A session's state, as `conn <State>` reports it (connection.tcl). `offline` is `waiting` for a host that said there is no network (`conn set_online 0`): nothing is counted down, the session dials when the network is back. A disabled account (`account disable`) is `disconnected`; since 1.2.0 no state belongs to the removed installation `offline` setting, which never had one of its own. */
 export type ConnState = 'disconnected' | 'connecting' | 'authenticating' | 'binding' | 'connected' | 'waiting' | 'suspended' | 'offline';
 export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 'binding', 'connected', 'waiting', 'suspended', 'offline'] as const;
 
-/** What a call's video shows (XEP-0507 Jingle Content Category): `camera` or `screen`. Reserved at 0.9.9-alpha6; nothing sets it yet. */
+/** What a call's video shows (XEP-0507 Jingle Content Category): `camera` or `screen`. Since 1.2.0 (reserved at 0.9.9-alpha6). */
 export type ContentCategory = 'camera' | 'screen';
 export const ContentCategoryValues = ['camera', 'screen'] as const;
 
@@ -821,7 +823,7 @@ export type GroupcallStatus = {
     mode: string;
 };
 
-/** A XEP-0317 hat: a named role beyond MUC's own (a meeting's host, a class's teacher) that a room puts on occupants, shown as a badge. Since 1.1.6, reserved: nothing returns it yet. */
+/** A XEP-0317 hat: a named role beyond MUC's own (a meeting's host, a class's teacher) that a room puts on occupants, shown as a badge. Read from occupants' presence since 1.2.0 (Occupant.hats) and listed by muc hats and assigned_hats. */
 export type Hat = {
     /** Its colour as a XEP-0392 hue angle, 0 to 360; absent when the room gives none. */
     hue?: number;
@@ -884,7 +886,7 @@ export type Invite = {
     token: string;
 };
 
-/** A XEP-0518 invoice held for the account (payment invoices, get_invoice). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** A XEP-0518 invoice held for the account (payment invoices, get_invoice). Since 1.2.0 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type Invoice = {
     /** The invoice's longer description, '' when none. */
     description?: string;
@@ -986,6 +988,116 @@ export type MamQueryReply = {
     messages?: string[];
 };
 
+/** A Matrix chat's row facts (ChatEntry.matrix). */
+export type MatrixChatEntry = {
+    /** Whether the room has m.room.encryption. */
+    encrypted: boolean;
+    /** The members' devices in one word. */
+    trust: MatrixChatTrust;
+};
+
+/** A Matrix chat's encryption (`matrix state`). */
+export type MatrixChatState = {
+    /** The room's algorithm, m.megolm.v1.aes-sha2; "" when not encrypted. */
+    algorithm: string;
+    /** Devices waiting for the user: a changed key, a new device of a verified user. */
+    attention: number;
+    /** A DM. */
+    direct: boolean;
+    /** Whether the room has m.room.encryption. */
+    encrypted: boolean;
+    /** The chat. */
+    jid: Jid;
+    /** The members and their devices. */
+    members: MatrixMember[];
+    /** This device's Matrix device id. */
+    own_device: string;
+    /** This device is cross-signed by the account's self-signing key. */
+    own_verified: boolean;
+    /** The Matrix room id, "" before the room exists (a DM not yet created). */
+    room_id: string;
+};
+
+/** A Matrix chat's trust in one word: `verified` (every device of every member verified), `unverified` (none verified), `mixed`, or `none` (not encrypted). */
+export type MatrixChatTrust = 'verified' | 'unverified' | 'mixed' | 'none';
+export const MatrixChatTrustValues = ['verified', 'unverified', 'mixed', 'none'] as const;
+
+/** One Matrix device (`matrix devices`). */
+export type MatrixDevice = {
+    /** Its Curve25519 key, unpadded base64. */
+    curve25519: string;
+    /** The Matrix device id. */
+    device_id: string;
+    /** Its Ed25519 key, unpadded base64 (Message.sender_fp of its messages). */
+    ed25519: string;
+    /** When this device first saw it. */
+    first_seen: TimestampMs;
+    /** When a message last came from or went to it, 0 for never. */
+    last_used: TimestampMs;
+    /** The owner. */
+    mxid: string;
+    /** Its display name, "" for none. */
+    name: string;
+    /** Its keys carry its owner's self-signing signature (cross-signed). */
+    signed_by_ssk: boolean;
+    /** How it is trusted. */
+    trust: MatrixTrust;
+};
+
+/** A member of a Matrix chat and their devices (`matrix members`). */
+export type MatrixMember = {
+    /** Their devices. */
+    devices: MatrixDevice[];
+    /** The member's Matrix id. */
+    mxid: string;
+    /** Their display name, "" for none. */
+    name: string;
+    /** Their master key is verified here. */
+    verified: boolean;
+};
+
+/** This device's Matrix identity (`matrix own_keys`). */
+export type MatrixOwnKeys = {
+    /** The account's cross-signing keys are here and this device is signed. */
+    cross_signing_ready: boolean;
+    /** Its Curve25519 key. */
+    curve25519: string;
+    /** This device's id. */
+    device_id: string;
+    /** Its Ed25519 key. */
+    ed25519: string;
+    /** The master key, "" before cross-signing. */
+    master_key: string;
+    /** The account's Matrix id. */
+    mxid: string;
+};
+
+/** An emoji verification (`matrix verify_user`; matrix <Sas> carries the same). */
+export type MatrixSas = {
+    /** The three numbers from stage `keys` on; empty before. */
+    decimal: number[];
+    /** Their device, "" until known (an in-room request). */
+    device: string;
+    /** The seven emoji from stage `keys` on; empty before. */
+    emoji: SasEmoji[];
+    /** The other user. */
+    mxid: string;
+    /** Why it was cancelled (the m.key.verification.cancel code), "" otherwise. */
+    reason: string;
+    /** Where it stands. */
+    stage: MatrixSasStage;
+    /** The transaction id. */
+    txn: string;
+};
+
+/** Where an emoji verification stands. */
+export type MatrixSasStage = 'requested' | 'ready' | 'started' | 'keys' | 'mac' | 'done' | 'cancelled';
+export const MatrixSasStageValues = ['requested', 'ready', 'started', 'keys', 'mac', 'done', 'cancelled'] as const;
+
+/** How a Matrix device is trusted here: `verified` (by emoji, by hand, or through a verified master key), `unverified` (keys shared to it and its messages read: Element's grey shield) or `blocked` (withheld m.blacklisted; its messages marked untrusted_sender; also a device whose key changed under its id, until the user decides). */
+export type MatrixTrust = 'verified' | 'unverified' | 'blocked';
+export const MatrixTrustValues = ['verified', 'unverified', 'blocked'] as const;
+
 /** Which side holds the peer connection (`audio engine`). */
 export type MediaEngine = 'native' | 'remote';
 export const MediaEngineValues = ['native', 'remote'] as const;
@@ -1002,7 +1114,7 @@ export type MediaStatus = {
     requested: string;
 };
 
-/** An HTTP online meeting (XEP-0483): its service type and the URLs to join and to create it. Reserved since 1.1.6; nothing returns it yet. Other fields may arrive, as strings. */
+/** An HTTP online meeting (XEP-0483): its service type and the URLs to join and to create it. Since 1.2.0 (reserved at 1.1.6). Other fields may arrive, as strings. */
 export type Meeting = {
     /** Its description, '' when none. */
     desc?: string;
@@ -1050,13 +1162,13 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518: a payment <InvoiceRequired> came with it and `payment pay` sends it again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original (the name the sender gave, else its JID; since 1.1.5 a name alone, from a XEP-0172 <nick/> on an inner message with no from: a gateway network's hidden author or a channel's signature), and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
@@ -1141,7 +1253,7 @@ export type Message = {
     timestamp: TimestampUs;
     /** Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
-    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. */
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. */
     unreadable?: string;
     /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). */
     untrusted_sender?: boolean;
@@ -1207,7 +1319,7 @@ export type MessageContent = {
     not_for_us?: number;
     /** `ephemeral_timer` only (since 1.1.9): true when the timer was changed by us, from this device or another of ours. */
     own?: boolean;
-    /** `poll` only (since 1.1.5): the poll as it stands, votes and the author's results folded in. */
+    /** `poll` only (since 1.1.5; since 1.2.0 the Fluux protocol, urn:fluux:poll:0): the poll as it stands, its reactions tallied and the creator's results folded in; on a <poll-closed/> message (`closes`) the closed poll it reports. */
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
     profile?: string;
@@ -1223,7 +1335,7 @@ export type MessageContent = {
     tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). A host shows an unknown type as its fallback body. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -1273,7 +1385,43 @@ export type MessageThreadAnchor = {
     thread: string;
 };
 
-/** A XEP-0277 microblog post or comment: an Atom entry (RFC 4287) published as a pubsub item, a post on its author's urn:xmpp:microblog:0 PEP node, a comment on the post's comments node. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** One JID's XEP-0470 attachments on a post (since 1.2.0). Other fields may arrive, as strings. */
+export type MicroblogAttachment = {
+    /** Whose: the item's id, a bare JID. */
+    jid: Jid;
+    /** Whether they noticed the post (XEP-0470 §6, a "like"). */
+    noticed: boolean;
+    /** When, 0 when not given. */
+    noticed_at: TimestampS;
+    /** Their reactions, each once. */
+    reactions: string[];
+    /** Whether the service stamped the item with that JID as its publisher; otherwise the id is the publisher's word (a service that does not check it, XEP-0470 §5.3). */
+    verified: boolean;
+};
+
+/** A XEP-0472 feed's metadata (since 1.2.0). Other fields may arrive, as strings. */
+export type MicroblogFeed = {
+    /** pubsub#access_model, '' when not told. */
+    access_model: string;
+    /** pubsub#description, '' when none. */
+    description: string;
+    /** The service. */
+    jid: Jid;
+    /** The node. */
+    node: string;
+    /** pubsub#owner, the owners' JIDs as the service lists them. */
+    owners: string[];
+    /** pubsub#publish_model, '' when not told. */
+    publish_model: string;
+    /** Whether pubsub#type is a social feed's, or the node is urn:xmpp:microblog:0. */
+    social: boolean;
+    /** pubsub#title, '' when none. */
+    title: string;
+    /** pubsub#type, '' when none. */
+    type: string;
+};
+
+/** A post or comment on a XEP-0472 feed (XEP-0277's being the microblog profile): an Atom entry (RFC 4287) published as a pubsub item, a post on its feed's node, a comment on the post's comments node. Since 1.2.0 returned by posts and comments and carried by <Post> and <Comment>. Other fields may arrive, as strings. */
 export type MicroblogPost = {
     /** The Atom <id/>, as the publisher wrote it (a tag: URI or the xmpp: one). */
     atom_id: string;
@@ -1287,14 +1435,20 @@ export type MicroblogPost = {
     comments?: string;
     /** The Atom <content/> as plain text, '' when none. */
     content: string;
+    /** Since 1.2.0. The media URLs (<link rel='enclosure'/>). */
+    enclosures?: string[];
     /** The pubsub item id, what retract, comments and comment take. */
     id: string;
-    /** The node's owner: the bare JID of the post's author, or for a comment the comments node's service. */
+    /** The feed's service: the bare JID of the person whose PEP node it is, a pubsub service, or for a comment the comments node's service. */
     jid: Jid;
-    /** The other links' URIs (rel alternate, related and enclosure), in the entry's order. */
+    /** The other links' URIs (rel alternate and related), in the entry's order. */
     links?: string[];
+    /** Since 1.2.0. The feed's node (or the comments node). */
+    node: string;
     /** The Atom <published/>. */
     published: TimestampS;
+    /** Since 1.2.0. Who published the item, as the service stamps it (XEP-0060 §7.1.2.2), '' when the service names none. */
+    publisher: string;
     /** The entry it answers (<thr:in-reply-to href/>, RFC 4685), as an xmpp: URI; '' when none. */
     reply_to?: string;
     /** The Atom <title/> as plain text: a post's text when it has no content (the XEP's short-post form). */
@@ -1303,6 +1457,8 @@ export type MicroblogPost = {
     updated: TimestampS;
     /** The entry's own xmpp: URI (xmpp:<jid>?;node=<node>;item=<id>), what publish's reply_to takes. */
     uri: string;
+    /** Since 1.2.0. Whether author_jid is confirmed: the service stamps the item with that bare JID as publisher, or names none and author_jid is the service itself (a person's PEP node). A repost names its original author unverified; anything else unverified is only the publisher's word. */
+    verified: boolean;
     /** For a repost, the original's URI (<link rel='via'/>); '' when none. */
     via?: string;
     /** The title or content as XHTML (type='xhtml'), '' when the entry has only text. */
@@ -1461,7 +1617,7 @@ export type MucHistory = {
     since?: string;
 };
 
-/** One XEP-0488 token invite to a room (muc invite_links). Since 1.1.6, reserved: nothing returns it yet. */
+/** One XEP-0488 token invite to a room (muc invite_links), since 1.2.0. */
 export type MucInviteLink = {
     /** Who made it, as the room says; absent when it does not. */
     creator?: string;
@@ -1643,7 +1799,7 @@ export type OAuthBegin = {
 export type Occupant = {
     affiliation?: string;
     caps: OccupantCaps;
-    /** The XEP-0317 hats the occupant wears, as their presence says. Since 1.1.6, reserved: never set yet. */
+    /** The XEP-0317 hats the occupant wears, as their presence says, only where the room advertises urn:xmpp:hats:0 (anywhere else a <hats/> is the occupant's own word and is dropped); absent when they wear none. Since 1.2.0 (reserved at 1.1.6). */
     hats?: Hat[];
     jid?: Jid;
     nick: string;
@@ -1881,12 +2037,14 @@ export type OutageStatus = {
     url: string;
 };
 
-/** The XEP-0115 entity capabilities this client advertises in its presence. */
+/** The XEP-0115 entity capabilities this client advertises in its presence, with the XEP-0390 hashes beside them (since 1.2.0). */
 export type OwnCaps = {
     /** Our disco#info features, sorted. */
     features: string[];
     /** The hash function, `sha-1`. */
     hash: string;
+    /** XEP-0390 Entity Capabilities 2.0: our Capability Hash Set, XEP-0300 function name to base64 hash (sha-256 and sha3-256), sent beside the XEP-0115 ver; empty when caps 2.0 is off or the build cannot hash it. Since 1.2.0. */
+    hashes?: Record<string, string>;
     /** Our disco#info identities. */
     identities: ServerIdentity[];
     /** The caps node. */
@@ -1895,7 +2053,7 @@ export type OwnCaps = {
     ver: string;
 };
 
-/** One way to pay a XEP-0518 invoice (its <option/>). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** One way to pay a XEP-0518 invoice (its <option/>). Since 1.2.0 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type PaymentOption = {
     /** Its display name, '' when none. */
     label: string;
@@ -1929,37 +2087,48 @@ export type PinnedMessage = {
     timestamp: TimestampUs;
 };
 
-/** A poll in a chat (module `polls`, urn:tacky:poll:0, docs/protocol/poll-0.md; since 1.1.5): MessageContent.poll of a row of type `poll`. Other fields may arrive, as strings. */
+/** A poll in a chat (module `polls`; since 1.2.0 the Fluux protocol, urn:fluux:poll:0, docs/protocol/poll-fluux-0.md, which replaced urn:tacky:poll:0 of 1.1.5): MessageContent.poll of a row of type `poll`. The votes are the reactors' XEP-0444 reactions on the poll, each option counted for its emoji (one, the last in option order, per voter on a single-answer poll). A <poll-closed/> message is a row of type `poll` too, with `closes` set and the creator's tallies as its options. Other fields may arrive, as strings. */
 export type Poll = {
-    /** Whether the author asked for the voters not to be shown; honoured by a gateway that bridges it, while a vote sent here is seen by the chat. */
-    anonymous: boolean;
-    /** When its author said it closes, absent when not told. */
-    close_date?: TimestampUs;
-    /** Whether its author closed it; a closed poll takes no votes. */
+    /** Since 1.2.0. Whether a vote may choose more than one option (allow-multiple). */
+    allow_multiple: boolean;
+    /** Whether its creator closed it (a <poll-closed/> that passed the checks, or the creator's answer saying so); a closed poll takes no votes. */
     closed: boolean;
-    /** A quiz's right option, once its author revealed it; absent otherwise. */
-    correct?: number[];
-    /** How many chose each option, in option order: the author's <results/> when it sent some, else the votes folded here. */
-    counts: number[];
-    /** The id votes name the poll by: the poll message's own id in a 1:1 chat, its room's stanza-id in a room; what `polls vote` and `polls close` take. */
+    /** Since 1.2.0. On a <poll-closed/> message only: the id of the poll it closes (the poll's message id as its sender gave it). */
+    closes?: string;
+    /** Since 1.2.0. When voting ends, as its creator said; `polls vote` refuses a vote past it. Absent when none. */
+    deadline?: TimestampUs;
+    /** Since 1.2.0. The creator's longer words on the poll, absent when none. */
+    description?: string;
+    /** Since 1.2.0. Whether the creator asked for the counts to stay hidden from a reader until it has voted (`my_choices` not empty); the host hides them, tacky does not. */
+    hide_results: boolean;
+    /** The id reactions name the poll by: its room's stanza-id in a room, its message's own id in a 1:1 chat; what `polls vote`, `polls close` and `polls results` take. "" on a <poll-closed/> message, and in a room until the poll's reflection. */
     id: string;
-    /** Whether a vote may choose more than one option. */
-    multiple: boolean;
-    /** Our own current choices, empty when we have not voted (or withdrew). */
+    /** Our own current choices (option indexes), from our reactions; empty when we have not voted. */
     my_choices: number[];
-    /** The answers offered, in order; a vote names them by index from 0. */
-    options: string[];
+    /** Since 1.2.0 objects (strings before): the options in order, each with its emoji, label and count; a vote names them by index from 0. */
+    options: PollOption[];
+    /** The poll's title. */
     question: string;
-    /** Whether it is a quiz with one right answer (as some networks have); tacky creates none. */
-    quiz: boolean;
-    /** Whether `counts` and `total` are the author's word (its <results/>, a gateway's tally) rather than tacky's count of the votes. */
+    /** Whether the counts are the creator's word (its <poll-closed/> tallies, or its <poll-results/> answer while no reaction came after it) rather than tacky's tally of the reactions. */
     results: boolean;
-    /** A quiz's explanation, once revealed; absent otherwise. */
-    solution?: string;
-    /** How many voted: the author's total, else the voters folded here. */
+    /** How many voted: the voters tallied (each once), or with the creator's counts their sum on a single-answer poll. */
     total: number;
-    /** Each voter's current choices (option indexes), keyed by the voter's bare JID in a 1:1 chat and occupant id in a room; a voter who withdrew is absent. Empty on a poll whose counts are its author's (`results`). */
+    /** Since 1.2.0. On a <poll-closed/> message only: whether it was checked against its poll (the same author, title and emojis, poll-fluux-0.md §5.6). False while the poll is not stored (shown on trust); one that fails the check is no poll but the text of its body. */
+    verified?: boolean;
+    /** Each voter's current choices (option indexes) from its reactions, keyed by its occupant id in a room and bare JID in a 1:1 chat. */
     votes: Record<string, number[]>;
+};
+
+/** Since 1.2.0. One option of a Poll. Other fields may arrive, as strings. */
+export type PollOption = {
+    /** How many chose it: the creator's count where Poll.results, else the reactions'. */
+    count: number;
+    /** The emoji a vote for it reacts with (1️⃣ to 9️⃣ by default). */
+    emoji: string;
+    /** The option's words. */
+    label: string;
+    /** Who chose it, as the chat names them (a nick in a room, a bare JID in a 1:1), or as the creator's tally listed them. */
+    voters: string[];
 };
 
 /** A resource's presence. Other fields may arrive, as strings. */
@@ -1987,6 +2156,48 @@ export type PresenceOwnReply = {
     priority?: number;
     /** The status our presence carries: the mood's text while it follows the mood, else the explicit one. */
     status?: string;
+};
+
+/** A JID's affiliation with a node (XEP-0060 §4.1). Other fields may arrive, as strings. */
+export type PubsubAffiliation = {
+    /** owner, publisher, publish-only, member, none or outcast. */
+    affiliation: string;
+    /** Whose. */
+    jid: Jid;
+};
+
+/** A pubsub item (XEP-0060). Other fields may arrive, as strings. */
+export type PubsubItem = {
+    /** The item id. */
+    id: string;
+    /** The payload as XML text, '' when none came. */
+    payload: string;
+    /** The publisher's JID as the service stamps it (§7.1.2.2), '' when it names none. */
+    publisher: string;
+};
+
+/** A page of a node's items (XEP-0060 §6.5, XEP-0059). Other fields may arrive, as strings. */
+export type PubsubItems = {
+    /** The RSM <count/>, '' when not given. */
+    count: string;
+    /** The RSM <first/>, '' when the service did not page. */
+    first: string;
+    /** The items, in the service's order. */
+    items: PubsubItem[];
+    /** The RSM <last/>, '' when the service did not page. */
+    last: string;
+};
+
+/** A subscription of the account's (XEP-0060 §6.1, §5.6). Other fields may arrive, as strings. */
+export type PubsubSubscription = {
+    /** The service. */
+    jid: Jid;
+    /** The node. */
+    node: string;
+    /** subscribed, pending, unconfigured or none. */
+    state: string;
+    /** The subscription id, '' when the service gave none. */
+    subid: string;
 };
 
 /** The summary sealed in an apush envelope (`push decrypt_envelope`), as anotherim-server's mod_apush writes it. Other fields may arrive, as strings. */
@@ -2035,7 +2246,7 @@ export type Reaction = {
     reactors?: string[];
 };
 
-/** A XEP-0518 payment receipt (payment <Receipt>). Reserved at 0.9.9-alpha6; nothing returns it yet. */
+/** A XEP-0518 payment receipt (payment <Receipt>). Since 1.2.0 (reserved at 0.9.9-alpha6). */
 export type Receipt = {
     /** The payment network's reference, '' when none. */
     reference: string;
@@ -2059,6 +2270,14 @@ export type RosterItem = {
     last_seen?: TimestampS;
     name?: string;
     subscription?: string;
+};
+
+/** One emoji of a short authentication string and its English name (the Matrix SAS table, sas.tcl SAS_EMOJI). */
+export type SasEmoji = {
+    /** The emoji. */
+    emoji: string;
+    /** Its name in the spec's table. */
+    name: string;
 };
 
 /** Whether a chat's messages can be scheduled (schedule supported). */
@@ -2203,6 +2422,40 @@ export type Service = {
     identities?: Dict[];
 };
 
+/** One Signal device of a peer (signal devices). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings. */
+export type SignalDevice = {
+    /** Its Signal device id (1 the primary). */
+    device_id: number;
+    /** Its registration id, 0 while unknown. */
+    registration_id?: number;
+    /** True when this device has a session with it. */
+    session: boolean;
+};
+
+/** A peer's safety number (signal fingerprint). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings. */
+export type SignalSafetyNumber = {
+    /** The peer's identity key, 33 bytes in hex (05 first). */
+    identity: string;
+    /** 60 digits, shown as twelve groups of five; the same on both ends. */
+    safety_number: string;
+    /** The user compared it (signal verify). */
+    verified: boolean;
+};
+
+/** A Signal link's state (signal status). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings. */
+export type SignalStatus = {
+    /** The account's Signal service id (ACI, a UUID), '' when not linked. */
+    aci?: string;
+    /** This device's Signal device id (2 and up for a linked device), 0 when not linked. */
+    device_id?: number;
+    /** The gateway's JID, '' when none. */
+    gateway?: Jid;
+    /** True once the phone provisioned this device and the gateway registered it. */
+    linked: boolean;
+    /** `unlinked`, `linking`, `linked` or `lost`, as signal <State> says. */
+    state: string;
+};
+
 /** A XEP-0065 SOCKS5 bytestream proxy (streamhost) on the account's server (jinglefile proxies). Reserved at 0.9.9-alpha6; returned since 1.1.0. */
 export type Socks5Proxy = {
     /** The host its streamhost answer names. */
@@ -2213,16 +2466,18 @@ export type Socks5Proxy = {
     port: number;
 };
 
-/** A XEP-0503 server-side space: a named group of rooms on the account's server. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** A XEP-0503 server-side space: a named group of rooms, a pubsub node on the account's server's service; spaces list answers them since 1.2.0. Other fields may arrive, as strings. */
 export type Space = {
-    /** The URL of the space's avatar image, empty when it has none. */
+    /** The https URL of the space's avatar image (its XEP-0084 metadata item's url), empty when it has none. */
     avatar?: string;
-    /** The space's JID (its pubsub service and node), what join and leave take. */
+    /** The space's JID, SERVICE/NODE (the pubsub service's JID with the node as its resource), what join, leave and the rest take. */
     jid: Jid;
     /** The space's name. */
     name: string;
     /** The bare JIDs of the rooms in it, in the space's order. */
     rooms: Jid[];
+    /** Since 1.2.0: how the account belongs to it: subscribed, pending (a private space's owner has not let us in yet), or owner, publisher or member (an affiliation without a subscription). */
+    state?: string;
 };
 
 /** A hidden link or a spoiler over a message's text (urn:tacky:spans:0, since 1.1.5). Other fields may arrive, as strings. */
@@ -2344,11 +2599,11 @@ export type StorageInfoReply = {
 export type StorageStatus = 'locked' | 'plaintext' | 'call' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | (string & {});
 export const StorageStatusValues = ['locked', 'plaintext', 'call', 'unlocked', 'pending-encrypt', 'pending-decrypt'] as const;
 
-/** A XEP-0501 story: an Atom entry (XEP-0472) on a stories PEP node, with one media enclosure. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** A XEP-0501 story: an Atom entry (XEP-0472) on a stories PEP node, with one media enclosure. Returned by stories list and carried by <Published> since 1.2.0. Other fields may arrive, as strings. */
 export type Story = {
     /** The caption, empty when none. */
     caption?: string;
-    /** When it is retracted; a story is shown only before then. */
+    /** When it expires: a day after it was published (the publisher's node may say otherwise; that is not read), or for the account's own, when publish's -expires said. */
     expires: TimestampS;
     /** The pubsub item id, what delete and mark_viewed take. */
     id: string;
@@ -2360,7 +2615,7 @@ export type Story = {
     published: TimestampS;
     /** The media's URL (the enclosure's href). */
     url: string;
-    /** Whether this account has viewed it (mark_viewed), on any of its devices. */
+    /** Whether it was marked viewed on this device (mark_viewed). */
     viewed: boolean;
 };
 
@@ -2592,16 +2847,26 @@ export type VcardProfile = {
     urls?: string[];
 };
 
-/** One state update of a XEP-0491 WebXDC app instance (reserved at 0.9.9-alpha6; module `webxdc`), as the webxdc_update table already keeps it. Other fields may arrive, as strings. */
+/** One state update of a XEP-0491 WebXDC app instance (module `webxdc`, since 1.2.0), as the webxdc_update table keeps it. Other fields may arrive, as strings. */
 export type WebxdcUpdate = {
-    /** The app instance: the id of the message that sent the .xdc. */
+    /** The app instance: the <thread/> of the message that sent the .xdc. */
     app_id: string;
-    /** The update's payload as the app wrote it: JSON text, handed to the app unparsed. */
+    /** Since 1.2.0. The document's title, '' when none. */
+    document: string;
+    /** Since 1.2.0. The update's info (its message's body), '' when none. */
+    info: string;
+    /** Since 1.2.0. Whether it is ours. */
+    is_own: boolean;
+    /** The update's payload as the app wrote it: JSON text, handed to the app unparsed; '' when it carried none. */
     payload: string;
-    /** Who sent it: a bare JID in a 1:1 chat, room/nick in a room. */
+    /** Who sent it: a contact's bare JID in a 1:1 chat; in a room the sender's occupant id (XEP-0421), else room/nick; ours our bare JID. */
     sender: string;
     /** Its number within the instance, from 1 in arrival order (local, not the sender's). */
     serial: number;
+    /** Since 1.2.0. The summary, '' when none. */
+    summary: string;
+    /** Since 1.2.0. When it was filed: the message's stamp. */
+    timestamp: TimestampUs;
 };
 
 /** One line of `server_info`'s checklist. */
@@ -2638,7 +2903,7 @@ export type XmlConsoleState = {
 
 /** What `account parse_uri` answers: what an xmpp: link does, so the host knows which flow to start (since 1.0.0-beta2). */
 export type XmppLink = {
-    /** `login`: a device sign-in link, for `account add_from_uri`; `register`: an in-band registration link (XEP-0445 when `preauth` is set, an invitation that opens a closed registration), for `register connect` at `domain` (or `account add_from_uri`, which holds the token for it); `roster`: a XEP-0379 contact invitation, for `roster accept_invite`. */
+    /** `login`: a device sign-in link, for `account add_from_uri`; `register`: an in-band registration link (XEP-0445 when `preauth` is set, an invitation that opens a closed registration), for `register connect` at `domain` (or `account add_from_uri`, which holds the token for it); `roster`: a XEP-0379 contact invitation, for `roster accept_invite`. Since 1.2.0 also the other query types of XEP-0147's registry, read for the host to act on with the user: `message` (open a chat with `jid`, the body and subject in `params`), `join` (the room `jid`), `invite`, `subscribe`, `unsubscribe`, `remove`, `vcard`, `command`, `disco`, `pubsub`, `recvfile`, `sendfile`, `unregister`, and XEP-0434's `trust-message` (for `omemo apply_trust_uri` with the link itself). */
     action: string;
     /** The server the link is about: the account's, the one to register at, the inviter's. */
     domain: string;
@@ -2648,6 +2913,8 @@ export type XmppLink = {
     jid: string;
     /** A `roster` invitation's display name for the inviter; "" otherwise. */
     name: string;
+    /** The query's parameters for the other XEP-0147 query types (since 1.2.0), each registered key the link carries as given (percent-decoded; others dropped): message body, from, id, subject, thread, type; join password; invite jid (bare), password; command action, node; disco node, request, type; pubsub action, node; recvfile mime-type, name, sid, size; trust-message encryption. Empty for login, register and roster, and for the types with no keys (subscribe, unsubscribe, remove, vcard, sendfile, unregister). */
+    params: Record<string, string>;
     /** The invitation token (XEP-0379, XEP-0445); "" when the link carries none. A login link's token is not repeated here. */
     preauth: string;
     /** The local part of `jid`: for a registration link, the account the invitation is for, filled into the form's username. */
@@ -4297,6 +4564,108 @@ export type MamSetPrefsArgs = {
     never?: Jid[];
 };
 
+export type MatrixDevicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
+export type MatrixMembersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixOwnKeysArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MatrixPullArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** State, Sas or Members. */
+    event: string;
+    /** The chat, for State and Members. */
+    jid?: Jid;
+};
+
+export type MatrixRequestKeysArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixResetCrossSigningArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MatrixSasAcceptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSasCancelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSasMatchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSasMismatchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSetEncryptedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixStateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixTrustArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+    /** verified, unverified or blocked. */
+    trust: MatrixTrust;
+};
+
+export type MatrixVerifyUserArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** One device of theirs. */
+    device?: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
 export type MediaBackendArgs = Record<string, never>;
 
 export type MediaBackendsArgs = Record<string, never>;
@@ -4339,7 +4708,7 @@ export type MeetingsInviteArgs = {
     acc: Jid;
     /** Its description. */
     desc?: string;
-    /** Who to invite: a bare JID, or a room. */
+    /** Who to invite: a bare JID, or a room (its bare JID or room?join). */
     jid: Jid;
     /** The meeting's type (Meeting.type). */
     type: string;
@@ -4509,7 +4878,7 @@ export type MessageMediaArgs = {
     before?: TimestampUs;
     /** The chat's JID. */
     chat: Jid;
-    /** image, video, audio, file, link, or media for image or video. */
+    /** image, video, audio, file, webxdc (since 1.2.0: XEP-0491 apps, which are files too), link, or media for image or video. */
     kind: string;
     /** The most rows. */
     limit?: number;
@@ -4859,6 +5228,17 @@ export type MessageUploadedArgs = {
     url: string;
 };
 
+export type MicroblogAttachmentsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The post's item id. */
+    id: string;
+    /** The post's feed service; the account's own when left out. */
+    jid?: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
+};
+
 export type MicroblogCommentArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4866,8 +5246,10 @@ export type MicroblogCommentArgs = {
     content: string;
     /** The post's item id. */
     id: string;
-    /** The post's author. */
+    /** The post's feed: its author's PEP service, or the pubsub service of a community's feed. */
     jid: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
 };
 
 export type MicroblogCommentsArgs = {
@@ -4877,10 +5259,45 @@ export type MicroblogCommentsArgs = {
     before?: string;
     /** The post's item id. */
     id: string;
-    /** The post's author. */
+    /** The post's feed: its author's PEP service, or the pubsub service of a community's feed. */
     jid: Jid;
     /** At most this many, newest first (XEP-0060 max_items, or an RSM <max/> where the service pages); 20 when left out. */
     max?: number;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
+};
+
+export type MicroblogCreateFeedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Who may read and follow it: open (the default), presence, roster, authorize or whitelist. */
+    access?: string;
+    /** pubsub#description. */
+    description?: string;
+    /** The service; pubsub.<the account's domain> when left out. */
+    jid?: Jid;
+    /** The node; an instant node named by the service when left out. */
+    node?: string;
+    /** Who may post: publishers (the default: the owner and those set_affiliations makes publishers), subscribers or open. */
+    publish?: string;
+    /** The feed's title (pubsub#title). */
+    title: string;
+};
+
+export type MicroblogFeedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The post's feed service; the account's own when left out. */
+    jid?: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
+};
+
+export type MicroblogFeedsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The service; pubsub.<the account's domain> when left out. */
+    jid?: Jid;
 };
 
 export type MicroblogPostsArgs = {
@@ -4888,16 +5305,18 @@ export type MicroblogPostsArgs = {
     acc: Jid;
     /** Page backwards from this item id (the oldest the previous page answered), as an RSM <before/>; the newest page when left out. */
     before?: string;
-    /** Whose posts; the account's own when left out. */
+    /** Since 1.2.0. The feed's service: a person's PEP service or a pubsub service (a community's feed on pubsub.<domain>); the account's own when left out. */
     jid?: Jid;
     /** At most this many, newest first (XEP-0060 max_items, or an RSM <max/> where the service pages); 20 when left out. */
     max?: number;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
 };
 
 export type MicroblogPublishArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Who may read the node: presence (the roster's subscribers, the default) or open (anyone), set once by publish-options. */
+    /** Who may read the account's own microblog: presence (the roster's subscribers, the default), open, roster, authorize or whitelist; set by publish-options. Not used on another service's feed, whose owner configures it. */
     access?: string;
     /** Tags (<category term/>). */
     categories?: string[];
@@ -4905,10 +5324,16 @@ export type MicroblogPublishArgs = {
     comments?: boolean | 0 | 1;
     /** The longer text below the title. */
     content?: string;
+    /** Since 1.2.0. Media URLs (an XEP-0363 upload's) as <link rel='enclosure'/>, a gallery's pictures. */
+    enclosures?: string[];
     /** The post to replace; a new post when left out. */
     id?: string;
+    /** Since 1.2.0. The feed's service: a person's PEP service or a pubsub service (a community's feed on pubsub.<domain>); the account's own when left out. */
+    jid?: Jid;
     /** URIs to link from the post (<link rel='related'/>). */
     links?: string[];
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
     /** The post or comment this answers, as its MicroblogPost.uri (<thr:in-reply-to/>). */
     reply_to?: string;
     /** The post's text, or its title when content is given. */
@@ -4917,11 +5342,30 @@ export type MicroblogPublishArgs = {
     via?: string;
 };
 
+export type MicroblogReactArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The post's item id. */
+    id: string;
+    /** The post's feed service; the account's own when left out. */
+    jid?: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
+    /** Noticed or not; left out, it stays. */
+    noticed?: boolean | 0 | 1;
+    /** The reactions, replacing the account's; [] removes them; left out, they stay. */
+    reactions?: string[];
+};
+
 export type MicroblogRetractArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The post's item id. */
     id: string;
+    /** Since 1.2.0. The feed's service: a person's PEP service or a pubsub service (a community's feed on pubsub.<domain>); the account's own when left out. */
+    jid?: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
 };
 
 export type MicroblogRetractCommentArgs = {
@@ -4931,22 +5375,28 @@ export type MicroblogRetractCommentArgs = {
     comment: string;
     /** The post's item id. */
     id: string;
-    /** The post's author (MicroblogPost.jid of the post). */
+    /** The post's feed: its author's PEP service, or the pubsub service of a community's feed. */
     jid: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
 };
 
 export type MicroblogSubscribeArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Whose microblog. */
+    /** The feed's service: the person's bare JID, or a pubsub service. */
     jid: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
 };
 
 export type MicroblogUnsubscribeArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Whose microblog. */
+    /** The feed's service. */
     jid: Jid;
+    /** Since 1.2.0. The feed's node (XEP-0472: any pubsub node); urn:xmpp:microblog:0, the person's microblog, when left out. */
+    node?: string;
 };
 
 export type MixAccessArgs = {
@@ -5460,7 +5910,7 @@ export type MucJoinArgs = {
 export type MucJoinByLinkArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The nick to join with; the account's default nick when left out. */
+    /** The nick to join with; the account's default nick (bookmarks default_nick, else the account's user name) when left out. */
     nick?: string;
     /** The xmpp: invite URI. */
     uri: string;
@@ -5592,7 +6042,7 @@ export type MucRevokeInviteLinkArgs = {
     acc: Jid;
     /** The room's bare JID. */
     jid: Jid;
-    /** The token, as in the URI create_invite_link answered. */
+    /** The token, or the URI create_invite_link answered (its password is read out). */
     token: string;
 };
 
@@ -6141,7 +6591,7 @@ export type PaymentGetInvoiceArgs = {
     acc: Jid;
     /** The entity to ask (a room, a bot, the server). */
     jid: Jid;
-    /** What is to be paid for, as the entity names its services. */
+    /** What is to be paid for, from XEP-0518's registry: muc-entry, file-upload, message or registration. */
     service: string;
     /** The resource the payment is for, when not the entity itself. */
     target?: Jid;
@@ -6172,15 +6622,30 @@ export type PollsCloseArgs = {
     jid: Jid;
 };
 
+export type PollsResultsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The poll (Poll.id). */
+    id: string;
+    /** The room's chat JID. */
+    jid: Jid;
+};
+
 export type PollsSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Ask for the voters not to be shown: honoured by a gateway that bridges it; a vote sent by tacky is seen by the chat whatever this says. */
-    anonymous?: boolean | 0 | 1;
+    /** Since 1.2.0. Whether a vote may choose more than one option. */
+    allow_multiple?: boolean | 0 | 1;
+    /** Since 1.2.0. When voting ends (an XEP-0082 date-time on the wire, to the second); 0 or absent for none. */
+    deadline?: TimestampUs;
+    /** Since 1.2.0. Longer words on the poll, shown under its question. */
+    description?: string;
+    /** Since 1.2.0. One emoji per option, each a single emoji and all different, in place of 1️⃣ to 9️⃣. */
+    emojis?: string[];
+    /** Since 1.2.0. Ask readers to hide the counts until they have voted. */
+    hide_results?: boolean | 0 | 1;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** Whether a vote may choose more than one option. */
-    multiple?: boolean | 0 | 1;
     /** The answers offered, at least two, in order. */
     options: string[];
     /** The question asked. */
@@ -6192,7 +6657,7 @@ export type PollsSendArgs = {
 export type PollsVoteArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The option indexes chosen, from 0; one unless the poll is multiple; empty withdraws our vote. */
+    /** The option indexes chosen, from 0; one unless the poll is allow_multiple; empty withdraws our vote. */
     choices: number[];
     /** The poll (Poll.id). */
     id: string;
@@ -6251,6 +6716,149 @@ export type PresenceSetIdleArgs = {
     acc: Jid;
     /** When we went idle; 0 for not idle. A time in the future is taken as now; the wire carries whole seconds. */
     since: TimestampUs;
+};
+
+export type PubsubAffiliationsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubConfigurationArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubCreateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** pubsub#node_config fields, e.g. {"pubsub#access_model": "open", "pubsub#title": "News"}. */
+    config?: Record<string, string>;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node to create; an instant node when left out. */
+    node?: string;
+};
+
+export type PubsubDeleteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubItemsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** An RSM page starting after this item id (the page's last). */
+    after?: string;
+    /** An RSM page ending before this item id (the page's first); "" for the last page. */
+    before?: string;
+    /** Only these items. */
+    ids?: string[];
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** At most this many. */
+    max?: number;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubPublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The item id; the service chooses one when left out, and an item with the same id is replaced. */
+    id?: string;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+    /** pubsub#publish-options fields, e.g. {"pubsub#access_model": "open"}. */
+    options?: Record<string, string>;
+    /** The item's payload: one XML element, as text, at most 256 KiB. */
+    payload: string;
+};
+
+export type PubsubPurgeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubRetractArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The item id. */
+    id: string;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+    /** Whether subscribers are told (notify='true'); true when left out. */
+    notify?: boolean | 0 | 1;
+};
+
+export type PubsubSetAffiliationsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Affiliation by JID, e.g. {"juliet@capulet.lit": "publisher"}. */
+    affiliations: Record<string, string>;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubSetConfigurationArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+    /** Field values by var, e.g. {"pubsub#access_model": "presence"}. */
+    values: Record<string, string>;
+};
+
+export type PubsubSubscribeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+};
+
+export type PubsubSubscriptionsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** Only this node's. */
+    node?: string;
+};
+
+export type PubsubUnsubscribeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service: a pubsub component (pubsub.<domain>) or an account's PEP service; the account's own PEP service when left out. */
+    jid?: Jid;
+    /** The node. */
+    node: string;
+    /** The subscription id, where the service gave the account several. */
+    subid?: string;
 };
 
 export type PushDecryptEnvelopeArgs = {
@@ -6641,6 +7249,46 @@ export type SettingUntrustCertificateArgs = {
     host: string;
 };
 
+export type SignalDevicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Signal user's JID at the gateway, <service id>@G. */
+    jid: Jid;
+};
+
+export type SignalFingerprintArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Signal user's JID at the gateway, <service id>@G. */
+    jid: Jid;
+};
+
+export type SignalLinkArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Signal gateway's JID (disco#info identity gateway/signal with urn:tacky:signal-e2e:0). */
+    gateway: Jid;
+};
+
+export type SignalStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type SignalUnlinkArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type SignalVerifyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Signal user's JID at the gateway, <service id>@G. */
+    jid: Jid;
+    /** 1 when the numbers matched, 0 to clear it. */
+    verified: boolean | 0 | 1;
+};
+
 export type SpacesAddRoomArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6954,7 +7602,7 @@ export type StoriesPublishArgs = {
     acc: Jid;
     /** A caption. */
     caption?: string;
-    /** Seconds until it is retracted; 86400 (a day) when left out. */
+    /** Seconds until it is retracted, 60 to 604800; 86400 (a day) when left out. */
     expires?: number;
     /** The local file to upload. */
     path: string;
@@ -7168,9 +7816,9 @@ export type VideoSetPreferredCameraArgs = {
 export type WebxdcSendAppArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat's bare JID (a contact or a room). */
+    /** The chat: a contact's bare JID, or a room (its bare JID or room?join). */
     jid: Jid;
-    /** The .xdc file on disk. */
+    /** The .xdc file on disk; its name is the share's, and one not ending .xdc is refused. */
     path: string;
 };
 
@@ -7179,9 +7827,9 @@ export type WebxdcSendRealtimeArgs = {
     acc: Jid;
     /** The instance. */
     app_id: string;
-    /** The bytes the app sends. */
+    /** The bytes the app sends, at most 128 KiB. */
     data: Base64;
-    /** The chat's bare JID (a contact or a room). */
+    /** The chat: a contact's bare JID, or a room (its bare JID or room?join). */
     jid: Jid;
 };
 
@@ -7190,10 +7838,16 @@ export type WebxdcSendUpdateArgs = {
     acc: Jid;
     /** The instance (WebxdcUpdate.app_id). */
     app_id: string;
-    /** The chat's bare JID (a contact or a room). */
+    /** Since 1.2.0. The document's title the launcher may show. */
+    document?: string;
+    /** Since 1.2.0. The update's info: words for the chat (the message's body). */
+    info?: string;
+    /** The chat: a contact's bare JID, or a room (its bare JID or room?join). */
     jid: Jid;
-    /** The update as the app wrote it: JSON text, passed on unparsed. */
-    payload: string;
+    /** The update's payload as the app wrote it: JSON text, passed on unparsed; '' for none. At most 128 KiB. */
+    payload?: string;
+    /** Since 1.2.0. The summary the launcher may show. */
+    summary?: string;
 };
 
 export type WebxdcUpdatesArgs = {
@@ -7201,7 +7855,7 @@ export type WebxdcUpdatesArgs = {
     acc: Jid;
     /** The instance. */
     app_id: string;
-    /** The chat's bare JID (a contact or a room). */
+    /** The chat, as send_app takes it. */
     jid: Jid;
     /** Only the updates after this serial; all of them when absent or 0. */
     since?: number;
@@ -7401,7 +8055,7 @@ export type CallsActiveEvent = {
     since?: TimestampUs;
 };
 
-/** The peer of a call announced itself a mixer, or sent new conference information (XEP-0298); the whole merged state. No Tacky module emits it today. */
+/** The peer of a call announced itself a mixer or not (its session-initiate, session-accept or a session-info), or sent new conference information (XEP-0298); the whole merged state. */
 export type CallsConferenceInfoEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7523,7 +8177,7 @@ export type CallsRingingEvent = {
     sid?: string;
 };
 
-/** A side of a call started or stopped sharing its screen (XEP-0507 content category screen or camera). No Tacky module emits it today. */
+/** A side of a call started or stopped sharing its screen (XEP-0507 content category): ours after set_screen_share, the peer's from its session-initiate, session-accept or description-info. */
 export type CallsScreenShareEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7767,6 +8421,18 @@ export type ErrorMethodErrorEvent = {
     message?: string;
     method?: string;
     module?: string;
+};
+
+/** Where the walk that brings an account's cached OMEMO files in line with `keep_attachments_decrypted` stands: `unseal` decrypts in place every file kept as ciphertext (the setting turned to 1), `seal` encrypts again every one kept plaintext (turned to 0, or the first start back in the default mode). Told after every step of a few files, the last time with `done` equal to `total`. A walk a restart cut short walks again at the account's next start (an unseal walk while key rows are left, a seal walk until it has been through every file), so a host shows it as progress, not as something to resume itself. */
+export type FileSweepEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Files walked so far, settled or skipped. */
+    done: number;
+    /** `seal` or `unseal`. */
+    mode: string;
+    /** Files the walk began with. */
+    total: number;
 };
 
 /** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. */
@@ -8025,6 +8691,84 @@ export type MamQueryEndEvent = {
     id?: string;
 };
 
+/** A Matrix message could not be read. */
+export type MatrixDecryptFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+    /** no_key, crypto, check or withheld. */
+    reason: string;
+    /** Why, for the user. */
+    text: string;
+};
+
+/** A device's Ed25519 key changed under its id: it is blocked until the user decides. */
+export type MatrixKeyChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
+/** A chat's members or their devices changed: ask `matrix members` again. */
+export type MatrixMembersEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+/** A device seen for the first time on a verified user. */
+export type MatrixNewDeviceEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
+/** This device's Matrix keys are registered and cross-signed. */
+export type MatrixOwnKeysReadyEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+};
+
+/** An emoji verification moved. */
+export type MatrixSasEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The three numbers from `keys` on. */
+    decimal: number[];
+    /** Their device, "" until known. */
+    device: string;
+    /** The seven emoji from `keys` on. */
+    emoji: SasEmoji[];
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+    /** Why it was cancelled. */
+    reason: string;
+    /** Where it stands. */
+    stage: MatrixSasStage;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+/** A Matrix chat's encryption changed. */
+export type MatrixStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Devices waiting for the user. */
+    attention: number;
+    /** Whether the room is encrypted. */
+    encrypted: boolean;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
 /** A command for the host's media stack (the host backend). */
 export type MediaHostCommandEvent = {
     iceServers?: string[];
@@ -8034,7 +8778,7 @@ export type MediaHostCommandEvent = {
     volume?: number;
 };
 
-/** An invitee answered an invitation the account sent: accepted, rejected or left the meeting. No Tacky module emits it today. */
+/** The one an invitation of the account's went to answered it: accepted, rejected or left the meeting. In a room, any occupant's answer. */
 export type MeetingsAnsweredEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -8042,23 +8786,23 @@ export type MeetingsAnsweredEvent = {
     answer: string;
     /** The invitation's message id. */
     id: string;
-    /** Who answered. */
+    /** The chat the invitation went to: a bare JID, or room?join. */
     jid: Jid;
 };
 
-/** Someone invited the account to an online meeting. No Tacky module emits it today. */
+/** Someone invited the account to an online meeting; told only for an invitation arriving live (not one the server held or the archive brought back). */
 export type MeetingsInvitedEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The invitation's message id, what accept, reject and leave take. */
     id: string;
-    /** Who invited (a bare JID, or the room it came through). */
+    /** Who invited: their bare JID, or room?join for an invitation in a room. */
     jid: Jid;
     /** The meeting. */
     meeting: Meeting;
 };
 
-/** An invitation to the account was withdrawn by its sender. No Tacky module emits it today. */
+/** An invitation to the account was withdrawn by its sender. */
 export type MeetingsRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -8142,14 +8886,20 @@ export type MessageExpiredEvent = {
     timestamp?: TimestampUs;
 };
 
-/** Someone mentioned us in a room (XEP-0513 explicit mention, or a XEP-0452 notification the room sent while we were not joined): the message to jump to. No Tacky module emits it today. */
+/** Someone mentioned us in a room we were not in: a XEP-0452 notification the room forwarded (it does so for an affiliated user who opted in by registering a nick, where its owner turned muc#roomconfig_forwardmentions on). The message itself comes with the room's history; this is what to show or jump to. */
 export type MessageMentionedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The mentioning message's id. */
+    /** Since 1.2.0: the message's text, at most 1024 characters. */
+    body?: string;
+    /** The mentioning message's id: the room's XEP-0359 stanza-id when it gives one, else the message's own. */
     id?: string;
-    /** The chat's bare JID. */
+    /** The room's bare JID. */
     jid?: Jid;
+    /** Since 1.2.0: the sender's nick in the room. */
+    nick?: string;
+    /** Since 1.2.0: when it was said, the room's stamp (never later than now). */
+    timestamp?: TimestampUs;
 };
 
 /** A new message was stored. */
@@ -8254,7 +9004,21 @@ export type MessageUploadNeededEvent = {
     timestamp?: number;
 };
 
-/** A comment arrived on a post whose comments node the account follows (its own posts' always). No Tacky module emits it today. */
+/** A JID's XEP-0470 attachments on one of the account's own posts changed (the account follows its posts' attachments nodes); a retracted item is an attachment with nothing noticed and no reactions. */
+export type MicroblogAttachmentsEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The JID's attachments now. */
+    attachment: MicroblogAttachment;
+    /** The post's item id. */
+    id: string;
+    /** The post's feed service. */
+    jid: Jid;
+    /** The post's feed node. */
+    node: string;
+};
+
+/** A comment arrived on a post whose comments node the account follows: its own posts', and those it commented on. */
 export type MicroblogCommentEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -8262,28 +9026,48 @@ export type MicroblogCommentEvent = {
     comment: MicroblogPost;
     /** The post's item id. */
     id: string;
-    /** The post's author. */
+    /** The post's feed service. */
     jid: Jid;
+    /** Since 1.2.0. The post's feed node. */
+    node: string;
 };
 
-/** A post was published or edited, by a contact or a followed entity (a PEP notification) or by the account (here or on another device). No Tacky module emits it today. */
+/** A comment was retracted from a post whose comments node the account follows. */
+export type MicroblogCommentRetractedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The comment's item id. */
+    comment: string;
+    /** The post's item id. */
+    id: string;
+    /** The post's feed service. */
+    jid: Jid;
+    /** The post's feed node. */
+    node: string;
+};
+
+/** A post was published or edited on a feed the account reads: a contact's microblog (+notify), one it follows (subscribe), or its own (here or on another device). A notification without its payload is fetched first. */
 export type MicroblogPostEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Whose post it is. */
+    /** The feed's service: whose microblog, or the pubsub service. */
     jid: Jid;
+    /** Since 1.2.0. The feed's node. */
+    node: string;
     /** The post. */
     post: MicroblogPost;
 };
 
-/** A post was retracted by its author. No Tacky module emits it today. */
+/** A post was retracted from a feed the account reads. */
 export type MicroblogRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The post's item id. */
     id: string;
-    /** Whose post it was. */
+    /** The feed's service. */
     jid: Jid;
+    /** Since 1.2.0. The feed's node. */
+    node: string;
 };
 
 /** The account's channels changed (joined, left, or one's information); mix list has the new state. No Tacky module emits it today. */
@@ -8901,7 +9685,7 @@ export type OmemoTrustListEvent = {
     trustList?: OmemoTrust[];
 };
 
-/** Trust messages from an authenticated sender changed the trust of devices of one JID (automatic trust management, see auto_trust); trust_list has the new state. No Tacky module emits it today. */
+/** Trust messages from an authenticated sender changed the trust of devices of one JID (automatic trust management, see auto_trust); trust_list has the new state. */
 export type OmemoTrustSyncedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -8971,7 +9755,7 @@ export type OtrStateEvent = {
     trust: OtrTrust;
 };
 
-/** A service refused one of the account's stanzas with <payment-required/> and an invoice; the stanza is held under the session for `pay`. No Tacky module emits it today. */
+/** A service refused one of the account's stanzas with <payment-required/> and an invoice (or refused a paid retry again, with the reason); it is held under the session for `pay` or `dismiss`. Show its options: each URI as a link or a QR code (its qr when it has one) and as text. */
 export type PaymentInvoiceRequiredEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -8993,7 +9777,7 @@ export type PaymentInvoiceRequiredEvent = {
     target: Jid;
 };
 
-/** A paid stanza was answered payment-pending (an error of type wait): the payment is still settling, and the stanza is retried after retry_after. No Tacky module emits it today. */
+/** A paid stanza was answered payment-pending (an error of type wait): the payment is still settling, and the stanza goes again by itself after retry_after seconds (5 at least). */
 export type PaymentPaymentPendingEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9003,7 +9787,7 @@ export type PaymentPaymentPendingEvent = {
     session: string;
 };
 
-/** A service confirmed a payment (<receipt/>); the invoice is no longer held. No Tacky module emits it today. */
+/** The service that issued a paid invoice sent its <receipt/>: the payment settled and the invoice is no longer held. */
 export type PaymentReceiptEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9015,7 +9799,7 @@ export type PaymentReceiptEvent = {
     settled?: TimestampS;
 };
 
-/** A poll changed: a vote, a withdrawal, its author's results or its close. */
+/** A poll changed (since 1.2.0 the Fluux protocol): a reaction that changes its tally, its close, the creator's answer, or a <poll-closed/> message's check. */
 export type PollsUpdatedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9051,6 +9835,22 @@ export type PresenceOwnEvent = {
     show?: string;
     /** The status our presence carries (the mood's text while it follows the mood). */
     status?: string;
+};
+
+/** A notification (XEP-0060 §7.1.2, §8.2.3, §8.4, §8.5) for a node the account subscribed to through `pubsub subscribe` (or found listed by `subscriptions`) and that no module of libtacky reads itself. Notifications from any other sender, or for a node never subscribed, are not passed on. */
+export type PubsubNotificationEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The items published, payload "" when the node does not deliver payloads; empty for any other kind. */
+    items: PubsubItem[];
+    /** The service. */
+    jid: Jid;
+    /** items (published or retracted items), purge, delete or configuration. */
+    kind: string;
+    /** The node. */
+    node: string;
+    /** The ids of the items retracted. */
+    retracted: string[];
 };
 
 /** The roster changed. */
@@ -9124,6 +9924,22 @@ export type SettingChangedEvent = {
     value?: string;
 };
 
+/** A peer's identity key changed (a reinstall, or someone else): sends to them wait until the user has seen the new safety number (signal verify). No Tacky module emits it today. */
+export type SignalIdentityChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The peer, <service id>@G. */
+    jid: Jid;
+};
+
+/** The account's Signal link changed: `unlinked`, `linking` (the URI shown, the phone not yet answered), `linked`, or `lost` (the gateway or Signal's service removed the device). No Tacky module emits it today. */
+export type SignalStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** `unlinked`, `linking`, `linked` or `lost`. */
+    state: string;
+};
+
 /** The server acknowledged stanzas (for the modules). */
 export type SmAckEvent = {
     stanzas?: string;
@@ -9138,7 +9954,7 @@ export type SmRefusedEvent = {
     too_large?: string;
 };
 
-/** The account's spaces, or the rooms in one, changed; spaces list has the new state. No Tacky module emits it today. */
+/** The account's spaces, or the rooms in one, changed; spaces list has the new state. */
 export type SpacesChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9216,7 +10032,7 @@ export type StorageUnlockedEvent = {
     tier?: string;
 };
 
-/** A story was published, by a contact or by the account (here or on another device). No Tacky module emits it today. */
+/** A story was published, by a contact (through +notify) or a person followed, or by the account on another device; kept until it expires. */
 export type StoriesPublishedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9226,7 +10042,7 @@ export type StoriesPublishedEvent = {
     story: Story;
 };
 
-/** A story was retracted by its publisher or expired; a host drops it. No Tacky module emits it today. */
+/** A story was retracted by its publisher; a host drops it. An expired story is not told: its Story.expires says when to drop it. */
 export type StoriesRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9289,7 +10105,7 @@ export type VideoPreferredCameraEvent = {
     id?: string;
 };
 
-/** Realtime data of an app instance arrived from a peer online now; it is not stored. No Tacky module emits it today. */
+/** Realtime data of an app instance arrived live from a peer online now; it is not stored, and neither an archived or offline copy nor our own is told. */
 export type WebxdcRealtimeEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9299,20 +10115,20 @@ export type WebxdcRealtimeEvent = {
     data: Base64;
     /** Who sent it: a contact's bare JID, or a room occupant's occupant id (XEP-0421). */
     from: string;
-    /** The chat's bare JID. */
+    /** The chat: a contact's bare JID, or room?join. */
     jid: Jid;
 };
 
-/** A state update of an app instance arrived (or ours was stored); fetch it with `webxdc updates`. No Tacky module emits it today. */
+/** A state update of an app instance was filed: a peer's arrived (live, a carbon or the archive's copy) or ours was sent; fetch it with `webxdc updates -since`. */
 export type WebxdcUpdateEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The instance. */
-    app_id?: string;
-    /** The chat's bare JID. */
-    jid?: Jid;
+    app_id: string;
+    /** The chat: a contact's bare JID, or room?join. */
+    jid: Jid;
     /** The new update's serial. */
-    serial?: number;
+    serial: number;
 };
 
 /** Every event by `module.Name`, as `Backend.on(module, name, ...)` hears it. */
@@ -9373,6 +10189,7 @@ export interface TackyEvents {
     'ephemeral.TimerChanged': EphemeralTimerChangedEvent;
     'error.Background': ErrorBackgroundEvent;
     'error.MethodError': ErrorMethodErrorEvent;
+    'file.Sweep': FileSweepEvent;
     'file.Transfer': FileTransferEvent;
     'file.TransferCancel': FileTransferCancelEvent;
     'file.Update': FileUpdateEvent;
@@ -9390,6 +10207,13 @@ export interface TackyEvents {
     'groupcall.Warning': GroupcallWarningEvent;
     'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
+    'matrix.DecryptFailed': MatrixDecryptFailedEvent;
+    'matrix.KeyChanged': MatrixKeyChangedEvent;
+    'matrix.Members': MatrixMembersEvent;
+    'matrix.NewDevice': MatrixNewDeviceEvent;
+    'matrix.OwnKeysReady': MatrixOwnKeysReadyEvent;
+    'matrix.Sas': MatrixSasEvent;
+    'matrix.State': MatrixStateEvent;
     'media.HostCommand': MediaHostCommandEvent;
     'meetings.Answered': MeetingsAnsweredEvent;
     'meetings.Invited': MeetingsInvitedEvent;
@@ -9412,7 +10236,9 @@ export interface TackyEvents {
     'message.Status': MessageStatusEvent;
     'message.Tail': MessageTailEvent;
     'message.UploadNeeded': MessageUploadNeededEvent;
+    'microblog.Attachments': MicroblogAttachmentsEvent;
     'microblog.Comment': MicroblogCommentEvent;
+    'microblog.CommentRetracted': MicroblogCommentRetractedEvent;
     'microblog.Post': MicroblogPostEvent;
     'microblog.Retracted': MicroblogRetractedEvent;
     'mix.Changed': MixChangedEvent;
@@ -9480,12 +10306,15 @@ export interface TackyEvents {
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
+    'pubsub.Notification': PubsubNotificationEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
     'schedule.Changed': ScheduleChangedEvent;
     'search.Services': SearchServicesEvent;
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
+    'signal.IdentityChanged': SignalIdentityChangedEvent;
+    'signal.State': SignalStateEvent;
     'sm.Ack': SmAckEvent;
     'sm.Refused': SmRefusedEvent;
     'spaces.Changed': SpacesChangedEvent;
@@ -9540,7 +10369,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'change_password', args);
     }
 
-    /** Disconnect the account and keep it disabled. */
+    /** Disconnect the account and keep it disabled, across restarts: the per-account offline mode. While the stream is up, every push target the account declared (`push set_target`) is first disabled on the server (XEP-0357 `disable`, waiting at most 2 s for the answers; the targets stay declared and the device token is untouched, and the first fresh session after `enable` enables them again); then what the account has going ends (calls hang up, transfers fail, requests still out are answered `account disabled`), its stream closes and the account dials nothing (`connect`, `conn resume`, `network_changed`, `set_online`, a resource conflict, the connect at unlock) and makes no link preview until `enable`; its outbox is kept for that connect. An `enable` before the push answers keeps the stream and enables the targets again at once. Its conn state is `disconnected`. Since 1.2.0 the push withdrawal is done here (it was the installation `offline` setting's, now removed). */
     disable(args: AccountDisableArgs): void {
         this.#backend.notify('account', 'disable', args);
     }
@@ -9595,7 +10424,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'outage_status', args);
     }
 
-    /** What an xmpp: link does, read without acting on it: a device sign-in link (`?login`), a registration link (`?register`, an XEP-0445 invitation when it carries `preauth`) or a XEP-0379 contact invitation (`?roster`, with `ibr=y` when its token also registers an account). Fails on another query type, a link naming no server or account, percent-encoding that does not decode, or a token that is empty, longer than 1024 characters or holds a space or control character. */
+    /** What an xmpp: link does, read without acting on it: a device sign-in link (`?login`), a registration link (`?register`, an XEP-0445 invitation when it carries `preauth`) or a XEP-0379 contact invitation (`?roster`, with `ibr=y` when its token also registers an account), and since 1.2.0 any other query type of XEP-0147's registry with its parameters (XmppLink's `params`). Fails on a query type not in the registry, a path that is no address for those, a link naming no server or account, percent-encoding that does not decode, or a token that is empty, longer than 1024 characters or holds a space or control character. */
     parse_uri<T = XmppLink>(args: AccountParseUriArgs): Promise<T> {
         return this.#backend.request<T>('account', 'parse_uri', args);
     }
@@ -9919,7 +10748,7 @@ export class BookmarksWire {
     }
 }
 
-/** One-to-one Jingle audio and video calls, and the page-side media bridge the browser uses. */
+/** One-to-one Jingle audio and video calls (and, since 1.2.0, the same calls with a Matrix user through a gateway, signalled as Matrix VoIP events: the sid is the Matrix call_id), and the page-side media bridge the browser uses. */
 export class CallsWire {
     readonly #backend: WireBackend;
 
@@ -9932,7 +10761,7 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'accept', args);
     }
 
-    /** The conference information a call's mixer last sent (XEP-0298 Coin, RFC 4575): who is on the call through the peer and what each sends. Empty `users` when the peer does not mix the call. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: calls conference_info (XEP-0298; reserved in the API at 1.1.6)" and sends nothing. */
+    /** The conference information a call's mixer last sent (XEP-0298 Coin over RFC 4575, since 1.2.0): whether the peer said it mixes the call, and who is on it through the peer and what each sends, merged by version from the documents the peer sent. Empty `users` when the peer sent none. The users' URIs are the mixer's words, not verified. An error for an unknown call. */
     conference_info<T = ConferenceInfo>(args: CallsConferenceInfoArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'conference_info', args);
     }
@@ -10012,7 +10841,7 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'set_mute', args);
     }
 
-    /** Share the screen on a live video call instead of the camera, or go back to the camera: the video content is marked with its XEP-0507 category (screen or camera) so the peer lays it out as a screen; <ScreenShare> reports either side's change. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: calls set_screen_share (XEP-0507; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Share the screen on a live video call instead of the camera, or go back to the camera (XEP-0507, since 1.2.0): the call's video contents are marked with their category (slides for the screen, speaker for the camera) in a description-info, so the peer lays the video out as a screen; <ScreenShare> reports it. The pixels are the host's to switch: Tacky's media backends capture no screen, so the host feeds its screen capture into the call's video (a host or remote backend's own track). An error on a call with no video or no session yet. */
     set_screen_share<T = string>(args: CallsSetScreenShareArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_screen_share', args);
     }
@@ -10651,7 +11480,7 @@ export class JinglefileWire {
     }
 }
 
-/** XEP-0511 Link Metadata (0.1.1), since 1.1.6: link previews as the sender attaches them (an <rdf:Description/> of OpenGraph properties beside the body; under OMEMO 2 inside the envelope, and never beside a ciphertext: the legacy OMEMO profile carries none), under the setting `link_previews`, shown as Message.link_metadata. Ours are made by this device and no other: with `link_previews` `always`, `message send` fetches the body's first https link (or takes what `preview` fetched in the last 10 minutes) over the public-only path (https, public addresses only, a redirect's too; never through or around a proxy: an account with a proxy, Tor or I2P makes none; none while `offline`), its HTML up to 1 MiB within 4 s and its og:image up to 32 KiB within 2 s, and waits 5 s at most before the message goes without it. A receiver never fetches anything for a preview. The XEP defines no disco feature, and none is advertised. */
+/** XEP-0511 Link Metadata (0.1.1), since 1.1.6: link previews as the sender attaches them (an <rdf:Description/> of OpenGraph properties beside the body; under OMEMO 2 inside the envelope, and never beside a ciphertext: the legacy OMEMO profile carries none), under the setting `link_previews`, shown as Message.link_metadata. Ours are made by this device and no other: with `link_previews` `always`, `message send` fetches the body's first https link (or takes what `preview` fetched in the last 10 minutes) over the public-only path (https, public addresses only, a redirect's too; never through or around a proxy: an account with a proxy, Tor or I2P makes none, nor does a disabled account), its HTML up to 1 MiB within 4 s and its og:image up to 32 KiB within 2 s, and waits 5 s at most before the message goes without it. A receiver never fetches anything for a preview. The XEP defines no disco feature, and none is advertised. */
 export class LinkmetaWire {
     readonly #backend: WireBackend;
 
@@ -10763,6 +11592,85 @@ export class MamWire {
     }
 }
 
+/** Since 1.2.0. Matrix end-to-end encryption (Olm and Megolm, cross-signing, SAS emoji verification) for the chats with Matrix users and rooms through a gateway whose disco#info carries urn:tacky:matrix-e2e:0 and the identity gateway/matrix (docs/protocol/matrix-e2e-0.md). One Matrix device per installation, registered with the gateway at the first connect; every private key (the Olm account and sessions, the Megolm sessions, the cross-signing seeds) stays on the device, in the account's store; the gateway holds the public keys and relays ciphertext. A Matrix chat is an ordinary chat: `message send`, `edit` and `retract` go through Megolm when its room is encrypted (a new DM is created encrypted unless the installation setting `matrix_encrypt_dms` is 0), replies and edits name Matrix event ids, a redaction from either side retracts the row and keeps what it said as a revision (never a delete). Its rows carry Message.encryption `matrix` and sender_fp the sending device's Ed25519 key; a message whose room key has not come is a placeholder (Message.unreadable `matrix_key`) decrypted in place (message <Edited>) when it comes, or asked of our own verified devices (`request_keys`). Our own devices are cross-signed with one master key whose seeds are synced sealed among them (the OMEMO device link verifies them). Files go as Matrix's EncryptedFile (`send_file` and `send_album` on an encrypted Matrix chat: the file AES-256-CTR encrypted on the device, the ciphertext uploaded to the account's own store under an mxc the gateway mints, the key inside the Megolm event; a received file is a share whose `mxc://` url `file download` fetches through the gateway, checks against its SHA-256 and decrypts into the attachments store). Since 1.2.0 `react` and `clear_reactions` go as Matrix reactions (one m.reaction inside Megolm per emoji, taken back by redaction). Forwards, locations and key backup are not in this version: `forward` and a location into an encrypted Matrix chat are refused with errorcode {MATRIX REFUSED forward|location}, never sent in clear. With the installation setting `matrix_e2e_enabled` at 0 nothing is advertised or registered and the gateway is refused. The module is inert in a build without tacky::olm. */
+export class MatrixWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** A Matrix user's devices. */
+    devices<T = MatrixDevice[]>(args: MatrixDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'devices', args);
+    }
+
+    /** The chat's members and their devices. */
+    members<T = MatrixMember[]>(args: MatrixMembersArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'members', args);
+    }
+
+    /** This device's Matrix identity. */
+    own_keys<T = MatrixOwnKeys>(args: MatrixOwnKeysArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'own_keys', args);
+    }
+
+    /** Re-emit an event. */
+    pull<T = string>(args: MatrixPullArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'pull', args);
+    }
+
+    /** Send m.room_key_request again for every pending session of the chat (to our own verified devices; the placeholders decrypt in place when one answers). Errorcode {MATRIX NO_CHAT} for a chat that is no Matrix chat. */
+    request_keys<T = string>(args: MatrixRequestKeysArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'request_keys', args);
+    }
+
+    /** New master, self-signing and user-signing keys, re-signed, re-uploaded, re-sealed. */
+    reset_cross_signing<T = string>(args: MatrixResetCrossSigningArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'reset_cross_signing', args);
+    }
+
+    /** Accept an incoming verification request. */
+    sas_accept<T = string>(args: MatrixSasAcceptArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_accept', args);
+    }
+
+    /** Cancel a verification (m.user). */
+    sas_cancel<T = string>(args: MatrixSasCancelArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_cancel', args);
+    }
+
+    /** The user says the emoji match. */
+    sas_match<T = string>(args: MatrixSasMatchArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_match', args);
+    }
+
+    /** The user says the emoji differ: cancelled m.mismatched_sas. */
+    sas_mismatch<T = string>(args: MatrixSasMismatchArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_mismatch', args);
+    }
+
+    /** Turn on encryption in the chat (m.room.encryption); a new DM is created encrypted. Errorcode {MATRIX FORBIDDEN} when our power level is below the room's. */
+    set_encrypted<T = string>(args: MatrixSetEncryptedArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'set_encrypted', args);
+    }
+
+    /** A Matrix chat's encryption. */
+    state<T = MatrixChatState>(args: MatrixStateArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'state', args);
+    }
+
+    /** Set a device's trust by hand: `verified` after comparing its Ed25519 key, `blocked` to withhold room keys from it (the sessions it had rotate), `unverified` to accept a changed key. */
+    trust(args: MatrixTrustArgs): void {
+        this.#backend.notify('matrix', 'trust', args);
+    }
+
+    /** Start an emoji verification: to-device to one device, or in-room in the DM when -device is absent. The rest is told as matrix <Sas>. Errorcode {MATRIX NO_CHAT} when -device is absent and there is no DM with them. */
+    verify_user<T = MatrixSas>(args: MatrixVerifyUserArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'verify_user', args);
+    }
+}
+
 /** The media backend calls run on (webrtc, datachannel, host or remote, one per process; tacky_type's -media-backend also takes auto) and the host backend's event channel. */
 export class MediaWire {
     readonly #backend: WireBackend;
@@ -10802,7 +11710,7 @@ export class MediaWire {
     }
 }
 
-/** XEP-0483 HTTP Online Meetings: a meeting on a web service (Jitsi, Galene, ...) requested from the account's server, and XEP-0482 invitations to it. Reserved since 1.1.6, not implemented: every method answers "not implemented: meetings <method> (XEP-0483; reserved in the API at 1.1.6)", nothing is sent and no disco feature is advertised. Joining a meeting is the host's: it opens the URL. */
+/** XEP-0483 HTTP Online Meetings, since 1.2.0 (reserved at 1.1.6): a meeting on a web service (Jitsi, Galene, ...) requested from the account's server, and XEP-0482 invitations to it with the XEP-0066 and body fallbacks. Joining a meeting is the host's: it opens the URL. An invitation from someone else arriving live is <Invited> (its row is stored as before, the body fallback); answers to ours are <Answered>, a withdrawn one <Retracted>; a call invite to a Muji room stays groupcall's. We advertise urn:xmpp:http:online-meetings:invite:0. Missing: the server's disco#items providers are not walked; invitations are remembered in memory only. */
 export class MeetingsWire {
     readonly #backend: WireBackend;
 
@@ -10810,37 +11718,37 @@ export class MeetingsWire {
         this.#backend = backend;
     }
 
-    /** Accept an invitation; the host then opens the meeting's URL. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings accept (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Accept an invitation (<accept id/> with its <external/> and <meeting/>); the host then opens the meeting's URL. */
     accept<T = string>(args: MeetingsAcceptArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'accept', args);
     }
 
-    /** Ask the server to set up an online meeting of a type it offers. Answers the Meeting; open its initiate_url first when it has one. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings create (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Ask the server to set up an online meeting of a type it offers (an IQ get of <query xmlns='urn:xmpp:http:online-meetings:0' type id><desc/></query>). Answers the Meeting; open its initiate_url first when it has one. A refusal (an unknown type, a name in use, a quota) reaches -onerror with the server's text, a quota's retry time after it. */
     create<T = Meeting>(args: MeetingsCreateArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'create', args);
     }
 
-    /** Invite a contact or a room to a meeting: an XEP-0482 invitation with the meeting's URL, and a body and OOB link for clients without it. Answers the invitation's message id. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings invite (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Invite a contact or a room to a meeting: an XEP-0482 <invite/> with <external uri/> and <meeting/>, and a body and OOB link for clients without it. Answers the invitation's message id. The URL must be https or a web+ protocol handler. */
     invite<T = string>(args: MeetingsInviteArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'invite', args);
     }
 
-    /** Tell the inviter the account left the meeting. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings leave (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Tell the inviter the account left the meeting (<left id/>). */
     leave<T = string>(args: MeetingsLeaveArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'leave', args);
     }
 
-    /** Decline an invitation. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings reject (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Decline an invitation (<reject id/>). */
     reject<T = string>(args: MeetingsRejectArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'reject', args);
     }
 
-    /** Withdraw an invitation the account sent. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings retract (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Withdraw an invitation the account sent (<retract id/>). */
     retract<T = string>(args: MeetingsRetractArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'retract', args);
     }
 
-    /** The meeting service types the account's server offers to create meetings with (its disco#info: urn:xmpp:http:online-meetings:initiate:0 and one urn:xmpp:http:online-meetings#<type> each); empty when it offers none. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings services (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    /** The meeting service types the account's server offers to create meetings with, asked of its disco#info (urn:xmpp:http:online-meetings:initiate:0 and one urn:xmpp:http:online-meetings#<type> each); empty when it offers none. */
     services<T = string[]>(args: MeetingsServicesArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'services', args);
     }
@@ -11045,7 +11953,7 @@ export class MessageWire {
     }
 }
 
-/** XEP-0277 Microblogging over XMPP (Deferred, version 0.6.5): posts as Atom entries on the account's urn:xmpp:microblog:0 PEP node, read by contacts through urn:xmpp:microblog:0+notify and by others through a subscription, each with a comments node urn:xmpp:microblog:0:comments/<id> linked from the entry. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: microblog <method> (XEP-0277; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature (no urn:xmpp:microblog:0+notify) is advertised. */
+/** XEP-0277 Microblogging over XMPP (Deferred, 0.6.5) as the microblog profile of XEP-0472 Pubsub Social Feed (0.2.1), with XEP-0470 Pubsub Attachments (0.2.0) for reactions and "noticed". A feed is any pubsub node holding Atom entries: a person's urn:xmpp:microblog:0 PEP node (their microblog, read by contacts through urn:xmpp:microblog:0+notify, which is advertised, and by anyone else through a subscription), or a node on a pubsub service (a community's feed, create_feed). Every method takes -jid and -node for the feed, the account's own microblog when left out. A post links a comments node of its own, urn:xmpp:microblog:0:comments/<id> on pubsub.<domain>, open to anyone's comments, and an attachments node urn:xmpp:pubsub-attachments:1/<the post's xmpp: URI> on the feed's service; the account follows both for its own posts and the comments of the posts it comments on. Nothing is stored here: posts, comments and attachments are read from the services and their notifications come as events. Reserved at 0.9.9-alpha6; implemented since 1.2.0 (urn:xmpp:microblog:0+notify and urn:xmpp:pubsub-social-feed:1 advertised). */
 export class MicroblogWire {
     readonly #backend: WireBackend;
 
@@ -11053,42 +11961,67 @@ export class MicroblogWire {
         this.#backend = backend;
     }
 
-    /** Publish a comment, an Atom entry naming the account as its author, on a post's comments node. Answers the comment's item id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog comment (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Every JID's XEP-0470 attachments on a post, read from its attachments node; an item whose id is no bare JID, or that the service stamps with another publisher, is left out. A post with no attachments node has none. */
+    attachments<T = MicroblogAttachment[]>(args: MicroblogAttachmentsArgs): Promise<T> {
+        return this.#backend.request<T>('microblog', 'attachments', args);
+    }
+
+    /** Comment on a post: an Atom entry naming the account as its author and answering the post (<thr:in-reply-to/>), published on the comments node the post links. The account then follows that node. Answers the comment's item id. */
     comment<T = string>(args: MicroblogCommentArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'comment', args);
     }
 
-    /** The comments on a post, oldest first, read from the comments node its <link rel='replies'/> names. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog comments (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The comments on a post, oldest first, read from the comments node its <link rel='replies'/> names. */
     comments<T = MicroblogPost[]>(args: MicroblogCommentsArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'comments', args);
     }
 
-    /** The posts on a microblog node, newest first: a contact's, or the account's own when -jid is left out. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog posts (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Make a community's feed: a node on a pubsub service with XEP-0472's base profile (pubsub#type urn:xmpp:pubsub-social-feed:1, persist_items, max_items max, notify_retract, send_last_published_item never) and itemreply publisher, so each item names who published it. Payloads are delivered with the notifications (deliver_payloads stays the service's default, true: the XEP's SHOULD false is left to the owner, and a payload-less notification is fetched). A service that will not take max_items max is asked again without it. Answers the node's name. Members and publishers are then pubsub set_affiliations' business. */
+    create_feed<T = string>(args: MicroblogCreateFeedArgs): Promise<T> {
+        return this.#backend.request<T>('microblog', 'create_feed', args);
+    }
+
+    /** A feed's metadata (XEP-0060 §5.4's pubsub#meta-data, XEP-0472 §5): its title, description, pubsub#type, access and publish models and owners. */
+    feed<T = MicroblogFeed>(args: MicroblogFeedArgs): Promise<T> {
+        return this.#backend.request<T>('microblog', 'feed', args);
+    }
+
+    /** The social feeds of a pubsub service (XEP-0472 §3): its nodes (disco#items, at most 64, comments and attachments nodes left out) whose pubsub#type is a social feed's (urn:xmpp:pubsub-social-feed:1, its gallery and stories profiles, urn:xmpp:microblog:0), each with its metadata, by title. */
+    feeds<T = MicroblogFeed[]>(args: MicroblogFeedsArgs): Promise<T> {
+        return this.#backend.request<T>('microblog', 'feeds', args);
+    }
+
+    /** The posts of a feed, newest first: a person's microblog (the account's own when -jid is left out) or any other feed. A feed that does not exist has none. */
     posts<T = MicroblogPost[]>(args: MicroblogPostsArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'posts', args);
     }
 
-    /** Publish a post on the account's urn:xmpp:microblog:0 PEP node as an Atom entry, with a comments node (urn:xmpp:microblog:0:comments/<id>) linked from it unless -comments 0. Given -id it replaces that post (an edit: the same item, a later <updated/>). Answers the item id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog publish (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Publish a post on a feed as an Atom entry (XEP-0472 §4.2): the account's own microblog by default, whose node is made or kept at -access with persist_items and max_items max through publish-options (configured and published again where the node differs). Unless -comments 0, a comments node urn:xmpp:microblog:0:comments/<id> is made on pubsub.<domain> (access and publish model open) and linked from the entry (<link rel='replies' title='comments'/>); a service that will not make it leaves the post without one. After it is published an attachments node is made for it on the feed's service (XEP-0470 §5.1; a service that makes its own refuses, which is fine), and the account follows both. Given -id it replaces that post, keeping its <published/> and its comments node (an edit). Answers the item id. */
     publish<T = string>(args: MicroblogPublishArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'publish', args);
     }
 
-    /** Retract one of the account's posts (with notify_retract, so subscribers drop it) and delete its comments node. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog retract (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Set the account's XEP-0470 attachments on a post: its reactions (emoji, each once, at most 32) and whether it has noticed the post (a "like"). The account's one item on the post's attachments node (its id the account's bare JID) is read, what is given replaced, and every attachment this library does not know kept, then published again; with nothing left it is retracted. A post whose publisher made no attachments node takes none: that is the error. */
+    react<T = string>(args: MicroblogReactArgs): Promise<T> {
+        return this.#backend.request<T>('microblog', 'react', args);
+    }
+
+    /** Retract a post (notify='true', so subscribers drop it) and delete its comments node and attachments node. */
     retract<T = string>(args: MicroblogRetractArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'retract', args);
     }
 
-    /** Retract one of the account's own comments from a post's comments node. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: microblog retract_comment (XEP-0277; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Retract one of the account's own comments from a post's comments node. */
     retract_comment<T = string>(args: MicroblogRetractCommentArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'retract_comment', args);
     }
 
-    /** Follow the microblog of an entity that is not a contact (a contact's arrives already, through urn:xmpp:microblog:0+notify): an explicit XEP-0060 subscription to its node, kept on the server. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog subscribe (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Follow a feed explicitly (XEP-0060 §6.1): a person who is not a contact (a contact's microblog arrives already, through urn:xmpp:microblog:0+notify) or a community's feed. Its posts come as <Post> and <Retracted>. Answers the subscription's state: subscribed or pending. */
     subscribe<T = string>(args: MicroblogSubscribeArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'subscribe', args);
     }
 
-    /** Stop following a microblog subscribe followed. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog unsubscribe (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Stop following a feed subscribe followed. */
     unsubscribe<T = string>(args: MicroblogUnsubscribeArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'unsubscribe', args);
     }
@@ -11212,7 +12145,7 @@ export class MoodWire {
     }
 }
 
-/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over urn:tacky:mtproto-e2e:0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. Since 1.2.0, experimental, the same chats run directly between two XMPP devices with no gateway (urn:tacky:mtproto-direct:0, docs/protocol/mtproto-direct-0.md: a "Telegram-style secret chat"): `start` on an ordinary contact, the chat jid <contact>/mtproto-<n> (local, never on the wire), ChatEntry `mtproto_direct`; every stanza an iq between the two devices' full JIDs (nothing archived, carbon-copied, stored offline or pushed), the DH group fixed (Telegram's prime, g 3), messages waiting on the sender while the peer's device is offline; no files yet ({MTPROTO REFUSED file}). `verify` records the user's comparison of the key, in both modes. The browser build has no module. */
+/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over urn:tacky:mtproto-e2e:0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. Since 1.2.0, experimental, the same chats run directly between two XMPP devices with no gateway (urn:tacky:mtproto-direct:0, docs/protocol/mtproto-direct-0.md: a "Telegram-style secret chat"): `start` on an ordinary contact, the chat jid <contact>/mtproto-<n> (local, never on the wire), ChatEntry `mtproto_direct`; every stanza an iq between the two devices' full JIDs (nothing archived, carbon-copied, stored offline or pushed), the DH group fixed (Telegram's prime, g 3), messages waiting on the sender while the peer's device is offline; files, stickers and GIFs as the ciphertext on the sender's own upload service, its url beside the seal, fetched by the peer when opened. `verify` records the user's comparison of the key, in both modes. The browser build has no module. */
 export class MtprotoWire {
     readonly #backend: WireBackend;
 
@@ -11309,12 +12242,12 @@ export class MucWire {
         this.#backend.notify('muc', 'answer_voice_request', args);
     }
 
-    /** Put a XEP-0317 hat on someone in a room (its `assign` command), one hat at a time. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc assign_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Put a XEP-0317 hat on someone in a room (its `assign` command), one hat at a time. Since 1.2.0. Runs the room's urn:xmpp:hats:commands:assign command with hats#jid and hats#uri; answers the room's note, "" when it gives none. ejabberd 26.09 lets the room's owners and admins. */
     assign_hat<T = string>(args: MucAssignHatArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'assign_hat', args);
     }
 
-    /** Who wears which XEP-0317 hat in a room (its `list-assigned` command): one Hat per JID and hat, `jid` set. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc assigned_hats (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Who wears which XEP-0317 hat in a room (its `list-assigned` command): one Hat per JID and hat, `jid` set. Since 1.2.0. Runs the room's urn:xmpp:hats:commands:list-assigned command; a refusal reaches the error in words. */
     assigned_hats<T = Hat[]>(args: MucAssignedHatsArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'assigned_hats', args);
     }
@@ -11324,7 +12257,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'cancel_config', args);
     }
 
-    /** Make a XEP-0317 hat in a room, or change the title or hue of the one with that URI (its `create` command); the room's admins and owners may. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc create_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Make a XEP-0317 hat in a room, or change the title or hue of the one with that URI (its `create` command); the room's admins and owners may. Since 1.2.0. Runs the room's urn:xmpp:hats:commands:create command with hats#uri, hats#title and hats#hue; answers the room's note, "" when it gives none. */
     create_hat<T = string>(args: MucCreateHatArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'create_hat', args);
     }
@@ -11334,7 +12267,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'create_instant', args);
     }
 
-    /** Make a XEP-0488 token invite to a room: the room (urn:xmpp:muc-token-invite:0) hands out a token that admits whoever presents it as the join's password, making them a member, and the answer is the xmpp: URI carrying it (xmpp:room@service?join;password=TOKEN), which any client can join by. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc create_invite_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Make a XEP-0488 token invite to a room: the room (urn:xmpp:muc-token-invite:0) hands out a token that admits whoever presents it as the join's password, making them a member, and the answer is the xmpp: URI carrying it (xmpp:room@service?join;password=TOKEN), which any client can join by. Since 1.2.0. Sends <request xmlns='urn:xmpp:muc-token-invite:0'/> (counter 1 unless reusable, delay from expires); refused without a round trip by a room whose disco#info answered without the feature, and a refusal (forbidden: the room keeps links to its admins, or muc#roomconfig_allowinvites is off) reaches the error in words. Neither Prosody 13 nor ejabberd 26.09 hands tokens out yet. */
     create_invite_link<T = string>(args: MucCreateInviteLinkArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'create_invite_link', args);
     }
@@ -11349,7 +12282,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'decline_invite', args);
     }
 
-    /** Remove a XEP-0317 hat from a room, and so from everyone who wore it (its `destroy` command). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc destroy_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Remove a XEP-0317 hat from a room, and so from everyone who wore it (its `destroy` command). Since 1.2.0. Runs the room's urn:xmpp:hats:commands:destroy command with hats#uri; answers the room's note, "" when it gives none. */
     destroy_hat<T = string>(args: MucDestroyHatArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'destroy_hat', args);
     }
@@ -11394,7 +12327,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'has_voice', args);
     }
 
-    /** The XEP-0317 hats a room has (its `list` command): the named roles beyond MUC's own it can put on an occupant. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc hats (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** The XEP-0317 hats a room has (its `list` command): the named roles beyond MUC's own it can put on an occupant. Since 1.2.0. Runs the room's urn:xmpp:hats:commands:list command (XEP-0050, executed and, where the room answers with a form, submitted); a refusal (the room has no hats, or keeps the list to its admins) reaches the error in words. */
     hats<T = Hat[]>(args: MucHatsArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'hats', args);
     }
@@ -11404,7 +12337,7 @@ export class MucWire {
         this.#backend.notify('muc', 'invite', args);
     }
 
-    /** The XEP-0488 token invites to a room that the account may revoke (its own; a moderator's may be everyone's), each with what is left of its limits. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc invite_links (XEP-0488; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** The XEP-0488 token invites to a room that the account may revoke (its own; a moderator's may be everyone's), each with what is left of its limits. Since 1.2.0. Sends <tokens/> and reads the room's listing. */
     invite_links<T = MucInviteLink[]>(args: MucInviteLinksArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'invite_links', args);
     }
@@ -11419,7 +12352,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'join', args);
     }
 
-    /** Join the room a XEP-0488 token invite URI names (xmpp:room@service?join;password=TOKEN), presenting its token as the join's password. Answers the room's bare JID once the room has taken us in, as join does. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc join_by_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Join the room a XEP-0488 token invite URI names (xmpp:room@service?join;password=TOKEN), presenting its token as the join's password. Answers the room's bare JID once the room has taken us in, as join does. Since 1.2.0. A join with the URI's password, so it works in any room the token is a password of; a room's <expired-token/> fails it with "The invite link has expired". */
     join_by_link<T = string>(args: MucJoinByLinkArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join_by_link', args);
     }
@@ -11499,7 +12432,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'reserved_nick', args);
     }
 
-    /** Withdraw a XEP-0488 token invite, so it admits no one more. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc revoke_invite_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Withdraw a XEP-0488 token invite, so it admits no one more. Since 1.2.0. Sends <revoke/> with the token; an unknown one answers "No such invite link". */
     revoke_invite_link<T = string>(args: MucRevokeInviteLinkArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'revoke_invite_link', args);
     }
@@ -11554,7 +12487,7 @@ export class MucWire {
         this.#backend.notify('muc', 'subject', args);
     }
 
-    /** Take a XEP-0317 hat off someone in a room (its `unassign` command). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc unassign_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Take a XEP-0317 hat off someone in a room (its `unassign` command). Since 1.2.0. Runs the room's urn:xmpp:hats:commands:unassign command with hats#jid and hats#uri; answers the room's note, "" when it gives none. */
     unassign_hat<T = string>(args: MucUnassignHatArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'unassign_hat', args);
     }
@@ -11675,12 +12608,12 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'account_jid', args);
     }
 
-    /** Apply a scanned XEP-0434 Trust Message URI, once the user confirmed it (XEP-0434 §8.1.1: a trust decision from a URI is the user's): each key it trusts becomes verified, each it distrusts untrusted, for the JID it names; with auto_trust on, the decisions then go out as XEP-0450 trust messages. Answers the device ids whose trust changed. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: omemo apply_trust_uri (XEP-0434; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Apply a scanned XEP-0434 Trust Message URI, once the user confirmed it (XEP-0434 §8.1.1: a trust decision from a URI is the user's): each key it trusts becomes verified, each it distrusts untrusted, for the JID it names; with auto_trust on, the decisions then go out as XEP-0450 trust messages. Answers the device ids whose trust changed. Reserved in the API at 1.1.6, implemented since 1.2.0: a key no device of the JID holds yet is kept and applied when that device first comes; each trust is `trust`'s, so with auto_trust on it goes out as a trust message. Errors: {OMEMO NOT_READY}, {OMEMO BAD_URI} for a URI that is not a Trust Message URI, names no JID or carries keys of another encryption than urn:xmpp:omemo:2. */
     apply_trust_uri<T = number[]>(args: OmemoApplyTrustUriArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'apply_trust_uri', args);
     }
 
-    /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo auto_trust (XEP-0450; reserved in the API at 0.9.9-alpha6)" and sends nothing; no disco feature is advertised and manual trust is unchanged. Until 2026-10-07 the module `autotrust`'s `enabled`. */
+    /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0 (0 unless set_auto_trust turned it on). Keys are OMEMO 2's: a device known under OMEMO 0.3 alone takes no part. A trust message from a device the user has not authenticated is kept and acted on once it is; one from a contact's device counts for that contact's own keys alone; one naming a key no device holds yet is applied when that device first comes. Trust messages in the archive are not read. No disco feature is advertised. Until 2026-10-07 the module `autotrust`'s `enabled`. */
     auto_trust<T = boolean>(args: OmemoAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'auto_trust', args);
     }
@@ -11760,7 +12693,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'room_status', args);
     }
 
-    /** Turn automatic trust management (see auto_trust) on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo set_auto_trust (XEP-0450; reserved in the API at 0.9.9-alpha6)" and sends nothing. Until 2026-10-07 the module `autotrust`'s `set_enabled`. */
+    /** Turn automatic trust management (see auto_trust) on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; turning it on acts on the trust messages kept from devices authenticated meanwhile. Until 2026-10-07 the module `autotrust`'s `set_enabled`. */
     set_auto_trust<T = string>(args: OmemoSetAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_auto_trust', args);
     }
@@ -11795,7 +12728,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'trust_list', args);
     }
 
-    /** A XEP-0434 Trust Message URI (xmpp:JID?trust-message;encryption=urn:xmpp:omemo:2;trust=HEX;...;distrust=HEX;...) naming the OMEMO 2 keys of jid the account trusts and distrusts, for the host to show as a QR code: XEP-0450's initial authentication, scanned by the user's other device or by the contact. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: omemo trust_uri (XEP-0434; reserved in the API at 1.1.6)" and sends nothing. */
+    /** A XEP-0434 Trust Message URI (xmpp:JID?trust-message;encryption=urn:xmpp:omemo:2;trust=HEX;...;distrust=HEX;...) naming the OMEMO 2 keys of jid the account trusts and distrusts, for the host to show as a QR code: XEP-0450's initial authentication, scanned by the user's other device or by the contact. Reserved in the API at 1.1.6, implemented since 1.2.0: the keys are the OMEMO 2 identities of the JID's devices the user verified (trust; for the account's own, this device's first) and refused (distrust). Errors: {OMEMO NOT_READY}, {OMEMO NO_DEVICES} when no OMEMO 2 key of the JID is authenticated or distrusted here. */
     trust_uri<T = string>(args: OmemoTrustUriArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust_uri', args);
     }
@@ -11885,7 +12818,7 @@ export class OtrWire {
     }
 }
 
-/** XEP-0518 Payment Required (Experimental, urn:xmpp:payment:0): a service that charges for something -- a room's entry fee, a bot's per-message charge, a server's anti-spam deposit or registration cost -- refuses the stanza with an invoice; the user pays out of band through one of its options, and the stanza is retried carrying the proof. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: payment <method> (XEP-0518; reserved in the API at 0.9.9-alpha6)", nothing is sent or held and no disco feature (urn:xmpp:payment:0, #invoice-request, #receipt) is advertised. */
+/** XEP-0518 Payment Required (Experimental, urn:xmpp:payment:0), as the payer, since 1.2.0 (reserved at 0.9.9-alpha6): a service that charges for something -- a room's entry fee, a bot's per-message charge, a server's anti-spam deposit or registration cost -- refuses a message, presence or IQ of ours with an invoice; it is held under its session and told as <InvoiceRequired> (a refused message's row fails with fail_reason `payment-required`); the user pays out of band through one of its options (Tacky never opens or parses a payment URI), and `pay` retries the refused stanza carrying the proof. Nothing is paid or retried unasked. We advertise urn:xmpp:payment:0. Missing: invoices are held in memory only (a restart forgets them), an IQ's retry is written again and its answer reaches no caller, and XEP-0158's payment field in a CAPTCHA form is not read. */
 export class PaymentWire {
     readonly #backend: WireBackend;
 
@@ -11893,28 +12826,28 @@ export class PaymentWire {
         this.#backend = backend;
     }
 
-    /** Drop a held invoice unpaid; the stanza it refused is not retried. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment dismiss (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Drop a held invoice unpaid (or a paid one still waiting); the stanza it refused is not retried. */
     dismiss<T = string>(args: PaymentDismissArgs): Promise<T> {
         return this.#backend.request<T>('payment', 'dismiss', args);
     }
 
-    /** Ask an entity for an invoice before anything is refused (<get-invoice service target/>, an IQ get to an entity advertising urn:xmpp:payment:0#invoice-request); the answer is held as the others are. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment get_invoice (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Ask an entity for an invoice before anything is refused (<get-invoice service target/>, an IQ get to an entity advertising urn:xmpp:payment:0#invoice-request); the answer is held as the others are, and `pay` on it puts the payment on the next stanza sent to the target. An entity that does not do it answers an error, passed on with its text. */
     get_invoice<T = Invoice>(args: PaymentGetInvoiceArgs): Promise<T> {
         return this.#backend.request<T>('payment', 'get_invoice', args);
     }
 
-    /** The invoices held for the account, still unpaid: each refused stanza waiting for `pay` or `dismiss`, and each `get_invoice` answer. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment invoices (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The invoices held for the account, unpaid and not expired: each refused stanza waiting for `pay` or `dismiss`, and each `get_invoice` answer. Held in memory: a restart forgets them. */
     invoices<T = Invoice[]>(args: PaymentInvoicesArgs): Promise<T> {
         return this.#backend.request<T>('payment', 'invoices', args);
     }
 
-    /** Retry the stanza the invoice refused, carrying <payment session><proof type>...</proof></payment> once the user has paid through one of its options; the invoice is held until the service grants it (a <Receipt> may follow) or answers payment-pending (<PaymentPending>). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment pay (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Retry the stanza the invoice refused, carrying <payment session><proof type>...</proof></payment>, once the user has paid through one of its options: a message row of ours goes again under its id (back to pending, as `message resend`), a room join is made again, anything else is written again as it went; for an invoice `get_invoice` answered, the next stanza to its target carries the payment. A retry answered payment-pending is <PaymentPending> and goes again by itself after its retry-after; one refused again is <InvoiceRequired> again with the reason; a <Receipt> ends it. An unknown session, or one past its expiry, is an error. */
     pay<T = string>(args: PaymentPayArgs): Promise<T> {
         return this.#backend.request<T>('payment', 'pay', args);
     }
 }
 
-/** Polls in a chat (urn:tacky:poll:0, docs/protocol/poll-0.md; implemented since 1.1.5, reserved at 0.9.9-alpha6). A poll is a message with content type `poll` (MessageContent.poll) and a fallback body listing its options; votes are bodyless messages naming it, folded into it like reactions (the last per voter wins, an empty one withdraws; a room's by occupant id, refused without one), never rows, unread or notified; its author's corrections close it or bring its <results/> (a gateway's tally). Each change is announced as <Updated> and the row's `message <Edited>`. The disco feature urn:tacky:poll:0 is advertised. */
+/** Polls in a chat, since 1.2.0 the Fluux protocol (urn:fluux:poll:0, ProcessOne's, docs/protocol/poll-fluux-0.md), which replaced libtacky's urn:tacky:poll:0 of 1.1.5 (reserved at 0.9.9-alpha6). A poll is a message with content type `poll` (MessageContent.poll) and a fallback body listing its options with their emojis; a vote is the voter's XEP-0444 reactions on it, tallied per voter (a room's by occupant id, refused without one); its creator closes it with a <poll-closed/> message carrying the tally, which is a row of its own and closes the poll once checked against it; the creator's client answers <poll-results/> queries. Rooms are the protocol's scope; a 1:1 chat carries the same elements (an extension: Fluux Messenger shows polls in rooms only). Each change is announced as <Updated> and the row's `message <Edited>`. The disco feature urn:fluux:poll:0 is advertised. */
 export class PollsWire {
     readonly #backend: WireBackend;
 
@@ -11922,17 +12855,22 @@ export class PollsWire {
         this.#backend = backend;
     }
 
-    /** Close a poll of ours: a correction of it (XEP-0308) with closed='1'; it takes no more votes. */
+    /** Close a poll of ours (since 1.2.0 the Fluux protocol): a <poll-closed/> message naming it, with the tally as it stands and a fallback body; it takes no more votes. */
     close<T = string>(args: PollsCloseArgs): Promise<T> {
         return this.#backend.request<T>('polls', 'close', args);
     }
 
-    /** Send a poll: 2 to 12 options of at most 100 characters, a question of at most 300. Answers the stored row's timestamp; the poll's id (Poll.id) is in its content once known (in a room, after its reflection). */
+    /** Ask the poll's creator for its tally (a <poll-results/> IQ to the creator's real JID, which the room must show); the answer counts while no reaction comes after it, and closes the poll when the creator says it is closed. Answers the Poll as it then stands; for a poll of ours, at once. Refused in a 1:1 chat. */
+    results<T = Poll>(args: PollsResultsArgs): Promise<T> {
+        return this.#backend.request<T>('polls', 'results', args);
+    }
+
+    /** Send a poll (since 1.2.0 the Fluux protocol): 2 to 20 options of at most 100 characters, a question of at most 300, a description of at most 1024; each option has its emoji, 1️⃣ to 9️⃣ by default (so at most 9 options without -emojis). Answers the stored row's timestamp; the poll's id (Poll.id) is in its content once known (in a room, after its reflection). */
     send<T = TimestampUs>(args: PollsSendArgs): Promise<T> {
         return this.#backend.request<T>('polls', 'send', args);
     }
 
-    /** Vote in a poll, replacing our earlier vote: a bodyless message naming the poll, inside the OMEMO envelope in an encrypted chat. Refused for a closed poll, choices out of range or more than one where the poll is not multiple. */
+    /** Vote in a poll, replacing our earlier vote (since 1.2.0 the Fluux protocol): our XEP-0444 reactions on it become the chosen options' emojis beside our other reactions, which stay. Refused for a closed poll, one past its deadline, choices out of range or more than one where the poll takes one. */
     vote<T = string>(args: PollsVoteArgs): Promise<T> {
         return this.#backend.request<T>('polls', 'vote', args);
     }
@@ -11979,6 +12917,80 @@ export class PresenceWire {
     /** Set our own XEP-0319 idle time, sent with our presence from now on. Not kept across restarts: a host sets it again when it knows the user is idle. */
     set_idle<T = string>(args: PresenceSetIdleArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'set_idle', args);
+    }
+}
+
+/** XEP-0060 Publish-Subscribe, the generic client: subscriptions, nodes, items and affiliations on any pubsub service or PEP service (since 1.2.0). libtacky's own PEP data (avatars, bookmarks, OMEMO, stickers, ...) is its modules' business; this module is for what a host follows or keeps itself, a community's feed on pubsub.<domain> say, whose notifications come as <Notification>. */
+export class PubsubWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** A node's affiliations (XEP-0060 §8.9), for its owner. */
+    affiliations<T = PubsubAffiliation[]>(args: PubsubAffiliationsArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'affiliations', args);
+    }
+
+    /** A node's configuration form (XEP-0060 §8.2), for its owner. */
+    configuration<T = DataForm>(args: PubsubConfigurationArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'configuration', args);
+    }
+
+    /** Create a node (XEP-0060 §8.1), with a configuration when given (§8.1.3, the pubsub#node_config form, each field's value one string). Without -node the service makes an instant node and names it. Answers the node's name. */
+    create<T = string>(args: PubsubCreateArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'create', args);
+    }
+
+    /** Delete a node the account owns (XEP-0060 §8.4); its subscribers are told. Forgets the account's own subscription to it. */
+    delete<T = string>(args: PubsubDeleteArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'delete', args);
+    }
+
+    /** Read a node's items (XEP-0060 §6.5): the newest -max with -max alone (max_items), a page with -before or -after (XEP-0059 RSM, where the service pages), or the items named by -ids. */
+    items<T = PubsubItems>(args: PubsubItemsArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'items', args);
+    }
+
+    /** Publish an item (XEP-0060 §7.1), with publish-options when given (§7.1.5). On the account's own PEP service a node whose configuration differs is configured to the options and the item published again, as libtacky's own PEP data is. Answers the item's id, the service's when it chose one. */
+    publish<T = string>(args: PubsubPublishArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'publish', args);
+    }
+
+    /** Remove every item of a node the account owns (XEP-0060 §8.5). */
+    purge<T = string>(args: PubsubPurgeArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'purge', args);
+    }
+
+    /** Retract an item (XEP-0060 §7.2), telling the subscribers unless -notify is false. */
+    retract<T = string>(args: PubsubRetractArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'retract', args);
+    }
+
+    /** Change affiliations of a node the account owns (XEP-0060 §8.9.2): owner, publisher, publish-only, member, none or outcast per JID. */
+    set_affiliations<T = string>(args: PubsubSetAffiliationsArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'set_affiliations', args);
+    }
+
+    /** Change a node's configuration (XEP-0060 §8.2.4): its form is read, the values filled in and the form sent back; a field the form lacks is sent as given. */
+    set_configuration<T = string>(args: PubsubSetConfigurationArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'set_configuration', args);
+    }
+
+    /** Subscribe the account's bare JID to a node (XEP-0060 §6.1). The subscription is kept by the service and remembered here, so the node's notifications reach the host as <Notification> (or the module whose kind of node it is). Answers the subscription as the service states it: subscribed, pending (the owner must approve) or unconfigured. */
+    subscribe<T = PubsubSubscription>(args: PubsubSubscribeArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'subscribe', args);
+    }
+
+    /** The account's subscriptions on a service (XEP-0060 §5.6), or to one node of it. What the service lists replaces what is remembered here for that service. */
+    subscriptions<T = PubsubSubscription[]>(args: PubsubSubscriptionsArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'subscriptions', args);
+    }
+
+    /** Cancel the account's subscription to a node (XEP-0060 §6.2). A service answering that there is none (not-subscribed, item-not-found) counts as done. */
+    unsubscribe<T = string>(args: PubsubUnsubscribeArgs): Promise<T> {
+        return this.#backend.request<T>('pubsub', 'unsubscribe', args);
     }
 }
 
@@ -12039,7 +13051,7 @@ export class RegisterWire {
         this.#backend.notify('register', 'connect', args);
     }
 
-    /** Ask the account's server to set an account aside for someone (XEP-0401, its urn:xmpp:invite#create-account ad-hoc command) and answer the xmpp: URI it hands back (xmpp:user@server?register;preauth=...), with which they register exactly that account. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: register create_account (XEP-0401; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Ask the account's server to set an account aside for someone (XEP-0401, its urn:xmpp:invite#create-account ad-hoc command) and answer the xmpp: URI it hands back (xmpp:user@server?register;preauth=...), with which they register exactly that account. Since 1.2.0. Runs urn:xmpp:invite#create-account, sending its form back filled (username, roster-subscription) under the server's session, and reads the invitation's uri. ejabberd 26.09 lets the users its access_create_account rule names; Prosody 13 keeps it to its admins. */
     create_account<T = string>(args: RegisterCreateAccountArgs): Promise<T> {
         return this.#backend.request<T>('register', 'create_account', args);
     }
@@ -12049,7 +13061,7 @@ export class RegisterWire {
         return this.#backend.request<T>('register', 'form', args);
     }
 
-    /** Ask the account's server for an account invitation (XEP-0401, its urn:xmpp:invite#invite ad-hoc command) and answer the xmpp: URI it hands back (a XEP-0445 xmpp:inviter@server?roster;preauth=...;ibr=y), with which someone registers an account on that server and is added to the inviter's roster. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: register invite (XEP-0401; reserved in the API at 0.9.9-alpha6)" and sends nothing. A skeleton since 1.1.6 (tacky/xmpp/invite.tcl): the command, its request and the reading of the answer exist, unused. */
+    /** Ask the account's server for an account invitation (XEP-0401, its urn:xmpp:invite#invite ad-hoc command) and answer the xmpp: URI it hands back (a XEP-0445 xmpp:inviter@server?roster;preauth=...;ibr=y), with which someone registers an account on that server and is added to the inviter's roster. Since 1.2.0. Runs urn:xmpp:invite#invite at the account's server through the account's XEP-0050 commands and reads the invitation form's uri (FORM_TYPE urn:xmpp:invite#invitation, or none, as Prosody writes it); a refusal reaches the error in words. ejabberd 26.09 (mod_invites) and Prosody 13 (mod_invites_adhoc, allow_user_invites) hand them out. */
     invite<T = string>(args: RegisterInviteArgs): Promise<T> {
         return this.#backend.request<T>('register', 'invite', args);
     }
@@ -12227,7 +13239,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. `offline` (`0` or `1`, unset is `0`, since 1.1.5): the installation touches no network. Written `1`, every account with a stream up first disables its declared push targets on the server (`push set_target`'s, XEP-0357 `disable`, waiting at most 2 s for the answers; the targets stay declared and the device's token is untouched, and the first fresh session after going back online enables them again, an account's that was down at the time included), then ends what it has going (calls hang up, transfers fail, requests still out are answered `offline`) and closes its stream, its row left enabled and its outbox kept for the next connect; while it stays `1` no account dials (an account enabled meanwhile, `conn resume`, `network_changed`, `set_online`, the connect at unlock included), `register connect` and `account link_device` fail `offline` and every HTTP exchange of the backend (`http`, `file` downloads and uploads, an avatar or a sticker by url) fails `offline` before it starts. Written `0`, every enabled account whose stream is down dials. Kept in the store, so a process started later holds it from its first connect. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `happy_eyeballs` (`1` on, unset or anything else off, since 1.2.0): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, read at each connect. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream of the session (no server known to the rigs does yet). `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, unset is `1`, since 1.2.0): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -12276,7 +13288,46 @@ export class SettingWire {
     }
 }
 
-/** XEP-0503 Server-side Spaces: named groups of rooms kept on the account's server, as communities; a room in one names it in its chat-list row (ChatEntry.space). Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: spaces <method> (XEP-0503; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature is advertised. */
+/** Signal chats through a gateway, end to end on the device (urn:tacky:signal-e2e:0, docs/protocol/signal-e2e-0.md): the gateway is a key-less courier that holds a linked device's Signal service credentials and relays envelopes; the device holds the account's identity keys, its pre-keys and every session and runs the Signal Protocol itself (X3DH and the Double Ratchet, message version 3, over tacky::omemo's ratchet; the protocol layer is tacky::xmpp::signal). A skeleton since 1.2.0, not implemented: every method answers "not implemented: signal <method> (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)", nothing is sent and urn:tacky:signal-e2e:0 is not advertised. */
+export class SignalWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The Signal devices of a peer this device knows, each with whether a session exists. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal devices (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)" and sends nothing. */
+    devices<T = SignalDevice[]>(args: SignalDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('signal', 'devices', args);
+    }
+
+    /** The safety number of a peer: the 60 digits both sides compare (libsignal's displayable fingerprint over both identity keys and service ids), and the peer's identity key. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal fingerprint (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)" and sends nothing. */
+    fingerprint<T = SignalSafetyNumber>(args: SignalFingerprintArgs): Promise<T> {
+        return this.#backend.request<T>('signal', 'fingerprint', args);
+    }
+
+    /** Link this device to the user's Signal account as a new linked device through the gateway G: answers the sgnl://linkdevice URI (the provisioning address and our ephemeral key) for the user's phone to scan as a QR code; signal <State> follows as the phone provisions us. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal link (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)" and sends nothing. */
+    link<T = string>(args: SignalLinkArgs): Promise<T> {
+        return this.#backend.request<T>('signal', 'link', args);
+    }
+
+    /** Where the account's Signal link stands: linked or not, through which gateway, as which Signal account and device. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal status (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)" and sends nothing. */
+    status<T = SignalStatus>(args: SignalStatusArgs): Promise<T> {
+        return this.#backend.request<T>('signal', 'status', args);
+    }
+
+    /** Unlink this device: the gateway removes the linked device from the Signal account; the keys and sessions here are wiped, the rows kept. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal unlink (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)" and sends nothing. */
+    unlink<T = string>(args: SignalUnlinkArgs): Promise<T> {
+        return this.#backend.request<T>('signal', 'unlink', args);
+    }
+
+    /** Record the user's comparison of a peer's safety number (verified, or not any more). Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal verify (urn:tacky:signal-e2e:0; reserved in the API at 1.2.0)" and sends nothing. */
+    verify<T = string>(args: SignalVerifyArgs): Promise<T> {
+        return this.#backend.request<T>('signal', 'verify', args);
+    }
+}
+
+/** XEP-0503 Server-side Spaces, since 1.2.0 (reserved at 0.9.9-alpha6): named groups of rooms kept as pubsub nodes (pubsub#type urn:xmpp:spaces:0) on the account's server's pubsub service (pubsub.<domain>), as communities. A space's JID is SERVICE/NODE, the service's JID with the node as its resource; the methods take the node's xmpp: URI (xmpp:service?;node=NODE) too. A refusal is the service's, in words; nothing is advertised. */
 export class SpacesWire {
     readonly #backend: WireBackend;
 
@@ -12284,37 +13335,37 @@ export class SpacesWire {
         this.#backend = backend;
     }
 
-    /** Put a room in a space the account may publish to (a XEP-0402 conference item on the space's node). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: spaces add_room (XEP-0503; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Put a room in a space the account may publish to (a XEP-0402 conference item on the space's node). Since 1.2.0. Publishes the room as a XEP-0402 <conference/> item whose id is the room's JID; answers "". The service lets its publishers (the owner) only. */
     add_room<T = string>(args: SpacesAddRoomArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'add_room', args);
     }
 
-    /** Create a space on the account's server, the account its owner. Answers the space's JID. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces create (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Create a space on the account's server, the account its owner. Answers the space's JID. Since 1.2.0. Creates node space-<random> with pubsub#type urn:xmpp:spaces:0, persistent items, retract notifications, publish model publishers, access model open (authorize when private) and pubsub#title the name, then subscribes the account to it. */
     create<T = string>(args: SpacesCreateArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'create', args);
     }
 
-    /** Delete a space the account owns: its node goes, its rooms are left as they are. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: spaces delete (XEP-0503; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Delete a space the account owns: its node goes, its rooms are left as they are. Since 1.2.0. The owner's <delete/> of the node; answers "". */
     delete<T = string>(args: SpacesDeleteArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'delete', args);
     }
 
-    /** Join a space. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces join (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Join a space. Since 1.2.0. Subscribes the account's bare JID to the space's node and answers the subscription's state: subscribed, or pending in a private space until its owner lets us in. */
     join<T = string>(args: SpacesJoinArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'join', args);
     }
 
-    /** Leave a space; its rooms are left as they are. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces leave (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Leave a space; its rooms are left as they are. Since 1.2.0. Unsubscribes the account's bare JID; answers "". */
     leave<T = string>(args: SpacesLeaveArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'leave', args);
     }
 
-    /** The spaces the account belongs to. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces list (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The spaces the account belongs to. Since 1.2.0. Asks the service for the account's subscriptions and affiliations (XEP-0060), then each node's disco#info (a node whose pubsub#type is not urn:xmpp:spaces:0 is left out) and items; at most 200. */
     list<T = Space[]>(args: SpacesListArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'list', args);
     }
 
-    /** Take a room out of a space (its item retracted); the room itself is untouched. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: spaces remove_room (XEP-0503; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    /** Take a room out of a space (its item retracted); the room itself is untouched. Since 1.2.0. Retracts the room's item, notifying the subscribers; answers "". */
     remove_room<T = string>(args: SpacesRemoveRoomArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'remove_room', args);
     }
@@ -12517,7 +13568,7 @@ export class StorageWire {
     }
 }
 
-/** XEP-0501 Pubsub Stories over XEP-0472 Pubsub Social Feed: short-lived media posts on the account's own PEP stories node, uploaded with XEP-0363, received from contacts with +notify, and retracted when they expire. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: stories <method> (XEP-0501; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature (no +notify) is advertised. */
+/** XEP-0501 Pubsub Stories (0.2.0) over XEP-0472 Pubsub Social Feed: short-lived media posts on the account's own PEP node urn:xmpp:pubsub-social-feed:stories:0, each an Atom entry with one enclosure uploaded with XEP-0363, received from contacts through the node's +notify (advertised) and kept until they expire. Reserved at 0.9.9-alpha6; implemented since 1.2.0. The account's own stories are retracted by libtacky when they expire (their expiry kept, so a restart retracts what expired meanwhile); viewed state is this device's. */
 export class StoriesWire {
     readonly #backend: WireBackend;
 
@@ -12525,22 +13576,22 @@ export class StoriesWire {
         this.#backend = backend;
     }
 
-    /** Retract one of the account's own stories before it expires. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories delete (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Retract one of the account's own stories before it expires (notify, so contacts drop it). */
     delete<T = string>(args: StoriesDeleteArgs): Promise<T> {
         return this.#backend.request<T>('stories', 'delete', args);
     }
 
-    /** The stories not yet expired: one contact's, or every contact's and the account's own when -jid is left out, newest first. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories list (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The stories not yet expired, newest first: one person's, read from their node, or, when -jid is left out, every contact's kept here (from notifications and earlier reads) and the account's own, read from its node. */
     list<T = Story[]>(args: StoriesListArgs): Promise<T> {
         return this.#backend.request<T>('stories', 'list', args);
     }
 
-    /** Mark a story viewed, on every device of the account. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories mark_viewed (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Mark a story viewed on this device (Story.viewed); the account's other devices are not told. */
     mark_viewed<T = string>(args: StoriesMarkViewedArgs): Promise<T> {
         return this.#backend.request<T>('stories', 'mark_viewed', args);
     }
 
-    /** Upload a file and publish it as a story. Answers the story's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories publish (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Upload a file (XEP-0363) and publish it as a story on the account's stories node (publish-options: access model presence, persist_items, max_items max). It is retracted when it expires. Answers the story's id. */
     publish<T = string>(args: StoriesPublishArgs): Promise<T> {
         return this.#backend.request<T>('stories', 'publish', args);
     }
@@ -12697,7 +13748,7 @@ export class VideoWire {
     }
 }
 
-/** XEP-0491 WebXDC apps in a chat, reserved at 0.9.9-alpha6 and not implemented: every method fails with "not implemented: ... (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and advertises no disco feature. Its storage is already there: the tables webxdc_update (an instance's state updates, numbered per instance in arrival order, with sender, payload, info, document and summary) and webxdc_instance (document, summary and max_serial, what a launcher shows), which `message clear_history` already clears with the chat. An app is a .xdc file share whose message id is the instance's app_id; its state updates are XEP-0491 messages naming it, handed to the host's sandbox in serial order. */
+/** XEP-0491 WebXDC apps in a chat, since 1.2.0 (reserved at 0.9.9-alpha6, a skeleton in 1.1.6). An app is a .xdc file share whose message carries a <thread/>: that thread is the instance's app_id. A received app is an ordinary Message whose `media` names `webxdc` (beside `file`) and whose `thread` is the app_id. Its state updates are XEP-0491 messages of the thread (<x xmlns='urn:xmpp:webxdc:0'/>: document, summary, the XEP-0335 JSON payload, the info as the body), never chat rows: each is filed in the webxdc_update table, numbered per instance in arrival order, deduplicated on its message id and sender, and told as <Update>; `message clear_history` clears them with the chat. Realtime data (XEP-0491 section 8) is told live as <Realtime> and never stored. Missing: updates and realtime data go in the clear, in an OMEMO chat too; the host renders and sandboxes the app. */
 export class WebxdcWire {
     readonly #backend: WireBackend;
 
@@ -12705,22 +13756,22 @@ export class WebxdcWire {
         this.#backend = backend;
     }
 
-    /** Send a WebXDC app (.xdc) to a chat, starting an instance. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_app (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the instance's app_id: the widget message's <thread/> (XEP-0491 names an instance by its thread). */
+    /** Send a WebXDC app (.xdc) to a chat, starting an instance: the file goes as `message send_file` sends one (its row, upload and events), its media type application/webxdc+zip, under a fresh <thread/>, the instance's app_id. Answers the app_id (a UUID, the widget message's <thread/>) once the file's row is stored; the upload goes on as a file's does. Since 1.2.0 (reserved at 0.9.9-alpha6). */
     send_app<T = string>(args: WebxdcSendAppArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_app', args);
     }
 
-    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 §5): a headline message with no-store, never archived or stored. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: webxdc send_realtime (XEP-0491; reserved in the API at 1.1.6)" and sends nothing. */
+    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 section 8): a headline message (a groupchat one in a room) of the instance's thread with <no-store/> and the data in base64, never archived or stored. Answers the message's id. */
     send_realtime<T = string>(args: WebxdcSendRealtimeArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_realtime', args);
     }
 
-    /** Send a state update of an app instance to the chat. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_update (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Send a state update of an app instance to the chat: a message of the instance's thread carrying <x xmlns='urn:xmpp:webxdc:0'/> with the payload in XEP-0335 <json/>, the document and summary, and the info as its body. It is filed as ours at once (<Update>). Answers the message's id. */
     send_update<T = string>(args: WebxdcSendUpdateArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_update', args);
     }
 
-    /** An app instance's state updates, in serial order. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc updates (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** An app instance's state updates, ours and the peers', in serial order. */
     updates<T = WebxdcUpdate[]>(args: WebxdcUpdatesArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'updates', args);
     }
@@ -13779,6 +14830,71 @@ export class MamTell {
     }
 }
 
+/** `matrix` with every method sent as a notify (no token, no reply). */
+export class MatrixTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    devices(args: MatrixDevicesArgs): void {
+        this.#backend.notify('matrix', 'devices', args);
+    }
+
+    members(args: MatrixMembersArgs): void {
+        this.#backend.notify('matrix', 'members', args);
+    }
+
+    own_keys(args: MatrixOwnKeysArgs): void {
+        this.#backend.notify('matrix', 'own_keys', args);
+    }
+
+    pull(args: MatrixPullArgs): void {
+        this.#backend.notify('matrix', 'pull', args);
+    }
+
+    request_keys(args: MatrixRequestKeysArgs): void {
+        this.#backend.notify('matrix', 'request_keys', args);
+    }
+
+    reset_cross_signing(args: MatrixResetCrossSigningArgs): void {
+        this.#backend.notify('matrix', 'reset_cross_signing', args);
+    }
+
+    sas_accept(args: MatrixSasAcceptArgs): void {
+        this.#backend.notify('matrix', 'sas_accept', args);
+    }
+
+    sas_cancel(args: MatrixSasCancelArgs): void {
+        this.#backend.notify('matrix', 'sas_cancel', args);
+    }
+
+    sas_match(args: MatrixSasMatchArgs): void {
+        this.#backend.notify('matrix', 'sas_match', args);
+    }
+
+    sas_mismatch(args: MatrixSasMismatchArgs): void {
+        this.#backend.notify('matrix', 'sas_mismatch', args);
+    }
+
+    set_encrypted(args: MatrixSetEncryptedArgs): void {
+        this.#backend.notify('matrix', 'set_encrypted', args);
+    }
+
+    state(args: MatrixStateArgs): void {
+        this.#backend.notify('matrix', 'state', args);
+    }
+
+    trust(args: MatrixTrustArgs): void {
+        this.#backend.notify('matrix', 'trust', args);
+    }
+
+    verify_user(args: MatrixVerifyUserArgs): void {
+        this.#backend.notify('matrix', 'verify_user', args);
+    }
+}
+
 /** `media` with every method sent as a notify (no token, no reply). */
 export class MediaTell {
     readonly #backend: WireBackend;
@@ -14018,6 +15134,10 @@ export class MicroblogTell {
         this.#backend = backend;
     }
 
+    attachments(args: MicroblogAttachmentsArgs): void {
+        this.#backend.notify('microblog', 'attachments', args);
+    }
+
     comment(args: MicroblogCommentArgs): void {
         this.#backend.notify('microblog', 'comment', args);
     }
@@ -14026,12 +15146,28 @@ export class MicroblogTell {
         this.#backend.notify('microblog', 'comments', args);
     }
 
+    create_feed(args: MicroblogCreateFeedArgs): void {
+        this.#backend.notify('microblog', 'create_feed', args);
+    }
+
+    feed(args: MicroblogFeedArgs): void {
+        this.#backend.notify('microblog', 'feed', args);
+    }
+
+    feeds(args: MicroblogFeedsArgs): void {
+        this.#backend.notify('microblog', 'feeds', args);
+    }
+
     posts(args: MicroblogPostsArgs): void {
         this.#backend.notify('microblog', 'posts', args);
     }
 
     publish(args: MicroblogPublishArgs): void {
         this.#backend.notify('microblog', 'publish', args);
+    }
+
+    react(args: MicroblogReactArgs): void {
+        this.#backend.notify('microblog', 'react', args);
     }
 
     retract(args: MicroblogRetractArgs): void {
@@ -14737,6 +15873,10 @@ export class PollsTell {
         this.#backend.notify('polls', 'close', args);
     }
 
+    results(args: PollsResultsArgs): void {
+        this.#backend.notify('polls', 'results', args);
+    }
+
     send(args: PollsSendArgs): void {
         this.#backend.notify('polls', 'send', args);
     }
@@ -14780,6 +15920,67 @@ export class PresenceTell {
 
     set_idle(args: PresenceSetIdleArgs): void {
         this.#backend.notify('presence', 'set_idle', args);
+    }
+}
+
+/** `pubsub` with every method sent as a notify (no token, no reply). */
+export class PubsubTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    affiliations(args: PubsubAffiliationsArgs): void {
+        this.#backend.notify('pubsub', 'affiliations', args);
+    }
+
+    configuration(args: PubsubConfigurationArgs): void {
+        this.#backend.notify('pubsub', 'configuration', args);
+    }
+
+    create(args: PubsubCreateArgs): void {
+        this.#backend.notify('pubsub', 'create', args);
+    }
+
+    delete(args: PubsubDeleteArgs): void {
+        this.#backend.notify('pubsub', 'delete', args);
+    }
+
+    items(args: PubsubItemsArgs): void {
+        this.#backend.notify('pubsub', 'items', args);
+    }
+
+    publish(args: PubsubPublishArgs): void {
+        this.#backend.notify('pubsub', 'publish', args);
+    }
+
+    purge(args: PubsubPurgeArgs): void {
+        this.#backend.notify('pubsub', 'purge', args);
+    }
+
+    retract(args: PubsubRetractArgs): void {
+        this.#backend.notify('pubsub', 'retract', args);
+    }
+
+    set_affiliations(args: PubsubSetAffiliationsArgs): void {
+        this.#backend.notify('pubsub', 'set_affiliations', args);
+    }
+
+    set_configuration(args: PubsubSetConfigurationArgs): void {
+        this.#backend.notify('pubsub', 'set_configuration', args);
+    }
+
+    subscribe(args: PubsubSubscribeArgs): void {
+        this.#backend.notify('pubsub', 'subscribe', args);
+    }
+
+    subscriptions(args: PubsubSubscriptionsArgs): void {
+        this.#backend.notify('pubsub', 'subscriptions', args);
+    }
+
+    unsubscribe(args: PubsubUnsubscribeArgs): void {
+        this.#backend.notify('pubsub', 'unsubscribe', args);
     }
 }
 
@@ -15026,6 +16227,39 @@ export class SettingTell {
 
     untrust_certificate(args: SettingUntrustCertificateArgs): void {
         this.#backend.notify('setting', 'untrust_certificate', args);
+    }
+}
+
+/** `signal` with every method sent as a notify (no token, no reply). */
+export class SignalTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    devices(args: SignalDevicesArgs): void {
+        this.#backend.notify('signal', 'devices', args);
+    }
+
+    fingerprint(args: SignalFingerprintArgs): void {
+        this.#backend.notify('signal', 'fingerprint', args);
+    }
+
+    link(args: SignalLinkArgs): void {
+        this.#backend.notify('signal', 'link', args);
+    }
+
+    status(args: SignalStatusArgs): void {
+        this.#backend.notify('signal', 'status', args);
+    }
+
+    unlink(args: SignalUnlinkArgs): void {
+        this.#backend.notify('signal', 'unlink', args);
+    }
+
+    verify(args: SignalVerifyArgs): void {
+        this.#backend.notify('signal', 'verify', args);
     }
 }
 
@@ -15438,6 +16672,7 @@ export class TackyTell {
     readonly linkmeta: LinkmetaTell;
     readonly log: LogTell;
     readonly mam: MamTell;
+    readonly matrix: MatrixTell;
     readonly media: MediaTell;
     readonly meetings: MeetingsTell;
     readonly message: MessageTell;
@@ -15454,12 +16689,14 @@ export class TackyTell {
     readonly payment: PaymentTell;
     readonly polls: PollsTell;
     readonly presence: PresenceTell;
+    readonly pubsub: PubsubTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
     readonly roster: RosterTell;
     readonly schedule: ScheduleTell;
     readonly search: SearchTell;
     readonly setting: SettingTell;
+    readonly signal: SignalTell;
     readonly spaces: SpacesTell;
     readonly status: StatusTell;
     readonly stickers: StickersTell;
@@ -15501,6 +16738,7 @@ export class TackyTell {
         this.linkmeta = new LinkmetaTell(backend);
         this.log = new LogTell(backend);
         this.mam = new MamTell(backend);
+        this.matrix = new MatrixTell(backend);
         this.media = new MediaTell(backend);
         this.meetings = new MeetingsTell(backend);
         this.message = new MessageTell(backend);
@@ -15517,12 +16755,14 @@ export class TackyTell {
         this.payment = new PaymentTell(backend);
         this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
+        this.pubsub = new PubsubTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
         this.roster = new RosterTell(backend);
         this.schedule = new ScheduleTell(backend);
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
+        this.signal = new SignalTell(backend);
         this.spaces = new SpacesTell(backend);
         this.status = new StatusTell(backend);
         this.stickers = new StickersTell(backend);
@@ -15568,6 +16808,7 @@ export class TackyWire {
     readonly linkmeta: LinkmetaWire;
     readonly log: LogWire;
     readonly mam: MamWire;
+    readonly matrix: MatrixWire;
     readonly media: MediaWire;
     readonly meetings: MeetingsWire;
     readonly message: MessageWire;
@@ -15584,12 +16825,14 @@ export class TackyWire {
     readonly payment: PaymentWire;
     readonly polls: PollsWire;
     readonly presence: PresenceWire;
+    readonly pubsub: PubsubWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
     readonly roster: RosterWire;
     readonly schedule: ScheduleWire;
     readonly search: SearchWire;
     readonly setting: SettingWire;
+    readonly signal: SignalWire;
     readonly spaces: SpacesWire;
     readonly status: StatusWire;
     readonly stickers: StickersWire;
@@ -15632,6 +16875,7 @@ export class TackyWire {
         this.linkmeta = new LinkmetaWire(backend);
         this.log = new LogWire(backend);
         this.mam = new MamWire(backend);
+        this.matrix = new MatrixWire(backend);
         this.media = new MediaWire(backend);
         this.meetings = new MeetingsWire(backend);
         this.message = new MessageWire(backend);
@@ -15648,12 +16892,14 @@ export class TackyWire {
         this.payment = new PaymentWire(backend);
         this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
+        this.pubsub = new PubsubWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
         this.roster = new RosterWire(backend);
         this.schedule = new ScheduleWire(backend);
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
+        this.signal = new SignalWire(backend);
         this.spaces = new SpacesWire(backend);
         this.status = new StatusWire(backend);
         this.stickers = new StickersWire(backend);
@@ -15867,6 +17113,20 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mam.prefs': 'request',
     'mam.query': 'request',
     'mam.set_prefs': 'request',
+    'matrix.devices': 'request',
+    'matrix.members': 'request',
+    'matrix.own_keys': 'request',
+    'matrix.pull': 'request',
+    'matrix.request_keys': 'request',
+    'matrix.reset_cross_signing': 'request',
+    'matrix.sas_accept': 'request',
+    'matrix.sas_cancel': 'request',
+    'matrix.sas_match': 'request',
+    'matrix.sas_mismatch': 'request',
+    'matrix.set_encrypted': 'request',
+    'matrix.state': 'request',
+    'matrix.trust': 'notify',
+    'matrix.verify_user': 'request',
     'media.backend': 'request',
     'media.backends': 'request',
     'media.capabilities': 'request',
@@ -15918,10 +17178,15 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.threads': 'request',
     'message.upload_slot': 'request',
     'message.uploaded': 'request',
+    'microblog.attachments': 'request',
     'microblog.comment': 'request',
     'microblog.comments': 'request',
+    'microblog.create_feed': 'request',
+    'microblog.feed': 'request',
+    'microblog.feeds': 'request',
     'microblog.posts': 'request',
     'microblog.publish': 'request',
+    'microblog.react': 'request',
     'microblog.retract': 'request',
     'microblog.retract_comment': 'request',
     'microblog.subscribe': 'request',
@@ -16073,6 +17338,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'payment.invoices': 'request',
     'payment.pay': 'request',
     'polls.close': 'request',
+    'polls.results': 'request',
     'polls.send': 'request',
     'polls.vote': 'request',
     'presence.get': 'request',
@@ -16082,6 +17348,19 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'presence.resources': 'request',
     'presence.set': 'request',
     'presence.set_idle': 'request',
+    'pubsub.affiliations': 'request',
+    'pubsub.configuration': 'request',
+    'pubsub.create': 'request',
+    'pubsub.delete': 'request',
+    'pubsub.items': 'request',
+    'pubsub.publish': 'request',
+    'pubsub.purge': 'request',
+    'pubsub.retract': 'request',
+    'pubsub.set_affiliations': 'request',
+    'pubsub.set_configuration': 'request',
+    'pubsub.subscribe': 'request',
+    'pubsub.subscriptions': 'request',
+    'pubsub.unsubscribe': 'request',
     'push.decrypt_envelope': 'request',
     'push.disable': 'request',
     'push.enable': 'request',
@@ -16130,6 +17409,12 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'setting.set': 'notify',
     'setting.trust_certificate': 'request',
     'setting.untrust_certificate': 'request',
+    'signal.devices': 'request',
+    'signal.fingerprint': 'request',
+    'signal.link': 'request',
+    'signal.status': 'request',
+    'signal.unlink': 'request',
+    'signal.verify': 'request',
     'spaces.add_room': 'request',
     'spaces.create': 'request',
     'spaces.delete': 'request',

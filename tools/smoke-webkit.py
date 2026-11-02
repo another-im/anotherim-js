@@ -5956,7 +5956,7 @@ BAR_SAME = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return {B
 # albums-captions-spec.md §5.4, content-spec.md §1-5, §7.5, §8-9): `mock
 # content` puts one of each new row into the Telegram contact's chat -- a
 # pin's service line, a venue, a live location, a contact card, a die, a
-# poll and a closed quiz, a timer and a joined line, a hidden link and a
+# poll and a closed one, a timer and a joined line, a hidden link and a
 # spoiler, an album announced before its sources -- and each screen looks
 # at a part of it, in Night and Day, at a desktop's width and a phone's.
 CMP = f"{CHAT}.querySelector('aim-composer').shadowRoot"
@@ -5997,13 +5997,13 @@ def content_screens(theme, width=1100):
         (f'content poll {theme}{phone}', width, 720, CONTENT_OPEN + [
             SHOW('aim-poll-card'),
             "",
-            ('the poll asks: its question, three options to tick, Vote off until one is', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelector('.question').textContent === 'Lunch?' && c.querySelectorAll('button.option').length === 3 && c.querySelector('button.vote').disabled; }})()"),
+            ('the poll asks: its question, three options to tick each with its emoji, Vote off until one is', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelector('.question').textContent === 'Lunch?' && c.querySelectorAll('button.option').length === 3 && c.querySelectorAll('button.option .emoji').length === 3 && c.querySelector('button.option .emoji').textContent === '\\u{{1F355}}' && c.querySelector('button.vote').disabled; }})()"),
             ('the poll is inside its bubble', INSIDE_BUBBLE('aim-poll-card')),
             f"{INNER('aim-poll-card')}.querySelectorAll('button.option')[1].click()",
             f"{INNER('aim-poll-card')}.querySelector('button.vote').click()",
             "",
             ('voted: the results with bars, ours ticked, Retract vote', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelectorAll('.result .bar span').length === 3 && c.querySelector('.result.chosen .label').textContent.includes('Ramen') && !!c.querySelector('button.retract') && c.querySelector('.count').textContent === '4 votes'; }})()"),
-            ('the closed quiz: final results, the right answer marked, why', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Final results' && !!c.shadowRoot.querySelector('.correct') && !!c.shadowRoot.querySelector('.solution'); }})"),
+            ('the closed poll: final results, its description, each option with its emoji, no quiz marks', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Final results' && !!c.shadowRoot.querySelector('.description') && c.shadowRoot.querySelectorAll('.result .emoji').length === 3 && !c.shadowRoot.querySelector('.correct, .solution'); }})"),
         ], '', None, theme),
         (f'content album and lines {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",

@@ -94,14 +94,16 @@ mockHandler('message.set_caption', (args, ctx) => {
     return caption ? String(row.caption_ts) : '';
 });
 
-/** A poll's counts from its votes, as libtacky folds them. */
+/** A poll's counts from its votes (the reactions), as libtacky tallies them. */
 function tally(p: Poll): void {
     if (p.results) return;
-    const counts = p.options.map(() => 0);
-    for (const choices of Object.values(p.votes)) for (const c of choices) counts[c] = (counts[c] ?? 0) + 1;
-    p.counts = counts;
+    for (const o of p.options) o.count = 0;
+    for (const choices of Object.values(p.votes)) for (const c of choices) if (p.options[c]) p.options[c].count += 1;
     p.total = Object.keys(p.votes).length;
 }
+
+/** The emojis a poll's options vote with unless the sender names its own: 1️⃣ to 9️⃣. */
+const POLL_EMOJIS = Array.from({ length: 9 }, (_, i) => `${i + 1}\uFE0F\u20E3`);
 
 function pollRow(ctx: MockContext, jid: string, id: string): Message | undefined {
     return (ctx.history[jid] ?? []).find((m) => m.content?.type === 'poll' && m.content.poll?.id === id);
@@ -110,27 +112,30 @@ function pollRow(ctx: MockContext, jid: string, id: string): Message | undefined
 mockHandler('polls.send', (args, ctx) => {
     const jid = chatOf(args);
     const question = String(args.question ?? '').trim();
-    const options = (Array.isArray(args.options) ? args.options : []).map((o) => String(o).trim());
-    if (!question || question.length > 300) throw new Error('polls send: a question of 1 to 300 characters');
-    if (options.length < 2 || options.length > 12 || options.some((o) => !o || o.length > 100)) {
-        throw new Error('polls send: 2 to 12 options of 1 to 100 characters');
+    const labels = (Array.isArray(args.options) ? args.options : []).map((o) => String(o).trim());
+    if (!question || question.length > 300) throw new Error('polls send: a title of 1 to 300 characters');
+    if (labels.length < 2 || labels.length > 20 || labels.some((o) => !o || o.length > 100)) {
+        throw new Error('polls send: 2 to 20 options of 1 to 100 characters');
     }
-    const multiple = args.multiple === true || args.multiple === 1;
+    const own = (Array.isArray(args.emojis) ? args.emojis : []).map(String);
+    const emojis = own.length ? own : POLL_EMOJIS;
+    if (emojis.length < labels.length || new Set(emojis).size !== emojis.length) throw new Error('polls send: one emoji per option, all different');
+    const description = String(args.description ?? '').trim();
+    const allowMultiple = args.allow_multiple === true || args.allow_multiple === 1;
     const poll: Poll = {
         id: `poll-${nowUs()}`,
         question,
-        options,
-        multiple,
-        anonymous: args.anonymous === true || args.anonymous === 1,
-        quiz: false,
+        ...(description ? { description } : {}),
+        options: labels.map((label, i) => ({ emoji: emojis[i], label, count: 0, voters: [] })),
+        allow_multiple: allowMultiple,
+        hide_results: args.hide_results === true || args.hide_results === 1,
         closed: false,
         results: false,
-        counts: options.map(() => 0),
         total: 0,
         my_choices: [],
         votes: {},
     };
-    const body = `\u{1F4CA} ${question}\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}${multiple ? '\n(several answers allowed)' : ''}`;
+    const body = [`\u{1F4CA} Poll: ${question}`, ...(description ? [description] : []), ...poll.options.map((o) => `${o.emoji} ${o.label}`)].join('\n');
     return sendRow(ctx, jid, { type: 'poll', poll, body });
 });
 
@@ -140,9 +145,10 @@ mockHandler('polls.vote', (args, ctx) => {
     const p = row?.content?.poll;
     if (!row || !p) throw new Error('polls vote: no such poll');
     if (p.closed) throw new Error('polls vote: the poll is closed');
+    if (p.deadline && p.deadline <= nowUs()) throw new Error('polls vote: past the deadline');
     const choices = (Array.isArray(args.choices) ? args.choices : []).map(Number);
     if (choices.some((c) => !Number.isInteger(c) || c < 0 || c >= p.options.length)) throw new Error('polls vote: a choice out of range');
-    if (choices.length > 1 && !p.multiple) throw new Error('polls vote: one choice only');
+    if (choices.length > 1 && !p.allow_multiple) throw new Error('polls vote: one choice only');
     if (choices.length) p.votes[ctx.acc || ACC] = choices;
     else delete p.votes[ctx.acc || ACC];
     p.my_choices = choices;
@@ -158,11 +164,23 @@ mockHandler('polls.close', (args, ctx) => {
     const p = row?.content?.poll;
     if (!row || !p) throw new Error('polls close: no such poll');
     if (!row.is_outgoing) throw new Error('polls close: not our poll');
+    // The close is a <poll-closed/> message of its own with the tally, which
+    // closes the poll here at once (ours passes its check).
     p.closed = true;
-    row.edited = true;
-    row.edited_ts = nowUs();
+    p.results = true;
     ctx.emit('polls', 'Updated', { acc: ctx.acc, jid, poll: p as unknown as JsonValue, timestamp: row.timestamp });
     edited(ctx, jid, row);
+    const close: Poll = {
+        ...p,
+        id: '',
+        closes: p.id,
+        verified: true,
+        options: p.options.map((o) => ({ ...o })),
+        my_choices: [],
+        votes: {},
+    };
+    const body = [`\u{1F4CA} Poll closed: ${p.question}`, ...p.options.map((o) => `${o.emoji} ${o.label}: ${o.count}`)].join('\n');
+    sendRow(ctx, jid, { type: 'poll', poll: close, body });
     return null;
 });
 
@@ -205,8 +223,23 @@ export function contentRows(from: string, start: number): Message[] {
             timestamp: at(6),
             content: {
                 type: 'poll',
-                body: '\u{1F4CA} Lunch?\n1. Pizza\n2. Ramen\n3. Salad',
-                poll: { id: `tg-poll-${at(6)}`, question: 'Lunch?', options: ['Pizza', 'Ramen', 'Salad'], multiple: true, anonymous: false, quiz: false, closed: false, results: false, counts: [1, 2, 0], total: 3, my_choices: [], votes: { a: [0], b: [1], c: [1] } },
+                body: '\u{1F4CA} Poll: Lunch?\n\u{1F355} Pizza\n\u{1F35C} Ramen\n\u{1F957} Salad',
+                poll: {
+                    id: `tg-poll-${at(6)}`,
+                    question: 'Lunch?',
+                    options: [
+                        { emoji: '\u{1F355}', label: 'Pizza', count: 1, voters: ['a'] },
+                        { emoji: '\u{1F35C}', label: 'Ramen', count: 2, voters: ['b', 'c'] },
+                        { emoji: '\u{1F957}', label: 'Salad', count: 0, voters: [] },
+                    ],
+                    allow_multiple: true,
+                    hide_results: false,
+                    closed: false,
+                    results: false,
+                    total: 3,
+                    my_choices: [],
+                    votes: { a: [0], b: [1], c: [1] },
+                },
             },
         }),
         base({
@@ -214,8 +247,24 @@ export function contentRows(from: string, start: number): Message[] {
             timestamp: at(7),
             content: {
                 type: 'poll',
-                body: '\u{1F4CA} The capital of Estonia?',
-                poll: { id: `tg-quiz-${at(7)}`, question: 'The capital of Estonia?', options: ['Tartu', 'Tallinn', 'Narva'], multiple: false, anonymous: true, quiz: true, closed: true, results: true, counts: [2, 9, 1], total: 12, my_choices: [1], correct: [1], solution: 'Tallinn has been the capital since 1918.', votes: {} },
+                body: '\u{1F4CA} Poll closed: Where shall we meet?\n1\uFE0F\u20E3 Tartu: 2\n2\uFE0F\u20E3 Tallinn: 9\n3\uFE0F\u20E3 Narva: 1',
+                poll: {
+                    id: `tg-closed-${at(7)}`,
+                    question: 'Where shall we meet?',
+                    description: 'The summer trip, three days',
+                    options: [
+                        { emoji: '1\uFE0F\u20E3', label: 'Tartu', count: 2, voters: [] },
+                        { emoji: '2\uFE0F\u20E3', label: 'Tallinn', count: 9, voters: [] },
+                        { emoji: '3\uFE0F\u20E3', label: 'Narva', count: 1, voters: [] },
+                    ],
+                    allow_multiple: false,
+                    hide_results: false,
+                    closed: true,
+                    results: true,
+                    total: 12,
+                    my_choices: [1],
+                    votes: {},
+                },
             },
         }),
         base({ ...them, timestamp: at(8), content: { type: 'service', kind: 'ttl', actor: from, attrs: { period: '86400' }, body: 'Mari set messages to auto-delete after 1 day' } }),

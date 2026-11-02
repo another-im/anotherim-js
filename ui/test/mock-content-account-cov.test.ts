@@ -25,16 +25,30 @@ describe('polls', () => {
     const poll = (ts: number, jid = PAVEL) => rig.call<Message[]>('message', 'history', { acc, chat: jid, limit: 500 }).then((rows) => rows.find((m) => m.timestamp === ts)!.content!.poll!);
 
     it('sends one with its question and options as the body, and refuses a bad question or options', async () => {
-        const ts = await rig.call<number>('polls', 'send', { acc, jid: PAVEL, question: ' Lunch? ', options: ['Soup', ' Salad '], multiple: true, anonymous: 1 });
+        const ts = await rig.call<number>('polls', 'send', { acc, jid: PAVEL, question: ' Lunch? ', options: ['Soup', ' Salad '], allow_multiple: true, description: 'Today' });
         const p = await poll(ts);
-        expect(p).toMatchObject({ question: 'Lunch?', options: ['Soup', 'Salad'], multiple: true, anonymous: true, closed: false, counts: [0, 0], total: 0 });
-        expect(rig.seen('message', 'New')[0]!.message).toMatchObject({ content: { type: 'poll', body: '📊 Lunch?\n1. Soup\n2. Salad\n(several answers allowed)' } });
-        await expect(rig.refused('polls', 'send', { acc, jid: PAVEL, question: '', options: ['a', 'b'] })).resolves.toBe('polls send: a question of 1 to 300 characters');
+        expect(p).toMatchObject({
+            question: 'Lunch?',
+            description: 'Today',
+            options: [
+                { emoji: '1️⃣', label: 'Soup', count: 0 },
+                { emoji: '2️⃣', label: 'Salad', count: 0 },
+            ],
+            allow_multiple: true,
+            hide_results: false,
+            closed: false,
+            total: 0,
+        });
+        expect(rig.seen('message', 'New')[0]!.message).toMatchObject({ content: { type: 'poll', body: '📊 Poll: Lunch?\nToday\n1️⃣ Soup\n2️⃣ Salad' } });
+        const own = await poll(await rig.call<number>('polls', 'send', { acc, jid: PAVEL, question: 'Q', options: ['a', 'b'], emojis: ['🍕', '🍜'] }));
+        expect(own.options.map((o) => o.emoji)).toEqual(['🍕', '🍜']);
+        await expect(rig.refused('polls', 'send', { acc, jid: PAVEL, question: 'Q', options: ['a', 'b'], emojis: ['🍕', '🍕'] })).resolves.toBe('polls send: one emoji per option, all different');
+        await expect(rig.refused('polls', 'send', { acc, jid: PAVEL, question: '', options: ['a', 'b'] })).resolves.toBe('polls send: a title of 1 to 300 characters');
         await expect(rig.refused('polls', 'send', { acc, jid: PAVEL, question: 'x'.repeat(301), options: ['a', 'b'] })).resolves.toBe(
-            'polls send: a question of 1 to 300 characters',
+            'polls send: a title of 1 to 300 characters',
         );
-        for (const options of [['a'], ['a', ''], ['a', 'b'.repeat(101)], Array.from({ length: 13 }, (_, i) => `o${i}`), 'a b']) {
-            await expect(rig.refused('polls', 'send', { acc, jid: PAVEL, question: 'Q', options })).resolves.toBe('polls send: 2 to 12 options of 1 to 100 characters');
+        for (const options of [['a'], ['a', ''], ['a', 'b'.repeat(101)], Array.from({ length: 21 }, (_, i) => `o${i}`), 'a b']) {
+            await expect(rig.refused('polls', 'send', { acc, jid: PAVEL, question: 'Q', options })).resolves.toBe('polls send: 2 to 20 options of 1 to 100 characters');
         }
     });
 
@@ -42,24 +56,25 @@ describe('polls', () => {
         const ts = await rig.call<number>('polls', 'send', { acc, jid: `${PAVEL}?join`, question: 'Pick', options: ['A', 'B', 'C'] });
         const id = (await poll(ts)).id;
         await rig.call('polls', 'vote', { acc, jid: PAVEL, id, choices: [2] });
-        expect(rig.seen('polls', 'Updated').at(-1)).toMatchObject({ acc, jid: PAVEL, timestamp: ts, poll: { counts: [0, 0, 1], total: 1, my_choices: [2] } });
+        expect(rig.seen('polls', 'Updated').at(-1)).toMatchObject({ acc, jid: PAVEL, timestamp: ts, poll: { options: [{ count: 0 }, { count: 0 }, { count: 1 }], total: 1, my_choices: [2] } });
         expect(rig.seen('message', 'Edited').at(-1)).toMatchObject({ jid: PAVEL, timestamp: ts });
         await rig.call('polls', 'vote', { acc, jid: PAVEL, id });
-        expect((rig.seen('polls', 'Updated').at(-1)!.poll as unknown as Poll)).toMatchObject({ counts: [0, 0, 0], total: 0, my_choices: [] });
+        expect((rig.seen('polls', 'Updated').at(-1)!.poll as unknown as Poll)).toMatchObject({ options: [{ count: 0 }, { count: 0 }, { count: 0 }], total: 0, my_choices: [] });
         await expect(rig.refused('polls', 'vote', { acc, jid: PAVEL, id, choices: [3] })).resolves.toBe('polls vote: a choice out of range');
         await expect(rig.refused('polls', 'vote', { acc, jid: PAVEL, id, choices: [0.5] })).resolves.toBe('polls vote: a choice out of range');
         await expect(rig.refused('polls', 'vote', { acc, jid: PAVEL, id, choices: [0, 1] })).resolves.toBe('polls vote: one choice only');
         await expect(rig.refused('polls', 'vote', { acc, jid: PAVEL, id: 'nope', choices: [0] })).resolves.toBe('polls vote: no such poll');
     });
 
-    it('closes our own poll, edited, after which no vote is taken; and refuses to close another\'s or none', async () => {
+    it('closes our own poll with a close row of its own, after which no vote is taken; and refuses to close another\'s or none', async () => {
         const ts = await rig.call<number>('polls', 'send', { acc, chat: PAVEL, question: 'Done?', options: ['Yes', 'No'] });
         const id = (await poll(ts)).id;
         await rig.call('polls', 'close', { acc, jid: PAVEL, id });
         expect(rig.seen('polls', 'Updated').at(-1)).toMatchObject({ poll: { closed: true } });
         const row = (await rig.call<Message[]>('message', 'history', { acc, chat: PAVEL, limit: 500 })).find((m) => m.timestamp === ts)!;
-        expect(row.edited).toBe(true);
-        expect(row.edited_ts).toBeGreaterThan(0);
+        // The poll is no correction of itself: the close is a row of its own.
+        expect(row.edited).toBeFalsy();
+        expect(rig.seen('message', 'New').at(-1)!.message).toMatchObject({ content: { type: 'poll', poll: { id: '', closes: id, verified: true, closed: true } } });
         await expect(rig.refused('polls', 'vote', { acc, jid: PAVEL, id, choices: [0] })).resolves.toBe('polls vote: the poll is closed');
         await expect(rig.refused('polls', 'close', { acc, jid: PAVEL, id: 'nope' })).resolves.toBe('polls close: no such poll');
 
