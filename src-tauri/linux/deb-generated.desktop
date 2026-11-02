@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Exec={{exec}}
+Icon={{icon}}
+NoDisplay=true
+Comment=Not the app's launcher: Tauri's .deb always writes a desktop file named after the product; the launcher is im.another.messenger.desktop

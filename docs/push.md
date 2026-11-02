@@ -483,7 +483,10 @@ one `<Item>` per contact that changed, each delivered in its own task.
   - Flatpak: `im.another.messenger.desktop` (`$FLATPAK_ID`). A broadcast
     signal needs no `--talk-name`: the proxy filters calls and the
     broadcasts an app receives, not the ones it sends.
-  - .deb: `another.im.desktop` (tauri-bundler's `<productName>.desktop`).
+  - .deb: `im.another.messenger.desktop`, the launcher it installs since
+    the three packages share one desktop file, and `another.im.desktop`
+    (tauri-bundler's `<productName>.desktop`, now a hidden stub, the
+    launcher of older .debs).
   - AppImage: `im.another.messenger.desktop` as it ships, plus whatever an
     integrator installed for this file (AppImageLauncher and appimaged:
     `appimagekit_<md5>-…desktop`; Gear Lever: `gearlever_…desktop`), found

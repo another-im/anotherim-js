@@ -325,7 +325,6 @@ mod platform {
     use std::collections::HashMap;
 
     use tauri::AppHandle;
-    use zbus::blocking::Connection;
     use zbus::zvariant::{OwnedValue, Value};
 
     const DIST_PREFIX: &str = "org.unifiedpush.Distributor.";
@@ -336,7 +335,7 @@ mod platform {
     /// running, else the only one or the first by name (spec, "Distributor
     /// selection"; a picker is for later).
     pub fn distributor() -> Option<String> {
-        let conn = Connection::session().ok()?;
+        let conn = crate::bus::session().ok()?;
         let reply = conn
             .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
             .ok()?;
@@ -353,7 +352,7 @@ mod platform {
     }
 
     pub fn register(distributor: &str, service: &str, token: &str, vapid: &str) -> Result<(), String> {
-        let conn = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
+        let conn = crate::bus::session()?;
         let mut args: HashMap<&str, Value<'_>> = HashMap::new();
         args.insert("service", Value::from(service));
         args.insert("token", Value::from(token));
@@ -374,7 +373,7 @@ mod platform {
     }
 
     pub fn unregister(distributor: &str, token: &str) {
-        if let Ok(conn) = Connection::session() {
+        if let Ok(conn) = crate::bus::session() {
             let mut args: HashMap<&str, Value<'_>> = HashMap::new();
             args.insert("token", Value::from(token));
             let _ = conn.call_method(Some(distributor), DIST_PATH, Some(DIST_IFACE), "Unregister", &(args,));
@@ -414,7 +413,10 @@ mod platform {
     }
 
     /// Own the app id on the session bus and serve the connector there, for
-    /// the life of the process.
+    /// the life of the process. On a connection of its own, not bus.rs's
+    /// shared one: a push's handler shows its notice with a blocking call on
+    /// the shared connection, which would wait on the very executor that is
+    /// running the handler (the pushes scenario of app_tests hung so).
     pub fn serve(app: AppHandle) {
         let name = app.config().identifier.clone();
         std::thread::Builder::new()

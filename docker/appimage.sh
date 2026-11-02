@@ -101,7 +101,6 @@ cargo tauri build --features desktop --no-bundle
 # repeated here, because that file is what the app itself is built from; node is
 # already a dependency of this script (the UI, above) and parses JSON properly.
 conf=$app/src-tauri/tauri.conf.json
-name=$(node -p "require('$conf').productName")
 ident=$(node -p "require('$conf').identifier")
 version=$(node -p "require('$conf').version")
 
@@ -132,18 +131,14 @@ strip --strip-all "$appdir/usr/bin/$binary"
 ls -l "$appdir/usr/bin/$binary"
 install -Dm644 "$app/src-tauri/icons/256x256.png" \
     "$appdir/usr/share/icons/hicolor/256x256/apps/$ident.png"
+# The one desktop file the Flatpak, the AUR package and the .deb install too
+# (flatpak/im.another.messenger.desktop): the xmpp: handler (%u, MimeType)
+# and the ID the notices name (desktop-entry), less the Flatpak's own keys.
+desktop=$app/flatpak/im.another.messenger.desktop
+[ "$ident" = im.another.messenger ] && grep -q "^Exec=$binary %u\$" "$desktop" \
+    || { echo "appimage.sh: $desktop does not start $binary as $ident" >&2; exit 1; }
 mkdir -p "$appdir/usr/share/applications"
-cat > "$appdir/usr/share/applications/$ident.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=$name
-Comment=another.im, an XMPP client
-Exec=$binary
-Icon=$ident
-Terminal=false
-Categories=Network;InstantMessaging;
-StartupWMClass=$binary
-DESKTOP
+grep -v '^X-Flatpak\|^# The desktop file' "$desktop" > "$appdir/usr/share/applications/$ident.desktop"
 
 # DEPLOY_GTK_VERSION is not optional: the plugin bundles GTK 3 by default, which
 # happens to be right here (webkit2gtk-4.1 is a GTK 3 library), but saying so

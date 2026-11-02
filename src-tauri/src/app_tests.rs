@@ -452,6 +452,57 @@ impl Portal {
     }
 }
 
+/// org.freedesktop.ScreenSaver, as a desktop without the Inhibit portal has
+/// it: what was inhibited, with which reason, and the cookies let go.
+#[derive(Default, Clone)]
+struct Saver {
+    inhibited: Arc<Mutex<Vec<(String, String)>>>,
+    uninhibited: Arc<Mutex<Vec<u32>>>,
+}
+
+#[zbus::interface(name = "org.freedesktop.ScreenSaver")]
+impl Saver {
+    fn inhibit(&self, app: String, reason: String) -> u32 {
+        self.inhibited.lock().unwrap().push((app, reason));
+        77
+    }
+
+    #[zbus(name = "UnInhibit")]
+    fn un_inhibit(&self, cookie: u32) {
+        self.uninhibited.lock().unwrap().push(cookie);
+    }
+}
+
+/// The XDG Inhibit portal: the flags, reason and token asked, answering
+/// one request object, whose closes `Request` counts.
+#[derive(Default, Clone)]
+struct Inhibitor {
+    asked: Arc<Mutex<Vec<(u32, String, String)>>>,
+}
+
+const INHIBIT_REQUEST: &str = "/org/freedesktop/portal/desktop/request/test/anotherim_call";
+
+#[zbus::interface(name = "org.freedesktop.portal.Inhibit")]
+impl Inhibitor {
+    fn inhibit(&self, _window: String, flags: u32, options: HashMap<String, OwnedValue>) -> zbus::zvariant::OwnedObjectPath {
+        let o = strings(options);
+        self.asked.lock().unwrap().push((flags, o.get("reason").cloned().unwrap_or_default(), o.get("handle_token").cloned().unwrap_or_default()));
+        zbus::zvariant::OwnedObjectPath::try_from(INHIBIT_REQUEST).unwrap()
+    }
+}
+
+#[derive(Default, Clone)]
+struct Request {
+    closed: Arc<AtomicU32>,
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.Request")]
+impl Request {
+    fn close(&self) {
+        self.closed.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// The menu a tray item exports (com.canonical.dbusmenu), as a panel reads
 /// it: each item's id and label.
 fn menu_items(conn: &zbus::blocking::Connection, dest: &str, path: &str) -> Vec<(i32, String)> {
@@ -909,6 +960,13 @@ fn background(cx: &Ctx) {
     let text = std::fs::read_to_string(&entry).unwrap();
     let exe = std::env::current_exe().unwrap();
     assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
+    assert_eq!(s["autostart_stale"], json!(false));
+    // An entry left by an AppImage's mount, gone since: on, and stale.
+    std::fs::write(&entry, "[Desktop Entry]\nType=Application\nExec=/tmp/.mount_gone/usr/bin/anotherim --background\n").unwrap();
+    let s = ok(&main, "background_status", json!({}));
+    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(true)), "{s}");
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart_stale"], json!(false), "written afresh: {s}");
     let s = ok(&main, "background_set", json!({ "autostart": false }));
     assert_eq!(s["autostart"], json!(false));
     assert!(!entry.exists());
@@ -1563,7 +1621,14 @@ fn call_windows(cx: &Ctx) {
     let main = cx.main();
     let acc = "ann@example.org";
     let open = |key: &str, sid: &str| ok(&main, "call_window_open", json!({ "key": key, "acc": acc, "sid": sid, "title": "Call with Bob", "raise": false }));
+    // linux-4: the desktop kept awake from the first call window to the
+    // last; with no Inhibit portal (frame's portal has Settings alone),
+    // through org.freedesktop.ScreenSaver.
+    let saver = Saver::default();
+    cx.keep(serve("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", saver.clone()));
     let label = open("k1", "s1").as_str().unwrap().to_owned();
+    until("the screensaver inhibited", || saver.inhibited.lock().unwrap().len() == 1);
+    assert_eq!(saver.inhibited.lock().unwrap()[0], ("another.im".to_owned(), "A call is in progress".to_owned()));
     assert!(crate::call_windows::is_call_label(&label), "{label}");
     until("the call window", || app.get_webview_window(&label).is_some());
     let call = app.get_webview_window(&label).unwrap();
@@ -1599,18 +1664,45 @@ fn call_windows(cx: &Ctx) {
     // tray's rule (hidden to the tray here) run, nothing hung up.
     ok(&main, "call_window_close", json!({ "key": "k1" }));
     until("the call window gone", || app.get_webview_window(&label).is_none());
+    until("the screensaver let go", || *saver.uninhibited.lock().unwrap() == vec![77]);
     assert!(!main.is_visible().unwrap());
     assert_eq!(hangs().len(), before);
     main.show().unwrap();
     until("shown again", || main.is_visible().unwrap());
 
+    // The Inhibit portal there: it is asked, idle and suspend, and its
+    // request closed when the call window goes; the screensaver not again.
+    let (inhibitor, request) = (Inhibitor::default(), Request::default());
+    let portal_owner: String = cx
+        .bus
+        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &("org.freedesktop.portal.Desktop",))
+        .ok()
+        .and_then(|m| m.body().deserialize::<String>().ok())
+        .unwrap_or_default();
+    let held = cx.held.lock().unwrap().iter().find(|c| c.unique_name().is_some_and(|n| n.as_str() == portal_owner)).cloned();
+    let portal = match held {
+        Some(c) => c,
+        None => {
+            let c = serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Portal::default());
+            cx.keep(c.clone());
+            c
+        }
+    };
+    assert!(portal.object_server().at("/org/freedesktop/portal/desktop", inhibitor.clone()).unwrap());
+    assert!(portal.object_server().at(INHIBIT_REQUEST, request.clone()).unwrap());
     // Low 9: a decline the main window did not take, left to the shell.
     let label = open("k2", "s2").as_str().unwrap().to_owned();
     until("the second call window", || app.get_webview_window(&label).is_some());
+    until("the portal asked", || inhibitor.asked.lock().unwrap().len() == 1);
+    let (flags, reason, token) = inhibitor.asked.lock().unwrap()[0].clone();
+    assert_eq!((flags, reason.as_str()), (crate::inhibit_logic::PORTAL_FLAGS, "A call is in progress"));
+    assert!(token.starts_with("anotherim_call_"), "{token}");
     let call = app.get_webview_window(&label).unwrap();
     ok(&call, "call_window_attach", json!({}));
     ok(&call, "call_window_done", json!({ "hangUp": true, "action": "reject" }));
     until("the second call window gone", || app.get_webview_window(&label).is_none());
+    until("the portal's request closed", || request.closed.load(Ordering::SeqCst) == 1);
+    assert_eq!(saver.inhibited.lock().unwrap().len(), 1, "the portal, not the screensaver, the second time");
     until("the call declined by the shell", || sent().iter().any(|f| f.contains(r#""calls","reject""#) && f.contains(r#""sid":"s2""#)));
     assert!(main.is_visible().unwrap());
 }

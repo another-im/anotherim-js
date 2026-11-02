@@ -766,32 +766,24 @@ fn watch_host(app: AppHandle) {
 /// followed through `NameOwnerChanged`.
 #[cfg(all(desktop, unix, not(target_os = "macos")))]
 fn watch_host(app: AppHandle) {
-    use zbus::blocking::{Connection, MessageIterator};
-
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";
     const DBUS: &str = "org.freedesktop.DBus";
     let spawned = std::thread::Builder::new().name("tray-host".into()).spawn(move || {
-        let Ok(conn) = Connection::session() else {
+        let Ok(conn) = crate::bus::session() else {
             eprintln!("anotherim: no session bus, so no tray host");
             return;
         };
-        let rule = format!("type='signal',sender='{DBUS}',interface='{DBUS}',member='NameOwnerChanged',arg0='{WATCHER}'");
-        let matched = conn.call_method(Some(DBUS), "/org/freedesktop/DBus", Some(DBUS), "AddMatch", &(rule.as_str(),)).is_ok();
+        // The match first, so no change between the question and it is lost.
+        let changes = crate::bus::signals(&conn, crate::bus::owner_changes(WATCHER));
         let has = conn
             .call_method(Some(DBUS), "/org/freedesktop/DBus", Some(DBUS), "NameHasOwner", &(WATCHER,))
             .ok()
             .and_then(|m| m.body().deserialize::<bool>().ok())
             .unwrap_or(false);
         host_changed(&app, has);
-        if !matched {
-            return;
-        }
-        for msg in MessageIterator::from(&conn) {
+        let Ok(changes) = changes else { return };
+        for msg in changes {
             let Ok(msg) = msg else { continue };
-            let header = msg.header();
-            if header.interface().map(|i| i.as_str()) != Some(DBUS) || header.member().map(|m| m.as_str()) != Some("NameOwnerChanged") {
-                continue;
-            }
             if let Ok((name, _old, new)) = msg.body().deserialize::<(String, String, String)>() {
                 if name == WATCHER {
                     host_changed(&app, !new.is_empty());

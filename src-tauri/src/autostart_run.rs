@@ -144,7 +144,9 @@ mod tests {
 
     #[test]
     fn the_flag_is_the_one_background_rs_reads() {
-        let src = include_str!("background.rs");
+        // background.rs reads autostart_entry.rs's flag.
+        assert!(include_str!("background.rs").contains("pub use crate::autostart_entry::BACKGROUND_FLAG;"));
+        let src = include_str!("autostart_entry.rs");
         assert!(src.contains(&format!("pub const BACKGROUND_FLAG: &str = \"{BACKGROUND_FLAG}\";")));
     }
 }

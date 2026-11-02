@@ -43,6 +43,14 @@ mod files;
 mod sticker_webp;
 #[cfg(feature = "desktop")]
 mod notify;
+// The process's kept D-Bus connections on Linux (session and system).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod bus;
+// The desktop kept awake during a call (Linux), over inhibit_logic's
+// decisions, which are plain `std` (`make test-shell`).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod inhibit;
+pub mod inhibit_logic;
 #[cfg(feature = "desktop")]
 mod push_crypto;
 // A push's notice words, plain std (`make test-shell`).
@@ -177,6 +185,9 @@ pub mod links;
 // An `xmpp:` URI the system opened the app with, kept for the page: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod deep_link;
+// The XDG autostart entry's rules (what it starts, its name per profile,
+// whether it is stale): plain `std`, tested alone under `make test-shell`.
+pub mod autostart_entry;
 // The shell's settings files, each written whole or not at all: plain
 // `std` but for finding the directory (`make test-shell`).
 pub mod config_file;

@@ -32,6 +32,11 @@ pub const ATTEMPTS: u32 = 4;
 /// The wait between them.
 pub const RETRY_MS: u64 = 120;
 
+/// How long one read waits for the clipboard's owner to answer, on the
+/// command's thread (the main thread never waits): GTK's asynchronous
+/// requests always call back, but an owner that hangs is not waited out.
+pub const READ_TIMEOUT_MS: u64 = 3_000;
+
 /// What to read, from the clipboard's target names; `None` without a picture.
 pub fn pick<S: AsRef<str>>(targets: &[S]) -> Option<Pick> {
     let names = || targets.iter().map(|t| t.as_ref().trim().to_ascii_lowercase());
@@ -66,6 +71,14 @@ mod tests {
     fn no_picture_no_read() {
         assert_eq!(pick(&["TARGETS", "text/plain;charset=utf-8", "UTF8_STRING"]), None);
         assert_eq!(pick::<&str>(&[]), None);
+    }
+
+    #[test]
+    fn a_hung_owner_is_not_waited_out_for_long() {
+        // A read that times out counts as no picture and is not retried,
+        // so one paste waits at most this long for a silent owner.
+        assert!(READ_TIMEOUT_MS > RETRY_MS);
+        assert!(READ_TIMEOUT_MS <= 5_000);
     }
 
     #[test]

@@ -332,6 +332,17 @@ pub fn screen_locked() -> bool {
     SCREEN_LOCKED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// logind's `PrepareForSleep(start)` on Linux, as what the shell sends
+/// libtacky: on the wake (`start` false) `conn network_changed`, so a
+/// stream that died while the machine slept is found and reconnected at
+/// once rather than at the ping's timeout -- WebKit's `online` event does
+/// that only where the network went down with the sleep, not on a wired
+/// box, under systemd-networkd or after a short sleep. Nothing as it goes
+/// to sleep: Linux keeps no lock on sleep (not asked of this shell).
+pub fn linux_sleep_frame(start: bool) -> Option<(&'static str, &'static str)> {
+    (!start).then_some(("conn", "network_changed"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,6 +382,12 @@ mod tests {
         let (n, ms) = wait_answers(vec![rx1, rx2], 100);
         assert_eq!(n, 0);
         assert!((100..1000).contains(&ms), "{ms}");
+    }
+
+    #[test]
+    fn linux_wake_pokes_the_connection_and_the_sleep_does_nothing() {
+        assert_eq!(linux_sleep_frame(false), Some(("conn", "network_changed")));
+        assert_eq!(linux_sleep_frame(true), None);
     }
 
     #[test]

@@ -1613,6 +1613,7 @@
     "The passwords do not match.": "Paroolid ei kattu.",
     "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Inimeste kataloog on sinu serveris olev loend inimestest, kes on valinud, et neid saab leida nime, telefoninumbri või isikukoodi järgi. Domeenil {domain} seda pole, kuid saad siiski kedagi tema aadressi järgi lisada.",
     "The picture is too large to show.": "Pilt on näitamiseks liiga suur.",
+    "The program this starts at login was moved or removed. Turn it off and on again to start this copy.": "Programm, mille see sisselogimisel käivitab, on teisaldatud või eemaldatud. Lülita see välja ja uuesti sisse, et käivitada see koopia.",
     "The proxy was refused": "Puhverserver keeldus",
     "The right answer": "Õige vastus",
     "The room did not let you in.": "Ruum ei lasknud sind sisse.",

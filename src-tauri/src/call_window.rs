@@ -210,7 +210,8 @@ const MOBILE: &str = "the call is a screen here";
 /// idle display sleep disabled, user-initiated (no idle system sleep, no
 /// App Nap) and latency-critical, as FaceTime and Zoom hold one. The shell
 /// does not know whether a call is audio or video, so a voice call keeps
-/// the display on too. Elsewhere nothing yet.
+/// the display on too. On Linux the portal's Inhibit (inhibit.rs) is held
+/// beside it by `desk::awake`.
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn keep_awake() {
     #[cfg(target_os = "macos")]
@@ -410,6 +411,7 @@ mod desk {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
+                awake(CALLS.labels().len());
                 if raise {
                     crate::app::bring_up(&window);
                 }
@@ -618,11 +620,22 @@ mod desk {
         CALLS.with(label, |e| e.frame = Some(frame));
     }
 
+    /// The desktop kept from idling and suspending while there are call
+    /// windows (inhibit.rs, Linux). macOS's IOPMAssertion and Windows'
+    /// SetThreadExecutionState would hang here too.
+    fn awake(calls: usize) {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        crate::inhibit::calls(calls);
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        let _ = calls;
+    }
+
     /// A call window is gone: what it kept is written down, and its call hung
     /// up when nobody let it go (its page never came up, the app quitting).
     pub(super) fn gone(app: &AppHandle, label: &str) {
         let Some((e, hang)) = CALLS.gone(label) else { return };
         super::keep_awake();
+        awake(CALLS.labels().len());
         if let Some(frame) = e.frame {
             keep(app, |k| k.frame = Some(frame));
         }

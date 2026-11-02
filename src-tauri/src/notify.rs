@@ -208,27 +208,21 @@ pub(crate) fn escape(s: &str) -> String {
 mod platform {
     use std::collections::HashMap;
 
-    use zbus::blocking::{Connection, MessageIterator};
+    use zbus::blocking::Connection;
     use zbus::zvariant::Value;
 
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
 
-    /// One connection for the process's life, shared by every notice and
-    /// the click listener. GNOME Shell destroys a notice's source -- the
-    /// notice with it -- the moment the bus name that sent it goes away,
-    /// whenever it can tie the sender to an app, which it does for us by our
-    /// window's pid (notificationDaemon.js, `_onNameVanished`): a connection
-    /// opened per notice and dropped after the call took every notice down
-    /// as soon as it was shown, so none was ever seen. A clone shares the
-    /// one connection.
+    /// The process's one session connection (bus.rs), shared by every
+    /// notice and the click listener. GNOME Shell destroys a notice's
+    /// source -- the notice with it -- the moment the bus name that sent it
+    /// goes away, whenever it can tie the sender to an app, which it does
+    /// for us by our window's pid (notificationDaemon.js, `_onNameVanished`):
+    /// a connection opened per notice and dropped after the call took every
+    /// notice down as soon as it was shown, so none was ever seen.
     fn session() -> Result<Connection, String> {
-        static BUS: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
-        if let Some(c) = BUS.get() {
-            return Ok(c.clone());
-        }
-        let c = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
-        Ok(BUS.get_or_init(|| c).clone())
+        crate::bus::session()
     }
 
     pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
@@ -289,22 +283,11 @@ mod platform {
             .name("notices".into())
             .spawn(move || {
                 let Ok(conn) = session() else { return };
-                let rule = format!("type='signal',interface='{DEST}'");
-                if conn
-                    .call_method(
-                        Some("org.freedesktop.DBus"),
-                        "/org/freedesktop/DBus",
-                        Some("org.freedesktop.DBus"),
-                        "AddMatch",
-                        &(rule.as_str(),),
-                    )
-                    .is_err()
-                {
-                    return;
-                }
+                let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(DEST).map(|b| b.build());
+                let Ok(signals) = crate::bus::signals(&conn, rule) else { return };
                 // Tokens by notice, from the signal before the click.
                 let mut tokens: HashMap<u32, String> = HashMap::new();
-                for msg in MessageIterator::from(&conn) {
+                for msg in signals {
                     let Ok(msg) = msg else { continue };
                     let header = msg.header();
                     if header.interface().map(|i| i.as_str()) != Some(DEST) {
