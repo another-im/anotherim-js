@@ -265,10 +265,16 @@ pub struct LabelsIn {
     dnd: Option<String>,
     offline: Option<String>,
     quit: Option<String>,
+    /// macOS's menu bar and Dock menu (app_menu.rs), by
+    /// `tray_logic::MENU_WORDS`' keys.
+    #[serde(default)]
+    menu: std::collections::BTreeMap<String, String>,
 }
 
 #[tauri::command]
 pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
+    // The menu bar's words, whether or not there is a tray icon.
+    crate::app_menu::relabel(&app, &labels.menu);
     #[cfg(desktop)]
     {
         let (l, status, statuses, quit, menu) = {

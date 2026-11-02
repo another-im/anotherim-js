@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The Mac app's menu bar speaks your language and has "Settings…" (⌘,)
+  in the app menu, "New Window" in the Window menu, and the app's windows
+  listed there; a right click on the Dock icon offers "New Window" and
+  "Settings…".
 - On a Mac the main window opens where you left it, at the size you left
   it, rather than at the default place each start.
 - On a Mac, Night or Day chosen by hand now carries to the window's own

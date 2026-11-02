@@ -1147,6 +1147,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // The tray icon and its host watch (tray.rs), after the hidden
             // starts above, so its Show / Hide item reads the window right.
             tray::setup(app.handle(), hidden_start);
+            // macOS's menu bar and Dock menu (app_menu.rs): English until
+            // the page says its words through `tray_labels`.
+            crate::app_menu::setup(app.handle());
 
             // Before the backend, which may emit while it is made.
             let frames_app = app.handle().clone();
