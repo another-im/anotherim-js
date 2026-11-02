@@ -152,6 +152,12 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
+    // The calls in Telecom, self-managed (SystemCalls.kt, TelecomCalls.kt): a
+    // headset's, a car's and a watch's call buttons, hold and swap with a
+    // cellular call, the audio route through Telecom's endpoints. Its
+    // suspend API runs on the main dispatcher, which coroutines-android gives.
+    implementation("androidx.core:core-telecom:1.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // FCM, in the gms build alone (Fcm.kt, FcmService.kt); the free build
     // has no Google code, which docker/apk.sh checks in its dex.
     "gmsImplementation"("com.google.firebase:firebase-messaging:26.0.0")

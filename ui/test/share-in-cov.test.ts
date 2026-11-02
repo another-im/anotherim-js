@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import { toBase64 } from '../src/protocol/bytes.js';
 import { drafts } from '../src/state/drafts.js';
 import { tauriDrops, type ShellDrop } from '../src/state/file-drop.js';
 import { ShareIn, type IncomingShare, type ShareShell } from '../src/state/share-in.js';
@@ -38,29 +37,30 @@ function share(): IncomingShare {
 }
 
 describe('a share from another app', () => {
-    it('attaches the files it could read and names the one it could not', async () => {
+    it('attaches every file as a stand-in, nothing read, and the shell keeps them while the tray does', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         vi.spyOn(store, 'openChat').mockResolvedValue();
-        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const discarded: string[] = [];
         const shell: ShareShell = {
             takeShare: () => '',
-            shareRead: (path, piece) => (path.endsWith('/1') ? 'error:the file was removed' : piece === 0 ? toBase64(new TextEncoder().encode('hi')) : ''),
             shareDiscard: (id) => void discarded.push(id),
         };
         const inbox = new ShareIn(store, shell);
         inbox.arrive(share());
         await inbox.pick('s9', ACC, PAVEL);
-        expect(drafts(store).get(ACC, PAVEL).tray.map((f) => f.name)).toEqual(['ok.txt']);
-        expect(store.ui.state.toast).toBe('Could not read gone.jpg');
-        expect(discarded).toEqual(['s9']);
+        expect(drafts(store).get(ACC, PAVEL).tray.map((f) => [f.name, f.size])).toEqual([
+            ['ok.txt', 2],
+            ['gone.jpg', 5],
+        ]);
+        expect(discarded).toEqual([]);
+        drafts(store).setText(ACC, PAVEL, 'unrelated change');
+        expect(discarded).toEqual([]);
     });
 
     it('cancelled where the shell cannot remove its copies: the share still goes', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         const inbox = new ShareIn(store, {
             takeShare: () => '',
-            shareRead: () => '',
             shareDiscard: () => {
                 throw new Error('bridge gone');
             },

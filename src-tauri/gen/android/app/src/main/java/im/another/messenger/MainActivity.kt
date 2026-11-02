@@ -395,7 +395,7 @@ class MainActivity : TauriActivity() {
       // Sent to a chat's own target in the share sheet's direct-share row (ChatShortcuts).
       val to = ChatShortcuts.sharedTo(intent)
       val share = try {
-        shares.take(request, request.uris.map { sourceOf(Uri.parse(it), given) }, to?.first ?: "", to?.second ?: "")
+        shares.take(request, request.uris.map { sourceOf(Uri.parse(it), given) }, to?.first ?: "", to?.second ?: "", ShareThumbs::of)
       } catch (e: Exception) {
         Log.w(TAG, "a share could not be copied in: $e")
         null
@@ -674,20 +674,11 @@ class MainActivity : TauriActivity() {
 
     // -- a share from another app (state/share-in.ts, ShareInbox) --------------
 
-    /** What another app shared, once: `{id, text, subject, files: [{path, name, mime, size}], skipped}` JSON, or "". */
+    /** What another app shared, once: `{id, text, subject, files: [{path, name, mime, size, preview?, thumb?, duration?}], skipped}` JSON, or "". */
     @JavascriptInterface
     fun takeShare(): String = pendingShare.getAndSet(null)?.toJson()?.toString() ?: ""
 
-    /** One piece of a shared file as base64 (ShareInbox.PIECE bytes from piece × PIECE), "" past its end, or `error:<why>`. */
-    @JavascriptInterface
-    fun shareRead(path: String, piece: Int): String =
-      try {
-        shares.read(path, piece)
-      } catch (e: Exception) {
-        "error:" + (e.message ?: e.javaClass.simpleName)
-      }
-
-    /** The share's copies removed: read into the composer, or cancelled. */
+    /** What is left of the share removed: its files sent (moved out by `file_adopt`) or dropped from the tray, or it was cancelled. */
     @JavascriptInterface
     fun shareDiscard(id: String) = shares.discard(id)
 

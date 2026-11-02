@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "tacky_ready",
     "file_put",
     "file_keep",
+    "file_adopt",
     "outbox_trim",
     "outbox_usage",
     "file_scratch",

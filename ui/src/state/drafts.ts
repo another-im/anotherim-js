@@ -8,6 +8,7 @@ import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
 import { errorText } from './observable.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
+import { heldOf } from './held-file.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 
 /**
@@ -239,17 +240,24 @@ export class Drafts {
                 name: file.name,
                 size: file.size,
                 mime: file.type,
-                preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+                // A share the shell holds (held-file.ts) brings its own picture.
+                preview: file.type.startsWith('image/') ? (heldOf(file) ? (heldOf(file)!.preview?.dataUrl ?? '') : URL.createObjectURL(file)) : '',
             });
         }
         if (add.length) this.#put(acc, jid, { tray: [...this.get(acc, jid).tray, ...add] });
+    }
+
+    /** Whether any chat's tray holds this file. */
+    holds(file: File): boolean {
+        for (const d of this.#drafts.values()) if (d.tray.some((q) => q.file === file)) return true;
+        return false;
     }
 
     unattach(acc: string, jid: string, id: string): void {
         const tray = this.get(acc, jid).tray;
         const gone = tray.find((f) => f.id === id);
         if (!gone) return;
-        if (gone.preview) URL.revokeObjectURL(gone.preview);
+        if (gone.preview.startsWith('blob:')) URL.revokeObjectURL(gone.preview);
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
     }
 
@@ -326,7 +334,7 @@ export class Drafts {
         } else if (files.length) {
             this.#store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
         }
-        for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
+        for (const f of d.tray) if (f.preview.startsWith('blob:')) URL.revokeObjectURL(f.preview);
         if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);

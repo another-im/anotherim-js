@@ -16,6 +16,7 @@
         "allow-tacky-ready",
         "allow-file-put",
         "allow-file-keep",
+        "allow-file-adopt",
         "allow-outbox-trim",
         "allow-outbox-usage",
         "allow-file-scratch",

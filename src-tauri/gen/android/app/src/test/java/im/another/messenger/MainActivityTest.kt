@@ -280,7 +280,7 @@ class MainActivityTest {
     assertEquals("", s.bridge.takeShare())
   }
 
-  @Test fun aSharedFileIsCopiedInWithItsNameAndTypeAndReadBackInPieces() {
+  @Test fun aSharedFileIsCopiedInWithItsNameAndTypeAndHandedOverByPath() {
     val s = Shell()
     val uri = Uri.parse("content://com.other.app/files/42")
     val resolver = shadowOf(app.contentResolver)
@@ -296,12 +296,13 @@ class MainActivityTest {
     assertEquals("Привет.txt", file.getString("name"))
     assertEquals("text/plain", file.getString("mime"))
     assertEquals(5, file.getLong("size"))
-    val piece = s.bridge.shareRead(file.getString("path"), 0)
-    assertEquals("hello", String(java.util.Base64.getDecoder().decode(piece)))
-    assertEquals("", s.bridge.shareRead(file.getString("path"), 1))
-    assertTrue(s.bridge.shareRead("/etc/passwd", 0).startsWith("error:"))
+    // Where Tauri's app_cache_dir puts it, for files.rs file_adopt to find; no picture of a text file.
+    val copy = java.io.File(file.getString("path"))
+    assertEquals("hello", copy.readText())
+    assertEquals(java.io.File(app.cacheDir, ShareInbox.INCOMING_DIR), copy.parentFile!!.parentFile)
+    assertFalse(file.has("preview") || file.has("thumb"))
     s.bridge.shareDiscard(share.getString("id"))
-    assertTrue(s.bridge.shareRead(file.getString("path"), 0).startsWith("error:"))
+    assertFalse(copy.exists())
   }
 
   @Test fun manyFilesOrOnlyAClipAreTakenTheirTypesGuessedFromTheName() {

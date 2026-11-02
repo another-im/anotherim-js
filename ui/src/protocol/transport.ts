@@ -79,6 +79,14 @@ export interface TransportFiles {
      */
     keep?(name: string, bytes: Uint8Array): Promise<string>;
     /**
+     * Move a file the Android shell holds for the page (a share from
+     * another app, `state/held-file.ts`) to where `keep` would have written
+     * it, under `name`; the path. The bytes never cross into the page (the
+     * shell audit of 2026-11-02, android-8). Absent where no shell holds
+     * files for the page.
+     */
+    adopt?(path: string, name: string): Promise<string>;
+    /**
      * Bring what `keep` has written under `cap` bytes, oldest files first,
      * never one of `keep` -- the paths of the rows whose upload has not
      * succeeded (`message pending_uploads`), which a Retry is sent from. A
