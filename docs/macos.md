@@ -222,6 +222,20 @@ the system's, and it closes the messages as designed. The
 lock's log also says how long the sleep waited for libtacky's close (at most
 two seconds) and how many requests were answered in time.
 
+The Touch ID that unlocks the Mac after such a sleep opens the messages
+too, so the person is not asked twice (`src-tauri/src/touch_reuse.rs`).
+Every presence key read first evaluates a LocalAuthentication context with
+`touchIDAuthenticationAllowableReuseDuration` set to 30 seconds and no
+interaction allowed. When the Mac was unlocked with Touch ID within those
+30 seconds, the evaluation succeeds by itself and the context goes into the
+keychain query (`kSecUseAuthenticationContext`), so the enclave key, the
+ACL'd item or the plain entry opens with no second sheet. Otherwise (the
+unlock was older, or by password, or there is no Touch ID) the read asks
+as before. The window is fixed at 30 seconds and has no setting. The
+messages still close at every sleep: only the second prompt goes. The
+lock's log says each time whether the unlock was reused
+("reused the Mac's own Touch ID unlock") or not.
+
 ## The shell's log
 
 An app started from the Finder or the Dock has nowhere to write its stderr,

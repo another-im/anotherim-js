@@ -373,6 +373,9 @@ fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
 mod mac {
     use super::{Entry, Names, fresh, no_gate};
     use crate::presence_key::{self, KEY_LEN, Kept, Kind, Presence, PresenceError, Probe, Sealer, wipe};
+    use objc2::Message;
+    use objc2::rc::Retained;
+    use objc2_local_authentication::LAContext;
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::item::{ItemClass, ItemSearchOptions, KeyClass, Location, Reference, SearchResult};
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
@@ -433,22 +436,67 @@ mod mac {
 
     impl Enclave {
         fn key(&self) -> Result<SecKey, PresenceError> {
-            let mut o = enclave_keys(self.0);
-            o.load_refs(true);
-            let found = o.search().map_err(|e| {
-                if e.code() == ERR_SEC_ITEM_NOT_FOUND {
-                    PresenceError::Gone("the Secure Enclave key is gone".into())
-                } else {
-                    PresenceError::Failed(e.to_string())
-                }
-            })?;
-            found
-                .into_iter()
-                .find_map(|r| match r {
-                    SearchResult::Ref(Reference::Key(k)) => Some(k),
-                    _ => None,
-                })
-                .ok_or_else(|| PresenceError::Gone("the Secure Enclave key is gone".into()))
+            key_in(self.0, None)
+        }
+    }
+
+    /// The enclave key under `names`, with `context` bound to it when one is
+    /// given (`kSecUseAuthenticationContext`): the key's operations then use
+    /// that context, already evaluated, instead of putting up a sheet
+    /// (touch_reuse.rs).
+    fn key_in(names: Names, context: Option<&LAContext>) -> Result<SecKey, PresenceError> {
+        let mut o = enclave_keys(names);
+        o.load_refs(true);
+        if let Some(context) = context {
+            // The crate's typed setter wants a core-foundation type; an
+            // LAContext is an Objective-C object, handed over at +1 for
+            // the create rule the setter wraps it under.
+            #[allow(deprecated)]
+            unsafe {
+                o.authentication_context(Retained::into_raw(context.retain()).cast());
+            }
+        }
+        let found = o.search().map_err(|e| {
+            if e.code() == ERR_SEC_ITEM_NOT_FOUND {
+                PresenceError::Gone("the Secure Enclave key is gone".into())
+            } else {
+                PresenceError::Failed(e.to_string())
+            }
+        })?;
+        found
+            .into_iter()
+            .find_map(|r| match r {
+                SearchResult::Ref(Reference::Key(k)) => Some(k),
+                _ => None,
+            })
+            .ok_or_else(|| PresenceError::Gone("the Secure Enclave key is gone".into()))
+    }
+
+    /// The enclave read through an evaluated context: [`Enclave`] for every
+    /// other step.
+    struct EnclaveIn<'a>(Names, &'a LAContext);
+
+    impl Sealer for EnclaveIn<'_> {
+        fn available(&self) -> bool {
+            true
+        }
+
+        fn renew(&self) -> Result<(), PresenceError> {
+            Enclave(self.0).renew()
+        }
+
+        fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, PresenceError> {
+            Enclave(self.0).seal(plain)
+        }
+
+        fn open(&self, sealed: &[u8], _reason: &str) -> Result<Vec<u8>, PresenceError> {
+            key_in(self.0, Some(self.1))?
+                .decrypt_data(ALGORITHM, sealed)
+                .map_err(|e| cf_failed(e.domain().to_string(), e.code(), e.description().to_string()))
+        }
+
+        fn forget(&self) -> Result<(), PresenceError> {
+            Enclave(self.0).forget()
         }
     }
 
@@ -527,6 +575,75 @@ mod mac {
                 Err(e) => Err(PresenceError::Failed(e.to_string())),
             }
         }
+    }
+
+    /// The ACL'd item read through an evaluated context; written and removed
+    /// as [`AclItem`].
+    struct AclItemIn<'a>(Names, &'a LAContext);
+
+    impl Kept for AclItemIn<'_> {
+        fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+            let mut o = ItemSearchOptions::new();
+            o.class(ItemClass::generic_password())
+                .service(&label(self.0))
+                .account(super::PRESENCE_ENTRY)
+                .ignore_legacy_keychains()
+                .load_data(true);
+            #[allow(deprecated)]
+            unsafe {
+                o.authentication_context(Retained::into_raw(self.1.retain()).cast());
+            }
+            match o.search() {
+                Ok(found) => Ok(found.into_iter().find_map(|r| match r {
+                    SearchResult::Data(bytes) => Some(bytes),
+                    _ => None,
+                })),
+                Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
+                Err(e) => Err(PresenceError::Failed(e.to_string())),
+            }
+        }
+
+        fn set(&self, bytes: &[u8]) -> Result<(), PresenceError> {
+            AclItem(self.0).set(bytes)
+        }
+
+        fn delete(&self) -> Result<(), PresenceError> {
+            AclItem(self.0).delete()
+        }
+    }
+
+    /// The silent evaluation of touch_reuse.rs: a context that may reuse the
+    /// Mac's own Touch ID unlock of the last [`crate::touch_reuse::REUSE_SECS`],
+    /// evaluated with no interaction allowed, so it either succeeds by itself
+    /// or is refused at once. The evaluated context when it succeeded; the
+    /// outcome in lock.log either way.
+    fn reused_unlock(reason: &str) -> Option<Retained<LAContext>> {
+        use crate::touch_reuse;
+        use block2::RcBlock;
+        use objc2::runtime::Bool;
+        use objc2_foundation::{NSError, NSString};
+        use objc2_local_authentication::LAPolicy;
+        use std::sync::mpsc;
+        let context = unsafe { LAContext::new() };
+        unsafe {
+            context.setTouchIDAuthenticationAllowableReuseDuration(touch_reuse::reuse_window());
+            context.setInteractionNotAllowed(true);
+        }
+        let (tx, rx) = mpsc::channel::<touch_reuse::Silent>();
+        let reply = RcBlock::new(move |ok: Bool, error: *mut NSError| {
+            let code = unsafe { error.as_ref() }.map(|e| e.code());
+            let _ = tx.send(touch_reuse::classify(ok.as_bool(), code));
+        });
+        // LocalAuthentication refuses an empty reason outright.
+        let reason = if reason.is_empty() { "open your messages" } else { reason };
+        unsafe {
+            context.evaluatePolicy_localizedReason_reply(LAPolicy::DeviceOwnerAuthenticationWithBiometrics, &NSString::from_str(reason), &reply)
+        };
+        // With no interaction allowed the answer is immediate; the bound only
+        // keeps a system that never answers from holding the read.
+        let silent = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(touch_reuse::Silent::Other(0));
+        crate::lock_log::note(&touch_reuse::log_line(&silent));
+        touch_reuse::reuses(&silent).then_some(context)
     }
 
     /// LocalAuthentication's prompt with `reason`, for the plain fallback:
@@ -652,8 +769,29 @@ mod mac {
             made
         }
 
+        /// The Mac's own Touch ID unlock of the last 30 s is tried first
+        /// (touch_reuse.rs, macos-3): when it is reused, K2 is read through
+        /// that context with no second prompt; when it is not, or the
+        /// keychain refuses the context, the read asks as it always did.
         fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
-            match self.held()? {
+            let held = self.held()?;
+            if matches!(held, Held::Nothing) {
+                return Ok(None);
+            }
+            if let Some(context) = reused_unlock(reason) {
+                let quiet = match held {
+                    Held::Nothing => Ok(None),
+                    Held::Sealed => (presence_key::Sealed { kept: kept(self.0)?, sealer: EnclaveIn(self.0, &context) }).read(reason),
+                    Held::Acl => (presence_key::Plain { kept: AclItemIn(self.0, &context), kind: Kind::KeychainAcl, gate: no_gate, prompts: true }).read(reason),
+                    // The evaluated context is the person's Touch ID: the gate's prompt is that.
+                    Held::Plain => (presence_key::Plain { kept: kept(self.0)?, kind: Kind::SecretService, gate: no_gate, prompts: true }).read(reason),
+                };
+                match quiet {
+                    Ok(k) => return Ok(k),
+                    Err(e) => crate::lock_log::note(&format!("presence key read: the keychain refused the reused unlock ({e}), asking")),
+                }
+            }
+            match held {
                 Held::Nothing => Ok(None),
                 Held::Sealed => (presence_key::Sealed { kept: kept(self.0)?, sealer: Enclave(self.0) }).read(reason),
                 Held::Acl => (presence_key::Plain { kept: AclItem(self.0), kind: Kind::KeychainAcl, gate: no_gate, prompts: true }).read(reason),
