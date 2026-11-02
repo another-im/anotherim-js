@@ -77,6 +77,8 @@ describe("the shell's commands", () => {
                 // Its own title bar on Linux, as the XML console window's (window_frame.rs).
                 'window_frame',
                 'window_frame_desktop',
+                // Whether the display lets it place the window: no pin or snap on native Wayland (linux-10).
+                'display_caps',
             ].sort(),
         );
         const core = capability('call').permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => p.startsWith('core:'));
