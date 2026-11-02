@@ -14,6 +14,27 @@
 /// logical pixels; 64 leaves room for a 2× or 3× screen.
 pub const ICON_SIZE: u32 = 64;
 
+/// The tray picture's side on Windows: the small-icon metric
+/// (`GetSystemMetrics(SM_CXSMICON)`, 16 at 100 %, 20 at 125 %, 24 at
+/// 150 %, ...), so the shell shows it pixel for pixel rather than scaling
+/// [`ICON_SIZE`] down into a blur; [`ICON_SIZE`] when the metric is not
+/// known, and never more.
+pub fn windows_icon_size(metric: i32) -> u32 {
+    if metric <= 0 { ICON_SIZE } else { (metric as u32).clamp(16, ICON_SIZE) }
+}
+
+/// The word in `WM_SETTINGCHANGE`'s lParam as Windows switches between
+/// light and dark (by hand or on a schedule) or changes the accent colour.
+pub const THEME_CHANGED: &str = "ImmersiveColorSet";
+
+/// Whether the taskbar is light: `SystemUsesLightTheme` under
+/// `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+/// is 1. Missing (Windows 10 before 1903, whose taskbar is always dark) or
+/// anything else: dark.
+pub fn light_taskbar(system_uses_light_theme: Option<u32>) -> bool {
+    system_uses_light_theme == Some(1)
+}
+
 /// What the icon shows of the unread count: a dot or nothing. No digits
 /// (the user: "do not try to draw notification count in a tray
 /// (appindicator) - just draw small red circle in the badge place"); the
@@ -350,6 +371,32 @@ pub fn menu_action(id: &str) -> Option<MenuAction> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_windows_tray_picture_is_the_small_icon_size_so_it_is_never_scaled() {
+        assert_eq!(windows_icon_size(16), 16);
+        assert_eq!(windows_icon_size(20), 20);
+        assert_eq!(windows_icon_size(24), 24);
+        assert_eq!(windows_icon_size(32), 32);
+        assert_eq!(windows_icon_size(0), ICON_SIZE, "unknown");
+        assert_eq!(windows_icon_size(-1), ICON_SIZE);
+        assert_eq!(windows_icon_size(8), 16);
+        assert_eq!(windows_icon_size(400), ICON_SIZE);
+        // Drawn at that size, the glyph keeps its badge where it belongs.
+        let base = vec![0u8; 20 * 20 * 4];
+        assert_eq!(compose(&base, 20, Badge::Dot, Paint::Colour).len(), 20 * 20 * 4);
+    }
+
+    #[test]
+    fn the_taskbar_is_light_only_when_windows_says_so() {
+        assert!(light_taskbar(Some(1)));
+        assert!(!light_taskbar(Some(0)));
+        assert!(!light_taskbar(None), "Windows 10 before 1903: always dark");
+        assert!(!light_taskbar(Some(7)));
+        assert_eq!(glyph_colour(light_taskbar(Some(1))), [0, 0, 0]);
+        assert_eq!(glyph_colour(light_taskbar(Some(0))), [255, 255, 255]);
+        assert_eq!(THEME_CHANGED, "ImmersiveColorSet");
+    }
 
     #[test]
     fn the_glyph_is_tinted_with_its_shape_kept() {

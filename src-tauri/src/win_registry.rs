@@ -1,6 +1,7 @@
 //! The few HKEY_CURRENT_USER calls the Windows shell makes: the portable
 //! copy's AppUserModelId (aumid_windows.rs), the autostart's `Run` value
-//! (background.rs) and the `xmpp:` scheme (url_scheme.rs). Per-user keys
+//! (background.rs), the `xmpp:` scheme (url_scheme.rs) and the taskbar's
+//! light or dark theme (tray.rs). Per-user keys
 //! only, so nothing here needs an administrator. A value name of "" is a
 //! key's default value.
 //!
@@ -9,7 +10,7 @@
 
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
+    HKEY_CURRENT_USER, REG_SZ, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
     RegSetKeyValueW,
 };
 use windows::core::PCWSTR;
@@ -56,6 +57,12 @@ pub fn read_sz(key: &str, name: &str) -> Option<String> {
     let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
     let len = units.iter().position(|&c| c == 0).unwrap_or(units.len());
     String::from_utf16(&units[..len]).ok()
+}
+
+/// A REG_DWORD value under HKCU\`key`, or None when it is not there.
+pub fn read_dword(key: &str, name: &str) -> Option<u32> {
+    let bytes = get(key, name, RRF_RT_REG_DWORD)?;
+    Some(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?))
 }
 
 /// A REG_BINARY value under HKCU\`key`, or None when it is not there.
