@@ -128,6 +128,37 @@ describe('a place', () => {
         expect(liveLine(rows[2]!, now)).toBe('');
     });
 
+    it('turns to "ended" at its end, without a reload, and lets its timer go when removed (audit 2026-11-02 U4-6)', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 10, 2, 10, 0));
+            const now = Date.now() * 1000;
+            const live = (until: number) =>
+                msg({ timestamp: now - 600e6, edited_ts: now - 60e6, content: { type: 'location', lat: 1, lon: 2, live_until: until } });
+            const el = await draw(live(now + 60_000e3));
+            const loc = el.shadowRoot!.querySelector('aim-location-card') as unknown as HTMLElement & { updateComplete: Promise<unknown> };
+            const line = () => loc.shadowRoot!.querySelector('.live')!.textContent;
+            expect(line()).toMatch(/^Live until /);
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(line()).toMatch(/^Live until /);
+            await vi.advanceTimersByTimeAsync(31_000);
+            await loc.updateComplete;
+            expect(line()).toBe('Live location ended');
+            // Ended, it holds no timer (nor re-arms one on every draw).
+            const ended = vi.getTimerCount();
+            loc.requestUpdate();
+            await loc.updateComplete;
+            expect(vi.getTimerCount()).toBe(ended);
+            // A second card's timer is let go when the card leaves the page.
+            const other = await draw(live(Date.now() * 1000 + 600_000e3));
+            const before = vi.getTimerCount();
+            other.remove();
+            expect(vi.getTimerCount()).toBe(before - 1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('opens in maps by the geo: URI on Android, by OpenStreetMap elsewhere', () => {
         expect(mapsUrl(52.51634, 13.37771, true)).toBe('geo:52.51634,13.37771?q=52.51634,13.37771');
         expect(mapsUrl(52.51634, 13.37771, false)).toContain('openstreetmap.org/?mlat=52.51634&mlon=13.37771');

@@ -46,6 +46,8 @@ export class AimLocationCard extends LitElement {
         const address = (c.address || c.text || '').trim();
         const accuracy = Number(c.accuracy) || 0;
         const live = liveLine(m);
+        const until = Number(c.live_until) || 0;
+        if (!c.live_stopped && until > Date.now() * 1000) this.#arm(until);
         return html`<div class="card">
                 <span class="glyph">${icon('mapPin', 22)}</span>
                 <div class="what">
@@ -70,6 +72,38 @@ export class AimLocationCard extends LitElement {
                           : nothing}
                   </div>`
                 : nothing}`;
+    }
+
+    /**
+     * One timer per card, at the live location's end, so "Live until …"
+     * turns to "Live location ended" when that time passes although no stop
+     * came (the sender's phone died), as the poll card does for its deadline
+     * (audit 2026-11-02 U4-6). A timer runs at most ~24 days (setTimeout's
+     * limit); one further off is re-armed when it fires, and an end moved
+     * later by an update re-arms on the draw the early firing makes.
+     */
+    #timer: ReturnType<typeof setTimeout> | undefined;
+
+    #arm(untilUs: number) {
+        if (this.#timer !== undefined || !this.isConnected) return;
+        const left = Math.max(0, untilUs / 1000 - Date.now());
+        this.#timer = setTimeout(() => {
+            this.#timer = undefined;
+            this.requestUpdate();
+        }, Math.min(left + 50, 2 ** 31 - 1));
+    }
+
+    override connectedCallback() {
+        super.connectedCallback();
+        // Back in the page (a list re-attaching its rows): draw again, which
+        // arms the timer anew if the end is still ahead.
+        if (this.hasUpdated) this.requestUpdate();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        clearTimeout(this.#timer);
+        this.#timer = undefined;
     }
 }
 
