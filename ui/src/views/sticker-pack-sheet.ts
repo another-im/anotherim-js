@@ -9,6 +9,7 @@ import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
+import { holdUntilLift } from './hold-until-lift.js';
 import { viewAttachment } from './media-viewer.js';
 import './sheet.js';
 
@@ -427,11 +428,14 @@ export class AimStickerPackSheet extends LitElement {
                 this.#cellMenu(e.clientX, e.clientY, p, s);
             }}
             @pointerdown=${(e: PointerEvent) => {
+                // A mouse's right click after a long press must not be taken
+                // for that press's own late contextmenu.
+                this.#pressed = false;
                 if (e.pointerType === 'mouse') return;
                 this.#unpress();
-                this.#pressed = false;
                 const x = e.clientX;
                 const y = e.clientY;
+                const held = e.currentTarget as HTMLElement;
                 this.#press = {
                     x,
                     y,
@@ -439,6 +443,10 @@ export class AimStickerPackSheet extends LitElement {
                         this.#press = null;
                         this.#pressed = true;
                         this.#cellMenu(x, y, p, s);
+                        // The finger is still down on the menu now: what the
+                        // engine makes of the same touch must not close it or
+                        // pick from it (audit 2026-11-02 U4-3).
+                        holdUntilLift(held);
                     }, LONG_PRESS_MS),
                 };
             }}

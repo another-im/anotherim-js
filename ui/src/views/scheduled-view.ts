@@ -13,6 +13,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { asDate, laterDay, laterLabel } from './format.js';
 import { silentMark } from './message-row.js';
 import { LONG_PRESS_MS } from './composer.js';
+import { holdUntilLift } from './hold-until-lift.js';
 import './sheet.js';
 import './schedule-sheet.js';
 
@@ -193,9 +194,15 @@ export class AimScheduledView extends LitElement {
         clearTimeout(this.#hold);
         if (e.button !== 0) return;
         const { clientX: x, clientY: y } = e;
+        const finger = e.pointerType !== 'mouse';
+        const held = e.currentTarget as HTMLElement;
         this.#hold = setTimeout(() => {
             this.#held = true;
             this.#menu(m, x, y);
+            // A finger is still down on the menu now: what the engine makes
+            // of the same touch must not close it or pick from it (audit
+            // 2026-11-02 U4-3, as message-row and overlays do).
+            if (finger) holdUntilLift(held);
         }, LONG_PRESS_MS);
     }
 
