@@ -136,7 +136,7 @@ describe('a place', () => {
             const live = (until: number) =>
                 msg({ timestamp: now - 600e6, edited_ts: now - 60e6, content: { type: 'location', lat: 1, lon: 2, live_until: until } });
             const el = await draw(live(now + 60_000e3));
-            const loc = el.shadowRoot!.querySelector('aim-location-card') as unknown as HTMLElement & { updateComplete: Promise<unknown> };
+            const loc = el.shadowRoot!.querySelector('aim-location-card') as unknown as HTMLElement & { updateComplete: Promise<unknown>; requestUpdate(): void };
             const line = () => loc.shadowRoot!.querySelector('.live')!.textContent;
             expect(line()).toMatch(/^Live until /);
             await vi.advanceTimersByTimeAsync(30_000);
