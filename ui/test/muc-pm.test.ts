@@ -153,6 +153,8 @@ describe('the header of a private message', () => {
     it('opens the occupant card from the name, and keeps 1:1 entries off its menu', async () => {
         const { store, view, done } = await page(PM);
         blocking(store).ensure(ACC);
+        // Popups: the card as a sheet (under Auto it is the column beside the chat).
+        store.settings.set('dialog_mode', 'modal');
         await settle();
         view.shadowRoot!.querySelector<HTMLButtonElement>('.who-button')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: PM } });

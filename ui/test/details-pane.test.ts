@@ -141,19 +141,33 @@ describe('the conversation details: sheet or side panel', () => {
         expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
     });
 
-    it('under Auto on a window narrower than 1100 px, and Beside the chat there', async () => {
+    it("under Auto on a window narrower than 1100 px, still beside the chat as in 0.7 (the user, 2026-11-02)", async () => {
         const { store } = await seeded();
-        width(false, 1000);
+        width(false, 900);
         const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        // A room's people come up by themselves at 900 too.
+        expect(d.shown && d.panel).toBe('people');
         void store.openChat('reed@example.net');
         d.open(ACC, 'reed@example.net', false);
-        expect(d.shown).toBe(false);
-        expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
-        store.ui.closeAll();
-        store.settings.set(DIALOG_MODE, 'attached');
-        d.open(ACC, 'reed@example.net', false);
-        expect(d.shown).toBe(true);
+        expect(d.shown && d.panel).toBe('info');
         expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('in the Android app: always Auto, a tablet keeping the column, a phone the sheet', async () => {
+        const { store } = await seeded();
+        vi.stubGlobal('AndroidShell', { pushStatus: () => '' });
+        width(false, 900);
+        // A stored Popups (another frontend's) is not read there: no row says it.
+        store.settings.set(DIALOG_MODE, 'modal');
+        const d = details(store);
+        void store.openChat('tea@rooms.example.net');
+        expect(d.shown && d.panel).toBe('people');
+        store.ui.detach('details');
+        width(true);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
     });
 
     it('leaves another companion\'s column alone: no people up by themselves, and its own close only', async () => {

@@ -6265,11 +6265,16 @@ SCREENS += [
 # -- unified dialogs (0.8): Settings > Chats > "Where dialogs open" (W2)
 # The user, 2026-10-27: "the mode depends on platform, resolution and
 # settings we have"; design §3b, in 0.8.0-beta1 by the ruling of
-# 2026-11-02. Auto at 1280 puts the members, the contact page and the
-# console beside the chat; Auto at 900 and at 1080 keeps them popups
-# (under 1100 px), Beside the chat at 1080 brings them back where they
-# fit; Popups keeps them over the window on a wide one; a phone's window
-# has popups whatever the setting.
+# 2026-11-02, with that day's answers: under Auto the details, the members
+# and the console keep 0.7's rule, beside the chat wherever they fit (the
+# 1100 px threshold is the 0.8 companions'); the Android app is always
+# Auto, a tablet keeping the columns and the console over the window as in
+# 0.7. Auto at 1280 and 1080 puts the members, the contact page and the
+# console beside the chat; at 900 there is no room for them; Beside the
+# chat at 1080 the same, and Popups takes them off at once; Popups on a
+# wide window keeps them over it; a phone's window has popups whatever the
+# setting; an Android tablet (the shell's object faked once the page is
+# up) has the members column with Popups stored.
 MEMBERS_COL = f"{SHELL}.querySelector('.panes > aside.details.members')"
 PEOPLE_SHEET = f"{OVERLAYS}.querySelector('aim-muc-details[people]')"
 CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"
@@ -6302,7 +6307,7 @@ SCREENS += [
     ('dialog mode auto 900', 900, 720, [
         OPEN_ROOM,
         '',
-        ('Auto under 1100 px: no column by itself', NO_COLUMNS),
+        ('Auto at 900: no room for a column beside the chat', NO_COLUMNS),
         f"{CHAT}.querySelector('header .tool.people').click()",
         '',
         ('the People button gives a popup card', f"!!{PEOPLE_SHEET} && ({CARD_POPUP})({CARD_OF}({PEOPLE_SHEET})) && {NO_COLUMNS}"),
@@ -6316,7 +6321,19 @@ SCREENS += [
     ('dialog mode auto 1080', 1080, 720, [
         OPEN_ROOM,
         '',
-        ('Auto at 1080: popups', NO_COLUMNS),
+        ("Auto at 1080: the members beside the chat where they fit, as in 0.7", f"!!{MEMBERS_COL} && {SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+    ]),
+    ('dialog mode android tablet', 1080, 720, [
+        "window.AndroidShell = new Proxy({ pushStatus: () => '' }, { get: (t, k) => (k in t ? t[k] : () => '') })",
+        "anotherim.store.settings.set('dialog_mode', 'modal')",
+        OPEN_ROOM,
+        '',
+        ('a room opens with its members beside the chat, Popups stored or not', f"!!{MEMBERS_COL} && !{PEOPLE_SHEET}"),
+        *OPEN_XMLC,
+        '',
+        ('the console over the window, never docked in the Android app', f"!!{XMLC_OVER} && !{XMLC_DOCKED}"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+        'delete window.AndroidShell',
     ]),
     ('dialog mode beside 1080', 1080, 720, [
         "anotherim.store.settings.set('dialog_mode', 'attached')",

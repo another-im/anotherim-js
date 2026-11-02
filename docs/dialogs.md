@@ -65,11 +65,18 @@ The policy (design §3b):
 
 - A kind with no attached surface is transactional (a picker, add, join,
   invite, verify keys, profile edit, preferences, a prompt): modal always.
-- A kind with one is a companion. In the Android app and at 720 px and
-  narrower it is modal, whatever the setting. Otherwise: Popups, modal;
-  Beside the chat, attached wherever the room holds its column; Auto (the
-  default), attached on a window 1100 px wide or more with room, else
-  modal.
+- A kind with one is a companion. At 720 px and narrower it is modal,
+  whatever the setting. Otherwise: Popups, modal; Beside the chat,
+  attached wherever the room holds its column; Auto (the default),
+  attached with room -- the details pages, a room's people and the
+  console at any width, as in 0.7, the companions attached since 0.8
+  (Contacts, calls, media, service discovery, scheduled messages,
+  threads, OMEMO keys) only on a window 1100 px wide or more (the
+  kind's meta says which: `autoAnyWidth`). The user's answers of
+  2026-11-02.
+- The Android app has no setting row and is always Auto, with the same
+  widths: a tablet keeps the columns as in 0.7, a phone has popups, and
+  the console never docks there.
 - The details column's pages (contact info, a room's details, its people)
   go beside the chat only for the open conversation's own; anyone else's
   page, a room member's included, is a sheet.

@@ -54,6 +54,13 @@ export interface DialogMeta {
     noRoom?: 'hide' | 'modal';
     /** The attached pane shows the open chat on the active account, not fixed props (the details column). */
     follow?: 'open-chat';
+    /**
+     * Under Auto, beside the chat at any width past a phone's, as 0.7 had
+     * it: the details pages, a room's people and the console (the user,
+     * 2026-11-02). The kinds attached since 0.8 leave it unset and need
+     * AUTO_ATTACH_MIN_WIDTH.
+     */
+    autoAnyWidth?: boolean;
 }
 
 export interface DialogEnv {
@@ -104,22 +111,34 @@ export const DETAILS_COLUMN_WIDTH = 340;
 /** The console's narrowest (xml-console-dock.ts CONSOLE_MIN_WIDTH) for a kind that does not say. */
 export const CONSOLE_COLUMN_MIN = 320;
 
-/** Auto's threshold: a window narrower than this keeps every dialog a popup. */
+/** Auto's threshold for the kinds attached since 0.8: a window narrower than this keeps them popups. */
 export const AUTO_ATTACH_MIN_WIDTH = 1100;
 
 /**
- * Whether a kind with an attached surface may be a column now, room aside:
- * never in the Android app or at phone width (one pane); never with Popups;
- * with Beside the chat, always; with Auto, on a window at least
- * AUTO_ATTACH_MIN_WIDTH wide. An env without a width or settings (a test's,
- * a caller asking only the platform) is read as wide and Auto.
+ * Whether a kind with an attached surface may be a column now, room aside
+ * (the user's rulings of 2026-11-02 on design §3b):
+ *
+ * - Never at phone width (one pane).
+ * - The Android app has no setting row, so it is always Auto there, and it
+ *   follows the same width rules as a desktop -- a tablet keeps 0.7's
+ *   columns; only the console never docks in the Android app, as in 0.7.
+ * - Popups: never. Beside the chat: always.
+ * - Auto: 0.7's columns (`meta.autoAnyWidth`: the details pages, a room's
+ *   people, the console) at any width past a phone's, as in 0.7; the kinds
+ *   attached since 0.8 on a window at least AUTO_ATTACH_MIN_WIDTH wide.
+ *
+ * Without `meta`, a kind of 0.8's is meant. An env without a width or
+ * settings (a test's, a caller asking only the platform) is read as wide
+ * and Auto.
  */
-export function columnAllowed(env: Partial<Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>>): boolean {
-    if (env.platform === 'android' || env.phone) return false;
-    const setting = env.settings?.dialogMode ?? 'auto';
+export function columnAllowed(env: Partial<Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>>, meta?: DialogMeta): boolean {
+    if (env.phone) return false;
+    const android = env.platform === 'android';
+    if (android && meta?.slot === 'console') return false;
+    const setting = android ? 'auto' : (env.settings?.dialogMode ?? 'auto');
     if (setting === 'modal') return false;
     if (setting === 'attached') return true;
-    return (env.width ?? Infinity) >= AUTO_ATTACH_MIN_WIDTH;
+    return !!meta?.autoAnyWidth || (env.width ?? Infinity) >= AUTO_ATTACH_MIN_WIDTH;
 }
 
 /** Whether the room the shell measured holds a kind's column, beside what the console takes. */
@@ -135,8 +154,8 @@ export function columnFits(meta: DialogMeta, env: Pick<DialogEnv, 'room' | 'take
  * surface: modal always. A kind with one is a "companion" (the details,
  * the members, the console, contacts, the call log, media, service
  * discovery, scheduled messages, threads, OMEMO keys) and goes beside the
- * chat when `columnAllowed` says the setting and the window let it and
- * the room holds its column; else it is a popup.
+ * chat when `columnAllowed` says the platform, the setting and the window
+ * let it and the room holds its column; else it is a popup.
  *
  * The details column's kinds (`follow: 'open-chat'`) keep their one rule
  * of 0.7: only the open conversation's own page sits beside it, never
@@ -157,7 +176,7 @@ export function dialogMode(
         const own = props.acc === ctx.activeAccount && props.jid === ctx.openChat && !props.room && !props.nick;
         if (!own) return 'modal';
     }
-    return columnAllowed(env) && columnFits(meta, env) ? 'attached' : 'modal';
+    return columnAllowed(env, meta) && columnFits(meta, env) ? 'attached' : 'modal';
 }
 
 const metas = new Map<string, DialogMeta>();
@@ -203,13 +222,13 @@ export interface AttachedColumn {
     columnWidth?: number;
 }
 
-/** What `slotVisible` asks of the environment beside the room: the platform, the window, the setting. */
+/** What `slotVisible` asks of the environment beside the room: the platform, the window, the setting (per column's meta). */
 export type SlotEnv = Partial<Pick<DialogEnv, 'platform' | 'phone' | 'width' | 'settings'>>;
 
 /**
- * Which attached columns are on screen: attached, allowed (`columnAllowed`:
- * with `env`, not the Android app, phone width or Popups, and Auto only on
- * a wide window) and room for them. The console needs its narrowest; the
+ * Which attached columns are on screen: attached, allowed (`columnAllowed`
+ * with each column's meta: with `env`, not phone width or Popups, Auto as
+ * the kind's meta says) and room for them. The console needs its narrowest; the
  * right column needs its width out of what the console, docked, leaves --
  * app-shell's `#measureRoom`, in one place for the host and the tests.
  * Otherwise a column in the right slot is kept out of sight (`noRoom:
@@ -224,12 +243,11 @@ export function slotVisible(
     metaOf: (kind: string) => DialogMeta = dialogMeta,
     env?: SlotEnv,
 ): Record<AttachedSlot, boolean> {
-    const allowed = columnAllowed(env ?? {});
     const c = attached.find((a) => a.slot === 'console');
-    const docked = !!c && allowed && room >= (metaOf(c.kind).columnMin ?? CONSOLE_COLUMN_MIN);
+    const docked = !!c && columnAllowed(env ?? {}, metaOf(c.kind)) && room >= (metaOf(c.kind).columnMin ?? CONSOLE_COLUMN_MIN);
     const d = attached.find((a) => a.slot === 'details');
     const taken = docked && c ? consoleTaken(c, room, metaOf) : 0;
-    const details = !!d && allowed && room - taken - (metaOf(d.kind).columnWidth ?? DETAILS_COLUMN_WIDTH) >= 0;
+    const details = !!d && columnAllowed(env ?? {}, metaOf(d.kind)) && room - taken - (metaOf(d.kind).columnWidth ?? DETAILS_COLUMN_WIDTH) >= 0;
     return { details, console: docked };
 }
 

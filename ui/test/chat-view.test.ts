@@ -1466,6 +1466,8 @@ describe('<aim-chat-view> opening a chat', () => {
 
     it('opens the contact info from the name in the header, and the room info for a room', async () => {
         const { store, view, done } = await page();
+        // Popups: the pages as sheets (under Auto they are the column beside the chat, details-pane.test.ts).
+        store.settings.set('dialog_mode', 'modal');
         const who = () => view.shadowRoot!.querySelector<HTMLButtonElement>('.who-button')!;
         // A contact's header has the devices popover, so no native tooltip
         // over it; the name stays for screen readers.

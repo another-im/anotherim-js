@@ -48,6 +48,7 @@ export const XML_CONSOLE_META: DialogMeta = {
     slot: 'console',
     columnMin: CONSOLE_MIN_WIDTH,
     noRoom: 'modal',
+    autoAnyWidth: true,
 };
 registerDialogMeta('xml-console', XML_CONSOLE_META);
 

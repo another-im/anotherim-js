@@ -1272,9 +1272,10 @@ export class AimPreferences extends LitElement {
             // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
             // platform, resolution and settings we have"): 0.8's one switch,
             // in the place of 0.7's details row, which it replaces
-            // (`details_pane`, migrated). A phone's window and the Android
-            // app have one pane and take the popups whatever it says, so
-            // the Android app has no such row. A room's members follow it
+            // (`details_pane`, migrated). A phone's window has one pane and
+            // takes the popups whatever it says; the Android app has no such
+            // row and is always Auto (the user, 2026-11-02), its tablets
+            // keeping 0.7's columns. A room's members follow it
             // too, but keep no row of their own (ROOM_MEMBERS, the pane's
             // close and the People button, since 2026-10-27).
             androidShell()
