@@ -8,6 +8,24 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: less work at idle and at full screen. The fix for the chat
+  header blinking on NVIDIA (0.7.20) turned off more of WebKit's partial
+  redraw than it needed to, so a blinking cursor or a spinner repainted
+  the whole window; now only the part that caused the blink is off
+  (ANOTHERIM_WEBKIT_DAMAGE=all restores the 0.7.20 behaviour, =1 WebKit's own).
+- Linux: "Start with the system" works from an AppImage (the entry
+  starts the AppImage file, not a path that is gone after the app exits)
+  and from a package (its /usr/bin launcher), and per profile. An entry
+  whose program was moved or removed is reported under the switch.
+- Linux: the screen no longer blanks, locks or suspends during a call.
+- Linux: after the computer wakes, the connection is checked at once
+  instead of waiting for it to time out.
+- Linux: xmpp: links open the AppImage and the .deb too; all packages
+  share one desktop file, so notifications and the window match the
+  launcher.
+- Linux: pasting a picture no longer runs a nested event loop, which could
+  stall the window when the clipboard's owner did not answer.
+
 - Linking Telegram no longer ends in "Cancelled." a few seconds in (#71):
   while the Link sheet is open the app no longer asks the gateway whether
   the account is linked each time the gateway's presence moves, a question
