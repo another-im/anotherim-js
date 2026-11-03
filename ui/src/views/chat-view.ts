@@ -90,7 +90,6 @@ import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
 import './e2e-bar.js';
-import { openSecretDetails } from './e2e-bar.js';
 import { isMtproto, isMtprotoDirect, mtproto, mtprotoPeer } from '../state/mtproto.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './chat-search-bar.js';
@@ -3072,9 +3071,11 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        if (isMtproto(chat)) return openSecretDetails(store, this.acc, chat);
-        // An OTR secret chat's page is its contact's.
-        details(store).open(this.acc, personOf(chat), chat.groupchat);
+        // A second click puts the page away (details.ts `toggle`). A
+        // Telegram secret chat's page is its peer's, an OTR secret chat's
+        // its contact's.
+        if (isMtproto(chat)) return details(store).toggle(this.acc, mtprotoPeer(chat), false);
+        details(store).toggle(this.acc, personOf(chat), chat.groupchat);
     };
 
     /** The chat and oldest row whose dry archive was last tried again at the top (`#edges`); '' once the feed leaves the top. */

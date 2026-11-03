@@ -215,9 +215,18 @@ export class Details extends Observable {
         this.#store.ui.detach('details');
     }
 
-    /** The header's tap with the details on screen puts them away; otherwise as `open`. */
+    /**
+     * The header's tap with the details on screen puts them away; otherwise
+     * as `open` (the user, 2026-11-03: "this contact info opens when we
+     * click to header. but it does not close when we click again"). The
+     * column follows the open chat, so up with the info it is this chat's;
+     * as a sheet, the one about this `jid` goes.
+     */
     toggle(acc: string, jid: string, groupchat: boolean): void {
-        if (this.visible && this.panel === 'info') this.close();
+        const kind = kindOf('info', groupchat);
+        const sheet = this.#store.ui.state.sheets.find((s) => s.kind === kind && s.props.acc === acc && s.props.jid === jid);
+        if (sheet) this.#store.ui.close(sheet.id);
+        else if (this.visible && this.panel === 'info') this.close();
         else this.open(acc, jid, groupchat);
     }
 

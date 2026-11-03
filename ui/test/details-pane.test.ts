@@ -102,6 +102,25 @@ describe('the conversation details: sheet or side panel', () => {
         expect(store.ui.state.sheets).toEqual([]);
     });
 
+    it('as a sheet with Popups, a second header tap puts the page away too (2026-11-03)', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DIALOG_MODE, 'modal');
+        const d = details(store);
+        void store.openChat('reed@example.net');
+        d.toggle(ACC, 'reed@example.net', false);
+        expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
+        d.toggle(ACC, 'reed@example.net', false);
+        expect(kinds(store)).toEqual([]);
+        // Someone else's page open is not this chat's: the tap opens this one.
+        store.ui.open('contact-info', { acc: ACC, jid: 'nadia@example.org' });
+        d.toggle(ACC, 'reed@example.net', false);
+        expect(kinds(store)).toEqual([
+            ['contact-info', { acc: ACC, jid: 'nadia@example.org' }],
+            ['contact-info', { acc: ACC, jid: 'reed@example.net' }],
+        ]);
+    });
+
     it('the chat header menu goes the same way', async () => {
         const { store } = await seeded();
         width(false);
