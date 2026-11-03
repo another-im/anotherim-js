@@ -35,7 +35,9 @@
 //! the defaults in `frame_logic.rs` apply.
 //!
 //! On Linux the main window is made here too, with an alpha channel
-//! (`transparent`), so that while it floats the page can draw it as a
+//! (`transparent`) where the page draws its title bar (none under the
+//! system's, nor with `ANOTHERIM_OPAQUE=1`; its webview painted opaque
+//! whenever no frame is drawn, `linux::shape`), so that while it floats the page can draw it as a
 //! libadwaita window: rounded corners, a soft shadow in a margin round it
 //! and a hairline edge, all gone while it is maximised, full screen or
 //! tiled (`frame_logic::draws_frame`). GDK tells the tiled state, which
@@ -86,7 +88,7 @@
 //! The setting is kept in `window.json` in the app's config directory.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -110,8 +112,15 @@ pub struct WindowFrame {
     /// (`unified_title_bar`); `None` without the overlay or where it could
     /// not be measured, and the page keeps its own.
     traffic_lights: Option<f64>,
-    /// The window was made with an alpha channel (Linux, fixed at start).
+    /// The window was made with an alpha channel (Linux, fixed at start):
+    /// only under the page's title bar, and not with `ANOTHERIM_OPAQUE=1`
+    /// (`frame_logic::use_transparent`).
     alpha: bool,
+    /// What the webview's background was last set to on a window with an
+    /// alpha channel: 0 as made (transparent), 1 transparent, 2 opaque
+    /// (`frame_logic::view_opaque`, `linux::shape`).
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    view: AtomicU8,
     /// The screen composites, so what the alpha channel leaves out shows
     /// what is behind (always on Wayland; X11 needs a compositing manager).
     composited: AtomicBool,
@@ -144,6 +153,7 @@ impl WindowFrame {
             overlay: frame_logic::use_overlay(MACOS, on),
             traffic_lights: None,
             alpha: false,
+            view: AtomicU8::new(0),
             composited: AtomicBool::new(false),
             tiled: AtomicBool::new(false),
             extents: false,
@@ -193,7 +203,19 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 /// the chat its page opens at start.
 pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
     let mut frame = WindowFrame::load(app);
-    frame.alpha = frame_logic::use_transparent(LINUX);
+    // `ANOTHERIM_OPAQUE=1` (Linux): the main window without an alpha channel
+    // whatever the title bar, so the idle cost of the ARGB surface and the
+    // transparent webview can be measured against the same page (the
+    // audit of 2026-11-03, L-5). The page then draws square edges and no
+    // shadow, as without a compositor.
+    let opaque = LINUX && frame_logic::opaque_asked(std::env::var(frame_logic::OPAQUE_VAR).ok().as_deref());
+    if opaque {
+        eprintln!("anotherim: {}=1: the main window is opaque, no rounded corners or shadow", frame_logic::OPAQUE_VAR);
+    }
+    // Under the system's title bar nothing is drawn transparent: no alpha
+    // channel. "Use the system title bar" turned off while the app runs then
+    // draws the page's title bar square, without a shadow, until the next start.
+    frame.alpha = frame_logic::use_transparent(LINUX, frame.csd(), opaque);
     if MACOS || LINUX || WINDOWS {
         match build_main(app, frame.overlay, frame.alpha, frame.csd(), chat) {
             Ok(inset) => frame.traffic_lights = inset,
@@ -1231,6 +1253,31 @@ mod linux {
         let (x, y, width, height) = frame_logic::input_rect(gdk_window.width(), gdk_window.height(), framed);
         let region = gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(x, y, width, height));
         gdk_window.input_shape_combine_region(&region, 0, 0);
+        if frame.alpha {
+            let opaque = frame_logic::view_opaque(frame.alpha, framed);
+            let want = if opaque { 2 } else { 1 };
+            if frame.view.swap(want, Ordering::SeqCst) != want {
+                paint_view(window, opaque);
+            }
+        }
+    }
+
+    /// The webview's background on a window with an alpha channel: opaque
+    /// where no frame is drawn, so WebKit composites an opaque page (L-5),
+    /// in the GTK theme's background colour, which shows only where the page
+    /// has not painted yet; transparent again while the window floats with
+    /// the frame. On the main thread.
+    fn paint_view(window: &tauri::WebviewWindow, opaque: bool) {
+        let (r, g, b, a) = if opaque {
+            let bg = window.gtk_window().ok().and_then(|w| w.style_context().lookup_color("theme_bg_color"));
+            bg.map(|c| (c.red(), c.green(), c.blue(), 1.0)).unwrap_or((1.0, 1.0, 1.0, 1.0))
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
+        let _ = window.with_webview(move |wv| {
+            use webkit2gtk::WebViewExt;
+            wv.inner().set_background_color(&gtk::gdk::RGBA::new(r, g, b, a));
+        });
     }
 }
 

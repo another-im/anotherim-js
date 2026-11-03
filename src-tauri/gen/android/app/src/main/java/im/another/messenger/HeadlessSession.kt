@@ -34,6 +34,8 @@ class HeadlessSession(
   private val calls: CallsShell,
   private val halted: () -> String?,
   private val over: (PushConnect.Run, Long, Boolean) -> String?,
+  /** How long one poll waits for a frame: a push run's budget is counted in it; a long-held session waits long and is woken (HeadlessBackend.wake). */
+  private val pollMs: Long = POLL_MS,
 ) {
   private val run = PushConnect.Run(now())
   private val chats = HashMap<String, Map<String, PushConnect.Chat>>()
@@ -76,7 +78,7 @@ class HeadlessSession(
       // In the call tier the summaries are the notices: a push that came
       // during the run shows now, not after it.
       if (run.callOnly) showSummaries()
-      val text = HeadlessBackend.poll(POLL_MS)
+      val text = HeadlessBackend.poll(pollMs)
       if (text != null) PushConnect.parse(text)?.let { take(it) }
       why = over(run, now(), ringing.get())
     }
@@ -84,10 +86,12 @@ class HeadlessSession(
     if (why == null) {
       // The activity took the backend over: its page has the session now.
       Log.i(PushConnect.TAG, "handed over to the app")
+      settleErrands()
       PushConnect.take(ctx, decidedAt)
       return false
     }
     Log.i(PushConnect.TAG, "run over: $why")
+    settleErrands()
     // What waited for a chat list that never came goes out with the names known.
     for (acc in parked.keys.toList()) flush(acc)
     HeadlessBackend.stop()
@@ -159,7 +163,11 @@ class HeadlessSession(
         for (acc in parked.keys.toList()) if (acc !in list) flush(acc)
       }
       else -> {
-        if (errandTokens.remove(token) != null) return
+        errandTokens.remove(token)?.let { e ->
+          // A mark's first frame answered waits for its second.
+          if (token !in lastFrames) return
+          return NoticeActions.done(ctx, e, NoticeActions.Outcome.Done)
+        }
         targetTokens.remove(token)?.let { c ->
           // The new node stands: the old one withdrawn (never answered).
           send(PushConnect.request("push", "remove_target", c.removeTarget))
@@ -176,8 +184,26 @@ class HeadlessSession(
 
   private val targetTokens = HashMap<String, PushTargets.Change>()
 
-  /** The replies sent for a notice, by token: a refusal says so on the notice. */
+  /** The presses sent for a notice, by token: the answer settles the notice's "Sending: …" line, a refusal says so on it. */
   private val errandTokens = HashMap<String, NoticeActions.Errand>()
+
+  /** Each errand's last frame's token: its answer is the errand's. */
+  private val lastFrames = HashSet<String>()
+
+  /**
+   * The session ends (or the app takes the backend over) with presses not
+   * answered: their frames were handed to the backend, which keeps a reply
+   * and sends it as the account connects, so the notice stops saying
+   * "Sending".
+   */
+  private fun settleErrands() {
+    val left = errandTokens.filterKeys { it in lastFrames }.values.toSet()
+    errandTokens.clear()
+    for (e in left) {
+      Log.i(NoticeActions.TAG, "the run's ${e.kind} was handed to the backend, not answered")
+      NoticeActions.done(ctx, e, NoticeActions.Outcome.Done)
+    }
+  }
 
   /**
    * The notices' presses that waited for this session (NoticeActions): sent
@@ -187,11 +213,13 @@ class HeadlessSession(
    * the reply, or has gone for Mark as read.
    */
   private fun errands(accounts: List<String>) {
-    NoticeActions.take().forEachIndexed { i, e ->
+    NoticeActions.take(ctx).forEachIndexed { i, e ->
       if (run.callOnly || e.acc !in accounts) return@forEachIndexed NoticeActions.failed(ctx, e)
-      NoticeActions.requests(e).forEachIndexed { j, (module, method, args) ->
+      val frames = NoticeActions.requests(e)
+      frames.forEachIndexed { j, (module, method, args) ->
         val token = "$ERRAND$i-$j"
         errandTokens[token] = e
+        if (j == frames.size - 1) lastFrames.add(token)
         send(PushConnect.request(module, method, args, token))
       }
     }
@@ -221,8 +249,10 @@ class HeadlessSession(
       STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
       else -> if (errandTokens.containsKey(token)) {
         val e = errandTokens.remove(token)!!
+        // Settled once: a mark's other frame, if still out, is not its answer now.
+        errandTokens.entries.removeAll { it.value === e }
         Log.w(NoticeActions.TAG, "the run's ${e.kind} was refused: $message")
-        NoticeActions.failed(ctx, e)
+        NoticeActions.done(ctx, e, NoticeActions.Outcome.Refused(message))
       } else if (targetTokens.remove(token) != null) {
         // Refused: wanted still, for the next run or the page.
         Log.w(PushConnect.TAG, "push set_target for a new node refused: $message")

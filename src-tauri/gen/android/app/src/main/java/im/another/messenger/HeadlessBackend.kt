@@ -36,6 +36,17 @@ object HeadlessBackend {
   /** The next frame, waiting up to `timeoutMs`; null when none came or the app has adopted it. */
   external fun poll(timeoutMs: Long): String?
 
+  /** The poll waiting now, or the next one, returns at once with nothing (a long-polling session's stop). */
+  external fun wake()
+
+  /** [wake] where the library may be missing (the JVM of src/test) or no session polls: never throws. */
+  fun nudge() {
+    try {
+      wake()
+    } catch (_: UnsatisfiedLinkError) {
+    }
+  }
+
   /** Whether the app's setup has taken the backend over. */
   external fun adopted(): Boolean
 

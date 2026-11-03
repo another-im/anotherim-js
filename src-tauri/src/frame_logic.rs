@@ -97,10 +97,31 @@ pub const RESIZE_GRIP: i32 = 10;
 
 /// Whether the main window is made with an alpha channel (window and
 /// webview transparent), which the frame's rounded corners and shadow need:
-/// on Linux only. macOS's would need Tauri's private-API flag and Windows
-/// keeps its own frame.
-pub fn use_transparent(linux: bool) -> bool {
-    linux
+/// on Linux only, and only where the page draws the title bar (`csd`) --
+/// under the system's title bar nothing is ever drawn transparent and an
+/// ARGB surface would buy nothing. macOS's would need Tauri's private-API
+/// flag and Windows keeps its own frame. `opaque`: `ANOTHERIM_OPAQUE=1`
+/// (`opaque_asked`) makes it opaque whatever the frame, so the idle cost
+/// of the ARGB surface can be measured (the page then draws square edges
+/// and no shadow, as without a compositor).
+pub fn use_transparent(linux: bool, csd: bool, opaque: bool) -> bool {
+    linux && csd && !opaque
+}
+
+/// The environment variable that keeps the main window opaque on Linux.
+pub const OPAQUE_VAR: &str = "ANOTHERIM_OPAQUE";
+
+/// Whether `ANOTHERIM_OPAQUE`'s value asks for an opaque window: `1`.
+pub fn opaque_asked(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("1")
+}
+
+/// Whether the webview of a window made with an alpha channel paints an
+/// opaque background: whenever the frame is not drawn (maximised, full
+/// screen, tiled, the system's title bar, no compositor), when every pixel
+/// is the page's anyway; transparent again while it floats with the frame.
+pub fn view_opaque(alpha: bool, framed: bool) -> bool {
+    alpha && !framed
 }
 
 /// GDK's tiled bits (`GDK_WINDOW_STATE_TILED` and the four per-edge ones
@@ -369,9 +390,23 @@ mod tests {
     }
 
     #[test]
-    fn transparent_on_linux_only() {
-        assert!(use_transparent(true));
-        assert!(!use_transparent(false));
+    fn transparent_on_linux_only_and_only_under_the_pages_title_bar() {
+        assert!(use_transparent(true, true, false));
+        assert!(!use_transparent(false, true, false));
+        assert!(!use_transparent(true, false, false), "the system's title bar: opaque");
+        assert!(!use_transparent(true, true, true), "ANOTHERIM_OPAQUE=1: opaque");
+        assert!(opaque_asked(Some("1")));
+        assert!(opaque_asked(Some(" 1\n")));
+        assert!(!opaque_asked(Some("0")));
+        assert!(!opaque_asked(Some("")));
+        assert!(!opaque_asked(None));
+    }
+
+    #[test]
+    fn the_view_is_opaque_wherever_no_frame_is_drawn() {
+        assert!(!view_opaque(true, true), "floating with the frame: transparent");
+        assert!(view_opaque(true, false), "maximised, tiled, the system's title bar: opaque");
+        assert!(!view_opaque(false, false), "no alpha channel: nothing to change");
     }
 
     #[test]

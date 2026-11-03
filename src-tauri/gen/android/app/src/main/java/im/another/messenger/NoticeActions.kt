@@ -4,11 +4,15 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reply and Mark as read on a chat's readable notice (the shell audit of
@@ -23,14 +27,20 @@ import java.util.concurrent.Executors
  * newest message, as the page's chatMarkRead does -- through the shell's own
  * request (NativeCalls, the path the call buttons and NetworkWatch take),
  * whichever backend runs: the app's, or a push run's headless one. With
- * none running the errand waits here, in memory only (a reply's words are
- * never written by the shell), and a push run (PushConnectWorker) starts the
- * backend headless and does it once the store is open ([take]).
+ * none running the errand waits for a push run (PushConnectWorker), which
+ * starts the backend headless and does it once the store is open ([take]).
+ * The errand is kept in the app's private preferences, not in memory (the
+ * shell audit of 2026-11-03, A-2): the run may be deferred for hours once
+ * the expedited quota is spent, and a process killed meanwhile lost the
+ * reply while its notice still showed it. The reply's words are on the
+ * notice in the shade already, so keeping them beside it, as PushConnect
+ * keeps a push's summary, tells nobody more.
  *
  * The notice then shows the reply under the messages, as Android expects of
- * an inline reply (ShellNotifications.replied), or "Not sent: …" when the
- * backend refused it or no run could open the messages; Mark as read
- * withdraws it at once.
+ * an inline reply (ShellNotifications.replied): as sent once the backend
+ * took it, "Sending: …" while it waits for a run ([pending]), and "Not
+ * sent: …" when the backend refused it or no run could open the messages;
+ * Mark as read withdraws it at once.
  */
 object NoticeActions {
   const val ACTION_REPLY = "im.another.messenger.NOTICE_REPLY"
@@ -56,8 +66,7 @@ object NoticeActions {
     data class Refused(val why: String) : Outcome()
   }
 
-  /** The presses waiting for a push run, oldest first. */
-  private val waiting = ArrayList<Errand>()
+  private fun prefs(context: Context) = (context.applicationContext ?: context).getSharedPreferences("notice_errands", Context.MODE_PRIVATE)
 
   // -- pure ---------------------------------------------------------------------
 
@@ -104,22 +113,50 @@ object NoticeActions {
     }
   }
 
+  fun toJson(e: Errand): JSONObject =
+    JSONObject().put("kind", e.kind.name).put("key", e.key).put("acc", e.acc).put("jid", e.jid).put("text", e.text).put("stamp", e.stamp)
+
+  /** An errand as [toJson] kept it, or null for anything else. */
+  fun fromJson(o: JSONObject?): Errand? {
+    if (o == null) return null
+    val kind = Kind.values().firstOrNull { it.name == o.optString("kind") } ?: return null
+    return errandOf(
+      if (kind == Kind.REPLY) ACTION_REPLY else ACTION_MARK_READ,
+      o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("text"), o.optLong("stamp"),
+    )
+  }
+
+  fun encode(all: List<Errand>): String = JSONArray().apply { all.forEach { put(toJson(it)) } }.toString()
+
+  fun decode(text: String?): List<Errand> {
+    if (text.isNullOrEmpty()) return emptyList()
+    return try {
+      val a = JSONArray(text)
+      (0 until a.length()).mapNotNull { fromJson(a.optJSONObject(it)) }
+    } catch (_: org.json.JSONException) {
+      emptyList()
+    }
+  }
+
   // -- the presses waiting --------------------------------------------------------
 
+  private fun read(context: Context): List<Errand> = decode(prefs(context).getString(WAITING, null))
+
+  /** Kept for a run, written before the run is asked for: a process killed meanwhile keeps it. */
   @Synchronized
-  fun queue(e: Errand) {
-    waiting.add(e)
+  fun queue(context: Context, e: Errand) {
+    prefs(context).edit().putString(WAITING, encode(read(context) + e)).commit()
   }
 
   /** Whether a press waits for a run (PushConnectWorker starts one for it). */
   @Synchronized
-  fun waiting(): Boolean = waiting.isNotEmpty()
+  fun waiting(context: Context): Boolean = read(context).isNotEmpty()
 
-  /** The presses waiting, taken: the run's to do now. */
+  /** The presses waiting, oldest first, taken: the run's to do now. */
   @Synchronized
-  fun take(): List<Errand> {
-    val out = ArrayList(waiting)
-    waiting.clear()
+  fun take(context: Context): List<Errand> {
+    val out = read(context)
+    if (out.isNotEmpty() || prefs(context).contains(WAITING)) prefs(context).edit().remove(WAITING).commit()
     return out
   }
 
@@ -137,7 +174,11 @@ object NoticeActions {
     return Outcome.Done
   }
 
-  /** What the notice shows after `e` went as `out` (ShellNotifications). */
+  /**
+   * What the notice shows after `e` went as `out` (ShellNotifications): a
+   * reply with no backend to take it is shown as waiting ("Sending: …"),
+   * never as sent before a backend has it; [done] settles it later.
+   */
   fun settle(context: Context, e: Errand, out: Outcome) {
     when (e.kind) {
       Kind.REPLY -> when (out) {
@@ -145,7 +186,8 @@ object NoticeActions {
           Log.w(TAG, "the reply was refused: ${out.why}")
           ShellNotifications.replied(context, e.key, NoticeWords.current.notSent(e.text))
         }
-        else -> ShellNotifications.replied(context, e.key, e.text)
+        Outcome.NoBackend -> ShellNotifications.replied(context, e.key, NoticeWords.current.sending(e.text), pending = e.text)
+        Outcome.Done -> ShellNotifications.replied(context, e.key, e.text)
       }
       // Read: the notice goes whatever the backend said; a refusal is only logged.
       Kind.MARK_READ -> {
@@ -155,10 +197,23 @@ object NoticeActions {
     }
   }
 
-  /** A press that waited and could not be done (no run could open the messages): a reply says so, a mark is done with. */
-  fun failed(context: Context, e: Errand) {
-    if (e.kind == Kind.REPLY) ShellNotifications.replied(context, e.key, NoticeWords.current.notSent(e.text))
+  /**
+   * A press that waited for a run, done as `out`: a reply's "Sending: …"
+   * line becomes the reply (the backend has it) or "Not sent: …"; a mark
+   * took its notice already, a refusal is only logged.
+   */
+  fun done(context: Context, e: Errand, out: Outcome) {
+    if (e.kind != Kind.REPLY) {
+      if (out is Outcome.Refused) Log.w(TAG, "mark as read was refused: ${out.why}")
+      return
+    }
+    if (out is Outcome.Refused) Log.w(TAG, "the reply was refused: ${out.why}")
+    val line = if (out == Outcome.Done) e.text else NoticeWords.current.notSent(e.text)
+    ShellNotifications.settled(context, e.key, e.text, line, append = out != Outcome.Done)
   }
+
+  /** A press that waited and could not be done (no run could open the messages): a reply says so, a mark is done with. */
+  fun failed(context: Context, e: Errand) = done(context, e, Outcome.Refused("no run could send it"))
 
   /**
    * A press, on the receiver's worker: done at once where a backend runs,
@@ -170,7 +225,7 @@ object NoticeActions {
     val out = send(e, request)
     if (out == Outcome.NoBackend) {
       Log.i(TAG, "no backend runs: the ${e.kind} waits for a run")
-      queue(e)
+      queue(context, e)
       startRun(context)
     }
     settle(context, e, out)
@@ -221,7 +276,20 @@ object NoticeActions {
   /** app.rs backend_send's word when neither the app's backend nor a headless one runs. */
   const val NOT_RUNNING = "backend is not running"
 
+  private const val WAITING = "waiting"
+
   private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "notice-actions").apply { isDaemon = true } }
+
+  private val main = Handler(Looper.getMainLooper())
+
+  /** How long a press's broadcast is held at most: under the 10 s a notice's broadcast gets before an ANR. */
+  const val FINISH_MS = 8_000L
+
+  /** A pending result's finish, once, from whichever comes first: the answer or [FINISH_MS]. */
+  fun finisher(result: BroadcastReceiver.PendingResult?): Runnable {
+    val once = AtomicBoolean(false)
+    return Runnable { if (once.compareAndSet(false, true)) result?.finish() }
+  }
 
   /** Reply and Mark as read pressed (manifest: not exported). */
   class Receiver : BroadcastReceiver() {
@@ -241,14 +309,20 @@ object NoticeActions {
       }
       // The backend's answer is waited for off the main thread. (No
       // pending result when called outside a broadcast, as the tests do.)
-      val done: PendingResult? = goAsync()
+      // The broadcast is let go within [FINISH_MS] whatever the backend
+      // does: a frame may wait 30 s (shell_frames.rs) and a notice's
+      // broadcast is killed for an ANR at 10 (the shell audit of
+      // 2026-11-03, A-6); the request runs on and settles the notice.
+      val done = finisher(goAsync())
+      main.postDelayed(done, FINISH_MS)
       worker.execute {
         try {
           handle(app, e)
         } catch (t: Throwable) {
           Log.w(TAG, "a notice action failed: $t")
         } finally {
-          done?.finish()
+          main.removeCallbacks(done)
+          done.run()
         }
       }
     }

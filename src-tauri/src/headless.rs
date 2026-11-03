@@ -45,6 +45,12 @@ static ADOPTED: AtomicBool = AtomicBool::new(false);
 static FRAMES: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 static ARRIVED: Condvar = Condvar::new();
 
+/// Set by `wake`: the poll waiting now (or the next one) returns at once
+/// with nothing, so a long-waiting session (ConnectedService's, which
+/// polls for many seconds; the shell audit of 2026-11-03, A-7) looks at
+/// its stop without a timer.
+static WOKEN: AtomicBool = AtomicBool::new(false);
+
 /// A job that stops polling (stopped by the system mid-run) must not let
 /// the queue grow for as long as the backend lives: past this many, the
 /// oldest go.
@@ -121,9 +127,18 @@ fn stop() {
 fn poll(timeout: Duration) -> Option<String> {
     let frames = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
     let (mut frames, _) = ARRIVED
-        .wait_timeout_while(frames, timeout, |f| f.is_empty() && !ADOPTED.load(Ordering::SeqCst))
+        .wait_timeout_while(frames, timeout, |f| f.is_empty() && !ADOPTED.load(Ordering::SeqCst) && !WOKEN.load(Ordering::SeqCst))
         .unwrap_or_else(|e| e.into_inner());
+    WOKEN.store(false, Ordering::SeqCst);
     frames.pop_front()
+}
+
+/// The poll waiting now, or the next one, returns at once. Set under the
+/// queue's lock so a poll between its check and its wait cannot miss it.
+fn wake() {
+    let _frames = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    WOKEN.store(true, Ordering::SeqCst);
+    ARRIVED.notify_all();
 }
 
 fn flag(b: bool) -> jboolean {
@@ -158,6 +173,12 @@ pub extern "system" fn Java_im_another_messenger_HeadlessBackend_poll(env: JNIEn
         Some(frame) => ret(&env, frame),
         None => std::ptr::null_mut(),
     }
+}
+
+/// The session's poll returns now (its service stopping).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_wake(_env: JNIEnv, _this: JObject) {
+    wake();
 }
 
 /// Whether the app has taken the backend over.

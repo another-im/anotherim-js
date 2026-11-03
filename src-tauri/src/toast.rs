@@ -46,8 +46,22 @@ pub fn tag(key: &str) -> String {
 /// A chat's toast group: 16 hex characters of its account, the key's part
 /// before the separator (the whole key when it has none).
 pub fn group(key: &str) -> String {
+    group_in(key, None)
+}
+
+/// [`group`] for an instance: `scope` names an instance with a store of
+/// its own (a `--profile`, directories given by hand), folded in after the
+/// account, so two instances with the same account never replace or
+/// withdraw each other's toasts, which all go out under the one
+/// AppUserModelID (the shell audit of 2026-11-03, D-8). None, the default
+/// instance, is [`group`] as it always was, so a toast an earlier version
+/// left in the Action Center is still found.
+pub fn group_in(key: &str, scope: Option<&str>) -> String {
     let acc = key.split_once('\u{1f}').map_or(key, |(acc, _)| acc);
-    format!("{:016x}", fnv64(acc))
+    match scope {
+        None => format!("{:016x}", fnv64(acc)),
+        Some(scope) => format!("{:016x}", fnv64(&format!("{acc}\u{1f}{scope}"))),
+    }
 }
 
 /// The id notify.rs keeps for a chat's toast: the low half of its tag's
@@ -225,6 +239,17 @@ mod tests {
         assert_eq!(g, group("me@example.org"));
         assert_ne!(g, group("work@example.com\u{1f}friend@example.org"));
         assert_eq!(g.len(), 16);
+    }
+
+    #[test]
+    fn an_instance_of_its_own_has_groups_of_its_own() {
+        let k = "me@example.org\u{1f}friend@example.org";
+        assert_eq!(group_in(k, None), group(k), "the default instance's groups are as before");
+        let work = group_in(k, Some("toast.store.work"));
+        assert_ne!(work, group(k));
+        assert_ne!(work, group_in(k, Some("toast.store.test")));
+        assert_eq!(work, group_in("me@example.org\u{1f}room@conference.example.org", Some("toast.store.work")), "still one group per account");
+        assert_eq!(work.len(), 16);
     }
 
     #[test]

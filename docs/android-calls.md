@@ -150,26 +150,31 @@ activity finishes by itself when the ringing ends however it ends.
 
 **Push-woken (the app was not running).** The distributor starts the
 process for the `voip` push; there is no activity, so no Tauri app and no
-backend yet (`run()` is the activity's entry point, there is no headless
-start). `PushServiceImpl` opens the push's sealed summary and the
+app backend. `PushServiceImpl` opens the push's sealed summary and the
 coordinator rings at once from it -- the caller's bare JID under the key
 `ring:<acc>\u001f<caller>`, no sid -- and arms a 30 s deadline
-(`PUSH_RING_MS`). From here:
+(`PUSH_RING_MS`). It also asks for a connect-on-push run
+(`PushConnectWorker`, docs/push.md), unless "Stay connected"'s headless
+session already runs: the run starts the backend headless, connects, and
+receives the XEP-0353 propose the server held, and it stays up while a
+call rings (`PushConnect.RINGING_MAX_MS`, 150 s at most). The propose's
+`<Incoming>` carries the same key, so it replaces the push's entry in
+place. From here:
 
-- the screen is locked or off: the full-screen intent shows
-  `IncomingCallActivity`; Answer starts `MainActivity`, which starts the
-  Tauri app and the backend, which connects and receives the XEP-0353
-  propose the server held. The propose's `<Incoming>` carries the same key,
-  so it replaces the push's entry in place; since Answer was pressed, the
-  coordinator sends `calls accept` the moment it arrives and tells the page
-  the sid to show;
-- the screen is on and unlocked: the heads-up notification rings; Answer
-  does the same as above; Decline marks the expected call declined, takes
-  the notification down, and when the backend later connects and the
-  propose arrives it is rejected -- if the app is not opened the caller
-  simply rings out, since nothing is running to say no;
+- Answer (the heads-up notification, `IncomingCallActivity` over the lock
+  screen, or a headset button through Telecom): the coordinator sends
+  `calls accept` the moment the propose arrives, through whichever backend
+  has it; `MainActivity`, started by Answer, takes the run's backend over
+  and tells the page the sid to show;
+- Decline: the expected call is marked declined and the notification goes;
+  when the propose arrives the run's backend sends `calls reject`, so the
+  caller sees the call declined rather than ringing out;
 - nothing is pressed: the notification rings for 30 s, then goes, and
   "Missed call" is shown for the caller.
+
+If the run is deferred past the ring (Android's expedited quota spent),
+the propose comes later or not at all, and the call goes as before: a
+decline then reaches nobody until the app is opened.
 
 When the app's process *is* running in the background and a push arrives
 anyway (the stream hibernated), the coordinator also pokes the backend

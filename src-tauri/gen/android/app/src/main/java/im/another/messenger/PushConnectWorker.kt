@@ -38,7 +38,14 @@ import androidx.work.WorkerParameters
  * (NoticeActions, the shell audit of 2026-11-02, android-2) starts a run
  * too: once the store is open and the accounts are listed, the session
  * sends them (HeadlessSession's errands); a run that cannot open the
- * messages says the reply was not sent.
+ * messages says the reply was not sent. The presses are kept in the
+ * preferences (NoticeActions, the shell audit of 2026-11-03, A-2), so a
+ * run deferred past the process's death still finds them.
+ *
+ * A call's push in a process with no backend (PushServiceImpl, A-3)
+ * starts a run too: the call rings from the push at once, and the run's
+ * backend brings the propose, so Decline reaches the caller and Answer
+ * from the notice is answered; the run stays up while it rings.
  */
 class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
@@ -49,7 +56,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       connect(ctx)
     } catch (e: Throwable) {
       Log.w(PushConnect.TAG, "the run failed: $e")
-      NoticeActions.take().forEach { NoticeActions.failed(ctx, it) }
+      NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
       if (!HeadlessBackend.adopted()) {
         runCatching { HeadlessBackend.stop() }
         CallsShell.current()?.let { calls -> calls.onMain { calls.coordinator.backendGone() } }
@@ -82,7 +89,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       PushTargets.want(ctx, false)
       targets = false
     }
-    if (PushConnect.pending(ctx).isEmpty() && !targets && !NoticeActions.waiting()) return
+    // A call's push rings with no backend to answer or decline it (A-3, the
+    // shell audit of 2026-11-03): the run brings the propose, and keeps the
+    // backend up while it rings (PushConnect.Run.over).
+    val ringing = CallsShell.current()?.let(::ringing) ?: false
+    if (!PushConnect.wanted(PushConnect.pending(ctx).isNotEmpty(), targets, NoticeActions.waiting(ctx), ringing)) return
     // The activity came up since the push, or the app's backend runs
     // without it, or "Stay connected" holds the headless backend's session
     // (ConnectedService, android-5): today's path for what is waiting.
@@ -94,7 +105,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     // The job has network access while it runs.
     if (!NetworkWatch.hasInternet(ctx)) {
       Log.i(PushConnect.TAG, "no network: the summaries")
-      NoticeActions.take().forEach { NoticeActions.failed(ctx, it) }
+      NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
       fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       return
     }
@@ -102,7 +113,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     if (err.isNotEmpty()) {
       Log.w(PushConnect.TAG, "no headless backend: $err")
       if (HeadlessBackend.appUp() || ConnectedService.holding) handOff(ctx) else {
-        NoticeActions.take().forEach { NoticeActions.failed(ctx, it) }
+        NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
         fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       }
       return
@@ -114,16 +125,25 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     ).go()
   }
 
+  /** Whether a call rings or waits for its propose, asked on the coordinator's thread (a second at most). */
+  private fun ringing(calls: CallsShell): Boolean {
+    val answer = java.util.concurrent.atomic.AtomicBoolean(false)
+    val asked = java.util.concurrent.CountDownLatch(1)
+    calls.onMain {
+      answer.set(calls.coordinator.hasCalls())
+      asked.countDown()
+    }
+    asked.await(1, java.util.concurrent.TimeUnit.SECONDS)
+    return answer.get()
+  }
+
   /**
    * What waits goes the way it went before connect-on-push: nothing while
    * the page is in front, else the summaries; a notice's press to the
    * backend that runs now.
    */
   private fun handOff(ctx: Context) {
-    for (e in NoticeActions.take()) {
-      val out = NoticeActions.send(e)
-      if (out != NoticeActions.Outcome.Done) NoticeActions.failed(ctx, e)
-    }
+    for (e in NoticeActions.take(ctx)) NoticeActions.done(ctx, e, NoticeActions.send(e))
     val left = PushConnect.take(ctx, Long.MAX_VALUE)
     if (!MainActivity.inFront) fallback(ctx, left)
   }

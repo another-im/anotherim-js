@@ -335,14 +335,19 @@ object DeviceLock {
             // close below, so the page reloaded by it waits too.
             MainActivity.page?.page("window.__anotherScreenOff && window.__anotherScreenOff()")
             // The lock screen never shows a message's words (header).
-            if (secure(ctx)) ShellNotifications.sealAll(ctx)
+            if (secure(ctx)) ShellNotifications.sealAll(ctx, forLock = true)
             // The keyguard may lock while the screen is off: not over it with the tier open.
             if (CallsShell.get(ctx).coordinator.hasCalls()) MainActivity.page?.overLockForCall()
             // The messages close; the unlock opens them again (header).
             onEvent(ctx, Event.LOCKED)
           }
-          // Back within the phone's lock delay: no keyguard came, nothing to wait for.
-          Intent.ACTION_SCREEN_ON -> unlocked(ctx)
+          Intent.ACTION_SCREEN_ON -> {
+            // The keyguard locked while the screen was dark: the shortcuts held back go before anyone unlocks.
+            if (secure(ctx) && keyguardLocked(ctx)) ChatShortcuts.keyguardLocked(ctx)
+            // Back within the phone's lock delay: no keyguard came, and no
+            // USER_PRESENT will (unlocked() unseals; the audit of 2026-11-03, A-1).
+            unlocked(ctx)
+          }
           Intent.ACTION_USER_PRESENT -> {
             ShellNotifications.present()
             // The chats' shortcuts, gone with the lock, back with the person (ChatShortcuts).
@@ -410,7 +415,14 @@ object DeviceLock {
     val app = context.applicationContext
     // The person has the phone: the gate's prompt held since the screen
     // went off comes now, unless the silent reopen below opens the messages.
-    if (!away(app)) MainActivity.page?.page("window.__anotherScreenUnlocked && window.__anotherScreenUnlocked()")
+    if (!away(app)) {
+      // The person has the phone with no keyguard up: the notices show words
+      // again and the chats' shortcuts come back, whether or not a keyguard
+      // was dismissed (USER_PRESENT comes only then; the audit of 2026-11-03, A-1).
+      ShellNotifications.present()
+      ChatShortcuts.reopen(app)
+      MainActivity.page?.page("window.__anotherScreenUnlocked && window.__anotherScreenUnlocked()")
+    }
     // No secure lock screen: no biometric to change, no copy, and the messages close as the app leaves anyway.
     if (!secure(app)) return
     worker.execute {
@@ -544,7 +556,7 @@ object DeviceLock {
       fingerprintCloses++
       Log.i(TAG, "the phone locked with no copy of the messages' key: they close for the fingerprint")
     }
-    close(app, CLOSE, if (silent) "relock" else "fingerprint", flush = true)
+    close(app, CLOSE, if (silent) "relock" else "fingerprint", flush = true, forLock = true)
   }
 
   private fun onEvent(context: Context, event: Event) {
@@ -594,8 +606,8 @@ object DeviceLock {
    * [flush], then `storage close_main`. A close libtacky holds back
    * (`closed` false: a call, a transfer) sets [closeHeld] when [held].
    */
-  private fun close(context: Context, args: String, kind: String, flush: Boolean, held: Boolean = true, tell: Boolean = false) {
-    ShellNotifications.sealAll(context)
+  private fun close(context: Context, args: String, kind: String, flush: Boolean, held: Boolean = true, tell: Boolean = false, forLock: Boolean = false) {
+    ShellNotifications.sealAll(context, forLock)
     val page = MainActivity.page
     val (latch, seq) = armFlush(flush && page != null)
     page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + (if (kind.isEmpty()) "''" else "'$kind'") + ", $seq)")

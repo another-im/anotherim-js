@@ -28,7 +28,7 @@
 
 use std::sync::Mutex;
 
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, WebviewWindow};
 
 use crate::call_notice_logic::Shown;
 
@@ -89,17 +89,36 @@ pub async fn notify_call(
 }
 
 /// The call `key` no longer rings here: its notice goes, if one is up.
+/// Async, the close on a blocking thread, as notify.rs's `notify_withdraw`:
+/// never a D-Bus round trip on GTK's main thread (L-3).
 #[tauri::command]
-pub fn notify_call_withdraw(window: WebviewWindow, key: String, notices: State<'_, CallNotices>) -> Result<(), String> {
+pub async fn notify_call_withdraw(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
     from_owner(&window)?;
-    let id = notices.shown.lock().map_err(|_| "call notices lock poisoned")?.take(&key);
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-    if let Some(id) = id {
-        linux::close(id);
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let id = app.state::<CallNotices>().shown.lock().map_err(|_| "call notices lock poisoned")?.take(&key);
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        if let Some(id) = id {
+            linux::close(id);
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+        let _ = id;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The notification daemon went away or was replaced (L-4): every call
+/// notice went with it, and the next daemon numbers its notices from 1
+/// again, so an id kept here would be another app's.
+pub fn forget_all(app: &AppHandle) {
+    use tauri::Manager;
+    if let Some(notices) = app.try_state::<CallNotices>() {
+        if let Ok(mut shown) = notices.shown.lock() {
+            *shown = Shown::default();
+        }
     }
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
-    let _ = id;
-    Ok(())
 }
 
 /// Start listening for the notices' buttons; called once from setup.

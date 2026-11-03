@@ -376,48 +376,142 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     let _ = window;
 }
 
-/// WebKitGTK's compositor set to paint whole frames on the window's view
-/// (webkit_damage.rs), first thing after the view exists and so before
-/// its page's layer tree reads the features: the header's blink between
-/// two chats, a buffer of the compositor's swap chain kept stale. The
-/// damage still reaches the UI process, which redraws only what changed.
-/// Said once, for the first window.
+/// WebKitGTK's compositor set to paint whole frames (webkit_damage.rs):
+/// the header's blink between two chats, a buffer of the compositor's swap
+/// chain kept stale. The damage still reaches the UI process, which
+/// redraws only what changed.
+///
+/// Before the view's first load (L-9): the web process takes the
+/// preferences as they are when its page is made, at the view's first
+/// load, which wry issues inside the window's `build()`; `with_webview`
+/// runs only on a later turn of the loop, after it. So the features are
+/// set from an emission hook on GtkWidget's `parent-set`, which wry's
+/// `new_gtk` emits when it packs the new view into the window, before it
+/// loads anything (wry 0.57 `add_to_container`, then `load_uri`): every
+/// view of the process, the first window's included. Installed once,
+/// before the main window is made (`make_window`); where it cannot be,
+/// each page window's view is reached as before (`whole_frames`). The
+/// line said once on stderr names whether the view had begun to load.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn whole_frames(window: &tauri::WebviewWindow) {
-    use crate::webkit_damage::{self, Applied};
-    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let keep = std::env::var(webkit_damage::KEEP_VAR).ok();
-    let off = webkit_damage::off_features(keep.as_deref());
-    if off.is_empty() {
-        if !SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
+static DAMAGE_HOOKED: AtomicBool = AtomicBool::new(false);
+
+/// The features to turn off, from `ANOTHERIM_WEBKIT_DAMAGE`; empty, said
+/// once, when they are kept as they are.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn damage_off() -> &'static [&'static str] {
+    use crate::webkit_damage;
+    static OFF: OnceLock<&'static [&'static str]> = OnceLock::new();
+    OFF.get_or_init(|| {
+        let keep = std::env::var(webkit_damage::KEEP_VAR).ok();
+        let off = webkit_damage::off_features(keep.as_deref());
+        if off.is_empty() {
             eprintln!("anotherim: WebKitGTK's damage features kept as they are ({}={})", webkit_damage::KEEP_VAR, keep.unwrap_or_default());
         }
+        off
+    })
+}
+
+/// The features off on `view`'s settings; said once, with whether the
+/// view had already begun its first load. On GTK's thread.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn damage_apply(view: &webkit2gtk::WebView, off: &'static [&'static str]) {
+    use crate::webkit_damage::{self, Applied};
+    use gtk::glib::translate::ToGlibPtr;
+    use webkit2gtk::WebViewExt;
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let Some(settings) = view.settings() else {
+        eprintln!("anotherim: the webview has no settings, WebKit's damage features stay as they are");
+        return;
+    };
+    let loading = view.is_loading() || view.uri().is_some_and(|u| !u.is_empty());
+    let raw: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
+    // SAFETY: the view's own WebKitSettings, alive for the call, on GTK's thread.
+    let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>(), off) };
+    if SAID.swap(true, Ordering::SeqCst) {
         return;
     }
-    let done = window.with_webview(move |wv| {
-        use gtk::glib::translate::ToGlibPtr;
-        use webkit2gtk::WebViewExt;
-        let Some(settings) = wv.inner().settings() else {
-            eprintln!("anotherim: the webview has no settings, WebKit's damage features stay as they are");
-            return;
-        };
-        let raw: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
-        // SAFETY: the view's own WebKitSettings, alive for the call, on GTK's thread.
-        let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>(), off) };
-        if SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            return;
+    let when = if loading { "after its first load began" } else { "before its first load" };
+    match applied {
+        Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage features left as they are"),
+        Applied::Off(turned) if turned.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage feature, nothing to turn off"),
+        Applied::Off(turned) => eprintln!(
+            "anotherim: WebKitGTK damage features off {when}: {} ({}=1 keeps WebKit's default, =0 turns both off)",
+            turned.join(", "),
+            webkit_damage::KEEP_VAR
+        ),
+    }
+}
+
+/// The `parent-set` emission hook (`DAMAGE_HOOKED`), installed once on
+/// the main thread. Its failure leaves the per-window path.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn whole_frames_before_load() {
+    use gtk::glib::gobject_ffi;
+    use gtk::glib::translate::IntoGlib;
+    use gtk::prelude::StaticType;
+    if DAMAGE_HOOKED.load(Ordering::SeqCst) || !gtk::is_initialized_main_thread() {
+        return;
+    }
+    if damage_off().is_empty() {
+        DAMAGE_HOOKED.store(true, Ordering::SeqCst);
+        return;
+    }
+    // On GTK's thread, for every `parent-set` of any widget: `values[0]` is
+    // the widget; only a WebKitWebView's settings are touched.
+    unsafe extern "C" fn hook(
+        _hint: *mut gobject_ffi::GSignalInvocationHint,
+        n: u32,
+        values: *const gobject_ffi::GValue,
+        _data: gtk::glib::ffi::gpointer,
+    ) -> gtk::glib::ffi::gboolean {
+        use gtk::glib::translate::FromGlibPtrNone;
+        // SAFETY: GLib hands the emission's `n` values, the instance first;
+        // the object is checked to be a WebKitWebView before it is taken as
+        // one, and a reference is held for the call.
+        unsafe {
+            if n == 0 || values.is_null() {
+                return gtk::glib::ffi::GTRUE;
+            }
+            let obj = gobject_ffi::g_value_get_object(values);
+            if obj.is_null() || gobject_ffi::g_type_check_instance_is_a(obj.cast(), webkit2gtk::ffi::webkit_web_view_get_type()) == 0 {
+                return gtk::glib::ffi::GTRUE;
+            }
+            let view = webkit2gtk::WebView::from_glib_none(obj.cast::<webkit2gtk::ffi::WebKitWebView>());
+            damage_apply(&view, damage_off());
         }
-        match applied {
-            Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage features left as they are"),
-            Applied::Off(turned) if turned.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage feature, nothing to turn off"),
-            Applied::Off(turned) => eprintln!(
-                "anotherim: WebKitGTK damage features off: {} ({}=1 keeps WebKit's default, =0 turns both off)",
-                turned.join(", "),
-                webkit_damage::KEEP_VAR
-            ),
-        }
-    });
-    if let Err(err) = done {
+        gtk::glib::ffi::GTRUE
+    }
+    let widget = gtk::Widget::static_type().into_glib();
+    // SAFETY: GTK is initialised and this is its thread; the class is
+    // referenced for good so its signals exist, and the hook is a plain
+    // function with no data to free.
+    let id = unsafe {
+        gobject_ffi::g_type_class_ref(widget);
+        gobject_ffi::g_signal_lookup(c"parent-set".as_ptr(), widget)
+    };
+    if id == 0 {
+        eprintln!("anotherim: GtkWidget has no parent-set signal, WebKit's damage features follow each window");
+        return;
+    }
+    // SAFETY: as above; `parent-set` is not a G_SIGNAL_NO_HOOKS signal.
+    unsafe {
+        gobject_ffi::g_signal_add_emission_hook(id, 0, Some(hook), std::ptr::null_mut(), None);
+    }
+    DAMAGE_HOOKED.store(true, Ordering::SeqCst);
+}
+
+/// The per-window path, where the hook is not installed: the window's view
+/// reached on a later turn of the loop, after its first load was issued.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn whole_frames(window: &tauri::WebviewWindow) {
+    if DAMAGE_HOOKED.load(Ordering::SeqCst) {
+        return;
+    }
+    let off = damage_off();
+    if off.is_empty() {
+        return;
+    }
+    if let Err(err) = window.with_webview(move |wv| damage_apply(&wv.inner(), off)) {
         eprintln!("anotherim: WebKit's damage features stay as they are, the webview was not reached: {err}");
     }
 }
@@ -934,6 +1028,22 @@ static RISEN: AtomicBool = AtomicBool::new(false);
 /// The push start's clock (push_linger.rs), once it runs.
 static LINGER: Mutex<Option<crate::push_linger::Linger>> = Mutex::new(None);
 
+/// The push start's bell (L-6): a count rung by `linger_wake` and the
+/// condvar the `push-linger` thread sleeps on until its next deadline.
+/// Apart from `LINGER`, so a ring never waits on the thread's clock or on
+/// the notices' lock, which notify.rs may hold while it rings.
+static LINGER_BELL: (Mutex<u64>, std::sync::Condvar) = (Mutex::new(0), std::sync::Condvar::new());
+
+/// Something the push start's clock looks at changed: a push heard, a
+/// notice of it gone, the app made. Cheap and safe from any thread.
+pub(crate) fn linger_wake() {
+    let (count, cv) = &LINGER_BELL;
+    if let Ok(mut n) = count.lock() {
+        *n = n.wrapping_add(1);
+    }
+    cv.notify_all();
+}
+
 /// Milliseconds on the process's monotonic clock.
 fn mono_ms() -> u64 {
     static T0: OnceLock<std::time::Instant> = OnceLock::new();
@@ -946,6 +1056,9 @@ fn mono_ms() -> u64 {
 /// `chat`: the account and the chat the page opens at start (a push's
 /// notice clicked before there was a page, boot.ts's `chat`).
 fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
+    // Before any view is made (L-9, `DAMAGE_HOOKED`).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    whole_frames_before_load();
     window_frame::setup(app, chat);
     // The system's sleep closes the messages' tier on macOS and Windows,
     // the screen's lock holds the prompt (device_lock.rs); nothing on
@@ -1028,11 +1141,14 @@ fn start_backend(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 /// after a long while with no push at all, unless the app was made
 /// meanwhile. The decision is the main thread's, after any `rise` queued
 /// before it.
+///
+/// It sleeps until the clock's next deadline (`Linger::wait`) or a ring of
+/// `linger_wake`, not on a tick (L-6): nothing wakes the process otherwise.
 fn linger(app: AppHandle) {
-    let (grace, cap, tick) = if cfg!(test) {
-        (LINGER_TEST_GRACE_MS, crate::push_linger::IDLE_CAP_MS, 100)
+    let (grace, cap) = if cfg!(test) {
+        (LINGER_TEST_GRACE_MS, crate::push_linger::IDLE_CAP_MS)
     } else {
-        (crate::push_linger::GRACE_MS, crate::push_linger::IDLE_CAP_MS, crate::push_linger::TICK_MS)
+        (crate::push_linger::GRACE_MS, crate::push_linger::IDLE_CAP_MS)
     };
     if let Ok(mut l) = LINGER.lock() {
         *l = Some(crate::push_linger::Linger::new(mono_ms(), grace, cap));
@@ -1040,22 +1156,32 @@ fn linger(app: AppHandle) {
     let watcher = app.clone();
     let spawned = std::thread::Builder::new().name("push-linger".into()).spawn(move || {
         let app = watcher;
+        let (count, cv) = &LINGER_BELL;
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(tick));
+            // The ring as of now: one after it wakes the wait below at once.
+            let seen = count.lock().map(|n| *n).unwrap_or(0);
             if RISEN.load(Ordering::SeqCst) {
                 return;
             }
             let up = app.state::<notify::Notices>().any_up();
-            let leaves = LINGER.lock().ok().and_then(|mut l| l.as_mut().map(|l| l.leaves(mono_ms(), up))).unwrap_or(true);
-            if leaves {
-                let handle = app.clone();
-                let _ = app.run_on_main_thread(move || {
-                    if !RISEN.load(Ordering::SeqCst) {
-                        handle.exit(0);
+            let now = mono_ms();
+            let looked = LINGER.lock().ok().and_then(|mut l| l.as_mut().map(|l| (l.leaves(now, up), l.wait(now, up))));
+            let (leaves, wait) = looked.unwrap_or((true, 0));
+            if !leaves {
+                if let Ok(n) = count.lock() {
+                    if *n == seen {
+                        let _ = cv.wait_timeout(n, std::time::Duration::from_millis(wait));
                     }
-                });
-                return;
+                }
+                continue;
             }
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if !RISEN.load(Ordering::SeqCst) {
+                    handle.exit(0);
+                }
+            });
+            return;
         }
     });
     if let Err(e) = spawned {
@@ -1077,6 +1203,7 @@ pub(crate) fn push_heard() {
             l.heard(mono_ms());
         }
     }
+    linger_wake();
 }
 
 /// Make the whole app in a push start, once (linux-3): a notice of its
@@ -1088,6 +1215,7 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if !RISEN.swap(true, Ordering::SeqCst) {
+            linger_wake();
             make_window(&handle, chat);
             if let Err(e) = make_the_rest(&handle, false) {
                 eprintln!("anotherim: the app could not be made after a push: {e}");
@@ -1095,6 +1223,34 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
         }
         if let Some(window) = page_window::latest(&handle) {
             bring_up_with(&window, token);
+        }
+    });
+}
+
+/// A second launch reaching this instance (the single-instance plug-in's
+/// callback): `rise`, unless it asked for a hidden start (`--background`):
+/// then a push start is made with its window hidden, as setup does for a
+/// hidden start, and an app already made is left as it is. On the main
+/// thread, where `RISEN` is decided.
+#[cfg(not(target_os = "android"))]
+fn relaunched(app: &AppHandle, argv: Vec<String>) {
+    use crate::activation_logic::{second_launch, SecondLaunch};
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || match second_launch(argv.iter(), background::BACKGROUND_FLAG, RISEN.load(Ordering::SeqCst)) {
+        SecondLaunch::BringUp => rise(&handle, crate::activation_logic::token_in(argv.iter()), None),
+        SecondLaunch::Nothing => {}
+        SecondLaunch::MakeHidden => {
+            if RISEN.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            linger_wake();
+            make_window(&handle, None);
+            if let Some(w) = handle.get_webview_window(MAIN_WINDOW) {
+                let _ = w.hide();
+            }
+            if let Err(e) = make_the_rest(&handle, true) {
+                eprintln!("anotherim: the app could not be made after a push: {e}");
+            }
         }
     });
 }
@@ -1210,9 +1366,12 @@ fn stop_flashing(app: &AppHandle) {
 
 /// stderr into the shell log (lock_log.rs [`crate::lock_log::shell_log`]),
 /// unless it is a terminal (`make app`, a run from Terminal), where it is
-/// read as it comes. The file is cut at the start only; the shell says
-/// little once it runs, except under `ANOTHERIM_TRACE`, which is a
-/// terminal's.
+/// read as it comes. The file is cut to its newer half at the start and,
+/// while the app runs, whenever a check every few minutes finds it past
+/// `SHELL_MAX_BYTES` (D-7): a Mac in the tray for weeks, with libtacky's
+/// `ANOTHERIM_DEBUG_LEVEL=verbose` writing here, filled the disk. fd 2 is
+/// open to append, so its writes go on at the cut file's new end; a line
+/// written in the instant between the cut's read and its write is lost.
 #[cfg(target_os = "macos")]
 fn stderr_to_log() {
     use std::io::Write;
@@ -1235,6 +1394,13 @@ fn stderr_to_log() {
     // SAFETY: both descriptors are open; fd 2 becomes a copy of the file's,
     // which stays open after `file` is dropped.
     unsafe { dup2(file.as_raw_fd(), 2) };
+    const TRIM_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+    let _ = std::thread::Builder::new().name("shell-log".into()).spawn(move || {
+        loop {
+            std::thread::sleep(TRIM_EVERY);
+            let _ = crate::lock_log::open_trimmed(&path, crate::lock_log::SHELL_MAX_BYTES);
+        }
+    });
 }
 
 /// The app's config and assets. On macOS and Linux the main window is made
@@ -1335,7 +1501,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // The window used last, of those shown; else the main one,
             // with the second launch's startup token (activation.rs).
             // A push start (linux-3) makes the whole app first (`rise`).
-            rise(app, crate::activation_logic::token_in(argv.iter()), None);
+            // A second launch with `--background` (the session's autostart
+            // reaching a push start, or a script) shows nothing (`relaunched`).
+            relaunched(app, argv);
         }))
     };
     #[cfg(not(target_os = "android"))]

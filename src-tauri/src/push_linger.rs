@@ -29,8 +29,11 @@ pub const GRACE_MS: u64 = 30_000;
 /// With notices up, how long without a push before leaving all the same.
 pub const IDLE_CAP_MS: u64 = 8 * 60 * 60 * 1000;
 
-/// How often the push start looks.
-pub const TICK_MS: u64 = 1_000;
+/// The longest the push start sleeps at once: its clock is only looked at
+/// again when something happened (a push, a notice gone, `rise`) or the
+/// next deadline comes (`Linger::wait`); this only bounds what a wakeup
+/// lost to a bug would cost: a few looks an hour, not one a second.
+pub const MAX_SLEEP_MS: u64 = 10 * 60 * 1000;
 
 /// The push start's clock: when it last heard a push and since when it has
 /// had no notice up. Times in ms on any monotonic clock.
@@ -63,6 +66,20 @@ impl Linger {
         }
         let quiet = *self.quiet_since.get_or_insert(now);
         now.saturating_sub(quiet) >= self.grace && since_push >= self.grace
+    }
+
+    /// How long from `now` until `leaves` can next say yes when nothing
+    /// happens meanwhile (no push, no notice up or gone), as asked right
+    /// after `leaves(now, notices_up)`; at least 1, at most `MAX_SLEEP_MS`.
+    /// The push start sleeps that long unless woken (app.rs `linger`).
+    pub fn wait(&self, now: u64, notices_up: bool) -> u64 {
+        let at = if notices_up {
+            self.last_push.saturating_add(self.cap)
+        } else {
+            let quiet = self.quiet_since.unwrap_or(now);
+            quiet.saturating_add(self.grace).max(self.last_push.saturating_add(self.grace))
+        };
+        at.saturating_sub(now).clamp(1, MAX_SLEEP_MS)
     }
 }
 
@@ -120,9 +137,29 @@ mod tests {
     }
 
     #[test]
+    fn it_sleeps_until_the_next_deadline_only() {
+        let mut l = Linger::new(0, 100, 1_000);
+        assert!(!l.leaves(10, false));
+        assert_eq!(l.wait(10, false), 90, "the grace from the start");
+        assert!(l.leaves(10 + l.wait(10, false), false), "and it leaves then");
+        let mut l = Linger::new(0, 100, 10 * MAX_SLEEP_MS);
+        assert!(!l.leaves(5, true));
+        assert_eq!(l.wait(5, true), MAX_SLEEP_MS, "a notice up: the cap, in bounded sleeps");
+        // The notice went at 50, a push came at 120: the later of the two graces.
+        assert!(!l.leaves(50, false));
+        l.heard(120);
+        assert!(!l.leaves(130, false));
+        assert_eq!(l.wait(130, false), 90);
+        assert!(!l.leaves(219, false));
+        assert!(l.leaves(220, false));
+        // Past a deadline (a late wakeup): the next look at once.
+        assert_eq!(l.wait(10_000, false), 1);
+    }
+
+    #[test]
     fn the_numbers() {
         assert_eq!(GRACE_MS, 30_000);
         assert_eq!(IDLE_CAP_MS, 28_800_000);
-        assert!(TICK_MS < GRACE_MS);
+        assert!(MAX_SLEEP_MS < IDLE_CAP_MS);
     }
 }

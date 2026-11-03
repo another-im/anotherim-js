@@ -60,6 +60,34 @@ pub fn single_instance_bus(identifier: &str) -> (String, String) {
     (name, path)
 }
 
+/// What a second launch does in the instance already running.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SecondLaunch {
+    /// Make the app if it is not (a push start), then bring its window up.
+    BringUp,
+    /// A push start asked for a hidden start (`--background`, the session's
+    /// autostart): the app made with its window hidden, nothing focused.
+    MakeHidden,
+    /// A hidden start asked of an app already made: nothing shown.
+    Nothing,
+}
+
+/// The second launch's `argv` (the program first), the flag of a hidden
+/// start (autostart_entry.rs's `BACKGROUND_FLAG`), and whether the whole app
+/// is made already (app.rs's `RISEN`).
+pub fn second_launch<I, S>(argv: I, background_flag: &str, risen: bool) -> SecondLaunch
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let hidden = argv.into_iter().skip(1).any(|a| a.as_ref() == background_flag);
+    match (hidden, risen) {
+        (false, _) => SecondLaunch::BringUp,
+        (true, false) => SecondLaunch::MakeHidden,
+        (true, true) => SecondLaunch::Nothing,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,5 +130,16 @@ mod tests {
         assert_eq!(name, "im.another.messenger.SingleInstance");
         assert_eq!(path, "/im/another/messenger/SingleInstance");
         assert_eq!(single_instance_bus("a-b.c").1, "/a_b/c/SingleInstance");
+    }
+
+    #[test]
+    fn a_second_launch_in_the_background_shows_nothing() {
+        let plain = ["/usr/bin/anotherim", "--activation-token=t"];
+        let hidden = ["/usr/bin/anotherim", "--background", "--activation-token=t"];
+        assert_eq!(second_launch(plain, "--background", false), SecondLaunch::BringUp);
+        assert_eq!(second_launch(plain, "--background", true), SecondLaunch::BringUp);
+        assert_eq!(second_launch(hidden, "--background", false), SecondLaunch::MakeHidden, "a push start made hidden");
+        assert_eq!(second_launch(hidden, "--background", true), SecondLaunch::Nothing, "an app in the tray stays there");
+        assert_eq!(second_launch(["--background"], "--background", true), SecondLaunch::BringUp, "the program's own name is not a flag");
     }
 }

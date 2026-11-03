@@ -14,8 +14,7 @@
 
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// A request that has not ended its headers by this many bytes is not one.
@@ -24,8 +23,78 @@ const MAX_HEAD: usize = 16 * 1024;
 /// How long one connection may take to send its request.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How often the accept loop looks at the cancel flag.
-const POLL: Duration = Duration::from_millis(50);
+/// The pause after an accept that failed (no file descriptor left, a reset
+/// before it was accepted), so a lasting failure does not spin. The accept
+/// itself blocks: a cancel or the deadline wakes it (`Cancel`, L-7), with
+/// no polling meanwhile.
+const AFTER_ERROR: Duration = Duration::from_millis(250);
+
+/// The stop of one sign-in's wait (`Loopback::serve`): `cancel` ends it at
+/// once, as the deadline does, by waking its blocking accept with a
+/// connection of its own to the port.
+#[derive(Clone, Default)]
+pub struct Cancel(Arc<(Mutex<Stop>, Condvar)>);
+
+#[derive(Default)]
+struct Stop {
+    cancelled: bool,
+    /// The wait is over and the port given back: nothing to wake.
+    done: bool,
+}
+
+impl Cancel {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// End the wait; `serve` returns `None`.
+    pub fn cancel(&self) {
+        let (lock, cv) = &*self.0;
+        if let Ok(mut s) = lock.lock() {
+            s.cancelled = true;
+        }
+        cv.notify_all();
+    }
+
+    fn cancelled(&self) -> bool {
+        self.0.0.lock().map(|s| s.cancelled).unwrap_or(true)
+    }
+
+    fn finish(&self) {
+        let (lock, cv) = &*self.0;
+        if let Ok(mut s) = lock.lock() {
+            s.done = true;
+        }
+        cv.notify_all();
+    }
+
+    /// On a thread of its own while `serve` waits: asleep until the
+    /// cancel or the deadline, then one connection to `port`, which ends
+    /// the blocking accept; nothing once the wait is over.
+    fn watch(&self, port: u16, deadline: Instant) -> io::Result<()> {
+        let me = self.clone();
+        std::thread::Builder::new().name("sso-loopback-stop".into()).spawn(move || {
+            let (lock, cv) = &*me.0;
+            let Ok(mut s) = lock.lock() else { return };
+            loop {
+                if s.done {
+                    return;
+                }
+                let now = Instant::now();
+                if s.cancelled || now >= deadline {
+                    break;
+                }
+                s = match cv.wait_timeout(s, deadline - now) {
+                    Ok((s, _)) => s,
+                    Err(_) => return,
+                };
+            }
+            drop(s);
+            let _ = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(1));
+        })?;
+        Ok(())
+    }
+}
 
 /// The request target of a `GET`, from the head of an HTTP/1 request.
 pub fn request_target(head: &[u8]) -> Option<&str> {
@@ -115,7 +184,6 @@ impl Loopback {
     /// not `localhost`: the broker refuses the name (docs/sso-broker.md).
     pub fn bind() -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-        listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         Ok(Self { listener, port })
     }
@@ -127,9 +195,9 @@ impl Loopback {
 
     /// Answer requests until one is ours, and return the URL it asked for
     /// (`http://127.0.0.1:<port>/callback?code=…&state=…`). `None` when
-    /// `cancel` was set or `deadline` passed first. Blocking; run it on a
-    /// thread of its own.
-    pub fn serve(self, state: &str, cancel: &Arc<AtomicBool>, deadline: Instant) -> Option<String> {
+    /// `cancel` was cancelled or `deadline` passed first. Blocking; run it on
+    /// a thread of its own.
+    pub fn serve(self, state: &str, cancel: &Cancel, deadline: Instant) -> Option<String> {
         self.serve_expecting(&Mutex::new(state.to_owned()), cancel, deadline)
     }
 
@@ -138,24 +206,34 @@ impl Loopback {
     /// from libtacky's `account oauth_begin`, which wants the `redirect_uri`
     /// first (ui/src/state/oauth-signin.ts). Until one is set (`""`), no
     /// request is ours.
-    pub fn serve_expecting(self, state: &Mutex<String>, cancel: &Arc<AtomicBool>, deadline: Instant) -> Option<String> {
-        loop {
-            if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
-                return None;
-            }
-            match self.listener.accept() {
-                Ok((stream, _)) => {
-                    let expected = state.lock().map(|s| s.clone()).unwrap_or_default();
-                    if let Some(target) = answer(stream, &expected) {
-                        return Some(format!("http://127.0.0.1:{}{}", self.port, target));
-                    }
+    pub fn serve_expecting(self, state: &Mutex<String>, cancel: &Cancel, deadline: Instant) -> Option<String> {
+        let Loopback { listener, port } = self;
+        let over = |cancel: &Cancel| cancel.cancelled() || Instant::now() >= deadline;
+        let got = if cancel.watch(port, deadline).is_err() {
+            None
+        } else {
+            loop {
+                if over(cancel) {
+                    break None;
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => std::thread::sleep(POLL),
-                // A connection reset before it was accepted is the browser's
-                // business, not a reason to stop listening.
-                Err(_) => std::thread::sleep(POLL),
+                match listener.accept() {
+                    // The stop's own connection, or one that came with it.
+                    Ok(_) if over(cancel) => break None,
+                    Ok((stream, _)) => {
+                        let expected = state.lock().map(|s| s.clone()).unwrap_or_default();
+                        if let Some(target) = answer(stream, &expected) {
+                            break Some(format!("http://127.0.0.1:{port}{target}"));
+                        }
+                    }
+                    // A connection reset before it was accepted is the browser's
+                    // business, not a reason to stop listening.
+                    Err(_) => std::thread::sleep(AFTER_ERROR),
+                }
             }
-        }
+        };
+        drop(listener);
+        cancel.finish();
+        got
     }
 }
 
@@ -188,7 +266,7 @@ mod tests {
     fn a_connection_closed_or_silent_before_its_request_is_not_ours() {
         let lb = Loopback::bind().unwrap();
         let port = lb.port;
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Cancel::new();
         let state = Mutex::new(STATE.to_owned());
         let flag = cancel.clone();
         let waiter = std::thread::spawn(move || lb.serve_expecting(&state, &flag, Instant::now() + Duration::from_secs(10)));
@@ -263,7 +341,7 @@ mod tests {
         let lb = Loopback::bind().unwrap();
         let port = lb.port;
         assert_eq!(lb.redirect_uri(), format!("http://127.0.0.1:{port}/callback"));
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Cancel::new();
         let c = cancel.clone();
         let waiter = std::thread::spawn(move || lb.serve(STATE, &c, Instant::now() + Duration::from_secs(10)));
         assert!(get(port, "/favicon.ico").contains("Nothing to do here"));
@@ -278,7 +356,7 @@ mod tests {
     fn a_state_named_after_the_bind_is_the_one_awaited() {
         let lb = Loopback::bind().unwrap();
         let port = lb.port;
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Cancel::new();
         let c = cancel.clone();
         let state = Arc::new(Mutex::new(String::new()));
         let s = state.clone();
@@ -293,17 +371,32 @@ mod tests {
     #[test]
     fn cancelling_stops_the_wait() {
         let lb = Loopback::bind().unwrap();
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Cancel::new();
         let c = cancel.clone();
+        let port = lb.port;
         let waiter = std::thread::spawn(move || lb.serve(STATE, &c, Instant::now() + Duration::from_secs(10)));
-        cancel.store(true, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        cancel.cancel();
         assert_eq!(waiter.join().unwrap(), None);
+        assert!(started.elapsed() < Duration::from_secs(2), "the blocking accept was woken");
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err(), "and the port given back");
+    }
+
+    #[test]
+    fn a_deadline_wakes_the_blocking_accept() {
+        let lb = Loopback::bind().unwrap();
+        let cancel = Cancel::new();
+        let started = Instant::now();
+        assert_eq!(lb.serve(STATE, &cancel, Instant::now() + Duration::from_millis(300)), None);
+        let took = started.elapsed();
+        assert!(took >= Duration::from_millis(300) && took < Duration::from_secs(3), "{took:?}");
     }
 
     #[test]
     fn a_deadline_stops_the_wait() {
         let lb = Loopback::bind().unwrap();
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = Cancel::new();
         assert_eq!(lb.serve(STATE, &cancel, Instant::now()), None);
     }
 }

@@ -2,8 +2,10 @@
 //! avatar there: the page hands `notify_show` the avatar it already holds as
 //! a `data:` URL (`ui/src/state/avatars.ts`), and the notification servers
 //! want a file -- freedesktop's `image-path` hint, the toasts' image on
-//! Windows and macOS through notify-rust. Plain `std`, tested alone under
-//! `make test-shell` like `push_notice.rs`; `notify.rs` does the writing.
+//! Windows, the notice's attachment on macOS; a WebP is re-encoded to PNG,
+//! which every one of them takes (`stored_ext`). Plain `std`, tested alone
+//! under `make test-shell` like `push_notice.rs`; `notify.rs` does the
+//! writing.
 //!
 //! A picture is named by a hash of its bytes, so a contact's avatar is
 //! written once and every later notice of theirs points at the same file;
@@ -36,6 +38,15 @@ pub fn decode(url: &str) -> Option<(Vec<u8>, &'static str)> {
         return None;
     }
     Some((bytes, ext))
+}
+
+/// The extension a picture of type `ext` is kept under: a WebP is kept as
+/// PNG (notify.rs re-encodes it), since the Mac's UNNotificationAttachment
+/// refuses WebP (`UNErrorCodeAttachmentUnsupportedType`, an error line per
+/// notice) and Windows' toast drops it without a word; PNG is what every
+/// notification server takes. The others are kept as they come.
+pub fn stored_ext(ext: &'static str) -> &'static str {
+    if ext == "webp" { "png" } else { ext }
 }
 
 /// The file name a picture is kept under: 16 hex digits of its bytes'
@@ -112,6 +123,14 @@ mod tests {
         assert_eq!(decode("data:image/jpeg;base64,/9j/").map(|(_, e)| e), Some("jpg"));
         assert_eq!(decode("data:image/webp;base64,UklGRg==").map(|(_, e)| e), Some("webp"));
         assert_eq!(decode("data:IMAGE/GIF;base64,R0lGOA==").map(|(_, e)| e), Some("gif"));
+    }
+
+    #[test]
+    fn a_webp_is_kept_as_png_and_the_others_as_they_come() {
+        assert_eq!(stored_ext("webp"), "png");
+        for ext in ["png", "jpg", "gif"] {
+            assert_eq!(stored_ext(ext), ext);
+        }
     }
 
     #[test]

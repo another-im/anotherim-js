@@ -151,14 +151,18 @@ object ShellNotifications {
    * posted again sealed -- the chat and how many, never what -- without a
    * sound, so the words read before the lock are not left on the lock
    * screen; until [present], a message read is shown sealed too.
+   * [forLock]: closed for the screen going off, which may come back within
+   * the phone's lock delay with no keyguard (the shell audit of 2026-11-03,
+   * A-4): the shortcuts are then only held back until a keyguard is seen
+   * locked (ChatShortcuts.hold, DeviceLock's screen-on).
    */
   @Synchronized
-  fun sealAll(context: Context) {
+  fun sealAll(context: Context, forLock: Boolean = false) {
     sealing = true
     NoticeWords.install(context)
     SavedFiles.sealAll(context)
     // A shortcut names the chat outside the app: none while locked (ChatShortcuts).
-    ChatShortcuts.drop(context)
+    if (forLock && !locked(context)) ChatShortcuts.hold() else ChatShortcuts.drop(context)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     for (n in shade.values.toList()) {
@@ -183,7 +187,7 @@ object ShellNotifications {
     false
   }
 
-  /** The person is back (the phone unlocked): messages read from here on show their words again. */
+  /** The person is back (the phone unlocked, or the screen on again with no keyguard): messages read from here on show their words again. */
   fun present() {
     sealing = false
   }
@@ -344,18 +348,36 @@ object ShellNotifications {
    * reply, or the words saying it was not sent, under the messages as
    * theirs, without a sound; null re-posts the notice as it is (an empty
    * reply), which Android needs to end the reply's spinner. Nothing when
-   * the notice is gone or no longer readable.
+   * the notice is gone or no longer readable. `pending`: the reply's words
+   * while it waits for a backend, `line` then saying so ([settled] later).
    */
   @Synchronized
-  fun replied(context: Context, rawKey: String, line: String?) {
+  fun replied(context: Context, rawKey: String, line: String?, pending: String = "") {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val prev = shade[key] ?: return
-    val n = if (line == null) prev.takeIf { it.readable }?.copy(at = now) else ChatNotices.replied(prev, line, now)
+    val n = if (line == null) prev.takeIf { it.readable }?.copy(at = now) else ChatNotices.replied(prev, line, now, pending)
     if (n == null) return
+    post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
+  }
+
+  /**
+   * A reply that waited for a backend (NoticeActions.done): its "Sending:
+   * …" line now says `line`. With no such line left, `append` adds `line`
+   * as a new one (a "Not sent" is still said), else nothing changes.
+   */
+  @Synchronized
+  fun settled(context: Context, rawKey: String, pending: String, line: String, append: Boolean) {
+    if (!allowed(context)) return
+    NoticeWords.install(context)
+    val key = ChatNotices.key(rawKey)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    val prev = shade[key] ?: return
+    val n = ChatNotices.settled(prev, pending, line, now) ?: (if (append) ChatNotices.replied(prev, line, now) else null) ?: return
     post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
   }
 

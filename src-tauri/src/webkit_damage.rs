@@ -35,9 +35,13 @@
 //! A WebKitGTK without the feature API (before 2.42) is left as it is;
 //! so is one whose list has none of the two.
 //!
-//! The features are read once, when the page's layer tree is first built,
-//! so they are turned off as soon as a window's view exists (app.rs
-//! page_window_made), before its page has loaded.
+//! The web process takes the preferences as they are when its page is
+//! made, at the view's first load, which wry issues while the window is
+//! built; so they are turned off from an emission hook on GtkWidget's
+//! `parent-set`, which wry emits as it packs a new view into its window,
+//! before that load (app.rs `DAMAGE_HOOKED`, L-9 of the audit of
+//! 2026-11-03). The line on stderr says whether the first view had begun
+//! to load when they were set.
 
 use std::ffi::{CStr, c_char, c_void};
 

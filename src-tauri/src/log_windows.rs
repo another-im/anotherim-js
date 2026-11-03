@@ -5,8 +5,10 @@
 //!   a pipe whose other end a thread writes into the log, stamped and
 //!   rotated, and on to the console that was there before, if any. Rust's
 //!   `eprintln!` asks Windows for the stderr handle at every write, and
-//!   the backend's Tcl takes it when its channel is made (after this), so
-//!   both land in the log. A panic hook writes each panic straight to the
+//!   the backend's Tcl takes it when its channel is made (after this), and
+//!   the C runtime's descriptor 2 is made a copy of the pipe too (C's
+//!   `stderr`, which was bound at the process's start), so all three land
+//!   in the log. A panic hook writes each panic straight to the
 //!   file as well.
 //! - [webview2_present] / [say_webview2_missing]: before the app is built,
 //!   whether the Evergreen (or a fixed) WebView2 runtime is there, and if
@@ -45,6 +47,40 @@ pub fn dir() -> Option<&'static Path> {
     DIR.get().map(PathBuf::as_path)
 }
 
+// The C runtime's own (msvcrt's or the UCRT's, whichever MinGW links: both
+// export these): a file descriptor for an OS handle, and one descriptor
+// made a copy of another.
+unsafe extern "C" {
+    fn _open_osfhandle(handle: isize, flags: i32) -> i32;
+    fn _dup2(from: i32, to: i32) -> i32;
+}
+
+const O_WRONLY: i32 = 0x0001;
+const O_BINARY: i32 = 0x8000;
+
+/// The C runtime's descriptor 2 (`stderr`, what any `fprintf(stderr, ..)`
+/// in the backend's C, SQLCipher or a C library's default log writes to)
+/// onto `pipe` as well: SetStdHandle changes only what GetStdHandle
+/// answers from now on, and the CRT bound its descriptor 2 at the start,
+/// to nothing under the GUI subsystem (the shell audit of 2026-11-03,
+/// D-10). Binary, so the bytes reach the log as written. The descriptor
+/// `_open_osfhandle` makes owns `pipe` and is kept, as the pipe is, for
+/// the life of the process; `_dup2` gives descriptor 2 a handle of its own.
+/// A failure leaves the C runtime's stderr as it was.
+fn crt_stderr_to(pipe: RawHandle) {
+    // SAFETY: `pipe` is an open handle this process keeps for its life;
+    // the descriptor made for it is never closed.
+    let fd = unsafe { _open_osfhandle(pipe as isize, O_WRONLY | O_BINARY) };
+    if fd < 0 {
+        eprintln!("anotherim: the C runtime's stderr was not sent to the log (no descriptor for the pipe)");
+        return;
+    }
+    // SAFETY: two descriptors of this process's C runtime.
+    if fd != 2 && unsafe { _dup2(fd, 2) } != 0 {
+        eprintln!("anotherim: the C runtime's stderr was not sent to the log");
+    }
+}
+
 /// Send stderr to the log, and panics with it. Nothing changes when the
 /// folder cannot be made or the pipe set: the app starts as before.
 pub fn at_start() {
@@ -63,6 +99,7 @@ pub fn at_start() {
     if unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(writer.as_raw_handle())) }.is_err() {
         return;
     }
+    crt_stderr_to(writer.as_raw_handle());
     std::mem::forget(writer);
     let _ = log.write(format!("started, version {}\n", env!("CARGO_PKG_VERSION")).as_bytes(), &now());
     let spawned = std::thread::Builder::new().name("anotherim-log".to_owned()).spawn(move || {

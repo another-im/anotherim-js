@@ -84,8 +84,9 @@ fn coverage(x: usize, y: usize, c: f32, r: f32) -> u32 {
 }
 
 /// The badge as `size`×`size` pixels, BGRA, rows top first, alpha straight
-/// (not premultiplied): what `CreateIcon` takes as a 32-bit icon's colour
-/// bits. A red disc filling the square, `text` centred on it in white.
+/// (not premultiplied, as an icon's 32-bit colour bits are, the .ico
+/// format's and CreateIconIndirect's alike): a top-down 32-bpp DIB
+/// section's bytes as they are (badge.rs). A red disc filling the square, `text` centred on it in white.
 pub fn render(text: &str, size: u32) -> Vec<u8> {
     let s = size as usize;
     let mut px = vec![0u8; s * s * 4];
@@ -132,8 +133,9 @@ pub fn render(text: &str, size: u32) -> Vec<u8> {
     px
 }
 
-/// The icon's AND mask for `CreateIcon`: one bit a pixel, rows padded to
-/// a 16-bit boundary, all clear, so the colour bits' alpha decides.
+/// The icon's AND mask, `CreateBitmap`'s monochrome bits: one bit a
+/// pixel, rows padded to a 16-bit boundary, all clear, so the colour bits'
+/// alpha decides.
 pub fn and_mask(size: u32) -> Vec<u8> {
     let s = size as usize;
     vec![0u8; s.div_ceil(16) * 2 * s]

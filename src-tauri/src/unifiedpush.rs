@@ -140,31 +140,49 @@ pub struct Status {
     public: Option<Public>,
 }
 
+/// `f` on a blocking thread, never on the main thread (L-3): a command
+/// without `async` runs there, GTK's loop on Linux, and each of these waits
+/// on the bus -- `ListNames`, the distributor's `Register` (ntfy's answers
+/// after its own network registration), `Unregister`, a `CloseNotification`
+/// per muted chat to a notification daemon that may be restarting (D-Bus
+/// activation, up to 25 s) -- which froze every window meanwhile.
+async fn off_main<R: Send + 'static>(app: AppHandle, f: impl FnOnce(&AppHandle) -> Result<R, String> + Send + 'static) -> Result<R, String> {
+    tauri::async_runtime::spawn_blocking(move || f(&app)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
-pub fn unifiedpush_status(up: State<'_, UnifiedPush>) -> Result<Status, String> {
-    up.usable()?;
-    let distributor = platform::distributor().unwrap_or_default();
-    let public = up.keys.lock().map_err(|_| "lock")?.public().ok();
-    Ok(Status { available: !distributor.is_empty(), distributor, public })
+pub async fn unifiedpush_status(app: AppHandle) -> Result<Status, String> {
+    off_main(app, |app| {
+        let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
+        up.usable()?;
+        let distributor = platform::distributor().unwrap_or_default();
+        let public = up.keys.lock().map_err(|_| "lock")?.public().ok();
+        Ok(Status { available: !distributor.is_empty(), distributor, public })
+    })
+    .await
 }
 
 /// Register with the distributor for this VAPID key; the endpoint comes as an
 /// `unifiedpush://endpoint` event (and at once when one is already known).
 #[tauri::command]
-pub fn unifiedpush_register(app: AppHandle, vapid: String, up: State<'_, UnifiedPush>) -> Result<(), String> {
-    up.usable()?;
-    let distributor = platform::distributor().ok_or("no UnifiedPush distributor is running")?;
-    let token = up.with(|k| {
-        k.distributor = distributor.clone();
-        k.token.clone()
-    });
-    let service = app.config().identifier.clone();
-    platform::register(&distributor, &service, &token, &vapid)?;
-    let public = up.keys.lock().map_err(|_| "lock")?.public()?;
-    if !public.endpoint.is_empty() {
-        let _ = app.emit(ENDPOINT_EVENT, &public);
-    }
-    Ok(())
+pub async fn unifiedpush_register(app: AppHandle, vapid: String) -> Result<(), String> {
+    off_main(app, move |app| {
+        let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
+        up.usable()?;
+        let distributor = platform::distributor().ok_or("no UnifiedPush distributor is running")?;
+        let token = up.with(|k| {
+            k.distributor = distributor.clone();
+            k.token.clone()
+        });
+        let service = app.config().identifier.clone();
+        platform::register(&distributor, &service, &token, &vapid)?;
+        let public = up.keys.lock().map_err(|_| "lock")?.public()?;
+        if !public.endpoint.is_empty() {
+            let _ = app.emit(ENDPOINT_EVENT, &public);
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Which account a tag is, so a push can be announced for it; an empty
@@ -197,12 +215,16 @@ struct MuteRow {
 /// loses the notice it has. A list that does not read is refused and the
 /// one before kept.
 #[tauri::command]
-pub fn push_mutes(acc: String, json: String, mutes: State<'_, PushMutes>, notices: State<'_, crate::notify::Notices>) -> Result<(), String> {
+pub async fn push_mutes(app: AppHandle, acc: String, json: String) -> Result<(), String> {
     let rows: Vec<MuteRow> = serde_json::from_str(&json).map_err(|e| format!("the mute list does not read: {e}"))?;
-    mutes.set(&acc, rows.into_iter().map(|r| (r.jid, Rule { until: r.until, mentions: r.mentions })))?;
-    let now = now_ms();
-    crate::notify::withdraw_where(&notices, |keys| mutes.silenced_keys(&acc, keys, now));
-    Ok(())
+    off_main(app, move |app| {
+        let mutes = app.try_state::<PushMutes>().ok_or("pushes are not set up yet")?;
+        mutes.set(&acc, rows.into_iter().map(|r| (r.jid, Rule { until: r.until, mentions: r.mentions })))?;
+        let now = now_ms();
+        crate::notify::withdraw_where(&app.state::<crate::notify::Notices>(), |keys| mutes.silenced_keys(&acc, keys, now));
+        Ok(())
+    })
+    .await
 }
 
 /// The shell's mute lists, from where the page last left them.
@@ -212,16 +234,19 @@ pub fn load_mutes(app: &AppHandle) -> PushMutes {
 }
 
 #[tauri::command]
-pub fn unifiedpush_unregister(up: State<'_, UnifiedPush>) -> Result<(), String> {
-    let (distributor, token) = up.with(|k| {
-        let out = (k.distributor.clone(), k.token.clone());
-        k.endpoint.clear();
-        out
-    });
-    if !distributor.is_empty() {
-        platform::unregister(&distributor, &token);
-    }
-    Ok(())
+pub async fn unifiedpush_unregister(app: AppHandle) -> Result<(), String> {
+    off_main(app, |app| {
+        let (distributor, token) = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?.with(|k| {
+            let out = (k.distributor.clone(), k.token.clone());
+            k.endpoint.clear();
+            out
+        });
+        if !distributor.is_empty() {
+            platform::unregister(&distributor, &token);
+        }
+        Ok(())
+    })
+    .await
 }
 
 // -- the connector ---------------------------------------------------------------

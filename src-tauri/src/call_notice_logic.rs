@@ -131,6 +131,18 @@ impl Shown {
     }
 }
 
+/// Whether a `NameOwnerChanged` of org.freedesktop.Notifications from
+/// `old_owner` means the notices this process knows of are gone (L-4): the
+/// daemon that numbered them went away, or another took the name over
+/// (`--replace`). Every notice went with it -- without a
+/// `NotificationClosed` -- and the next daemon numbers from 1 again, so a
+/// kept id would match another app's notice: its click would raise our
+/// window and open a chat, its `answer`/`decline` act on our call. A first
+/// owner (`old_owner` empty) took no notice of ours with it.
+pub fn daemon_gone(old_owner: &str) -> bool {
+    !old_owner.is_empty()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +196,11 @@ mod tests {
         s.put("a", 1);
         s.put("b", 1);
         assert_eq!((s.id("a"), s.key(1)), (None, Some("b")));
+    }
+
+    #[test]
+    fn a_daemon_that_left_or_was_replaced_takes_our_notices_with_it() {
+        assert!(daemon_gone(":1.42"));
+        assert!(!daemon_gone(""));
     }
 }

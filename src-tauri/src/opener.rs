@@ -207,6 +207,8 @@ pub fn open(target: Target<'_>, token: Option<String>) -> Result<(), String> {
     // failure comes back to the page rather than dying with a rundll32
     // child; a file with the path as the person would write it
     // (open.rs `plain`), its error said as open.rs `windows_error` says it.
+    // It waits a quarter of a second at most on this (the main) thread: a
+    // handler's slow start goes on without it, its failure to the log.
     #[cfg(all(target_os = "windows", feature = "desktop"))]
     {
         let _ = token;
@@ -274,15 +276,15 @@ impl Owned {
     }
 }
 
-/// `org.freedesktop.portal.OpenURI`, over one session-bus connection kept
-/// for the process's life: a request whose sender has gone may be dropped
-/// by the portal before it has launched anything.
+/// `org.freedesktop.portal.OpenURI`, over the process's kept session-bus
+/// connection (bus.rs), shared with the rest of the shell: a request whose
+/// sender has gone may be dropped by the portal before it has launched
+/// anything, and that one lives as long.
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod portal {
     use std::collections::HashMap;
     use std::os::fd::AsFd;
 
-    use zbus::blocking::Connection;
     use zbus::zvariant::{Fd, Value};
 
     use super::Target;
@@ -299,17 +301,8 @@ mod portal {
         }
     }
 
-    fn session() -> Result<Connection, String> {
-        static BUS: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
-        if let Some(c) = BUS.get() {
-            return Ok(c.clone());
-        }
-        let c = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
-        Ok(BUS.get_or_init(|| c).clone())
-    }
-
     pub fn open(target: &Target<'_>, token: Option<&str>) -> Result<(), String> {
-        let conn = session()?;
+        let conn = crate::bus::session()?;
         let mut options: HashMap<&str, Value<'_>> = HashMap::new();
         // OpenURI version 4; an older portal ignores it.
         if let Some(t) = token.filter(|t| !t.is_empty()) {

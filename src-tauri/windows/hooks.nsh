@@ -14,7 +14,16 @@
 ; - after an uninstall (not an update's), those again when they still name
 ;   this exe, and every autostart value (Software\Microsoft\Windows\
 ;   CurrentVersion\Run, the default profile's and each --profile's) that
-;   starts this exe, with Task Manager's word on it;
+;   starts this exe, with Task Manager's word on it. Not when a newer
+;   setup.exe run by hand uninstalls this copy before installing (its
+;   reinstall page's default): the template runs the uninstaller in place,
+;   `"$INSTDIR\uninstall.exe" _?=$INSTDIR`, without /UPDATE, whereas an
+;   uninstall the person started (Settings' Apps, the Start Menu) runs a
+;   copy of the uninstaller from the temporary folder, so it is told by
+;   $EXEDIR being the install folder. The files come back at the same path,
+;   the values stay valid, and the finish page still finds the Default
+;   apps entry and keeps the person's "Start with Windows" (the shell audit
+;   of 2026-11-03, D-2);
 ; - on the finish page, "Start with Windows" below the template's own
 ;   "Launch another.im now" (its Run box) and desktop shortcut box: the
 ;   default profile's Run value, the one Settings' "Start with the system"
@@ -58,7 +67,10 @@ Var AnotherimAutostartState
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; In place ($EXEDIR is $INSTDIR): an installer's uninstall before it
+  ; installs again, which keeps them as an update does.
   ${If} $UpdateMode <> 1
+  ${AndIf} $EXEDIR != $INSTDIR
     ReadRegStr $R7 HKCU "${ANOTHERIM_PROGID}\shell\open\command" ""
     ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
       DeleteRegKey HKCU "${ANOTHERIM_PROGID}"

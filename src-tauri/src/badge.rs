@@ -55,7 +55,10 @@ mod win {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
     use windows::Win32::UI::Shell::{DefSubclassProc, ITaskbarList3, RemoveWindowSubclass, SetWindowSubclass, TaskbarList};
-    use windows::Win32::UI::WindowsAndMessaging::{CreateIcon, DestroyIcon, GetSystemMetrics, HICON, RegisterWindowMessageW, SM_CXSMICON, WM_NCDESTROY};
+    use windows::Win32::Graphics::Gdi::{BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, CreateDIBSection, DIB_RGB_COLORS, DeleteObject};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateIconIndirect, DestroyIcon, GetSystemMetrics, HICON, ICONINFO, RegisterWindowMessageW, SM_CXSMICON, WM_NCDESTROY,
+    };
     use windows::core::{HSTRING, w};
 
     use crate::overlay_badge;
@@ -104,7 +107,7 @@ mod win {
     fn apply(hwnd: HWND, count: i64) -> windows::core::Result<()> {
         // SAFETY: COM is up on the main thread (the webview's); the list is
         // released when it drops, the icon destroyed once the taskbar has
-        // taken its copy, the pixel buffers alive across CreateIcon.
+        // taken its copy.
         unsafe {
             let list: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
             list.HrInit()?;
@@ -112,13 +115,65 @@ mod win {
                 return list.SetOverlayIcon(hwnd, HICON::default(), w!(""));
             };
             let size = GetSystemMetrics(SM_CXSMICON).clamp(16, 64) as u32;
-            let colour = overlay_badge::render(&text, size);
-            let mask = overlay_badge::and_mask(size);
-            let icon = CreateIcon(None, size as i32, size as i32, 1, 32, mask.as_ptr(), colour.as_ptr())?;
+            let icon = icon(&overlay_badge::render(&text, size), size)?;
             let done = list.SetOverlayIcon(hwnd, icon, &HSTRING::from(text.as_str()));
             let _ = DestroyIcon(icon);
             done
         }
+    }
+
+    /// `bgra` (`size`×`size`, rows top first, straight alpha) as an icon,
+    /// the documented way to an icon with per-pixel alpha (the shell audit
+    /// of 2026-11-03, D-3): a 32-bpp top-down DIB section for the colour,
+    /// a 1-bpp mask beside it (all clear; with an alpha channel the mask is
+    /// not what draws), CreateIconIndirect, the two bitmaps deleted after
+    /// (the icon holds copies). `CreateIcon` made a device-dependent bitmap
+    /// whose alpha bytes the taskbar need not honour: the corners black.
+    unsafe fn icon(bgra: &[u8], size: u32) -> windows::core::Result<HICON> {
+        let side = size as i32;
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: side,
+                biHeight: -side,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `info` describes the bitmap; `bits` receives its pixels.
+        let colour = unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }?;
+        if bits.is_null() {
+            // SAFETY: the bitmap made just above, not used again.
+            let _ = unsafe { DeleteObject(colour.into()) };
+            return Err(windows::core::Error::from_thread());
+        }
+        let len = (size as usize) * (size as usize) * 4;
+        // SAFETY: a 32-bpp DIB section of size×size has exactly `len` bytes
+        // at `bits`, rows unpadded (a 4-byte pixel keeps every row aligned).
+        unsafe { std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits.cast::<u8>(), len.min(bgra.len())) };
+        let mask_bits = overlay_badge::and_mask(size);
+        // SAFETY: `mask_bits` holds size rows padded to 16 bits, as
+        // CreateBitmap reads a monochrome bitmap's.
+        let mask = unsafe { CreateBitmap(side, side, 1, 1, Some(mask_bits.as_ptr().cast())) };
+        let made = if mask.is_invalid() {
+            Err(windows::core::Error::from_thread())
+        } else {
+            let parts = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: colour };
+            // SAFETY: both bitmaps alive across the call, which copies them.
+            unsafe { CreateIconIndirect(&parts) }
+        };
+        // SAFETY: the bitmaps made above, which the icon no longer needs.
+        unsafe {
+            let _ = DeleteObject(colour.into());
+            if !mask.is_invalid() {
+                let _ = DeleteObject(mask.into());
+            }
+        }
+        made
     }
 
     unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, id: usize, _data: usize) -> LRESULT {

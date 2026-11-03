@@ -870,7 +870,6 @@ fn watch_host(app: AppHandle) {
 /// light panel and on light XFCE, Cinnamon and MATE themes.
 #[cfg(all(desktop, unix, not(target_os = "macos")))]
 fn follow_panel(app: AppHandle) {
-    use zbus::blocking::{Connection, MessageIterator};
     use zbus::zvariant::OwnedValue;
 
     use crate::window_frame::{APPEARANCE, COLOR_SCHEME};
@@ -879,21 +878,21 @@ fn follow_panel(app: AppHandle) {
     let spawned = std::thread::Builder::new().name("tray-panel".into()).spawn(move || {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         let paint = |scheme: Option<u32>| set_light(&app, tray_logic::linux_light_panel(scheme, &desktop));
-        let Ok(conn) = Connection::session() else { return };
-        let rule = format!("type='signal',interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'");
-        let matched = conn
-            .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "AddMatch", &(rule.as_str(),))
-            .is_ok();
+        // The kept session connection (bus.rs), with zbus's own match (L-8):
+        // no connection and executor thread of this watcher's own.
+        let signals = crate::bus::session().and_then(|conn| {
+            let rule = zbus::MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .interface(SETTINGS)
+                .and_then(|b| b.member("SettingChanged"))
+                .and_then(|b| b.arg(0, APPEARANCE))
+                .map(|b| b.build());
+            crate::bus::signals(&conn, rule)
+        });
         paint(crate::window_frame::color_scheme());
-        if !matched {
-            return;
-        }
-        for msg in MessageIterator::from(&conn) {
+        let Ok(signals) = signals else { return };
+        for msg in signals {
             let Ok(msg) = msg else { continue };
-            let header = msg.header();
-            if header.interface().map(|i| i.as_str()) != Some(SETTINGS) || header.member().map(|m| m.as_str()) != Some("SettingChanged") {
-                continue;
-            }
             if let Ok((namespace, key, value)) = msg.body().deserialize::<(String, String, OwnedValue)>() {
                 if namespace == APPEARANCE && key == COLOR_SCHEME {
                     paint(crate::window_frame::portal_u32(&value));

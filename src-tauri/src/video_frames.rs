@@ -145,8 +145,10 @@ struct Slot {
 
 type Shared = Arc<(Mutex<Slot>, Condvar)>;
 
-/// Read frames off `r` into the slot until the stream ends or nobody asks.
-fn read_loop<R: Read>(mut r: R, shared: Shared) {
+/// Read frames off `r` into the slot until the stream ends or nobody asks;
+/// the number of frames read. The slot is left closed and without its last
+/// frame, which nobody can ask for any more (a waiter sees `closed`).
+fn read_loop<R: Read>(mut r: R, shared: Shared) -> u64 {
     let mut seq = 0u64;
     let mut head = [0u8; HEADER_BYTES];
     let result: Result<(), String> = (|| loop {
@@ -173,8 +175,11 @@ fn read_loop<R: Read>(mut r: R, shared: Shared) {
     })();
     let _ = result;
     let (lock, cv) = &*shared;
-    lock.lock().unwrap().closed = true;
+    let mut slot = lock.lock().unwrap();
+    slot.closed = true;
+    slot.latest = None;
     cv.notify_all();
+    seq
 }
 
 /// Open a stream by name for reading.
@@ -196,13 +201,13 @@ pub struct Streams {
 
 impl Streams {
     /// The reader for `name`, started now if there is none (or the last one ended).
+    /// Every ended stream is swept from the map first: a call's streams are
+    /// never asked for again by name once it is over.
     fn slot(&self, name: &str) -> Option<Shared> {
         let mut map = self.map.lock().unwrap();
+        map.retain(|_, s| !s.0.lock().unwrap().closed);
         if let Some(s) = map.get(name) {
-            if !s.0.lock().unwrap().closed {
-                return Some(s.clone());
-            }
-            map.remove(name);
+            return Some(s.clone());
         }
         let reader = connect(name).ok()?;
         let shared: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
@@ -279,10 +284,26 @@ mod tests {
         two.extend(frame(4, 2, 2, 40));
         let shared: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
         shared.0.lock().unwrap().asked = Instant::now().checked_sub(IDLE + Duration::from_secs(1));
-        read_loop(std::io::Cursor::new(two), shared.clone());
+        assert_eq!(read_loop(std::io::Cursor::new(two), shared.clone()), 1, "the second frame was never read");
         let slot = shared.0.lock().unwrap();
         assert!(slot.closed);
-        assert_eq!(slot.latest.as_ref().map(|f| f.seq), Some(1), "the second frame was never read");
+        assert!(slot.latest.is_none(), "an ended stream keeps no frame");
+    }
+
+    #[test]
+    fn an_ended_stream_is_swept_with_its_frame() {
+        let streams = Streams::default();
+        let ended: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
+        read_loop(std::io::Cursor::new(frame(4, 2, 1, 40)), ended.clone());
+        let live: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
+        streams.map.lock().unwrap().insert("/tmp/tv-0a.sock".into(), ended.clone());
+        streams.map.lock().unwrap().insert("/tmp/tv-0b.sock".into(), live.clone());
+        assert!(ended.0.lock().unwrap().latest.is_none());
+        // Any request sweeps: here one for a stream that cannot be opened.
+        assert!(streams.slot("/tmp/tv-0c-absent.sock").is_none());
+        let map = streams.map.lock().unwrap();
+        assert!(!map.contains_key("/tmp/tv-0a.sock"), "the ended stream is gone");
+        assert!(map.contains_key("/tmp/tv-0b.sock"), "a live one stays");
     }
 
     #[cfg(unix)]

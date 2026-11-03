@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::url_scheme::{self, CLASS_KEY};
+use crate::url_scheme::{self, SCHEME};
 use crate::win_registry;
 
 /// At start, once the profile is known: skipped for an instance with a
@@ -16,7 +16,9 @@ pub fn at_start() {
     let Ok(exe) = std::env::current_exe() else { return };
     let exe = exe.to_string_lossy().into_owned();
     let mut wanted = url_scheme::default_apps_values(&exe);
-    let current = win_registry::read_sz(&format!(r"{CLASS_KEY}\shell\open\command"), "");
+    // The handler in effect, whoever wrote it: ours or another client's
+    // under HKCU, or a machine-wide install's under HKLM.
+    let current = win_registry::read_class_str(&format!(r"{SCHEME}\shell\open\command"), "");
     if url_scheme::may_claim(current.as_deref(), &exe, |p| Path::new(p).is_file()) {
         wanted.extend(url_scheme::scheme_values(&exe));
     } else if crate::app::tracing() {

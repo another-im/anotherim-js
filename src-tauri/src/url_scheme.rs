@@ -88,15 +88,54 @@ pub fn default_apps_values(exe: &str) -> Vec<Value> {
     ]
 }
 
-/// The program a command line starts: the quoted first word, or the first
-/// word up to a space.
-fn program(line: &str) -> Option<&str> {
+/// The program a command line starts, as CreateProcess reads it: the
+/// quoted first word; for an unquoted line the shortest space-separated
+/// prefix that names a file (`exists`), `C:\Program Files\X\x.exe "%1"`
+/// being `C:\Program Files\X\x.exe` and not `C:\Program`, else the
+/// first word.
+fn program<'a>(line: &'a str, exists: &impl Fn(&str) -> bool) -> Option<&'a str> {
     let line = line.trim_start();
     if let Some(rest) = line.strip_prefix('"') {
         return rest.find('"').map(|end| &rest[..end]);
     }
-    let end = line.find(' ').unwrap_or(line.len());
-    (end > 0).then(|| &line[..end])
+    let first = line.find(' ').unwrap_or(line.len());
+    if first == 0 {
+        return None;
+    }
+    let found = line.match_indices(' ').map(|(at, _)| at).chain(std::iter::once(line.len())).map(|end| &line[..end]).find(|p| exists(p));
+    Some(found.unwrap_or(&line[..first]))
+}
+
+/// `line` with each `%NAME%` that `lookup` knows replaced by its value, as
+/// ExpandEnvironmentStrings does for a REG_EXPAND_SZ (names it does not
+/// know, and a lone `%`, stay as written).
+pub fn expand(line: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) if end > 0 => match lookup(&after[..end]) {
+                Some(value) => {
+                    out.push_str(&value);
+                    rest = &after[end + 1..];
+                }
+                None => {
+                    // Unknown: the first `%` stays, the second may open a name.
+                    out.push('%');
+                    out.push_str(&after[..end]);
+                    rest = &after[end..];
+                }
+            },
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn same_path(a: &str, b: &str) -> bool {
@@ -111,7 +150,7 @@ fn same_path(a: &str, b: &str) -> bool {
 pub fn may_claim(current: Option<&str>, exe: &str, exists: impl Fn(&str) -> bool) -> bool {
     match current.map(str::trim).filter(|c| !c.is_empty()) {
         None => true,
-        Some(line) => match program(line) {
+        Some(line) => match program(line, &exists) {
             Some(p) => same_path(p, exe) || !exists(p),
             None => true,
         },
@@ -184,6 +223,35 @@ mod tests {
     }
 
     #[test]
+    fn an_expandable_command_is_expanded_as_windows_does() {
+        let env = |n: &str| (n.eq_ignore_ascii_case("ProgramFiles")).then(|| r"C:\Program Files".to_owned());
+        assert_eq!(expand(r#""%ProgramFiles%\Gajim\Gajim.exe" "%1""#, env), r#""C:\Program Files\Gajim\Gajim.exe" "%1""#);
+        assert_eq!(expand("%Unknown%\\x.exe %1", env), "%Unknown%\\x.exe %1");
+        assert_eq!(expand("100% %ProgramFiles%", env), r"100% C:\Program Files");
+        assert_eq!(expand("%%", env), "%%");
+        assert_eq!(expand("plain", env), "plain");
+        // Gajim's handler read through it is a claim, not "nobody".
+        let gajim = expand(r#""%ProgramFiles%\Gajim\Gajim.exe" "%1""#, env);
+        assert!(!may_claim(Some(&gajim), EXE, |p: &str| p == r"C:\Program Files\Gajim\Gajim.exe"));
+    }
+
+    #[test]
+    fn an_unquoted_command_is_read_as_createprocess_reads_it() {
+        let psi = r"C:\Program Files\Psi\psi.exe";
+        let only_psi = |p: &str| p == psi;
+        assert_eq!(program(r#"C:\Program Files\Psi\psi.exe "%1""#, &only_psi), Some(psi));
+        assert_eq!(program(r"C:\Program Files\Psi\psi.exe %1", &only_psi), Some(psi));
+        assert_eq!(program(psi, &only_psi), Some(psi));
+        // Nothing there: the first word, which is gone.
+        assert_eq!(program(r#"C:\Program Files\Psi\psi.exe "%1""#, &|_: &str| false), Some(r"C:\Program"));
+        assert_eq!(program(r#""C:\a b\x.exe" "%1""#, &|_: &str| false), Some(r"C:\a b\x.exe"));
+        assert_eq!(program(" ", &|_: &str| true), None);
+        assert!(!may_claim(Some(r#"C:\Program Files\Psi\psi.exe "%1""#), EXE, only_psi), "an unquoted handler is still a claim");
+        assert!(may_claim(Some(r#"C:\Program Files\Psi\psi.exe "%1""#), EXE, |_: &str| false), "and gone when nothing is there");
+        assert!(may_claim(Some(&format!("{EXE} %1")), EXE, |p: &str| p == EXE), "an unquoted command of ours is ours");
+    }
+
+    #[test]
     fn the_installer_is_told_the_scheme() {
         let script = include_str!("../../docker/tauri-windows.sh");
         assert!(script.contains(r#""deep-link":{"desktop":{"schemes":["xmpp"]}}"#), "docker/tauri-windows.sh passes no xmpp scheme");
@@ -193,5 +261,13 @@ mod tests {
         for name in [CAPABILITIES_KEY, REGISTERED_KEY, REGISTERED_NAME, PROG_ID, "ApplicationName", "ApplicationDescription", "Messages and calls over XMPP", "XMPP link"] {
             assert!(hooks.contains(name), "hooks.nsh does not name {name}");
         }
+        // An installer's in-place uninstall before it installs again (a
+        // newer setup.exe run by hand) keeps the Default apps entry and the
+        // Run values, as an update does.
+        let after = hooks.split("!macro NSIS_HOOK_POSTUNINSTALL").nth(1).expect("hooks.nsh has no NSIS_HOOK_POSTUNINSTALL");
+        let first_if = after.lines().find(|l| l.trim_start().starts_with("${If}")).unwrap_or_default();
+        let next = after.lines().skip_while(|l| !l.trim_start().starts_with("${If}")).nth(1).unwrap_or_default();
+        assert!(first_if.contains("$UpdateMode <> 1"), "the uninstall hook no longer spares an update");
+        assert!(next.trim() == "${AndIf} $EXEDIR != $INSTDIR", "the uninstall hook no longer spares an in-place uninstall");
     }
 }

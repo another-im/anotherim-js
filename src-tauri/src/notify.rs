@@ -23,7 +23,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter};
 
 /// The event a click arrives on in the webview.
 const ACTIVATED_EVENT: &str = "notification://activated";
@@ -48,6 +48,18 @@ impl Notices {
     /// stays while one is (app.rs `linger`, linux-3).
     pub fn any_up(&self) -> bool {
         self.ids.lock().map(|m| !m.is_empty()).unwrap_or(false)
+    }
+
+    /// Every notice forgotten: the notification daemon that showed them
+    /// went away or was replaced (L-4, `listen`), taking them along.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    fn forget_all(&self) {
+        if let Ok(mut ids) = self.ids.lock() {
+            ids.clear();
+        }
+        if let Ok(mut rang) = self.rang.lock() {
+            rang.clear();
+        }
     }
 
     fn key_for(&self, id: u32) -> Option<String> {
@@ -185,15 +197,37 @@ pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
     let dir = app.path().app_cache_dir().ok()?.join("notify-icons");
-    let path = dir.join(crate::notify_icon::file_name(&bytes, ext));
+    // Named by the bytes the page sent, so a WebP's PNG is made once (D-6).
+    let path = dir.join(crate::notify_icon::file_name(&bytes, crate::notify_icon::stored_ext(ext)));
     if path.exists() {
         crate::notify_icon::touch(&path);
     } else {
+        let bytes = if ext == "webp" { webp_as_png(&bytes)? } else { bytes };
         std::fs::create_dir_all(&dir).ok()?;
         crate::notify_icon::prune(&dir, crate::notify_icon::MAX_AGE, std::time::SystemTime::now());
         std::fs::write(&path, &bytes).ok()?;
     }
     Some(path.to_string_lossy().into_owned())
+}
+
+/// A WebP avatar as PNG (D-6), with sticker_webp.rs's decoder and its
+/// bounds; None when it does not decode (the notice then goes without a
+/// picture rather than with one the system refuses).
+fn webp_as_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    use image::{ImageFormat, ImageReader, Limits};
+    if bytes.len() > crate::sticker_webp::MAX_INPUT {
+        return None;
+    }
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(crate::sticker_webp::MAX_SIDE);
+    limits.max_image_height = Some(crate::sticker_webp::MAX_SIDE);
+    limits.max_alloc = Some(crate::sticker_webp::MAX_ALLOC);
+    let mut reader = ImageReader::with_format(std::io::Cursor::new(bytes), ImageFormat::WebP);
+    reader.limits(limits);
+    let img = reader.decode().ok()?;
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), ImageFormat::Png).ok()?;
+    Some(out)
 }
 
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).
@@ -227,10 +261,25 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
 }
 
 /// Withdraw this chat's notice, if one is up.
+///
+/// Async, the close on a blocking thread (L-3): a command without `async`
+/// runs on the main thread, GTK's loop on Linux, and `CloseNotification` to
+/// a notification daemon that is restarting waits for its D-Bus activation
+/// (up to the bus's 25 s): reading a chat froze every window meanwhile.
 #[tauri::command]
-pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), String> {
-    let key = crate::push_notice::norm_key(&key);
+pub async fn notify_withdraw(app: AppHandle, key: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        withdraw_key(&app.state::<Notices>(), &key)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn withdraw_key(notices: &Notices, key: &str) -> Result<(), String> {
+    let key = crate::push_notice::norm_key(key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
+    crate::app::linger_wake();
     // macOS: the chat's notice by its identifier, whoever posted it and in
     // whichever run (macos-2).
     #[cfg(target_os = "macos")]
@@ -268,6 +317,7 @@ pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<Str
         let keys: Vec<String> = map.keys().cloned().collect();
         pick(&keys).into_iter().filter_map(|k| map.remove(&k).map(|id| (k, id))).unzip()
     };
+    crate::app::linger_wake();
     #[cfg(target_os = "macos")]
     if crate::notify_mac::active() {
         keys.iter().for_each(|k| mac::withdraw(k));
@@ -309,6 +359,22 @@ pub fn listen(app: AppHandle) {
             let _ = app.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text }));
         });
     }
+    // Linux: the notification daemon restarted or replaced (plasmashell,
+    // GNOME Shell on X11, mako or dunst killed) took our notices along
+    // without a NotificationClosed, and the next one numbers from 1 again:
+    // the ids kept here and call_notice.rs's are forgotten, so another app's
+    // notice that drew one of them is never taken for ours (L-4), and a push
+    // start does not linger for a notice that is gone (app.rs `linger`).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let app = app.clone();
+        platform::watch_daemon(move || {
+            use tauri::Manager;
+            app.state::<Notices>().forget_all();
+            crate::app::linger_wake();
+            crate::call_notice::forget_all(&app);
+        });
+    }
     platform::listen(move |id, closed, token| {
         use tauri::Manager;
         let notices = app.state::<Notices>();
@@ -317,6 +383,7 @@ pub fn listen(app: AppHandle) {
             if let Ok(mut ids) = notices.ids.lock() {
                 ids.remove(&key);
             }
+            crate::app::linger_wake();
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
@@ -403,6 +470,27 @@ mod platform {
         if let Ok(conn) = session() {
             let _ = conn.call_method(Some(DEST), PATH, Some(DEST), "CloseNotification", &(id,));
         }
+    }
+
+    /// `on()` each time org.freedesktop.Notifications loses the owner that
+    /// showed our notices (call_notice_logic.rs `daemon_gone`), on a thread
+    /// of its own for the app's life.
+    pub fn watch_daemon(on: impl Fn() + Send + 'static) {
+        std::thread::Builder::new()
+            .name("notice-daemon".into())
+            .spawn(move || {
+                let Ok(conn) = session() else { return };
+                let Ok(signals) = crate::bus::signals(&conn, crate::bus::owner_changes(DEST)) else { return };
+                for msg in signals {
+                    let Ok(msg) = msg else { continue };
+                    if let Ok((_name, old, _new)) = msg.body().deserialize::<(String, String, String)>() {
+                        if crate::call_notice_logic::daemon_gone(&old) {
+                            on();
+                        }
+                    }
+                }
+            })
+            .ok();
     }
 
     /// `on(id, closed, token)` for every click (`ActionInvoked`) and
@@ -507,6 +595,9 @@ mod mac {
     use tauri::{AppHandle, Emitter, Manager};
 
     use super::{ACTIVATED_EVENT, Notices};
+
+    /// A reply sent from a notice that the backend refused, to the page.
+    const UNSENT_EVENT: &str = "notification://unsent";
     use crate::notice_mac::{self, Arrival, Chat, Pick, Told, Words};
     use crate::notify_mac::{self, Notice};
 
@@ -630,7 +721,13 @@ mod mac {
             Pick::Reply(text) => {
                 let args = serde_json::json!({ "acc": acc, "chat": jid, "body": text }).to_string();
                 if let Err(e) = crate::app::shell_request("message", "send", &args) {
+                    // Not only to the log (D-4): the person believes it went,
+                    // and the banner it was typed into is gone. The page puts
+                    // the words back into the chat's composer, posts the
+                    // chat's notice again saying it was not sent, and says so
+                    // (state/notifications.ts `unsent`).
                     eprintln!("anotherim: the notice's reply was not sent: {e}");
+                    let _ = app.emit(UNSENT_EVENT, serde_json::json!({ "acc": acc, "jid": jid, "text": text, "why": e }));
                     return;
                 }
                 read(&key, &acc, &jid, ts);

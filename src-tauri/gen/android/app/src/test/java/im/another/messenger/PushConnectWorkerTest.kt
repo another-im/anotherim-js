@@ -557,10 +557,13 @@ class PushConnectWorkerTest {
 
   // -- a notice's press with no backend (NoticeActions, android-2) -----------------------------
 
-  /** Bob's readable notice, and a press of it kept for the run as NoticeActions keeps one with no backend. */
+  /** Bob's readable notice, and a press of it with no backend, kept for the run as NoticeActions keeps it. */
   private fun pressed(kind: NoticeActions.Kind, text: String = "") {
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", unread = 1, stamp = 42)
-    NoticeActions.queue(NoticeActions.Errand(kind, "ann@x\u001fbob@x", "ann@x", "bob@x", text, 42))
+    NoticeActions.handle(
+      app, NoticeActions.Errand(kind, "ann@x\u001fbob@x", "ann@x", "bob@x", text, 42),
+      request = { _, _, _ -> """{"error":"backend is not running"}""" }, startRun = { },
+    )
   }
 
   /** The backend's answer to the run's errands: `refuse` an error for a `message send`. */
@@ -589,7 +592,9 @@ class PushConnectWorkerTest {
     assertEquals("""{"acc":"ann@x","chat":"bob@x","body":"on my way"}""", send.getJSONObject(2).toString())
     // After the account list, before the chat lists' events.
     assertTrue(b.asked.indexOf("account list") < NativeFake.sent.indexOfFirst { it.contains("\"send\"") })
-    assertFalse(NoticeActions.waiting())
+    assertFalse(NoticeActions.waiting(app))
+    // "Sending: on my way" until the backend took it, then the reply.
+    assertEquals(listOf("hi", "on my way"), lines(chat("ann@x", "bob@x")!!))
     assertEquals(1, NativeFake.stopped)
   }
 
@@ -611,7 +616,7 @@ class PushConnectWorkerTest {
     b.install()
     answerErrands(refuse = "{OTR NOT_ENCRYPTED}")
     run()
-    assertEquals("Not sent: nope", lines(chat("ann@x", "bob@x")!!)!!.last())
+    assertEquals(listOf("hi", "Not sent: nope"), lines(chat("ann@x", "bob@x")!!))
   }
 
   @Test fun inTheCallTierOrWithNoNetworkTheReplyIsNotSent() {
@@ -622,8 +627,8 @@ class PushConnectWorkerTest {
     b.install()
     run()
     assertTrue(framesOf("message", "send").isEmpty())
-    assertEquals("Not sent: sealed", lines(chat("ann@x", "bob@x")!!)!!.last())
-    assertFalse(NoticeActions.waiting())
+    assertEquals(listOf("hi", "Not sent: sealed"), lines(chat("ann@x", "bob@x")!!))
+    assertFalse(NoticeActions.waiting(app))
     // No network: no run at all, and the reply says so.
     Robo.reset()
     Robo.grantNotifications()
@@ -640,6 +645,51 @@ class PushConnectWorkerTest {
     run()
     assertEquals(0, NativeFake.attached)
     assertEquals(listOf("message send"), NativeFake.requests.map { it.substringBefore(" {") })
-    assertFalse(NoticeActions.waiting())
+    assertFalse(NoticeActions.waiting(app))
+    assertEquals(listOf("hi", "here"), lines(chat("ann@x", "bob@x")!!))
+  }
+
+  @Test fun aReplyTheRunHandedToTheBackendUnansweredIsNoLongerSending() {
+    pressed(NoticeActions.Kind.REPLY, "quick")
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    run()
+    assertEquals(1, framesOf("message", "send").size)
+    assertEquals(listOf("hi", "quick"), lines(chat("ann@x", "bob@x")!!))
+  }
+
+  // -- a call's push with no backend (the shell audit of 2026-11-03, A-3) ------------------------
+
+  @Test fun aCallRungFromAPushStartsTheRunAndItsDeclineReachesTheCaller() {
+    val shell = CallsShell.get(app)
+    val key = CallCoordinator.ringKey("ann@x", "bob@x")
+    shell.coordinator.pushRinging("ann@x", "bob@x")
+    // Declined before the run has the propose.
+    shell.coordinator.decline(key)
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    // The propose comes once the account connects, through native_calls.
+    var told = false
+    NativeFake.onPoll = {
+      if (!told && b.asked.contains("chatlist get")) {
+        told = true
+        shell.coordinator.backendEvent("Incoming", "ann@x", "sid1", "bob@x", false)
+      }
+    }
+    run()
+    assertEquals(1, NativeFake.attached)
+    assertTrue(told)
+    // The request goes on the calls' own thread.
+    Shell.waitFor("the reject") { NativeFake.requests.any { it.startsWith("calls reject") && it.contains("\"sid\":\"sid1\"") } }
+    assertFalse(shell.coordinator.hasCalls())
+    assertEquals(1, NativeFake.stopped)
+  }
+
+  @Test fun nothingKeptAndNoCallRingingStartsNoBackend() {
+    CallsShell.get(app)
+    run()
+    assertEquals(0, NativeFake.attached)
   }
 }
