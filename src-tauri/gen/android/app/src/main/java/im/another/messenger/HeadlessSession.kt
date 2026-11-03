@@ -34,6 +34,8 @@ class HeadlessSession(
   private val calls: CallsShell,
   private val halted: () -> String?,
   private val over: (PushConnect.Run, Long, Boolean) -> String?,
+  /** How long one poll waits for a frame: a push run's budget is counted in it; a long-held session waits long and is woken (HeadlessBackend.wake). */
+  private val pollMs: Long = POLL_MS,
 ) {
   private val run = PushConnect.Run(now())
   private val chats = HashMap<String, Map<String, PushConnect.Chat>>()
@@ -76,7 +78,7 @@ class HeadlessSession(
       // In the call tier the summaries are the notices: a push that came
       // during the run shows now, not after it.
       if (run.callOnly) showSummaries()
-      val text = HeadlessBackend.poll(POLL_MS)
+      val text = HeadlessBackend.poll(pollMs)
       if (text != null) PushConnect.parse(text)?.let { take(it) }
       why = over(run, now(), ringing.get())
     }

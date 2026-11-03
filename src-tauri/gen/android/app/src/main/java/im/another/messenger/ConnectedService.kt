@@ -85,6 +85,8 @@ class ConnectedService : Service() {
   override fun onDestroy() {
     running = false
     holding = false
+    // The session's long poll sees the stop now (A-7).
+    HeadlessBackend.nudge()
     KeepaliveReceiver.cancel(this)
     super.onDestroy()
   }
@@ -143,6 +145,9 @@ class ConnectedService : Service() {
       app, CallsShell.get(app),
       halted = { if (!holding) "the service stopped" else null },
       over = { run, _, _ -> Background.held(run) },
+      // Days, not a minute: no timer to wake for (the shell audit of
+      // 2026-11-03, A-7); a frame, the app's adoption or the stop wakes it.
+      pollMs = SESSION_POLL_MS,
     ).go()
   }
 
@@ -158,6 +163,9 @@ class ConnectedService : Service() {
 
   companion object {
     const val TAG = "anotherim-connected"
+
+    /** The held session's poll: what ends it comes as a frame, the app's adoption or [onDestroy]'s wake, so this only bounds a missed wake. */
+    const val SESSION_POLL_MS = 30_000L
 
     /** Whether the service is up in this process (the activity's resume reads it). */
     @Volatile
