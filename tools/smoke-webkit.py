@@ -3668,7 +3668,7 @@ SCREENS += review_screens('night') + review_screens('day')
 # gateway from matrix gateway?"; 2026-10-26: "the padlock should say 'No
 # end-to-end encryption' and not 'Via Telegram'"): the mock's Mari Kask is
 # a Telegram user at telegram.another.im. Her contact card's Encryption
-# tile says "No end-to-end encryption", its hover naming Telegram, and
+# tile says "Not encrypted", its hover naming Telegram, and
 # opens the why in place of a device list; the chat's padlock is the open
 # one in the same words, its menu with no OMEMO switch under the why
 # naming the gateway; no red rows, no keys to review; the closable card
@@ -3680,7 +3680,7 @@ SCREENS += review_screens('night') + review_screens('day')
 # details' row. In Night and Day, at a desktop's width and a phone's.
 TG_PEER = '100200300@telegram.another.im'
 TG_ROOM = '-1001234567@telegram.another.im'
-NO_E2E = 'No end-to-end encryption'
+NO_E2E = 'Not encrypted'
 TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
           'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
 TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
@@ -3696,7 +3696,7 @@ def gateway_screens(theme, width=1100):
         (f'gateway contact {theme}{phone}', width, 720, [
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
             "",
-            ('the Encryption tile says No end-to-end encryption under an open padlock, its hover naming Telegram', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === {NO_E2E!r} && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === {TG_CARD!r}; }})()"),
+            ('the Encryption tile says Not encrypted under an open padlock, its hover naming Telegram', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === {NO_E2E!r} && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === {TG_CARD!r}; }})()"),
             ('its words are whole, inside the tile, on no more than three lines', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); const w = t.querySelector('.word'); const r = w.getBoundingClientRect(); const b = t.getBoundingClientRect(); return w.scrollWidth <= w.clientWidth + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5 && r.height <= 3 * 1.3 * parseFloat(getComputedStyle(w).fontSize); }})()"),
             ('the other tiles keep their size: Message is not shrunk for it', f"getComputedStyle({CI}.querySelector('.tile.message .word')).fontSize === getComputedStyle({CI}.querySelector('.tile.message')).fontSize"),
             ('the tiles are one height', f"new Set([...{CI}.querySelectorAll('.tiles .tile')].map((t) => Math.round(t.getBoundingClientRect().height))).size === 1"),
@@ -3711,7 +3711,7 @@ def gateway_screens(theme, width=1100):
         (f'gateway chat {theme}{phone}', width, 720, [
             f"localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('{TG_PEER}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the padlock is the open one, saying No end-to-end encryption', GATEWAY_LOCK),
+            ('the padlock is the open one, saying Not encrypted', GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             ('no red row, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
             ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === {TG_CARD!r} && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
@@ -3724,7 +3724,7 @@ def gateway_screens(theme, width=1100):
             f"anotherim.store.openChat('{TG_ROOM}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             "void 0",
-            ("the Telegram group's padlock is the open one, saying No end-to-end encryption", GATEWAY_LOCK),
+            ("the Telegram group's padlock is the open one, saying Not encrypted", GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             f"{LOCK}.click()",
             ('its menu has no OMEMO switch, only the window, under the why', GATEWAY_MENU),
@@ -3737,7 +3737,7 @@ def gateway_screens(theme, width=1100):
             "void 0",
             f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: '{TG_ROOM}' }})",
             "void 0",
-            ("its details' encryption row says No end-to-end encryption by the open padlock", f"(() => {{ const r = {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info'); return !!r && r.classList.contains('off') && r.querySelector('.encryption-state').textContent.trim() === {NO_E2E!r} && !!r.querySelector('svg[data-icon=lockOpen]'); }})()"),
+            ("its details' encryption row says Not encrypted by the open padlock", f"(() => {{ const r = {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info'); return !!r && r.classList.contains('off') && r.querySelector('.encryption-state').textContent.trim() === {NO_E2E!r} && !!r.querySelector('svg[data-icon=lockOpen]'); }})()"),
             ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
         ], '', None, theme),
     ]
