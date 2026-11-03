@@ -3,13 +3,11 @@ import type { ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
+import { USE_TAGS, useTags } from './preferences.js';
 import { onStoreOpen, type Store } from './store.js';
 import { tagMatches } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
-
-/** The installation setting that says whether the chat list's tag bar is out: '1' out, anything else away. Not synced. */
-export const TAGS_BAR = 'ui_tags_bar';
 
 /**
  * The chat list's tags, Telegram's folders (libtacky's tags.tcl): named sets
@@ -21,10 +19,11 @@ export const TAGS_BAR = 'ui_tags_bar';
  * `groupchats`) are not drawn -- a tag of one's own does either, and can
  * be removed, where a built-in cannot.
  *
- * The bar is optional, out or away as the search row is, by the tags button
- * beside the search glass; while it is away no tag narrows the list,
- * whatever tag was in front. The choice is this installation's (setting
- * `ui_tags_bar`), the tag in front this device's (`tags_active`).
+ * The bar is optional: Settings' "Use tags" in Appearance (`use_tags`, on
+ * by default; the user, 2026-11-03: "Remove "tag" button - add "Use tags"
+ * to Appearance in Settings"). While it is off no tag narrows the list,
+ * whatever tag was in front. The tag in front is this device's
+ * (`tags_active`).
  *
  * The list and the active id are read when the store opens and kept current
  * from `tags <Changed>`, which carries both whether the change was made here
@@ -57,7 +56,7 @@ export class Tags extends Observable {
             this.changed();
         });
         store.settings.subscribe((key) => {
-            if (key === TAGS_BAR) this.changed();
+            if (key === USE_TAGS) this.changed();
         });
     }
 
@@ -77,15 +76,9 @@ export class Tags extends Observable {
         return this.#list.filter((tag) => !tag.builtin);
     }
 
-    /** Whether the tag bar is out. */
+    /** Whether the tag bar is out: Settings' "Use tags" (USE_TAGS). */
     get barShown(): boolean {
-        return this.#store.settings.get(TAGS_BAR, '0') === '1';
-    }
-
-    /** Put the bar out or away; kept for the next start. */
-    setBarShown(on: boolean): void {
-        this.#store.settings.set(TAGS_BAR, on ? '1' : '0');
-        this.changed();
+        return useTags(this.#store);
     }
 
     /**
@@ -108,14 +101,14 @@ export class Tags extends Observable {
         return this.barShown ? this.activeTag.filter : {};
     }
 
-    /** Read the list, the active id and the bar's place: what the store-open hook runs. */
+    /** Read the list, the active id and "Use tags": what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { wire } = this.#store.api;
         const gen = ++this.#gen;
         const [list, active] = await Promise.all([
             wire.tags.list<unknown>({}),
             wire.tags.active<unknown>({}),
-            this.#store.settings.read(TAGS_BAR).catch(() => ''),
+            this.#store.settings.read(USE_TAGS).catch(() => ''),
         ]);
         if (this.#listAt < gen) this.#list = tagList(list);
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;

@@ -140,10 +140,10 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it('has the gear, the glass, the tags button and the pencil, at the chat header tools\' size', async () => {
+    it('has the gear, the glass and the pencil, at the chat header tools\' size (no tags button since 2026-11-03)', async () => {
         const { el } = await mounted();
         const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
-        expect(tools.map((b) => (b.classList.contains('settings') ? 'gear' : b.classList.contains('find') ? 'find' : b.classList.contains('tags-toggle') ? 'tags' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['gear', 'find', 'tags', 'compose']);
+        expect(tools.map((b) => (b.classList.contains('settings') ? 'gear' : b.classList.contains('find') ? 'find' : b.classList.contains('tags-toggle') ? 'tags' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['gear', 'find', 'compose']);
         for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
         el.remove();
     });

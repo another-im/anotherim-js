@@ -238,11 +238,6 @@ export class AimChatList extends LitElement {
                 margin-inline-start: auto;
             }
 
-            /* The tags button lit while the tag bar is out. */
-            header .tags-toggle[aria-pressed='true'] {
-                color: var(--accent);
-            }
-
             @media (min-width: 721px) {
                 aim-window-controls[side='end'] {
                     display: none;
@@ -885,16 +880,6 @@ export class AimChatList extends LitElement {
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
                 ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
             </button>
-            ${store
-                ? html`<button
-                      class="tool tags-toggle"
-                      title=${t('Tags')}
-                      aria-pressed=${tags(store).barShown ? 'true' : 'false'}
-                      @click=${this.#toggleTags}
-                  >
-                      ${icon('tags', 18)}<span class="sr-only">${t('Tags')}</span>
-                  </button>`
-                : nothing}
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
@@ -1363,17 +1348,10 @@ export class AimChatList extends LitElement {
         return !this.acc || this.barShown || this.searching || this.filter !== '';
     }
 
-    /** Whether the tag bar is drawn: its button has it out, and there is an account to list. */
+    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), and there is an account to list. */
     get #tagsShown(): boolean {
         return !!this.store && !!this.acc && tags(this.store).barShown;
     }
-
-    /** The tags button: the tag bar out or away, as the glass does the search row; kept for the next start. */
-    #toggleTags = () => {
-        if (!this.store) return;
-        const ctl = tags(this.store);
-        ctl.setBarShown(!ctl.barShown);
-    };
 
     #openSearch = async () => {
         const show = !this.#searchShown;

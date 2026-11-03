@@ -25,7 +25,7 @@ import { sharedStyles } from './shared-styles.js';
  * chats cannot be edited, moved or deleted. The arrows, Home and End walk
  * the tabs and put the one reached in front, as a tab list does.
  *
- * Drawn by the chat list while its tags button has it out (state/tags.ts,
+ * Drawn by the chat list while Settings' "Use tags" is on (state/tags.ts,
  * `barShown`); `rows` are the rows the list would show under All chats, so
  * the counts are the account in front's.
  */
