@@ -57,7 +57,7 @@ object Robo {
     NoticeWords.current = NoticeWords.English
     SealedNotices.forget()
     ChatShortcuts.forget()
-    NoticeActions.take()
+    NoticeActions.take(app)
     PushWake.holdMs = PushWake.HOLD_MS
     setStatic(PushServiceImpl::class.java, "cache", null)
     setStatic(PushServiceImpl::class.java, "registeredHere", null)

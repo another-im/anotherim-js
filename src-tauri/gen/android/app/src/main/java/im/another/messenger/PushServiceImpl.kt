@@ -117,7 +117,18 @@ class PushServiceImpl : PushService() {
         if (jid.isNotEmpty()) {
           Log.i(TAG, "push: a call, rung ($who)")
           val shell = CallsShell.get(context)
-          shell.onMain { shell.coordinator.pushRinging(acc, jid) }
+          // No backend in this process to take the propose (A-3, the shell
+          // audit of 2026-11-03): a headless run brings it, so Decline
+          // reaches the caller and Answer works from the notice. Asked for
+          // once the ring is up, which is what the run checks for.
+          val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), ConnectedService.holding)
+          shell.onMain {
+            shell.coordinator.pushRinging(acc, jid)
+            if (run) {
+              PushConnectWorker.enqueue(context)
+              Log.i(TAG, "push: no backend up, a headless run takes the call ($who)")
+            }
+          }
           return
         }
       }

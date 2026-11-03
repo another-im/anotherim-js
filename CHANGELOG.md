@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a reply typed into a message notice while the app was not
+  running is kept until it can be sent, even if the phone stops the app
+  meanwhile, and the notice says "Sending: …" until it has gone instead
+  of showing it as sent at once.
+- Android: a call that rings while the app is not running connects in the
+  background, so Decline tells the caller at once instead of leaving them
+  ringing, and Answer from the notice works without opening the app.
 - Android: when the screen comes back on before the phone has locked, the
   notices show the messages' words again and the chats are back in the
   share sheet; they stayed "N new messages" until the next lock and unlock.

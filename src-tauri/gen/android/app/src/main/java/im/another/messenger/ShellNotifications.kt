@@ -348,18 +348,36 @@ object ShellNotifications {
    * reply, or the words saying it was not sent, under the messages as
    * theirs, without a sound; null re-posts the notice as it is (an empty
    * reply), which Android needs to end the reply's spinner. Nothing when
-   * the notice is gone or no longer readable.
+   * the notice is gone or no longer readable. `pending`: the reply's words
+   * while it waits for a backend, `line` then saying so ([settled] later).
    */
   @Synchronized
-  fun replied(context: Context, rawKey: String, line: String?) {
+  fun replied(context: Context, rawKey: String, line: String?, pending: String = "") {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val prev = shade[key] ?: return
-    val n = if (line == null) prev.takeIf { it.readable }?.copy(at = now) else ChatNotices.replied(prev, line, now)
+    val n = if (line == null) prev.takeIf { it.readable }?.copy(at = now) else ChatNotices.replied(prev, line, now, pending)
     if (n == null) return
+    post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
+  }
+
+  /**
+   * A reply that waited for a backend (NoticeActions.done): its "Sending:
+   * …" line now says `line`. With no such line left, `append` adds `line`
+   * as a new one (a "Not sent" is still said), else nothing changes.
+   */
+  @Synchronized
+  fun settled(context: Context, rawKey: String, pending: String, line: String, append: Boolean) {
+    if (!allowed(context)) return
+    NoticeWords.install(context)
+    val key = ChatNotices.key(rawKey)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    val prev = shade[key] ?: return
+    val n = ChatNotices.settled(prev, pending, line, now) ?: (if (append) ChatNotices.replied(prev, line, now) else null) ?: return
     post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
   }
 

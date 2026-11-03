@@ -31,6 +31,25 @@ class PushConnectTest {
     assertFalse(PushConnect.canTry(activityUp = false, appUp = true))
   }
 
+  @Test fun aCallsPushStartsARunWhenNothingElseCanTakeThePropose() {
+    assertTrue(PushConnect.callRun("bob@x", activityUp = false, appUp = false, holding = false))
+    // No caller: nothing rang, the summary is the notice.
+    assertFalse(PushConnect.callRun("", activityUp = false, appUp = false, holding = false))
+    // The page's backend, the app's without it, or "Stay connected"'s session takes it.
+    assertFalse(PushConnect.callRun("bob@x", activityUp = true, appUp = false, holding = false))
+    assertFalse(PushConnect.callRun("bob@x", activityUp = false, appUp = true, holding = false))
+    assertFalse(PushConnect.callRun("bob@x", activityUp = false, appUp = false, holding = true))
+  }
+
+  @Test fun aRunHasWorkForASummaryATargetAPressOrACallRinging() {
+    assertFalse(PushConnect.wanted(pending = false, targets = false, errands = false, ringing = false))
+    assertTrue(PushConnect.wanted(pending = true, targets = false, errands = false, ringing = false))
+    assertTrue(PushConnect.wanted(pending = false, targets = true, errands = false, ringing = false))
+    assertTrue(PushConnect.wanted(pending = false, targets = false, errands = true, ringing = false))
+    // A call rung from a push, nothing else kept: the run is what brings its propose.
+    assertTrue(PushConnect.wanted(pending = false, targets = false, errands = false, ringing = true))
+  }
+
   @Test fun summariesAreKeptOnePerChatAndTakenByTime() {
     PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 1), false, t0)
     PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 3), false, t0 + 10)

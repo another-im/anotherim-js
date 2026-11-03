@@ -125,7 +125,7 @@ class NoticeActionsTest {
     NativeFake.reply = { _, _, _ -> """{"error":"{OTR NOT_ENCRYPTED}"}""" }
     NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "secret"))
     assertEquals("Not sent: secret", lines(chat(bob)!!).last().text.toString())
-    assertFalse(NoticeActions.waiting())
+    assertFalse(NoticeActions.waiting(app))
   }
 
   @Test fun markAsReadReadsTheChatUpToTheNoticesNewestMessageAndWithdrawsIt() {
@@ -144,14 +144,48 @@ class NoticeActionsTest {
     NativeFake.reply = { _, _, _ -> """{"error":"backend is not running"}""" }
     var runs = 0
     NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "later"), startRun = { runs++ })
+    // Shown at once (the spinner ends), as waiting: never as sent before a backend has it.
+    assertEquals(listOf("hi", "Sending: later"), lines(chat(bob)!!).map { it.text.toString() })
     NoticeActions.handle(app, errand(NoticeActions.Kind.MARK_READ), startRun = { runs++ })
     assertEquals(2, runs)
-    assertTrue(NoticeActions.waiting())
-    // Shown at once (the spinner ends), and Mark as read took the notice.
+    assertTrue(NoticeActions.waiting(app))
+    // Mark as read took the notice.
     assertNull(chat(bob))
-    val taken = NoticeActions.take()
+    val taken = NoticeActions.take(app)
     assertEquals(listOf(NoticeActions.Kind.REPLY, NoticeActions.Kind.MARK_READ), taken.map { it.kind })
-    assertFalse(NoticeActions.waiting())
+    assertFalse(NoticeActions.waiting(app))
+  }
+
+  @Test fun thePressesWaitingAreKeptInThePreferencesForAProcessThatDies() {
+    NativeFake.reply = { _, _, _ -> """{"error":"backend is not running"}""" }
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "later \u001f \"q\" ]"), startRun = { })
+    NoticeActions.handle(app, errand(NoticeActions.Kind.MARK_READ), startRun = { })
+    // What a new process reads: the preferences' text, nothing in memory.
+    val kept = app.getSharedPreferences("notice_errands", android.content.Context.MODE_PRIVATE).getString("waiting", null)
+    val back = NoticeActions.decode(kept)
+    assertEquals(listOf(NoticeActions.Errand(NoticeActions.Kind.REPLY, bob, "ann@x", "bob@x", "later \u001f \"q\" ]"), errand(NoticeActions.Kind.MARK_READ)), back)
+    assertEquals(back, NoticeActions.take(app))
+    assertTrue(NoticeActions.take(app).isEmpty())
+    // Junk, a kind not known or an empty reply: nothing, never a crash.
+    assertTrue(NoticeActions.decode("junk").isEmpty())
+    assertTrue(NoticeActions.decode("""[{"kind":"CALL","key":"k","acc":"a","jid":"j"},{"kind":"REPLY","key":"k","acc":"a","jid":"j","text":""}]""").isEmpty())
+  }
+
+  @Test fun aReplyThatWaitedSaysSentOnceTheBackendHasItOrNotSent() {
+    bobSaid()
+    NativeFake.reply = { _, _, _ -> """{"error":"backend is not running"}""" }
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "one"), startRun = { })
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "two"), startRun = { })
+    assertEquals(listOf("hi", "Sending: one", "Sending: two"), lines(chat(bob)!!).map { it.text.toString() })
+    val (one, two) = NoticeActions.take(app)
+    NoticeActions.done(app, one, NoticeActions.Outcome.Done)
+    NoticeActions.done(app, two, NoticeActions.Outcome.Refused("{OTR NOT_ENCRYPTED}"))
+    assertEquals(listOf("hi", "one", "Not sent: two"), lines(chat(bob)!!).map { it.text.toString() })
+    // Its line gone: a sent one leaves the notice as it is, a "Not sent" is still said.
+    NoticeActions.done(app, one, NoticeActions.Outcome.Done)
+    assertEquals(3, lines(chat(bob)!!).size)
+    NoticeActions.done(app, one, NoticeActions.Outcome.NoBackend)
+    assertEquals("Not sent: one", lines(chat(bob)!!).last().text.toString())
   }
 
   @Test fun aPressThatWaitedAndCouldNotBeDoneSaysSo() {

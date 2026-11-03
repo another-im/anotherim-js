@@ -65,6 +65,23 @@ object PushConnect {
    */
   fun canTry(activityUp: Boolean, appUp: Boolean): Boolean = !activityUp && !appUp
 
+  /**
+   * Whether a run has anything to do: summaries kept, a push target to
+   * declare, a notice's press waiting, or a call rung from a push (or
+   * ringing) that only a backend can answer or decline (the shell audit of
+   * 2026-11-03, A-3).
+   */
+  fun wanted(pending: Boolean, targets: Boolean, errands: Boolean, ringing: Boolean): Boolean =
+    pending || targets || errands || ringing
+
+  /**
+   * Whether a call's push starts a run: it names the caller (so it rang),
+   * and no activity or app backend is up to take the propose; "Stay
+   * connected"'s headless session (`holding`) takes it already.
+   */
+  fun callRun(jid: String, activityUp: Boolean, appUp: Boolean, holding: Boolean): Boolean =
+    jid.isNotEmpty() && canTry(activityUp, appUp || holding)
+
   /** A chat's notice key as a push and the page both name it: a room's `?join` dropped, the case as PushNotices.keyOf writes it. */
   fun chatKey(key: String): String = PushNotices.normKey(key.removeSuffix("?join"))
 

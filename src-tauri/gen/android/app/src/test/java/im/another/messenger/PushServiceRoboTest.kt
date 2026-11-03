@@ -210,11 +210,22 @@ class PushServiceRoboTest {
     val shell = CallsShell.current()!!
     assertNotNull(shell.coordinator.ringing(CallCoordinator.ringKey("ann@x", "bob@x")))
     Shell.waitFor("the backend woken") { NativeFake.requests.contains("conn network_changed {}") }
+    // No backend in this process to take the propose: a headless run is asked for (A-3).
+    assertEquals(1, queued().size)
     // No caller: the plain notice says a call is coming.
     open("""{"acc":"ann@x","jid":"","kind":"voip","body":"Incoming call","title":"another.im"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
     val n = Robo.notices().values.single { it.channelId == ShellNotifications.CHANNEL }
     assertEquals("Incoming call", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  @Test fun aCallsPushStartsNoRunWhereABackendRunsAlready() {
+    NativeFake.appUp = true
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call"}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNotNull(CallsShell.current()!!.coordinator.ringing(CallCoordinator.ringKey("ann@x", "bob@x")))
+    assertTrue(queued().isEmpty())
   }
 
   // -- the registration ------------------------------------------------------------------

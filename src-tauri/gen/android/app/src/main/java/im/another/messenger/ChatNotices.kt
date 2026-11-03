@@ -57,9 +57,10 @@ object ChatNotices {
   /**
    * One message of a readable notice; `sender` is a room member's nick, ""
    * in a 1:1; `mine` a reply the person sent from the notice itself (Reply,
-   * NoticeActions), drawn as theirs.
+   * NoticeActions), drawn as theirs; `pending` such a reply's words while
+   * it waits for a backend to take it, `text` then saying so ("Sending: …").
    */
-  data class Line(val sender: String, val text: String, val at: Long, val mine: Boolean = false)
+  data class Line(val sender: String, val text: String, val at: Long, val mine: Boolean = false, val pending: String = "")
 
   data class Notice(
     val key: String,
@@ -157,9 +158,24 @@ object ChatNotices {
    * not sent. Null when the chat's notice is no longer readable (read
    * elsewhere, sealed meanwhile): nothing to add a line to.
    */
-  fun replied(prev: Notice?, text: String, now: Long): Notice? {
+  fun replied(prev: Notice?, text: String, now: Long, pending: String = ""): Notice? {
     if (prev == null || !prev.readable) return null
-    val lines = (prev.lines + Line("", text, now, mine = true)).takeLast(MAX_LINES)
+    val lines = (prev.lines + Line("", text, now, mine = true, pending = pending)).takeLast(MAX_LINES)
+    return prev.copy(lines = lines, at = now)
+  }
+
+  /**
+   * A reply that waited for a backend (`pending` its words) is settled:
+   * its "Sending: …" line, the newest one for these words, now says `text`
+   * (the reply, or that it was not sent). Null when no such line is left
+   * (read elsewhere, sealed, or out of the lines).
+   */
+  fun settled(prev: Notice?, pending: String, text: String, now: Long): Notice? {
+    if (prev == null || !prev.readable || pending.isEmpty()) return null
+    val i = prev.lines.indexOfLast { it.mine && it.pending == pending }
+    if (i < 0) return null
+    val lines = prev.lines.toMutableList()
+    lines[i] = lines[i].copy(text = text, pending = "")
     return prev.copy(lines = lines, at = now)
   }
 
@@ -278,7 +294,7 @@ object ChatNotices {
 
   fun toJson(n: Notice): String {
     val lines = JSONArray()
-    for (l in n.lines) lines.put(JSONObject().put("s", l.sender).put("t", l.text).put("at", l.at).apply { if (l.mine) put("m", true) })
+    for (l in n.lines) lines.put(JSONObject().put("s", l.sender).put("t", l.text).put("at", l.at).apply { if (l.mine) put("m", true) }.apply { if (l.pending.isNotEmpty()) put("p", l.pending) })
     return JSONObject()
       .put("key", n.key).put("acc", n.acc).put("jid", n.jid).put("title", n.title).put("lines", lines)
       .put("read", n.read).put("sealed", n.sealed).put("body", n.body).put("at", n.at).put("readAt", n.readAt)
@@ -292,7 +308,7 @@ object ChatNotices {
       val o = JSONObject(text)
       val a = o.optJSONArray("lines") ?: JSONArray()
       val lines = (0 until a.length()).mapNotNull { i ->
-        a.optJSONObject(i)?.let { Line(it.optString("s"), it.optString("t"), it.optLong("at"), it.optBoolean("m")) }
+        a.optJSONObject(i)?.let { Line(it.optString("s"), it.optString("t"), it.optLong("at"), it.optBoolean("m"), it.optString("p")) }
       }
       val key = o.optString("key")
       if (key.isEmpty()) return null

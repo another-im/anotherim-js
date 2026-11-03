@@ -36,6 +36,8 @@ interface NoticeWords {
   fun markRead(): String
   /** The line a reply from the notice leaves when it could not be sent: "Not sent: hi". */
   fun notSent(text: String): String
+  /** The line a reply from the notice shows while it waits for a backend: "Sending: hi". */
+  fun sending(text: String): String
 
   object English : NoticeWords {
     override fun newMessages(count: Int) = if (count <= 1) "1 new message" else "$count new messages"
@@ -50,6 +52,7 @@ interface NoticeWords {
     override fun reply() = "Reply"
     override fun markRead() = "Mark as read"
     override fun notSent(text: String) = "Not sent: $text"
+    override fun sending(text: String) = "Sending: $text"
   }
 
   /** The app's resources, read at each use: a change of language shows at the next notice. */
@@ -68,6 +71,7 @@ interface NoticeWords {
     override fun reply() = res.getString(R.string.notice_reply)
     override fun markRead() = res.getString(R.string.notice_mark_read)
     override fun notSent(text: String) = res.getString(R.string.notice_not_sent, text)
+    override fun sending(text: String) = res.getString(R.string.notice_sending, text)
   }
 
   companion object {

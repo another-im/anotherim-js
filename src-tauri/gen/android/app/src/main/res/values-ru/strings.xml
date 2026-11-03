@@ -36,6 +36,7 @@
     <string name="notice_reply">Ответить</string>
     <string name="notice_mark_read">Прочитано</string>
     <string name="notice_not_sent">Не отправлено: %1$s</string>
+    <string name="notice_sending">Отправляется: %1$s</string>
     <plurals name="notice_new_messages">
         <item quantity="one">%d новое сообщение</item>
         <item quantity="few">%d новых сообщения</item>
