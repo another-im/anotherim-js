@@ -83,7 +83,7 @@ describe('boot', () => {
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
 
         const list = await child(shell, 'aim-chat-list');
-        expect(list.querySelector('.me')?.getAttribute('title')).toContain(ACCOUNT);
+        expect(list.querySelector('.me .presence-pop')?.textContent).toContain(ACCOUNT);
         expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
 
         const view = await child(shell, 'aim-chat-view');

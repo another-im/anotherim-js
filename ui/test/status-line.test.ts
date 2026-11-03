@@ -242,8 +242,14 @@ describe('the chat header', () => {
         // The name's column cannot go to nothing.
         expect(text).toMatch(/\.res\s*\{[^}]*grid-template-columns:\s*16px minmax\(3em, 1fr\) auto/);
         // A tooltip's delay before it shows, none before it goes; no colour on the button's hover.
-        expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*visibility 0s linear 500ms/);
+        expect(text).toMatch(/\.who-button:hover \.presence-pop,\s*\.who-button:focus-visible \.presence-pop\s*\{[^}]*transition: opacity 120ms ease 500ms;/);
         expect(text).not.toMatch(/\.who-button:hover\s*[,{]/);
+        // No tearing (the user, 2026-11-03): only the opacity fades, on its own layer; visibility is never a transition's.
+        const pop = /\.presence-pop \{([^}]*)\}/.exec(text)![1]!;
+        expect(pop).toMatch(/will-change: opacity;/);
+        expect(pop).toMatch(/pointer-events: none;/);
+        expect(pop).not.toMatch(/transition/);
+        expect(text).not.toMatch(/visibility 0s/);
     });
 
     it("names a presence with no resource, a gateway's own from its bare JID, by the gateway, else by the chat: never an empty line", async () => {

@@ -763,7 +763,17 @@ export class AimChatView extends LitElement {
                (the user, 2026-11-01: "make the popup not instant - add
                standard popup delay"), so a pointer crossing the header on
                its way elsewhere raises nothing; it goes at once. Hidden by
-               visibility, not display, for the delay to be a transition's. */
+               visibility, not display, so it stays out of the button's
+               name while away.
+               The fade tore in WebKitGTK (the user, 2026-11-03: "something
+               like tearing"): a box with a sheet's shadow fading inside the
+               header was repainted in parts, frame by frame. Now only the
+               opacity is animated, on a layer of its own (will-change and
+               translateZ, so the compositor fades the box it painted once),
+               visibility flips at the hover's start with no transition, its
+               paint is contained, and it never takes the pointer (a tooltip:
+               nothing in it is pressed, and an unseen box under the header
+               does not keep the hover). */
             .who-button {
                 position: relative;
             }
@@ -773,9 +783,10 @@ export class AimChatView extends LitElement {
                 gap: 6px;
                 visibility: hidden;
                 opacity: 0;
-                transition:
-                    opacity 120ms ease,
-                    visibility 0s linear 120ms;
+                pointer-events: none;
+                will-change: opacity;
+                transform: translateZ(0);
+                contain: paint;
                 position: absolute;
                 top: calc(100% + 2px);
                 left: 48px;
@@ -808,9 +819,7 @@ export class AimChatView extends LitElement {
             .who-button:focus-visible .presence-pop {
                 visibility: visible;
                 opacity: 1;
-                transition:
-                    opacity 120ms ease 500ms,
-                    visibility 0s linear 500ms;
+                transition: opacity 120ms ease 500ms;
             }
 
             /* Block boxes: an inline span cannot ellipsise (the smoke's rule). */
