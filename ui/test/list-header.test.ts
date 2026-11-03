@@ -100,7 +100,7 @@ describe('the chat list header', () => {
             'Calls',
             'Contacts',
             'Bookmarks',
-            'Stickers…',
+            'Stickers',
             'Service discovery',
             'XML console',
             'Change account',

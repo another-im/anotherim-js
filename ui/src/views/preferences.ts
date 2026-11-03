@@ -987,7 +987,7 @@ export class AimPreferences extends LitElement {
                               }),
                           ),
                           actionRow({
-                              title: t('Stickers…'),
+                              title: t('Stickers'),
                               subtitle: t('Public packs on your server, and your own.'),
                               cls: 'account-link sticker-packs',
                               onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }),

@@ -138,7 +138,7 @@ describe('the popup menu', () => {
     const items = (log: string[]) => [
         { label: 'Set status…', run: () => log.push('status') },
         { label: 'Settings', run: () => log.push('settings') },
-        { label: 'Stickers…', disabled: true, run: () => log.push('stickers') },
+        { label: 'Stickers', disabled: true, run: () => log.push('stickers') },
         { label: 'Service discovery', run: () => log.push('disco') },
         { label: 'More', more: true, stay: true, run: () => log.push('more') },
     ];

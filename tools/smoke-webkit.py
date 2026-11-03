@@ -2873,10 +2873,10 @@ def account_screens(theme):
         # browser tab, so no Open new window after Change account here).
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status through XML console with Calls above Contacts, a line, Change account, Disconnect, Log out; no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers…|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
+            ('Set status through XML console with Calls above Contacts, a line, Change account, Disconnect, Log out; no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
             ('no account, no Night mode; only Change account wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 1 && {MENU}.querySelector('.more-mark').closest('button.item').querySelector('.label').textContent.trim() === 'Change account' && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
-            ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
+            ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
             ('My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Calls') === 'call' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Service discovery').click()",
@@ -2899,10 +2899,10 @@ def account_screens(theme):
             "",
             ('a click opens Settings, no menu', f"!{MENU} && anotherim.store.ui.state.sheets.at(-1)?.kind === 'preferences' && !!{OVERLAYS}.querySelector('aim-preferences')"),
         ], '', None, theme),
-        # Stickers… left Settings' Appearance for here (2026-10-27).
+        # Stickers left Settings' Appearance for here (2026-10-27).
         (f'account menu stickers {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers…').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers').click()",
             "",
             ("the account menu's Stickers opens the account's sticker packs", f"(() => {{ const s = {OVERLAYS}.querySelector('aim-sticker-packs-sheet'); return !!s && !!s.shadowRoot.querySelector('aim-sheet') && !{MENU}; }})()"),
         ], '', None, theme),
@@ -2915,11 +2915,11 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'account menu stickers phone {theme}', 360, 760, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('the menu with Stickers fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight && [...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Stickers…'); }})()"),
+            ('the menu with Stickers fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight && [...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Stickers'); }})()"),
         ], '', None, theme),
         (f'stickers phone {theme}', 360, 760, [
             f"{LIST}.querySelector('.title .me').click()",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers…').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers').click()",
             "",
             ('the packs over the whole phone, nothing sideways', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-sticker-packs-sheet'); const b = s && s.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!b && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme),

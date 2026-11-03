@@ -120,7 +120,7 @@ describe('the settings search', () => {
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'stickers');
             expect(shown(root).pages).toEqual(['Chats', 'Account settings']);
-            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers…']);
+            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers']);
             root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
