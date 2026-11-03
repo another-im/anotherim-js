@@ -197,15 +197,37 @@ pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
     let dir = app.path().app_cache_dir().ok()?.join("notify-icons");
-    let path = dir.join(crate::notify_icon::file_name(&bytes, ext));
+    // Named by the bytes the page sent, so a WebP's PNG is made once (D-6).
+    let path = dir.join(crate::notify_icon::file_name(&bytes, crate::notify_icon::stored_ext(ext)));
     if path.exists() {
         crate::notify_icon::touch(&path);
     } else {
+        let bytes = if ext == "webp" { webp_as_png(&bytes)? } else { bytes };
         std::fs::create_dir_all(&dir).ok()?;
         crate::notify_icon::prune(&dir, crate::notify_icon::MAX_AGE, std::time::SystemTime::now());
         std::fs::write(&path, &bytes).ok()?;
     }
     Some(path.to_string_lossy().into_owned())
+}
+
+/// A WebP avatar as PNG (D-6), with sticker_webp.rs's decoder and its
+/// bounds; None when it does not decode (the notice then goes without a
+/// picture rather than with one the system refuses).
+fn webp_as_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    use image::{ImageFormat, ImageReader, Limits};
+    if bytes.len() > crate::sticker_webp::MAX_INPUT {
+        return None;
+    }
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(crate::sticker_webp::MAX_SIDE);
+    limits.max_image_height = Some(crate::sticker_webp::MAX_SIDE);
+    limits.max_alloc = Some(crate::sticker_webp::MAX_ALLOC);
+    let mut reader = ImageReader::with_format(std::io::Cursor::new(bytes), ImageFormat::WebP);
+    reader.limits(limits);
+    let img = reader.decode().ok()?;
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), ImageFormat::Png).ok()?;
+    Some(out)
 }
 
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).

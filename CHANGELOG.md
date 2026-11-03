@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- macOS and Windows: notifications show the chat's picture when it is a
+  WebP image too.
 - Linux: reading a chat, changing a mute or setting up pushes no longer
   freezes the app's windows while the desktop's notification service or
   the push distributor is slow to answer or restarting.
