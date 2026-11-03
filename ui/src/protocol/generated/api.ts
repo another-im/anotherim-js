@@ -1144,7 +1144,7 @@ export type Mention = {
     occupant_id?: string;
     /** Since 1.0.5 (XEP-0513): for kind `role`, the room role named: `moderator`, `participant` or `visitor` (#moderators, #participants, #visitors). Affiliation, hat, space and server groups are not read. */
     role?: string;
-    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; for a group, the room's xmpp:room@service. On an explicit mention received it is the occupant the occupant id or JID names where that occupant is in the room, else the JID; "" when neither is known (an occupant id of someone not in the room). `message send` takes it required for a person, optional for a group. */
+    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; for a group, the room's xmpp:room@service. On an explicit mention received it is the occupant the occupant id or JID names where that occupant is in the room, else the JID; "" when neither is known (an occupant id of someone not in the room). `message send` takes it required for a person, optional for a group. The uri is xmpp: and the JID as it is, a nick's spaces, '#', '%' and letters unencoded; since 1.2.0-beta3 a reference goes out percent-encoded as RFC 5122 says and one received is decoded (an undecodable one taken as it is; one decoding to a '?', which a JID here cannot hold, is left out). */
     uri: string;
 };
 
@@ -12414,7 +12414,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'occupants', args);
     }
 
-    /** Who to show for a room: everyone in it, then every member (owner, admin, member) who is not, already ordered and grouped. An occupant is matched to a member by the real JID its presence carries. The members are those OMEMO asks a members-only, non-anonymous room for (omemo room_status's member_list); elsewhere only those present are listed. A room we are not in answers `list` none and no people. <PeopleChanged> says when to read it again. */
+    /** Who to show for a room: everyone in it, then every member (owner, admin, member) who is not, already ordered and grouped. An occupant is matched to a member by the real JID its presence carries. The members are those a members-only, non-anonymous room lists once we are in (the same list as omemo room_status's member_list); elsewhere only those present are listed. A room we are not in answers `list` none and no people. <PeopleChanged> says when to read it again. */
     people<T = MucPeople>(args: MucPeopleArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'people', args);
     }
