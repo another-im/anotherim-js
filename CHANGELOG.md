@@ -38,6 +38,19 @@ new words: the end-to-end tests find controls by their English labels.
   all users; another.im took them over.
 - Windows: the unread count on the taskbar button is a red disc on a clear
   background, not on a black square.
+- Linux: launching the app with --background (the session's autostart, a
+  script) while it already runs, hidden in the tray or up only for a
+  push's notice, no longer brings its window up.
+- Linux: the main window is opaque under the system's title bar, and its
+  page is drawn opaque while maximised, full screen or tiled; the rounded
+  corners and shadow need it only while the window floats.
+  ANOTHERIM_OPAQUE=1 keeps it opaque always (square, no shadow), to compare
+  the CPU it uses at idle.
+- Linux: WebKit's damage setting reaches each window's page before the
+  page loads, so the header no longer blinks on a fast machine either.
+- Linux: a start for a push and a sign-in waiting for the browser no
+  longer wake the computer every second or twenty times a second.
+- A video call's last frames are no longer kept in memory after the call.
 - Windows: opening a link or a file no longer freezes the window while the
   program for it starts (a browser starting cold, Photos, an Office file).
 - The account menu's and Settings' "Stickers…" is now "Stickers".

@@ -279,6 +279,7 @@ pub async fn notify_withdraw(app: AppHandle, key: String) -> Result<(), String> 
 fn withdraw_key(notices: &Notices, key: &str) -> Result<(), String> {
     let key = crate::push_notice::norm_key(key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
+    crate::app::linger_wake();
     // macOS: the chat's notice by its identifier, whoever posted it and in
     // whichever run (macos-2).
     #[cfg(target_os = "macos")]
@@ -316,6 +317,7 @@ pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<Str
         let keys: Vec<String> = map.keys().cloned().collect();
         pick(&keys).into_iter().filter_map(|k| map.remove(&k).map(|id| (k, id))).unzip()
     };
+    crate::app::linger_wake();
     #[cfg(target_os = "macos")]
     if crate::notify_mac::active() {
         keys.iter().for_each(|k| mac::withdraw(k));
@@ -369,6 +371,7 @@ pub fn listen(app: AppHandle) {
         platform::watch_daemon(move || {
             use tauri::Manager;
             app.state::<Notices>().forget_all();
+            crate::app::linger_wake();
             crate::call_notice::forget_all(&app);
         });
     }
@@ -380,6 +383,7 @@ pub fn listen(app: AppHandle) {
             if let Ok(mut ids) = notices.ids.lock() {
                 ids.remove(&key);
             }
+            crate::app::linger_wake();
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
