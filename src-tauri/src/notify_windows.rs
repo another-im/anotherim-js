@@ -5,7 +5,9 @@
 //! quiet notice still popped a banner.
 //!
 //! Here a chat has one toast, tagged with the chat and grouped by account
-//! (toast.rs): a new message replaces it in place, reading the chat on any
+//! (toast.rs; with the instance's store folded into the group for a
+//! `--profile` one, so instances never touch each other's toasts): a new
+//! message replaces it in place, reading the chat on any
 //! device removes it from the Action Center (`notify_withdraw`, the same
 //! path the page takes on Linux), a click opens the chat, and its Reply box
 //! sends a message to it. Toasts go out as the app's AppUserModelID
@@ -67,6 +69,17 @@ fn aumid() -> HSTRING {
     HSTRING::from(crate::aumid::AUMID)
 }
 
+/// This instance's toast scope (toast.rs `group_in`): none for the default
+/// instance, its store's name for one with a store of its own.
+fn scope() -> Option<&'static str> {
+    static SCOPE: OnceLock<Option<String>> = OnceLock::new();
+    SCOPE.get_or_init(|| crate::profile::own_store().then(|| crate::profile::store_scoped("toast"))).as_deref()
+}
+
+fn group(key: &str) -> HSTRING {
+    HSTRING::from(toast::group_in(key, scope()))
+}
+
 fn failed(what: &str, e: windows::core::Error) -> String {
     format!("{what} failed: {e}")
 }
@@ -77,7 +90,7 @@ fn failed(what: &str, e: windows::core::Error) -> String {
 pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str>, reply: Option<toast::Reply<'_>>, popup: bool) -> Result<Option<u32>, String> {
     let id = toast::id(key);
     let tag = HSTRING::from(toast::tag(key));
-    let group = HSTRING::from(toast::group(key));
+    let group = group(key);
     let doc = XmlDocument::new().map_err(|e| failed("XmlDocument", e))?;
     doc.LoadXml(&HSTRING::from(toast::xml(title, body, image, reply))).map_err(|e| failed("the toast's XML", e))?;
     let t = ToastNotification::CreateToastNotification(&doc).map_err(|e| failed("CreateToastNotification", e))?;
@@ -154,17 +167,20 @@ pub fn close_key(key: &str) {
     if let Ok(mut up) = up().lock() {
         up.remove(&toast::id(key));
     }
-    remove(&HSTRING::from(toast::tag(key)), &HSTRING::from(toast::group(key)));
+    remove(&HSTRING::from(toast::tag(key)), &group(key));
 }
 
-/// Every toast of the app out of the Action Center: at the app's exit,
-/// after which a click could no longer open its chat (see the top).
+/// Every toast this process put up out of the Action Center: at the app's
+/// exit, after which a click could no longer open its chat (see the top).
+/// Its own only, one by one: `ClearWithId` took every toast of the
+/// AppUserModelID, another instance's too (D-8).
 pub fn clear() {
-    if let Ok(mut up) = up().lock() {
-        up.clear();
-    }
-    if let Ok(history) = ToastNotificationManager::History() {
-        let _ = history.ClearWithId(&aumid());
+    let gone: Vec<Up> = match up().lock() {
+        Ok(mut up) => up.drain().map(|(_, u)| u).collect(),
+        Err(_) => return,
+    };
+    for u in &gone {
+        remove(&u.tag, &u.group);
     }
 }
 

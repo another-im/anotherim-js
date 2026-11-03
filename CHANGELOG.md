@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: a --profile instance quitting no longer takes the other
+  instance's notifications out of the Action Center, and reading a chat in
+  one no longer withdraws the other's notification for it.
 - macOS: the shell log (~/Library/Logs/another.im/shell.log) no longer
   grows without bound while the app runs for weeks; it is kept near a
   megabyte as it is at each start.
