@@ -21,11 +21,10 @@
 //! installation's certificate answers, https or this machine only), as every
 //! host does; the shell has no HTTP client of its own.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::loopback::Loopback;
+use crate::loopback::{Cancel, Loopback};
 use tauri::State;
 use tokio::sync::oneshot;
 
@@ -34,7 +33,7 @@ use tokio::sync::oneshot;
 const WAIT: Duration = Duration::from_secs(600);
 
 struct Pending {
-    cancel: Arc<AtomicBool>,
+    cancel: Cancel,
     state: Arc<Mutex<String>>,
     back: Option<oneshot::Receiver<Option<String>>>,
 }
@@ -46,7 +45,7 @@ pub struct Sso(Mutex<Option<Pending>>);
 impl Sso {
     fn stop(&self) {
         if let Some(p) = self.0.lock().ok().and_then(|mut g| g.take()) {
-            p.cancel.store(true, Ordering::Relaxed);
+            p.cancel.cancel();
         }
     }
 }
@@ -56,7 +55,7 @@ pub fn sso_listen(state: String, sso: State<'_, Sso>) -> Result<String, String> 
     sso.stop();
     let lb = Loopback::bind().map_err(|e| format!("no local port: {e}"))?;
     let uri = lb.redirect_uri();
-    let cancel = Arc::new(AtomicBool::new(false));
+    let cancel = Cancel::new();
     let state = Arc::new(Mutex::new(state));
     let (tx, rx) = oneshot::channel();
     let flag = cancel.clone();
