@@ -10,10 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const shell = vi.hoisted(() => ({
     activated: null as ((e: { payload: { key: string; acc?: string; jid?: string } }) => void) | null,
+    unsent: null as ((e: { payload: { acc: string; jid: string; text: string; why: string } }) => void) | null,
 }));
 vi.mock('@tauri-apps/api/event', () => ({
     listen: async (name: string, fn: (e: { payload: { key: string; acc?: string; jid?: string } }) => void) => {
         if (name === 'notification://activated') shell.activated = fn;
+        if (name === 'notification://unsent') shell.unsent = fn as unknown as typeof shell.unsent;
         return () => undefined;
     },
 }));
@@ -100,6 +102,24 @@ describe('Notifications: as Gajim and Dino show them', () => {
         const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })], [WORK]: [] });
         transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
         expect(n.shown[0]![1].icon).toBeUndefined();
+    });
+
+    it("gives a reply from a notice the backend refused back to the chat's composer, and says so (D-4)", async () => {
+        const { store, n, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        const { drafts } = await import('../src/state/drafts.js');
+        vi.spyOn(store.api, 'messageSend').mockRejectedValue(new Error('storage is locked'));
+        const toast = vi.spyOn(store.ui, 'toast');
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        notifications.reply(ANN, MIRA, 'on my way');
+        await vi.waitFor(() => expect(toast).toHaveBeenCalled(), WAIT);
+        expect(drafts(store).get(ANN, MIRA).text).toBe('on my way');
+        expect(n.shown.map(([k, a]) => [k, a.title, a.body])).toEqual([[keyFor(ANN, MIRA), 'Mira Kask', 'Not sent: on my way']]);
+        expect(String(toast.mock.calls[0]![0])).toContain('storage is locked');
+        // The Mac shell's own send refused: the same, words typed since kept after it.
+        drafts(store).setText(ANN, MIRA, 'and later');
+        notifications.unsent(ANN, MIRA, 'second', 'no stream');
+        expect(drafts(store).get(ANN, MIRA).text).toBe('second\nand later');
+        warn.mockRestore();
     });
 
     it('reads the window as focused only when it is visible and has the focus', async () => {
@@ -448,6 +468,7 @@ describe('TauriNotifier', () => {
         invoke.mockImplementation(async () => undefined);
         g.__TAURI_INTERNALS__ = { invoke };
         shell.activated = null;
+        shell.unsent = null;
     });
 
     afterEach(() => {
@@ -517,6 +538,15 @@ describe('TauriNotifier', () => {
         shell.activated!({ payload: { key: keyFor(ANN, MIRA), acc: ANN, jid: MIRA } });
         shell.activated!({ payload: { key: 'another.im\u001fsummary', acc: '', jid: '' } });
         expect(opened).toEqual([[ANN, MIRA]]);
+    });
+
+    it("hands the page a reply the Mac shell could not send, by its chat (D-4)", async () => {
+        const unsent: Array<[string, string, string, string]> = [];
+        new TauriNotifier(() => undefined, () => undefined, (acc, jid, text, why) => void unsent.push([acc, jid, text, why]));
+        await vi.waitFor(() => expect(shell.unsent).not.toBeNull(), WAIT);
+        shell.unsent!({ payload: { acc: ANN, jid: MIRA, text: 'on my way', why: 'storage is locked' } });
+        shell.unsent!({ payload: { acc: ANN, jid: MIRA, text: '', why: 'x' } });
+        expect(unsent).toEqual([[ANN, MIRA, 'on my way', 'storage is locked']]);
     });
 
     it('takes a failing command as a warning only', async () => {

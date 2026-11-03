@@ -591,6 +591,9 @@ mod mac {
     use tauri::{AppHandle, Emitter, Manager};
 
     use super::{ACTIVATED_EVENT, Notices};
+
+    /// A reply sent from a notice that the backend refused, to the page.
+    const UNSENT_EVENT: &str = "notification://unsent";
     use crate::notice_mac::{self, Arrival, Chat, Pick, Told, Words};
     use crate::notify_mac::{self, Notice};
 
@@ -714,7 +717,13 @@ mod mac {
             Pick::Reply(text) => {
                 let args = serde_json::json!({ "acc": acc, "chat": jid, "body": text }).to_string();
                 if let Err(e) = crate::app::shell_request("message", "send", &args) {
+                    // Not only to the log (D-4): the person believes it went,
+                    // and the banner it was typed into is gone. The page puts
+                    // the words back into the chat's composer, posts the
+                    // chat's notice again saying it was not sent, and says so
+                    // (state/notifications.ts `unsent`).
                     eprintln!("anotherim: the notice's reply was not sent: {e}");
+                    let _ = app.emit(UNSENT_EVENT, serde_json::json!({ "acc": acc, "jid": jid, "text": text, "why": e }));
                     return;
                 }
                 read(&key, &acc, &jid, ts);

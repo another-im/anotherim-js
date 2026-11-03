@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A reply typed into a notification that could not be sent (the app still
+  locked or reconnecting) is no longer lost: it goes back into the chat's
+  message field, and the notification and the app say it was not sent.
 - macOS and Windows: notifications show the chat's picture when it is a
   WebP image too.
 - Linux: reading a chat, changing a mute or setting up pushes no longer

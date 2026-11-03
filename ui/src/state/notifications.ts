@@ -11,6 +11,8 @@ import { t, tn } from '../i18n/index.js';
 import { addressText, plainName, withAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf } from './secret-chat.js';
+import { drafts } from './drafts.js';
+import { errorText } from './observable.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -629,7 +631,30 @@ export class Notifications {
      */
     reply(acc: string, jid: string, text: string): void {
         if (!acc || !jid || !text.trim()) return;
-        this.#store.api.messageSend(acc, jid, text).catch((err: unknown) => console.warn('anotherim: a reply from a notice was not sent', err));
+        this.#store.api.messageSend(acc, jid, text).catch((err: unknown) => this.unsent(acc, jid, text, errorText(err)));
+    }
+
+    /**
+     * A reply typed into a chat's notice that the backend refused (`reply`
+     * above, or the Mac shell's own send, `notification://unsent`): the
+     * person believes it went, and the banner it was typed into is gone. So
+     * its words go back into the chat's composer, as a scheduled send's
+     * refused at once do, the chat's notice is posted again to say it was
+     * not sent, and a toast says so to a window that is up.
+     */
+    unsent(acc: string, jid: string, text: string, why: string): void {
+        if (!acc || !jid || !text.trim()) return;
+        console.warn('anotherim: a reply from a notice was not sent', why);
+        drafts(this.#store).restore({ acc, chat: jid, body: text, replyTo: 0, files: [] });
+        const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
+        const words = text.trim().length > 60 ? `${text.trim().slice(0, 60)}…` : text.trim();
+        if (this.#notifier.ready())
+            void this.#notifier.show(
+                keyFor(acc, jid),
+                { acc, jid, title: row?.name ? plainName(this.#store, acc, row) : jid, body: t('Not sent: {text}', { text: words }), unread: 0, mention: false },
+                true,
+            );
+        this.#store.ui.toast(t('Your reply was not sent ({why}). It is back in the chat’s message field.', { why }), 8000);
     }
 
     /** The throttle's window, from now. */
@@ -807,12 +832,18 @@ export class WebNotifier implements Notifier {
  * The desktop shell's notices: `src-tauri/src/notify.rs` behind two commands.
  * `onReply`: a reply typed into a notice, where the shell offers a Reply box
  * (Windows' toasts): a chat's notice gets one, not a sealed one or the summary.
+ * `onUnsent`: a reply the shell sent itself (a Mac's notice) and the backend
+ * refused, with why.
  */
 export class TauriNotifier implements Notifier {
     #alerts = new Map<string, Alert>();
     #replies: boolean;
 
-    constructor(onClick: (acc: string, jid: string) => void, onReply?: (acc: string, jid: string, text: string) => void) {
+    constructor(
+        onClick: (acc: string, jid: string) => void,
+        onReply?: (acc: string, jid: string, text: string) => void,
+        onUnsent?: (acc: string, jid: string, text: string, why: string) => void,
+    ) {
         this.#replies = !!onReply;
         void import('@tauri-apps/api/event').then(({ listen }) => {
             void listen<{ key: string; acc?: string; jid?: string }>('notification://activated', (e) => {
@@ -831,6 +862,14 @@ export class TauriNotifier implements Notifier {
                 void listen<{ key: string; text: string }>('notification://reply', (e) => {
                     const a = this.#alerts.get(e.payload.key);
                     if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text);
+                });
+            // A reply the Mac shell sent from a notice and the backend
+            // refused (notify.rs `picked`): named by its chat, as the shell
+            // may have posted that notice itself.
+            if (onUnsent)
+                void listen<{ acc: string; jid: string; text: string; why: string }>('notification://unsent', (e) => {
+                    const { acc, jid, text, why } = e.payload;
+                    if (acc && jid && text) onUnsent(acc, jid, text, why ?? '');
                 });
         });
     }
