@@ -1,6 +1,7 @@
 //! The few HKEY_CURRENT_USER calls the Windows shell makes: the portable
 //! copy's AppUserModelId (aumid_windows.rs), the autostart's `Run` value
-//! (background.rs), the `xmpp:` scheme (url_scheme.rs) and the taskbar's
+//! (background.rs), the `xmpp:` scheme (url_scheme.rs; the handler another
+//! program set read from HKEY_CLASSES_ROOT) and the taskbar's
 //! light or dark theme (tray.rs). Per-user keys
 //! only, so nothing here needs an administrator. A value name of "" is a
 //! key's default value.
@@ -10,8 +11,8 @@
 
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW,
-    RegSetKeyValueW,
+    HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, REG_EXPAND_SZ, REG_ROUTINE_FLAGS, REG_SZ, REG_VALUE_TYPE, RRF_RT_ANY, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD,
+    RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
 };
 use windows::core::PCWSTR;
 
@@ -23,23 +24,30 @@ pub fn wide(s: &str) -> Vec<u16> {
 /// The bytes of HKCU\`key`'s value `name` of the type `flags` asks for, or
 /// None when it is not there (or of another type).
 fn get(key: &str, name: &str, flags: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
+    get_typed(HKEY_CURRENT_USER, key, name, flags).map(|(bytes, _)| bytes)
+}
+
+/// The bytes and the type of `root`\`key`'s value `name` of the types
+/// `flags` asks for, or None when it is not there (or of another type).
+fn get_typed(root: HKEY, key: &str, name: &str, flags: REG_ROUTINE_FLAGS) -> Option<(Vec<u8>, REG_VALUE_TYPE)> {
     let key_w = wide(key);
     let name_w = wide(name);
     let mut bytes = 0u32;
     // SAFETY: NUL-terminated strings that outlive the call; a size query.
-    let rc = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(key_w.as_ptr()), PCWSTR(name_w.as_ptr()), flags, None, None, Some(&mut bytes)) };
+    let rc = unsafe { RegGetValueW(root, PCWSTR(key_w.as_ptr()), PCWSTR(name_w.as_ptr()), flags, None, None, Some(&mut bytes)) };
     if rc != ERROR_SUCCESS {
         return None;
     }
     let mut buf = vec![0u8; bytes as usize];
+    let mut kind = REG_VALUE_TYPE::default();
     // SAFETY: `buf` holds `bytes` bytes, which the call is told.
     let rc = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            root,
             PCWSTR(key_w.as_ptr()),
             PCWSTR(name_w.as_ptr()),
             flags,
-            None,
+            Some(&mut kind),
             Some(buf.as_mut_ptr().cast()),
             Some(&mut bytes),
         )
@@ -48,15 +56,35 @@ fn get(key: &str, name: &str, flags: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
         return None;
     }
     buf.truncate(bytes as usize);
-    Some(buf)
+    Some((buf, kind))
+}
+
+/// UTF-16 little-endian bytes up to their NUL as a string.
+fn text(bytes: &[u8]) -> Option<String> {
+    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let len = units.iter().position(|&c| c == 0).unwrap_or(units.len());
+    String::from_utf16(&units[..len]).ok()
+}
+
+/// A string value under HKEY_CLASSES_ROOT\`key` (the per-user classes
+/// over the machine's, as Windows itself resolves a scheme), REG_SZ or
+/// REG_EXPAND_SZ, with its `%NAME%`s expanded: what another program's
+/// installer wrote for a class, in whichever of the two it chose (the
+/// shell audit of 2026-11-03, D-5). RRF_RT_ANY, since a REG_EXPAND_SZ
+/// filter without RRF_NOEXPAND is refused; Windows expands it, and
+/// url_scheme::expand covers one that comes back as written.
+pub fn read_class_str(key: &str, name: &str) -> Option<String> {
+    let (bytes, kind) = get_typed(HKEY_CLASSES_ROOT, key, name, RRF_RT_ANY)?;
+    if kind != REG_SZ && kind != REG_EXPAND_SZ {
+        return None;
+    }
+    let s = text(&bytes)?;
+    Some(if kind == REG_EXPAND_SZ { crate::url_scheme::expand(&s, |v| std::env::var(v).ok()) } else { s })
 }
 
 /// A REG_SZ value under HKCU\`key`, or None when it is not there.
 pub fn read_sz(key: &str, name: &str) -> Option<String> {
-    let bytes = get(key, name, RRF_RT_REG_SZ)?;
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    let len = units.iter().position(|&c| c == 0).unwrap_or(units.len());
-    String::from_utf16(&units[..len]).ok()
+    text(&get(key, name, RRF_RT_REG_SZ)?)
 }
 
 /// A REG_DWORD value under HKCU\`key`, or None when it is not there.

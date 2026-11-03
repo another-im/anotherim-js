@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: installing a newer version by hand over the old one keeps every
+  profile's "Start with Windows" as it was; it was removed, and the finish
+  page then ticked the box as on a first install.
+- Windows: another XMPP app chosen for xmpp: links keeps them, also when its
+  installer wrote the command with %ProgramFiles%, without quotes, or for
+  all users; another.im took them over.
 - Windows: the unread count on the taskbar button is a red disc on a clear
   background, not on a black square.
 - Windows: opening a link or a file no longer freezes the window while the
