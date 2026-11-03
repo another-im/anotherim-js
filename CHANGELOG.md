@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- macOS: the shell log (~/Library/Logs/another.im/shell.log) no longer
+  grows without bound while the app runs for weeks; it is kept near a
+  megabyte as it is at each start.
 - A reply typed into a notification that could not be sent (the app still
   locked or reconnecting) is no longer lost: it goes back into the chat's
   message field, and the notification and the app say it was not sent.

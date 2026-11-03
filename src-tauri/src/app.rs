@@ -1210,9 +1210,12 @@ fn stop_flashing(app: &AppHandle) {
 
 /// stderr into the shell log (lock_log.rs [`crate::lock_log::shell_log`]),
 /// unless it is a terminal (`make app`, a run from Terminal), where it is
-/// read as it comes. The file is cut at the start only; the shell says
-/// little once it runs, except under `ANOTHERIM_TRACE`, which is a
-/// terminal's.
+/// read as it comes. The file is cut to its newer half at the start and,
+/// while the app runs, whenever a check every few minutes finds it past
+/// `SHELL_MAX_BYTES` (D-7): a Mac in the tray for weeks, with libtacky's
+/// `ANOTHERIM_DEBUG_LEVEL=verbose` writing here, filled the disk. fd 2 is
+/// open to append, so its writes go on at the cut file's new end; a line
+/// written in the instant between the cut's read and its write is lost.
 #[cfg(target_os = "macos")]
 fn stderr_to_log() {
     use std::io::Write;
@@ -1235,6 +1238,13 @@ fn stderr_to_log() {
     // SAFETY: both descriptors are open; fd 2 becomes a copy of the file's,
     // which stays open after `file` is dropped.
     unsafe { dup2(file.as_raw_fd(), 2) };
+    const TRIM_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+    let _ = std::thread::Builder::new().name("shell-log".into()).spawn(move || {
+        loop {
+            std::thread::sleep(TRIM_EVERY);
+            let _ = crate::lock_log::open_trimmed(&path, crate::lock_log::SHELL_MAX_BYTES);
+        }
+    });
 }
 
 /// The app's config and assets. On macOS and Linux the main window is made
