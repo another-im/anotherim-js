@@ -140,8 +140,8 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # The title bar and border in the page's colours (src/window_frame.rs,
 # window_caption): Graphics.Dwm's window attributes.
 # The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
-# ITaskbarList3 made through System.Com, its overlay icon drawn with
-# UI.WindowsAndMessaging's CreateIcon.
+# ITaskbarList3 made through System.Com, its overlay icon a Graphics.Gdi DIB
+# section made an icon by UI.WindowsAndMessaging's CreateIconIndirect.
 # The log file (src/log_windows.rs): the process's stderr handle set to a
 # pipe through System.Console, the start's message box in the user's display
 # language through Globalization. Whether Windows Hello's keys are in a TPM
@@ -149,7 +149,7 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # toasts (src/notify_windows.rs): UI.Notifications with their XML through
 # Data.Xml.Dom and a reply's text through Foundation.Collections; whether
 # the user is busy through UI.Shell's SHQueryUserNotificationState.
-windows = { version = "0.62", optional = true, features = ["Data_Xml_Dom", "Foundation", "Foundation_Collections", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_TpmBaseServices", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "UI_Notifications"] }
+windows = { version = "0.62", optional = true, features = ["Data_Xml_Dom", "Foundation", "Foundation_Collections", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_TpmBaseServices", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "UI_Notifications"] }
 # Whether a WebView2 runtime is installed before the window is made
 # (src/log_windows.rs): the loader's own query, the crate wry already links
 # (0.39 with Tauri 2.12's wry, on windows 0.62).

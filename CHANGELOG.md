@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: the unread count on the taskbar button is a red disc on a clear
+  background, not on a black square.
 - Windows: opening a link or a file no longer freezes the window while the
   program for it starts (a browser starting cold, Photos, an Office file).
 - The account menu's and Settings' "Stickers…" is now "Stickers".
