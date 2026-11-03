@@ -4,11 +4,14 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reply and Mark as read on a chat's readable notice (the shell audit of
@@ -223,6 +226,17 @@ object NoticeActions {
 
   private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "notice-actions").apply { isDaemon = true } }
 
+  private val main = Handler(Looper.getMainLooper())
+
+  /** How long a press's broadcast is held at most: under the 10 s a notice's broadcast gets before an ANR. */
+  const val FINISH_MS = 8_000L
+
+  /** A pending result's finish, once, from whichever comes first: the answer or [FINISH_MS]. */
+  fun finisher(result: BroadcastReceiver.PendingResult?): Runnable {
+    val once = AtomicBoolean(false)
+    return Runnable { if (once.compareAndSet(false, true)) result?.finish() }
+  }
+
   /** Reply and Mark as read pressed (manifest: not exported). */
   class Receiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -241,14 +255,20 @@ object NoticeActions {
       }
       // The backend's answer is waited for off the main thread. (No
       // pending result when called outside a broadcast, as the tests do.)
-      val done: PendingResult? = goAsync()
+      // The broadcast is let go within [FINISH_MS] whatever the backend
+      // does: a frame may wait 30 s (shell_frames.rs) and a notice's
+      // broadcast is killed for an ANR at 10 (the shell audit of
+      // 2026-11-03, A-6); the request runs on and settles the notice.
+      val done = finisher(goAsync())
+      main.postDelayed(done, FINISH_MS)
       worker.execute {
         try {
           handle(app, e)
         } catch (t: Throwable) {
           Log.w(TAG, "a notice action failed: $t")
         } finally {
-          done?.finish()
+          main.removeCallbacks(done)
+          done.run()
         }
       }
     }
