@@ -348,7 +348,7 @@ describe('Esc and the back gesture', () => {
         // And Esc with the focus fallen to the body, also on a page the sheet opened on.
         store.ui.open('preferences', { section: 'advanced' });
         el = await prefs();
-        expect(heading(el)).toBe('Media and storage');
+        expect(heading(el)).toBe('Advanced');
         document.body.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);

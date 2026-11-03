@@ -138,8 +138,9 @@ describe('the preferences sheet', () => {
             expect(avatars().getAttribute('aria-checked')).toBe('false');
         }, WAIT);
 
-        // MEDIA.md §0.2 and §5.4: Attachments encryption (on) on Media and
-        // storage's Database card, strangers on the Privacy and security page.
+        // MEDIA.md §0.2 and §5.4: files sent directly on Data and storage,
+        // Attachments encryption (on) on Privacy and security's Encryption
+        // card, strangers on the same page (the user, 2026-11-03).
         await go(el, 'storage');
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
@@ -157,6 +158,7 @@ describe('the preferences sheet', () => {
 
         // "Keep attachments decrypted on disk" read inverted (the user,
         // 2026-11-01): on by default, off writes `1`, on again `0`.
+        await go(el, 'privacy');
         expect(root.querySelector('.keep-attachments-decrypted')).toBeNull();
         const enc = () => root.querySelector<HTMLButtonElement>('.database .attachments-encryption')!;
         expect(enc().getAttribute('role')).toBe('switch');
@@ -184,8 +186,8 @@ describe('the preferences sheet', () => {
             expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         }, WAIT);
 
-        // The log level, on Database since Advanced went (2026-11-01).
-        await go(el, 'storage');
+        // The log level, on Advanced again (the user, 2026-11-03).
+        await go(el, 'advanced');
         // happy-dom's select.value does not follow the options' selectedness; the attribute does.
         expect(root.querySelector('select[data-group="log-level"] option[selected]')?.getAttribute('value')).toBe('warning');
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
@@ -254,9 +256,9 @@ describe('the preferences sheet', () => {
         await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'storage');
+        await go(el, 'advanced');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
-        expect(root.querySelector('.database select[data-group="log-level"]')).toBeTruthy();
+        expect(root.querySelector('.log select[data-group="log-level"]')).toBeTruthy();
         // The mock's get_native_level errors, which is what says there are none.
         expect(preferences(store).nativeLogs).toBe(false);
         expect(root.querySelector('.log-native')).toBeFalsy();
@@ -269,15 +271,16 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.version-lines .media-fixed')).toBeNull();
         expect(root.querySelector('.media-running')).toBeFalsy();
         // The categories, in the list's order (most wanted first), each page
-        // its cards; no Advanced since 2026-11-01.
+        // its cards; Advanced last again (the user, 2026-11-03).
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
-            'Accounts & connection',
+            'Accounts',
             'Appearance',
             'Chats',
             'Calls',
             'Notifications',
+            'Data and storage',
             'Privacy and security',
-            'Media and storage',
+            'Advanced',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
         await go(el, 'notifications');
@@ -294,9 +297,12 @@ describe('the preferences sheet', () => {
         await go(el, 'calls');
         expect(labels()).toEqual(['Devices']);
         await go(el, 'privacy');
-        expect(labels()).toEqual(['Privacy']);
+        expect(labels()).toEqual(['Privacy', 'Encryption']);
+        // No Storage card in a browser tab, which keeps no copies of sent files.
         await go(el, 'storage');
-        expect(labels()).toEqual(['Attachments', 'Database']);
+        expect(labels()).toEqual(['Network', 'Backup']);
+        await go(el, 'advanced');
+        expect(labels()).toEqual(['Log']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -312,7 +318,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(7);
+        expect(rows).toHaveLength(8);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -328,7 +334,7 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(7);
+        expect(root.querySelectorAll('.category')).toHaveLength(8);
         // About's version is the list's foot now: an old link to it opens the list.
         store.ui.closeAll();
         store.ui.open('preferences', { section: 'about' });
@@ -348,20 +354,21 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
         const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item.category')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
-            'Accounts & connection',
+            'Accounts',
             'Appearance',
             'Chats',
             'Calls',
             'Notifications',
+            'Data and storage',
             'Privacy and security',
-            'Media and storage',
+            'Advanced',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
         // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account page.
         const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
         expect(current()).toEqual(['accounts']);
-        // Named "Accounts & connection" since 0.8 (the user, 2026-10-27, and again 2026-11-02: "Rename").
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts & connection');
+        // Named "Accounts" again (the user, 2026-11-03: "Accounts & connection -> rename to Accounts").
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts');
         expect(root.querySelector('.settings.paned .card.accounts .account-row')).toBeTruthy();
         expect(root.querySelector('aim-account-fields')).toBeNull();
         nav.find((b) => b.dataset.section === 'chats')!.click();
@@ -833,23 +840,23 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('draws encryption on the Database card with no app lock, the privacy rules apart, the backup last', async () => {
+    it('draws encryption on Privacy and security\'s Encryption card with no app lock, below the privacy rules, the backup on Data and storage', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'storage');
+        await go(el, 'privacy');
         // One switch (the user, 2026-11-02), off on the mock's plaintext store.
         const sw = root.querySelector<HTMLElement>('.switch.db-encryption')!;
         expect(sw.getAttribute('aria-checked')).toBe('false');
         const card = sw.closest('.card')!;
-        // On Media and storage's Database card since 2026-11-01 (the user:
-        // "second section is 'Database': Database encryption ...; Attachments
-        // encryption ...; Write log file (from Advanced); Backup"), its
-        // status row named Database encryption.
-        expect(card.getAttribute('aria-label')).toBe('Database');
+        // On Privacy and security since 2026-11-03 (the user: "Privacy and
+        // security", "which privacy and database encryption settings"), the
+        // card after the privacy rules, its status row named Database encryption.
+        expect(card.getAttribute('aria-label')).toBe('Encryption');
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Privacy', 'Encryption']);
         expect(root.querySelector('.storage-status')!.closest('.row')!.querySelector('.title')?.textContent?.trim()).toBe('Database encryption');
         // The old classes still name it, for whatever selects by them.
         expect(card.matches('.lock.storage')).toBe(true);
@@ -858,14 +865,13 @@ describe('the preferences sheet', () => {
         // No app lock anywhere (the user, 2026-10-25): the messages lock with the device.
         expect(root.querySelector('.app-lock, .lock-status, [data-group="lock-timeout"]')).toBeNull();
         expect(root.textContent).not.toContain('Lock application');
-        await go(el, 'privacy');
-        expect(root.querySelector('.lock.storage, .storage-status, .key-loss')).toBeNull();
         expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         // Blocked contacts is each account's, on its page (the review of 2026-10-27).
         expect(root.querySelector('.blocked-contacts')).toBeNull();
         await go(el, 'storage');
-        expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Database');
-        expect([...root.querySelectorAll('.database .rows > *')].at(-1)!.classList.contains('backup')).toBe(true);
+        expect(root.querySelector('.lock.storage, .storage-status, .key-loss')).toBeNull();
+        expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Backup');
+        expect([...root.querySelectorAll('.settings > .card')].at(-1)!.getAttribute('aria-label')).toBe('Backup');
         await backend.stop();
     });
 
@@ -875,7 +881,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'storage');
+        await go(el, 'privacy');
         const sw = root.querySelector<HTMLButtonElement>('.switch.db-encryption')!;
         expect(store.state.storageStatus).toBe('plaintext');
         expect(sw.getAttribute('aria-checked')).toBe('false');
@@ -895,7 +901,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'storage');
+        await go(el, 'privacy');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
         expect(store.state.storageStatus).toBe('pending-encrypt');
         expect(action().textContent).toContain('Cancel pending encryption');
@@ -942,7 +948,7 @@ describe('Encryption, encrypted by default', () => {
         await overlays.updateComplete;
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'storage');
+        await go(el, 'privacy');
         await quiet(store);
         await el.updateComplete;
         return { backend, store, el, root: el.shadowRoot! };
@@ -1161,18 +1167,19 @@ describe('the store-open read of the preferences', () => {
 });
 
 /*
- * Media and storage (the user, 2026-11-01): Attachments -- auto-download,
- * largest image, on mobile data (Android), send directly, then the cache --
- * and Database -- its encryption, the attachments', the log, the backup.
+ * Data and storage (the user, 2026-11-03): Network -- auto-download,
+ * largest image, on mobile data (Android), send directly --, Storage -- the
+ * cache --, and Backup. The log is Advanced's, the encryption Privacy and
+ * security's.
  */
-describe('Media and storage', () => {
+describe('Data and storage', () => {
     const g = globalThis as { AndroidShell?: unknown; __TAURI_INTERNALS__?: unknown };
     afterEach(() => {
         delete g.AndroidShell;
         delete g.__TAURI_INTERNALS__;
     });
 
-    async function page(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
+    async function page(options: ConstructorParameters<typeof MockTransport>[0] = {}, section = 'storage') {
         narrowWindow();
         const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
         await backend.start();
@@ -1182,7 +1189,7 @@ describe('Media and storage', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
-        store.ui.open('preferences', { section: 'storage' });
+        store.ui.open('preferences', { section });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await quiet(store);
         await el.updateComplete;
@@ -1194,31 +1201,48 @@ describe('Media and storage', () => {
         return { backend, store, el, root, rows };
     }
 
-    it('in the desktop app: the Attachments rows with the cache last, the Database rows with the log under its switch', async () => {
+    it('in the desktop app: the Network rows, the cache on Storage, the backup on Backup', async () => {
         g.__TAURI_INTERNALS__ = {};
-        const { backend, store, el, root, rows } = await page({ hostUploads: true });
-        expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Media and storage');
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Attachments', 'Database']);
+        const { backend, root, rows } = await page({ hostUploads: true });
+        expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Data and storage');
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Network', 'Storage', 'Backup']);
         // No mobile data on a desktop, and no compression row.
-        expect(rows('attachments')).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Send files directly', 'Cache limit', 'Clear cache…']);
-        expect(rows('database').slice(0, 2)).toEqual(['Database encryption', 'Attachments encryption']);
-        // The log off: its switch alone, then the backup.
-        expect(rows('database').slice(2)).toEqual(['Write a log file', 'Back up…']);
+        expect(rows('network')).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Send files directly']);
+        expect(rows('cache')).toEqual(['Cache limit', 'Clear cache…']);
+        expect(rows('backups')).toEqual(['Back up…']);
+        // Neither the encryption nor the log here any more.
+        expect(root.querySelector('.db-encryption, .attachments-encryption, .log-to-file')).toBeNull();
+        await backend.stop();
+    });
+
+    it('in the desktop app: Advanced holds the log, its rows under its switch', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'advanced');
+        expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced');
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log']);
+        // The log off: its switch alone.
+        expect(rows('log')).toEqual(['Write a log file']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('database').slice(2, 5)).toEqual(['Write a log file', 'Log level', 'View log…']);
-            expect(rows('database').at(-1)).toBe('Back up…');
-            expect(root.querySelector('.database .log-warning')).toBeTruthy();
+            expect(rows('log').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(root.querySelector('.log .log-warning')).toBeTruthy();
         }, WAIT);
+        await backend.stop();
+    });
+
+    it('in the desktop app: Privacy and security holds the database encryption and the attachments\'', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        const { backend, rows } = await page({ hostUploads: true }, 'privacy');
+        expect(rows('database').slice(0, 2)).toEqual(['Database encryption', 'Attachments encryption']);
         await backend.stop();
     });
 
     it('on Android: Auto-download on mobile data, off, after the largest image, and what it writes', async () => {
         g.AndroidShell = fakeAndroidShell({ metered: () => true });
         const { backend, store, el, root, rows } = await page();
-        expect(rows('attachments').slice(0, 4)).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Auto-download on mobile data', 'Send files directly']);
+        expect(rows('network').slice(0, 4)).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Auto-download on mobile data', 'Send files directly']);
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments .switch.autofetch-metered')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         sw().click();
@@ -1235,7 +1259,7 @@ describe('Media and storage', () => {
     });
 
     it('reads a store that kept attachments decrypted as Attachments encryption off', async () => {
-        const { backend, store, el, root } = await page({ storageStatus: 'unlocked' });
+        const { backend, store, el, root } = await page({ storageStatus: 'unlocked' }, 'privacy');
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments-encryption')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         store.settings.set('keep_attachments_decrypted', '1');
@@ -1256,7 +1280,7 @@ describe('Attachments encryption on a plaintext store', () => {
     ] as const) {
         it(`is off and held off, with its reason, on ${what}`, async () => {
             const { backend, store, overlays } = await opened({ storageStatus: status });
-            store.ui.open('preferences', { section: 'storage' });
+            store.ui.open('preferences', { section: 'privacy' });
             const el = await sheet<Prefs>(overlays, 'aim-preferences');
             await quiet(store);
             await el.updateComplete;
@@ -1303,9 +1327,10 @@ describe('the settings categories', () => {
         await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage']);
-        // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
-        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
+        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced']);
+        // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now;
+        // Advanced is the log level alone in a browser, which has no log file.
+        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' || p.id === 'advanced' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
             '[data-group="theme"]': 'appearance',
@@ -1330,16 +1355,16 @@ describe('the settings categories', () => {
             'camera-test': 'calls',
             autofetch: 'storage',
             '[data-group="autofetch-max"]': 'storage',
-            'attachments-encryption': 'storage',
+            'attachments-encryption': 'privacy',
             'file-transfer-p2p': 'storage',
             backup: 'storage',
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',
             'send-chat-markers': 'privacy',
             'send-idle': 'privacy',
-            'db-encryption': 'storage',
+            'db-encryption': 'privacy',
             'notify-throttle': 'notifications',
-            '[data-group="log-level"]': 'storage',
+            '[data-group="log-level"]': 'advanced',
         };
         // Each page drawn once, every row looked for on it: one page turn per
         // page, where one per row and page (some 300 renders) outran the
@@ -1371,17 +1396,16 @@ describe('the settings categories', () => {
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
-        expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, history');
-        expect(sub('storage')).toBe('Auto-download, encryption, log, backup');
-        expect(sub('advanced')).toBeUndefined();
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, history, encryption');
+        expect(sub('storage')).toBe('Auto-download, backup');
+        expect(sub('advanced')).toBe('Log level');
         await backend.stop();
     });
 
     it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
-        expect(SECTION_ALIASES).toEqual({ security: 'privacy', advanced: 'storage', about: '' });
+        expect(SECTION_ALIASES).toEqual({ security: 'privacy', about: '' });
         expect(sectionId('security')).toBe('privacy');
-        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage']) expect(sectionId(id)).toBe(id);
-        expect(sectionId('advanced')).toBe('storage');
+        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced']) expect(sectionId(id)).toBe(id);
         expect(sectionId('about')).toBe('');
         narrowWindow();
         const { backend, store, overlays } = await opened();
@@ -1391,8 +1415,8 @@ describe('the settings categories', () => {
             ['calls', 'Calls', '.call-devices'],
             ['chats', 'Chats', '.chat-avatars'],
             ['appearance', 'Appearance', '[data-group="theme"]'],
-            ['storage', 'Media and storage', '.backup'],
-            ['advanced', 'Media and storage', '[data-group="log-level"]'],
+            ['storage', 'Data and storage', '.backup'],
+            ['advanced', 'Advanced', '[data-group="log-level"]'],
             ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications', 'aim-notification-settings'],
         ];
@@ -1445,7 +1469,7 @@ describe('the settings categories', () => {
             await quiet(store);
             await el.updateComplete;
             const root = el.shadowRoot!;
-            expect(root.querySelector('.card.about, .copy-about, .category[data-section="advanced"]')).toBeNull();
+            expect(root.querySelector('.card.about, .copy-about, .category[data-section="about"]')).toBeNull();
             const foot = root.querySelector(wide ? '.side .version-lines' : '.settings > .version-lines')!;
             expect(foot).toBeTruthy();
             // After the categories, last of all.
@@ -1565,7 +1589,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'shield', 'hardDrive']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'hardDrive', 'shield', 'wrench']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');
@@ -1663,7 +1687,7 @@ describe('unlock with this device', () => {
         await overlays.updateComplete;
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'storage');
+        await go(el, 'privacy');
         await quiet(store);
         await el.updateComplete;
         return { backend, el, root: el.shadowRoot! };

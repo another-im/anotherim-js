@@ -220,10 +220,11 @@ const LEVEL_OPTIONS = [
  * The preferences that belong to the app rather than to an account:
  * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
  * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
- * devices, and a check of each), Notifications, Privacy and security (the
- * privacy rules with the contacts-first switch, then encryption and
- * screenshot protection), Data and storage (auto-download, sent
- * files, backup), Advanced (the log, the app's certificates), About.
+ * devices, and a check of each), Notifications, Data and storage (the
+ * network's auto-downloads, the cache, the backup), Privacy and security
+ * (the privacy rules with the contacts-first switch and screenshot
+ * protection, then the database's encryption), Advanced (the log), and the
+ * version lines at the foot.
  *
  * Two layouts of the same pages (the user, 2026-10-12: "quickly rework
  * settings UI", after a reference picture): on a desktop window a large
@@ -725,9 +726,10 @@ export class AimPreferences extends LitElement {
         return [
             {
                 id: 'accounts',
-                // "Accounts & connection" since 0.8 (the user, 2026-10-27, and
-                // again 2026-11-02: "Rename"), as it holds the certificates too.
-                title: t('Accounts & connection'),
+                // "Accounts" again (the user, 2026-11-03: "Accounts &
+                // connection -> rename to Accounts"); it keeps the app's
+                // certificates.
+                title: t('Accounts'),
                 subtitle: t('Add an account, or open one to edit it'),
                 icon: 'login',
                 // The app's own certificates last (they were on Advanced until
@@ -763,31 +765,49 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#notifications()],
             },
             {
-                id: 'privacy',
-                title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history'),
-                icon: 'shield',
-                cards: () => [this.#privacy(p)],
+                // "Data and storage" (the user, 2026-11-03: "we should have
+                // "Data and storage" (network, roaming, wifi, storage, cache,
+                // backup)"), three cards: Network -- the auto-downloads,
+                // mobile data, files sent directly --, Storage -- the cache
+                // --, and Backup. The id stays, so a link or a search to it
+                // still lands. No roaming row: there is no such setting.
+                id: 'storage',
+                title: t('Data and storage'),
+                subtitle:
+                    sent && androidShell()
+                        ? backup
+                            ? t('Auto-download, mobile data, cache, backup')
+                            : t('Auto-download, mobile data, cache')
+                        : sent
+                          ? backup
+                              ? t('Auto-download, cache, backup')
+                              : t('Auto-download, cache')
+                          : backup
+                            ? t('Auto-download, backup')
+                            : t('Auto-download'),
+                icon: 'hardDrive',
+                cards: () => [this.#network(p), this.#cache(), this.#backup()],
             },
             {
-                // "Media and storage" since 2026-11-01 (the user: "'Data and
-                // storage' rename to 'Media and storage', three sections"),
-                // two cards: Attachments, then Database -- its encryption,
-                // the attachments', the log file and the backup. The id
-                // stays, so a link or a search to it still lands; Advanced
-                // went with it, its version lines to the foot of the list.
-                id: 'storage',
-                title: t('Media and storage'),
-                subtitle:
-                    sent && backup
-                        ? t('Auto-download, cache, encryption, log, backup')
-                        : sent
-                          ? t('Auto-download, cache, encryption, log')
-                          : backup
-                            ? t('Auto-download, encryption, log, backup')
-                            : t('Auto-download, encryption, log'),
-                icon: 'hardDrive',
-                cards: () => [this.#attachments(p), this.#database(p)],
+                // After Data and storage (the user, 2026-11-03: "after "Data
+                // and storage" we should have "Privacy and security", which
+                // privacy and database encryption settings"): the privacy
+                // rules, then the database's encryption and the attachments'.
+                id: 'privacy',
+                title: t('Privacy and security'),
+                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history, encryption'),
+                icon: 'shield',
+                cards: () => [this.#privacy(p), this.#database(p)],
+            },
+            {
+                // The user, 2026-11-03: "add new "Advanced" section where
+                // logger settings etc will be shown". Last of the categories;
+                // the version lines stay the list's foot.
+                id: 'advanced',
+                title: t('Advanced'),
+                subtitle: TauriTransport.available() ? t('Log file, log level') : t('Log level'),
+                icon: 'wrench',
+                cards: () => [this.#log(p)],
             },
         ];
     }
@@ -1431,13 +1451,14 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Media and storage's first card (the user, 2026-11-01: "Attachments
-     * (auto download, largest image, auto download on wifi and other
-     * options from Conversations, send file directly and (last option)
-     * cache limit and clear cache)"). Every account shares these.
+     * Data and storage's first card, Network (the user, 2026-11-03:
+     * "network, roaming, wifi"; before, 2026-11-01: "auto download, largest
+     * image, auto download on wifi and other options from Conversations,
+     * send file directly"). Every account shares these. The card keeps the
+     * class `attachments` for the selectors that know it.
      */
-    #attachments(p: Preferences) {
-        return card({ title: t('Attachments'), cls: 'attachments' }, [
+    #network(p: Preferences) {
+        return card({ title: t('Network'), cls: 'attachments network' }, [
             // One switch (the user, 2026-10-27: "Auto-download from contacts
             // yes/no", and with it the files of a contact on any server):
             // on, `attachment_autofetch` contacts and
@@ -1485,8 +1506,31 @@ export class AimPreferences extends LitElement {
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
             }),
-            ...this.#cacheRows(),
         ]);
+    }
+
+    /** Data and storage's Storage card: the cache, where there is one (`#cacheRows`). */
+    #cache() {
+        const rows = this.#cacheRows();
+        return rows.length ? card({ title: t('Storage'), cls: 'cache' }, rows) : nothing;
+    }
+
+    /** Data and storage's last card, Backup, in a build with the backup. */
+    #backup() {
+        if (!modules.backup) return nothing;
+        return card({ title: t('Backup'), cls: 'backups' }, [
+            actionRow({
+                title: t('Back up…'),
+                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
+                cls: 'backup',
+                onClick: () => this.store.ui.open('backup'),
+            }),
+        ]);
+    }
+
+    /** Advanced's card (the user, 2026-11-03): the log's rows (`#logRows`). */
+    #log(p: Preferences) {
+        return card({ title: t('Log'), cls: 'log' }, this.#logRows(p));
     }
 
     /** The media engine's line at the foot of the list, while none opened: why. */
@@ -1746,13 +1790,12 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Media and storage's second card, Database (the user, 2026-11-01:
-     * "Database encryption (enabled by default); Attachments encryption
-     * (enabled by default ...); Write log file (from Advanced); Backup"):
-     * how this device's store is encrypted -- its state, where the key is,
-     * what would lose it, what can still be done about it --, the
-     * attachments' encryption, the log file with the rows that are its own,
-     * and the backup. There is no app lock (the user, 2026-10-25): the
+     * Privacy and security's second card, Encryption (the user, 2026-11-03:
+     * "Privacy and security", "which privacy and database encryption
+     * settings"; it was Media and storage's Database card, which held the
+     * log and the backup too): how this device's store is encrypted -- its
+     * state, where the key is, what would lose it, what can still be done
+     * about it --, then the attachments' encryption. There is no app lock (the user, 2026-10-25): the
      * messages lock with the device and open with its own prompt
      * (state/device-lock.ts), which the status line says. No help line (the
      * user, 2026-10-25: "remove verbose description in App lock /
@@ -1760,19 +1803,7 @@ export class AimPreferences extends LitElement {
      * for the selectors that know them.
      */
     #database(p: Preferences) {
-        return card({ title: t('Database'), cls: 'database lock storage' }, [
-            ...this.#encryptionRows(),
-            ...this.#attachmentsEncryption(p),
-            ...this.#logRows(p),
-            modules.backup
-                ? actionRow({
-                      title: t('Back up…'),
-                      subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
-                      cls: 'backup',
-                      onClick: () => this.store.ui.open('backup'),
-                  })
-                : nothing,
-        ]);
+        return card({ title: t('Encryption'), cls: 'database lock storage' }, [...this.#encryptionRows(), ...this.#attachmentsEncryption(p)]);
     }
 
     /** Screenshot protection (state/screen-protect.ts), where the system has it: Android and macOS. */
@@ -1981,8 +2012,8 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The cache, last on Attachments (the user, 2026-11-01: "cache limit
-     * and clear cache"): the copies of sent files the shell keeps
+     * The cache, Data and storage's Storage card (the user, 2026-11-01:
+     * "cache limit and clear cache"): the copies of sent files the shell keeps
      * (`state/outbox.ts`), the one store of files here with a bound.
      * Where the backend uploads from a path -- the desktop and Android
      * apps -- every file sent is copied into the app's data first, so a
@@ -2070,7 +2101,8 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The log, on Database since 2026-11-01 (it was Advanced's Diagnostics):
+     * The log, Advanced's again since 2026-11-03 (it was on Media and
+     * storage's Database card from 2026-11-01):
      * a log file is only somewhere to open in the desktop and Android
      * apps; in a browser the backend's filesystem is the page's own memory,
      * and the log is the console, so the level is the one row there. Where
@@ -2205,12 +2237,12 @@ export async function buildKindOf(): Promise<string> {
 /**
  * The page ids the sheet had before, to the page that holds their rows now:
  * Security's lock and encryption under Privacy and security (2026-10-10),
- * then Advanced's database encryption and log on Media and storage
- * (2026-11-01), and About, whose version lines are the foot of the list
- * now, to the list (''). A `section` from anywhere goes through this, so a
- * shortcut written for the old pages still lands.
+ * and About, whose version lines are the foot of the list now, to the list
+ * (''). Advanced is a page of its own again since 2026-11-03. A `section`
+ * from anywhere goes through this, so a shortcut written for the old pages
+ * still lands.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', advanced: 'storage', about: '' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', about: '' };
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

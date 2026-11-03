@@ -379,7 +379,7 @@ def HISTORY_TYPE(text):
     return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
 
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
-# Media and storage's Database card: its encryption switch and the attachments'.
+# Privacy and security's Encryption card: its encryption switch and the attachments'.
 DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
 ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
@@ -2375,19 +2375,23 @@ SCREENS = [
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"night\"]').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
-        # Media and storage (the user, 2026-11-01): Attachments, then Database.
+        # Data and storage (the user, 2026-11-03): Network, then Backup (a
+        # browser keeps no cache); the encryption on Privacy and security.
+        ('Data and storage is the Network and Backup cards, no encryption', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Network,Backup' && !{PREFS}.querySelector('.attachments-encryption, .db-encryption, .keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
+        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         # The browser's plaintext store holds Attachments encryption off (the
         # user, 2026-11-02: "unencrypted database means attachment encryption
         # makes no sense because the decryption key for OMEMO file is in plain sqlite").
-        ('Media and storage is two cards, Attachments and Database, Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Media and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Attachments,Database' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
-        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
-        ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
+        ('Privacy and security is the Privacy and Encryption cards, Attachments encryption held off on the plaintext store', f"[...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,Encryption' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"advanced\"]').click()",
+        ('Advanced is the Log card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Log' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
-        ('the dialog names seven categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 7 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 7 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
+        ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 8 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 8 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
-        ('the two version lines at the foot of the side, dim and small, no Advanced', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.side .version-lines .version-line')]; const side = {PREFS}.querySelector('.side').getBoundingClientRect(); const last = l.at(-1).getBoundingClientRect(); return l.length === 2 && /^anotherim-js \\S+ \\(browser\\)$/.test(l[0].textContent.trim()) && /^libtacky /.test(l[1].textContent.trim()) && side.bottom - last.bottom < 60 && parseFloat(getComputedStyle(l[0]).fontSize) < 15 && !{PREFS}.querySelector('.nav-item[data-section=\"advanced\"]'); }})()"),
+        ('the two version lines at the foot of the side, dim and small, under Advanced', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.side .version-lines .version-line')]; const side = {PREFS}.querySelector('.side').getBoundingClientRect(); const last = l.at(-1).getBoundingClientRect(); return l.length === 2 && /^anotherim-js \\S+ \\(browser\\)$/.test(l[0].textContent.trim()) && /^libtacky /.test(l[1].textContent.trim()) && side.bottom - last.bottom < 60 && parseFloat(getComputedStyle(l[0]).fontSize) < 15 && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.nav-item[data-section=\"advanced\"]').getBoundingClientRect().bottom; }})()"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
@@ -2406,10 +2410,10 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
+        ('the list names eight categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
         ('the two version lines under the list, the app\'s then libtacky\'s', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.settings > .version-lines .version-line')]; return l.length === 2 && l[0].classList.contains('app-version') && l[1].classList.contains('tacky-version') && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.categories').getBoundingClientRect().bottom; }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
-        ('Accounts & connection opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts & connection' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
+        ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
@@ -2460,8 +2464,8 @@ SCREENS = [
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
     for theme in ('night', 'day')
 ] + [
-    # Settings › Media and storage's Database card (About until 2026-11-01,
-    # Privacy and security until 2026-10-27) over the stand-in keyring: encrypted at start, the status
+    # Settings › Privacy and security's Encryption card (since 2026-11-03;
+    # Media and storage's Database card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status
     # line per platform; with no keyring, said so, the switch off and held:
     # no passphrase is offered (the user, 2026-10-25, again 2026-11-02).
     (f'settings database encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
@@ -2470,10 +2474,10 @@ SCREENS = [
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
          f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files on this device/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
         "anotherim.store.ui.cancelDialog()",
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
-        ('the status line says where the key is kept, in its Database encryption row on the Database card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Database' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
+        ('the status line says where the key is kept, in its Database encryption row on the Encryption card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Encryption' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         # One switch (the user, 2026-11-02: "optional setting that disable
         # encryption after a confirmation"): on where the store is encrypted,
         # off and held with no keyring, where nothing could keep the key.
@@ -2522,7 +2526,7 @@ SCREENS = [
     # files are decrypted in the background; on again is the Encrypt it was,
     # and attachment encryption is back on.
     (f'settings database decrypt {kind}{" day" if theme == "day" else ""}', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         ('encrypted at start, its switch on', f"anotherim.store.state.storageStatus === 'unlocked' && {DB_SWITCH}.getAttribute('aria-checked') === 'true' && !{DB_SWITCH}.disabled"),
         f"{DB_SWITCH}.click()",
@@ -2544,18 +2548,18 @@ SCREENS = [
     # decrypted in the background; the database's switch is off and held,
     # its reason said, and no passphrase is offered (the user, 2026-11-02).
     ('settings database plaintext browser', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
         ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
         ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
     ], '&browser'),
     ('settings database plaintext browser phone', 380, 760, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{DB_SWITCH}.click()",
         ('the confirm is up', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?'"),
         f"{HISTORY_DLG}.querySelector('.cancel').click()",
@@ -2564,7 +2568,7 @@ SCREENS = [
     # A decrypt the store refuses (`?decrypt=fail`, a staging out of room):
     # nothing changes, and the card says why.
     ('settings database decrypt fails', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{DB_SWITCH}.click()",
         f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Turn off').click()",
         ('the store stays encrypted, the choice undone', f"anotherim.store.state.storageStatus === 'unlocked' && anotherim.store.settings.get('store_plain') === '0' && {DB_SWITCH}.getAttribute('aria-checked') === 'true'"),
@@ -2604,8 +2608,8 @@ def settings_shots(pages):
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === '{page}'"),
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
-                # Media and storage with the apps' sent-file copies (`?uploads`): the cache rows last on Attachments.
-                *([('Cache limit and Clear cache last on Attachments', f"[...{PREFS}.querySelectorAll('.attachments .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
+                # Data and storage with the apps' sent-file copies (`?uploads`): the cache rows on Storage.
+                *([('Cache limit and Clear cache on Storage', f"[...{PREFS}.querySelectorAll('.cache .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
         # Appearance with another accent: the pastel purple, made readable
         # for the theme (state/accent.ts).
@@ -2630,7 +2634,7 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage'])
+SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced'])
 
 # Settings, Notifications (the user, 2026-10-12: Sound and throttling;
 # #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a

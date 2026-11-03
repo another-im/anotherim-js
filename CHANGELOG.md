@@ -27,6 +27,14 @@ new words: the end-to-end tests find controls by their English labels.
   colour, and the account and its status come up in the header's
   popover after half a second instead of a tooltip. That popover no
   longer tears while it fades in.
+- Settings' categories are now Accounts (was "Accounts & connection"),
+  Appearance, Chats, Calls, Notifications, Data and storage (was "Media and
+  storage"), Privacy and security and Advanced, then the version lines.
+  Data and storage holds the cards Network (the auto-downloads, mobile
+  data, Send files directly), Storage (the cache) and Backup; the
+  "Database" card is gone: its database and attachments encryption are an
+  Encryption card on Privacy and security, its log rows the Log card on
+  the new Advanced.
 
 ## 0.8.0-beta1 — 2026-11-03
 
