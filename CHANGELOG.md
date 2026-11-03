@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: while Windows Hello is slow to answer, unlocking no longer waits
+  seconds on it at every step.
+- Windows: messages the backend's C code writes to its error output reach
+  the log file too.
 - Windows: a --profile instance quitting no longer takes the other
   instance's notifications out of the Action Center, and reading a chat in
   one no longer withdraws the other's notification for it.

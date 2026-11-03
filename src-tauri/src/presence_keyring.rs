@@ -196,16 +196,31 @@ fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
 
 #[cfg(target_os = "windows")]
 fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
-    use presence_key::Signer;
     let plain = entry(names, PRESENCE_ENTRY)?;
     let challenge = entry(names, CHALLENGE_ENTRY)?;
     // What holds a K2 already decides; with none, Hello where it is set up,
     // asked again where its answer fails (presence_key::windows_keep).
     let plain_kept = plain.get()?.map(|mut k2| presence_key::wipe(&mut k2)).is_some();
     let challenge_kept = !plain_kept && challenge.get()?.is_some();
-    let keep = presence_key::windows_keep(plain_kept, challenge_kept, &mut || hello::Hello(names).supported(), &|| {
-        std::thread::sleep(std::time::Duration::from_millis(300))
-    })?;
+    // Hello's answer is the process's (hello::supported_now keeps it once
+    // it came); one that just failed for another of the names is not asked
+    // again with pauses for this one (the shell audit of 2026-11-03, D-9:
+    // three names, three tries each, at every command while Hello is flaky).
+    let recent = hello::failed_recently();
+    let keep = presence_key::windows_keep(
+        plain_kept,
+        challenge_kept,
+        &mut || if recent { Err(PresenceError::Unavailable("Windows Hello did not answer just now".into())) } else { hello::supported_now() },
+        &|| {
+            if !recent {
+                std::thread::sleep(std::time::Duration::from_millis(300))
+            }
+        },
+    );
+    if keep.is_err() && !recent {
+        hello::failed_now();
+    }
+    let keep = keep?;
     if keep == presence_key::WindowsKeep::Hello {
         Ok(Box::new(presence_key::Signed { kept: challenge, signer: hello::Hello(names) }))
     } else {
@@ -251,9 +266,42 @@ mod hello {
 
     pub struct Hello(pub Names);
 
+    /// `IsSupportedAsync`'s answer once it came: a fact of the process
+    /// (whether Hello is set up for this user), asked again only while it
+    /// fails (D-9).
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+    /// When a whole round of asking (presence_key::windows_keep's tries)
+    /// last failed.
+    static FAILED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+    /// How long a failed round stands for the names asked right after it.
+    const FAILED_STANDS: std::time::Duration = std::time::Duration::from_secs(2);
+
+    /// Hello's answer, kept once it came.
+    pub fn supported_now() -> Result<bool, PresenceError> {
+        if let Some(yes) = SUPPORTED.get() {
+            return Ok(*yes);
+        }
+        let yes = KeyCredentialManager::IsSupportedAsync().and_then(|op| op.join()).map_err(failed)?;
+        Ok(*SUPPORTED.get_or_init(|| yes))
+    }
+
+    /// Whether a round of asking failed just now (within [`FAILED_STANDS`]).
+    pub fn failed_recently() -> bool {
+        FAILED.lock().ok().and_then(|at| *at).is_some_and(|at| at.elapsed() < FAILED_STANDS)
+    }
+
+    /// A round of asking failed.
+    pub fn failed_now() {
+        if let Ok(mut at) = FAILED.lock() {
+            *at = Some(std::time::Instant::now());
+        }
+    }
+
     impl Signer for Hello {
         fn supported(&self) -> Result<bool, PresenceError> {
-            KeyCredentialManager::IsSupportedAsync().and_then(|op| op.join()).map_err(failed)
+            supported_now()
         }
 
         /// RSA-2048 PKCS#1 v1.5 over SHA-256, the credential's only kind:
