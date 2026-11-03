@@ -18,7 +18,6 @@ new words: the end-to-end tests find controls by their English labels.
 - "No end-to-end encryption" is now "Not encrypted" (the padlock's hover
   and menu, the contact card's tile, a room's details, the Encryption
   information window).
-
 - The chat list header has no Tags button any more: the tags tabs are
   on while Settings › Appearance › "Use tags" is on (the default). A
   first tag is made from the All chats tab's menu (New tag…).
