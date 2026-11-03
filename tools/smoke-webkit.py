@@ -591,7 +591,11 @@ SCREENS = [
         OPEN_PAVEL,
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
-        ('the list header is as tall as the chat header', f"Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1"),
+        # The tags tabs, drawn under the title while "Use tags" is on (the
+        # user, 2026-11-03: the tags button gone for that switch), are a row
+        # of their own, as the search row is; the header without them is the
+        # chat header's height.
+        ('the list header is as tall as the chat header, the tags tabs aside', f"(() => {{ const b = {LIST}.querySelector('header aim-tag-bar'); const cs = b && getComputedStyle(b); const tabs = b ? b.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) : 0; return Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - tabs - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1; }})()"),
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass brings it back, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
@@ -2400,7 +2404,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('the Privacy card has a heading', f"!!{PREFS}.querySelector('.card.privacy > header h3')"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
-        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
         ('Calls is one card: the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && {PREFS}.querySelectorAll('.pane .card').length === 1"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
@@ -2416,9 +2420,9 @@ SCREENS = [
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -4591,11 +4595,12 @@ SCREENS += typing_screens('night') + typing_screens('day')
 
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
-# 2026-10-26: Telegram's folder tabs): the tags button puts the tab bar out
-# under the header, All chats and the mock's two tags, the one in front
-# underlined; a tag narrows the rows; a tab's menu; and the editor sheet,
-# at desk and phone width.
-TAGS = "anotherim.store.feature('tags', () => null)"
+# 2026-10-26: Telegram's folder tabs): the tab bar under the header while
+# Settings' Appearance "Use tags" is on (the default; the tags button gone
+# for that switch, the user, 2026-11-03), All chats and the mock's two
+# tags, the one in front underlined; a tag narrows the rows; a tab's menu,
+# All chats' with New tag…; "Use tags" off, no tabs row; and the editor
+# sheet, at desk and phone width.
 TAGBAR = f"{LIST}.querySelector('aim-tag-bar')"
 TAGTABS = f"[...{TAGBAR}.shadowRoot.querySelectorAll('.tab')]"
 TAGED = sheet('aim-tag-editor-sheet')
@@ -4604,7 +4609,7 @@ TAGED = sheet('aim-tag-editor-sheet')
 def tag_screens(theme):
     sfx = '' if theme == 'night' else ' day'
     bar_checks = [
-        ('the tags button is pressed', f"{LIST}.querySelector('.tags-toggle').getAttribute('aria-pressed') === 'true'"),
+        ('no tags button: the tabs are drawn while "Use tags" is on', f"!{LIST}.querySelector('.tags-toggle') && !!{TAGBAR}"),
         ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
         ('All chats first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work'"),
         ('the bar does not push the list sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
@@ -4612,7 +4617,7 @@ def tag_screens(theme):
     return [
         (f'tags{sfx}', 1100, 720, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            f"{LIST}.querySelector('.tags-toggle').click()",
+            "anotherim.store.settings.set('use_tags', '1')",
             *bar_checks,
             f"{TAGTABS}[2].click()",
             ('Work is in front, underlined in the accent', f"(() => {{ const t = {TAGTABS}[2]; const u = getComputedStyle(t, '::after'); return t.getAttribute('aria-selected') === 'true' && u.content !== 'none' && u.backgroundColor === getComputedStyle(t).color; }})()"),
@@ -4620,15 +4625,30 @@ def tag_screens(theme):
         ], '', None, theme),
         (f'tags menu{sfx}', 1100, 720, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            f"{TAGS}.setBarShown(true)",
+            "anotherim.store.settings.set('use_tags', '1')",
+            f"{TAGTABS}[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
+            ('All chats\' menu makes the first tag', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'New tag…'"),
+            "anotherim.store.ui.closeMenu()",
             f"{TAGTABS}[1].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
             ('the tab menu edits, moves, deletes and makes', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Edit tag…|Move right|Delete tag…|New tag…'"),
         ], '', None, theme),
         (f'tags phone{sfx}', 380, 760, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            f"{TAGS}.setBarShown(true)",
+            "anotherim.store.settings.set('use_tags', '1')",
             *bar_checks,
             ('the tabs fit a phone or scroll in the bar alone', f"(() => {{ const l = {TAGBAR}.shadowRoot.querySelector('[role=tablist]'); return getComputedStyle(l).overflowX === 'auto' && document.documentElement.scrollWidth <= window.innerWidth + 1; }})()"),
+        ], '', None, theme),
+        (f'tags off{sfx}', 1100, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.store.settings.set('use_tags', '1')",
+            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+            "",
+            ('Appearance has "Use tags", on', f"{PREFS}.querySelector('.appearance button.switch.use-tags').getAttribute('aria-checked') === 'true'"),
+            f"{PREFS}.querySelector('.appearance button.switch.use-tags').click()",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            ('"Use tags" off: no tabs row, and the list holds every chat', f"!{TAGBAR} && !{LIST}.querySelector('.tags-toggle') && [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].length > 2"),
+            ('the header is the title and the search row alone', f"[...{LIST}.querySelector('header').children].every((c) => c.localName !== 'aim-tag-bar')"),
         ], '', None, theme),
         (f'tag editor{sfx}', 1100, 720, [
             "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
