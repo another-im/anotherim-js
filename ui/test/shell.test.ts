@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { CSI_HIDDEN_MS, CSI_UNFOCUSED_MS, backAtRoot, installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, onDismissLayer, resetBackHandled } from '../src/state/shell.js';
+import { CSI_HIDDEN_MS, CSI_UNFOCUSED_MS, backAtRoot, installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, onDismissLayer, pageWatchesNetwork, resetBackHandled } from '../src/state/shell.js';
 import { certificates } from '../src/state/certificates.js';
 import { chatSearch } from '../src/state/chat-search.js';
 
@@ -203,6 +203,21 @@ describe('the shell liveness pokes', () => {
         sent.length = 0;
         installNetworkWatch(store, { addEventListener: () => {}, navigator: { onLine: true } });
         expect(sent).toEqual([]);
+    });
+});
+
+describe("the page's network word beside the Android shell's (one sender, the round of 2026-11-03)", () => {
+    it('is said only where no shell watches the network itself', () => {
+        // A browser, the desktop: no Android shell, the page says it.
+        expect(pageWatchesNetwork(null)).toBe(true);
+        // An older shell without the method, or one whose callback could not be registered.
+        expect(pageWatchesNetwork({})).toBe(true);
+        expect(pageWatchesNetwork({ networkWatched: () => false })).toBe(true);
+        // NetworkWatch.kt says set_online itself: the WebView's word would be a second, late one.
+        expect(pageWatchesNetwork({ networkWatched: () => true })).toBe(false);
+        // A bridge that throws, or answers what the smoke's proxy answers (''): the page's word, as before.
+        expect(pageWatchesNetwork({ networkWatched: () => { throw new Error('gone'); } })).toBe(true);
+        expect(pageWatchesNetwork({ networkWatched: (() => '') as unknown as () => boolean })).toBe(true);
     });
 });
 
