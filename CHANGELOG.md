@@ -9,6 +9,11 @@ new words: the end-to-end tests find controls by their English labels.
 ## Unreleased
 
 - The account menu's and Settings' "Stickers…" is now "Stickers".
+- The details pane beside the chat is the theme's surface, as the chat list
+  and the chat header are; in Night it was a darker grey under its cards.
+- "No end-to-end encryption" is now "Not encrypted" (the padlock's hover
+  and menu, the contact card's tile, a room's details, the Encryption
+  information window).
 
 ## 0.8.0-beta1 — 2026-11-03
 

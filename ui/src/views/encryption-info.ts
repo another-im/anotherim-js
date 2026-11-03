@@ -25,7 +25,7 @@ import { ownDevicesToReview } from '../state/own-review.js';
 export function encryptionTitle(s: OmemoChatState): string {
     if (!s.known) return t('Checking encryption…');
     if (s.enabled) return t('Encrypted with OMEMO');
-    return t('No end-to-end encryption');
+    return t('Not encrypted');
 }
 
 /** Why the chat is the way it is, in words; `name` is the contact's. */
@@ -65,7 +65,7 @@ export function memberAttention(m: OmemoMemberKeys): string {
 /** The room's state line heading: what the next message to it will be. */
 export function roomEncryptionTitle(s: OmemoRoomState): string {
     if (!s.known) return t('Checking encryption…');
-    return s.enabled ? t('Encrypted with OMEMO') : t('No end-to-end encryption');
+    return s.enabled ? t('Encrypted with OMEMO') : t('Not encrypted');
 }
 
 /**

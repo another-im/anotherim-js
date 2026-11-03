@@ -465,12 +465,6 @@ export class AimContactInfo extends LitElement {
                 line-height: 1.15;
             }
 
-            /* A phrase on its lines at its spaces and hyphens, a word broken only where it cannot fit. */
-            .tile .word.long {
-                overflow-wrap: break-word;
-                hyphens: manual;
-            }
-
             /* A fact: its dim caption over the value, a tool at the right. */
             .fact {
                 display: flex;
@@ -787,8 +781,8 @@ export class AimContactInfo extends LitElement {
      * than losing its end.
      */
     #fitWords() {
-        // A phrase rather than a word ("No end-to-end encryption") is on two lines from the start, and shrinks no other.
-        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
+        // "Not encrypted" (a gateway's chat) is fitted as the other words are: one line where it fits.
+        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word')];
         if (!words.length) return;
         for (const w of words) {
             w.style.fontSize = '';
@@ -909,7 +903,7 @@ export class AimContactInfo extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
-        // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
+        // Through a gateway: "Not encrypted", the hover naming the network, and the window says why there are no keys.
         const through = encryptionGateway(this.store, this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
@@ -919,7 +913,6 @@ export class AimContactInfo extends LitElement {
                 ? this.#tile('encryption gateway', 'lockOpen', gatewayLine(), () => this.#encryption(this.jid), {
                       off: true,
                       title: gatewayCardText(through),
-                      long: true,
                   })
                 : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             // Mute is on More (the user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains").
@@ -1219,7 +1212,7 @@ export class AimContactInfo extends LitElement {
         return shown.length ? html`<div class="tiles">${shown}</div>` : nothing;
     }
 
-    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string; long?: boolean } = {}) {
+    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string } = {}) {
         return html`<button
             type="button"
             class="tile ${cls} ${o.off ? 'off' : ''}"
@@ -1227,7 +1220,7 @@ export class AimContactInfo extends LitElement {
             ?disabled=${o.disabled}
             @click=${run}
         >
-            ${icon(glyph, 22)}<span class="word ${o.long ? 'long wrap' : ''}">${word}</span>
+            ${icon(glyph, 22)}<span class="word">${word}</span>
         </button>`;
     }
 
