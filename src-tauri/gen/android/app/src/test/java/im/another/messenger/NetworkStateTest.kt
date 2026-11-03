@@ -10,20 +10,32 @@ class NetworkStateTest {
   private val wifi = 100L
   private val cell = 101L
 
+  /**
+   * A network's arrival as Android delivers it since API 29: onAvailable,
+   * onCapabilitiesChanged, (onLinkPropertiesChanged, not heard here,)
+   * onBlockedStatusChanged -- ConnectivityManager.NetworkCallback's
+   * four-argument onAvailable, one bundle. The words said at each step.
+   */
+  private fun arrive(s: NetworkState, net: Long, valid: Boolean = true, blocked: Boolean = false): List<Say> = listOf(
+    s.available(net),
+    s.capabilities(net, hasInternet = true, isValidated = valid),
+    s.blocked(net, blocked),
+  )
+
   /** A network that has come up with INTERNET (and VALIDATED when [valid]) and been said online. */
   private fun up(net: Long = wifi, valid: Boolean = true): NetworkState {
     val s = NetworkState()
-    assertEquals(Say.NOTHING, s.available(net))
-    assertEquals(Say.ONLINE, s.capabilities(net, hasInternet = true, isValidated = valid))
-    assertEquals(Say.NOTHING, s.blocked(net, false))
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.ONLINE), arrive(s, net, valid))
     return s
   }
 
-  @Test fun aNewNetworkWaitsForItsCapabilitiesThenIsOnline() {
+  @Test fun aNewNetworkWaitsForItsCapabilitiesAndItsBlockedStatusThenIsOnline() {
     val s = NetworkState()
     assertEquals(Say.NOTHING, s.available(wifi))
     assertFalse(s.online)
-    assertEquals(Say.ONLINE, s.capabilities(wifi, hasInternet = true, isValidated = true))
+    assertEquals(Say.NOTHING, s.capabilities(wifi, hasInternet = true, isValidated = true))
+    assertFalse(s.online)
+    assertEquals(Say.ONLINE, s.blocked(wifi, false))
     assertTrue(s.online)
   }
 
@@ -44,15 +56,14 @@ class NetworkStateTest {
   @Test fun theNetworkLostIsOfflineAndAnotherComingIsOnline() {
     val s = up()
     assertEquals(Say.OFFLINE, s.lost(wifi))
-    assertEquals(Say.NOTHING, s.available(cell))
-    assertEquals(Say.ONLINE, s.capabilities(cell, hasInternet = true, isValidated = true))
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.ONLINE), arrive(s, cell))
   }
 
   @Test fun aSwitchOfTheDefaultNetworkIsAPokeNotAnOutage() {
-    // The default moves to cellular before wifi is reported lost.
+    // The default moves to cellular before wifi is reported lost: one
+    // word, at the end of the new network's arrival.
     val s = up(wifi)
-    assertEquals(Say.NOTHING, s.available(cell))
-    assertEquals(Say.CHANGED, s.capabilities(cell, hasInternet = true, isValidated = true))
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.CHANGED), arrive(s, cell))
     // The old network's loss after the switch is not news.
     assertEquals(Say.NOTHING, s.lost(wifi))
     assertTrue(s.online)
@@ -78,9 +89,7 @@ class NetworkStateTest {
   @Test fun theFirstWordIsAlwaysSaidSoTheBackendHearsTheTruthAtStart() {
     // The process started blocked or without a network: offline at once.
     val s = NetworkState()
-    assertEquals(Say.NOTHING, s.available(wifi))
-    assertEquals(Say.NOTHING, s.blocked(wifi, true))
-    assertEquals(Say.OFFLINE, s.capabilities(wifi, hasInternet = true, isValidated = true))
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.OFFLINE), arrive(s, wifi, blocked = true))
     // A network that went before its capabilities came: offline, said once.
     val gone = NetworkState()
     assertEquals(Say.NOTHING, gone.lost(wifi))
@@ -114,38 +123,69 @@ class NetworkStateTest {
     val s = up()
     assertEquals(Say.NOTHING, s.available(wifi))
     assertTrue(s.online)
-    // Its capabilities are kept: nothing to say when they come again unchanged.
+    // Its capabilities and status are kept: nothing to say when they come again unchanged.
     assertEquals(Say.NOTHING, s.capabilities(wifi, hasInternet = true, isValidated = true))
+    assertEquals(Say.NOTHING, s.blocked(wifi, false))
   }
 
-  @Test fun capabilitiesForANetworkNeverAnnouncedStillCount() {
+  @Test fun callbacksForANetworkNeverAnnouncedStillCountOnceComplete() {
     val s = NetworkState()
-    assertEquals(Say.ONLINE, s.capabilities(cell, hasInternet = true, isValidated = false))
+    assertEquals(Say.NOTHING, s.capabilities(cell, hasInternet = true, isValidated = false))
+    assertFalse(s.online)
+    assertEquals(Say.ONLINE, s.blocked(cell, false))
     assertTrue(s.online)
   }
 
-  @Test fun aSwitchToANetworkBlockedForThisAppIsOffline() {
+  @Test fun aSwitchToANetworkBlockedForThisAppIsOfflineWithNoOnlineBeforeIt() {
+    // Wi-Fi gone in the background, cellular the new default but blocked
+    // for this app (Data Saver, Doze): Android's order is capabilities
+    // first, blocked status last. One word -- offline -- not an online
+    // with a dial and an offline a millisecond later.
     val s = up(wifi)
-    // The blocked status of the new default comes before its capabilities.
-    assertEquals(Say.NOTHING, s.blocked(cell, true))
-    assertEquals(Say.OFFLINE, s.capabilities(cell, hasInternet = true, isValidated = true))
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.OFFLINE), arrive(s, cell, blocked = true))
     assertFalse(s.online)
     assertEquals(Say.ONLINE, s.blocked(cell, false))
+  }
+
+  @Test fun aWakeFromDozeIsTheBlockedStatusAloneOnTheSameNetwork() {
+    // Screen off, the app's network blocked a few seconds later with the
+    // default network up (no onLost); screen on, the same network let
+    // through again: one word each way, nothing in between.
+    val s = up(wifi)
+    assertEquals(Say.OFFLINE, s.blocked(wifi, true))
+    // Signal changes while blocked are not news.
+    assertEquals(Say.NOTHING, s.capabilities(wifi, hasInternet = true, isValidated = true))
+    assertEquals(Say.ONLINE, s.blocked(wifi, false))
+    assertTrue(s.online)
+  }
+
+  @Test fun anotherNetworkAppearingOrVanishingNeverTakesTheUsableOneAway() {
+    val s = up(wifi)
+    // A network that is not the default going (the old one after a switch
+    // back, a VPN's underlying one): nothing.
+    assertEquals(Say.NOTHING, s.lost(cell))
+    assertTrue(s.online)
+    // A new default arriving: nothing said, and no offline, until it is known.
+    assertEquals(Say.NOTHING, s.available(cell))
+    assertEquals(Say.NOTHING, s.capabilities(cell, hasInternet = true, isValidated = false))
+    assertEquals(Say.CHANGED, s.blocked(cell, false))
+    assertTrue(s.online)
+    // The one it replaced lost afterwards: not news.
+    assertEquals(Say.NOTHING, s.lost(wifi))
+    assertTrue(s.online)
   }
 
   @Test fun losingANetworkAlreadyBlockedIsNotSaidTwice() {
     val s = up()
     assertEquals(Say.OFFLINE, s.blocked(wifi, true))
     assertEquals(Say.NOTHING, s.lost(wifi))
-    // The next network starts unblocked: online.
-    assertEquals(Say.NOTHING, s.available(cell))
-    assertEquals(Say.ONLINE, s.capabilities(cell, hasInternet = true, isValidated = true))
+    // The next network, not blocked: online.
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.ONLINE), arrive(s, cell))
   }
 
   @Test fun aSwitchToAnUnvalidatedNetworkThenItsValidationAreTwoPokes() {
     val s = up(wifi)
-    assertEquals(Say.NOTHING, s.available(cell))
-    assertEquals(Say.CHANGED, s.capabilities(cell, hasInternet = true, isValidated = false))
+    assertEquals(listOf(Say.NOTHING, Say.NOTHING, Say.CHANGED), arrive(s, cell, valid = false))
     assertEquals(Say.CHANGED, s.capabilities(cell, hasInternet = true, isValidated = true))
     assertEquals(Say.NOTHING, s.capabilities(cell, hasInternet = true, isValidated = true))
   }
@@ -156,6 +196,11 @@ class NetworkStateTest {
     assertEquals(Say.NOTHING, s.blocked(wifi, false))
     assertFalse(s.online)
     assertEquals(Say.ONLINE, s.capabilities(wifi, hasInternet = true, isValidated = true))
+    // A blocked status before the capabilities, the other order, decides as well.
+    val b = NetworkState()
+    assertEquals(Say.NOTHING, b.available(cell))
+    assertEquals(Say.NOTHING, b.blocked(cell, true))
+    assertEquals(Say.OFFLINE, b.capabilities(cell, hasInternet = true, isValidated = true))
   }
 
   @Test fun onlyAnErrorReplyCanSayTheBackendIsNotThere() {

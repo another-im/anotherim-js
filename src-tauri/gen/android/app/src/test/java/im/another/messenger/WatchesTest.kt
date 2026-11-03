@@ -67,8 +67,10 @@ class WatchesTest {
     NetworkWatch.start(app)
     assertEquals(1, shadowOf(cm).networkCallbacks.size)
     val wifi = ShadowNetwork.newInstance(1)
+    // A network's arrival, in Android's order: the word comes with its blocked status, the last callback.
     cb.onAvailable(wifi)
     cb.onCapabilitiesChanged(wifi, caps(internet = true, validated = true))
+    cb.onBlockedStatusChanged(wifi, false)
     assertEquals(listOf("""conn set_online {"online":1}""", "conn network_changed {}"), requests(2))
     // Blocked for this app (the background): offline; let through again: online.
     cb.onBlockedStatusChanged(wifi, true)
@@ -86,6 +88,7 @@ class WatchesTest {
     val net = ShadowNetwork.newInstance(2)
     cb.onAvailable(net)
     cb.onCapabilitiesChanged(net, caps(internet = true, validated = false))
+    cb.onBlockedStatusChanged(net, false)
     // Refused once, sent again two seconds on, then answered (with an error, logged).
     val all = requests(2)
     assertEquals("""conn set_online {"online":1}""", all[0])
