@@ -95,6 +95,15 @@ export function linkPreviewMode(settings: { get(key: string, dflt?: string): str
     return v === 'never' || v === 'always' ? v : 'sender';
 }
 
+/**
+ * Settings' one Link previews switch (the user, 2026-11-03: "should be only
+ * one switch"): on unless `never`, so a stored `sender` (the old Show
+ * received) stays on; the switch writes only `always` or `never`.
+ */
+export function linkPreviewsOn(settings: { get(key: string, dflt?: string): string } | undefined | null): boolean {
+    return linkPreviewMode(settings) !== 'never';
+}
+
 /** Whether tacky keeps history (`preserve_history`, on unless `0`). */
 export function preservesHistory(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(PRESERVE_HISTORY, '1') !== '0';

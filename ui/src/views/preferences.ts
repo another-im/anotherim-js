@@ -12,7 +12,7 @@ import {
     AUTOFETCH_METERED,
     KEEP_DECRYPTED,
     LINK_PREVIEWS,
-    linkPreviewMode,
+    linkPreviewsOn,
     PRESERVE_HISTORY,
     preservesHistory,
     MESSAGES_FROM_STRANGERS,
@@ -27,6 +27,8 @@ import {
     ENTER_MODE,
     mobileEnter,
     STATUS_DOTS,
+    USE_TAGS,
+    useTags,
     NETWORK_BADGES,
     preferences,
     type Preferences,
@@ -1120,6 +1122,16 @@ export class AimPreferences extends LitElement {
                 }),
                 ...this.#wallpaper(),
                 ...windowFrameRows(() => this.rev++),
+                // The tags tabs over the chat list (the user, 2026-11-03:
+                // "add "Use tags" to Appearance in Settings"), the profile's
+                // `use_tags`.
+                toggleRow({
+                    title: t('Use tags'),
+                    subtitle: t('Tags as tabs over the chat list.'),
+                    checked: useTags(this.store),
+                    cls: 'use-tags',
+                    onChange: (on) => this.store.settings.set(USE_TAGS, on ? '1' : '0'),
+                }),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
@@ -1541,27 +1553,22 @@ export class AimPreferences extends LitElement {
 
     /**
      * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
-     * making it optional"), libtacky's `link_previews`: Never, Show received
-     * (the default) or Send and show. Here among the privacy rows, since the
+     * making it optional"), libtacky's `link_previews`, as one switch (the
+     * user, 2026-11-03: "should not be select between none, both and
+     * received - should be only one switch"): on writes `always` (shown and
+     * sent), off `never`; a stored `sender` (the old Show received, and
+     * libtacky's default) reads as on. Here among the privacy rows, since the
      * one thing it gives away is ours: sending a preview fetches the page from
      * this device, at Send or at the chip's "Show preview", never while typing
      * (state/link-previews.ts). Showing one fetches nothing (views/rows/link-card.ts).
      */
     #linkPreviewsRow() {
-        return choiceRow({
+        return toggleRow({
             title: t('Link previews'),
-            subtitle: t('Send and show: this device opens the page of a link you send, or of one you tap Show preview for, so the site sees your address; never in secret chats. Received previews are never fetched.'),
-            name: 'link-previews',
-            options: [
-                { value: 'never', label: t('Never') },
-                { value: 'sender', label: t('Show received') },
-                { value: 'always', label: t('Send and show') },
-            ],
-            value: linkPreviewMode(this.store.settings),
-            // A list, not the segments: "Show received" and "Send and show"
-            // do not fit three abreast at 360 px.
-            control: 'select',
-            onPick: (v) => this.store.settings.set(LINK_PREVIEWS, v),
+            subtitle: t('On, previews are shown and a link you send gets one: this device opens its page, so the site sees your address; never in secret chats.'),
+            checked: linkPreviewsOn(this.store.settings),
+            cls: 'link-previews',
+            onChange: (on) => this.store.settings.set(LINK_PREVIEWS, on ? 'always' : 'never'),
         });
     }
 
