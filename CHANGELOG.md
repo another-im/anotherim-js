@@ -6,94 +6,44 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.8.0-beta2 — 2026-11-03
 
-- Android: a reply typed into a message notice while the app was not
-  running is kept until it can be sent, even if the phone stops the app
-  meanwhile, and the notice says "Sending: …" until it has gone instead
-  of showing it as sent at once.
-- Android: a call that rings while the app is not running connects in the
-  background, so Decline tells the caller at once instead of leaving them
-  ringing, and Answer from the notice works without opening the app.
-- Android: when the screen comes back on before the phone has locked, the
-  notices show the messages' words again and the chats are back in the
-  share sheet; they stayed "N new messages" until the next lock and unlock.
-- Android: a share that names a chat the app never offered in the share
-  sheet opens the chat picker instead of that chat.
-- Android: "Stay connected" with the app closed no longer wakes the phone
-  four times a second.
-- Windows: while Windows Hello is slow to answer, unlocking no longer waits
-  seconds on it at every step.
-- Windows: messages the backend's C code writes to its error output reach
-  the log file too.
-- Windows: a --profile instance quitting no longer takes the other
-  instance's notifications out of the Action Center, and reading a chat in
-  one no longer withdraws the other's notification for it.
-- macOS: the shell log (~/Library/Logs/another.im/shell.log) no longer
-  grows without bound while the app runs for weeks; it is kept near a
-  megabyte as it is at each start.
-- A reply typed into a notification that could not be sent (the app still
-  locked or reconnecting) is no longer lost: it goes back into the chat's
-  message field, and the notification and the app say it was not sent.
-- macOS and Windows: notifications show the chat's picture when it is a
-  WebP image too.
-- Linux: reading a chat, changing a mute or setting up pushes no longer
-  freezes the app's windows while the desktop's notification service or
-  the push distributor is slow to answer or restarting.
-- Linux: after the desktop's notification service restarts, a click on
-  another app's notification no longer brings up another.im or opens a
-  chat, and another app's notification can no longer answer or decline a
-  call.
-- Windows: installing a newer version by hand over the old one keeps every
-  profile's "Start with Windows" as it was; it was removed, and the finish
-  page then ticked the box as on a first install.
-- Windows: another XMPP app chosen for xmpp: links keeps them, also when its
-  installer wrote the command with %ProgramFiles%, without quotes, or for
-  all users; another.im took them over.
-- Windows: the unread count on the taskbar button is a red disc on a clear
-  background, not on a black square.
-- Linux: launching the app with --background (the session's autostart, a
-  script) while it already runs, hidden in the tray or up only for a
-  push's notice, no longer brings its window up.
-- Linux: the main window is opaque under the system's title bar, and its
-  page is drawn opaque while maximised, full screen or tiled; the rounded
-  corners and shadow need it only while the window floats.
-  ANOTHERIM_OPAQUE=1 keeps it opaque always (square, no shadow), to compare
-  the CPU it uses at idle.
-- Linux: WebKit's damage setting reaches each window's page before the
-  page loads, so the header no longer blinks on a fast machine either.
-- Linux: a start for a push and a sign-in waiting for the browser no
-  longer wake the computer every second or twenty times a second.
-- A video call's last frames are no longer kept in memory after the call.
-- Windows: opening a link or a file no longer freezes the window while the
-  program for it starts (a browser starting cold, Photos, an Office file).
-- The account menu's and Settings' "Stickers…" is now "Stickers".
-- Settings' Link previews is one switch instead of the pick among "Never",
-  "Show received" and "Send and show": on, previews are shown and sent
-  (the old "Send and show"), off none; "Show received" reads as on.
-- "Use tags" in Settings' Appearance: off, the chat list has no tags tabs.
-- The details pane beside the chat is the theme's surface, as the chat list
-  and the chat header are; in Night it was a darker grey under its cards.
-- "No end-to-end encryption" is now "Not encrypted" (the padlock's hover
-  and menu, the contact card's tile, a room's details, the Encryption
-  information window).
-- The chat list header has no Tags button any more: the tags tabs are
-  on while Settings › Appearance › "Use tags" is on (the default). A
-  first tag is made from the All chats tab's menu (New tag…).
-- A second click on the chat header puts the contact info away again,
-  beside the chat or as a window.
-- The account row over the chat list hovers as the chat header does: no
-  colour, and the account and its status come up in the header's
-  popover after half a second instead of a tooltip. That popover no
-  longer tears while it fades in.
-- Settings' categories are now Accounts (was "Accounts & connection"),
-  Appearance, Chats, Calls, Notifications, Data and storage (was "Media and
-  storage"), Privacy and security and Advanced, then the version lines.
-  Data and storage holds the cards Network (the auto-downloads, mobile
-  data, Send files directly), Storage (the cache) and Backup; the
-  "Database" card is gone: its database and attachments encryption are an
-  Encryption card on Privacy and security, its log rows the Log card on
-  the new Advanced.
+Built on libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta2 (the next
+tackygram fetches stickers from any server).
+
+- Settings: the categories are Accounts (was "Accounts & connection"),
+  Appearance, Chats, Calls, Notifications, Data and storage (was "Media
+  and storage": the cards Network, Storage and Backup), Privacy and
+  security (with an Encryption card for the database and attachments)
+  and Advanced (the Log card); the "Database" card is gone. Link
+  previews is one switch instead of "Never", "Show received" and "Send
+  and show" (on = the old "Send and show"; "Show received" reads as on).
+  "Use tags" in Appearance hides the tags tabs.
+- Chat list and chat: no Tags button in the chat list header (a first
+  tag comes from the All chats tab's menu, New tag…); "Stickers…" is now
+  "Stickers"; "No end-to-end encryption" is now "Not encrypted"; a second
+  click on the chat header puts the contact info away; the account row
+  hovers as the chat header does, with its popover; the details pane is
+  the theme's surface; a refused notice reply goes back into the chat's
+  message field; notices show WebP chat pictures (macOS, Windows); a
+  video call's last frames are freed.
+- Linux: no freezes while the notification service or the push
+  distributor is slow; another app's notification no longer opens a
+  chat or answers a call after that service restarts; --background
+  keeps a running app hidden; the window is opaque where nothing is
+  drawn transparent (ANOTHERIM_OPAQUE=1 keeps it so); no header blink;
+  no wakeups every second in the push start and sign-in.
+- Windows: opening a link or a file no longer freezes the window; a
+  manual upgrade keeps "Start with Windows"; another app's xmpp: handler
+  is respected; the taskbar badge is a red disc; --profile instances keep
+  their own notifications; Windows Hello no longer slows each unlock; the
+  backend's C errors reach the log.
+- macOS: the shell log stays near a megabyte while running.
+- Android: a reply typed into a notice is kept until sent ("Sending: …");
+  a call ringing while the app is closed can be answered or declined
+  from the notice; notices and share targets come back after a screen
+  on without a lock; "Stay connected" no longer wakes the phone four
+  times a second; a share naming an unknown chat opens the chat picker.
 
 ## 0.8.0-beta1 — 2026-11-03
 

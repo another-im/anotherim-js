@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~beta2" date="2026-11-03" type="development">
+      <description>
+        <p>
+          The second beta of another.im 0.8, built on libtacky 1.2.0-beta2.
+          Simpler settings (Accounts, Data and storage, Advanced back with
+          the log), "Use tags" to hide the tags tabs, one switch for link
+          previews, and the fixes of the native shell review on Linux,
+          Windows, macOS and Android.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~beta1" date="2026-11-03" type="development">
       <description>
         <p>
