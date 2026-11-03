@@ -6,6 +6,27 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.8.0-beta3 — 2026-11-03
+
+Built on libtacky 1.2.0-beta3; pairs with tackygram 0.4.0-beta2.
+
+- Android: the phone's lock and unlock keep the connection: no
+  reconnect, contacts stay online, and a message sent right after the
+  unlock goes at once (libtacky).
+- Android: the network word is decided only once Android says whether
+  the app may use the new network, so no more online-then-offline
+  flap; one network watcher (the page's is off on Android).
+- Android: a room read on another device withdraws the phone's notice
+  for that room (libtacky's call tier hears XEP-0490).
+- Android: reconnects are far lighter: 3 IQs before the presence, no
+  duplicate disco requests, refused OMEMO bundles not fetched again for
+  a week (libtacky).
+- All platforms: contacts keep their last known presence, dimmed,
+  until fresh presence arrives after a reconnect.
+- All platforms: a dead link is found sooner (a stream-management probe
+  is answered only by bytes read after it), and the offline wait
+  redials after 5, 10 and 20 s (libtacky).
+
 ## 0.8.0-beta2 — 2026-11-03
 
 Built on libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta2 (the next

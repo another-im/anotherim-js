@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~beta3" date="2026-11-03" type="development">
+      <description>
+        <p>
+          The third beta of another.im 0.8, built on libtacky 1.2.0-beta3.
+          On Android the phone's lock and unlock keep the connection, and
+          reconnects are far lighter; contacts keep their last known
+          presence until fresh presence arrives, and a dead link is found
+          sooner.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~beta2" date="2026-11-03" type="development">
       <description>
         <p>
