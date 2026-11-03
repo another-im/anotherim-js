@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: reading a chat, changing a mute or setting up pushes no longer
+  freezes the app's windows while the desktop's notification service or
+  the push distributor is slow to answer or restarting.
+- Linux: after the desktop's notification service restarts, a click on
+  another app's notification no longer brings up another.im or opens a
+  chat, and another app's notification can no longer answer or decline a
+  call.
 - Windows: installing a newer version by hand over the old one keeps every
   profile's "Start with Windows" as it was; it was removed, and the finish
   page then ticked the box as on a first install.
