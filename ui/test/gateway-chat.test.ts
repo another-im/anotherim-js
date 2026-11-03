@@ -248,8 +248,8 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         const tile = q('.tiles .tile.encryption')!;
         expect(tile.classList.contains('gateway')).toBe(true);
         expect(tile.querySelector('.word')!.textContent).toBe('Not encrypted');
-        // A word as the others are, fitted with them (no two-line phrase any more).
-        expect(tile.querySelector('.word')!.classList.contains('long')).toBe(false);
+        // Kept out of the fitting: where the tile is narrow it wraps at its space, and the other tiles' words keep their size.
+        expect(tile.querySelector('.word')!.classList.contains('long')).toBe(true);
         expect(tile.querySelector('svg')!.dataset.icon).toBe('lockOpen');
         expect(tile.getAttribute('title')).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         tile.click();
