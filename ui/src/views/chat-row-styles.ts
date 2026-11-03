@@ -56,6 +56,12 @@ export const chatRowStyles = css`
 
     ${presenceTones}
 
+    /* The last known presence, while the session is not sure of it yet
+       (state/last-presence.ts): the same colour, dimmed. */
+    .face .dot--stale {
+        opacity: 0.45;
+    }
+
     /* The strip that names a run of rows in a list holding more than one
        kind: "Chats" over what a search matched by name, "Messages" over what
        it matched inside them, "Contacts" under the chats in the picker. */

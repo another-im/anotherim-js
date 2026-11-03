@@ -1189,6 +1189,8 @@ export class AimChatList extends LitElement {
         const peerRow = otr ? this.chats.find((x) => x.jid === peer && chatAcc(x, this.acc) === acc) : undefined;
         const presence = otr ? (c.presence ?? peerRow?.presence) : c.presence;
         const idleSince = otr ? (c.idle_since ?? peerRow?.idle_since) : c.idle_since;
+        // The last known presence while the session is not sure of it yet (state/last-presence.ts).
+        const stale = otr ? c.presence === undefined && !!peerRow?.presence_stale : !!c.presence_stale;
         const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone((this.store && !engaged ? gatewayShow(this.store, acc, peer, presence, idleSince) : undefined) ?? seenShow(presence, idleSince, Date.now(), engaged));
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
@@ -1247,7 +1249,7 @@ export class AimChatList extends LitElement {
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
                     ></aim-avatar>
-                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${presence ?? ''} title=${showText(presence)}></span>` : nothing}
+                    ${dot ? html`<span class="dot dot--${dot} ${stale ? 'dot--stale' : ''}" data-presence=${presence ?? ''} ?data-stale=${stale} title=${showText(presence)}></span>` : nothing}
                 </span>
                 <span class="who">
                     <span class="line">

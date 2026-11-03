@@ -110,12 +110,12 @@ const resource = (over: Partial<PeerResource> & Pick<PeerResource, 'resource'>):
 });
 
 /** The chat header over `peer`, with `store` behind it where a gateway must be known. */
-async function header(jid: string, peer: Partial<PeerPresenceState>, store?: Store) {
+async function header(jid: string, peer: Partial<PeerPresenceState>, store?: Store, row: Partial<ChatEntry> = {}) {
     const view = document.createElement('aim-chat-view') as AimChatView;
     if (store) view.store = store;
     view.acc = ACC;
     // A roster contact: the name line's dot is their online indicator, whatever the line says (2026-10-31).
-    view.chat = chatRow({ jid, name: 'Reed', source: 'roster' });
+    view.chat = chatRow({ jid, name: 'Reed', source: 'roster', ...row });
     view.messages = [];
     document.body.appendChild(view);
     await view.updateComplete;
@@ -180,6 +180,19 @@ describe('the chat header', () => {
         expect([away.text, away.dot, away.tone]).toEqual(['Not available', 'dot--busy', 'presence--busy']);
         const off = await header(REED, {});
         expect([off.text, off.dot, off.tone]).toEqual(['Not available', 'dot--off', 'presence--off']);
+    });
+
+    it('a presence the session is not sure of yet: the row’s last known one, dimmed, over the tracker’s offline (state/last-presence.ts)', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+        const kept = await header(REED, {}, undefined, { presence: 'dnd', presence_stale: true });
+        expect([kept.text, kept.dot, kept.tone]).toEqual(['Busy', 'dot--bad', 'presence--bad']);
+        expect(kept.line.classList.contains('presence--stale')).toBe(true);
+        expect(kept.view.shadowRoot!.querySelector('.title > .dot')!.classList.contains('dot--stale')).toBe(true);
+        // The tracker has heard them: its reading wins, nothing dimmed.
+        const fresh = await header(REED, { show: 'available', idleSince: ago(60_000), resources: [resource({ resource: 'phone', idleSince: ago(60_000) })] }, undefined, { presence: 'dnd', presence_stale: true });
+        expect([fresh.text, fresh.dot, fresh.tone]).toEqual(['Online', 'dot--good', 'presence--good']);
+        expect(fresh.line.classList.contains('presence--stale')).toBe(false);
     });
 
     it('Settings\' "Show status dots" off: no dot on the name line, the words unchanged; on again, the dot is back (the user, 2026-10-31)', async () => {

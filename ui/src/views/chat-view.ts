@@ -745,6 +745,12 @@ export class AimChatView extends LitElement {
                 color: var(--positive);
             }
 
+            /* The last known presence, the session not sure of it yet (state/last-presence.ts). */
+            .title > .dot--stale,
+            .presence--stale {
+                opacity: 0.45;
+            }
+
             .presence--recent {
                 color: var(--presence-recent);
             }
@@ -2430,7 +2436,7 @@ export class AimChatView extends LitElement {
 
     #presenceLine(chat: ChatEntry) {
         const line = this.#peerLine(chat);
-        return html`<span class="subject presence presence--${line.tone || 'off'}" data-line=${line.kind}>${line.text}</span>`;
+        return html`<span class="subject presence presence--${line.tone || 'off'} ${line.stale ? 'presence--stale' : ''}" data-line=${line.kind}>${line.text}</span>`;
     }
 
     /**
@@ -2442,7 +2448,10 @@ export class AimChatView extends LitElement {
      */
     #peerLine(chat: ChatEntry): PersonLine {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
-        const show = p ? p.show : (chat.presence ?? 'offline');
+        // The header's own reading says offline while the session is not
+        // sure yet; the row keeps the last known one then (state/last-presence.ts).
+        const stale = !!chat.presence_stale && (!p || p.show === 'offline');
+        const show = p && !stale ? p.show : (chat.presence ?? 'offline');
         // The idle time over the show, for the colour and, without a
         // status text, the words (XEP-0319, state/idle.ts).
         // The device used last leads (peer-presence.ts byLastInteraction), so
@@ -2464,7 +2473,7 @@ export class AimChatView extends LitElement {
         // status dots" turns it off here as in the chat list (the user,
         // 2026-10-31: "make status indicator in chat header bar also possible
         // to disable in settings as well as indicators in chat list").
-        return { ...line, dot: showStatusDots(this.store) && (line.dot || (chat.source === 'roster' && !gone)) };
+        return { ...line, stale, dot: showStatusDots(this.store) && (line.dot || (chat.source === 'roster' && !gone)) };
     }
 
     /**
@@ -4442,7 +4451,7 @@ function callOfflineTitle(state: string | undefined): string {
 
 /** The presence dot for a person's line, where the line has one (personLine's `dot`). */
 function presenceDot(line: PersonLine) {
-    return line.dot ? html`<span class="dot dot--${line.tone || 'off'}" aria-hidden="true"></span>` : nothing;
+    return line.dot ? html`<span class="dot dot--${line.tone || 'off'} ${line.stale ? 'dot--stale' : ''}" aria-hidden="true"></span>` : nothing;
 }
 
 /**

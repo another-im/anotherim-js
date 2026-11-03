@@ -37,6 +37,7 @@ import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
+import { LastPresence, takeLastPresence } from './last-presence.js';
 import { errorText } from './observable.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
@@ -248,6 +249,12 @@ export class Store {
      * catch-up) at most every `STEADY_MS` (state/batch.ts).
      */
     #rowsIn = new Batcher<string, IncomingRow>((batch) => this.#takeRows(batch), steadySchedule());
+    /**
+     * Each contact's last known presence, held on their row while the
+     * account's session is not sure of it yet (state/last-presence.ts): what
+     * the page kept before a lock's reload, then what the rows said.
+     */
+    #presence = new LastPresence((acc) => this.#presenceSettled(acc), takeLastPresence());
     #connected = new Set<(acc: string) => void>();
     /** Ears for a message sent from this device (`onSent`). */
     #sent = new Set<(acc: string, jid: string) => void>();
@@ -1399,7 +1406,7 @@ export class Store {
         const others = this.#state.chats.filter((c) => c.acc !== acc);
         const listed = this.#state.chatsListed;
         this.#patch({
-            chats: byActivity([...others, ...rows.map((r) => ({ ...r, acc }))]),
+            chats: byActivity([...others, ...rows.map((r) => this.#presence.take(acc, { ...r, acc }))]),
             chatsListed: listed.includes(acc) ? listed : [...listed, acc],
         });
     }
@@ -1858,6 +1865,7 @@ export class Store {
             const acc = str(args.acc);
             const state = str(args.state) as ConnState;
             const was = this.#state.connState[acc];
+            this.#presence.conn(acc, state);
             this.#patch({ connState: { ...this.#state.connState, [acc]: state } });
             // Only a session that came up is re-read. `conn pull State`
             // (every chat opened, `history.ts`) fires `connected` again for
@@ -1881,6 +1889,12 @@ export class Store {
         // the session's to retry and the corner bubble's to word (its
         // tooltip carries the reason); across the top in red it read as
         // the app's fault when the phone was merely offline (LIVENESS.md §9).
+        // Presence still coming in: a fresh session's flood is not over
+        // (state/last-presence.ts), whichever JID it is for.
+        this.#backend.on('presence', 'Changed', (args) => {
+            if (str(args.action) !== 'clear') this.#presence.heard(str(args.acc));
+        });
+
         this.#backend.on('conn', 'AuthError', (args) => {
             const acc = str(args.acc);
             const why = str(args.message) || str(args.condition) || str(args.reason) || 'AuthError';
@@ -2106,12 +2120,19 @@ export class Store {
         for (const r of batch.values()) {
             if ('gone' in r) continue;
             if (accountsKnown && !accounts.includes(r.acc)) continue;
-            chats.push(r);
+            chats.push(this.#presence.take(r.acc, r));
             landed++;
         }
         // A burst that came to nothing (a row that came and went) tells nobody.
         if (!landed && chats.length === held.length) return;
         this.#patch({ chats: byActivity(chats) });
+    }
+
+    /** `acc`'s session is sure of its presence now: a row still kept stale is offline. */
+    #presenceSettled(acc: string): void {
+        this.#rowsIn.flush();
+        const chats = this.#presence.settle(acc, this.#state.chats);
+        if (chats) this.#patch({ chats });
     }
 
     #patch(part: Partial<AppState>): void {

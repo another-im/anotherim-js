@@ -95,6 +95,8 @@ export interface PersonLine {
     tone: '' | 'good' | 'recent' | 'busy' | 'bad';
     /** Whether the presence dot leads the words. */
     dot: boolean;
+    /** The last known presence, the session not sure of it yet (state/last-presence.ts): drawn dimmed. */
+    stale?: boolean;
 }
 
 export function personLine(

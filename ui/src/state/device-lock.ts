@@ -7,6 +7,7 @@ import { attachDraftSync } from './draft-sync.js';
 import { androidCallbacks, androidShell } from './android-shell.js';
 import { inDesktopApp } from './desktop-key.js';
 import { keepNoticeContext } from './notice-context.js';
+import { keepLastPresence } from './last-presence.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
 
 /**
@@ -308,6 +309,8 @@ export class DeviceLock extends Observable {
 
     #mainClosed(store: Store): void {
         keepNoticeContext(store);
+        // The dots, for the reloaded page until its session is sure (state/last-presence.ts).
+        keepLastPresence(store.state.chats, store.state.activeAccount);
         // The desktop's XML console windows are windows of their own, and
         // show the stanzas of the messages: they go with the tier.
         if (inDesktopApp()) {
