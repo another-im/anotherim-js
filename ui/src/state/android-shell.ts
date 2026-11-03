@@ -56,6 +56,13 @@ export interface AndroidShell {
      * on an older shell.
      */
     metered?(): boolean;
+    /**
+     * Whether the shell's own network callback is registered and tells the
+     * backend `set_online`/`network_changed` itself (NetworkWatch.kt); then
+     * the page's engine does not say them too (state/shell.ts
+     * pageWatchesNetwork). Absent on an older shell.
+     */
+    networkWatched?(): boolean;
     /** The OAuth sign-in's redirect the browser came back with (`im.another.messenger:/oauth?…`), once, or ""; announced by `__anotherOAuthRedirect`. */
     takeOAuthRedirect(): string;
     // -- a share from another app (state/share-in.ts, ShareInbox.kt) --

@@ -105,6 +105,18 @@ class ShellBridgeTest {
     assertEquals(listOf("true"), answers("__anotherNotificationPermission"))
   }
 
+  // -- the network ------------------------------------------------------------------
+
+  @Test fun thePageIsToldWhetherTheShellSaysTheNetworkItself() {
+    // The activity registered NetworkWatch's callback: the page's WebView
+    // does not say online/offline as a second sender (state/shell.ts).
+    assertTrue(NetworkWatch.watching)
+    assertTrue(bridge.networkWatched())
+    // No callback (too many, the permission missing): the page's word is the one.
+    Robo.setStatic(NetworkWatch::class.java, "watching", false)
+    assertFalse(bridge.networkWatched())
+  }
+
   // -- push -----------------------------------------------------------------------
 
   @Test fun pushWithNoDistributorSaysSoAndTheKeysMapAndMutesReachTheirPlaces() {

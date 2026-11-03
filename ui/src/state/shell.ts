@@ -4,7 +4,7 @@ import { selection } from './selection.js';
 import { certificates } from './certificates.js';
 import { xmlConsoleDock } from './xml-console-dock.js';
 import { details } from './details.js';
-import { androidShell } from './android-shell.js';
+import { androidShell, type AndroidShell } from './android-shell.js';
 
 /**
  * The Android shell's back gesture (and button), answered by the page.
@@ -191,9 +191,27 @@ function tell(say: () => void): void {
 }
 
 /**
+ * Whether the page's own `online`/`offline` (installNetworkWatch) is to be
+ * said to the backend: not in the Android app whose shell watches the
+ * network itself (NetworkWatch.kt, `networkWatched`). There the WebView's
+ * word was a second sender of the same `set_online`, from an engine
+ * Android pauses in the background, so its events came late and out of
+ * step with the shell's: an `offline` arriving after the shell's `online`
+ * holds a session that has just reconnected (the round of 2026-11-03).
+ * A shell whose callback could not be registered still has the page's.
+ */
+export function pageWatchesNetwork(shell: Pick<AndroidShell, 'networkWatched'> | null): boolean {
+    try {
+        return shell?.networkWatched?.() !== true;
+    } catch {
+        return true;
+    }
+}
+
+/**
  * What the page's own engine knows about the network, for every host --
- * a browser, the desktop shell, the Android WebView (whose shell says it
- * to the backend itself, set_online being the same word twice): the
+ * a browser, the desktop shell, and the Android WebView only where its
+ * shell's network callback is not registered (pageWatchesNetwork): the
  * `online`/`offline` events as they come, and `navigator.onLine` once at
  * boot when it says offline (the default the sessions start from is
  * online, so saying so again would be noise). A browser's "online" can be

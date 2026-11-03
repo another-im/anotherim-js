@@ -8,7 +8,7 @@ import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
-import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
+import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
@@ -354,7 +354,7 @@ export async function main(): Promise<void> {
     // The page engine's own online/offline, read once the backend is up: an
     // offline start (a gap after an unlock, a handover, Doze) is said to it
     // then, never into a boot still under way.
-    if (!beside) installNetworkWatch(store);
+    if (!beside && pageWatchesNetwork(android)) installNetworkWatch(store);
     // `(N) another.im`: the tab's title, the desktop window's, and the
     // shell's launcher badge (state/unread.ts).
     installWindowTitle(unreadTotal(store));

@@ -28,6 +28,18 @@ package im.another.messenger
  * - changed: `network_changed` alone, when, already online, the default
  *   network is another one or has just been validated.
  *
+ * A new default network is decided on once Android has said all it says
+ * of it: its capabilities AND its blocked status. Since API 29 (minSdk is
+ * 30) a network's arrival is one bundle in this order -- onAvailable,
+ * onCapabilitiesChanged, onLinkPropertiesChanged, onBlockedStatusChanged
+ * (ConnectivityManager.NetworkCallback's four-argument onAvailable) -- so
+ * deciding at the capabilities took the network as unblocked for a moment:
+ * a hand-over to a network blocked for this app (cellular under Data
+ * Saver, any network in the background under Doze, app standby or
+ * Android 15's background restriction) said `online` and dialled, then
+ * `offline` a millisecond later; a hand-over to an unblocked one said its
+ * `network_changed` one callback early, before anything was known.
+ *
  * Plain JVM, no Android types (a network is its handle), so src/test runs
  * it as it runs Background.
  */
@@ -37,6 +49,8 @@ class NetworkState {
   private var network: Long? = null
   /** Whether capabilities have been heard for [network] yet (onAvailable comes before them). */
   private var known = false
+  /** Whether its blocked status has been heard yet (the last of the arrival's callbacks). */
+  private var blockedKnown = false
   private var internet = false
   private var validated = false
   private var blocked = false
@@ -48,14 +62,15 @@ class NetworkState {
 
   /** Online as the callbacks say it now. */
   val online: Boolean
-    @Synchronized get() = network != null && known && internet && !blocked
+    @Synchronized get() = network != null && known && blockedKnown && internet && !blocked
 
-  /** The default network is [net]: a new one starts unknown and unblocked, its capabilities follow. */
+  /** The default network is [net]: a new one starts unknown, its capabilities and blocked status follow. */
   @Synchronized
   fun available(net: Long): Say {
     if (net != network) {
       network = net
       known = false
+      blockedKnown = false
       internet = false
       validated = false
       blocked = false
@@ -75,6 +90,7 @@ class NetworkState {
   @Synchronized
   fun blocked(net: Long, isBlocked: Boolean): Say {
     if (net != network) available(net)
+    blockedKnown = true
     blocked = isBlocked
     return decide()
   }
@@ -85,6 +101,7 @@ class NetworkState {
     if (net != network) return Say.NOTHING
     network = null
     known = false
+    blockedKnown = false
     return decide()
   }
 
@@ -125,9 +142,10 @@ class NetworkState {
   }
 
   private fun decide(): Say {
-    // Between onAvailable and its capabilities nothing is known: wait for
-    // them rather than call a new network offline for a moment.
-    if (network != null && !known) return Say.NOTHING
+    // Between onAvailable and the last of its callbacks (the blocked
+    // status) nothing is known: wait for them rather than call a new
+    // network offline, or online, for a moment.
+    if (network != null && !(known && blockedKnown)) return Say.NOTHING
     val now = online
     val was = said
     val switched = now && saidFor != null && saidFor != network

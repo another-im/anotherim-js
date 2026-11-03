@@ -695,6 +695,14 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun metered(): Boolean = NetworkWatch.metered(this@MainActivity)
 
+    /**
+     * Whether NetworkWatch tells the backend the network itself: then the
+     * page does not say its WebView's online/offline as well (state/shell.ts
+     * pageWatchesNetwork) -- one sender of `set_online`, not two out of step.
+     */
+    @JavascriptInterface
+    fun networkWatched(): Boolean = NetworkWatch.watching
+
     // -- push (state/push.ts, the Android environment) -------------------------
 
     @JavascriptInterface
