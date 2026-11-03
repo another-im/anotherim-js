@@ -88,6 +88,20 @@ describe('the chat list header', () => {
         el.remove();
     });
 
+    it('has the chat header\'s hover: no colour, the row\'s words in the header\'s popover, not a native tooltip (2026-11-03)', async () => {
+        const { el } = await mounted();
+        const me = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
+        expect(me.hasAttribute('title')).toBe(false);
+        const pop = me.querySelector('.presence-pop')!;
+        expect(pop.getAttribute('role')).toBe('tooltip');
+        expect(pop.querySelector('.pop-jid')!.textContent).toBe('ann@another.im');
+        expect(pop.querySelector('.pop-line')!.textContent).toBe(me.querySelector('.heading .presence')!.textContent);
+        const text = [(el.constructor as unknown as { styles: unknown }).styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
+        expect(text).not.toMatch(/\.me:hover\s*[,{]/);
+        expect(text).toMatch(/\.me:hover \.presence-pop,\s*\.me:focus-visible \.presence-pop\s*\{[^}]*transition: opacity 120ms ease 500ms;/);
+        el.remove();
+    });
+
     it('opens the account menu from the row: Set status through XML console, then Change account, Disconnect and Log out', async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
@@ -100,7 +114,7 @@ describe('the chat list header', () => {
             'Calls',
             'Contacts',
             'Bookmarks',
-            'Stickers…',
+            'Stickers',
             'Service discovery',
             'XML console',
             'Change account',
@@ -140,10 +154,10 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it('has the gear, the glass, the tags button and the pencil, at the chat header tools\' size', async () => {
+    it('has the gear, the glass and the pencil, at the chat header tools\' size (no tags button since 2026-11-03)', async () => {
         const { el } = await mounted();
         const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
-        expect(tools.map((b) => (b.classList.contains('settings') ? 'gear' : b.classList.contains('find') ? 'find' : b.classList.contains('tags-toggle') ? 'tags' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['gear', 'find', 'tags', 'compose']);
+        expect(tools.map((b) => (b.classList.contains('settings') ? 'gear' : b.classList.contains('find') ? 'find' : b.classList.contains('tags-toggle') ? 'tags' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['gear', 'find', 'compose']);
         for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
         el.remove();
     });

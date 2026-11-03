@@ -147,7 +147,7 @@ describe('the room state line', () => {
     it('says what a room that cannot use OMEMO is missing', () => {
         const s = (over: Partial<OmemoRoomStatus>) => roomStateFrom(status(over));
         expect(roomEncryptionTitle(s({}))).toBe('Encrypted with OMEMO');
-        expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('No end-to-end encryption');
+        expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not encrypted');
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join this room, so/);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/needs a non-anonymous room/);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toMatch(
@@ -338,7 +338,7 @@ describe('the room\'s Encryption information window', () => {
         const { store, done } = await page(status({ eligible: false, enabled: false, reasons: ['anonymous'], members: [], member_list: 'none' }));
         const el = await info(store);
         const root = el.shadowRoot!;
-        expect(root.querySelector('.status .title')!.textContent).toBe('No end-to-end encryption');
+        expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
         expect(root.querySelector('.status .why')!.textContent).toMatch(/does not show its members' addresses/);
         expect(root.querySelector('.members')).toBeNull();
         el.remove();
@@ -417,17 +417,17 @@ describe("the members' cards", () => {
 describe('a gateway room', () => {
     const TG_WHY = 'This chat goes through the Telegram gateway at telegram.another.im.';
 
-    it("has the open padlock, saying No end-to-end encryption, and a menu with no OMEMO switch, naming the gateway", async () => {
+    it("has the open padlock, saying Not encrypted, and a menu with no OMEMO switch, naming the gateway", async () => {
         const { store, frames, lock, notice, redraw, done } = await page(undefined, GATEWAY_ROOM);
         await redraw();
         expect(omemoRooms(store).get(ACC, GATEWAY_ROOM)).toMatchObject({ known: true, eligible: false, enabled: false, reasons: ['gateway'] });
         expect(lock()!.classList.contains('lock--off')).toBe(true);
         expect(lock()!.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(lock()!.getAttribute('title')).toBe('No end-to-end encryption');
+        expect(lock()!.getAttribute('title')).toBe('Not encrypted');
         expect(notice()).toBeNull();
         lock()!.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('No end-to-end encryption');
+        expect(menu.title).toBe('Not encrypted');
         expect(menu.subtitle).toContain(TG_WHY);
         expect(menu.items.map((i) => i.label)).toEqual(['Encryption information…']);
         expect(menu.items.some((i) => i.toggle)).toBe(false);
@@ -442,7 +442,7 @@ describe('a gateway room', () => {
         await redraw();
         const el = await info(store, GATEWAY_ROOM);
         const root = el.shadowRoot!;
-        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('No end-to-end encryption');
+        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('Not encrypted');
         expect(root.querySelector('.status.gateway .why')!.textContent).toContain(TG_WHY);
         expect(root.querySelector('.members')).toBeNull();
         expect(root.querySelector('[data-group=omemo-mode]')).toBeNull();
@@ -462,7 +462,7 @@ describe('a gateway room', () => {
         await el.updateComplete;
         const row = el.shadowRoot!.querySelector<HTMLButtonElement>('.row-button.encryption-info')!;
         expect(row.classList.contains('off')).toBe(true);
-        expect(row.querySelector('.encryption-state')!.textContent).toBe('No end-to-end encryption');
+        expect(row.querySelector('.encryption-state')!.textContent).toBe('Not encrypted');
         el.remove();
         await done();
     });
@@ -486,7 +486,7 @@ describe('a gateway room', () => {
         await redraw();
         expect(omemoRooms(store).get(ACC, GATEWAY_ROOM)).toMatchObject({ known: true, eligible: false, enabled: false, reasons: ['gateway'], members: [] });
         expect(lock()!.classList.contains('lock--off')).toBe(true);
-        expect(lock()!.getAttribute('title')).toBe('No end-to-end encryption');
+        expect(lock()!.getAttribute('title')).toBe('Not encrypted');
         expect(frames('omemo', 'set_enabled').map((a) => [a.jid, !!a.value])).toEqual([[GATEWAY_ROOM, false]]);
         lock()!.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information…']);
@@ -496,7 +496,7 @@ describe('a gateway room', () => {
     it('leaves a room on another service alone', async () => {
         const { store, lock, done } = await page();
         expect(omemoRooms(store).gatewayOf(ACC, ROOM)).toBeNull();
-        expect(lock()!.getAttribute('title')).not.toBe('No end-to-end encryption');
+        expect(lock()!.getAttribute('title')).not.toBe('Not encrypted');
         await done();
     });
 });

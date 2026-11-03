@@ -72,10 +72,12 @@ afterEach(() => {
 });
 
 describe('the settings search', () => {
-    it('finds the accounts page by its 0.8 name, "Accounts & connection" (the user, 2026-11-02: "Rename")', async () => {
+    it('finds the accounts page by its name, "Accounts" (the user, 2026-11-03: "Accounts & connection -> rename to Accounts")', async () => {
         const { backend, root, el } = await prefsOf(true);
+        await search(el, 'accounts');
+        expect(shown(root).pages).toContain('Accounts');
         await search(el, 'connection');
-        expect(shown(root).pages).toContain('Accounts & connection');
+        expect(shown(root).pages).not.toContain('Accounts');
         await backend.stop();
     });
 
@@ -120,7 +122,7 @@ describe('the settings search', () => {
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'stickers');
             expect(shown(root).pages).toEqual(['Chats', 'Account settings']);
-            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers…']);
+            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers']);
             root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
@@ -182,20 +184,25 @@ describe('the settings search', () => {
         }
     });
 
-    it('finds what moved under its new place: database encryption on Media and storage, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+    it('finds what moved under its new place: database encryption on Privacy and security, the log on Advanced, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
+            // The user, 2026-11-03: the database encryption on Privacy and
+            // security, the backup on Data and storage, the log on Advanced.
             await search(el, 'database encryption');
-            expect(shown(root).pages).toEqual(['Media and storage']);
+            expect(shown(root).pages).toEqual(['Privacy and security']);
             expect(shown(root).rows).toContain('Database encryption');
-            // Media and storage's rows of 2026-11-01, and none of what went.
             await search(el, 'attachments encryption');
             expect(shown(root).rows).toEqual(['Attachments encryption']);
+            expect(shown(root).pages).toEqual(['Privacy and security']);
             await search(el, 'back up');
             expect(shown(root).rows).toEqual(['Back up…']);
+            expect(shown(root).pages).toEqual(['Data and storage']);
             await search(el, 'log level');
-            expect(shown(root).pages).toEqual(['Media and storage']);
-            for (const gone of ['keep attachments decrypted', 'advanced', 'diagnostics', 'copy all', 'sent-file']) {
+            expect(shown(root).pages).toEqual(['Advanced']);
+            await search(el, 'advanced');
+            expect(shown(root).pages).toEqual(['Advanced']);
+            for (const gone of ['keep attachments decrypted', 'diagnostics', 'copy all', 'sent-file']) {
                 await search(el, gone);
                 expect(shown(root).rows, gone).toEqual([]);
             }
@@ -203,7 +210,7 @@ describe('the settings search', () => {
             expect(shown(root).pages).toEqual(['Notifications']);
             expect(shown(root).rows).toEqual(['Combine notifications']);
             await search(el, 'auto-download');
-            expect(shown(root).pages).toEqual(['Chats', 'Media and storage']);
+            expect(shown(root).pages).toEqual(['Chats', 'Data and storage']);
             expect(shown(root).rows).toEqual(['Auto-download stickers', 'Auto-download from contacts']);
             await search(el, 'other servers');
             expect(shown(root).rows).toEqual([]);

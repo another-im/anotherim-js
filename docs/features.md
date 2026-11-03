@@ -88,10 +88,12 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 - Categories with search; Accounts first, the app's own certificates at
   the end of its page
-- Media and storage: Attachments (auto-download from contacts, largest
-  image, auto-download on mobile data on Android, send files directly,
-  cache limit and Clear cache for the sent-file copies) and Database
-  (database encryption, attachments encryption, the log file, backup)
+- Data and storage: Network (auto-download from contacts, largest image,
+  auto-download on mobile data on Android, send files directly), Storage
+  (cache limit and Clear cache for the sent-file copies) and Backup
+- Privacy and security: the privacy rules, then Encryption (database
+  encryption, attachments encryption)
+- Advanced: the log file and the log level
 - The app's and libtacky's version at the foot of the list, each copied
   with a tap
 

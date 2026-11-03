@@ -95,6 +95,15 @@ export function linkPreviewMode(settings: { get(key: string, dflt?: string): str
     return v === 'never' || v === 'always' ? v : 'sender';
 }
 
+/**
+ * Settings' one Link previews switch (the user, 2026-11-03: "should be only
+ * one switch"): on unless `never`, so a stored `sender` (the old Show
+ * received) stays on; the switch writes only `always` or `never`.
+ */
+export function linkPreviewsOn(settings: { get(key: string, dflt?: string): string } | undefined | null): boolean {
+    return linkPreviewMode(settings) !== 'never';
+}
+
 /** Whether tacky keeps history (`preserve_history`, on unless `0`). */
 export function preservesHistory(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(PRESERVE_HISTORY, '1') !== '0';
@@ -172,6 +181,12 @@ export const USE_THREADS = 'use_threads';
  * Our own account's dot is the connection's, and stays.
  */
 export const STATUS_DOTS = 'status_dots';
+/**
+ * The tags as tabs over the chat list (the user, 2026-11-03: "Remove "tag"
+ * button - add "Use tags" to Appearance in Settings"): `1` (the default)
+ * draws the tabs, `0` leaves them out and the list shows every chat.
+ */
+export const USE_TAGS = 'use_tags';
 /**
  * The network's mark on the picture of a contact who lives on another
  * network through a gateway -- Telegram's plane, Matrix's bracketed m --
@@ -253,6 +268,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
+    [USE_TAGS]: '1',
     [NETWORK_BADGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [CHATLIST_DIALOGS]: '1',
@@ -422,6 +438,11 @@ export function mobileEnter(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
 export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
+}
+
+/** Whether the chat list has its tags tabs (USE_TAGS). */
+export function useTags(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(USE_TAGS, DEFAULTS[USE_TAGS]!) !== '0';
 }
 
 /** Whether the pictures of contacts on another network wear its mark (NETWORK_BADGES). */

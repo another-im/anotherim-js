@@ -1016,7 +1016,7 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('No end-to-end encryption');
+        expect(menu.title).toBe('Not encrypted');
         expect(menu.subtitle).toContain("doesn't support OMEMO");
         expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
             ['OMEMO', false, true],
@@ -1026,7 +1026,7 @@ describe('<aim-chat-view> with the store', () => {
     });
 
     // The user, 2026-10-25, deciding against faking OMEMO through gateways: "yes, let's say about it".
-    it('draws a Telegram chat\'s padlock open, "No end-to-end encryption", with no encryption switch and no red rows', async () => {
+    it('draws a Telegram chat\'s padlock open, "Not encrypted", with no encryption switch and no red rows', async () => {
         const { store, view, frames, done } = await page(TELEGRAM_PEER);
         await settle();
         await settle();
@@ -1036,10 +1036,10 @@ describe('<aim-chat-view> with the store', () => {
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(lock.getAttribute('title')).toBe('No end-to-end encryption');
+        expect(lock.getAttribute('title')).toBe('Not encrypted');
         lock.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('No end-to-end encryption');
+        expect(menu.title).toBe('Not encrypted');
         expect(menu.subtitle).toBe(
             'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );
@@ -1074,7 +1074,7 @@ describe('<aim-chat-view> with the store', () => {
             expect(frames('disco', 'info')).toContainEqual({ acc: ACC, jid: GW });
             const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
             expect(lock.classList.contains('lock--off')).toBe(true);
-            expect(lock.getAttribute('title')).toBe('No end-to-end encryption');
+            expect(lock.getAttribute('title')).toBe('Not encrypted');
             // libtacky switched off to match, never on.
             expect(frames('omemo', 'set_enabled')).toContainEqual({ acc: ACC, jid: GW, value: 0 });
             expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
@@ -1475,7 +1475,9 @@ describe('<aim-chat-view> opening a chat', () => {
         expect(who().querySelector('.sr-only')?.textContent).toBe('Contact info');
         who().click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: PAVEL } });
-        store.ui.close();
+        // A second click puts it away (the user, 2026-11-03: "it does not close when we click again").
+        who().click();
+        expect(store.ui.state.sheets.some((s) => s.kind === 'contact-info')).toBe(false);
         await store.openChat(ROOM);
         await view.updateComplete;
         expect(who().title).toBe('Room info');

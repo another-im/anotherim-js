@@ -4,7 +4,8 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
-import { TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import { USE_TAGS } from '../src/state/preferences.js';
+import { tags, tagUnread } from '../src/state/tags.js';
 import { fakeBackend } from './fake-transport.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -16,8 +17,8 @@ import type { AimTagEditorSheet } from '../src/views/tag-editor-sheet.js';
 
 /*
  * The chat list's tags as the reader meets them (the user, 2026-10-26:
- * Telegram's folder tabs): the tags button beside the search glass, the
- * tab bar under the header, the tab menu, and the editor sheet. Over the
+ * Telegram's folder tabs): Settings' "Use tags", the tab bar under the
+ * header, the tab menu, and the editor sheet. Over the
  * mock backend, whose two sample tags are "Duck pond" (a roster group) and
  * "Work" (two chosen chats).
  */
@@ -64,30 +65,35 @@ async function editor(overlays: AimOverlays): Promise<AimTagEditorSheet> {
 }
 
 describe('the tag bar', () => {
-    it('is away until the tags button puts it out, and the button remembers it as a setting', async () => {
+    it('is out by default, has no button in the header, and goes while "Use tags" is off', async () => {
         const { store, list } = await opened();
-        expect(await bar(list)).toBeNull();
-        const button = root(list).querySelector<HTMLButtonElement>('.tags-toggle')!;
-        expect(button.getAttribute('aria-pressed')).toBe('false');
-        button.click();
-        expect(store.settings.get(TAGS_BAR)).toBe('1');
+        // The user, 2026-11-03: "Remove "tag" button - add "Use tags" to Appearance in Settings".
+        expect(root(list).querySelector('.tags-toggle')).toBeNull();
         const b = (await bar(list))!;
         expect(b).not.toBeNull();
-        expect(button.getAttribute('aria-pressed')).toBe('true');
         expect([...root(b).querySelectorAll('.tab')].map((x) => x.textContent!.trim().replace(/\s+\d+$/, ''))).toEqual([
             'All chats',
             'Duck pond',
             'Work',
         ]);
         expect(root(b).querySelector('.tab[data-tag="all"]')!.getAttribute('aria-selected')).toBe('true');
-        button.click();
-        expect(store.settings.get(TAGS_BAR)).toBe('0');
+        store.settings.set(USE_TAGS, '0');
+        expect(tags(store).barShown).toBe(false);
         expect(await bar(list)).toBeNull();
+        store.settings.set(USE_TAGS, '1');
+        expect(await bar(list)).not.toBeNull();
+    });
+
+    it('All chats keeps New tag… in its menu, so a first tag is made without the old button', async () => {
+        const { store, list } = await opened();
+        const b = (await bar(list))!;
+        root(b).querySelector('.tab[data-tag="all"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('New tag…');
     });
 
     it('narrows the list to the tag in front, and a search looks past it', async () => {
         const { store, list } = await opened();
-        tags(store).setBarShown(true);
+        store.settings.set(USE_TAGS, '1');
         const b = (await bar(list))!;
         const all = rowJids(list);
         expect(all.length).toBeGreaterThan(2);
@@ -95,11 +101,11 @@ describe('the tag bar', () => {
         await vi.waitFor(() => expect(tags(store).active).toBe('t0c0ffee0'));
         await list.updateComplete;
         expect(rowJids(list).sort()).toEqual(['nadia@example.org', 'tacky@conference.another.im'].filter((j) => all.includes(j)).sort());
-        // The bar away: no tag narrows anything, whatever is in front.
-        tags(store).setBarShown(false);
+        // "Use tags" off: no tag narrows anything, whatever is in front.
+        store.settings.set(USE_TAGS, '0');
         await list.updateComplete;
         expect(rowJids(list)).toEqual(all);
-        tags(store).setBarShown(true);
+        store.settings.set(USE_TAGS, '1');
         chatActions(store).setFilter('a');
         await list.updateComplete;
         expect(chatActions(store).chats(store.state.chats).length).toBeGreaterThanOrEqual(rowJids(list).length);
@@ -118,7 +124,7 @@ describe('the tag bar', () => {
 
     it('walks the tabs with the arrows, Home and End', async () => {
         const { store, list } = await opened();
-        tags(store).setBarShown(true);
+        store.settings.set(USE_TAGS, '1');
         const b = (await bar(list))!;
         const tablist = root(b).querySelector('[role="tablist"]')!;
         const key = (k: string) => tablist.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
@@ -134,7 +140,7 @@ describe('the tag bar', () => {
 
     it('offers only New tag on All chats, and Edit, the moves and Delete on a tag of one’s own', async () => {
         const { store, list } = await opened();
-        tags(store).setBarShown(true);
+        store.settings.set(USE_TAGS, '1');
         const b = (await bar(list))!;
         const menuOf = (id: string) => {
             root(b).querySelector(`.tab[data-tag="${id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
@@ -149,7 +155,7 @@ describe('the tag bar', () => {
 
     it('keeps a tab menu a long press opened while the finger is still down', async () => {
         const { store, list } = await opened();
-        tags(store).setBarShown(true);
+        store.settings.set(USE_TAGS, '1');
         const b = (await bar(list))!;
         root(b).querySelector('.tab[data-tag="t0badcafe"]')!.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
         await vi.waitFor(() => expect(store.ui.state.menu?.items.map((i) => i.label)).toContain('Edit tag…'));
@@ -169,7 +175,7 @@ describe('the tag bar', () => {
 
     it('deletes a tag once confirmed, and All chats comes to the front', async () => {
         const { store, list } = await opened();
-        tags(store).setBarShown(true);
+        store.settings.set(USE_TAGS, '1');
         const b = (await bar(list))!;
         tags(store).select('t0badcafe');
         root(b).querySelector('.tab[data-tag="t0badcafe"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));

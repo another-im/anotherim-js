@@ -6,7 +6,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { BOOK_URL, MOCK_LINK_PREVIEWS, TRAIL_URL } from '../src/protocol/mock/link-previews.js';
 import { Store } from '../src/state/store.js';
-import { DEFAULTS, LINK_PREVIEWS, linkPreviewMode } from '../src/state/preferences.js';
+import { DEFAULTS, LINK_PREVIEWS, linkPreviewMode, linkPreviewsOn } from '../src/state/preferences.js';
 import { decide } from '../src/state/links.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -23,7 +23,7 @@ import type { AimComposer } from '../src/views/composer.js';
 /*
  * Link previews (XEP-0511, #41): the card under a message's words, drawn only
  * from what the sender attached and never fetched; and the setting
- * `link_previews` (Never, Show received, Send and show) in Privacy and
+ * `link_previews` (one Link previews switch: on `always`, off `never`) in Privacy and
  * security.
  */
 
@@ -209,7 +209,16 @@ describe('the setting', () => {
         expect(linkPreviewMode(null)).toBe('sender');
     });
 
-    it('is a row in Privacy and security: Never, Show received, Send and show, with its privacy line', async () => {
+    it('is on unless never: a stored sender (the old Show received) stays on', () => {
+        const s = (v?: string) => ({ get: (_k: string, d = '') => v ?? d });
+        expect(linkPreviewsOn(s())).toBe(true);
+        expect(linkPreviewsOn(s('sender'))).toBe(true);
+        expect(linkPreviewsOn(s('always'))).toBe(true);
+        expect(linkPreviewsOn(s('never'))).toBe(false);
+        expect(linkPreviewsOn(null)).toBe(true);
+    });
+
+    it('is one switch in Privacy and security, with its privacy line: off writes never, on writes always', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -225,23 +234,25 @@ describe('the setting', () => {
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('privacy')}"]`)!.click();
         await el.updateComplete;
-        const sel = () => root.querySelector<HTMLSelectElement>('.privacy select[data-group="link-previews"]')!;
-        await vi.waitFor(() => expect(sel()).toBeTruthy(), WAIT);
-        const opts = [...sel().querySelectorAll('option')];
-        expect(opts.map((o) => [o.getAttribute('value'), o.textContent!.trim()])).toEqual([
-            ['never', 'Never'],
-            ['sender', 'Show received'],
-            ['always', 'Send and show'],
-        ]);
-        expect(sel().querySelector('option[selected]')?.getAttribute('value')).toBe('sender');
-        expect(sel().closest('.row')!.textContent).toContain('this device opens the page of a link you send, or of one you tap Show preview for');
-        expect(sel().closest('.row')!.textContent).toContain('never in secret chats');
-        sel().value = 'always';
-        sel().dispatchEvent(new Event('change'));
+        const sw = () => root.querySelector<HTMLButtonElement>('.privacy button.switch.link-previews')!;
+        await vi.waitFor(() => expect(sw()).toBeTruthy(), WAIT);
+        expect(root.querySelector('.privacy select[data-group="link-previews"]')).toBeNull();
+        expect(sw().getAttribute('aria-label')).toBe('Link previews');
+        // Unset is libtacky's `sender`: on.
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(sw().closest('.row')!.textContent).toContain('a link you send gets one: this device opens its page, so the site sees your address');
+        expect(sw().closest('.row')!.textContent).toContain('never in secret chats');
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet(LINK_PREVIEWS)).toBe('never');
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(await store.api.settingGet(LINK_PREVIEWS)).toBe('always');
-            expect(sel().querySelector('option[selected]')?.getAttribute('value')).toBe('always');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
         }, WAIT);
     });
 });

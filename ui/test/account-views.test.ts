@@ -98,7 +98,7 @@ describe('the account menu', () => {
             'Calls',
             'Contacts',
             'Bookmarks',
-            'Stickers…',
+            'Stickers',
             'Service discovery',
             'XML console',
             'Change account',
@@ -127,7 +127,7 @@ describe('the account menu', () => {
         // Bookmarks: the Contacts window on the rooms alone.
         items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT, only: 'rooms' } });
-        // Stickers…: the account's sticker packs.
+        // Stickers: the account's sticker packs.
         expect(items[6]).toMatchObject({ icon: 'sticker' });
         items[6]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });

@@ -153,7 +153,7 @@ describe("the encryption row's words", () => {
         const off = await mounted(PEOPLE, { omemo: { eligible: true, enabled: false } });
         await flush();
         await off.el.updateComplete;
-        expect(off.root.querySelector('.encryption-state')!.textContent).toBe('No end-to-end encryption');
+        expect(off.root.querySelector('.encryption-state')!.textContent).toBe('Not encrypted');
         expect(off.root.querySelector('.encryption-info')!.classList.contains('off')).toBe(true);
         document.body.innerHTML = '';
         const cannot = await mounted(PEOPLE, { omemo: { eligible: false, enabled: false, reasons: ['anonymous'] } });

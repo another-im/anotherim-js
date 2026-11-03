@@ -305,7 +305,7 @@ describe('a failed upload whose copy is gone', () => {
     });
 });
 
-describe('the cache rows on Media and storage', () => {
+describe('the cache rows on Data and storage', () => {
     async function prefs(transport: MockTransport) {
         const backend = new Backend(transport, { timeoutMs: 2000 });
         await backend.start();
@@ -337,11 +337,12 @@ describe('the cache rows on Media and storage', () => {
         await page.stop();
         const p = await prefs(transport);
         // What they take, in the row that clears them (the review of 2026-10-27).
-        const clear = () => p.root.querySelector('.attachments .clear-cache .sub')?.textContent?.trim();
-        expect(p.root.querySelector('.attachments .clear-cache .title')?.textContent?.trim()).toBe('Clear cache…');
+        const clear = () => p.root.querySelector('.cache .clear-cache .sub')?.textContent?.trim();
+        expect(p.root.querySelector('.cache .clear-cache .title')?.textContent?.trim()).toBe('Clear cache…');
         await until(() => clear() === '2 KB used');
-        // Last on the Attachments card: the limit, then Clear cache.
-        const rows = [...p.root.querySelectorAll('.attachments .rows > *')];
+        // The Storage card (the user, 2026-11-03): the limit, then Clear cache.
+        const rows = [...p.root.querySelectorAll('.cache .rows > *')];
+        expect(p.root.querySelector('.cache')!.getAttribute('aria-label')).toBe('Storage');
         expect(rows.at(-1)!.classList.contains('clear-cache')).toBe(true);
         const select = p.root.querySelector<HTMLSelectElement>('select[data-group="cache-limit"]')!;
         expect(rows.at(-2)!.contains(select)).toBe(true);

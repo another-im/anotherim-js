@@ -300,11 +300,12 @@ export function gatewayName(g: GatewayChat): string {
  * The padlock's words wherever its state is named: the chat header, its
  * menu, the Encryption information window, the contact card's tile, a
  * room's details (the user, 2026-10-26: "the padlock should say 'No
- * end-to-end encryption' and not 'Via Telegram'"). The network is named in
+ * end-to-end encryption' and not 'Via Telegram'"; 2026-11-03: "is TOOOOOO
+ * long - show just 'Not encrypted'"). The network is named in
  * the why (`gatewayCardText`, `gatewayExplanation`), not here.
  */
 export function gatewayLine(): string {
-    return t('No end-to-end encryption');
+    return t('Not encrypted');
 }
 
 /** The chat's closable card: "Messages go through the Telegram gateway and are not end-to-end encrypted". */

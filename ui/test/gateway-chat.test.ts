@@ -52,7 +52,7 @@ describe('gatewayFor', () => {
         expect(tg).toEqual({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' });
         expect(gatewayName(tg)).toBe('Telegram');
         // The padlock's words name no network (the user, 2026-10-26); the why does.
-        expect(gatewayLine()).toBe('No end-to-end encryption');
+        expect(gatewayLine()).toBe('Not encrypted');
         expect(gatewayCardText(tg)).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         expect(gatewayExplanation(tg)).toBe(
             'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
@@ -243,12 +243,12 @@ async function encryptionWindow(store: Store, jid: string) {
 }
 
 describe('<aim-contact-info> for someone behind a gateway', () => {
-    it('says "No end-to-end encryption" on the Encryption tile, naming Telegram in its hover, and its window explains instead of listing devices', async () => {
+    it('says "Not encrypted" on the Encryption tile, naming Telegram in its hover, and its window explains instead of listing devices', async () => {
         const { store, el, q } = await mounted(entry(TG, '911323'));
         const tile = q('.tiles .tile.encryption')!;
         expect(tile.classList.contains('gateway')).toBe(true);
-        expect(tile.querySelector('.word')!.textContent).toBe('No end-to-end encryption');
-        // On its lines from the start, shrinking no other tile's word.
+        expect(tile.querySelector('.word')!.textContent).toBe('Not encrypted');
+        // Kept out of the fitting: where the tile is narrow it wraps at its space, and the other tiles' words keep their size.
         expect(tile.querySelector('.word')!.classList.contains('long')).toBe(true);
         expect(tile.querySelector('svg')!.dataset.icon).toBe('lockOpen');
         expect(tile.getAttribute('title')).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
@@ -258,7 +258,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
 
         const w = await encryptionWindow(store, TG);
         const root = w.shadowRoot!;
-        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('No end-to-end encryption');
+        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('Not encrypted');
         expect(root.querySelector('.status.gateway .why')!.textContent).toContain('the Telegram gateway at telegram.another.im');
         expect(root.querySelector('aim-trust-list')).toBeNull();
         w.remove();
@@ -266,7 +266,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
 
     it('says the same for a Matrix user, naming Matrix in its hover', async () => {
         const { el, q } = await mounted(entry(MX, 'alice'));
-        expect(q('.tile.encryption .word')!.textContent).toBe('No end-to-end encryption');
+        expect(q('.tile.encryption .word')!.textContent).toBe('Not encrypted');
         expect(q('.tile.encryption')!.getAttribute('title')).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
         el.remove();
     });
@@ -279,7 +279,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.example.net' }]);
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
         await redraw();
-        expect(q('.tile.encryption .word')!.textContent).toBe('No end-to-end encryption');
+        expect(q('.tile.encryption .word')!.textContent).toBe('Not encrypted');
         el.remove();
     });
 

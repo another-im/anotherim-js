@@ -269,6 +269,15 @@ export class AimSheet extends LitElement {
                 border: 0;
                 box-shadow: none;
             }
+
+            /* A page of cards on the window colour (--sheet-body) is a
+               modal's: beside the chat the column is the chat's surface,
+               cards and all, as the list and the chat header are (the
+               user, 2026-11-03: "the side bar window does not match the
+               theme"; Night's --background was a darker grey under it). */
+            :host([inline]) .body {
+                background: transparent;
+            }
         `,
     ];
 

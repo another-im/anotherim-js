@@ -33,7 +33,7 @@ import './quiet-actions.js';
  * The rest of an account is the account menu's own: My profile (the
  * picture, the name, the vCard, the people directory listing, the devices
  * it is online on, Encryption for its OMEMO keys and devices, More's
- * Connection info), Stickers…, Contacts, Calls and Service discovery (the
+ * Connection info), Stickers, Contacts, Calls and Service discovery (the
  * gateways to other networks among it).
  *
  * `card` names one of the page's cards (`accountCards`): the page opens

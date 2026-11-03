@@ -887,7 +887,7 @@ export class AimMucDetails extends LitElement {
               : st.enabled
                 ? t('Encrypted with OMEMO')
                 : st.eligible
-                  ? t('No end-to-end encryption')
+                  ? t('Not encrypted')
                   : t('Not end-to-end encrypted: this room cannot use OMEMO');
         const off = st.known && !st.enabled;
         return html`<button

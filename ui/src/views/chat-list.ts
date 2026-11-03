@@ -238,11 +238,6 @@ export class AimChatList extends LitElement {
                 margin-inline-start: auto;
             }
 
-            /* The tags button lit while the tag bar is out. */
-            header .tags-toggle[aria-pressed='true'] {
-                color: var(--accent);
-            }
-
             @media (min-width: 721px) {
                 aim-window-controls[side='end'] {
                     display: none;
@@ -286,11 +281,68 @@ export class AimChatList extends LitElement {
                 font: inherit;
                 text-align: left;
                 cursor: pointer;
+                position: relative;
             }
 
-            .me:hover,
+            /* The chat header's name button's ways (chat-view.ts .who-button;
+               the user, 2026-11-03: "unify all hover effects ... use like
+               chat header bar"): no colour on a hover, the keyboard's focus
+               keeps its mark, and what the row's tooltip said comes up as
+               the header's popover, after the same half second. */
             .me:focus-visible {
                 background: var(--menu-hover);
+            }
+
+            /* As chat-view.ts .presence-pop, without the tearing: only the
+               opacity fades, on a layer of its own; visibility flips at
+               once; nothing in it takes the pointer. */
+            .me .presence-pop {
+                display: grid;
+                gap: 6px;
+                visibility: hidden;
+                opacity: 0;
+                pointer-events: none;
+                will-change: opacity;
+                transform: translateZ(0);
+                contain: paint;
+                position: absolute;
+                top: calc(100% + 2px);
+                left: 44px;
+                z-index: 20;
+                width: max-content;
+                min-width: 180px;
+                max-width: min(360px, calc(100vw - 64px));
+                padding: 8px 10px;
+                border-radius: var(--radius-card);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+                color: var(--text-primary);
+                box-shadow: var(--shadow-sheet);
+                text-align: left;
+                font-weight: 400;
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+            }
+
+            @media (max-width: 720px) {
+                .me .presence-pop {
+                    left: 0;
+                }
+            }
+
+            .me:hover .presence-pop,
+            .me:focus-visible .presence-pop {
+                visibility: visible;
+                opacity: 1;
+                transition: opacity 120ms ease 500ms;
+            }
+
+            .me .pop-jid {
+                display: block;
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .me:focus-visible {
@@ -852,7 +904,6 @@ export class AimChatList extends LitElement {
             <button
                 class="me"
                 data-window-drag-through
-                title=${`${acc} \u2014 ${line}`}
                 aria-haspopup="menu"
                 @click=${this.#meMenu}
                 @contextmenu=${this.#meAux}
@@ -878,6 +929,9 @@ export class AimChatList extends LitElement {
                     </span>
                 </span>
                 <span class="sr-only">${t('Accounts')}</span>
+                ${acc
+                    ? html`<span class="presence-pop" role="tooltip"><span class="pop-jid">${acc}</span><span class="pop-line">${line}</span></span>`
+                    : nothing}
             </button>
             <button class="tool settings" title=${t('Settings')} @click=${this.#settings}>
                 ${icon('settings', 18)}<span class="sr-only">${t('Settings')}</span>
@@ -885,16 +939,6 @@ export class AimChatList extends LitElement {
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
                 ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
             </button>
-            ${store
-                ? html`<button
-                      class="tool tags-toggle"
-                      title=${t('Tags')}
-                      aria-pressed=${tags(store).barShown ? 'true' : 'false'}
-                      @click=${this.#toggleTags}
-                  >
-                      ${icon('tags', 18)}<span class="sr-only">${t('Tags')}</span>
-                  </button>`
-                : nothing}
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
@@ -1363,17 +1407,10 @@ export class AimChatList extends LitElement {
         return !this.acc || this.barShown || this.searching || this.filter !== '';
     }
 
-    /** Whether the tag bar is drawn: its button has it out, and there is an account to list. */
+    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), and there is an account to list. */
     get #tagsShown(): boolean {
         return !!this.store && !!this.acc && tags(this.store).barShown;
     }
-
-    /** The tags button: the tag bar out or away, as the glass does the search row; kept for the next start. */
-    #toggleTags = () => {
-        if (!this.store) return;
-        const ctl = tags(this.store);
-        ctl.setBarShown(!ctl.barShown);
-    };
 
     #openSearch = async () => {
         const show = !this.#searchShown;

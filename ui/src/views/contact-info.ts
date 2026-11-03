@@ -465,7 +465,9 @@ export class AimContactInfo extends LitElement {
                 line-height: 1.15;
             }
 
-            /* A phrase on its lines at its spaces and hyphens, a word broken only where it cannot fit. */
+            /* The gateway's "Not encrypted": on one line where the tile has
+               room, else on its lines at its space, and never shrinking the
+               other tiles' words. */
             .tile .word.long {
                 overflow-wrap: break-word;
                 hyphens: manual;
@@ -787,7 +789,7 @@ export class AimContactInfo extends LitElement {
      * than losing its end.
      */
     #fitWords() {
-        // A phrase rather than a word ("No end-to-end encryption") is on two lines from the start, and shrinks no other.
+        // "Not encrypted" (a gateway's chat) wraps at its space where it does not fit, and shrinks no other.
         const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
         if (!words.length) return;
         for (const w of words) {
@@ -909,7 +911,7 @@ export class AimContactInfo extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
-        // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
+        // Through a gateway: "Not encrypted", the hover naming the network, and the window says why there are no keys.
         const through = encryptionGateway(this.store, this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),

@@ -30,7 +30,7 @@ const OWN = [
     'Calls',
     'Contacts',
     'Bookmarks',
-    'Stickers…',
+    'Stickers',
     'Service discovery',
     'XML console',
     'Change account',

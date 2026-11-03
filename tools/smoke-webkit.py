@@ -379,7 +379,7 @@ def HISTORY_TYPE(text):
     return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
 
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
-# Media and storage's Database card: its encryption switch and the attachments'.
+# Privacy and security's Encryption card: its encryption switch and the attachments'.
 DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
 ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
@@ -591,7 +591,11 @@ SCREENS = [
         OPEN_PAVEL,
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
-        ('the list header is as tall as the chat header', f"Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1"),
+        # The tags tabs, drawn under the title while "Use tags" is on (the
+        # user, 2026-11-03: the tags button gone for that switch), are a row
+        # of their own, as the search row is; the header without them is the
+        # chat header's height.
+        ('the list header is as tall as the chat header, the tags tabs aside', f"(() => {{ const b = {LIST}.querySelector('header aim-tag-bar'); const cs = b && getComputedStyle(b); const tabs = b ? b.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) : 0; return Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - tabs - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1; }})()"),
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass brings it back, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
@@ -2375,19 +2379,23 @@ SCREENS = [
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"night\"]').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
-        # Media and storage (the user, 2026-11-01): Attachments, then Database.
+        # Data and storage (the user, 2026-11-03): Network, then Backup (a
+        # browser keeps no cache); the encryption on Privacy and security.
+        ('Data and storage is the Network and Backup cards, no encryption', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Network,Backup' && !{PREFS}.querySelector('.attachments-encryption, .db-encryption, .keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
+        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         # The browser's plaintext store holds Attachments encryption off (the
         # user, 2026-11-02: "unencrypted database means attachment encryption
         # makes no sense because the decryption key for OMEMO file is in plain sqlite").
-        ('Media and storage is two cards, Attachments and Database, Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Media and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Attachments,Database' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
-        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
-        ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
+        ('Privacy and security is the Privacy and Encryption cards, Attachments encryption held off on the plaintext store', f"[...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,Encryption' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"advanced\"]').click()",
+        ('Advanced is the Log card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Log' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
-        ('the dialog names seven categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 7 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 7 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
+        ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 8 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 8 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
-        ('the two version lines at the foot of the side, dim and small, no Advanced', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.side .version-lines .version-line')]; const side = {PREFS}.querySelector('.side').getBoundingClientRect(); const last = l.at(-1).getBoundingClientRect(); return l.length === 2 && /^anotherim-js \\S+ \\(browser\\)$/.test(l[0].textContent.trim()) && /^libtacky /.test(l[1].textContent.trim()) && side.bottom - last.bottom < 60 && parseFloat(getComputedStyle(l[0]).fontSize) < 15 && !{PREFS}.querySelector('.nav-item[data-section=\"advanced\"]'); }})()"),
+        ('the two version lines at the foot of the side, dim and small, under Advanced', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.side .version-lines .version-line')]; const side = {PREFS}.querySelector('.side').getBoundingClientRect(); const last = l.at(-1).getBoundingClientRect(); return l.length === 2 && /^anotherim-js \\S+ \\(browser\\)$/.test(l[0].textContent.trim()) && /^libtacky /.test(l[1].textContent.trim()) && side.bottom - last.bottom < 60 && parseFloat(getComputedStyle(l[0]).fontSize) < 15 && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.nav-item[data-section=\"advanced\"]').getBoundingClientRect().bottom; }})()"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
@@ -2396,7 +2404,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('the Privacy card has a heading', f"!!{PREFS}.querySelector('.card.privacy > header h3')"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
-        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
         ('Calls is one card: the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && {PREFS}.querySelectorAll('.pane .card').length === 1"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
@@ -2406,15 +2414,15 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
+        ('the list names eight categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
         ('the two version lines under the list, the app\'s then libtacky\'s', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.settings > .version-lines .version-line')]; return l.length === 2 && l[0].classList.contains('app-version') && l[1].classList.contains('tacky-version') && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.categories').getBoundingClientRect().bottom; }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
-        ('Accounts & connection opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts & connection' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
+        ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -2460,8 +2468,8 @@ SCREENS = [
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
     for theme in ('night', 'day')
 ] + [
-    # Settings › Media and storage's Database card (About until 2026-11-01,
-    # Privacy and security until 2026-10-27) over the stand-in keyring: encrypted at start, the status
+    # Settings › Privacy and security's Encryption card (since 2026-11-03;
+    # Media and storage's Database card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status
     # line per platform; with no keyring, said so, the switch off and held:
     # no passphrase is offered (the user, 2026-10-25, again 2026-11-02).
     (f'settings database encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
@@ -2470,10 +2478,10 @@ SCREENS = [
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
          f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files on this device/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
         "anotherim.store.ui.cancelDialog()",
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
-        ('the status line says where the key is kept, in its Database encryption row on the Database card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Database' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
+        ('the status line says where the key is kept, in its Database encryption row on the Encryption card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Encryption' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         # One switch (the user, 2026-11-02: "optional setting that disable
         # encryption after a confirmation"): on where the store is encrypted,
         # off and held with no keyring, where nothing could keep the key.
@@ -2522,7 +2530,7 @@ SCREENS = [
     # files are decrypted in the background; on again is the Encrypt it was,
     # and attachment encryption is back on.
     (f'settings database decrypt {kind}{" day" if theme == "day" else ""}', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         ('encrypted at start, its switch on', f"anotherim.store.state.storageStatus === 'unlocked' && {DB_SWITCH}.getAttribute('aria-checked') === 'true' && !{DB_SWITCH}.disabled"),
         f"{DB_SWITCH}.click()",
@@ -2544,18 +2552,18 @@ SCREENS = [
     # decrypted in the background; the database's switch is off and held,
     # its reason said, and no passphrase is offered (the user, 2026-11-02).
     ('settings database plaintext browser', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
         ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
         ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
     ], '&browser'),
     ('settings database plaintext browser phone', 380, 760, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{DB_SWITCH}.click()",
         ('the confirm is up', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?'"),
         f"{HISTORY_DLG}.querySelector('.cancel').click()",
@@ -2564,7 +2572,7 @@ SCREENS = [
     # A decrypt the store refuses (`?decrypt=fail`, a staging out of room):
     # nothing changes, and the card says why.
     ('settings database decrypt fails', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{DB_SWITCH}.click()",
         f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Turn off').click()",
         ('the store stays encrypted, the choice undone', f"anotherim.store.state.storageStatus === 'unlocked' && anotherim.store.settings.get('store_plain') === '0' && {DB_SWITCH}.getAttribute('aria-checked') === 'true'"),
@@ -2604,8 +2612,8 @@ def settings_shots(pages):
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === '{page}'"),
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
-                # Media and storage with the apps' sent-file copies (`?uploads`): the cache rows last on Attachments.
-                *([('Cache limit and Clear cache last on Attachments', f"[...{PREFS}.querySelectorAll('.attachments .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
+                # Data and storage with the apps' sent-file copies (`?uploads`): the cache rows on Storage.
+                *([('Cache limit and Clear cache on Storage', f"[...{PREFS}.querySelectorAll('.cache .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
         # Appearance with another accent: the pastel purple, made readable
         # for the theme (state/accent.ts).
@@ -2630,7 +2638,7 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage'])
+SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced'])
 
 # Settings, Notifications (the user, 2026-10-12: Sound and throttling;
 # #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a
@@ -2873,10 +2881,10 @@ def account_screens(theme):
         # browser tab, so no Open new window after Change account here).
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status through XML console with Calls above Contacts, a line, Change account, Disconnect, Log out; no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers…|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
+            ('Set status through XML console with Calls above Contacts, a line, Change account, Disconnect, Log out; no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
             ('no account, no Night mode; only Change account wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 1 && {MENU}.querySelector('.more-mark').closest('button.item').querySelector('.label').textContent.trim() === 'Change account' && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
-            ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
+            ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
             ('My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Calls') === 'call' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Service discovery').click()",
@@ -2899,10 +2907,10 @@ def account_screens(theme):
             "",
             ('a click opens Settings, no menu', f"!{MENU} && anotherim.store.ui.state.sheets.at(-1)?.kind === 'preferences' && !!{OVERLAYS}.querySelector('aim-preferences')"),
         ], '', None, theme),
-        # Stickers… left Settings' Appearance for here (2026-10-27).
+        # Stickers left Settings' Appearance for here (2026-10-27).
         (f'account menu stickers {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers…').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers').click()",
             "",
             ("the account menu's Stickers opens the account's sticker packs", f"(() => {{ const s = {OVERLAYS}.querySelector('aim-sticker-packs-sheet'); return !!s && !!s.shadowRoot.querySelector('aim-sheet') && !{MENU}; }})()"),
         ], '', None, theme),
@@ -2915,11 +2923,11 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'account menu stickers phone {theme}', 360, 760, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('the menu with Stickers fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight && [...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Stickers…'); }})()"),
+            ('the menu with Stickers fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight && [...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Stickers'); }})()"),
         ], '', None, theme),
         (f'stickers phone {theme}', 360, 760, [
             f"{LIST}.querySelector('.title .me').click()",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers…').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Stickers').click()",
             "",
             ('the packs over the whole phone, nothing sideways', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-sticker-packs-sheet'); const b = s && s.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!b && b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme),
@@ -3668,7 +3676,7 @@ SCREENS += review_screens('night') + review_screens('day')
 # gateway from matrix gateway?"; 2026-10-26: "the padlock should say 'No
 # end-to-end encryption' and not 'Via Telegram'"): the mock's Mari Kask is
 # a Telegram user at telegram.another.im. Her contact card's Encryption
-# tile says "No end-to-end encryption", its hover naming Telegram, and
+# tile says "Not encrypted", its hover naming Telegram, and
 # opens the why in place of a device list; the chat's padlock is the open
 # one in the same words, its menu with no OMEMO switch under the why
 # naming the gateway; no red rows, no keys to review; the closable card
@@ -3680,7 +3688,7 @@ SCREENS += review_screens('night') + review_screens('day')
 # details' row. In Night and Day, at a desktop's width and a phone's.
 TG_PEER = '100200300@telegram.another.im'
 TG_ROOM = '-1001234567@telegram.another.im'
-NO_E2E = 'No end-to-end encryption'
+NO_E2E = 'Not encrypted'
 TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
           'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
 TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
@@ -3696,7 +3704,7 @@ def gateway_screens(theme, width=1100):
         (f'gateway contact {theme}{phone}', width, 720, [
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
             "",
-            ('the Encryption tile says No end-to-end encryption under an open padlock, its hover naming Telegram', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === {NO_E2E!r} && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === {TG_CARD!r}; }})()"),
+            ('the Encryption tile says Not encrypted under an open padlock, its hover naming Telegram', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === {NO_E2E!r} && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === {TG_CARD!r}; }})()"),
             ('its words are whole, inside the tile, on no more than three lines', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); const w = t.querySelector('.word'); const r = w.getBoundingClientRect(); const b = t.getBoundingClientRect(); return w.scrollWidth <= w.clientWidth + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5 && r.height <= 3 * 1.3 * parseFloat(getComputedStyle(w).fontSize); }})()"),
             ('the other tiles keep their size: Message is not shrunk for it', f"getComputedStyle({CI}.querySelector('.tile.message .word')).fontSize === getComputedStyle({CI}.querySelector('.tile.message')).fontSize"),
             ('the tiles are one height', f"new Set([...{CI}.querySelectorAll('.tiles .tile')].map((t) => Math.round(t.getBoundingClientRect().height))).size === 1"),
@@ -3711,7 +3719,7 @@ def gateway_screens(theme, width=1100):
         (f'gateway chat {theme}{phone}', width, 720, [
             f"localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('{TG_PEER}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the padlock is the open one, saying No end-to-end encryption', GATEWAY_LOCK),
+            ('the padlock is the open one, saying Not encrypted', GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             ('no red row, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
             ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === {TG_CARD!r} && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
@@ -3724,7 +3732,7 @@ def gateway_screens(theme, width=1100):
             f"anotherim.store.openChat('{TG_ROOM}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             "void 0",
-            ("the Telegram group's padlock is the open one, saying No end-to-end encryption", GATEWAY_LOCK),
+            ("the Telegram group's padlock is the open one, saying Not encrypted", GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             f"{LOCK}.click()",
             ('its menu has no OMEMO switch, only the window, under the why', GATEWAY_MENU),
@@ -3737,7 +3745,7 @@ def gateway_screens(theme, width=1100):
             "void 0",
             f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: '{TG_ROOM}' }})",
             "void 0",
-            ("its details' encryption row says No end-to-end encryption by the open padlock", f"(() => {{ const r = {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info'); return !!r && r.classList.contains('off') && r.querySelector('.encryption-state').textContent.trim() === {NO_E2E!r} && !!r.querySelector('svg[data-icon=lockOpen]'); }})()"),
+            ("its details' encryption row says Not encrypted by the open padlock", f"(() => {{ const r = {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info'); return !!r && r.classList.contains('off') && r.querySelector('.encryption-state').textContent.trim() === {NO_E2E!r} && !!r.querySelector('svg[data-icon=lockOpen]'); }})()"),
             ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
         ], '', None, theme),
     ]
@@ -4587,11 +4595,12 @@ SCREENS += typing_screens('night') + typing_screens('day')
 
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
-# 2026-10-26: Telegram's folder tabs): the tags button puts the tab bar out
-# under the header, All chats and the mock's two tags, the one in front
-# underlined; a tag narrows the rows; a tab's menu; and the editor sheet,
-# at desk and phone width.
-TAGS = "anotherim.store.feature('tags', () => null)"
+# 2026-10-26: Telegram's folder tabs): the tab bar under the header while
+# Settings' Appearance "Use tags" is on (the default; the tags button gone
+# for that switch, the user, 2026-11-03), All chats and the mock's two
+# tags, the one in front underlined; a tag narrows the rows; a tab's menu,
+# All chats' with New tag…; "Use tags" off, no tabs row; and the editor
+# sheet, at desk and phone width.
 TAGBAR = f"{LIST}.querySelector('aim-tag-bar')"
 TAGTABS = f"[...{TAGBAR}.shadowRoot.querySelectorAll('.tab')]"
 TAGED = sheet('aim-tag-editor-sheet')
@@ -4600,7 +4609,7 @@ TAGED = sheet('aim-tag-editor-sheet')
 def tag_screens(theme):
     sfx = '' if theme == 'night' else ' day'
     bar_checks = [
-        ('the tags button is pressed', f"{LIST}.querySelector('.tags-toggle').getAttribute('aria-pressed') === 'true'"),
+        ('no tags button: the tabs are drawn while "Use tags" is on', f"!{LIST}.querySelector('.tags-toggle') && !!{TAGBAR}"),
         ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
         ('All chats first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work'"),
         ('the bar does not push the list sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
@@ -4608,7 +4617,7 @@ def tag_screens(theme):
     return [
         (f'tags{sfx}', 1100, 720, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            f"{LIST}.querySelector('.tags-toggle').click()",
+            "anotherim.store.settings.set('use_tags', '1')",
             *bar_checks,
             f"{TAGTABS}[2].click()",
             ('Work is in front, underlined in the accent', f"(() => {{ const t = {TAGTABS}[2]; const u = getComputedStyle(t, '::after'); return t.getAttribute('aria-selected') === 'true' && u.content !== 'none' && u.backgroundColor === getComputedStyle(t).color; }})()"),
@@ -4616,15 +4625,30 @@ def tag_screens(theme):
         ], '', None, theme),
         (f'tags menu{sfx}', 1100, 720, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            f"{TAGS}.setBarShown(true)",
+            "anotherim.store.settings.set('use_tags', '1')",
+            f"{TAGTABS}[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
+            ('All chats\' menu makes the first tag', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'New tag…'"),
+            "anotherim.store.ui.closeMenu()",
             f"{TAGTABS}[1].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
             ('the tab menu edits, moves, deletes and makes', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Edit tag…|Move right|Delete tag…|New tag…'"),
         ], '', None, theme),
         (f'tags phone{sfx}', 380, 760, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            f"{TAGS}.setBarShown(true)",
+            "anotherim.store.settings.set('use_tags', '1')",
             *bar_checks,
             ('the tabs fit a phone or scroll in the bar alone', f"(() => {{ const l = {TAGBAR}.shadowRoot.querySelector('[role=tablist]'); return getComputedStyle(l).overflowX === 'auto' && document.documentElement.scrollWidth <= window.innerWidth + 1; }})()"),
+        ], '', None, theme),
+        (f'tags off{sfx}', 1100, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.store.settings.set('use_tags', '1')",
+            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+            "",
+            ('Appearance has "Use tags", on', f"{PREFS}.querySelector('.appearance button.switch.use-tags').getAttribute('aria-checked') === 'true'"),
+            f"{PREFS}.querySelector('.appearance button.switch.use-tags').click()",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            ('"Use tags" off: no tabs row, and the list holds every chat', f"!{TAGBAR} && !{LIST}.querySelector('.tags-toggle') && [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].length > 2"),
+            ('the header is the title and the search row alone', f"[...{LIST}.querySelector('header').children].every((c) => c.localName !== 'aim-tag-bar')"),
         ], '', None, theme),
         (f'tag editor{sfx}', 1100, 720, [
             "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",

@@ -88,7 +88,7 @@ import './sheets/disco-browser.js';
  * menu -- that way it will have "Add contact", move "Find people" here (if
  * server supports), add "Manage roster" - and XMPP bookmarks go here").
  *
- * Stickers… came in right before Contacts on 2026-10-27 (Calls stays right
+ * Stickers came in right before Contacts on 2026-10-27 (Calls stays right
  * after Contacts), out of Settings'
  * Appearance (the user: "Stickers management should go from the Settings to
  * the account menu"): the sticker packs of the account in front, which live
@@ -128,7 +128,7 @@ import './sheets/disco-browser.js';
  * The rest of an account is the menu's: My profile (picture, name,
  * vCard, the people directory listing, its devices, Encryption for its
  * OMEMO keys, Connection info), Contacts, Service discovery (the
- * gateways) and Stickers…; Calls is the "…" menu's.
+ * gateways) and Stickers; Calls is the "…" menu's.
  *
  * Saved messages left the menu on 2026-10-27 (the user: "Saved messages
  * button should be removed and moved to "Open chat" in My profile"): the
@@ -151,7 +151,7 @@ import './sheets/disco-browser.js';
  * discovery, xml console, (delimeter), change account -> (account one,
  * account two, delimeter, add account...), disconnect/reconnect ..., log
  * out"): Set status, My profile, Saved messages, Contacts, Bookmarks (the
- * Contacts window's rooms alone), Stickers…, Service discovery, XML console
+ * Contacts window's rooms alone), Stickers, Service discovery, XML console
  * (the account's own: the dock records and shows one account's stream);
  * a line; Change account ›, a second menu in this one's place with Back,
  * every account and, after a line, Add an account…, in place of the other
@@ -228,7 +228,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
-        { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
+        { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
         { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
         console,
         {

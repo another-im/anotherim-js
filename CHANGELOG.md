@@ -6,6 +6,36 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- The account menu's and Settings' "Stickers…" is now "Stickers".
+- Settings' Link previews is one switch instead of the pick among "Never",
+  "Show received" and "Send and show": on, previews are shown and sent
+  (the old "Send and show"), off none; "Show received" reads as on.
+- "Use tags" in Settings' Appearance: off, the chat list has no tags tabs.
+- The details pane beside the chat is the theme's surface, as the chat list
+  and the chat header are; in Night it was a darker grey under its cards.
+- "No end-to-end encryption" is now "Not encrypted" (the padlock's hover
+  and menu, the contact card's tile, a room's details, the Encryption
+  information window).
+- The chat list header has no Tags button any more: the tags tabs are
+  on while Settings › Appearance › "Use tags" is on (the default). A
+  first tag is made from the All chats tab's menu (New tag…).
+- A second click on the chat header puts the contact info away again,
+  beside the chat or as a window.
+- The account row over the chat list hovers as the chat header does: no
+  colour, and the account and its status come up in the header's
+  popover after half a second instead of a tooltip. That popover no
+  longer tears while it fades in.
+- Settings' categories are now Accounts (was "Accounts & connection"),
+  Appearance, Chats, Calls, Notifications, Data and storage (was "Media and
+  storage"), Privacy and security and Advanced, then the version lines.
+  Data and storage holds the cards Network (the auto-downloads, mobile
+  data, Send files directly), Storage (the cache) and Backup; the
+  "Database" card is gone: its database and attachments encryption are an
+  Encryption card on Privacy and security, its log rows the Log card on
+  the new Advanced.
+
 ## 0.8.0-beta1 — 2026-11-03
 
 Built on libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta1. A beta:
