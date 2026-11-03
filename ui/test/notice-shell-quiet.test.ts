@@ -20,6 +20,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
+import { drafts } from '../src/state/drafts.js';
 import { Notifications, SUMMARY_KEY, TauriNotifier, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
@@ -90,12 +91,13 @@ describe("a reply typed into a chat's notice", () => {
         expect(send.mock.calls).toEqual([[ANN, MIRA, 'on my way']]);
     });
 
-    it('a refused send is warned of only', async () => {
+    it('a refused send is given back: the reason logged, the words in the composer', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const { store, notifications } = await wired(true);
         vi.spyOn(store.api, 'messageSend').mockRejectedValue(new Error('offline'));
         notifications.reply(ANN, MIRA, 'hi');
-        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: a reply from a notice was not sent', expect.any(Error)), WAIT);
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: a reply from a notice was not sent', 'offline'), WAIT);
+        expect(drafts(store).get(ANN, MIRA).text).toBe('hi');
         warn.mockRestore();
     });
 });
