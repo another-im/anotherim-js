@@ -151,14 +151,18 @@ object ShellNotifications {
    * posted again sealed -- the chat and how many, never what -- without a
    * sound, so the words read before the lock are not left on the lock
    * screen; until [present], a message read is shown sealed too.
+   * [forLock]: closed for the screen going off, which may come back within
+   * the phone's lock delay with no keyguard (the shell audit of 2026-11-03,
+   * A-4): the shortcuts are then only held back until a keyguard is seen
+   * locked (ChatShortcuts.hold, DeviceLock's screen-on).
    */
   @Synchronized
-  fun sealAll(context: Context) {
+  fun sealAll(context: Context, forLock: Boolean = false) {
     sealing = true
     NoticeWords.install(context)
     SavedFiles.sealAll(context)
     // A shortcut names the chat outside the app: none while locked (ChatShortcuts).
-    ChatShortcuts.drop(context)
+    if (forLock && !locked(context)) ChatShortcuts.hold() else ChatShortcuts.drop(context)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     for (n in shade.values.toList()) {
@@ -183,7 +187,7 @@ object ShellNotifications {
     false
   }
 
-  /** The person is back (the phone unlocked): messages read from here on show their words again. */
+  /** The person is back (the phone unlocked, or the screen on again with no keyguard): messages read from here on show their words again. */
   fun present() {
     sealing = false
   }

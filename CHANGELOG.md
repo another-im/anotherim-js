@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: when the screen comes back on before the phone has locked, the
+  notices show the messages' words again and the chats are back in the
+  share sheet; they stayed "N new messages" until the next lock and unlock.
+- Android: a share that names a chat the app never offered in the share
+  sheet opens the chat picker instead of that chat.
+- Android: "Stay connected" with the app closed no longer wakes the phone
+  four times a second.
 - Windows: while Windows Hello is slow to answer, unlocking no longer waits
   seconds on it at every step.
 - Windows: messages the backend's C code writes to its error output reach

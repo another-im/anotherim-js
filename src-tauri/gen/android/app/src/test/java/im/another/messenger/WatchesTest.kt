@@ -332,6 +332,55 @@ class WatchesTest {
     assertEquals(0, closes())
   }
 
+  @Test fun theScreenBackWithinTheLockDelayShowsWordsAndKeepsTheShortcutsThoughNoUserPresentComes() {
+    // The shell audit of 2026-11-03, A-1 and A-4: no keyguard showed, so no
+    // USER_PRESENT; the screen's return is the person's.
+    Shell()
+    keyguardSecure(true)
+    store(split = false)
+    val bob = "ann@x\u001fbob@x"
+    ChatShortcuts.publish(app, """[{"acc":"ann@x","jid":"bob@x","name":"Bob"}]""")
+    val id = ChatShortcuts.idOf(bob)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idle()
+    // Held back, not torn down: the keyguard never locked.
+    assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == id })
+    ShellNotifications.showMessage(app, bob, "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
+    assertEquals("1 new message", Robo.notices()[ChatNotices.key(bob).hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    keyguardLocked(false)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    shadowOf(Looper.getMainLooper()).idle()
+    ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 2)
+    val n = Robo.notices()[ChatNotices.key(bob).hashCode()]!!
+    assertEquals("hello", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals(id, n.shortcutId)
+    DeviceLock.drain()
+  }
+
+  @Test fun aKeyguardThatLockedInTheDarkTakesTheShortcutsAtTheScreensReturnAndTheUnlockBringsThemBack() {
+    Shell()
+    keyguardSecure(true)
+    store(split = false)
+    val bob = "ann@x\u001fbob@x"
+    ChatShortcuts.publish(app, """[{"acc":"ann@x","jid":"bob@x","name":"Bob"}]""")
+    val id = ChatShortcuts.idOf(bob)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    keyguardLocked(true)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    shadowOf(Looper.getMainLooper()).idle()
+    // At the lock screen: no shortcut, no words.
+    assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == id })
+    ShellNotifications.showMessage(app, bob, "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
+    assertEquals("1 new message", Robo.notices()[ChatNotices.key(bob).hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    keyguardLocked(false)
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == id })
+    ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 2)
+    assertEquals("hello", Robo.notices()[ChatNotices.key(bob).hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    DeviceLock.drain()
+  }
+
   // -- the connected service -----------------------------------------------------------
 
   @Test fun theServiceHoldsItsQuietNoticeInTheForeground() {

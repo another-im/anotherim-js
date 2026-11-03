@@ -36,7 +36,10 @@ import java.util.Base64
  * while the messages are open: when the messages lock with the phone
  * (ShellNotifications.sealAll) every shortcut goes ([drop]); the person's
  * return publishes the last list again ([reopen]). A sealed notice never
- * names one.
+ * names one. A screen that goes off and comes back within the phone's lock
+ * delay never showed a keyguard: the set is only held back meanwhile
+ * ([hold]), not torn down and pushed again with its pictures (the shell
+ * audit of 2026-11-03, A-4); the teardown waits for a keyguard that locked.
  */
 object ChatShortcuts {
   /** The share sheet's category, as res/xml/shortcuts.xml declares it. */
@@ -61,17 +64,29 @@ object ChatShortcuts {
   /** The page's last list, newest first, kept to publish again at the person's return. */
   private var last: List<Entry> = emptyList()
 
+  /** A shortcut as pushed: the chat, its rank and the picture it carries (the same object while the page's `data:` URL is the same). */
+  private data class Live(val entry: Entry, val rank: Int, val picture: Bitmap?)
+
   /** The ids published now, with the chat each opens (the page's JID, for a direct share). */
-  private val live = LinkedHashMap<String, Entry>()
+  private val live = LinkedHashMap<String, Live>()
+
+  /** A chat's picture and what it was decoded from ([tagOf]): the same `data:` URL again is not decoded again (A-9). */
+  private class Picture(val tag: String, val bitmap: Bitmap)
 
   /** The pictures, by chat key (ChatNotices.key), least recently used first. */
-  private val pictures = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > MAX_PICTURES
+  private val pictures = object : LinkedHashMap<String, Picture>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Picture>?): Boolean = size > MAX_PICTURES
   }
 
   /** Whether the messages are locked with the phone: nothing is published until [reopen]. */
   @Volatile
   private var closed = false
+
+  /** Whether the system's set is not [last] as it stands: torn down ([drop]), or the page's list changed while [closed]. */
+  private var stale = false
+
+  /** Whether the set is held back ([hold]) and not torn down: a keyguard found locked takes it ([keyguardLocked]). */
+  private var held = false
 
   // -- pure ---------------------------------------------------------------------
 
@@ -121,6 +136,9 @@ object ChatShortcuts {
     }
   }
 
+  /** What a `data:` URL is told apart by: its length and hash, cheap beside a base64 and a bitmap decode. */
+  fun tagOf(dataUrl: String): String = "${dataUrl.length}:${dataUrl.hashCode()}"
+
   // -- the system ---------------------------------------------------------------
 
   /** A picture from a `data:` URL, scaled to at most [ICON_PX]; null when there is none or it does not decode. */
@@ -137,12 +155,16 @@ object ChatShortcuts {
   @Synchronized
   fun remember(key: String, dataUrl: String) {
     if (dataUrl.isEmpty()) return
-    decode(dataUrl)?.let { pictures[ChatNotices.key(key)] = it }
+    val k = ChatNotices.key(key)
+    val tag = tagOf(dataUrl)
+    // Every notice brings the picture: decoded once, until it changes.
+    if (pictures[k]?.tag == tag) return
+    decode(dataUrl)?.let { pictures[k] = Picture(tag, it) }
   }
 
   /** The chat's picture, if the page gave one. */
   @Synchronized
-  fun picture(key: String): Bitmap? = pictures[ChatNotices.key(key)]
+  fun picture(key: String): Bitmap? = pictures[ChatNotices.key(key)]?.bitmap
 
   /** The chat's icon: its picture, or none (the system draws the name's initial or the app's icon). */
   fun icon(key: String): IconCompat? = picture(key)?.let { IconCompat.createWithBitmap(it) }
@@ -151,9 +173,11 @@ object ChatShortcuts {
   @Synchronized
   fun publish(context: Context, json: String) {
     val list = parse(json)
-    for (e in list) if (e.avatar.isNotEmpty()) decode(e.avatar)?.let { pictures[ChatNotices.key(PushNotices.keyOf(e.acc, e.jid))] = it }
+    for (e in list) remember(PushNotices.keyOf(e.acc, e.jid), e.avatar)
     // The pictures are in [pictures] now; the list kept holds none.
-    last = list.map { it.copy(avatar = "") }
+    val next = list.map { it.copy(avatar = "") }
+    if (next != last) stale = true
+    last = next
     if (closed) return
     apply(context)
   }
@@ -173,23 +197,57 @@ object ChatShortcuts {
     return if (push(context, e, live.size)) id else null
   }
 
-  /** The chat a direct share names (MainActivity.receiveShare): the account and the JID as the page knows it, or null. */
+  /**
+   * The chat a direct share names (MainActivity.receiveShare): the account
+   * and the JID as the page knows it, or null. Only an id this app
+   * published counts (the shell audit of 2026-11-03, A-5): any app can put
+   * an EXTRA_SHORTCUT_ID on a share, and an id made up for a chat would
+   * skip the picker; the system's own direct share names a shortcut it
+   * still holds.
+   */
   @Synchronized
-  fun chatOf(id: String?): Pair<String, String>? {
+  fun chatOf(context: Context, id: String?): Pair<String, String>? {
     if (id == null) return null
-    live[id]?.let { return it.acc to it.jid }
+    live[id]?.let { return it.entry.acc to it.entry.jid }
     last.firstOrNull { idOf(PushNotices.keyOf(it.acc, it.jid)) == id }?.let { return it.acc to it.jid }
     val key = keyOf(id) ?: return null
+    val held = try {
+      ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).any { it.id == id }
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "the shortcuts could not be read: $e")
+      false
+    }
+    if (!held) return null
     val at = key.indexOf('\u001f')
     return key.substring(0, at) to key.substring(at + 1)
+  }
+
+  /**
+   * The messages close while the keyguard is not (yet) locked (a screen off
+   * within the phone's lock delay): nothing published or added from here
+   * on, the set left as it is for a [reopen] that pushes nothing. A
+   * keyguard found locked later tears it down ([drop]).
+   */
+  @Synchronized
+  fun hold() {
+    closed = true
+    held = true
+  }
+
+  /** The keyguard locked while the set was held back (the screen on at a lock screen): it goes now, before anyone unlocks. */
+  @Synchronized
+  fun keyguardLocked(context: Context) {
+    if (held) drop(context)
   }
 
   /** The messages lock with the phone: every shortcut goes, published or kept by the system for a notice. */
   @Synchronized
   fun drop(context: Context) {
     closed = true
+    held = false
     val ids = (live.keys + ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { it.startsWith(ID_PREFIX) }).distinct()
     live.clear()
+    stale = true
     if (ids.isEmpty()) return
     try {
       ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
@@ -199,12 +257,13 @@ object ChatShortcuts {
     }
   }
 
-  /** The person is back: the page's last list published again. */
+  /** The person is back: the page's last list published again, where it is not up as it stands already. */
   @Synchronized
   fun reopen(context: Context) {
     if (!closed) return
     closed = false
-    apply(context)
+    held = false
+    if (stale) apply(context)
   }
 
   /** Nothing kept, as a new process starts (the tests). */
@@ -214,27 +273,47 @@ object ChatShortcuts {
     live.clear()
     pictures.clear()
     closed = false
+    stale = false
+    held = false
   }
 
-  /** [last] as the published set: each pushed, newest ranked first; ours not in it removed. */
+  /**
+   * [last] as the published set: each pushed, newest ranked first; ours not
+   * in it removed. One the system holds already, as pushed (the same chat,
+   * rank and picture), is not pushed again: every push rewrites the
+   * system's files and a background app's are rate-limited (A-4).
+   */
   private fun apply(context: Context) {
     val want = last.map { idOf(PushNotices.keyOf(it.acc, it.jid)) }
-    val stale = live.keys.filter { it !in want }
-    if (stale.isNotEmpty()) {
+    val old = live.keys.filter { it !in want }
+    if (old.isNotEmpty()) {
       try {
-        ShortcutManagerCompat.removeDynamicShortcuts(context, stale)
+        ShortcutManagerCompat.removeDynamicShortcuts(context, old)
       } catch (e: RuntimeException) {
         Log.w(TAG, "old shortcuts not removed: $e")
       }
-      stale.forEach { live.remove(it) }
+      old.forEach { live.remove(it) }
     }
-    last.forEachIndexed { i, e -> push(context, e, i) }
+    val have = try {
+      ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.toSet()
+    } catch (e: RuntimeException) {
+      emptySet()
+    }
+    var all = true
+    last.forEachIndexed { i, e ->
+      val key = PushNotices.keyOf(e.acc, e.jid)
+      val id = idOf(key)
+      if (id in have && live[id] == Live(e, i, picture(key))) return@forEachIndexed
+      if (!push(context, e, i)) all = false
+    }
+    stale = !all
   }
 
   private fun push(context: Context, e: Entry, rank: Int): Boolean {
     val key = PushNotices.keyOf(e.acc, e.jid)
     val id = idOf(key)
-    val icon = icon(key) ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+    val picture = picture(key)
+    val icon = picture?.let { IconCompat.createWithBitmap(it) } ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
     val person = Person.Builder().setName(e.name).setKey(id).setIcon(icon).setImportant(true).build()
     val open = ShellNotifications.openIntent(context, e.acc, e.jid)
     val info = ShortcutInfoCompat.Builder(context, id)
@@ -250,7 +329,7 @@ object ChatShortcuts {
       .build()
     return try {
       ShortcutManagerCompat.pushDynamicShortcut(context, info)
-      live[id] = e
+      live[id] = Live(e, rank, picture)
       true
     } catch (ex: RuntimeException) {
       Log.w(TAG, "a shortcut was refused: $ex")
@@ -259,5 +338,5 @@ object ChatShortcuts {
   }
 
   /** Whether `intent` (a share) names one of our chats' shortcuts. */
-  fun sharedTo(intent: Intent): Pair<String, String>? = chatOf(intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+  fun sharedTo(context: Context, intent: Intent): Pair<String, String>? = chatOf(context, intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
 }

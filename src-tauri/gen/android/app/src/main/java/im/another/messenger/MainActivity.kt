@@ -46,11 +46,11 @@ class MainActivity : TauriActivity() {
   private var webView: WebView? = null
   private val bars = BarsDrawable()
   /** A notice tapped before the page was up: handed over when it asks (takeActivation). */
-  private var pendingActivation: JSONObject? = null
+  private val pendingActivation = AtomicReference<JSONObject?>(null)
   /** An xmpp: URI the activity was opened with, until the page takes it (takeDeepLink). */
-  private var pendingDeepLink: String? = null
+  private val pendingDeepLink = AtomicReference<String?>(null)
   /** The OAuth sign-in's way back from the browser (OAUTH_REDIRECT?…), until the page takes it (takeOAuthRedirect). */
-  private var pendingOAuth: String? = null
+  private val pendingOAuth = AtomicReference<String?>(null)
   /** What another app shared with us (ShareInbox), copied in, until the page takes it (takeShare). */
   private val pendingShare = AtomicReference<ShareInbox.Share?>(null)
   /** The shares' copies under the cache, read back by the page (ShareInbox). */
@@ -65,8 +65,11 @@ class MainActivity : TauriActivity() {
   /** The presence prompt's texts, from the page (deviceUnlockPrompt); the defaults serve an old page. */
   @Volatile private var promptTitle = "another.im"
   @Volatile private var promptSubtitle = ""
-  /** A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen). */
-  private var pendingCallOpen: String = ""
+  /**
+   * A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen).
+   * These hand-overs are set on the UI thread and taken on the WebView's bridge thread: atomic, as pendingShare.
+   */
+  private val pendingCallOpen = AtomicReference("")
   /** What to do once the microphone (and camera) permission dialog has been answered. */
   private var afterCallPermissions: ((Boolean) -> Unit)? = null
   private val askCallPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -336,7 +339,7 @@ class MainActivity : TauriActivity() {
         val what = JSONObject()
           .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
           .put("jid", intent.getStringExtra(ShellNotifications.EXTRA_JID) ?: "")
-        pendingActivation = what
+        pendingActivation.set(what)
         page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
       }
       Intent.ACTION_VIEW -> {
@@ -347,12 +350,12 @@ class MainActivity : TauriActivity() {
         // The server's sign-in page sending the browser back (ui/src/state/oauth-signin.ts):
         // the page reads the state, the code or the token out of it.
         if (uri.startsWith("$OAUTH_REDIRECT?", ignoreCase = true) && uri.length <= 8192) {
-          pendingOAuth = uri
+          pendingOAuth.set(uri)
           page("window.__anotherOAuthRedirect && window.__anotherOAuthRedirect()")
           return
         }
         if (!uri.startsWith("xmpp:", ignoreCase = true) || uri.length > 8192) return
-        pendingDeepLink = uri
+        pendingDeepLink.set(uri)
         page("window.__anotherDeepLink && window.__anotherDeepLink()")
       }
       CallNotifier.ACTION_ANSWER -> answerCall(intent)
@@ -393,7 +396,7 @@ class MainActivity : TauriActivity() {
     val given = intent.type?.takeIf { !it.contains('*') } ?: ""
     shareWork.execute {
       // Sent to a chat's own target in the share sheet's direct-share row (ChatShortcuts).
-      val to = ChatShortcuts.sharedTo(intent)
+      val to = ChatShortcuts.sharedTo(this, intent)
       val share = try {
         shares.take(request, request.uris.map { sourceOf(Uri.parse(it), given) }, to?.first ?: "", to?.second ?: "", ShareThumbs::of)
       } catch (e: Exception) {
@@ -492,7 +495,7 @@ class MainActivity : TauriActivity() {
 
   /** The call answered here is to be shown: to the page now (`__anotherCallOpen`), or when it is up (takeCallOpen). */
   fun openCall(sid: String) {
-    pendingCallOpen = sid
+    pendingCallOpen.set(sid)
     page("window.__anotherCallOpen && window.__anotherCallOpen(" + JSONObject.quote(sid) + ")")
   }
 
@@ -659,17 +662,13 @@ class MainActivity : TauriActivity() {
     /** The xmpp: URI the app was opened with, once, or "". */
     @JavascriptInterface
     fun takeDeepLink(): String {
-      val uri = pendingDeepLink ?: return ""
-      pendingDeepLink = null
-      return uri
+      return pendingDeepLink.getAndSet(null) ?: ""
     }
 
     /** The OAuth redirect the browser came back with, once, or "". */
     @JavascriptInterface
     fun takeOAuthRedirect(): String {
-      val uri = pendingOAuth ?: return ""
-      pendingOAuth = null
-      return uri
+      return pendingOAuth.getAndSet(null) ?: ""
     }
 
     // -- a share from another app (state/share-in.ts, ShareInbox) --------------
@@ -685,9 +684,7 @@ class MainActivity : TauriActivity() {
     /** The notice tapped to open the app, once: `{"acc","jid"}` JSON, or "". */
     @JavascriptInterface
     fun takeActivation(): String {
-      val what = pendingActivation ?: return ""
-      pendingActivation = null
-      return what.toString()
+      return pendingActivation.getAndSet(null)?.toString() ?: ""
     }
 
     /** Which build this is, `free` or `gms` (app/build.gradle.kts), for the settings' version line. */
@@ -792,9 +789,7 @@ class MainActivity : TauriActivity() {
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     @JavascriptInterface
     fun takeCallOpen(): String {
-      val sid = pendingCallOpen
-      pendingCallOpen = ""
-      return sid
+      return pendingCallOpen.getAndSet("")
     }
 
     /** Ask for the microphone (and the camera); answered as `__anotherCallPermission(granted)`. */
