@@ -1885,7 +1885,7 @@ SCREENS = [
         ('the header is Mari\'s, "Telegram secret chat" under her name, and no padlock or call button', f"{CHAT}.querySelector('header .secret-line').textContent.trim() === 'Telegram secret chat' && !{CHAT}.querySelector('header .tool.lock') && !{CHAT}.querySelector('header .tool.call')"),
         ('the bar says it is end-to-end encrypted, its timer 30s and the key beside it', f"(() => {{ const b = {E2E}; return b.querySelector('.bar').dataset.state === 'ready' && b.querySelector('.state').textContent.trim() === 'End-to-end encrypted' && b.querySelector('.ttl .short').textContent.trim() === '30s' && !!b.querySelector('.key svg[data-icon=fingerprint]'); }})()"),
         ('the bar is one line under the header', f"(() => {{ const r = {E2E}.querySelector('.bar').getBoundingClientRect(); return r.height <= 40 && r.top >= {CHAT}.querySelector('header').getBoundingClientRect().bottom - 1; }})()"),
-        ('her message with a timer shows it in its meta line', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.meta .ttl')?.title ?? '').includes('30s') && !!r.shadowRoot.querySelector('.meta .ttl svg.ttl-pie'))"),
+        ('her message with a timer shows it in its meta line', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.meta .ttl')?.title ?? '').includes('Self-destruct timer: 30 seconds') && !!r.shadowRoot.querySelector('.meta .ttl svg.ttl-pie'))"),
         ('no "not encrypted" card here', f"!{CHAT}.querySelector('.plain-card')"),
         ('the composer is there, its sticker button too', f"!!{CHAT}.querySelector('aim-composer') && !!{COMPOSER}.querySelector('.stickers, [data-tool=stickers], button[title*=ticker]')"),
         MENU_ON_SECRET,
@@ -4599,8 +4599,8 @@ SCREENS += typing_screens('night') + typing_screens('day')
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
 # 2026-10-26: Telegram's folder tabs): the tab bar under the header while
-# Settings' Appearance "Use tags" is on (the default; the tags button gone
-# for that switch, the user, 2026-11-03), All chats and the mock's two
+# Settings' Appearance "Use tags" is on (the default) and the search row's
+# tags button (a folder, the user, 2026-11-04) has it out, All chats and the mock's two
 # tags, the one in front underlined; a tag narrows the rows; a tab's menu,
 # All chats' with New tag…; "Use tags" off, no tabs row; and the editor
 # sheet, at desk and phone width.
@@ -4612,7 +4612,7 @@ TAGED = sheet('aim-tag-editor-sheet')
 def tag_screens(theme):
     sfx = '' if theme == 'night' else ' day'
     bar_checks = [
-        ('no tags button: the tabs are drawn while "Use tags" is on', f"!{LIST}.querySelector('.tags-toggle') && !!{TAGBAR}"),
+        ('the tags button (a folder) before the sort button, pressed while the tabs are drawn', f"(() => {{ const b = {LIST}.querySelector('.search-row .tags-toggle'), s = {LIST}.querySelector('.search-row .sort'); return !!b && !!b.querySelector('svg[data-icon=folder]') && b.getAttribute('aria-pressed') === 'true' && (!s || b.getBoundingClientRect().right <= s.getBoundingClientRect().left + 1) && !!{TAGBAR}; }})()"),
         ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
         ('All chats first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work'"),
         ('the bar does not push the list sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
