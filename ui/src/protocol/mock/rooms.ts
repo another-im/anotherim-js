@@ -204,10 +204,141 @@ function absent(ctx: MockContext, jid: string): Map<string, string> {
     return m;
 }
 
-/** What a mock room says it is: its own rooms members-only and non-anonymous (mockRoomMembers). */
+/** What a mock room says it is: its own rooms members-only and non-anonymous (mockRoomMembers), until its owner says otherwise. */
 mockHandler('muc.room_info', (_args, ctx) => {
     const r = room(ctx, ctx.jid);
-    return { jid: ctx.jid, fetched: !!r, members_only: !!r, non_anonymous: !!r, features: [] } as unknown as JsonValue;
+    const cfg = r ? configs(ctx).get(bareRoom(ctx.jid)) : undefined;
+    const members_only = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_membersonly') === '1' : true);
+    const non_anonymous = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_whois') === 'anyone' : true);
+    return { jid: ctx.jid, fetched: !!r, members_only, non_anonymous, features: [] } as unknown as JsonValue;
+});
+
+/*
+ * The owner's configuration form (XEP-0045 §10.2), as ejabberd 26.09's
+ * mod_muc sends it: FORM_TYPE, the registry's fields with its labels and a
+ * few of its own (public_list, allow_private_messages_from_visitors). Only
+ * a room whose owner the account is answers it (ann owns `tacky`); any
+ * other refuses as a room does, forbidden. A submit takes the answers into
+ * the room's form, the name into its chat list row, and is refused, as
+ * not-acceptable, for a password-protected room with no password.
+ */
+interface MockField {
+    var: string;
+    type: string;
+    label: string;
+    value: string[];
+    options?: Array<{ label: string; value: string }>;
+    required?: boolean;
+    desc?: string;
+}
+
+const opts = (...pairs: Array<[string, string]>) => pairs.map(([value, label]) => ({ value, label }));
+
+function ejabberdForm(name: string): MockField[] {
+    return [
+        { var: 'FORM_TYPE', type: 'hidden', label: '', value: ['http://jabber.org/protocol/muc#roomconfig'] },
+        { var: 'muc#roomconfig_roomname', type: 'text-single', label: 'Room title', value: [name] },
+        { var: 'muc#roomconfig_roomdesc', type: 'text-single', label: 'Room description', value: ['Where libtacky and its clients are worked on'] },
+        { var: 'muc#roomconfig_lang', type: 'text-single', label: 'Natural Language for Room Discussions', value: ['en'] },
+        { var: 'muc#roomconfig_persistentroom', type: 'boolean', label: 'Make room persistent', value: ['1'] },
+        { var: 'muc#roomconfig_publicroom', type: 'boolean', label: 'Make room public searchable', value: ['1'] },
+        { var: 'public_list', type: 'boolean', label: 'Make participants list public', value: ['1'] },
+        { var: 'muc#roomconfig_passwordprotectedroom', type: 'boolean', label: 'Make room password protected', value: ['0'] },
+        { var: 'muc#roomconfig_roomsecret', type: 'text-private', label: 'Password', value: [] },
+        {
+            var: 'muc#roomconfig_maxusers',
+            type: 'list-single',
+            label: 'Maximum Number of Occupants',
+            value: ['200'],
+            options: opts(['5', '5'], ['10', '10'], ['20', '20'], ['30', '30'], ['50', '50'], ['100', '100'], ['200', '200']),
+        },
+        {
+            var: 'muc#roomconfig_whois',
+            type: 'list-single',
+            label: 'Present real Jabber IDs to',
+            value: ['anyone'],
+            options: opts(['moderators', 'moderators only'], ['anyone', 'anyone']),
+        },
+        {
+            var: 'muc#roomconfig_presencebroadcast',
+            type: 'list-multi',
+            label: 'Roles for which Presence is Broadcasted',
+            value: ['moderator', 'participant', 'visitor'],
+            options: opts(['moderator', 'Moderator'], ['participant', 'Participant'], ['visitor', 'Visitor']),
+        },
+        { var: 'muc#roomconfig_membersonly', type: 'boolean', label: 'Make room members-only', value: ['1'] },
+        { var: 'muc#roomconfig_moderatedroom', type: 'boolean', label: 'Make room moderated', value: ['1'] },
+        { var: 'muc#roomconfig_members_by_default', type: 'boolean', label: 'Default users as participants', value: ['1'] },
+        { var: 'muc#roomconfig_changesubject', type: 'boolean', label: 'Allow users to change the subject', value: ['0'] },
+        {
+            var: 'muc#roomconfig_allowpm',
+            type: 'list-single',
+            label: 'Allow users to send private messages',
+            value: ['anyone'],
+            options: opts(['anyone', 'Anyone'], ['participants', 'Anyone with Voice'], ['moderators', 'Moderators Only'], ['none', 'Nobody']),
+        },
+        { var: 'muc#roomconfig_allowinvites', type: 'boolean', label: 'Allow users to send invites', value: ['0'] },
+        { var: 'muc#roomconfig_allowvoicerequests', type: 'boolean', label: 'Allow visitors to send voice requests', value: ['1'] },
+        {
+            var: 'muc#roomconfig_voicerequestmininterval',
+            type: 'text-single',
+            label: 'Minimum interval between voice requests (in seconds)',
+            value: ['1800'],
+        },
+        { var: 'muc#roomconfig_allow_subscription', type: 'boolean', label: 'Allow subscription', value: ['0'] },
+        { var: 'muc#roomconfig_mam', type: 'boolean', label: 'Enable message archiving', value: ['1'] },
+    ];
+}
+
+function bareRoom(jid: string): string {
+    return jid.replace(/\?join$/, '');
+}
+
+function configs(ctx: MockContext): Map<string, MockField[]> {
+    let m = ctx.state.get('room-configs') as Map<string, MockField[]> | undefined;
+    if (!m) {
+        m = new Map();
+        ctx.state.set('room-configs', m);
+    }
+    return m;
+}
+
+function configValue(fields: MockField[], v: string): string {
+    return fields.find((f) => f.var === v)?.value[0] ?? '';
+}
+
+function ownConfig(ctx: MockContext): MockField[] {
+    const jid = bareRoom(ctx.jid);
+    const me = room(ctx, jid)?.occupants.find((o) => o.nick === ME);
+    if (!me || me.affiliation !== 'owner' || !joined(ctx, jid)) throw new Error('You do not have permission to do that');
+    let cfg = configs(ctx).get(jid);
+    if (!cfg) {
+        const chat = ctx.chats.find((c) => bareRoom(c.jid) === jid);
+        cfg = ejabberdForm(chat?.name || jid.split('@')[0]!);
+        configs(ctx).set(jid, cfg);
+    }
+    return cfg;
+}
+
+mockHandler('muc.get_config', (_args, ctx) => ({ type: 'form', title: 'Configuration of room ' + bareRoom(ctx.jid), fields: structuredClone(ownConfig(ctx)) }) as unknown as JsonValue);
+
+mockHandler('muc.set_config', (args, ctx) => {
+    const cfg = ownConfig(ctx);
+    const form = (args.form ?? {}) as { type?: string; fields?: Array<{ var?: string; type?: string; value?: string[] }> };
+    const sent = new Map((form.fields ?? []).filter((f) => f.var).map((f) => [f.var!, f.value ?? []]));
+    if (sent.get('FORM_TYPE')?.[0] !== 'http://jabber.org/protocol/muc#roomconfig') throw new Error('The server could not read that request');
+    const next = cfg.map((f) => (sent.has(f.var) ? { ...f, value: [...sent.get(f.var)!] } : f));
+    if (configValue(next, 'muc#roomconfig_passwordprotectedroom') === '1' && !configValue(next, 'muc#roomconfig_roomsecret')) {
+        throw new Error('The server did not accept that: a password-protected room needs a password');
+    }
+    configs(ctx).set(bareRoom(ctx.jid), next);
+    const name = configValue(next, 'muc#roomconfig_roomname');
+    const chat = ctx.chats.find((c) => bareRoom(c.jid) === bareRoom(ctx.jid));
+    if (chat && name && chat.name !== name) {
+        chat.name = name;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    }
+    return '';
 });
 
 /** An affiliation list: the occupants' real JIDs with it, and the absent people given it. */
