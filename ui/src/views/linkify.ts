@@ -486,11 +486,13 @@ export const linkStyles = css`
         text-decoration-style: dotted;
     }
 
-    /* A mention: the accent's own colour on a wash of it, so it reads as a
-       name and not as an address; in our own bubble the accent is the
-       bubble's text (message-row.ts), so the chip follows it there. */
+    /* A mention: the accent's words on a wash of it, so it reads as a name
+       and not as an address -- its strong shade (theme.css --accent-strong),
+       which stands 4.5:1 off the wash where the accent itself did not; in
+       our own bubble both are the bubble's text (bubble-styles.ts), so the
+       chip follows it there. */
     .mention {
-        color: var(--accent);
+        color: var(--accent-strong);
         background: color-mix(in srgb, var(--accent) 14%, transparent);
         border-radius: 4px;
         padding: 0 2px;

@@ -114,10 +114,13 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same thirty-three tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same thirty-six tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(33);
+        expect(reference).toHaveLength(36);
+        expect(reference).toContain('--accent-strong');
+        expect(reference).toContain('--nick-l');
+        expect(reference).toContain('--nick-c');
         expect(reference).toContain('--fingerprint-l');
         expect(reference).toContain('--text-on-negative');
         expect(reference).toContain('--accent-fill');
@@ -173,7 +176,7 @@ describe('theme', () => {
         // What follows the accent on Ocean's side: the accent family, our
         // bubble's tint and its read ticks, the selection, a menu's hover
         // and the pattern wallpaper. Everything else stays Ocean's.
-        const follows = ['--accent', '--accent2', '--accent-deep', '--accent-fill', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
+        const follows = ['--accent', '--accent2', '--accent-deep', '--accent-fill', '--accent-strong', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
         for (const hex of Object.values(ACCENT_PRESETS)) {
             const chat = Object.keys(accentTokens('day', hex)).filter((k) => k.startsWith('--chat-')).map((k) => k.replace('--chat-', '--'));
             expect(chat.sort(), hex).toEqual([...follows].sort());

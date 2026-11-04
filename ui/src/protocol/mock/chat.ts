@@ -452,3 +452,30 @@ mockHandler('mock.threadReply', (args, ctx) => {
     ctx.emit('message', 'New', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
     return null;
 });
+
+/*
+ * Not a tacky call: a message arriving in a chat, any of `Message`'s fields
+ * over a plain incoming text row -- a reply's quote, mentions, our own --
+ * as tacky's `message <New>` carries one, for the smokes that draw a row
+ * the fixtures have not got (a reply naming us in a room, tools/smoke-webkit.py).
+ *
+ *     anotherim.backend.notify('mock', 'message', { jid: 'tacky@conference.another.im', message: { nick: 'mira', content: { type: 'text', body: 'Hi' } } })
+ */
+mockHandler('mock.message', (args, ctx) => {
+    const over = (args.message ?? {}) as Partial<Message>;
+    const message: Message = {
+        timestamp: nowUs(),
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        ...(over.nick && !over.from_jid ? { from_jid: `${ctx.jid}/${over.nick}` } : {}),
+        content: { type: 'text', body: '' },
+        ...over,
+    };
+    (ctx.history[ctx.jid] ??= []).push(message);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
+    return null;
+});

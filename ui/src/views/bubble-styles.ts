@@ -69,6 +69,7 @@ export const bubbleStyles = css`
         --text-dim: var(--bubble-out-dim);
         --accent: var(--bubble-out-text);
         --accent-deep: var(--bubble-out-text);
+        --accent-strong: var(--bubble-out-text);
         /* What sits on that accent -- a voice note's play glyph in
            its disc -- in the bubble's own colour, not the palette's
            white on what is now white (the user, 2026-10-05: "the

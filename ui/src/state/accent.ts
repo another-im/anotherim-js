@@ -211,6 +211,39 @@ function lightEnough(c: string, ground: string, ratio: number): string {
 /** Night's incoming bubble, where the accent is a link or a card's action. */
 export const NIGHT_BUBBLE_IN = '#2c2c2c';
 
+/** Day's incoming bubbles: the window's grey and the chat side's white. */
+export const DAY_BUBBLES_IN = ['#e9e9e9', '#ffffff'];
+
+/** How much of the accent the mentions-me bubble's tint holds (message-row.ts `.bubble--mention`). */
+export const MENTION_TINT = 0.12;
+
+/** How much of the dim words the mentions-me bubble's dim words keep, the rest its words' colour, to stand 4.5:1 off the tint. */
+export const MENTION_DIM = 0.8;
+
+/** How much of the accent a mention chip's wash holds (linkify.ts `.mention`). */
+export const CHIP_WASH = 0.14;
+
+/**
+ * Where `--accent-strong` is the words, for an incoming bubble: the bubble,
+ * the mentions-me tint of it and a chip's wash on the bubble.
+ */
+export function strongGrounds(accent: string, bubble: string): string[] {
+    return [bubble, mix(accent, bubble, MENTION_TINT), mix(accent, bubble, CHIP_WASH)];
+}
+
+/**
+ * The accent as words on its own washes (theme.css `--accent-strong`): from
+ * `start`, a shade at a time lighter in Night, deeper in Day, until it stands
+ * 4.5:1 off every ground `strongGrounds` gives for each bubble.
+ */
+export function strongAccent(theme: Theme, accent: string, start: string, bubbles: string[]): string {
+    const grounds = bubbles.flatMap((b) => strongGrounds(accent, b));
+    const step = theme === 'night' ? 0.01 : -0.01;
+    let x = start;
+    for (let i = 0; i < 100 && grounds.some((g) => contrast(x, g) < TEXT_CONTRAST); i++) x = shade(x, step);
+    return x;
+}
+
 /**
  * Every custom property a chosen accent writes on <html>, for a theme: the
  * accent family and what each theme draws from its accent, the chat-side
@@ -232,6 +265,7 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
         '--accent2': accent2,
         '--accent-deep': deep,
         '--accent-fill': accent,
+        '--accent-strong': theme === 'night' ? strongAccent(theme, ink, accent2, [NIGHT_BUBBLE_IN]) : strongAccent(theme, accent, deep, DAY_BUBBLES_IN),
         '--text-on-accent': onAccent,
     };
     const filled = {

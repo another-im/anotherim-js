@@ -386,6 +386,34 @@ GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
 ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
+
+# The reply-mention palette screens' rows (tools/smoke-webkit.py
+# `reply mention palette`), sent into the room (OMEMO, as the room is) through the mock's
+# `mock.message` (ui/src/protocol/mock/chat.ts).
+_PAL_ROOM = 'tacky@conference.another.im'
+PAL_MESSAGES = ("(() => { const room = '%s'; const say = (message) => anotherim.backend.notify('mock', 'message', { jid: room, message: { encryption: 'omemo', ...message } }); "
+                "const ann = `xmpp:${room}/ann`, mira = `xmpp:${room}/mira`, reed = `xmpp:${room}/reed`; "
+                "say({ nick: 'tlasol', reply_to_ts: 1, reply_body: 'He just renamed himself to @mira', reply_author_jid: `${room}/ann`, reply_to: `${room}/ann`, mentions: [{ begin: 0, end: 4, uri: ann }], mentions_me: true, content: { type: 'text', body: '@ann so that is how it works' } }); "
+                "say({ nick: 'mira', reply_to_ts: 2, reply_body: 'Anyone got Tcl 9 running?', reply_author_jid: `${room}/reed`, reply_to: `${room}/reed`, mentions: [{ begin: 0, end: 5, uri: reed }], content: { type: 'text', body: '@reed I read it twice, it does' } }); "
+                "say({ nick: 'ann', is_outgoing: true, server_status: '', reply_to_ts: 3, reply_body: '@ann so that is how it works', reply_author_jid: `${room}/tlasol`, reply_to: `${room}/tlasol`, mentions: [{ begin: 5, end: 10, uri: mira }], content: { type: 'text', body: 'Yes, @mira found it' } }); "
+                "})()") % _PAL_ROOM
+PAL_ROW = f"((t) => {ROWS}.find((r) => r.message?.content?.body?.includes(t)))"
+# Colours as drawn: any CSS colour through a 1px canvas (WebKit answers
+# oklch() and color-mix() in their own notation), a chip's translucent wash
+# over its bubble, and WCAG's ratio between two.
+PAL_JS = ("window.__pal = (() => { "
+          "const k = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); "
+          "const px = (c, under) => { k.clearRect(0, 0, 1, 1); if (under) { k.fillStyle = under; k.fillRect(0, 0, 1, 1); } k.fillStyle = '#000'; k.fillStyle = c; k.fillRect(0, 0, 1, 1); return 'rgb(' + [...k.getImageData(0, 0, 1, 1).data].slice(0, 3).join(',') + ')'; }; "
+          "const css = (el, prop) => px(getComputedStyle(el)[prop.replace(/-(.)/g, (_, x) => x.toUpperCase())]); "
+          "const rgb = (c) => c.match(/\\d+/g).slice(0, 3).map(Number); "
+          "const same = (a, b) => rgb(a).every((v, i) => Math.abs(v - rgb(b)[i]) <= 2); "
+          "const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; "
+          "const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }; "
+          "const ground = (el, bubble) => { const bg = px(getComputedStyle(bubble).backgroundColor); const own = getComputedStyle(el).backgroundColor; return own && own !== 'rgba(0, 0, 0, 0)' && own !== 'transparent' ? px(own, bg) : bg; }; "
+          "const ratio = (el, bubble) => cr(css(el, 'color'), ground(el, bubble)); "
+          "const tok = (name) => { const v = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view'); const s = document.createElement('span'); s.style.color = `var(${name})`; v.shadowRoot.append(s); const c = css(s, 'color'); s.remove(); return c; }; "
+          "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
+          "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
 # The room with three pages of older chatter (mock/fixtures.ts), by name: the
 # list's order is the chats', not the fixture's, so an index is the wrong row.
@@ -549,6 +577,29 @@ SCREENS = [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
     ]),
+    # Replies and mentions in the theme's palette (the user, 2026-11-04:
+    # "mentions and responses are out of palette (esp. in dark theme)"): in
+    # the room, tlasol's reply to ann that names us (the mention tint), mira's
+    # reply that names reed, and our own reply naming mira; each quote's bar
+    # in the accent, its name in the accent's strong shade (our own bubble's
+    # words on ours), every chip, name and time 4.5:1 off its bubble, the
+    # room-mate's name in its XEP-0392 hue at the theme's lightness. Night
+    # and Day, the desktop and the phone.
+    *[(f'reply mention palette{suffix}', width, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        PAL_MESSAGES,
+        ('the three rows are in', f"{PAL_ROW}('so that is how') && {PAL_ROW}('read it twice') && {PAL_ROW}('found it')"),
+        f"{PAL_ROW}('found it').scrollIntoView({{ block: 'end' }})",
+        PAL_JS,
+        ("tlasol's row names us: the mention tint, a quote with a bar, a chip", f"(() => {{ const r = {PAL_ROW}('so that is how').shadowRoot; return r.querySelector('.bubble').classList.contains('bubble--mention') && !!r.querySelector('.quote .who') && !!r.querySelector('.body .mention'); }})()"),
+        ("the quote's bar is the accent: the plain bubble's the theme's, the tint's the strong shade", f"(() => {{ const p = __pal; return p.same(p.css({PAL_ROW}('read it twice').shadowRoot.querySelector('.quote'), 'border-left-color'), p.tok('--accent')) && p.same(p.css({PAL_ROW}('so that is how').shadowRoot.querySelector('.quote'), 'border-left-color'), p.tok('--accent-strong')); }})()"),
+        ("the quoted name is the accent's strong shade on theirs, at 4.5:1 on the bubble and on the tint", f"(() => {{ const p = __pal; return ['so that is how', 'read it twice'].every((t) => {{ const r = {PAL_ROW}(t).shadowRoot; const w = r.querySelector('.quote .who'); return p.same(p.css(w, 'color'), p.tok('--accent-strong')) && p.ratio(w, r.querySelector('.bubble')) >= 4.5; }}); }})()"),
+        ("a chip at 4.5:1 on its wash, on the plain bubble and on the tint", f"(() => {{ const p = __pal; return ['so that is how', 'read it twice'].every((t) => {{ const r = {PAL_ROW}(t).shadowRoot; return p.ratio(r.querySelector('.body .mention'), r.querySelector('.bubble')) >= 4.5; }}); }})()"),
+        ("the time and the quoted words at 4.5:1 on the tint", f"(() => {{ const p = __pal; const r = {PAL_ROW}('so that is how').shadowRoot; const b = r.querySelector('.bubble'); return p.ratio(r.querySelector('.meta'), b) >= 4.5 && p.ratio(r.querySelector('.quote .what'), b) >= 4.5; }})()"),
+        ("our own reply's bar, name and chip in our bubble's words", f"(() => {{ const p = __pal; const r = {PAL_ROW}('found it').shadowRoot; const b = r.querySelector('.bubble'); const words = p.css(b, 'color'); return p.same(p.css(r.querySelector('.quote'), 'border-left-color'), words) && p.same(p.css(r.querySelector('.quote .who'), 'color'), words) && p.same(p.css(r.querySelector('.body .mention'), 'color'), words) && p.ratio(r.querySelector('.quote .who'), b) >= 4.5; }})()"),
+        ("tlasol's name in its own hue at the theme's lightness, 4.5:1 on the tint", f"(() => {{ const p = __pal; const r = {PAL_ROW}('so that is how').shadowRoot; const n = r.querySelector('.nick'); const tint = n.style.getPropertyValue('--tint'); return n.classList.contains('hued') && !!tint && !p.same(p.css(n, 'color'), p.px(tint)) && p.ratio(n, r.querySelector('.bubble')) >= 4.5 && ((d) => Math.min(d, 360 - d))(Math.abs(p.hue(p.css(n, 'color')) - p.hue(p.px(tint)))) < 25; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A pin older than the window the chat loaded (the user, 2026-10-31: "it
     # is present in our local database ... even if I click to this message
     # and it shows up, scroll bottom down and it is again 'further up'"):
