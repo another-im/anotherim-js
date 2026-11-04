@@ -213,6 +213,7 @@ describe('the search as a step back', () => {
 
     it('is the page\'s while the search holds words; a step back empties them and leaves the remembered bar', async () => {
         phone();
+        localStorage.setItem(SEARCH_BAR_KEY, '1');
         const { el, root, store } = await list();
         installShellBack(store);
         expect(backAtRoot(store)).toBe(true);
@@ -229,7 +230,6 @@ describe('the search as a step back', () => {
 
     it('puts a search brought out only for itself away', async () => {
         phone();
-        localStorage.setItem(SEARCH_BAR_KEY, '0');
         const { el, root, store } = await list();
         installShellBack(store);
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
@@ -299,6 +299,7 @@ describe('the search as a step back', () => {
 
 describe("the search's cross", () => {
     it('is there whenever the row is out, focused or not, empty or not, and WebKit\'s own is hidden', async () => {
+        localStorage.setItem(SEARCH_BAR_KEY, '1');
         const { el, root } = await list();
         const cross = () => root.querySelector<HTMLButtonElement>('.search-row button.close-search');
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
@@ -312,6 +313,7 @@ describe("the search's cross", () => {
     });
 
     it('empties the field and puts the row away, remembered as the glass does', async () => {
+        localStorage.setItem(SEARCH_BAR_KEY, '1');
         const { el, root, store } = await list();
         const input = root.querySelector<HTMLInputElement>('input.search')!;
         input.value = 'pav';

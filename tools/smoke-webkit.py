@@ -582,22 +582,24 @@ SCREENS = [
     # pencil as Lucide outlines, stroked and unfilled, with no burger.
     ('list header', 1100, 720, [
         ('the glass and the compose tool are outline icons, and no burger', f"['find', 'compose'].every((n) => {{ const i = {LIST}.querySelector(`.title svg[data-icon=${{n}}]`); return i?.getAttribute('stroke') === 'currentColor' && i.getAttribute('fill') === 'none' && i.children.length > 0; }}) && !{LIST}.querySelector('.title svg[data-icon=burger]')"),
-        # Out by default; the glass puts it away and this browser remembers
-        # (the user, 2026-10-13: "set default state of roster search bar as
-        # visible. but if user presses search button - it should remember it
-        # should be hidden"). Away, the header is the chat header's height.
-        "localStorage.removeItem('anotherim.chatlist.searchBar')",
-        ('the search field is out at first', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0"),
+        # Away by default, with its folder and sort buttons; the glass brings
+        # it out and puts it away and this browser remembers (the user,
+        # 2026-11-04: "the search bar (with filters two buttons) should be
+        # hidden by default and shown using search button or ctrl+f
+        # unfocused from chat (but should save its position like now)"; out
+        # by default from 2026-10-13). Away, the header is the chat header's height.
+        ('the search field is away at first, its buttons with it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.search-row .sort').getBoundingClientRect().width === 0 && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
         OPEN_PAVEL,
-        f"{LIST}.querySelector('.title .find').click()",
-        ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
         # The tags tabs, drawn under the title while "Use tags" is on (the
         # user, 2026-11-03: the tags button gone for that switch), are a row
         # of their own, as the search row is; the header without them is the
         # chat header's height.
         ('the list header is as tall as the chat header, the tags tabs aside', f"(() => {{ const b = {LIST}.querySelector('header aim-tag-bar'); const cs = b && getComputedStyle(b); const tabs = b ? b.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) : 0; return Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - tabs - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1; }})()"),
         f"{LIST}.querySelector('.title .find').click()",
-        ('the glass brings it back, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
+        ('the glass brings it out, with the caret in it, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === '1'"),
+        f"{LIST}.querySelector('.title .find').click()",
+        ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
+        f"{LIST}.querySelector('.title .find').click()",
         ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
         # The cross at the field's right whenever the row is out, focused
         # or not, empty or not, and WebKit's own clear button gone (the
@@ -609,6 +611,35 @@ SCREENS = [
         ('with words and no focus, still one cross', f"{LIST}.querySelectorAll('.search-box button.close-search').length === 1 && {LIST}.querySelector('.search-box button.close-search').getBoundingClientRect().width > 0"),
         f"{LIST}.querySelector('.search-box button.close-search').click()",
         ('the cross empties the field and puts the row away, remembered', f"{LIST}.querySelector('input.search').value === '' && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
+    ]),
+    # The search row away by default in every layout, brought out by the
+    # glass or by Ctrl+F away from the chat (the user, 2026-11-04); a
+    # picture of each (SHOTS=...).
+    ('list search away', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        ('the row is away: no field, no folder, no sort button, the glass not pressed', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && [...{LIST}.querySelectorAll('.search-row button')].every((b) => b.getBoundingClientRect().width === 0) && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false'"),
+    ]),
+    ('list search away phone', 380, 760, [
+        ('the row is away on a phone too, the glass in the header', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getBoundingClientRect().width > 0"),
+    ]),
+    ('list search by glass', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"{LIST}.querySelector('.title .find').click()",
+        ('the glass brings the row out, caret in the field, remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('.search-row .sort').getBoundingClientRect().width > 0 && {LIST}.activeElement?.id === 'chat-filter' && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'true' && localStorage.getItem('anotherim.chatlist.searchBar') === '1'"),
+    ]),
+    ('list search by ctrl f', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"(() => {{ const b = {CHAT}.querySelector('header .tools .tool'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true }})); }})()",
+        "",
+        ('Ctrl+F from the chat\'s header searches the chat, the list\'s row left away', f"!!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0"),
+        f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('button[title=\"Close search\"]').click()",
+        "",
+        "(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; e?.blur(); })(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+        "",
+        ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
     ]),
     # A chat list row dragged to the left by touch closes its chat (the
     # user, 2026-11-04: "swipe from right to the left should close the chat
@@ -4636,6 +4667,8 @@ TAGED = sheet('aim-tag-editor-sheet')
 def tag_screens(theme):
     sfx = '' if theme == 'night' else ' day'
     bar_checks = [
+        # The folder is on the search row, away by default (2026-11-04): the glass brings it out.
+        f"{LIST}.querySelector('.title .find').click()",
         ('the tags button (a folder) before the sort button, pressed while the tabs are drawn', f"(() => {{ const b = {LIST}.querySelector('.search-row .tags-toggle'), s = {LIST}.querySelector('.search-row .sort'); return !!b && !!b.querySelector('svg[data-icon=folder]') && b.getAttribute('aria-pressed') === 'true' && (!s || b.getBoundingClientRect().right <= s.getBoundingClientRect().left + 1) && !!{TAGBAR}; }})()"),
         ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
         ('All chats first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work'"),
@@ -5526,9 +5559,9 @@ for _theme in ('night', 'day'):
     SCREENS += viewer_screens(1100, _theme) + viewer_screens(380, _theme)
 
 
-# The window's keys by where the focus is (the user, 2026-11-01): Ctrl+F
-# searches the chat only from its input bar, and the chat list's box from
-# anywhere else; Ctrl+C copies the picked messages, and in the viewer the
+# The window's keys by where the focus is (the user, 2026-11-01, 2026-11-04):
+# Ctrl+F searches the chat from inside the chat, and brings the chat list's
+# box out from anywhere else; Ctrl+C copies the picked messages, and in the viewer the
 # picture. Keys sent as the engine would, from the focused element up.
 CTRL_F = "new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true })"
 CTRL_C = "new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true, composed: true, cancelable: true })"
@@ -5538,11 +5571,11 @@ SCREENS.append(('keyboard search and copy', 1100, 720, [
     f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea').focus()",
     f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea').dispatchEvent({CTRL_F})",
     "",
-    ('Ctrl+F in the input bar opens the search in the chat', f"!!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.activeElement?.id !== 'chat-filter'"),
+    ('Ctrl+F in the input bar opens the search in the chat, the list\'s row left away', f"!!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.activeElement?.id !== 'chat-filter' && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0"),
     f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('input').blur()",
     f"document.body.dispatchEvent({CTRL_F})",
     "",
-    ('Ctrl+F anywhere else: the chat list\'s search box out, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
+    ('Ctrl+F anywhere else: the chat list\'s search box out, with the caret in it, for this search only', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
     f"{LIST}.activeElement.blur(); getSelection().removeAllRanges(); window.__copied = []; anotherim.store.ui.copy = async (t) => void window.__copied.push(t)",
     "anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
     "",

@@ -186,14 +186,14 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * its join stands. Without one -- the view tests -- it is only the rows, and
  * a right-click is reported as `row-menu` for the shell to answer.
  */
-/** Where this browser keeps whether the chat list's search row is out: '0' put away, anything else out. Not synced. */
+/** Where this browser keeps whether the chat list's search row is out: '1' out, anything else (or nothing) put away. Not synced. */
 export const SEARCH_BAR_KEY = 'anotherim.chatlist.searchBar';
 
 function readSearchBar(): boolean {
     try {
-        return localStorage.getItem(SEARCH_BAR_KEY) !== '0';
+        return localStorage.getItem(SEARCH_BAR_KEY) === '1';
     } catch {
-        return true;
+        return false;
     }
 }
 
@@ -201,7 +201,7 @@ function writeSearchBar(shown: boolean): void {
     try {
         localStorage.setItem(SEARCH_BAR_KEY, shown ? '1' : '0');
     } catch {
-        // Not kept: shown again at the next start, the default.
+        // Not kept: put away again at the next start, the default.
     }
 }
 
@@ -271,6 +271,10 @@ export class AimChatList extends LitElement {
                clickable along full width. now clickable only in nickname");
                a press on it that moves drags the window, as the header's
                padding around it does (window-drag.ts, forge #27). */
+            .title.bare .spacer {
+                flex: 1;
+            }
+
             .me {
                 flex: 1;
                 min-width: 0;
@@ -792,7 +796,7 @@ export class AimChatList extends LitElement {
      */
     @state() private searching = false;
 
-    /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): shown unless put away. */
+    /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): away unless the glass brought it out. */
     @state() private barShown = readSearchBar();
 
     /** The row being dragged to the left (row-swipe.ts), by its key: its "Close" stripe is drawn. */
@@ -1032,9 +1036,7 @@ export class AimChatList extends LitElement {
             <button class="tool settings" title=${t('Settings')} @click=${this.#settings}>
                 ${icon('settings', 18)}<span class="sr-only">${t('Settings')}</span>
             </button>
-            <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
-                ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
-            </button>
+            ${this.#findButton()}
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
@@ -1042,6 +1044,26 @@ export class AimChatList extends LitElement {
                 : nothing}
             <aim-window-controls side="end"></aim-window-controls>
         </div>`;
+    }
+
+    /**
+     * The header line without an account (a list before the account in
+     * front is known): nothing to name, but the glass, so the search row
+     * away by default can still be brought out.
+     */
+    #bareTitle() {
+        return html`<div class="title bare" data-window-drag>
+            <aim-window-controls side="start"></aim-window-controls>
+            <span class="spacer"></span>
+            ${this.#findButton()}
+            <aim-window-controls side="end"></aim-window-controls>
+        </div>`;
+    }
+
+    #findButton() {
+        return html`<button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
+            ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
+        </button>`;
     }
 
     /**
@@ -1163,7 +1185,7 @@ export class AimChatList extends LitElement {
         const shownFound = this.#foundWindow.slice(found, this.#key);
         return html`
             <header data-window-drag>
-                ${this.acc ? this.#title() : nothing}
+                ${this.acc ? this.#title() : this.#bareTitle()}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <div class="search-row" ?hidden=${!this.#searchShown}>
                     <div class="search-box">
@@ -1580,15 +1602,17 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The search row is out by default (the user, 2026-10-13: "set default
-     * state of roster search bar as visible. but if user presses search button
-     * - it should remember it should be hidden. no sync, just local"): the
-     * glass puts it away and this browser remembers, and brings it back the
-     * same way. Out too while it holds a filter, and always without an
-     * account, which has no header line to open it from.
+     * The search row, with the folder and sort buttons on it, is away by
+     * default in every layout (the user, 2026-11-04: "the search bar (with
+     * filters two buttons) should be hidden by default and shown using
+     * search button or ctrl+f unfocused from chat (but should save its
+     * position like now)"; out by default from 2026-10-13 until then): the
+     * glass brings it out and puts it away, and this browser remembers which
+     * (`SEARCH_BAR_KEY`, no sync); Ctrl+F brings it out for one search
+     * (`findChats`). Out too while it holds a filter.
      */
     get #searchShown(): boolean {
-        return !this.acc || this.barShown || this.searching || this.filter !== '';
+        return this.barShown || this.searching || this.filter !== '';
     }
 
     /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), the folder button has it out, and there is an account to list. */

@@ -56,7 +56,7 @@ describe('<aim-chat-list> without a store', () => {
         expect(asked).toEqual([{ acc: ACC }, { acc: ACC }]);
     });
 
-    it('shows the search row when storage cannot be read, and still hides it on the glass when it cannot be written', async () => {
+    it('keeps the search row away when storage cannot be read, and still brings it out and away on the glass when it cannot be written', async () => {
         vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
             throw new Error('storage is off');
         });
@@ -65,6 +65,10 @@ describe('<aim-chat-list> without a store', () => {
         });
         const { el, root } = await list();
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        expect(row().hidden).toBe(true);
+        root.querySelector<HTMLButtonElement>('button.find')!.click();
+        await el.updateComplete;
+        expect(set).toHaveBeenCalledWith(SEARCH_BAR_KEY, '1');
         expect(row().hidden).toBe(false);
         root.querySelector<HTMLButtonElement>('button.find')!.click();
         await el.updateComplete;
@@ -73,9 +77,13 @@ describe('<aim-chat-list> without a store', () => {
         expect(root.querySelector('button.find')!.getAttribute('aria-expanded')).toBe('false');
     });
 
-    it('keeps the search row out after the field loses the focus where there is no account, even put away', async () => {
+    it('without an account, has the glass on a bare header line; a row it brought out stays out on a blur', async () => {
         localStorage.setItem(SEARCH_BAR_KEY, '0');
         const { el, root } = await list('');
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
+        expect(root.querySelector('.title.bare .me')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.title.bare button.find')!.click();
+        await el.updateComplete;
         const input = root.querySelector<HTMLInputElement>('input.search')!;
         input.dispatchEvent(new FocusEvent('blur', { relatedTarget: null }));
         await el.updateComplete;
