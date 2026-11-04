@@ -1392,12 +1392,10 @@
     "Show icon in the tray": "Mostrar el icono en la bandeja",
     "Show in chat": "Mostrar en el chat",
     "Show more": "Mostrar más",
-    "Show network badges": "Mostrar insignias de red",
     "Show offline": "Mostrar desconectados",
     "Show passphrase": "Mostrar la frase de contraseña",
     "Show preview": "Mostrar vista previa",
     "Show rooms": "Mostrar salas",
-    "Show status dots": "Mostrar puntos de estado",
     "Show stickers": "Mostrar stickers",
     "Show the XML console (recording {account})": "Mostrar la consola XML (grabando {account})",
     "Show the call": "Mostrar la llamada",
@@ -1595,7 +1593,6 @@
     "The link is not one this app can open: {uri}": "Esta app no puede abrir ese enlace: {uri}",
     "The log holds who you talk to, and can hold what you said. Only send it to someone you trust.": "El registro contiene con quién hablas y puede contener lo que dijiste. Envíalo solo a alguien de confianza.",
     "The log is empty.": "El registro está vacío.",
-    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "La marca de Telegram, Matrix u otra red en la foto de un contacto que está allí, a través de una pasarela.",
     "The media list could not be read.": "No se pudo leer la lista de multimedia.",
     "The message could not be pinned.": "No se pudo fijar el mensaje.",
     "The message could not be unpinned.": "No se pudo desfijar el mensaje.",
@@ -2453,7 +2450,6 @@
     "Log out": "Cerrar sesión",
     "Log out…": "Cerrar sesión…",
     "Log out of {acc}? This deletes its local cache on this device.": "¿Cerrar la sesión de {acc}? Esto borra su caché local en este dispositivo.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala, y tras su nombre en la cabecera del chat y en su página, indica si está en línea.",
     "Read receipts": "Confirmaciones de lectura",
     "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Los contactos ven cuando has leído sus mensajes, y el ojo en tus mensajes muestra cuando ellos leen los tuyos. Apagado: ninguna de las dos cosas.",
     "Bookmarks": "Marcadores",
@@ -2684,5 +2680,7 @@
     "Popups": "Ventanas emergentes",
     "Beside the chat": "Junto al chat",
     "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "La información del contacto, los miembros de una sala, Contactos, Llamadas y similares. Automático los pone junto al chat en una ventana ancha. Una ventana estrecha siempre los muestra sobre el chat.",
-    "Reactions": "Reacciones"
+    "Reactions": "Reacciones",
+    "Show status dots and network badges": "Mostrar puntos de estado e insignias de red",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place.": "Un punto en la foto de un contacto en la lista de chats, los selectores y los miembros de una sala, y tras su nombre en la cabecera del chat y en su página, indica si está en línea. Un contacto en Telegram, Matrix u otra red, a través de una pasarela, lleva en su lugar la insignia de esa red."
 }

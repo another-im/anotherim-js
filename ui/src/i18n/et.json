@@ -1371,12 +1371,10 @@
     "Show icon in the tray": "Näita ikooni süsteemisalves",
     "Show in chat": "Näita vestluses",
     "Show more": "Näita rohkem",
-    "Show network badges": "Näita võrgu märke",
     "Show offline": "Näita võrgust väljas olijaid",
     "Show passphrase": "Näita paroolifraasi",
     "Show preview": "Näita eelvaadet",
     "Show rooms": "Näita ruume",
-    "Show status dots": "Näita olekutäppe",
     "Show stickers": "Näita kleepse",
     "Show the XML console (recording {account})": "Näita XML-konsooli (salvestab kontot {account})",
     "Show the call": "Näita kõnet",
@@ -1569,7 +1567,6 @@
     "The link is not one this app can open: {uri}": "See rakendus ei saa seda linki avada: {uri}",
     "The log holds who you talk to, and can hold what you said. Only send it to someone you trust.": "Logis on kirjas, kellega sa suhtled, ja seal võib olla ka see, mida ütlesid. Saada seda ainult kellelegi, keda usaldad.",
     "The log is empty.": "Logi on tühi.",
-    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Telegrami, Matrixi või muu võrgu märk selle kontakti pildil, kes on seal lüüsi kaudu.",
     "The media list could not be read.": "Meedia loendit ei õnnestunud lugeda.",
     "The message could not be pinned.": "Sõnumit ei õnnestunud kinnitada.",
     "The message could not be unpinned.": "Sõnumi kinnitust ei õnnestunud eemaldada.",
@@ -2374,7 +2371,6 @@
     "Log out": "Logi välja",
     "Log out…": "Logi välja…",
     "Log out of {acc}? This deletes its local cache on this device.": "Kas logida {acc} välja? See kustutab konto kohaliku vahemälu sellel seadmel.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus.",
     "Read receipts": "Lugemiskinnitused",
     "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Kontaktid näevad, et oled nende sõnumid lugenud, ja silm sinu sõnumitel näitab, et nemad on sinu omad lugenud. Väljas: ei kumbagi.",
     "Bookmarks": "Järjehoidjad",
@@ -2601,5 +2597,7 @@
     "Popups": "Hüpikaknad",
     "Beside the chat": "Vestluse kõrval",
     "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Kontakti teave, ruumi liikmed, kontaktid, kõned ja muu selline. Automaatne paneb need laias aknas vestluse kõrvale. Kitsas aknas on need alati vestluse peal.",
-    "Reactions": "Reaktsioonid"
+    "Reactions": "Reaktsioonid",
+    "Show status dots and network badges": "Näita olekutäppe ja võrgumärke",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus. Telegrami, Matrixi või muu võrgu kontaktil, kes on seal lüüsi kaudu, on selle asemel tema võrgu märk."
 }

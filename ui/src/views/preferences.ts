@@ -29,7 +29,6 @@ import {
     STATUS_DOTS,
     USE_TAGS,
     useTags,
-    NETWORK_BADGES,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -1272,19 +1271,15 @@ export class AimPreferences extends LitElement {
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
             }),
+            // One switch for the dots and the network badges, which sit in the
+            // dots' place (the user, 2026-11-04: "in settings you should merge
+            // the net badge and status icon").
             toggleRow({
-                title: t('Show status dots'),
-                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online."),
+                title: t('Show status dots and network badges'),
+                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place."),
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
                 onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
-            }),
-            toggleRow({
-                title: t('Show network badges'),
-                subtitle: t("The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway."),
-                checked: p.get(NETWORK_BADGES) !== '0',
-                cls: 'network-badges',
-                onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
             }),
             toggleRow({
                 title: t('Format text (bold, italic, code)'),

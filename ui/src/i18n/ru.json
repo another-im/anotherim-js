@@ -1413,12 +1413,10 @@
     "Show icon in the tray": "Показывать значок в трее",
     "Show in chat": "Показать в чате",
     "Show more": "Показать ещё",
-    "Show network badges": "Показывать значки сетей",
     "Show offline": "Показывать не в сети",
     "Show passphrase": "Показать парольную фразу",
     "Show preview": "Показать предпросмотр",
     "Show rooms": "Показывать комнаты",
-    "Show status dots": "Показывать точки статуса",
     "Show stickers": "Показывать стикеры",
     "Show the XML console (recording {account})": "Показать XML-консоль (идёт запись {account})",
     "Show the call": "Показать звонок",
@@ -1621,7 +1619,6 @@
     "The link is not one this app can open: {uri}": "Это приложение не может открыть такую ссылку: {uri}",
     "The log holds who you talk to, and can hold what you said. Only send it to someone you trust.": "Из журнала видно, с кем вы общаетесь, и в нём может быть то, что вы писали. Отправляйте его только тому, кому доверяете.",
     "The log is empty.": "Журнал пуст.",
-    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Значок Telegram, Matrix или другой сети на аватаре контакта, который находится там и доступен через шлюз.",
     "The media list could not be read.": "Не удалось прочитать список медиа.",
     "The message could not be pinned.": "Не удалось закрепить сообщение.",
     "The message could not be unpinned.": "Не удалось открепить сообщение.",
@@ -2534,7 +2531,6 @@
     "Log out": "Выйти",
     "Log out…": "Выйти…",
     "Log out of {acc}? This deletes its local cache on this device.": "Выйти из {acc}? Локальный кэш аккаунта на этом устройстве будет удалён.",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и в списке участников комнаты, а также после имени в шапке чата и на его странице показывает, в сети ли он.",
     "Read receipts": "Отчёты о прочтении",
     "Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.": "Контакты видят, что вы прочитали их сообщения, а глаз на ваших сообщениях показывает, что они прочитали ваши. Выключено — ни того, ни другого.",
     "Bookmarks": "Закладки",
@@ -2769,5 +2765,7 @@
     "Popups": "Всплывающие окна",
     "Beside the chat": "Рядом с чатом",
     "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Сведения о контакте, участники комнаты, контакты, звонки и подобное. «Авто» показывает их рядом с чатом в широком окне. В узком окне они всегда открываются поверх чата.",
-    "Reactions": "Реакции"
+    "Reactions": "Реакции",
+    "Show status dots and network badges": "Показывать точки статуса и значки сетей",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place.": "Точка на аватаре контакта в списке чатов, в окнах выбора и в списке участников комнаты, а также после имени в шапке чата и на его странице показывает, в сети ли он. У контакта из Telegram, Matrix или другой сети, доступного через шлюз, на её месте значок этой сети."
 }

@@ -3769,7 +3769,7 @@ def network_badge_screens(theme, width=1100):
     phone = ' phone' if width < 600 else ''
     out = [
         (f'network badge list {theme}{phone}', width, 720, [
-            f"anotherim.store.settings.set('network_badges', '1')",
+            f"anotherim.store.settings.set('status_dots', '1')",
             # The mock's rows carry no presence: Mari online, and still her row wears the badge, no dot.
             f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
             ('no status dot on her row: the badge stands in its place', f"!({TG_FACE}).querySelector('.dot')"),
@@ -3801,12 +3801,13 @@ def network_badge_screens(theme, width=1100):
         (f'network badge setting {theme}', width, 720, [
             "anotherim.store.ui.open('preferences', { section: 'chats' })",
             "",
-            ('Show network badges right under Show status dots, on', f"(() => {{ const d = {PREFS}.querySelector('.status-dots'); const n = {PREFS}.querySelector('.network-badges'); if (!d || !n) return false; const row = (x) => x.closest('.row'); const a = row(d), b = row(n); return a.nextElementSibling === b && n.getAttribute('aria-checked') === 'true' && b.textContent.includes('Show network badges'); }})()"),
-            f"{PREFS}.querySelector('.network-badges').scrollIntoView({{ block: 'center' }})",
+            # One switch for the dots and the badges (the user, 2026-11-04: "merge the net badge and status icon").
+            ('one switch, "Show status dots and network badges", on, and no badges switch of its own', f"(() => {{ const d = {PREFS}.querySelector('.status-dots'); if (!d || {PREFS}.querySelector('.network-badges')) return false; return d.getAttribute('aria-checked') === 'true' && d.closest('.row').textContent.includes('Show status dots and network badges'); }})()"),
+            f"{PREFS}.querySelector('.status-dots').scrollIntoView({{ block: 'center' }})",
             "",
-            f"{PREFS}.querySelector('.network-badges').click()",
-            ('off, the list wears none', f"anotherim.store.settings.get('network_badges', '1') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a))"),
-            f"{PREFS}.querySelector('.network-badges').click()",
+            f"{PREFS}.querySelector('.status-dots').click()",
+            ('off, the list wears no badge and no dot', f"anotherim.store.settings.get('status_dots', '1') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a)) && !{LIST}.querySelector('.face .dot')"),
+            f"{PREFS}.querySelector('.status-dots').click()",
         ], '', None, theme),
     ]
     return out

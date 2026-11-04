@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
 import { networkBadge, networkBadges, networkOfKind } from '../src/state/network-badge.js';
-import { NETWORK_BADGES, STATUS_DOTS, showNetworkBadges } from '../src/state/preferences.js';
+import { STATUS_DOTS, showNetworkBadges } from '../src/state/preferences.js';
 import { AimAvatar, useNetworkBadges } from '../src/views/avatar.js';
 import '../src/views/chat-list.js';
 import { flush } from './fake-transport.js';
@@ -161,17 +161,17 @@ describe('the badge on <aim-avatar>', () => {
     });
 });
 
-describe('Show network badges', () => {
-    it('is on by default and takes the badges away at once when turned off', async () => {
+describe('Show status dots and network badges', () => {
+    it('is on by default and takes the badges away at once when turned off (one switch with the dots)', async () => {
         const { store } = await withGateways();
         expect(showNetworkBadges(store)).toBe(true);
         const el = await avatar({ jid: TG });
         expect(badgeOf(el)).not.toBeNull();
-        store.settings.set(NETWORK_BADGES, '0');
+        store.settings.set(STATUS_DOTS, '0');
         await el.updateComplete;
         expect(showNetworkBadges(store)).toBe(false);
         expect(badgeOf(el)).toBeNull();
-        store.settings.set(NETWORK_BADGES, '1');
+        store.settings.set(STATUS_DOTS, '1');
         await el.updateComplete;
         expect(badgeOf(el)).not.toBeNull();
         el.remove();
@@ -206,24 +206,23 @@ describe('Show network badges', () => {
         expect(faces[0]!.querySelector('.dot')).toBeNull();
         expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         expect(badgeOf(bob!)).toBeNull();
-        // The two switches are apart: no dots, the badge stays.
+        // One switch for both (the user, 2026-11-04): off, no dot and no badge.
         store.settings.set(STATUS_DOTS, '0');
         await list.updateComplete;
         await tom!.updateComplete;
         expect(faces[0]!.querySelector('.dot')).toBeNull();
         expect(faces[1]!.querySelector('.dot')).toBeNull();
-        expect(badgeOf(tom!)).not.toBeNull();
-        // Badges off: Tom's dot comes back.
+        expect(badgeOf(tom!)).toBeNull();
         store.settings.set(STATUS_DOTS, '1');
-        store.settings.set(NETWORK_BADGES, '0');
         await list.updateComplete;
         await tom!.updateComplete;
-        expect(badgeOf(tom!)).toBeNull();
-        expect(faces[0]!.querySelector('.dot')).not.toBeNull();
+        expect(badgeOf(tom!)).not.toBeNull();
+        expect(faces[0]!.querySelector('.dot')).toBeNull();
+        expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         list.remove();
     });
 
-    it('is a switch right below Show status dots, on by default', async () => {
+    it('is one switch with the status dots, on by default, and no switch of its own', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
@@ -231,14 +230,14 @@ describe('Show network badges', () => {
         el.section = 'chats';
         document.body.appendChild(el);
         await el.updateComplete;
-        const dots = el.shadowRoot!.querySelector<HTMLElement>('.status-dots')!;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.network-badges')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
         expect(sw).not.toBeNull();
-        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.card .status-dots, .card .network-badges')];
-        expect(rows).toEqual([dots, sw]);
+        expect(el.shadowRoot!.querySelector('.network-badges')).toBeNull();
+        expect(sw.closest('.row')!.textContent).toContain('Show status dots and network badges');
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();
-        expect(store.settings.get(NETWORK_BADGES, '1')).toBe('0');
+        expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
+        expect(showNetworkBadges(store)).toBe(false);
         el.remove();
     });
 });
