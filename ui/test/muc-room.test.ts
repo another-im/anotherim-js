@@ -431,6 +431,7 @@ describe('<aim-muc-details>', () => {
             'Invite…',
             'Change subject…',
             'Change my nickname…',
+            'Room settings…',
             'Leave room',
             'Remove bookmark…',
             'Destroy room…',

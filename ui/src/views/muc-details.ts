@@ -37,6 +37,7 @@ import './avatar.js';
 import './media-browser.js';
 import './room-gate.js';
 import './sheet.js';
+import './sheets/room-settings.js';
 import { openRoomEncryptionInfo } from './encryption-info.js';
 
 /*
@@ -545,6 +546,12 @@ export class AimMucDetails extends LitElement {
                 color: var(--positive);
             }
 
+            .row-button .glyph {
+                display: grid;
+                place-items: center;
+                color: var(--text-dim);
+            }
+
             .row-button.off .lock {
                 color: var(--warning);
             }
@@ -643,6 +650,7 @@ export class AimMucDetails extends LitElement {
             </button>
             ${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}
             <section class="card encryption">${this.#encryptionRow()}</section>
+            ${this.#settingsRow(muc)}
         </aim-sheet>`;
     }
 
@@ -904,6 +912,30 @@ export class AimMucDetails extends LitElement {
         </button>`;
     }
 
+    /**
+     * Room settings (XEP-0045 §10.2, the owner's configuration form): a row
+     * of its own for the room's owner, as Encryption information is, and
+     * the same in the room menu. Only an owner is given the form, so nobody
+     * else is offered it.
+     */
+    #settingsRow(muc: MucRoom) {
+        if (muc.me?.affiliation !== 'owner') return nothing;
+        return html`<section class="card settings-card">
+            <button type="button" class="row-button room-settings" @click=${() => this.#openSettings()}>
+                <span class="glyph">${icon('settings', 20)}</span>
+                <span class="text">
+                    <strong>${t('Room settings')}</strong>
+                    <span class="encryption-state">${t('Name, who can join, moderation')}</span>
+                </span>
+                ${icon('chevronRight', 18)}
+            </button>
+        </section>`;
+    }
+
+    #openSettings() {
+        this.store.ui.open('room-settings', { acc: this.acc, jid: this.#muc!.room });
+    }
+
     /** An empty list has three different reasons, and says which. */
     #emptyText(r: RoomState): string {
         if (!r.joined) return t('You are not in this room, so nobody is listed. Join it from the chat list to see who is here.');
@@ -956,6 +988,7 @@ export class AimMucDetails extends LitElement {
                         }).then((v) => v && muc.changeNick(v)),
                 },
                 me?.role === 'visitor' && { label: t('Request voice'), icon: 'mic', run: () => muc.requestVoice() },
+                me?.affiliation === 'owner' && { label: t('Room settings…'), icon: 'settings', run: () => this.#openSettings() },
                 // The bookmark's verbs, as on the chat list's row (contacts.ts):
                 // leaving keeps the bookmark, removing forgets the room too.
                 this.room.joined

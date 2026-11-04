@@ -3847,6 +3847,76 @@ def gateway_screens(theme, width=1100):
 
 SCREENS += gateway_screens('night') + gateway_screens('day') + gateway_screens('night', 380) + gateway_screens('day', 380)
 
+# Room settings (the user, 2026-11-04: "it seems that it's impossible to edit
+# room settings -- for example make it closed"): the owner's configuration
+# form (XEP-0045 §10.2) from the room's details, as Conversations presents it
+# -- the everyday fields as the app's own rows, the rest of the server's form
+# folded under More settings (views/sheets/room-settings.ts). The mock's
+# tacky room, which ann owns, answers with an ejabberd-shaped form.
+RS = sheet('aim-room-settings')
+RS_BODY = f"{RS}.querySelector('aim-sheet').shadowRoot.querySelector('.body')"
+RS_DF = f"{RS}.querySelector('aim-data-form').shadowRoot"
+OPEN_ROOM_SETTINGS = [
+    "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+    "void 0",
+    ('the room details offer Room settings to its owner', f"!!{sheet('aim-muc-details')}.querySelector('.row-button.room-settings')"),
+    f"{sheet('aim-muc-details')}.querySelector('.row-button.room-settings').click()",
+    "void 0",
+    ('the room answers with its form', f"!!{RS}.querySelector('form#room-settings')"),
+]
+
+
+def room_settings_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    fits = ('the sheet does not scroll sideways', f"{RS_BODY}.scrollWidth <= {RS_BODY}.clientWidth + 1")
+    out = [
+        (f'room settings {theme}{phone}', width, 720, OPEN_ROOM_SETTINGS + [
+            ('three cards of rows, then More settings', f"[...{RS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Room,Who can join,In the room,More settings'"),
+            ("the name is the room's", f"{RS}.querySelector('#cfg-roomname').value === 'tacky'"),
+            ('Members only is a switch, on (the mock room is closed)', f"{RS}.querySelector('.switch.cfg-membersonly').getAttribute('aria-checked') === 'true'"),
+            ('who sees real addresses, in our words', f"[...{RS}.querySelectorAll('[data-group=cfg-whois] [role=radio]')].map((b) => b.textContent.trim()).join() === 'Moderators,Everyone'"),
+            ('the rest is folded', f"{RS}.querySelector('#cfg-rest').hidden"),
+            ('Save waits for a change', f"{RS}.querySelector('.save').disabled"),
+            fits,
+        ], '', None, theme),
+        (f'room settings more {theme}{phone}', width, 720, OPEN_ROOM_SETTINGS + [
+            f"{RS}.querySelector('.more-toggle').click()",
+            "void 0",
+            ("the rest is the server's form, drawn by the data form", f"!{RS}.querySelector('#cfg-rest').hidden && !!{RS_DF}.querySelector('[id=\"f-public_list\"]') && !{RS_DF}.querySelector('[id=\"f-muc#roomconfig_membersonly\"]')"),
+            f"{RS}.querySelector('.more-toggle').scrollIntoView()",
+            fits,
+        ], '', None, theme),
+    ]
+    if width >= 600 and theme == 'night':
+        out.append((f'room settings saved {theme}{phone}', width, 720, OPEN_ROOM_SETTINGS + [
+            f"{RS}.querySelector('.switch.cfg-membersonly').click()",
+            "void 0",
+            ('a change wakes Save', f"!{RS}.querySelector('.save').disabled"),
+            f"{RS}.querySelector('.save').click()",
+            "void 0",
+            ('saved: the sheet goes, the toast says so', f"!anotherim.store.ui.state.sheets.some((x) => x.kind === 'room-settings') && anotherim.store.ui.state.toast === 'Room settings saved'"),
+            # Open again: the room keeps what it was told.
+            f"{sheet('aim-muc-details')}.querySelector('.row-button.room-settings').click()",
+            "void 0",
+            ('the room is open to anyone now', f"{RS}.querySelector('.switch.cfg-membersonly').getAttribute('aria-checked') === 'false'"),
+        ], '', None, theme))
+    if theme == 'day' or width >= 600:
+        out.append((f'room settings refused {theme}{phone}', width, 720, OPEN_ROOM_SETTINGS + [
+            f"{RS}.querySelector('.more-toggle').click()",
+            "void 0",
+            f"(() => {{ const b = {RS_DF}.querySelector('[id=\"f-muc#roomconfig_passwordprotectedroom\"]'); b.checked = true; b.dispatchEvent(new Event('change')); }})()",
+            "void 0",
+            f"{RS}.querySelector('.save').click()",
+            "void 0",
+            ("the room's refusal stays on the sheet", f"{RS}.querySelector('.refused') && {RS}.querySelector('.refused').textContent.includes('needs a password') && anotherim.store.ui.state.sheets.some((x) => x.kind === 'room-settings')"),
+            f"{RS}.querySelector('.refused').scrollIntoView()",
+            fits,
+        ], '', None, theme))
+    return out
+
+
+SCREENS += room_settings_screens('night') + room_settings_screens('day') + room_settings_screens('night', 380) + room_settings_screens('day', 380)
+
 # The network's mark on a gateway contact's picture, where the status dot
 # sits and at its size, in the dot's place on the chat list
 # (state/network-badge.ts; the user, 2026-10-25: "small telegram logo ...
