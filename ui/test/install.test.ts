@@ -167,8 +167,8 @@ describe('"Install app" in the app menu and at the foot of the settings list', (
         expect(install(store)).toBeDefined();
         expect(row()).not.toBeNull();
         expect(row()!.textContent).toContain('Install app');
-        // Just above the version lines.
-        expect(row()!.closest('.card')!.nextElementSibling!.classList.contains('version-lines')).toBe(true);
+        // Last at the foot: the version lines are Expert settings' since 2026-11-04.
+        expect(row()!.closest('.card')!.nextElementSibling).toBeNull();
 
         row()!.click();
         await el.updateComplete;

@@ -33,7 +33,7 @@ import {
     type Preferences,
 } from '../state/preferences.js';
 import { dialogModeSetting } from '../state/dialogs.js';
-import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
+import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
@@ -222,8 +222,8 @@ const LEVEL_OPTIONS = [
  * devices, and a check of each), Notifications, Data and storage (the
  * network's auto-downloads, the cache, the backup), Privacy and security
  * (the privacy rules with the contacts-first switch and screenshot
- * protection, then the database's encryption), Advanced (the log), and the
- * version lines at the foot.
+ * protection, then the database's encryption), and Expert settings (the
+ * build's version lines, then the log).
  *
  * Two layouts of the same pages (the user, 2026-10-12: "quickly rework
  * settings UI", after a reference picture): on a desktop window a large
@@ -498,42 +498,6 @@ export class AimPreferences extends LitElement {
                 color: var(--accent);
             }
 
-            /* The foot of the list: the version lines, small and dim, each a
-               button that copies it. Down the dialog's side they sit at its
-               bottom. */
-            .version-lines {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 2px;
-                margin: 4px 0 8px;
-            }
-
-            .side .version-lines {
-                margin-top: auto;
-                padding-top: 16px;
-                align-items: flex-start;
-            }
-
-            .version-line {
-                max-width: 100%;
-                padding: 2px 6px;
-                border: 0;
-                border-radius: 4px;
-                background: none;
-                color: var(--text-dim);
-                font: inherit;
-                font-size: var(--font-size-small);
-                line-height: 1.4;
-                text-align: left;
-                overflow-wrap: anywhere;
-                cursor: pointer;
-            }
-
-            .version-line:hover {
-                color: var(--text-primary);
-            }
-
             .side .card.install {
                 margin-top: 12px;
             }
@@ -711,7 +675,7 @@ export class AimPreferences extends LitElement {
 
     /**
      * The pages, in the order the list shows them: most often wanted first,
-     * About last (the user, 2026-10-05: "Settings categories, like in
+     * Expert settings last (the user, 2026-10-05: "Settings categories, like in
      * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-27:
      * "Move out 'Chats' from 'Appearance' to root of Settings", and the
      * database encryption's information from Privacy and security to
@@ -799,14 +763,19 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#privacy(p), this.#database(p)],
             },
             {
-                // The user, 2026-11-03: "add new "Advanced" section where
-                // logger settings etc will be shown". Last of the categories;
-                // the version lines stay the list's foot.
-                id: 'advanced',
-                title: t('Advanced'),
-                subtitle: TauriTransport.available() ? t('Log file, log level') : t('Log level'),
-                icon: 'wrench',
-                cards: () => [this.#log(p)],
+                // "Expert settings" (the user, 2026-11-04: "let's make
+                // 'Expert settings' tab. Into this tab we should move version
+                // information -- can be like in 0.7.5-beta: build version,
+                // date, commit id, libtacky version etc. Also in 'Expert
+                // settings' should be moved logging"): the build's lines,
+                // then the log. It takes Advanced's place, last of the
+                // categories; the list's foot keeps only Install app and a
+                // newer version.
+                id: 'expert',
+                title: t('Expert settings'),
+                subtitle: TauriTransport.available() ? t('Version, commit, build date, log file, log level') : t('Version, commit, build date, log level'),
+                icon: 'terminal',
+                cards: () => [this.#versionCard(), this.#log(p)],
             },
         ];
     }
@@ -894,20 +863,13 @@ export class AimPreferences extends LitElement {
 
     /**
      * The foot of the category list, in the phone's list and down the
-     * dialog's side (the user, 2026-11-01: Advanced "is just disappearing
-     * except version info: it goes to settings bottom which will have two
-     * strings"): Install app where the browser offers it, then the app's
-     * line and libtacky's, small and dim, each copied with a tap; the
-     * media engine a third line only while it is unavailable.
+     * dialog's side: a newer version the desktop's update check heard of,
+     * and Install app where the browser offers it. The version lines that
+     * stood here (2026-11-01) are Expert settings' Version card since
+     * 2026-11-04 (`#versionCard`).
      */
     #foot() {
         const install = installPrompt();
-        const shell: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
-        const lines = [
-            { cls: 'app-version', text: appVersionLine(__APP_VERSION__, shell, this.buildKind, shell === 'desktop' ? desktopKey(this.store).os : undefined) },
-            { cls: 'tacky-version', text: tackyVersionLine(__TACKY_VERSION__) },
-            ...(this.#engineUnavailable() ? [{ cls: 'media-fixed', text: this.#engineReason() }] : []),
-        ];
         const newer = this.newerVersion;
         return html`${newer
                 ? // The desktop's update check heard of a newer version (macos-18,
@@ -932,14 +894,7 @@ export class AimPreferences extends LitElement {
                           onClick: () => void install.install(),
                       }),
                   ])
-                : nothing}
-            <div class="version-lines">
-                ${lines.map(
-                    (l) => html`<button type="button" class="version-line ${l.cls}" title=${t('Copy')} @click=${() => void this.store.ui.copy(l.text)}>
-                        ${l.text}
-                    </button>`,
-                )}
-            </div>`;
+                : nothing}`;
     }
 
     /**
@@ -1523,22 +1478,95 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /** Advanced's card (the user, 2026-11-03): the log's rows (`#logRows`). */
+    /** Expert settings' second card (Advanced's until 2026-11-04): the log's rows (`#logRows`). */
     #log(p: Preferences) {
         return card({ title: t('Log'), cls: 'log' }, this.#logRows(p));
     }
 
-    /** The media engine's line at the foot of the list, while none opened: why. */
-    #engineReason(): string {
+    /** The media engine in a word, and in English for Copy all: which backend, or why there is none. */
+    #engineLine(): { value: string; plain: string } {
+        const both = (value: string, plain = value) => ({ value, plain });
+        if (this.store.state.mediaEngine === 'remote') return both(t('This browser (WebRTC)'), 'browser (WebRTC)');
         const st = this.mediaStatus;
-        const reason = (st && st !== 'error' && st.reason) || 'no media backend in this build';
-        return t('Media engine unavailable: {reason}', { reason });
+        if (st === null) return both(t('Checking…'), 'checking');
+        if (st === 'error') return both('libwebrtc');
+        if (st.backend) return both(st.backend === 'webrtc' ? 'webrtc (libwebrtc)' : st.backend);
+        const reason = st.reason || 'no media backend in this build';
+        return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
     }
 
-    /** No media backend opened: a build without its binding, said at the foot of the list. */
-    #engineUnavailable(): boolean {
-        const st = this.mediaStatus;
-        return this.store.state.mediaEngine !== 'remote' && st !== null && st !== 'error' && !st.backend;
+    /**
+     * Where the page runs, in words, with the build where the app says it:
+     * the Android app's free or gms build, the desktop's package.
+     */
+    #runsIn(): { value: string; plain: string } {
+        const kind = this.buildKind;
+        if (androidShell()) {
+            if (kind === 'free') return { value: t('The Android app ({build})', { build: t('free build') }), plain: 'Android app (free)' };
+            if (kind === 'gms') return { value: t('The Android app ({build})', { build: t('with Google Play services') }), plain: 'Android app (gms)' };
+            return { value: t('The Android app'), plain: 'Android app' };
+        }
+        if (TauriTransport.available()) {
+            const build = DESKTOP_BUILDS[kind];
+            if (build) return { value: t('The desktop app ({build})', { build }), plain: `desktop app (${build})` };
+            return { value: t('The desktop app'), plain: 'desktop app' };
+        }
+        return { value: t('This browser'), plain: 'browser' };
+    }
+
+    /** The Version card's lines as label and value, in the order drawn; the media engine only where calls are built in. */
+    #versionLines(): VersionLine[] {
+        return [
+            { key: 'version', label: t('Version'), value: __APP_VERSION__ },
+            { key: 'commit', label: t('Commit'), value: describeLabel(__APP_COMMIT__) },
+            { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
+            { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
+            ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
+            { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
+        ];
+    }
+
+    /*
+     * Expert settings' first card (the user, 2026-11-04: "version
+     * information -- can be like in 0.7.5-beta: build version, date, commit
+     * id, libtacky version etc."): 0.7.5-beta1's About card again, each
+     * line copied with a tap, and all of them at once as plain text for a
+     * bug report, headed by the app's and libtacky's version lines.
+     */
+    #versionCard() {
+        const shell: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
+        const lines = this.#versionLines();
+        const cls: Record<VersionLine['key'], string> = {
+            version: 'version',
+            commit: 'commit',
+            tacky: 'tacky-version',
+            built: 'build-date',
+            engine: 'media-engine',
+            'runs-in': 'runs-in',
+        };
+        const head = [
+            appVersionLine(__APP_VERSION__, shell, this.buildKind, shell === 'desktop' ? desktopKey(this.store).os : undefined),
+            tackyVersionLine(__TACKY_VERSION__),
+        ];
+        return card({ title: t('Version information'), cls: 'version-info' }, [
+            ...lines.map((l) =>
+                infoRow({
+                    label: l.label,
+                    value: l.value,
+                    mono: true,
+                    cls: cls[l.key],
+                    title: t('Copy'),
+                    onClick: () => void this.store.ui.copy(l.value),
+                }),
+            ),
+            actionRow({
+                title: t('Copy all'),
+                subtitle: t('These lines as plain text, for a bug report.'),
+                cls: 'copy-version',
+                trailing: { button: t('Copy') },
+                onClick: () => void this.store.ui.copy(versionText(head, this.#versionLines()), t('Copied')),
+            }),
+        ]);
     }
 
     /**
@@ -1941,11 +1969,11 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => void this.#setDbEncryption(on),
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
-            // The only key to the messages is this device's: say what loses
-            // it, plainly (the audit of 2026-10-26, finding 5: "Warn and explain").
-            status === 'unlocked' && deviceKeyed && (desktop || c.deviceEncrypt) && !(c.split ? c.mainHasPassphrase : c.hasPassphrase)
-                ? noteRow(keyLossText(desktop ? 'desktop' : c.split && c.deviceTiers && c.deviceHardware === true ? 'phone-lock' : 'phone'), { cls: 'key-loss' })
-                : nothing,
+            // No paragraph on what loses this device's key here (the user,
+            // 2026-11-04: the "Only the key this computer keeps opens your
+            // messages ..." text -> remove): the row's title and state
+            // stay; the warning is said once, where encryption starts
+            // (storage-gate.ts, `keyLossText`).
             ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
             action[status]
                 ? actionRow({
@@ -2173,6 +2201,55 @@ export class AimPreferences extends LitElement {
 /** The system each desktop `build_kind` word runs on (src-tauri/src/app.rs), as the version line names it. */
 const DESKTOP_OS: Readonly<Record<string, string>> = { appimage: 'Linux', flatpak: 'Linux', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
 
+/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs), for Runs in: names, not translated. */
+const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage', flatpak: 'Flatpak', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/** One line of the Version card: which, its label as drawn, its value. */
+export interface VersionLine {
+    key: 'version' | 'commit' | 'tacky' | 'built' | 'engine' | 'runs-in';
+    label: string;
+    value: string;
+    /** The value in English, where the drawn one is in the interface's language. */
+    plain?: string;
+}
+
+/**
+ * The Version card's Copy all: the app's and libtacky's version lines
+ * (`appVersionLine`, `tackyVersionLine`), then the commit, the build date,
+ * the media engine and where it runs, labelled in English whatever the
+ * interface speaks, since the one reading it is a developer.
+ */
+export function versionText(head: readonly string[], lines: readonly VersionLine[]): string {
+    const words: Record<VersionLine['key'], string> = {
+        version: 'Version',
+        commit: 'Commit',
+        tacky: 'libtacky',
+        built: 'Built',
+        engine: 'Media engine',
+        'runs-in': 'Runs in',
+    };
+    const out = [...head];
+    for (const l of lines) {
+        if (l.key === 'version' || l.key === 'tacky') continue;
+        out.push(`${words[l.key]}: ${l.plain ?? l.value}`);
+    }
+    return out.join('\n');
+}
+
+/**
+ * A build's `git describe --long --always --dirty` as the Version card shows
+ * it: the tag, the commits since it when there are any, and the commit
+ * itself -- `v1.0.0-beta4 · 7cf64163`, `v0.4.4 +3 · 1a2b3c4-dirty` -- so a
+ * build on a tag still names its commit. A bare hash (no tag to describe
+ * by), "unknown" and anything else are shown as they came.
+ */
+export function describeLabel(describe: string): string {
+    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
+    if (!m) return describe;
+    const [, tag, since, hash, dirty] = m;
+    return `${tag}${since === '0' ? '' : ` +${since}`} · ${hash}${dirty ?? ''}`;
+}
+
 /** The same, from the webview's own word where the build kind is not known yet. */
 const OS_WORDS: Readonly<Record<DesktopOs, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
 
@@ -2231,13 +2308,12 @@ export async function buildKindOf(): Promise<string> {
 
 /**
  * The page ids the sheet had before, to the page that holds their rows now:
- * Security's lock and encryption under Privacy and security (2026-10-10),
- * and About, whose version lines are the foot of the list now, to the list
- * (''). Advanced is a page of its own again since 2026-11-03. A `section`
- * from anywhere goes through this, so a shortcut written for the old pages
- * still lands.
+ * Security's lock and encryption under Privacy and security (2026-10-10);
+ * Advanced's log and About's version lines under Expert settings
+ * (2026-11-04). A `section` from anywhere goes through this, so a shortcut
+ * written for the old pages still lands.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', about: '' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', about: 'expert', advanced: 'expert' };
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

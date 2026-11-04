@@ -2460,14 +2460,15 @@ SCREENS = [
         # makes no sense because the decryption key for OMEMO file is in plain sqlite").
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('Privacy and security is the Privacy and Encryption cards, Attachments encryption held off on the plaintext store', f"[...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,Encryption' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
-        f"{PREFS}.querySelector('.nav-item[data-section=\"advanced\"]').click()",
-        ('Advanced is the Log card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Log' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
+        ('Expert settings is the Version information and Log cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
         ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 8 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 8 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
-        ('the two version lines at the foot of the side, dim and small, under Advanced', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.side .version-lines .version-line')]; const side = {PREFS}.querySelector('.side').getBoundingClientRect(); const last = l.at(-1).getBoundingClientRect(); return l.length === 2 && /^anotherim-js \\S+ \\(browser\\)$/.test(l[0].textContent.trim()) && /^libtacky /.test(l[1].textContent.trim()) && side.bottom - last.bottom < 60 && parseFloat(getComputedStyle(l[0]).fontSize) < 15 && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.nav-item[data-section=\"advanced\"]').getBoundingClientRect().bottom; }})()"),
+        # The version lines are Expert settings' (the user, 2026-11-04), not the side's foot.
+        ('no version lines at the foot of the side; Expert settings last of the categories, with its glyph', f"!{PREFS}.querySelector('.version-lines, .version-line') && [...{PREFS}.querySelectorAll('.side .nav-item.category')].at(-1).dataset.section === 'expert' && {PREFS}.querySelector('.nav-item[data-section=\"expert\"] .glyph svg').dataset.icon === 'terminal'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
@@ -2487,7 +2488,7 @@ SCREENS = [
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
         ('the list names eight categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
-        ('the two version lines under the list, the app\'s then libtacky\'s', f"(() => {{ const l = [...{PREFS}.querySelectorAll('.settings > .version-lines .version-line')]; return l.length === 2 && l[0].classList.contains('app-version') && l[1].classList.contains('tacky-version') && l[0].getBoundingClientRect().top > {PREFS}.querySelector('.categories').getBoundingClientRect().bottom; }})()"),
+        ('no version lines under the list: Expert settings has them', f"!{PREFS}.querySelector('.version-lines, .version-line') && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'expert'"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
@@ -2558,13 +2559,12 @@ SCREENS = [
         # encryption after a confirmation"): on where the store is encrypted,
         # off and held with no keyring, where nothing could keep the key.
         ('the Database encryption switch on' if kind != 'no keyring' else 'the Database encryption switch off and held, no passphrase offered',
-         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && {PREFS}.querySelector('.switch.db-encryption').disabled === {json.dumps(kind == 'no keyring')} && !{PREFS}.querySelector('.storage-action') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent.replace(({PREFS}.querySelector('.key-loss') ?? {{ textContent: '' }}).textContent, ''))"),
-        # Nothing offers a recovery key; the warning under the status says
-        # plainly there is none and what loses the key (the audit of
-        # 2026-10-26, finding 5: "Warn and explain").
-        ('no recovery key offered, only the warning says there is none', f"(() => {{ const w = {PREFS}.querySelector('.key-loss'); return !/recovery key/i.test({PREFS}.textContent.replace(w ? w.textContent : '', '')); }})()"),
-        ('the warning says what loses the key' if loss else 'no warning where nothing is encrypted',
-         f"(() => {{ const w = {PREFS}.querySelector('.key-loss'); return {json.dumps(loss)} ? !!w && w.textContent.includes({json.dumps(loss)}) && w.getBoundingClientRect().height > 0 : !w; }})()"),
+         f"{PREFS}.querySelector('.switch.db-encryption').getAttribute('aria-checked') === {json.dumps('true' if kind != 'no keyring' else 'false')} && {PREFS}.querySelector('.switch.db-encryption').disabled === {json.dumps(kind == 'no keyring')} && !{PREFS}.querySelector('.storage-action') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
+        # Nothing offers a recovery key, and no paragraph under the row on
+        # what loses the key (the user, 2026-11-04: "Only the key this
+        # computer keeps opens your messages ..." -> remove); the start's
+        # gate says it where encryption begins.
+        ('no recovery key offered, no key-loss paragraph under the row', f"!{PREFS}.querySelector('.key-loss') && !/recovery key|Keep a backup/i.test({PREFS}.textContent)"),
         ('no switch for the device key', f"!{PREFS}.querySelector('.device-unlock')"),
         # Attachment encryption follows the store's: on where it is encrypted,
         # held off with its reason where it stays plaintext (no keyring; the
@@ -2580,18 +2580,18 @@ SCREENS = [
          f"(() => {{ const r = {PREFS}.querySelector('.device-lock'); return {json.dumps(lock)} ? !!r && r.textContent.includes({json.dumps(lock)}) : !r; }})()"),
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
-    for kind, param, words, lock, loss in (
-        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', '', 'If the system keyring is reset or lost'),
-        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac sleeps and open again with Touch ID or your password.', 'If the system keyring is reset or lost'),
-        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC sleeps and open again with Windows Hello.', 'If the system keyring is reset or lost'),
-        ('no keyring', 'none', 'No keyring was found on this system.', '', ''),
+    for kind, param, words, lock in (
+        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', ''),
+        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac sleeps and open again with Touch ID or your password.'),
+        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC sleeps and open again with Windows Hello.'),
+        ('no keyring', 'none', 'No keyring was found on this system.', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key (the user, 2026-10-25: "android - keychain").
-        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.', 'Turning off the screen lock'),
-        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.', 'Turning off the screen lock'),
+        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.'),
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
-        ('android no lock', 'android-nolock', 'Key in the Android Keystore.', '', 'If that key is lost'),
+        ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
     )
 ] + [
     # Database encryption off and on again (the user, 2026-11-02: "Turning off
@@ -2710,7 +2710,29 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced'])
+SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'expert'])
+
+# Expert settings (the user, 2026-11-04: "let's make 'Expert settings' tab.
+# Into this tab we should move version information -- can be like in
+# 0.7.5-beta: build version, date, commit id, libtacky version etc. Also in
+# 'Expert settings' should be moved logging"): the Version information card
+# with 0.7.5-beta1's lines and Copy all, then the Log card, on the desktop
+# dialog and at a phone's width.
+EXPERT_ROWS = "[...{p}.querySelectorAll('.card.version-info .rows > *')].map((r) => r.querySelector('.title').textContent.trim()).join()"
+for _theme in ('night', 'day'):
+    for _w, _h in ((1440, 960), (360, 760)):
+        _phone = ' phone' if _w < 500 else ''
+        SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
+            "anotherim.store.ui.open('preferences', { section: 'expert' })",
+            ('the page is Expert settings: Version information, then Log', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log'"),
+            ("0.7.5-beta1's lines, then Copy all", f"{EXPERT_ROWS.format(p=PREFS)} === 'Version,Commit,libtacky,Built,Media engine,Runs in,Copy all'"),
+            ('each line has its value, the browser named where it runs', f"(() => {{ const c = {PREFS}.querySelector('.card.version-info'); const v = (k) => c.querySelector(`.${{k}} .value`).textContent.trim(); return /^\\d+\\.\\d+/.test(v('version')) && v('commit') !== '' && v('tacky-version') !== '' && /^\\d{{4}}-\\d\\d-\\d\\d/.test(v('build-date')) && v('media-engine') !== '' && v('runs-in') === 'This browser'; }})()"),
+            ('the log level after it, with no log file in a browser', f"!!{PREFS}.querySelector('.card.log select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),
+            "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
+            f"{PREFS}.querySelector('.copy-version').click()",
+            ("Copy all: the app's and libtacky's version lines, then the commit, the build date, the engine, where it runs", "(() => { const l = window.__copied.split('\\n'); return /^anotherim-js \\S+ \\(browser\\)$/.test(l[0]) && /^libtacky /.test(l[1]) && l[2].startsWith('Commit: ') && l[3].startsWith('Built: ') && l[4].startsWith('Media engine: ') && l[5] === 'Runs in: browser'; })()"),
+            ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+        ], '&tray', None, _theme))
 
 # Settings, Notifications (the user, 2026-10-12: Sound and throttling;
 # #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a
@@ -2726,7 +2748,7 @@ STAY = f"{PREFS}.querySelector('.notices .stay-connected')"
 # that repeats the page's title, nothing wider than the window; and an
 # account's page with its Blocked contacts and no Certificates card while
 # none is accepted.
-SAFE_PAGES = ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced']
+SAFE_PAGES = ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'expert']
 NO_REPEAT = f"(() => {{ const head = {PREFS}.querySelector('aim-sheet').getAttribute('heading'); return [...{PREFS}.querySelectorAll('.card > header h3')].every((h) => h.textContent.trim() !== head); }})()"
 for _theme in ('night', 'day'):
     for _w in (1440, 360):

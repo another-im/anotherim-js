@@ -184,11 +184,12 @@ describe('the settings search', () => {
         }
     });
 
-    it('finds what moved under its new place: database encryption on Privacy and security, the log on Advanced, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+    it('finds what moved under its new place: database encryption on Privacy and security, the log and the version lines on Expert settings, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
             // The user, 2026-11-03: the database encryption on Privacy and
-            // security, the backup on Data and storage, the log on Advanced.
+            // security, the backup on Data and storage; the log and the
+            // version lines on Expert settings (2026-11-04).
             await search(el, 'database encryption');
             expect(shown(root).pages).toEqual(['Privacy and security']);
             expect(shown(root).rows).toContain('Database encryption');
@@ -199,10 +200,13 @@ describe('the settings search', () => {
             expect(shown(root).rows).toEqual(['Back up…']);
             expect(shown(root).pages).toEqual(['Data and storage']);
             await search(el, 'log level');
-            expect(shown(root).pages).toEqual(['Advanced']);
-            await search(el, 'advanced');
-            expect(shown(root).pages).toEqual(['Advanced']);
-            for (const gone of ['keep attachments decrypted', 'diagnostics', 'copy all', 'sent-file']) {
+            expect(shown(root).pages).toEqual(['Expert settings']);
+            await search(el, 'expert');
+            expect(shown(root).pages).toEqual(['Expert settings']);
+            await search(el, 'commit');
+            expect(shown(root).pages).toEqual(['Expert settings']);
+            expect(shown(root).rows).toEqual(['Commit']);
+            for (const gone of ['keep attachments decrypted', 'diagnostics', 'sent-file']) {
                 await search(el, gone);
                 expect(shown(root).rows, gone).toEqual([]);
             }

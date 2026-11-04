@@ -346,9 +346,9 @@ describe('Esc and the back gesture', () => {
         expect(kinds()).toEqual([]);
 
         // And Esc with the focus fallen to the body, also on a page the sheet opened on.
-        store.ui.open('preferences', { section: 'advanced' });
+        store.ui.open('preferences', { section: 'expert' });
         el = await prefs();
-        expect(heading(el)).toBe('Advanced');
+        expect(heading(el)).toBe('Expert settings');
         document.body.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
