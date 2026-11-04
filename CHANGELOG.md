@@ -6,6 +6,27 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.8.0-rc1 — 2026-11-04
+
+Built on libtacky 1.2.0-rc1; pairs with tackygram 0.4.0-rc1. The
+first release candidate of 0.8.
+
+- Chats: a secret chat shows a plain lock coloured by its protocol
+  (green for OTR, blue for Telegram, Element's green for Matrix); the
+  paper-plane lock is gone.
+- Chats: the chat list's search row is hidden until the search button
+  brings it out, or Ctrl+F outside a chat (Ctrl+F in a chat still
+  searches the chat).
+- Rooms: an owner has "Room settings…" in the room menu and a Room
+  settings card in the room's details: name, description, members
+  only, listed publicly, keep when empty, most people at once,
+  moderated, who sees real addresses, anyone can invite, anyone can
+  change the subject, keep message history, and the rest of the
+  room's form under More settings.
+- Settings: an "Expert settings" page holds the version information
+  (with Copy all) and the log; "Advanced" is gone. The database
+  encryption note is gone from Settings.
+
 ## 0.8.0-beta5 — 2026-11-04
 
 Built on libtacky 1.2.0-beta5; pairs with tackygram 0.4.0-beta4.

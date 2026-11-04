@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc1" date="2026-11-04" type="development">
+      <description>
+        <p>
+          The first release candidate of another.im 0.8, built on libtacky
+          1.2.0-rc1. A secret chat shows a plain lock in its protocol's
+          colour; the chat list's search row stays hidden until asked for;
+          a room's owner can change the room's settings; an Expert settings
+          page holds the version information and the log.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~beta5" date="2026-11-04" type="development">
       <description>
         <p>
