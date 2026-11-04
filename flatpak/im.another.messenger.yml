@@ -37,6 +37,10 @@ finish-args:
   # The camera for video calls: rtc-mv reads V4L2 devices directly, and the
   # camera portal is not something a static Tcl extension speaks yet.
   - --device=all
+  # Sharing the screen in a call (libtacky's webrtc backend) asks
+  # xdg-desktop-portal's ScreenCast, which a sandbox may always talk to, and
+  # reads the PipeWire fd the portal hands over: no pipewire-0 socket, no
+  # extra permission. libpipewire-0.3 and libdbus-1 come with the runtime.
   # Notifications go to the daemon, not the portal (src/notify.rs, zbus).
   - --talk-name=org.freedesktop.Notifications
   # The message store's device key (src-tauri/src/device_keyring.rs): kept

@@ -61,6 +61,8 @@ export class NativeCalls {
         };
         this.#previous = store.state.calls;
         store.subscribe((s) => this.#changed(s.calls));
+        // The camera put on a call that had none (#80) is asked for first.
+        store.callEngine.useCameraPermission(() => this.requestPermissions(true));
         try {
             this.#route = asRoute(shell.callAudioRoute());
             this.#routes = routesOf(shell.callAudioRoutes?.());

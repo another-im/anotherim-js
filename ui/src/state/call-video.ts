@@ -20,8 +20,11 @@
  * category so the peer lays it out as a screen.
  *
  * The native engine (the desktop and Android apps) keeps the media in the
- * backend, which neither renegotiates nor captures a screen: none of this
- * runs there.
+ * backend, and none of this runs there: `Calls` sends such a call's Camera
+ * and Share screen to `calls set_video` (with `-source screen` where
+ * `calls status` says the backend captures one: desktop Linux, through the
+ * portal), by what the call runs on -- a peer connection of the page's or
+ * the backend's frame streams -- and not by platform.
  */
 
 /**

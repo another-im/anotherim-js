@@ -47,6 +47,8 @@ const text = (el: Element) => el.shadowRoot?.textContent?.replace(/\s+/g, ' ').t
 class BootTransport extends FakeTransport {
     /** What `account.list` answers; a test adds one and emits `Added`. */
     accounts = [ACC];
+    /** What `calls status` answers: '' (an older backend) unless a test sets it. */
+    status: JsonValue = '';
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -78,6 +80,7 @@ class BootTransport extends FakeTransport {
             ],
         };
         const key = `${module}.${method}`;
+        if (key === 'calls.status') answers[key] = this.status;
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
         queueMicrotask(() => this.deliver(['result', token, value]));
     }
@@ -1238,7 +1241,7 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
     });
 
-    it('with the native engine, an audio call has neither: its backends add no video and capture no screen', async () => {
+    it('with the native engine on a backend that cannot renegotiate, an audio call has neither', async () => {
         withDisplay();
         const w = await window_('native');
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
@@ -1246,6 +1249,47 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         await w.settle();
         expect(actions(w.view()!.shadowRoot!)).toEqual(['mute', 'hangup']);
         w.store.callEngine.showStreams('s', stream(1), stream(1));
+        await w.settle();
+        expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
+    });
+
+    it('with the native engine\'s webrtc backend: the Camera on an audio call, Share screen where `calls status` says screen', async () => {
+        const w = await window_('native');
+        w.transport.status = { media: { backend: 'webrtc' }, backends: {}, screen: true };
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        expect(actions(w.view()!.shadowRoot!)).toEqual(['mute', 'hangup']);
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const r = w.view()!.shadowRoot!;
+        expect(actions(r)).toEqual(['camera', 'screen', 'mute', 'hangup']);
+        expect(r.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('false');
+        w.transport.sent = [];
+        r.querySelector<HTMLButtonElement>('[data-action=camera]')!.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'set_video').map(([a]) => a)).toEqual([{ acc: ACC, sid: 's', on: 1, source: 'camera' }]);
+        w.transport.event('calls', 'VideoPreview', { acc: ACC, sid: 's', name: '/c/tv-01.sock' });
+        w.transport.event('calls', 'Renegotiated', { acc: ACC, sid: 's', video_local: true, video_remote: false });
+        await w.settle();
+        expect(r.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('true');
+        // Our screen in the self-view: the native canvas unmirrored, as the page's video is.
+        r.querySelector<HTMLButtonElement>('[data-action=screen]')!.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'set_video').map(([a]) => a).at(-1)).toEqual({ acc: ACC, sid: 's', on: 1, source: 'screen' });
+        expect(r.querySelector('[data-action=screen]')!.getAttribute('aria-pressed')).toBe('true');
+        expect(callSinks('s').selfNative.canvas.classList.contains('screen')).toBe(true);
+        // The portal's own Stop: the button follows.
+        w.transport.event('calls', 'ScreenShare', { acc: ACC, sid: 's', jid: ACC, enabled: 0 });
+        await w.settle();
+        expect(r.querySelector('[data-action=screen]')!.getAttribute('aria-pressed')).toBe('false');
+        expect(callSinks('s').selfNative.canvas.classList.contains('screen')).toBe(false);
+    });
+
+    it('with the native engine where no screen is captured (Android): the Camera, no Share screen', async () => {
+        const w = await window_('native');
+        w.transport.status = { media: { backend: 'webrtc' }, backends: {}, screen: false };
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
         await w.settle();
         expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
     });

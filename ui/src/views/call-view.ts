@@ -1115,6 +1115,7 @@ export class AimCallView extends LitElement {
         s.self.hidden = !selfView(c) || nativeSelf;
         s.selfNative.canvas.hidden = !selfView(c) || !nativeSelf;
         s.self.classList.toggle('screen', !!c.screen);
+        s.selfNative.canvas.classList.toggle('screen', !!c.screen);
         // Our camera's real shape, for the tile: the video's frame size, or
         // the canvas the native frames are drawn at (a size change of the
         // video redraws at once; the canvas's is read on the clock's tick).
@@ -1485,8 +1486,8 @@ export class AimCallView extends LitElement {
         // An audio call's camera is off: on, it adds video.
         const camOn = c.video && !c.cameraOff;
         return html`
-            ${cameraButton(c, this.engine) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn) : nothing}
-            ${c.state === 'active' && this.store.screenShare ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen) : nothing}
+            ${cameraButton(c) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn) : nothing}
+            ${c.state === 'active' && c.canScreen ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen) : nothing}
             ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', true, c.muted)}
             ${nativeCalls(this.store).available ? this.#speaker() : nothing}
             ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative', true)}
@@ -1750,12 +1751,12 @@ export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & 
 }
 
 /**
- * Whether the Camera button is drawn: on a video call, and, where the page
- * holds the media, on an audio call that is up, where it adds video (#80).
- * The native engine's backends add no video to a call that has none.
+ * Whether the Camera button is drawn: on a video call, and on an audio
+ * call that is up where video can join it (#80): the page's peer
+ * connection, or the native engine's webrtc backend (Call.addVideo).
  */
-export function cameraButton(c: Pick<Call, 'video' | 'state'>, engine: MediaEngine | ''): boolean {
-    return c.video || (engine === 'remote' && c.state === 'active');
+export function cameraButton(c: Pick<Call, 'video' | 'state'> & Partial<Pick<Call, 'addVideo'>>): boolean {
+    return c.video || (!!c.addVideo && c.state === 'active');
 }
 
 /** How often the blurred copy behind a whole picture is redrawn. */

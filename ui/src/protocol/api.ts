@@ -32,6 +32,7 @@ import type {
     StorageInfoReply,
     VcardCard,
     XmlConsoleState,
+    CallsStatus,
 } from './generated/api.js';
 import type {
     AccountInfo,
@@ -1582,9 +1583,21 @@ export class TackyApi {
         this.wire.tell.calls.hangup({ acc, sid, reason });
     }
 
-    /** The camera on or off on a live video call, where the backend owns it; the peer is told (a Jingle <mute/>). */
-    callsSetVideo(acc: string, sid: string, on: boolean): Promise<string> {
-        return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0 });
+    /**
+     * The camera on or off on a live call, where the backend owns it; the
+     * peer is told (a Jingle <mute/>). On an audio call whose backend
+     * renegotiates (webrtc, libtacky 1.2.0-beta4) on adds a video content,
+     * and `<Renegotiated>` says how it went. `source` picks what it sends:
+     * the screen the user picks (where `calls status` says `screen`) or
+     * the camera; left out, the source stays.
+     */
+    callsSetVideo(acc: string, sid: string, on: boolean, source?: 'camera' | 'screen'): Promise<string> {
+        return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0, ...(source ? { source } : {}) });
+    }
+
+    /** What calls can do here (libtacky 1.2.0-beta4: `screen`, set_video's screen source), and the media backend that opened. */
+    callsStatus(acc: string): Promise<CallsStatus> {
+        return this.wire.calls.status<CallsStatus>({ acc });
     }
 
     /**

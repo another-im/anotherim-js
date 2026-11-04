@@ -289,6 +289,8 @@ export type CallsStatus = {
     /** media backends: name -> open, available or loadable. */
     backends: Record<string, string>;
     media: MediaStatus;
+    /** Since 1.2.0-beta4: calls share a screen here (set_video source screen): the in-process webrtc backend on desktop Linux, through xdg-desktop-portal and PipeWire. 0 on the page's backend (it shares its own), Android, Windows and macOS. */
+    screen?: boolean;
 };
 
 /** A camera the media backend sees. Other fields may arrive, as strings. */
@@ -3645,6 +3647,8 @@ export type CallsSetVideoArgs = {
     on: boolean | 0 | 1;
     /** The call. */
     sid: string;
+    /** Since 1.2.0-beta4, with on: `screen` sends a screen the user picks (the desktop portal) instead of the camera, on the same video content (added on an audio call); `camera` goes back; left out, the source stays. An error where the backend captures no screen (`calls status` screen 0) or is the page's. A screen that ends by itself mutes our video and says <ScreenShare> for us with enabled 0 and a <Warning>. Mark the content with set_screen_share. */
+    source?: string;
 };
 
 export type CallsStartArgs = {
@@ -10865,12 +10869,12 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'set_mute', args);
     }
 
-    /** Share the screen on a live video call instead of the camera, or go back to the camera (XEP-0507, since 1.2.0): the call's video contents are marked with their category (slides for the screen, speaker for the camera) in a description-info, so the peer lays the video out as a screen; <ScreenShare> reports it. The pixels are the host's to switch: Tacky's media backends capture no screen, so the host feeds its screen capture into the call's video (a host or remote backend's own track). An error on a call with no video or no session yet. */
+    /** Share the screen on a live video call instead of the camera, or go back to the camera (XEP-0507, since 1.2.0): the call's video contents are marked with their category (slides for the screen, speaker for the camera) in a description-info, so the peer lays the video out as a screen; <ScreenShare> reports it. The pixels are switched apart from it: set_video source screen on an in-process backend that captures a screen (`calls status` screen), or the host's own capture into its track (a host or remote backend). An error on a call with no video or no session yet. */
     set_screen_share<T = string>(args: CallsSetScreenShareArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_screen_share', args);
     }
 
-    /** Turn the local camera on or off on a live video call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. */
+    /** Turn the local camera on or off on a live call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. On an audio call whose media backend is in-process and renegotiates (webrtc, since 1.2.0-beta4), on adds a video content: the camera is added and offered in a Jingle content-add, and <Renegotiated> says how it ended (rejected, the call goes on as audio). The page (remote backend) adds video by its own offer instead (local_description). */
     set_video<T = string>(args: CallsSetVideoArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_video', args);
     }

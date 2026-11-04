@@ -883,6 +883,8 @@ describe('calls in the chat view', () => {
         localStream: null,
         screen: false,
         peerScreen: false,
+        addVideo: false,
+        canScreen: false,
         ...over,
     });
 

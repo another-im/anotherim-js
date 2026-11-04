@@ -1,4 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
+import type { MediaEngine } from '../protocol/model.js';
 import { BackendError } from '../protocol/backend.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import type { JsonValue } from '../protocol/frames.js';
@@ -144,6 +145,19 @@ export interface Call {
     screen: boolean;
     /** The peer's video is its screen (`<ScreenShare>`, CallRow.category). */
     peerScreen: boolean;
+    /**
+     * Video can be added to this call once it is up, so an audio call has
+     * the Camera button (#80): where the page holds the peer connection,
+     * and on the native engine whose backend renegotiates (webrtc, as
+     * `calls status` names it).
+     */
+    addVideo: boolean;
+    /**
+     * Our screen can be shared on this call (#81): the page's
+     * `getDisplayMedia` where the page holds the media, the backend's own
+     * screen source where `calls status` says `screen` (desktop Linux).
+     */
+    canScreen: boolean;
 }
 
 /** The browser APIs the engine reaches for, so a test can hand it fakes. */
@@ -232,6 +246,15 @@ export class Calls {
     #noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
     #onNotices: (notices: Record<string, string>) => void = () => undefined;
     #onVideoRefused: (call: Call) => void = () => undefined;
+    /** Which engine holds the media (`audio engine`): the store's. */
+    #engine: () => MediaEngine | '' = () => '';
+    /** The camera allowed before the native engine opens it (the Android app asks the system); granted elsewhere. */
+    #cameraPermission: () => Promise<boolean> = () => Promise.resolve(true);
+    /** What the native engine can do, from `calls status`, once asked: null until then. */
+    #nativeCaps: NativeCaps | null = null;
+    #nativeAsked = false;
+    /** The native engine's video we offered (set_video on an audio call), until `<Renegotiated>`: one at a time. */
+    #nativePending = new Map<string, 'camera' | 'screen'>();
 
     constructor(
         private readonly api: TackyApi,
@@ -250,6 +273,16 @@ export class Calls {
     /** The devices the next `getUserMedia` asks for (`call-devices.ts`). */
     useInputs(fn: () => { capture: string; camera: string }): void {
         this.#inputs = fn;
+    }
+
+    /** Which engine holds the media; asked as each call comes. */
+    useEngine(fn: () => MediaEngine | ''): void {
+        this.#engine = fn;
+    }
+
+    /** How the camera is asked for before the native engine opens it on a call that had none (the Android shell's dialog). */
+    useCameraPermission(fn: () => Promise<boolean>): void {
+        this.#cameraPermission = fn;
     }
 
     /** Where the chats' notices go; the store keeps them in `AppState`. */
@@ -388,11 +421,53 @@ export class Calls {
     }
 
     /**
-     * Whether this page can share a screen: `getDisplayMedia` is there.
-     * Only meaningful where the page holds the media (the remote engine).
+     * Whether a call here can share a screen: `getDisplayMedia` where the
+     * page holds the media, the backend's screen source (`calls status`
+     * `screen`) with the native engine.
      */
     get canShareScreen(): boolean {
-        return this.#deps.canDisplay();
+        return this.#caps().canScreen;
+    }
+
+    /** What a call can do here, by the engine that holds its media. */
+    #caps(): Pick<Call, 'addVideo' | 'canScreen'> {
+        switch (this.#engine()) {
+            case 'remote':
+                return { addVideo: true, canScreen: this.#deps.canDisplay() };
+            case 'native':
+                return { addVideo: this.#nativeCaps?.video ?? false, canScreen: this.#nativeCaps?.screen ?? false };
+            default:
+                return { addVideo: false, canScreen: false };
+        }
+    }
+
+    /**
+     * Ask the backend once what its calls can do (`calls status`): whether
+     * its media backend renegotiates (webrtc does, so video joins an audio
+     * call) and whether it captures a screen. Every card follows the answer.
+     */
+    #askNative(acc: string): void {
+        if (this.#nativeAsked || this.#engine() !== 'native' || !acc) return;
+        this.#nativeAsked = true;
+        this.api
+            .callsStatus(acc)
+            .then((st) => {
+                const backend = st && typeof st === 'object' ? st.media?.backend : '';
+                this.#nativeCaps = { video: backend === 'webrtc', screen: Boolean(st && typeof st === 'object' && st.screen) };
+                const caps = this.#caps();
+                for (const key of Object.keys(this.#calls)) {
+                    this.#update(key, (c) => (c.addVideo === caps.addVideo && c.canScreen === caps.canScreen ? c : { ...c, ...caps }));
+                }
+            })
+            .catch(() => {
+                // An older backend, or one between accounts: asked again with the next call.
+                this.#nativeAsked = false;
+            });
+    }
+
+    /** The call's media is the native engine's: no peer connection of the page's under it. */
+    #isNative(key: string): boolean {
+        return !this.#peers.has(key) && this.#engine() === 'native';
     }
 
     /**
@@ -408,6 +483,10 @@ export class Calls {
     toggleCamera(key: string): void {
         const c = this.#calls[key];
         if (!c) return;
+        if (this.#isNative(key)) {
+            this.#nativeCamera(key, c);
+            return;
+        }
         const peer = this.#peers.get(key);
         if (!c.cameraOff) {
             this.setCameraOff(key, true);
@@ -467,6 +546,11 @@ export class Calls {
      */
     shareScreen(key: string, on: boolean): void {
         const c = this.#calls[key];
+        if (c && this.#isNative(key)) {
+            if (on) this.#nativeShare(key, c);
+            else this.#nativeUnshare(key, c);
+            return;
+        }
         const peer = this.#peers.get(key);
         if (!c || !peer || peer.closed || peer.channel) return;
         if (!on) {
@@ -535,6 +619,177 @@ export class Calls {
         if (!c || offered) return;
         this.api.callsSetScreenShare(c.acc, c.sid, false).catch(() => undefined);
         if (c.cameraOff) this.tellMuted(key, 'video', true);
+    }
+
+    // -- video on the native engine ---------------------------------------
+    //
+    // The desktop and Android apps: libwebrtc in the backend holds the
+    // camera, the screen and the peer connection, and the page sees frame
+    // streams (`<VideoPreview>`, `<VideoTrack>`). `calls set_video` is the
+    // whole of it: on an audio call it adds a video content (libtacky's
+    // content-add; `<Renegotiated>` says how it went), on a call with video
+    // it turns ours on or off (a Jingle <mute/>), and `-source` puts the
+    // screen on the same content or the camera back. `set_screen_share`
+    // marks the content as the screen for the peer (XEP-0507).
+
+    /**
+     * The Camera button on a native call. While the screen is shared the
+     * button keeps the camera's wish only: it comes back when the share
+     * ends, as on the page's path.
+     */
+    #nativeCamera(key: string, c: Call): void {
+        const on = !(c.video && !c.cameraOff);
+        if (c.screen) {
+            this.#update(key, (x) => ({ ...x, cameraOff: !on }));
+            return;
+        }
+        if (!on) {
+            this.#update(key, (x) => ({ ...x, cameraOff: true }));
+            this.#nativeSetVideo(key, false);
+            return;
+        }
+        if (c.video) {
+            // A content is there (a video call, or the peer's video taken
+            // with ours off): the camera on it. Named, since the source may
+            // still be the screen a share left muted.
+            this.#update(key, (x) => ({ ...x, cameraOff: false }));
+            this.#withCamera(key, () => this.#nativeSetVideo(key, true, 'camera'));
+            return;
+        }
+        if (!c.addVideo || c.state !== 'active' || this.#nativePending.has(key)) return;
+        this.#nativePending.set(key, 'camera');
+        this.#update(key, (x) => ({ ...x, video: true, cameraOff: false }));
+        this.#withCamera(key, () => this.#nativeSetVideo(key, true, 'camera'));
+    }
+
+    /** `fn` once the camera may be opened; refused, the camera goes back off. */
+    #withCamera(key: string, fn: () => void): void {
+        this.#cameraPermission()
+            .catch(() => false)
+            .then((granted) => {
+                if (granted) {
+                    fn();
+                    return;
+                }
+                this.#nativeVideoUndone(key, mediaErrorText({ name: 'NotAllowedError' }, true));
+            });
+    }
+
+    /** `calls set_video`; refused, what the button did is undone. */
+    #nativeSetVideo(key: string, on: boolean, source?: 'camera' | 'screen'): Promise<boolean> {
+        const c = this.#calls[key];
+        if (!c) return Promise.resolve(false);
+        return this.api.callsSetVideo(c.acc, c.sid, on, source).then(
+            () => true,
+            (err: unknown) => {
+                console.warn('anotherim: calls set_video refused', message(err));
+                if (on) this.#nativeVideoUndone(key, source === 'screen' ? t('The screen could not be shared.') : '', source === 'screen');
+                return false;
+            },
+        );
+    }
+
+    /** Our camera or screen did not go on: the button back off, the call as it was. */
+    #nativeVideoUndone(key: string, warning: string, screen = false): void {
+        const pending = this.#nativePending.get(key);
+        this.#nativePending.delete(key);
+        this.#update(key, (x) => ({
+            ...x,
+            ...(pending ? { video: !!x.remoteVideoName } : {}),
+            // The screen refused on a video call leaves its camera as it was.
+            cameraOff: screen && !pending ? x.cameraOff : true,
+            screen: false,
+            ...(warning ? { warning } : {}),
+        }));
+    }
+
+    /**
+     * Share the screen on a native call: the backend's screen source (the
+     * desktop portal's picker) on the call's video content, or on a new one
+     * for an audio call, then marked once the content exists. The camera's
+     * state is kept for when the share ends.
+     */
+    #nativeShare(key: string, c: Call): void {
+        if (c.screen || !c.canScreen || c.state !== 'active' || this.#nativePending.has(key)) return;
+        const had = c.video;
+        if (!had) this.#nativePending.set(key, 'screen');
+        // An audio call's camera is off: that is what comes back after.
+        this.#update(key, (x) => ({ ...x, video: true, screen: true, cameraOff: had ? x.cameraOff : true }));
+        void this.#nativeSetVideo(key, true, 'screen').then((ok) => {
+            const now = this.#calls[key];
+            // Marked once there is a content; an offered one is marked at its <Renegotiated>.
+            if (ok && had && now?.screen) this.api.callsSetScreenShare(now.acc, now.sid, true).catch(() => undefined);
+        });
+    }
+
+    /** Stop sharing: the mark off, and the camera back as it was (on, or muted). */
+    #nativeUnshare(key: string, c: Call): void {
+        if (!c.screen) return;
+        this.#update(key, (x) => ({ ...x, screen: false }));
+        // A share still being offered: its <Renegotiated> turns it off.
+        if (this.#nativePending.get(key) === 'screen') return;
+        this.api.callsSetScreenShare(c.acc, c.sid, false).catch(() => undefined);
+        if (c.cameraOff) void this.#nativeSetVideo(key, false);
+        else this.#withCamera(key, () => void this.#nativeSetVideo(key, true, 'camera'));
+    }
+
+    /**
+     * A native call's renegotiation finished (`<Renegotiated>`): what the
+     * call now carries. Ours refused puts the camera (or the screen) back
+     * off with the toast, the audio going on. The peer's video taken comes
+     * with ours off (libtacky answers it so and tells the peer), so the
+     * Camera button reads off until pressed.
+     */
+    #nativeRenegotiated(key: string, args: Args): void {
+        const pending = this.#nativePending.get(key);
+        this.#nativePending.delete(key);
+        const c = this.#calls[key];
+        if (!c) return;
+        const sending = bool(args.video_local);
+        const receiving = bool(args.video_remote);
+        const names = { ...(sending ? {} : { selfVideoName: '' }), ...(receiving ? {} : { remoteVideoName: '' }) };
+        if (bool(args.rejected)) {
+            this.#update(key, (x) => ({
+                ...x,
+                ...names,
+                video: sending || receiving,
+                cameraOff: pending || !sending ? true : x.cameraOff,
+                screen: pending === 'screen' || !sending ? false : x.screen,
+            }));
+            const now = this.#calls[key];
+            if (now && pending) this.#onVideoRefused(now);
+            return;
+        }
+        // Ours going on stays on; the peer's taken with nothing of ours yet is off.
+        const cameraOff = !sending ? true : pending === 'camera' ? false : pending === 'screen' || !c.selfVideoName ? true : c.cameraOff;
+        this.#update(key, (x) => ({
+            ...x,
+            ...names,
+            video: sending || receiving,
+            cameraOff: x.screen && sending && pending !== 'screen' ? x.cameraOff : cameraOff,
+            ...(sending ? {} : { screen: false }),
+            ...(receiving ? {} : { peerScreen: false }),
+        }));
+        if (pending !== 'screen' || !sending) return;
+        const now = this.#calls[key];
+        if (!now) return;
+        // Our screen's content is up: marked as the screen, or, stopped
+        // while it was offered, our video off again.
+        if (now.screen) this.api.callsSetScreenShare(now.acc, now.sid, true).catch(() => undefined);
+        else void this.#nativeSetVideo(key, false);
+    }
+
+    /**
+     * Our own `<ScreenShare>`: enabled 0 that this page did not ask for is
+     * the share stopped by the system (the portal's Stop, the picker
+     * cancelled, the stream gone). libtacky has muted our video and told
+     * the peer; the buttons follow, the camera off.
+     */
+    #ownScreenShare(key: string, enabled: boolean): void {
+        const c = this.#calls[key];
+        if (!c || enabled || !c.screen || !this.#isNative(key)) return;
+        this.#nativePending.delete(key);
+        this.#update(key, (x) => ({ ...x, screen: false, cameraOff: true }));
     }
 
     /**
@@ -820,10 +1075,12 @@ export class Calls {
                 return;
             }
             case 'Ended':
+                this.#nativePending.delete(key);
                 this.#close(key);
                 this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended' }));
                 return;
             case 'Failed':
+                this.#nativePending.delete(key);
                 this.#close(key);
                 this.#update(key, (c) => ({ ...c, ...over(c), state: 'failed', endedReason: str(args.reason) }));
                 return;
@@ -832,6 +1089,14 @@ export class Calls {
                 // not a warning line under it.
                 if (str(args.reason) === INTERRUPTED) {
                     this.#update(key, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
+                    return;
+                }
+                // The native screen share ended by itself (<ScreenShare>
+                // enabled 0 follows): the person's own Stop or a cancelled
+                // picker needs no words, a share that could not start does.
+                if (str(args.reason).startsWith(SCREEN_ENDED)) {
+                    const why = str(args.reason).slice(SCREEN_ENDED.length).trim();
+                    if (!QUIET_SCREEN_ENDS.includes(why)) this.#update(key, (c) => ({ ...c, warning: t('The screen could not be shared.') }));
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, warning: str(args.reason) }));
@@ -881,14 +1146,20 @@ export class Calls {
                 this.#update(key, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
             case 'ScreenShare': {
-                // Ours is said by our own button; the peer's lays its picture out as a screen.
+                // Ours is said by our own button, but for the share the
+                // system stopped; the peer's lays its picture out as a screen.
                 const c = this.#calls[key];
-                if (!c || str(args.jid).toLowerCase() !== c.peer.toLowerCase()) return;
+                if (!c) return;
+                if (str(args.jid).toLowerCase() !== c.peer.toLowerCase()) {
+                    this.#ownScreenShare(key, bool(args.enabled));
+                    return;
+                }
                 this.#update(key, (x) => ({ ...x, peerScreen: bool(args.enabled) }));
                 return;
             }
             case 'Renegotiated':
-                this.#renegotiated(key, args);
+                if (this.#isNative(key)) this.#nativeRenegotiated(key, args);
+                else this.#renegotiated(key, args);
                 return;
             case 'MediaOpen':
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
@@ -1251,6 +1522,11 @@ export class Calls {
     }
 
     #set(call: Call): void {
+        // A new card: what video it can take here, by the engine under it.
+        if (!this.#calls[call.key]) {
+            this.#askNative(call.acc);
+            call = { ...call, ...this.#caps() };
+        }
         this.#calls = { ...this.#calls, [call.key]: call };
         this.onChange(this.#calls);
     }
@@ -1345,8 +1621,24 @@ function blank(key: string, sid: string, acc: string): Call {
         localStream: null,
         screen: false,
         peerScreen: false,
+        addVideo: false,
+        canScreen: false,
     };
 }
+
+/** What the backend can do for calls (`calls status`). */
+interface NativeCaps {
+    /** Video joins a running call (the webrtc backend renegotiates). */
+    video: boolean;
+    /** It captures a screen (desktop Linux, the portal). */
+    screen: boolean;
+}
+
+/** calls.tcl `ScreenLost`'s warning, before the backend's reason. */
+const SCREEN_ENDED = 'screen sharing ended:';
+
+/** The reasons the person ended the share themselves (tacky-media screen_portal.cc). */
+const QUIET_SCREEN_ENDS = ['the screen share was cancelled', 'the screen share was stopped', 'the screen share ended'];
 
 /** The backend's warning for a media path that dropped while up (calls.tcl `WarnInterrupted`). */
 const INTERRUPTED = 'media path interrupted';
