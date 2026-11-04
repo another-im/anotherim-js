@@ -211,7 +211,7 @@ function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem
             const line = o.reason || (o.kind === 'mtproto' ? t('Experimental') : '');
             return {
                 label: kindLabel(o.kind),
-                icon: o.kind === 'otr' ? 'lock' : 'secretChat',
+                icon: 'lock',
                 disabled: !o.available,
                 checked: o.kind === preferred,
                 ...(line ? { subtitle: line } : {}),
@@ -325,7 +325,7 @@ export class AimSecretStart extends LitElement {
                 ${this.devices.map(
                     (full) => html`<li>
                         <button class="pick device" data-jid=${full} @click=${() => this.#pick(full)}>
-                            ${icon(tg ? 'secretChat' : 'lock', 18)}
+                            ${icon('lock', 18)}
                             <span>
                                 <strong>${resourceOf(full) || full}</strong>
                                 <small>${this.notes[full] || full}</small>

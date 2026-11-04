@@ -93,6 +93,27 @@ export function lockTone(trust: string | undefined): 'unverified' | 'smp' | 'man
     return trust === 'smp' ? 'smp' : trust === 'manual' ? 'manual' : 'unverified';
 }
 
+/**
+ * The protocol a secret chat speaks, which colours its lock (the user,
+ * 2026-11-04: "for OTR the green lock ..., for Telegram a blue lock (same
+ * color as the default accent), and for Matrix the Element color"): an OTR
+ * row (`kind` `secret`), a Telegram one (`mtproto`, a Telegram-style chat
+ * with an XMPP contact's device among them), or Matrix's. No row is a
+ * Matrix secret chat yet; when `ChatEntry.kind` learns one, its line here is
+ * `matrix: 'matrix',`.
+ */
+export type SecretKind = 'otr' | 'telegram' | 'matrix';
+
+const SECRET_KINDS: Readonly<Record<string, SecretKind>> = {
+    secret: 'otr',
+    mtproto: 'telegram',
+};
+
+/** The protocol of a secret chat's row, or null for a row that is not one. */
+export function secretKind(chat: Pick<ChatEntry, 'kind'> | null | undefined): SecretKind | null {
+    return (chat?.kind && SECRET_KINDS[chat.kind]) || null;
+}
+
 /** What the lock says, for its tooltip and a screen reader. */
 export function lockLabel(trust: string | undefined): string {
     switch (lockTone(trust)) {

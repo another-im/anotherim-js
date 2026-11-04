@@ -275,6 +275,22 @@ html[data-theme="day"] {
     --lock-manual: #15793f;
 }
 
+/* A secret chat's lock by its protocol (views/secret-lock.ts `kindLock`; the
+   user, 2026-11-04): OTR in the theme's green (`--positive`'s, what a ready
+   Telegram secret chat wore before), Telegram in the theme's default accent
+   (a chosen accent leaves it), Matrix in Element's #0dbd8b in both. */
+html[data-theme="night"] {
+    --lock-otr: #4ec27b;
+    --lock-telegram: #6091ef;
+    --lock-matrix: #0dbd8b;
+}
+
+html[data-theme="day"] {
+    --lock-otr: #28874e;
+    --lock-telegram: #2c6bed;
+    --lock-matrix: #0dbd8b;
+}
+
 /* Sizes and shapes, which no palette changes. */
 :root {
     /* A contact whose online state is not known for sure (no XEP-0319

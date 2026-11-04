@@ -10,12 +10,13 @@ import { contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
-import { secretLock, secretLockStyles } from './secret-lock.js';
+import { kindLock, secretLock, secretLockStyles } from './secret-lock.js';
 import './e2e-key-sheet.js';
 
 /**
  * A Telegram secret chat's bar under the chat header (design §5): the
- * padlock with the plane and "Telegram secret chat" with where it stands
+ * blue lock (views/secret-lock.ts `kindLock`, dim until ready) and
+ * "Telegram secret chat" with where it stands
  * -- waiting for the peer, end-to-end encrypted, ended -- then, while it is
  * ready, the self-destruct timer (a tap picks one of Telegram's: off, 5 s
  * ... 1 week) and the encryption key (the sheet with the picture, the hex
@@ -54,10 +55,6 @@ export class AimE2eBar extends LitElement {
                 display: inline-flex;
                 flex: 0 0 auto;
                 color: var(--text-dim);
-            }
-
-            .bar[data-state='ready'] .glyph {
-                color: var(--positive);
             }
 
             .what {
@@ -148,7 +145,7 @@ export class AimE2eBar extends LitElement {
         const words = stateText(state, this.name, info.owner, direct, info.reason);
         const device = direct ? mtprotoDevice(this.chat, info) : '';
         return html`<div class="bar" role="status" data-state=${state || 'unknown'} ?data-direct=${direct}>
-            <span class="glyph">${icon('secretChat', 16)}</span>
+            <span class="glyph">${kindLock('telegram', 16, '', ready)}</span>
             ${direct ? experimentalBadge() : nothing}
             <span class="what"
                 ><span class="what-text"><span class="label">${direct ? t('Telegram-style secret chat') : t('Telegram secret chat')}</span>${words

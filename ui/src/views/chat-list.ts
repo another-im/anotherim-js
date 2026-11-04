@@ -48,9 +48,9 @@ import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { addListSearch } from './list-search.js';
-import { isSecret, secretName, secretPeer } from '../state/secret-chat.js';
+import { isSecret, lockLabel, secretName, secretPeer } from '../state/secret-chat.js';
 import { secretListLine } from './secret-words.js';
-import { secretLock, secretLockStyles } from './secret-lock.js';
+import { kindLock, secretLockStyles } from './secret-lock.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
@@ -668,17 +668,7 @@ export class AimChatList extends LitElement {
                 color: var(--text-dim);
             }
 
-            /* A Telegram secret chat (state/mtproto.ts): its padlock green once ready, its name struck once ended. */
-            .secret-glyph {
-                flex: 0 0 auto;
-                display: inline-flex;
-                color: var(--text-dim);
-            }
-
-            .secret-glyph.secret--ready {
-                color: var(--positive);
-            }
-
+            /* A Telegram secret chat (state/mtproto.ts): its name struck once ended. */
             .name--ended {
                 text-decoration: line-through;
                 color: var(--text-dim);
@@ -1312,18 +1302,21 @@ export class AimChatList extends LitElement {
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
-        // A Telegram secret chat: the contact's picture, the padlock with the
-        // plane after the name in its state's tone (grey asked or offered,
-        // green ready, the name struck once ended), and where it stands in
-        // place of an empty preview; an offer carries Accept and Decline.
+        // A Telegram secret chat: the contact's picture, Telegram's blue lock
+        // after the name (grey while asked or offered, the name struck once
+        // ended), and where it stands in place of an empty preview; an offer
+        // carries Accept and Decline.
         const secret = isMtproto(c) && !!this.store;
         const sinfo = secret ? mtproto(this.store!).info(acc, c.jid) : null;
         const sstate = sinfo?.state ?? '';
         // A Telegram-style one with an XMPP contact's device (experimental):
-        // the badge, and once ready the lock in its verification's tone, as
-        // an OTR row has it -- yellow until the user compared the key.
+        // the same lock, its words saying once ready whether the key was compared.
         const direct = secret && (isMtprotoDirect(c) || !!sinfo?.direct);
-        const secretLabel = direct ? t('Telegram-style secret chat') : t('Telegram secret chat');
+        const secretLabel = direct
+            ? sstate === 'ready'
+                ? directLockLabel(!!sinfo?.verified)
+                : t('Telegram-style secret chat')
+            : t('Telegram secret chat');
         // A name its person chose and nobody vouched for has their address
         // beside it, dim, on the same line, or a gateway network's mark
         // before it (state/stranger-name.ts).
@@ -1391,13 +1384,8 @@ export class AimChatList extends LitElement {
                         <span class="title">
                             ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>
                             ${addressTag(hint.address)}
-                            ${otr ? secretLock(c.otr_trust ?? 'untrusted') : nothing}
-                            ${secret
-                                ? html`<span class="secret-glyph secret--${sstate || 'unknown'}" title=${secretLabel}
-                                      >${icon('secretChat', 15)}<span class="sr-only">${secretLabel}</span></span
-                                  >`
-                                : nothing}
-                            ${direct && sstate === 'ready' ? secretLock(sinfo?.verified ? 'manual' : 'untrusted', 14, directLockLabel(!!sinfo?.verified)) : nothing}
+                            ${otr ? kindLock('otr', 14, lockLabel(c.otr_trust ?? 'untrusted')) : nothing}
+                            ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
                             ${pm
                                 ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`

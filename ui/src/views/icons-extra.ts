@@ -8,7 +8,8 @@ import type { IconNode } from './icon-node.js';
  * and Matrix's bracketed m. The telephone's dial pad is Lucide's `grip`
  * (icons.ts, `sip`). The composer's attach button is an upright paperclip,
  * three straight runs and three turns, where Lucide's lies at a slant.
- * And two for Telegram secret chats: the padlock with the plane, and the timer.
+ * And the self-destruct timer of a Telegram secret chat (its lock is
+ * Lucide's, coloured by protocol: views/secret-lock.ts `kindLock`).
  */
 export const extraIcons = {
     telegram: [
@@ -25,17 +26,6 @@ export const extraIcons = {
         ['path', { d: 'M12 11a2 2 0 0 1 4 0v5' }],
     ],
     paperclip: [['path', { d: 'M17 8v8a5 5 0 0 1-10 0V6.5a3.5 3.5 0 0 1 7 0V16a2 2 0 0 1-4 0V8' }]],
-    /*
-     * A Telegram secret chat (state/mtproto.ts): a filled padlock with a
-     * small paper plane beside it, the Telegram idiom, where an OTR chat's
-     * would be an outline padlock.
-     */
-    secretChat: [
-        ['path', { d: 'M4.5 10.5V7a3 3 0 0 1 6 0v3.5' }],
-        ['rect', { x: '2', y: '10.5', width: '11', height: '9', rx: '2', fill: 'currentColor' }],
-        ['path', { d: 'm13.5 14.2 8.5-3.7-2 9.8-3.5-2.6' }],
-        ['path', { d: 'm16.5 17.7 2.7-3' }],
-    ],
     /* Lucide's `timer`, the self-destruct timer of a Telegram secret chat. */
     timer: [
         ['line', { x1: '10', x2: '14', y1: '2', y2: '2' }],

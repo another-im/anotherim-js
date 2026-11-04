@@ -1,9 +1,8 @@
 /**
  * One icon as Lucide ships it (`icon-nodes.json`): its SVG elements on the
  * 24x24 grid, each a tag and its geometry. No styling, but for the dots
- * Lucide fills (a palette's paint wells) and the body of our filled padlock
- * (icons-extra.ts `secretChat`): views/icon.ts gives every one the same
- * stroke.
+ * Lucide fills (a palette's paint wells): views/icon.ts gives every one the
+ * same stroke.
  */
 export type IconElement =
     | ['path', { d: string }]

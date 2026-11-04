@@ -116,8 +116,8 @@ import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, STATUS_DOTS, doubleEnter, lin
 import './sticker-picker.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
-import { isSecret, isVerified, personOf, secretDevice, secretName } from '../state/secret-chat.js';
-import { secretLock, secretLockStyles } from './secret-lock.js';
+import { isSecret, isVerified, lockLabel, personOf, secretDevice, secretName } from '../state/secret-chat.js';
+import { kindLock, secretLockStyles } from './secret-lock.js';
 import './secret-chats.js';
 import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
@@ -690,7 +690,7 @@ export class AimChatView extends LitElement {
                 min-width: 0;
             }
 
-            /* A Telegram secret chat's subtitle: the padlock with the plane before the words. */
+            /* A Telegram secret chat's subtitle: its lock before the words. */
             .secret-line {
                 display: flex;
                 align-items: center;
@@ -1511,6 +1511,8 @@ export class AimChatView extends LitElement {
             ownPresence(store).subscribe(bump),
             // A secret chat's header line and padlock follow its session.
             secretChats(store).subscribe(bump),
+            // A Telegram secret chat's lock turns blue once the chat is set up.
+            mtproto(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
@@ -2240,6 +2242,8 @@ export class AimChatView extends LitElement {
         // leads the line under it, or a gateway network's mark stands
         // before it (state/stranger-name.ts).
         const hint = plain ? NO_HINT : strangerHint(store, this.acc, chat);
+        // A Telegram secret chat's lock: its blue once set up, dim before.
+        const tgReady = !secret || !store || mtproto(store).info(this.acc, chat.jid).state === 'ready';
         const address = hint.address;
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
@@ -2272,9 +2276,12 @@ export class AimChatView extends LitElement {
                                             : secret
                                               ? isMtprotoDirect(chat)
                                                   ? html`<span class="subject secret-line secret-line--direct"
-                                                        >${icon('secretChat', 13)} ${t('Telegram-style secret chat')} ${experimentalBadge()}</span
+                                                        >${kindLock('telegram', 13, '', tgReady)} ${t('Telegram-style secret chat')}
+                                                        ${experimentalBadge()}</span
                                                     >`
-                                                  : html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
+                                                  : html`<span class="subject secret-line"
+                                                        >${kindLock('telegram', 13, '', tgReady)} ${t('Telegram secret chat')}</span
+                                                    >`
                                               : this.#presenceLine(chat)),
                               )}</span
                     >
@@ -2316,7 +2323,7 @@ export class AimChatView extends LitElement {
             <button class="who-button secret" data-window-drag-through title=${t('Contact info')} @click=${this.#openInfo}>
                 <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
                 <span class="who">
-                    <span class="title"> <span class="name">${name}</span>${secretLock(s.trust, 16)} </span>
+                    <span class="title"> <span class="name">${name}</span>${kindLock('otr', 16, lockLabel(s.trust))} </span>
                     <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust}
                         >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
                     >
