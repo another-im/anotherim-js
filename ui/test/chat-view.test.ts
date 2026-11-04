@@ -1093,17 +1093,20 @@ describe('<aim-chat-view> with the store', () => {
         expect(menu.title).toBe('Not end-to-end encrypted');
         expect(menu.subtitle).toBeUndefined();
         expect(menu.items.map((i) => [i.label, !!i.disabled])).toEqual([['Start secret chat…', false]]);
-        menu.items[0]!.run();
-        await settle();
-        expect(frames('mtproto', 'start')).toEqual([{ acc: ACC, jid: TELEGRAM_PEER }]);
+        store.ui.closeMenu();
         // The gateway's why lives in the window, a right click away.
         lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: TELEGRAM_PEER } });
+        store.ui.close();
         // Nothing switched it on, and nothing reads red.
         expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
         const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
         expect(rows.length).toBeGreaterThan(0);
         expect(rows.some((r) => r.exposed)).toBe(false);
+        // The starter starts her gateway's secret chat.
+        menu.items[0]!.run();
+        await settle();
+        expect(frames('mtproto', 'start')).toEqual([{ acc: ACC, jid: TELEGRAM_PEER }]);
         await done();
     });
 
@@ -1151,7 +1154,7 @@ describe('<aim-chat-view> with the store', () => {
         try {
             lock.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 3, clientY: 4 }));
             vi.advanceTimersByTime(600);
-            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['OMEMO', 'No encryption']);
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['OMEMO', 'No encryption', 'Start secret chat (OTR)…']);
             store.ui.closeMenu();
             // The engine's own context menu and the click that end the press open nothing more.
             lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));

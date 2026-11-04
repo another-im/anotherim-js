@@ -22,6 +22,7 @@ import '../src/views/e2e-key-sheet.js';
 import '../src/views/secret-chats.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
+import { SECRET_FOREIGN_MTPROTO } from '../src/state/preferences.js';
 
 /*
  * Telegram-style secret chats with an XMPP contact (libtacky 1.1.5's
@@ -57,7 +58,10 @@ function direct(jid: string, state: string, over: Partial<ChatEntry> = {}): Chat
 const contact = (over: Partial<ChatEntry> = {}) => chatRow({ jid: PEER, name: 'Romeo', source: 'roster', presence: 'available', mtproto_direct_capable: true, ...over });
 
 async function world(rows: ChatEntry[] = [contact(), direct(CHAT, 'ready'), direct(OFFER, 'offered')]) {
-    return seededStore({ [ACC]: rows });
+    const w = await seededStore({ [ACC]: rows });
+    // Expert settings' "Allow MTProto secret chats with XMPP contacts", off by default (secret-chats.test.ts has it off).
+    w.store.settings.set(SECRET_FOREIGN_MTPROTO, '1');
+    return w;
 }
 
 /** `mtproto <State>` for a chat, as libtacky 1.1.5 sends it. */

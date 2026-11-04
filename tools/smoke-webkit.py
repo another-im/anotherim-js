@@ -1828,9 +1828,10 @@ SCREENS = [
     # gains OTR, and MTProto once Expert settings allow it. Desktop and
     # phone, Night and Day.
     *[(f'padlock {what}{phone}{suffix}', w, 720, [
-        *pre,
         f"anotherim.store.openChat('{jid}')",
         "void 0",
+        *pre,
+        "",
         LOCK_TAP if tap else LOCK_HOLD,
         "",
         (f'the menu: {title or "no title"}; {" | ".join(labels) or "no items"}', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); if (!m) return false; const t = m.querySelector('.menu-title strong'); const items = [...m.querySelectorAll('button.item')].map((i) => i.querySelector('.label').textContent.trim()); return (t ? t.textContent.trim() : '') === {title!r} && !m.querySelector('.menu-title span') && items.join('|') === {'|'.join(labels)!r}; }})()"),
@@ -1839,7 +1840,8 @@ SCREENS = [
     ], '', None, theme)
         for what, jid, pre, tap, title, labels in (
             ('telegram', '100200300@telegram.another.im', [], True, 'Not end-to-end encrypted', ['Start secret chat…']),
-            ('no omemo', 'reed@example.net', [], True, 'Not end-to-end encrypted', []),
+            # Nadia's client, as libtacky would say of one with no OMEMO device, announcing no secret chat either.
+            ('no omemo', 'nadia@example.org', ["anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'ChatState', args: { acc: 'ann@another.im', jid: 'nadia@example.org', state: { jid: 'nadia@example.org', enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported', profiles: [], legacy_jids: [] } } })"], True, 'Not end-to-end encrypted', []),
             ('another.im', 'pavel@another.im', [], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…']),
             ('another.im mtproto', 'pavel@another.im', ["anotherim.store.settings.set('secret_foreign_mtproto', '1')"], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…', 'Start secret chat (MTProto)…']),
         )
