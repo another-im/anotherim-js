@@ -6,6 +6,35 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.8.0-rc2 — 2026-11-04
+
+Built on libtacky 1.2.0-rc2; pairs with tackygram 0.4.0-rc2.
+
+- Chats: the padlock menu of a chat that is not end-to-end encrypted
+  is one line, "Not end-to-end encrypted", and the secret chats to
+  start: "Start secret chat…" with a Telegram contact, OTR or MTProto
+  with an XMPP contact by what their client announces.
+- Chats: replies, mentions and room names are drawn in the theme's
+  palette again.
+- Chats: a picture with a long caption is as wide as its caption
+  (#77).
+- Chats: Ctrl+C and Ctrl+F work on messages picked by a drag as on
+  those picked with Select (#75, #76).
+- Rooms: every device of your account in a room is marked "(you)",
+  not only the one under this device's nick (#78).
+- Rooms: a message that went to the other members but could not be
+  encrypted to some no longer shows the "Not sent" banner; the row
+  says "Not delivered to …" with their names, and the banner is kept
+  for a send that was stopped.
+- Calls: on Android a connected Bluetooth headset takes the call
+  (#79).
+- Android: contacts' pictures stay in place across the lock's reload.
+- Settings: Expert settings has "Allow MTProto secret chats with XMPP
+  contacts" (off by default).
+- Settings: the Read receipts switch flips at once (#74); five
+  presence states have five dots (#73); Message on a stranger's
+  contact card opens their chat (#72).
+
 ## 0.8.0-rc1 — 2026-11-04
 
 Built on libtacky 1.2.0-rc1; pairs with tackygram 0.4.0-rc1. The

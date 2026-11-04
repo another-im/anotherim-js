@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc2" date="2026-11-04" type="development">
+      <description>
+        <p>
+          The second release candidate of another.im 0.8, built on libtacky
+          1.2.0-rc2. The padlock menu of an unencrypted chat offers the
+          secret chats to start; every own device in a room is marked as
+          you; a room message that reached only some members says who it
+          missed; an Android call goes to a connected Bluetooth headset.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc1" date="2026-11-04" type="development">
       <description>
         <p>
