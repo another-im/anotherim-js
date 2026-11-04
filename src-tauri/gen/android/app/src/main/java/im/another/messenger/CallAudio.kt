@@ -26,8 +26,17 @@ import android.util.Log
  *   asked for or changes (a headset plugged in or paired), `routes` being
  *   the ones it can pick now ([routes]). From Android 12 a route is the
  *   communication device; before, the speakerphone and Bluetooth SCO flags.
- *   A route not set by the page follows the system: a headset when one is
- *   there, else the earpiece.
+ *   A route not set by the page is the automatic one ([automatic]): a
+ *   Bluetooth headset when one is connected, else the system's (a wired
+ *   headset, else the earpiece). The system never picks Bluetooth for a
+ *   call by itself (AOSP's STRATEGY_PHONE leaves SCO and LE Audio to an
+ *   explicit communication device; #79), so it is asked for here, as a
+ *   phone call has it: at the start, and when a headset connects during
+ *   the call (which drops a route the page picked, the new headset taking
+ *   the call); a route picked that goes away (the headset switched off)
+ *   falls back to the automatic one. A Bluetooth headset's audio link comes
+ *   up a moment after it is asked for, and the system says when
+ *   (OnCommunicationDeviceChangedListener): the page is told then.
  *
  * - **Focus**: lost to another app's call (a GSM call ringing or answered),
  *   [onFocus] hears `true` and the coordinator puts the call on hold; given
@@ -54,7 +63,10 @@ class CallAudio(private val context: Context) {
   private var video = false
   private var lostFocus = false
   private var watching: AudioDeviceCallback? = null
+  private var following: AudioManager.OnCommunicationDeviceChangedListener? = null
   private var up = false
+  /** The route the page picked for this call; "" while it is the automatic one ([automatic]). */
+  private var picked = ""
 
   /** Told `true` when another app's call took the audio, `false` when it gave it back; on the main thread. */
   var onFocus: (Boolean) -> Unit = {}
@@ -70,7 +82,11 @@ class CallAudio(private val context: Context) {
   fun begin() {
     if (up) return
     up = true
-    if (system == null) take()
+    picked = ""
+    if (system == null) {
+      take()
+      apply()
+    }
     watchDevices()
     report()
   }
@@ -109,6 +125,9 @@ class CallAudio(private val context: Context) {
     release()
     watching?.let { runCatching { am.unregisterAudioDeviceCallback(it) } }
     watching = null
+    if (Build.VERSION.SDK_INT >= 31) following?.let { runCatching { am.removeOnCommunicationDeviceChangedListener(it) } }
+    following = null
+    picked = ""
     video = false
     proximity(false)
   }
@@ -129,7 +148,9 @@ class CallAudio(private val context: Context) {
       focus = null
       lostFocus = false
     } else {
+      val taking = focus == null
       take()
+      if (taking) apply()
     }
     report()
   }
@@ -141,18 +162,30 @@ class CallAudio(private val context: Context) {
     proximity(wantsProximity())
   }
 
-  /** The speaker on or off; the route that resulted. Off is the system's choice: a headset, else the earpiece. */
+  /** The speaker on or off; the route that resulted. Off is the automatic route: a headset, else the earpiece. */
   fun setSpeaker(on: Boolean): String = setRoute(if (on) "speaker" else "")
 
   /**
    * Send the sound to `route` (`earpiece`, `speaker`, `wired`, `bluetooth`;
-   * "" for the system's own choice), where it is one of [routes]; the route
-   * that resulted.
+   * "" for the automatic one), where it is one of [routes], else the
+   * automatic one; the route that resulted.
    */
   fun setRoute(route: String): String {
     val s = system
-    if (s != null) s.setRoute(route) else route(route)
+    if (s != null) {
+      s.setRoute(route)
+    } else {
+      picked = route
+      apply()
+    }
     return report()
+  }
+
+  /** Set the route this call should have now: the one picked while it is there, else the automatic one. */
+  private fun apply() {
+    val there = localRoutes()
+    if (picked !in there) picked = ""
+    route(picked.ifEmpty { automatic(there) })
   }
 
   @Suppress("DEPRECATION")
@@ -195,9 +228,14 @@ class CallAudio(private val context: Context) {
    * the earpiece (where the phone has one), the speaker, a wired headset, a
    * Bluetooth one.
    */
-  @Suppress("DEPRECATION")
   fun routes(): List<String> {
     system?.let { s -> return s.routes().ifEmpty { listOf(route()) } }
+    return localRoutes()
+  }
+
+  /** [routes] as the audio manager has them, the system's call aside. */
+  @Suppress("DEPRECATION")
+  private fun localRoutes(): List<String> {
     val there = HashSet<String>()
     if (Build.VERSION.SDK_INT >= 31) {
       for (d in am.availableCommunicationDevices) there.add(routeOf(d.type))
@@ -243,14 +281,27 @@ class CallAudio(private val context: Context) {
     if (watching != null) return
     val cb = object : AudioDeviceCallback() {
       override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) {
-        if (up) report()
+        if (!up) return
+        // A headset connected now takes the call, as on a phone call.
+        if (added.orEmpty().any { routeOf(it.type) in HEADSETS }) picked = ""
+        devicesChanged()
       }
 
       override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) {
-        if (up) report()
+        if (up) devicesChanged()
       }
     }
     runCatching { am.registerAudioDeviceCallback(cb, main) }.onSuccess { watching = cb }
+    if (Build.VERSION.SDK_INT >= 31 && following == null) {
+      val l = AudioManager.OnCommunicationDeviceChangedListener { if (up) report() }
+      runCatching { am.addOnCommunicationDeviceChangedListener({ main.post(it) }, l) }.onSuccess { following = l }
+    }
+  }
+
+  /** A device came or went: the route again, where it is set here, and the page told. */
+  private fun devicesChanged() {
+    if (system == null && focus != null) apply()
+    report()
   }
 
   private fun wantsProximity(): Boolean = up && !video && route() == "earpiece"
@@ -281,6 +332,16 @@ class CallAudio(private val context: Context) {
   companion object {
     /** Every route, in the picker's order. */
     val ROUTES = listOf("earpiece", "speaker", "wired", "bluetooth")
+
+    /** The routes whose device, connected during a call, takes it. */
+    val HEADSETS = setOf("wired", "bluetooth")
+
+    /**
+     * The route a call has when the page picked none, among `routes`: a
+     * Bluetooth headset when one is there; else "", the system's own choice
+     * (a wired headset, else the earpiece), which never is Bluetooth.
+     */
+    fun automatic(routes: Collection<String>): String = if ("bluetooth" in routes) "bluetooth" else ""
 
     /** A bound on the proximity lock, should an end never come: a long call's worth. */
     const val PROXIMITY_MAX_MS = 6 * 60 * 60 * 1000L

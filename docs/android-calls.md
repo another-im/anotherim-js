@@ -114,10 +114,13 @@ up, so leaving the app mid-call keeps the call and the microphone alive;
 its Hang up ends the call, its Mute turns the microphone's gain to 0 (the
 page's Mute follows, and the page's mute turns it to Unmute), tapping it
 returns to the call view. The call view has a speaker button on Android
-(the earpiece is the default, as for the phone app; a wired or Bluetooth
-headset the system routes to shows as the button's label), and its
-settings list every route there is (Phone, Speaker, Headset, Bluetooth) to
-pick one. On the earpiece of a voice call the proximity sensor turns the
+(the earpiece is the default, as for the phone app, and a headset takes
+the call: a Bluetooth one connected at the start or during the call is
+asked for as the communication device, which the system never picks by
+itself, and a wired one the system routes to; either shows as the
+button's label), and its settings list every route there is (Phone,
+Speaker, Headset, Bluetooth) to pick one; a headset switched off falls
+back to the earpiece. On the earpiece of a voice call the proximity sensor turns the
 screen off at the ear. A cellular call taking the audio puts ours on hold
 (`calls set_hold`) until it gives the audio back. With the app's
 notifications off, a ringing call opens the lock-screen call screen
