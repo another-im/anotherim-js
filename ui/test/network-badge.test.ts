@@ -112,9 +112,10 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
-    it("sits where the presence dot sits, at its size: the bottom right, 12px with the dot's 2px ring", () => {
+    it("sits where the presence dot sits, at its size: the bottom right, 12px, and no edge", () => {
         // The user, 2026-11-04: "move the network badge to the same place where
-        // the online indicator is, and it should be same size".
+        // the online indicator is, and it should be same size", then "the black
+        // border around the telegram icon should be removed".
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(rule).toMatch(/position: absolute/);
@@ -122,8 +123,7 @@ describe('the badge on <aim-avatar>', () => {
         expect(rule).toMatch(/bottom: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
         expect(rule).not.toMatch(/\bleft:|\btop:/);
         expect(rule).toMatch(/--nb: var\(--badge-size, clamp\(12px, calc\(var\(--size, var\(--avatar\)\) \* 0\.3\), 24px\)\)/);
-        expect(rule).toMatch(/border: 2px solid var\(--surface\)/);
-        expect(rule).toMatch(/box-sizing: border-box/);
+        expect(rule).not.toMatch(/border:|box-shadow/);
     });
 
     it('marks a bridged room as a room, and an occupant by the real JID the room gives', async () => {
