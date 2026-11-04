@@ -1450,6 +1450,8 @@ export interface CallRow {
     peer_audio_muted?: boolean;
     peer_video_muted?: boolean;
     peer_held?: boolean;
+    /** What the peer's video shows (XEP-0507, since 1.2.0): `camera`, or `screen` while it shares its screen. */
+    category?: 'camera' | 'screen';
 }
 
 /** One emoji of a call's SAS, as the two ends read it aloud. */

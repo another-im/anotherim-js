@@ -8,7 +8,7 @@ import { Store } from '../src/state/store.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
-import { AimCallView, callWindowStatus } from '../src/views/call-view.js';
+import { AimCallView, callWindowStatus, selfView } from '../src/views/call-view.js';
 import { installNativeCalls } from '../src/state/native-calls.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
@@ -1201,3 +1201,146 @@ describe('the call screen', () => {
     });
 });
 
+
+describe('video added to a call, and the screen (#80, #81)', () => {
+    const stream = (n: number) => {
+        const s = new MediaStream();
+        Object.defineProperty(s, 'getVideoTracks', { value: () => Array.from({ length: n }, () => ({})) });
+        return s;
+    };
+    const actions = (r: ShadowRoot) => [...r.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
+    const withDisplay = () => vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getDisplayMedia: () => Promise.reject(new Error('no')) } });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('where the page holds the media, an audio call that is up has the Camera, off, and Share screen', async () => {
+        withDisplay();
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        // Still ringing out: nothing to add video to yet.
+        expect(actions(w.view()!.shadowRoot!)).toEqual(['mute', 'hangup']);
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const r = w.view()!.shadowRoot!;
+        expect(actions(r)).toEqual(['camera', 'screen', 'mute', 'hangup']);
+        expect(r.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('false');
+        expect(r.querySelector('[data-action=screen]')!.getAttribute('aria-pressed')).toBe('false');
+        expect(r.querySelector('[data-action=screen] .label')!.textContent).toBe('Share screen');
+    });
+
+    it('no Share screen where the webview cannot capture one (a phone, no getDisplayMedia)', async () => {
+        vi.stubGlobal('navigator', { ...navigator, mediaDevices: {} });
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
+    });
+
+    it('with the native engine, an audio call has neither: its backends add no video and capture no screen', async () => {
+        withDisplay();
+        const w = await window_('native');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        expect(actions(w.view()!.shadowRoot!)).toEqual(['mute', 'hangup']);
+        w.store.callEngine.showStreams('s', stream(1), stream(1));
+        await w.settle();
+        expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
+    });
+
+    it("the peer's screen: shown whole on a plain ground, never filled, and said under the name", async () => {
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.store.callEngine.showStreams('s', stream(1), null);
+        await w.settle();
+        const r = () => w.view()!.shadowRoot!;
+        expect(r().querySelector('.sharing')).toBeNull();
+        w.transport.event('calls', 'ScreenShare', { acc: ACC, sid: 's', jid: 'pavel@example.test', enabled: 1 });
+        await w.settle();
+        const stage = r().querySelector('.stage')!;
+        expect(stage.classList.contains('peer-screen')).toBe(true);
+        expect(r().querySelector('.band .sharing')!.textContent).toBe('Sharing their screen');
+        expect(r().querySelector<HTMLCanvasElement>('canvas.blur')!.hidden).toBe(true);
+        const styles = [(w.view()!.constructor as typeof AimCallView).styles].flat(3) as Array<{ cssText: string }>;
+        const css = styles.map((s) => s.cssText).join('');
+        // After the pinch's cover, so a screen stays whole; and our own screen is no mirror.
+        expect(css.indexOf('.stage.peer-screen .remote')).toBeGreaterThan(css.indexOf('.stage.fit-cover .remote'));
+        expect(css).toMatch(/\.self\.screen \{[\s\S]*?transform: none;/);
+        w.transport.event('calls', 'ScreenShare', { acc: ACC, sid: 's', jid: 'pavel@example.test', enabled: 0 });
+        await w.settle();
+        expect(r().querySelector('.stage')!.classList.contains('peer-screen')).toBe(false);
+        expect(r().querySelector('.sharing')).toBeNull();
+    });
+
+    it('our screen shows in the self-view even with the camera off', () => {
+        const s = stream(1);
+        expect(selfView({ video: true, localStream: s, cameraOff: true })).toBe(false);
+        expect(selfView({ video: true, localStream: s, cameraOff: true, screen: true })).toBe(true);
+    });
+
+    it('a peer that will not take our video is said in passing, by name, and the call goes on', async () => {
+        class Track {
+            enabled = true;
+            stopped = false;
+            constructor(readonly kind: string) {}
+            stop() {
+                this.stopped = true;
+            }
+        }
+        // A happy-dom MediaStream underneath, so the sinks take it as their srcObject.
+        const Base = MediaStream as unknown as new () => object;
+        class Stream extends Base {
+            tracks: Track[] = [];
+            constructor(t: Track[] = []) {
+                super();
+                this.tracks = [...t];
+            }
+            getTracks = () => this.tracks;
+            getAudioTracks = () => this.tracks.filter((t) => t.kind === 'audio');
+            getVideoTracks = () => this.tracks.filter((t) => t.kind === 'video');
+            addTrack = (t: Track) => void this.tracks.push(t);
+            removeTrack = (t: Track) => void (this.tracks = this.tracks.filter((x) => x !== t));
+        }
+        class PC {
+            signalingState = 'stable';
+            localDescription: { sdp: string } | null = null;
+            senders: Array<{ track: Track }> = [];
+            addTrack = (t: Track) => void this.senders.push({ track: t });
+            getSenders = () => this.senders;
+            createOffer = async () => ({ type: 'offer', sdp: 'v=0' });
+            setLocalDescription = async (d: { sdp: string }) => void (this.localDescription = d);
+            setRemoteDescription = async () => undefined;
+            addIceCandidate = async () => undefined;
+            close = () => undefined;
+        }
+        const camera = new Track('video');
+        vi.stubGlobal('MediaStream', Stream);
+        vi.stubGlobal('RTCPeerConnection', PC);
+        vi.stubGlobal('navigator', {
+            ...navigator,
+            mediaDevices: { getUserMedia: async (c: MediaStreamConstraints) => new Stream(c.audio ? [new Track('audio')] : [camera]) },
+        });
+        const w = await window_('remote');
+        const toasts: string[] = [];
+        w.store.ui.toast = (m: string) => void toasts.push(m);
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'MediaOpen', { acc: ACC, sid: 's', role: 'offer', video: false, ice_servers: [] });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=camera]')!.click();
+        await w.settle();
+        await w.settle();
+        expect(w.transport.calls('calls', 'local_description').map(([a]) => (a as { type: string }).type)).toEqual(['offer', 'offer']);
+        expect(w.view()!.shadowRoot!.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('true');
+        w.transport.event('calls', 'Renegotiated', { acc: ACC, sid: 's', video_local: 0, video_remote: 0, rejected: 1, reason: 'content-reject' });
+        await w.settle();
+        expect(toasts).toEqual(['Pavel cannot receive video']);
+        expect(camera.stopped).toBe(true);
+        expect(w.store.state.calls.s).toMatchObject({ state: 'active', video: false, cameraOff: true });
+        expect(w.view()!.shadowRoot!.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('false');
+    });
+});

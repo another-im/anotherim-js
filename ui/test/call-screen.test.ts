@@ -58,6 +58,8 @@ const call = (over: Partial<Call> = {}): Call => ({
     warning: '',
     remoteStream: null,
     localStream: null,
+    screen: false,
+    peerScreen: false,
     ...over,
 });
 

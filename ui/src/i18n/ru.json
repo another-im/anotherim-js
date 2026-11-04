@@ -2769,5 +2769,9 @@
     "Popups": "Всплывающие окна",
     "Beside the chat": "Рядом с чатом",
     "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Сведения о контакте, участники комнаты, контакты, звонки и подобное. «Авто» показывает их рядом с чатом в широком окне. В узком окне они всегда открываются поверх чата.",
-    "Reactions": "Реакции"
+    "Reactions": "Реакции",
+    "Share screen": "Показать экран",
+    "Sharing their screen": "Показывает экран",
+    "The screen could not be shared.": "Не удалось показать экран.",
+    "{name} cannot receive video": "{name} не может принимать видео"
 }

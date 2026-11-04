@@ -1597,6 +1597,16 @@ export class TackyApi {
         return this.wire.calls.set_mute<string>({ acc, sid, media, on: on ? 1 : 0 });
     }
 
+    /**
+     * Mark the call's video as our screen (1) or our camera again (0): a
+     * Jingle description-info with the XEP-0507 category, which the peer
+     * lays out as a screen. The pixels are the page's to switch. Refused on
+     * a call with no video content.
+     */
+    callsSetScreenShare(acc: string, sid: string, enabled: boolean): Promise<string> {
+        return this.wire.calls.set_screen_share<string>({ acc, sid, enabled: enabled ? 1 : 0 });
+    }
+
     /** Every call in flight for an account: what a page that reloaded has to ask. */
     callsList(acc: string): Promise<CallRow[]> {
         return this.wire.calls.list<CallRow[]>({ acc });

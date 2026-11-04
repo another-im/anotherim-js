@@ -881,6 +881,8 @@ describe('calls in the chat view', () => {
         warning: '',
         remoteStream: null,
         localStream: null,
+        screen: false,
+        peerScreen: false,
         ...over,
     });
 

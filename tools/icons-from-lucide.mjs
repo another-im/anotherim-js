@@ -117,6 +117,7 @@ const NAMES = {
     videoCam: 'video',
     videoCamOff: 'video-off',
     switchCamera: 'switch-camera',
+    screenShare: 'screen-share',
     settings: 'settings',
     activity: 'activity',
     playArrow: 'play',
