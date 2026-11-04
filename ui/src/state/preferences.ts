@@ -188,16 +188,12 @@ export const STATUS_DOTS = 'status_dots';
  */
 export const USE_TAGS = 'use_tags';
 /**
- * The chat list's order and what it shows, from the sort button beside the
- * search field (chat-list.ts; the user, 2026-10-12: "Sort by activity; Sort
- * by name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline"):
- * `activity` or `name`; and `1`/`0` for one-to-one chats, rooms, and
- * contacts who are offline. Kept like the other preferences.
+ * The chat list's order, `activity` or `name`, from the account menu's
+ * "Sort by name" check. Kept like the other preferences. What the list
+ * shows -- one-to-one chats, rooms, offline contacts -- is the tags' work
+ * (state/tag-filter.ts), no switch of its own.
  */
 export const CHATLIST_SORT = 'chatlist_sort';
-export const CHATLIST_DIALOGS = 'chatlist_show_dialogs';
-export const CHATLIST_ROOMS = 'chatlist_show_rooms';
-export const CHATLIST_OFFLINE = 'chatlist_show_offline';
 /**
  * Settings, Notifications (state/notifications.ts; the user, 2026-10-12:
  * "Notifications - they should contain also Sound (i.e. for Linux macOS
@@ -281,9 +277,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [STATUS_DOTS]: '1',
     [USE_TAGS]: '1',
     [CHATLIST_SORT]: 'activity',
-    [CHATLIST_DIALOGS]: '1',
-    [CHATLIST_ROOMS]: '1',
-    [CHATLIST_OFFLINE]: '1',
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',
     [NOTIFY_THROTTLE]: '0',

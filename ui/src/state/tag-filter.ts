@@ -1,5 +1,6 @@
 import type { TagFilter } from '../protocol/generated/api.js';
 import type { ChatEntry } from '../protocol/model.js';
+import { isPm } from './muc-pm.js';
 import { isMuted } from './mute.js';
 
 /**
@@ -8,6 +9,13 @@ import { isMuted } from './mute.js';
  * `TagFilter` gains them when api.ts is next made from libtacky's schema.
  */
 export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
+
+/**
+ * A tag's filter with the host's own `online` key (the tag editor's "Offline
+ * contacts" under Left out): libtacky keeps it verbatim across devices, as
+ * it keeps any key it does not know, and the host applies it here.
+ */
+export type OnlineTagFilter = KindTagFilter & { online?: boolean };
 
 /*
  * Whether a chat row is shown under a tag: the rule of the backend's
@@ -49,6 +57,11 @@ export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
  * - `groups`: at least one of the row's roster groups is in the list; an
  *   empty list is any.
  * - `muted`: the row is muted (true) or not (false), the expiry applied.
+ * - `online` (the host's, not tags.tcl's yet): true leaves out a one-to-one
+ *   chat whose contact is offline or never said; a room, a private message
+ *   in one and the chat with ourselves (no presence) are unaffected. Held
+ *   for every chat, a chosen one too, as `unread` and `muted` are; false
+ *   or absent narrows nothing.
  *
  * A key this version does not know is ignored, as the backend ignores it.
  */
@@ -64,6 +77,7 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     if ('muted' in f && f.muted !== undefined) {
         if (isMuted(row) !== asBool(f.muted)) return false;
     }
+    if (asBool(f.online) && !isOnline(row, acc)) return false;
     const listed = Array.isArray(f.chats) ? f.chats : [];
     if (listed.includes(bare)) return true;
     if (listed.length && !SELECTORS.some((key) => hasValue(f[key]))) return false;
@@ -81,6 +95,14 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
         if (!groups.some((g) => mine.includes(g))) return false;
     }
     return true;
+}
+
+/** Whether `row` passes `online`: a room, a PM, the self chat, or a contact with some presence but offline. */
+function isOnline(row: ChatEntry, acc: string): boolean {
+    if (row.groupchat || isPm(row)) return true;
+    if (row.self === 1 || row.self === true || chatKeyOf(row.jid) === normJid(acc)) return true;
+    const p = row.presence ?? '';
+    return p !== '' && p !== 'offline';
 }
 
 /** The criteria that pick chats (tags.tcl's SELECTOR_KEYS). */

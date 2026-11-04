@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TagFilter } from '../src/protocol/generated/api.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { chatKeyOf, globToRegExp, tagMatches, type KindTagFilter } from '../src/state/tag-filter.js';
+import { chatKeyOf, globToRegExp, tagMatches, type KindTagFilter, type OnlineTagFilter } from '../src/state/tag-filter.js';
 
 /*
  * The host's mirror of libtacky's tags.tcl Matches (1.1.5): the cases are
@@ -65,6 +65,36 @@ describe('tagMatches', () => {
     it('narrows by account for chosen chats too', () => {
         expect(shown({ accounts: ['other@example.net'], chats: ['alice@example.com'] })).toEqual([]);
         expect(shown({ accounts: [ACC], chats: ['alice@example.com'] })).toEqual(['alice@example.com']);
+    });
+
+    it('ignores a key it does not know, as the backend does', () => {
+        expect(shown({ someday: 'x' } as never)).toEqual(ROWS.map((r) => r.jid));
+        expect(shown({ kind: 'chat', someday: ['x'] } as never)).toEqual(['alice@example.com', 'bob@example.org', 'carol@example.com']);
+    });
+
+    describe('the host key online (the tag editor\'s "Offline contacts")', () => {
+        const on = row({ jid: 'on@example.com', presence: 'away' });
+        const off = row({ jid: 'off@example.com', presence: 'offline' });
+        const never = row({ jid: 'never@example.com' });
+        const pm = row({ jid: 'room@muc.example.com/nick', pm: true });
+        const self = row({ jid: ACC, self: 1 });
+        const all = [on, off, never, room, pm, self];
+        const by = (filter: OnlineTagFilter) => all.filter((r) => tagMatches(filter, r)).map((r) => r.jid);
+
+        it('keeps only online contacts and leaves rooms, private messages and the self chat alone', () => {
+            expect(by({ online: true })).toEqual(['on@example.com', 'room@muc.example.com?join', 'room@muc.example.com/nick', ACC]);
+        });
+
+        it('narrows nothing while false or absent, and reads a Tcl boolean word', () => {
+            expect(by({ online: false })).toEqual(all.map((r) => r.jid));
+            expect(by({})).toEqual(all.map((r) => r.jid));
+            expect(by({ online: '1' } as never)).toEqual(by({ online: true }));
+        });
+
+        it('holds for a chosen chat too, as unread and muted do, and goes with the other keys', () => {
+            expect(by({ online: true, chats: ['off@example.com', 'on@example.com'] })).toEqual(['on@example.com']);
+            expect(by({ online: true, kind: 'chat' })).toEqual(['on@example.com', 'room@muc.example.com/nick', ACC]);
+        });
     });
 
     it('keys a chat as the lists name it, and reads a glob as Tcl does', () => {

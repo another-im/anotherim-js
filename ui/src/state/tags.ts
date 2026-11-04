@@ -81,8 +81,8 @@ export class Tags extends Observable {
 
     /**
      * Whether the tag bar is out: Settings' "Use tags" (USE_TAGS) is on and
-     * the folder button beside the search box has not put it away (TAGS_BAR,
-     * this installation's; the user, 2026-11-04). While it is away no tag
+     * the account menu's "Show tags" check has not put it away (TAGS_BAR,
+     * this installation's). While it is away no tag
      * narrows the list.
      */
     get barShown(): boolean {
@@ -233,7 +233,7 @@ function oneTag(raw: unknown): Tag {
     const r = (raw ?? {}) as Record<string, unknown>;
     const f = r.filter && typeof r.filter === 'object' && !Array.isArray(r.filter) ? (r.filter as Record<string, unknown>) : {};
     const filter: Record<string, unknown> = { ...f };
-    for (const key of ['unread', 'muted', 'bot', 'channel'] as const) {
+    for (const key of ['unread', 'muted', 'bot', 'channel', 'online'] as const) {
         if (key in filter) filter[key] = flag(filter[key]);
     }
     return { id: String(r.id ?? ''), name: String(r.name ?? ''), filter: filter as TagFilter, builtin: flag(r.builtin) };
