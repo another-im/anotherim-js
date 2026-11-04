@@ -24,6 +24,7 @@ import './sheets/message-text.js';
 import './sheets/message-xml.js';
 import './sheets/message-history.js';
 import { isSecret } from '../state/secret-chat.js';
+import { dismissRootLayer } from '../state/shell.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -547,4 +548,15 @@ shortcut('Escape', (e, store) => {
     if (draft.editing) return void d.cancelEdit(acc, jid);
     if (draft.reply) return void d.cancelReply(acc, jid);
     store.closeChat();
+});
+
+/*
+ * Esc with no chat open puts the chat list's search away, words and all,
+ * as the Android back gesture does (`state/shell.ts` `onRootLayer`; the
+ * user, 2026-11-04). The field keeps its own Esc while it has the focus
+ * (`chat-list.ts` `#filterKey`): this is the key pressed anywhere else.
+ */
+shortcut('Escape', (e) => {
+    if (e.isComposing) return false;
+    return dismissRootLayer() || false;
 });
