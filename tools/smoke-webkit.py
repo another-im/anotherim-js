@@ -640,13 +640,13 @@ SCREENS = [
     # pencil as Lucide outlines, stroked and unfilled, with no burger.
     ('list header', 1100, 720, [
         ('the glass and the compose tool are outline icons, and no burger', f"['find', 'compose'].every((n) => {{ const i = {LIST}.querySelector(`.title svg[data-icon=${{n}}]`); return i?.getAttribute('stroke') === 'currentColor' && i.getAttribute('fill') === 'none' && i.children.length > 0; }}) && !{LIST}.querySelector('.title svg[data-icon=burger]')"),
-        # Away by default, with its folder and sort buttons; the glass brings
+        # Away by default, the search box its only thing; the glass brings
         # it out and puts it away and this browser remembers (the user,
         # 2026-11-04: "the search bar (with filters two buttons) should be
         # hidden by default and shown using search button or ctrl+f
         # unfocused from chat (but should save its position like now)"; out
         # by default from 2026-10-13). Away, the header is the chat header's height.
-        ('the search field is away at first, its buttons with it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.search-row .sort').getBoundingClientRect().width === 0 && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
+        ('the search field is away at first', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
         OPEN_PAVEL,
         # The tags tabs, drawn under the title while "Use tags" is on (the
         # user, 2026-11-03: the tags button gone for that switch), are a row
@@ -658,7 +658,9 @@ SCREENS = [
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
         f"{LIST}.querySelector('.title .find').click()",
-        ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
+        # The filter and folder buttons are gone (the user, 2026-11-05: filtering
+        # is the tags' work): the field spans the row, no empty slot at its right.
+        ('the search field is the row\'s only thing and spans it', f"(() => {{ const r = {LIST}.querySelector('.search-row'); const s = r.querySelector('.search-box').getBoundingClientRect(); const w = r.getBoundingClientRect(); return r.children.length === 1 && !r.querySelector('.sort, .tags-toggle') && Math.abs(s.right - w.right) < 1 && Math.abs(s.left - w.left) < 1; }})()"),
         # The cross at the field's right whenever the row is out, focused
         # or not, empty or not, and WebKit's own clear button gone (the
         # user, 2026-11-04: "the search close button (cross) should be
@@ -676,7 +678,7 @@ SCREENS = [
     ('list search away', 1100, 720, [
         OPEN_PAVEL,
         "",
-        ('the row is away: no field, no folder, no sort button, the glass not pressed', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && [...{LIST}.querySelectorAll('.search-row button')].every((b) => b.getBoundingClientRect().width === 0) && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false'"),
+        ('the row is away: no field, the glass not pressed', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && [...{LIST}.querySelectorAll('.search-row button')].every((b) => b.getBoundingClientRect().width === 0) && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false'"),
     ]),
     ('list search away phone', 380, 760, [
         ('the row is away on a phone too, the glass in the header', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getBoundingClientRect().width > 0"),
@@ -685,7 +687,7 @@ SCREENS = [
         OPEN_PAVEL,
         "",
         f"{LIST}.querySelector('.title .find').click()",
-        ('the glass brings the row out, caret in the field, remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('.search-row .sort').getBoundingClientRect().width > 0 && {LIST}.activeElement?.id === 'chat-filter' && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'true' && localStorage.getItem('anotherim.chatlist.searchBar') === '1'"),
+        ('the glass brings the row out, caret in the field, remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('.search-row .search-box').getBoundingClientRect().width > 0 && {LIST}.activeElement?.id === 'chat-filter' && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'true' && localStorage.getItem('anotherim.chatlist.searchBar') === '1'"),
     ]),
     ('list search by ctrl f', 1100, 720, [
         OPEN_PAVEL,
@@ -4643,14 +4645,23 @@ def contact_name_screens(theme, width=1100, height=720, suffix=''):
     ], '', None, theme)
 SCREENS += [contact_name_screens('night'), contact_name_screens('day'), contact_name_screens('night', 380, 760, ' phone'), contact_name_screens('day', 380, 760, ' phone')]
 
-# The sort button's menu (the user, 2026-10-12: "Sort by activity; Sort by
-# name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline").
+# Offline contacts left out by a tag (the user, 2026-11-05: the search row's
+# "Show offline" became the tag editor's Left out › "Offline contacts", the
+# host key `online`): the online contacts and every room stay.
 SCREENS += [
-    ('sort menu', 1100, 720, [
-        f"{LIST}.querySelector('.search-row .sort').click()",
-        ('two choices, then the switches as checkboxes, all on', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return b.map((x) => x.textContent.trim()).join('|') === 'Sort by activity|Sort by name|Show dialogs|Show rooms|Show offline' && b.slice(2).every((x) => x.getAttribute('role') === 'menuitemcheckbox' && x.getAttribute('aria-checked') === 'true') && {OVERLAYS}.querySelectorAll('.menu .sep').length === 2; }})()"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][3].click()",
-        ('Show rooms off hides the rooms', f"{LIST}.querySelectorAll('li .room-glyph').length === 0"),
+    ('tags offline', 1100, 720, [
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.settings.set('use_tags', '1')",
+        "anotherim.store.settings.set('ui_tags_bar', '1')",
+        "anotherim.backend.request('tags', 'select', { id: 'all' })",
+        "",
+        f"window.__allRows = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); window.__allRooms = {LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li .room-glyph').length",
+        "anotherim.backend.request('tags', 'set', { name: 'Online', filter: { online: true } }).then((t) => anotherim.backend.request('tags', 'select', { id: t.id }))",
+        "",
+        ('the tag leaves out some of All chats, and every row it keeps is a room or an online contact', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const acc = anotherim.store.state.activeAccount; const now = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => by.get(l.dataset.jid)).filter(Boolean); return now.length < window.__allRows.length && now.every((c) => c.groupchat || c.pm === true || c.self === 1 || c.self === true || c.jid === acc || (!!c.presence && c.presence !== 'offline')); }})()"),
+        ('every room of All chats stays', f"window.__allRooms > 0 && {LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li .room-glyph').length === window.__allRooms"),
+        ('every online contact of All chats stays', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const now = new Set([...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid)); return window.__allRows.filter((j) => {{ const c = by.get(j); return c && !c.groupchat && !!c.presence && c.presence !== 'offline'; }}).every((j) => now.has(j)); }})()"),
+        "anotherim.backend.request('tags', 'select', { id: 'all' })",
     ]),
 ]
 
@@ -4946,8 +4957,8 @@ SCREENS += typing_screens('night') + typing_screens('day')
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
 # 2026-10-26: Telegram's folder tabs): the tab bar under the header while
-# Settings' Appearance "Use tags" is on (the default) and the search row's
-# tags button (a folder, the user, 2026-11-04) has it out, All chats and the mock's two
+# Settings' Appearance "Use tags" is on (the default) and the account menu's
+# "Show tags" check has it out, All chats and the mock's two
 # tags, the one in front underlined; a tag narrows the rows; a tab's menu,
 # All chats' with New tag…; "Use tags" off, no tabs row; and the editor
 # sheet, at desk and phone width.
@@ -4959,9 +4970,8 @@ TAGED = sheet('aim-tag-editor-sheet')
 def tag_screens(theme):
     sfx = '' if theme == 'night' else ' day'
     bar_checks = [
-        # The folder is on the search row, away by default (2026-11-04): the glass brings it out.
-        f"{LIST}.querySelector('.title .find').click()",
-        ('the tags button (a folder) before the sort button, pressed while the tabs are drawn', f"(() => {{ const b = {LIST}.querySelector('.search-row .tags-toggle'), s = {LIST}.querySelector('.search-row .sort'); return !!b && !!b.querySelector('svg[data-icon=folder]') && b.getAttribute('aria-pressed') === 'true' && (!s || b.getBoundingClientRect().right <= s.getBoundingClientRect().left + 1) && !!{TAGBAR}; }})()"),
+        # The folder button is gone (2026-11-05): the account menu's "Show tags" check has the bar out.
+        ('the tabs are drawn, and no folder button anywhere in the list', f"!!{TAGBAR} && !{LIST}.querySelector('.tags-toggle')"),
         ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
         ('All chats first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work'"),
         ('the bar does not push the list sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
@@ -5007,6 +5017,7 @@ def tag_screens(theme):
             ('the form opens on the tag', f"{TAGED}.querySelector('#tag-name').value === 'Work'"),
             ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chat').length === 2"),
             ('Show lists All, the four kinds and Chosen (#84)', f"[...{TAGED}.querySelectorAll('select[data-group=tag-show] option')].map((o) => o.textContent.trim()).join('|') === 'All|People|Groups|Channels|Bots|Chosen'"),
+            ('Left out has Muted chats, Read chats and Offline contacts, off', f"[...{TAGED}.querySelectorAll('.tag-exclude button.switch')].map((b) => b.classList.contains('skip-muted') ? 'm' : b.classList.contains('skip-read') ? 'r' : b.classList.contains('skip-offline') ? 'o' : '?').join('') === 'mro' && [...{TAGED}.querySelectorAll('.tag-exclude button.switch')].every((b) => b.getAttribute('aria-checked') === 'false')"),
             f"{TAGED}.querySelector('.add-exclude').click()",
             ('the chooser lists the chats to leave out', f"{TAGED}.querySelectorAll('.picker label.chat').length >= 3"),
         ], '', None, theme),

@@ -81,8 +81,8 @@ export class Tags extends Observable {
 
     /**
      * Whether the tag bar is out: Settings' "Use tags" (USE_TAGS) is on and
-     * the folder button beside the search box has not put it away (TAGS_BAR,
-     * this installation's; the user, 2026-11-04). While it is away no tag
+     * the account menu's "Show tags" check has not put it away (TAGS_BAR,
+     * this installation's). While it is away no tag
      * narrows the list.
      */
     get barShown(): boolean {
