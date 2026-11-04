@@ -10,6 +10,7 @@ import { isSecret } from '../state/secret-chat.js';
 import { errorText } from '../state/observable.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
+import type { KindTagFilter } from '../state/tag-filter.js';
 import { chatKeyOf, tags } from '../state/tags.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
@@ -23,13 +24,15 @@ import './sheet.js';
  * A tag made or changed, Telegram's folder editor in our sheet's manner (the
  * user, 2026-10-26: "Tags edit UI should match our app style, be
  * minimalistic but functional"): the name; which chats it shows -- all of
- * them, the private chats, the group chats, or only the ones chosen -- with
+ * them, one kind (people, groups, channels or bots, in the order of
+ * Telegram's chat types; anotherim-js #84), or only the ones chosen -- with
  * chats added by hand beside a kind; which it leaves out -- the muted ones,
  * the read ones, chats chosen by hand; and, folded away, the rarer filters:
  * roster groups, an address pattern and, with several accounts, accounts.
  *
- * The form is libtacky's TagFilter (docs/protocol/tags-0.md): `kind` for
- * the private or group chats, `chats` for the chats added, `exclude`,
+ * The form is libtacky's TagFilter (docs/protocol/tags-0.md): `kind` with
+ * `bot` or `channel` for a kind (see {@link KIND_FILTERS}; libtacky
+ * 1.2.0-beta5), `chats` for the chats added, `exclude`,
  * `muted` 0 and `unread` 1 for what is left out, `groups`, `jid` and
  * `accounts` as they are. "All chats" with chats added and no group or
  * pattern sends no `chats` -- every chat is in already, and a tag of chats
@@ -37,7 +40,37 @@ import './sheet.js';
  * wrote is not drawn and stays as it was (`tags set` keeps it).
  */
 
-type Show = 'all' | 'chat' | 'muc' | 'chosen';
+type Kind = 'people' | 'groups' | 'channels' | 'bots';
+type Show = 'all' | Kind | 'chosen';
+
+/** Each kind's selectors (CONTRACT-kinds: People {kind chat, bot 0}, ...). */
+const KIND_FILTERS: Record<Kind, KindTagFilter> = {
+    people: { kind: 'chat', bot: false },
+    groups: { kind: 'muc', channel: false },
+    channels: { kind: 'muc', channel: true },
+    bots: { kind: 'chat', bot: true },
+};
+
+/**
+ * The kind a filter shows, or '' for none: `kind` chat is People unless
+ * `bot` is true -- the "Private" of before #84, `bot` absent, opens as People
+ * and saves with `bot` 0, which leaves the bots out as #84 asks; `kind` muc
+ * is Groups unless `channel` is true. A tag of `bot` 1 or `channel` 1 alone
+ * (another client's) reads as Bots or Channels.
+ */
+export function kindOf(filter: TagFilter): Kind | '' {
+    const f = filter as KindTagFilter;
+    const on = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
+    if (f.kind === 'chat') return on(f.bot) ? 'bots' : 'people';
+    if (f.kind === 'muc') return on(f.channel) ? 'channels' : 'groups';
+    if (!f.kind && on(f.bot)) return 'bots';
+    if (!f.kind && on(f.channel)) return 'channels';
+    return '';
+}
+
+function isKind(show: Show): show is Kind {
+    return show in KIND_FILTERS;
+}
 
 /** Which list a chat is being added to, while the chooser is open. */
 type Picking = '' | 'include' | 'exclude';
@@ -175,15 +208,14 @@ export class AimTagEditorSheet extends LitElement {
         this.pattern = f.jid ?? '';
         this.accounts = [...(f.accounts ?? [])];
         const selectors = !!(this.groups.length || this.pattern);
-        this.show = f.kind === 'chat' || f.kind === 'muc' ? f.kind : this.include.length && !selectors ? 'chosen' : 'all';
+        this.show = kindOf(f) || (this.include.length && !selectors ? 'chosen' : 'all');
         // The rarer filters open when the tag has any, so nothing it holds is hidden.
         this.more = selectors || this.accounts.length > 0;
     }
 
     /** The filter the form describes, with only the keys that narrow anything. */
     filter(): TagFilter {
-        const f: TagFilter = {};
-        if (this.show === 'chat' || this.show === 'muc') f.kind = this.show;
+        const f: KindTagFilter = isKind(this.show) ? { ...KIND_FILTERS[this.show] } : {};
         const groups = this.show === 'chosen' ? [] : this.groups;
         const jid = this.show === 'chosen' ? '' : this.pattern.trim();
         if (groups.length) f.groups = [...groups];
@@ -257,8 +289,10 @@ export class AimTagEditorSheet extends LitElement {
                 name: 'tag-show',
                 options: [
                     { label: t('All'), value: 'all' },
-                    { label: t('Private'), value: 'chat' },
-                    { label: t('Groups'), value: 'muc' },
+                    { label: t('People'), value: 'people' },
+                    { label: t('Groups'), value: 'groups' },
+                    { label: t('Channels'), value: 'channels' },
+                    { label: t('Bots'), value: 'bots' },
                     { label: t('Chosen'), value: 'chosen' },
                 ],
                 value: this.show,

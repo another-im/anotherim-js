@@ -2519,7 +2519,6 @@
     "No roster groups yet.": "Aún no hay grupos de contactos.",
     "Only chats with unread messages are shown.": "Solo se muestran los chats con mensajes sin leer.",
     "Only the chosen chats are shown; groups and the address pattern apply to the other choices.": "Solo se muestran los chats elegidos; los grupos y el patrón de dirección se aplican a las demás opciones.",
-    "Private": "Privados",
     "Read chats": "Chats leídos",
     "Roster groups": "Grupos de contactos",
     "Roster groups, address, accounts": "Grupos de contactos, dirección, cuentas",
@@ -2686,5 +2685,7 @@
     "Share screen": "Compartir pantalla",
     "Sharing their screen": "Comparte su pantalla",
     "The screen could not be shared.": "No se pudo compartir la pantalla.",
-    "{name} cannot receive video": "{name} no puede recibir vídeo"
+    "{name} cannot receive video": "{name} no puede recibir vídeo",
+    "Bots": "Bots",
+    "Channels": "Canales"
 }

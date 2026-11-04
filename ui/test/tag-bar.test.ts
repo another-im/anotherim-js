@@ -64,6 +64,14 @@ async function editor(overlays: AimOverlays): Promise<AimTagEditorSheet> {
     return el;
 }
 
+/** Pick a choice of the editor's Show (a select: six choices, settings-rows' choiceRow). */
+async function show(ed: AimTagEditorSheet, value: string) {
+    const sel = root(ed).querySelector<HTMLSelectElement>('select[data-group="tag-show"]')!;
+    sel.value = value;
+    sel.dispatchEvent(new Event('change'));
+    await ed.updateComplete;
+}
+
 describe('the tag bar', () => {
     it('is out by default, has a folder button in the search row, and goes while "Use tags" is off', async () => {
         const { store, list } = await opened();
@@ -152,6 +160,21 @@ describe('the tag bar', () => {
         expect(tagUnread({ chats: ['b@x'] }, rows, 'me@x')).toEqual({ count: 0, muted: 1 });
     });
 
+    it('counts People, Bots, Groups and Channels by the rows’ bot and channel (#84)', () => {
+        const rows = [
+            { jid: 'p@x', acc: 'me@x', groupchat: false, kind: 'chat', unread: 1, groups: [] },
+            { jid: 'bot@x', acc: 'me@x', groupchat: false, kind: 'chat', bot: true, unread: 3, groups: [] },
+            { jid: 'g@muc.x', acc: 'me@x', groupchat: true, kind: 'muc', unread: 2, groups: [] },
+            { jid: 'ch@muc.x', acc: 'me@x', groupchat: true, kind: 'muc', channel: true, unread: 5, groups: [], muted: 1, muted_until: 'never' },
+        ] as never[];
+        expect(tagUnread({ kind: 'chat', bot: false } as never, rows, 'me@x')).toEqual({ count: 1, muted: 0 });
+        expect(tagUnread({ kind: 'chat', bot: true } as never, rows, 'me@x')).toEqual({ count: 1, muted: 0 });
+        expect(tagUnread({ kind: 'muc', channel: false } as never, rows, 'me@x')).toEqual({ count: 1, muted: 0 });
+        expect(tagUnread({ kind: 'muc', channel: true } as never, rows, 'me@x')).toEqual({ count: 0, muted: 1 });
+        // The "Private" of before #84 counted the bot too.
+        expect(tagUnread({ kind: 'chat' }, rows, 'me@x')).toEqual({ count: 2, muted: 0 });
+    });
+
     it('walks the tabs with the arrows, Home and End', async () => {
         const { store, list } = await opened();
         store.settings.set(USE_TAGS, '1');
@@ -229,8 +252,7 @@ describe('the tag editor', () => {
         const name = r.querySelector<HTMLInputElement>('#tag-name')!;
         name.value = 'Pond';
         name.dispatchEvent(new Event('input'));
-        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="chosen"]')!.click();
-        await ed.updateComplete;
+        await show(ed, 'chosen');
         expect(save.disabled).toBe(true);
         r.querySelector<HTMLButtonElement>('.add-include')!.click();
         await ed.updateComplete;
@@ -255,11 +277,9 @@ describe('the tag editor', () => {
         const ed = await editor(overlays);
         expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'nadia@example.org'] });
         const r = root(ed);
-        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="chat"]')!.click();
-        await ed.updateComplete;
-        expect(ed.filter()).toEqual({ kind: 'chat', chats: ['tacky@conference.another.im', 'nadia@example.org'] });
-        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="all"]')!.click();
-        await ed.updateComplete;
+        await show(ed, 'people');
+        expect(ed.filter()).toEqual({ kind: 'chat', bot: false, chats: ['tacky@conference.another.im', 'nadia@example.org'] });
+        await show(ed, 'all');
         expect(ed.filter()).toEqual({});
         r.querySelector<HTMLButtonElement>('.add-exclude')!.click();
         await ed.updateComplete;
@@ -267,9 +287,66 @@ describe('the tag editor', () => {
         out.checked = true;
         out.dispatchEvent(new Event('change'));
         await ed.updateComplete;
-        r.querySelector<HTMLButtonElement>('[data-group="tag-show"] [data-value="muc"]')!.click();
-        await ed.updateComplete;
-        expect(ed.filter()).toEqual({ kind: 'muc', chats: ['tacky@conference.another.im'], exclude: ['nadia@example.org'] });
+        await show(ed, 'groups');
+        expect(ed.filter()).toEqual({ kind: 'muc', channel: false, chats: ['tacky@conference.another.im'], exclude: ['nadia@example.org'] });
+    });
+
+    it('offers All, People, Groups, Channels, Bots and Chosen, in the order of Telegram’s chat types (#84)', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', {});
+        const ed = await editor(overlays);
+        const opts = [...root(ed).querySelectorAll<HTMLOptionElement>('select[data-group="tag-show"] option')];
+        expect(opts.map((o) => o.value)).toEqual(['all', 'people', 'groups', 'channels', 'bots', 'chosen']);
+        expect(opts.map((o) => o.textContent!.trim())).toEqual(['All', 'People', 'Groups', 'Channels', 'Bots', 'Chosen']);
+    });
+
+    it('saves each kind as the contract has it', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', {});
+        const ed = await editor(overlays);
+        const want: Record<string, object> = {
+            people: { kind: 'chat', bot: false },
+            bots: { kind: 'chat', bot: true },
+            groups: { kind: 'muc', channel: false },
+            channels: { kind: 'muc', channel: true },
+            all: {},
+        };
+        for (const [value, filter] of Object.entries(want)) {
+            await show(ed, value);
+            expect(ed.filter()).toEqual(filter);
+        }
+    });
+
+    it('reads each filter shape as its kind, and saves an old Private tag as People (#84)', async () => {
+        const { store, overlays } = await opened();
+        const shapes: Array<[object, string]> = [
+            [{ kind: 'chat' }, 'people'],
+            [{ kind: 'chat', bot: false }, 'people'],
+            [{ kind: 'chat', bot: true }, 'bots'],
+            [{ bot: true }, 'bots'],
+            [{ kind: 'muc' }, 'groups'],
+            [{ kind: 'muc', channel: false }, 'groups'],
+            [{ kind: 'muc', channel: true }, 'channels'],
+            [{ channel: true }, 'channels'],
+            [{ chats: ['nadia@example.org'] }, 'chosen'],
+            [{ unread: true }, 'all'],
+        ];
+        for (const [filter, kind] of shapes) {
+            const tag = await tags(store).save({ name: `Shape ${kind}`, filter: filter as never });
+            store.ui.open('tag-editor', { id: tag.id });
+            const ed = await editor(overlays);
+            // The choice the form draws (happy-dom keeps a reused select's
+            // old selectedness when the attribute moves; a browser does not).
+            expect(root(ed).querySelector<HTMLOptionElement>('select[data-group="tag-show"] option[selected]')?.value, JSON.stringify(filter)).toBe(kind);
+            store.ui.close();
+            await vi.waitFor(() => expect(root(overlays).querySelector('aim-tag-editor-sheet')).toBeNull());
+        }
+        // The "Private" of before: kind chat, bot absent, opens as People and saves with bot 0.
+        const old = await tags(store).save({ name: 'Private', filter: { kind: 'chat', muted: false } });
+        store.ui.open('tag-editor', { id: old.id });
+        const ed = await editor(overlays);
+        root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(tags(store).custom.find((x) => x.id === old.id)!.filter).toEqual({ kind: 'chat', bot: false, muted: false }));
     });
 
     it('opens the rarer filters for a tag that has them', async () => {
