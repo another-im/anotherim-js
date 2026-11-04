@@ -88,7 +88,7 @@ describe('a build without some modules', () => {
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('storage')).toBe('Auto-download, cache');
-        expect(sub('advanced')).toBe('Log level');
+        expect(sub('expert')).toBe('Version, commit, build date, log level');
         root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.show-stickers')).not.toBeNull();
@@ -243,7 +243,7 @@ describe('the log, where the backend has a file and native loggers', () => {
         await preferences(r.store).refresh();
         const copied: Array<[string, string | undefined]> = [];
         r.store.ui.copy = async (text: string, what?: string) => void copied.push([text, what]);
-        const { root, settle } = await prefs(r, { section: 'advanced' });
+        const { root, settle } = await prefs(r, { section: 'expert' });
         await until(() => !!root.querySelector('.log-native') && !!root.querySelector('.path'));
         const native = root.querySelector<HTMLButtonElement>('.log-native')!;
         expect(native.getAttribute('aria-checked')).toBe('false');

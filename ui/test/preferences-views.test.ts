@@ -14,7 +14,7 @@ import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, appVersionLine, buildKindOf, deviceKeyStatus, sectionId, tackyVersionLine } from '../src/views/preferences.js';
+import { SECTION_ALIASES, appVersionLine, buildKindOf, describeLabel, deviceKeyStatus, sectionId, tackyVersionLine, versionText } from '../src/views/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
@@ -186,8 +186,8 @@ describe('the preferences sheet', () => {
             expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         }, WAIT);
 
-        // The log level, on Advanced again (the user, 2026-11-03).
-        await go(el, 'advanced');
+        // The log level, on Expert settings (the user, 2026-11-04).
+        await go(el, 'expert');
         // happy-dom's select.value does not follow the options' selectedness; the attribute does.
         expect(root.querySelector('select[data-group="log-level"] option[selected]')?.getAttribute('value')).toBe('warning');
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
@@ -256,7 +256,7 @@ describe('the preferences sheet', () => {
         await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'advanced');
+        await go(el, 'expert');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
         expect(root.querySelector('.log select[data-group="log-level"]')).toBeTruthy();
         // The mock's get_native_level errors, which is what says there are none.
@@ -264,14 +264,15 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
-        // Not a choice, so a line at the foot of the list, and drawn there
-        // only when it is unavailable (the review of 2026-10-27).
+        // Not a choice: a line of Expert settings' Version card (the user,
+        // 2026-11-04), nothing at the foot of the list.
+        expect(root.querySelector('.version-info .media-engine .value')?.textContent?.trim()).toBeTruthy();
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
-        expect(root.querySelector('.version-lines .media-fixed')).toBeNull();
+        expect(root.querySelector('.version-lines, .media-fixed')).toBeNull();
         expect(root.querySelector('.media-running')).toBeFalsy();
         // The categories, in the list's order (most wanted first), each page
-        // its cards; Advanced last again (the user, 2026-11-03).
+        // its cards; Expert settings last (the user, 2026-11-04).
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
             'Accounts',
             'Appearance',
@@ -280,7 +281,7 @@ describe('the preferences sheet', () => {
             'Notifications',
             'Data and storage',
             'Privacy and security',
-            'Advanced',
+            'Expert settings',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
         await go(el, 'notifications');
@@ -301,8 +302,8 @@ describe('the preferences sheet', () => {
         // No Storage card in a browser tab, which keeps no copies of sent files.
         await go(el, 'storage');
         expect(labels()).toEqual(['Network', 'Backup']);
-        await go(el, 'advanced');
-        expect(labels()).toEqual(['Log']);
+        await go(el, 'expert');
+        expect(labels()).toEqual(['Version information', 'Log']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -335,12 +336,15 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
         expect(root.querySelectorAll('.category')).toHaveLength(8);
-        // About's version is the list's foot now: an old link to it opens the list.
-        store.ui.closeAll();
-        store.ui.open('preferences', { section: 'about' });
-        const again = await sheet<Prefs>(overlays, 'aim-preferences');
-        expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Preferences');
-        expect(again.shadowRoot!.querySelector('.version-lines .app-version')).toBeTruthy();
+        // About's version lines are Expert settings' now: an old link to
+        // About, or to Advanced, opens that page.
+        for (const old of ['about', 'advanced']) {
+            store.ui.closeAll();
+            store.ui.open('preferences', { section: old });
+            const again = await sheet<Prefs>(overlays, 'aim-preferences');
+            expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
+            expect(again.shadowRoot!.querySelector('.version-info .version')).toBeTruthy();
+        }
         await backend.stop();
     });
 
@@ -361,7 +365,7 @@ describe('the preferences sheet', () => {
             'Notifications',
             'Data and storage',
             'Privacy and security',
-            'Advanced',
+            'Expert settings',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
         // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account page.
@@ -982,12 +986,11 @@ describe('Encryption, encrypted by default', () => {
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.querySelector('.device-unlock')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
-        // Nothing offers one; the warning says plainly there is none, and
-        // what loses the key (the audit of 2026-10-26, finding 5).
-        const warning = root.querySelector('.key-loss')!;
-        expect(warning.textContent).toContain('there is no passphrase and no recovery key');
-        expect(warning.textContent).toContain('If the system keyring is reset or lost');
-        expect(root.textContent!.replace(warning.textContent!, '')).not.toMatch(/recovery key/i);
+        // Nothing offers one, and no paragraph on what loses the key under
+        // the row (the user, 2026-11-04: "Only the key this computer keeps
+        // opens your messages ..." -> remove): its title and state alone.
+        expect(root.querySelector('.key-loss')).toBeNull();
+        expect(root.textContent).not.toMatch(/recovery key|Keep a backup|If the system keyring is reset or lost/i);
         await backend.stop();
     });
 
@@ -1169,8 +1172,8 @@ describe('the store-open read of the preferences', () => {
 /*
  * Data and storage (the user, 2026-11-03): Network -- auto-download,
  * largest image, on mobile data (Android), send directly --, Storage -- the
- * cache --, and Backup. The log is Advanced's, the encryption Privacy and
- * security's.
+ * cache --, and Backup. The log is Expert settings', the encryption
+ * Privacy and security's.
  */
 describe('Data and storage', () => {
     const g = globalThis as { AndroidShell?: unknown; __TAURI_INTERNALS__?: unknown };
@@ -1215,11 +1218,16 @@ describe('Data and storage', () => {
         await backend.stop();
     });
 
-    it('in the desktop app: Advanced holds the log, its rows under its switch', async () => {
+    it('in the desktop app: Expert settings holds the version lines, then the log, its rows under its switch', async () => {
         g.__TAURI_INTERNALS__ = {};
-        const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'advanced');
-        expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced');
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log']);
+        const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
+        expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log']);
+        // 0.7.5-beta1's About lines (the user, 2026-11-04), then Copy all.
+        expect(rows('version-info')).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in', 'Copy all']);
+        expect(root.querySelector('.version-info .version .value')?.textContent?.trim()).toBe(__APP_VERSION__);
+        expect(root.querySelector('.version-info .build-date .value')?.textContent?.trim()).toBe(__BUILD_DATE__);
+        expect(root.querySelector('.version-info .runs-in .value')?.textContent?.trim()).toMatch(/^The desktop app/);
         // The log off: its switch alone.
         expect(rows('log')).toEqual(['Write a log file']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
@@ -1327,10 +1335,9 @@ describe('the settings categories', () => {
         await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced']);
-        // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now;
-        // Advanced is the log level alone in a browser, which has no log file.
-        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' || p.id === 'advanced' ? 1 : 2);
+        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'expert']);
+        // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
+        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
             '[data-group="theme"]': 'appearance',
@@ -1363,7 +1370,8 @@ describe('the settings categories', () => {
             'send-idle': 'privacy',
             'db-encryption': 'privacy',
             'notify-throttle': 'notifications',
-            '[data-group="log-level"]': 'advanced',
+            '[data-group="log-level"]': 'expert',
+            'copy-version': 'expert',
         };
         // Each page drawn once, every row looked for on it: one page turn per
         // page, where one per row and page (some 300 renders) outran the
@@ -1397,15 +1405,16 @@ describe('the settings categories', () => {
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
         expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, history, encryption');
         expect(sub('storage')).toBe('Auto-download, backup');
-        expect(sub('advanced')).toBe('Log level');
+        expect(sub('expert')).toBe('Version, commit, build date, log level');
         await backend.stop();
     });
 
     it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
-        expect(SECTION_ALIASES).toEqual({ security: 'privacy', about: '' });
+        expect(SECTION_ALIASES).toEqual({ security: 'privacy', about: 'expert', advanced: 'expert' });
         expect(sectionId('security')).toBe('privacy');
-        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'advanced']) expect(sectionId(id)).toBe(id);
-        expect(sectionId('about')).toBe('');
+        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'storage', 'privacy', 'expert']) expect(sectionId(id)).toBe(id);
+        expect(sectionId('about')).toBe('expert');
+        expect(sectionId('advanced')).toBe('expert');
         narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
@@ -1415,7 +1424,9 @@ describe('the settings categories', () => {
             ['chats', 'Chats', '.chat-avatars'],
             ['appearance', 'Appearance', '[data-group="theme"]'],
             ['storage', 'Data and storage', '.backup'],
-            ['advanced', 'Advanced', '[data-group="log-level"]'],
+            ['advanced', 'Expert settings', '[data-group="log-level"]'],
+            ['about', 'Expert settings', '.version-info .commit'],
+            ['expert', 'Expert settings', '.copy-version'],
             ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications', 'aim-notification-settings'],
         ];
@@ -1459,8 +1470,37 @@ describe('the settings categories', () => {
         expect(tackyVersionLine('unknown')).toBe('libtacky unknown');
     });
 
+    it('words the Version card\'s describe lines and its Copy all', () => {
+        expect(describeLabel('v1.0.0-beta4-0-g7cf64163')).toBe('v1.0.0-beta4 · 7cf64163');
+        expect(describeLabel('v0.4.4-3-g1a2b3c4-dirty')).toBe('v0.4.4 +3 · 1a2b3c4-dirty');
+        expect(describeLabel('1a2b3c4d')).toBe('1a2b3c4d');
+        expect(describeLabel('unknown')).toBe('unknown');
+        expect(
+            versionText(
+                ['anotherim-js 0.8.0 (Linux, flatpak)', 'libtacky 1.2.0 (d2df40f2)'],
+                [
+                    { key: 'version', label: 'Версия', value: '0.8.0' },
+                    { key: 'commit', label: 'Коммит', value: 'v0.8.0 · e2cdb665' },
+                    { key: 'tacky', label: 'libtacky', value: 'v1.2.0 · d2df40f2' },
+                    { key: 'built', label: 'Сборка', value: '2026-11-04 10:00Z' },
+                    { key: 'engine', label: 'Медиадвижок', value: 'webrtc (libwebrtc)', plain: 'webrtc (libwebrtc)' },
+                    { key: 'runs-in', label: 'Работает в', value: 'Настольное приложение (Flatpak)', plain: 'desktop app (Flatpak)' },
+                ],
+            ),
+        ).toBe(
+            [
+                'anotherim-js 0.8.0 (Linux, flatpak)',
+                'libtacky 1.2.0 (d2df40f2)',
+                'Commit: v0.8.0 · e2cdb665',
+                'Built: 2026-11-04 10:00Z',
+                'Media engine: webrtc (libwebrtc)',
+                'Runs in: desktop app (Flatpak)',
+            ].join('\n'),
+        );
+    });
+
     for (const wide of [false, true]) {
-        it(`draws the two version lines at the foot of the ${wide ? "dialog's side" : 'list'}, each copied with a tap, and no About`, async () => {
+        it(`keeps no version lines at the foot of the ${wide ? "dialog's side" : 'list'}: Expert settings' Version card has them, each copied with a tap`, async () => {
             if (!wide) narrowWindow();
             const { backend, store, overlays } = await opened();
             store.ui.open('preferences');
@@ -1468,21 +1508,29 @@ describe('the settings categories', () => {
             await quiet(store);
             await el.updateComplete;
             const root = el.shadowRoot!;
-            expect(root.querySelector('.card.about, .copy-about, .category[data-section="about"]')).toBeNull();
-            const foot = root.querySelector(wide ? '.side .version-lines' : '.settings > .version-lines')!;
-            expect(foot).toBeTruthy();
-            // After the categories, last of all.
-            expect(foot.parentElement!.lastElementChild).toBe(foot);
-            const lines = [...foot.querySelectorAll<HTMLButtonElement>('.version-line')];
-            expect(lines.map((l) => l.classList.contains('app-version') ? 'app' : l.classList.contains('tacky-version') ? 'tacky' : '?')).toEqual(['app', 'tacky']);
-            expect(lines[0]!.textContent!.trim()).toBe(`anotherim-js ${__APP_VERSION__} (browser)`);
-            expect(lines[1]!.textContent!.trim()).toMatch(/^libtacky (\S+ )?(\([0-9a-f]{7,}(-dirty)?\)|unknown)$/);
-            expect(lines.every((l) => l.title === 'Copy')).toBe(true);
+            expect(root.querySelector('.version-lines, .version-line, .card.about, .category[data-section="about"], .category[data-section="advanced"]')).toBeNull();
+            if (wide) root.querySelector<HTMLButtonElement>('.nav-item[data-section="expert"]')!.click();
+            else root.querySelector<HTMLButtonElement>('.category[data-section="expert"]')!.click();
+            await el.updateComplete;
+            const card = root.querySelector('.card.version-info')!;
+            expect(card).toBeTruthy();
+            // First on the page, the log after it.
+            expect(card.nextElementSibling?.classList.contains('log')).toBe(true);
+            const value = (cls: string) => card.querySelector(`.${cls} .value`)!.textContent!.trim();
+            expect(value('version')).toBe(__APP_VERSION__);
+            expect(value('commit')).toBe(describeLabel(__APP_COMMIT__));
+            expect(value('tacky-version')).toBe(describeLabel(__TACKY_VERSION__));
+            expect(value('build-date')).toBe(__BUILD_DATE__);
+            expect(value('runs-in')).toBe('This browser');
             const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-            lines[1]!.click();
-            expect(copy).toHaveBeenLastCalledWith(lines[1]!.textContent!.trim());
-            lines[0]!.click();
-            expect(copy).toHaveBeenLastCalledWith(`anotherim-js ${__APP_VERSION__} (browser)`);
+            card.querySelector<HTMLButtonElement>('.commit')!.click();
+            expect(copy).toHaveBeenLastCalledWith(describeLabel(__APP_COMMIT__));
+            card.querySelector<HTMLButtonElement>('.copy-version')!.click();
+            const all = copy.mock.lastCall![0] as string;
+            expect(all.split('\n')[0]).toBe(`anotherim-js ${__APP_VERSION__} (browser)`);
+            expect(all.split('\n')[1]).toMatch(/^libtacky /);
+            expect(all).toContain(`Built: ${__BUILD_DATE__}`);
+            expect(all).toContain('Runs in: browser');
             await backend.stop();
         });
     }
@@ -1538,23 +1586,26 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
-    it("names the Android app's build in the version line, free or with Google Play services", async () => {
+    it("names the Android app's build in Runs in and Copy all, free or with Google Play services", async () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');
         try {
-            for (const [kind, words] of [
-                ['gms', '(Android, gms)'],
-                ['free', '(Android, free)'],
-                ['', '(Android)'],
+            for (const [kind, words, runs] of [
+                ['gms', '(Android, gms)', 'The Android app (with Google Play services)'],
+                ['free', '(Android, free)', 'The Android app (free build)'],
+                ['', '(Android)', 'The Android app'],
             ]) {
                 const { backend, store, overlays } = await opened();
                 g.AndroidShell = fakeAndroidShell({ buildKind: () => kind });
                 await expect(buildKindOf()).resolves.toBe(kind);
-                store.ui.open('preferences');
+                store.ui.open('preferences', { section: 'expert' });
                 const el = await sheet<Prefs>(overlays, 'aim-preferences');
+                const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
                 await vi.waitFor(async () => {
                     await el.updateComplete;
-                    expect(el.shadowRoot!.querySelector('.version-lines .app-version')!.textContent!.trim()).toBe(`anotherim-js ${__APP_VERSION__} ${words}`);
+                    expect(el.shadowRoot!.querySelector('.version-info .runs-in .value')!.textContent!.trim()).toBe(runs);
+                    el.shadowRoot!.querySelector<HTMLButtonElement>('.version-info .copy-version')!.click();
+                    expect((copy.mock.lastCall![0] as string).split('\n')[0]).toBe(`anotherim-js ${__APP_VERSION__} ${words}`);
                 }, WAIT);
                 delete g.AndroidShell;
                 await backend.stop();
@@ -1564,7 +1615,7 @@ describe('the settings categories', () => {
         }
     });
 
-    it("names the reason in a third line when the build's media backend would not open", async () => {
+    it("names the reason in the Media engine line when the build's media backend would not open", async () => {
         const { backend, store, overlays } = await opened();
         vi.spyOn(store.api.wire.media, 'status').mockResolvedValue({
             backend: '',
@@ -1572,14 +1623,15 @@ describe('the settings categories', () => {
             reason: 'media backend webrtc would not open: its native binding is not in this build',
             fallback: false,
         } as never);
-        store.ui.open('preferences');
+        store.ui.open('preferences', { section: 'expert' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await quiet(store);
-        await el.updateComplete;
-        const lines = [...el.shadowRoot!.querySelectorAll('.version-lines .version-line')];
-        expect(lines).toHaveLength(3);
-        expect(lines[2]!.classList.contains('media-fixed')).toBe(true);
-        expect(lines[2]!.textContent?.trim()).toBe('Media engine unavailable: media backend webrtc would not open: its native binding is not in this build');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('.version-info .media-engine .value')?.textContent?.trim()).toBe(
+                'unavailable: media backend webrtc would not open: its native binding is not in this build',
+            );
+        }, WAIT);
+        expect(el.shadowRoot!.querySelector('.version-lines')).toBeNull();
         await backend.stop();
     });
 
@@ -1588,7 +1640,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'hardDrive', 'shield', 'wrench']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'hardDrive', 'shield', 'terminal']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');
@@ -1786,10 +1838,9 @@ describe('unlock with this device', () => {
             expect(root.querySelector('.device-unlock')).toBeNull();
             expect(root.querySelector('.presence-kind')).toBeNull();
             expect(!!root.querySelector('.presence-note')).toBe(o.hardware === false);
-            // The warning: the screen lock where it guards the key, else the key lost (finding 5).
-            const warning = root.querySelector('.key-loss')!;
-            expect(warning.textContent).toContain(split && o.hardware !== false ? 'Turning off the screen lock' : 'If that key is lost');
-            expect(root.textContent!.replace(warning.textContent!, '')).not.toMatch(/recovery key|Remove encryption/i);
+            // No key-loss paragraph under the row (the user, 2026-11-04); the start's gate says it (storage-gate.ts).
+            expect(root.querySelector('.key-loss')).toBeNull();
+            expect(root.textContent).not.toMatch(/recovery key|Remove encryption|Keep a backup/i);
             expect(s.actions).toEqual([]);
             await backend.stop();
         });
