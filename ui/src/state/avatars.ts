@@ -34,6 +34,14 @@ export class Avatars {
     #bytes = new Map<string, string | Promise<string>>();
     #visible = new Set<string>();
     #listeners = new Set<Listener>();
+    /**
+     * "acc\njid" -> hash of the pictures `src` handed out, the latest last
+     * and at most KEEP_DRAWN of them: what `keep` saves for the page after
+     * a lock's reload (see `keepAvatars`).
+     */
+    #drawn = new Map<string, string>();
+    /** The key `#drawn` holds last, so a repaint of one picture costs no reordering. */
+    #lastDrawn = '';
 
     constructor(backend: Backend, api: TackyApi) {
         this.#api = api;
@@ -65,7 +73,60 @@ export class Avatars {
         const hash = this.#hash.get(k);
         if (!hash) return '';
         const got = this.#bytes.get(hash);
-        return typeof got === 'string' ? got : '';
+        if (typeof got !== 'string') return '';
+        this.#noteDrawn(k, hash);
+        return got;
+    }
+
+    #noteDrawn(k: string, hash: string): void {
+        if (this.#drawn.get(k) === hash && this.#lastDrawn === k) return;
+        this.#drawn.delete(k);
+        this.#drawn.set(k, hash);
+        this.#lastDrawn = k;
+        if (this.#drawn.size > KEEP_DRAWN) this.#drawn.delete(this.#drawn.keys().next().value as string);
+    }
+
+    /**
+     * The pictures drawn last, newest first, as data URLs by hash, within
+     * KEEP_CHARS of them: what the page reloaded at a lock draws before
+     * the backend can answer (`keepAvatars`).
+     */
+    keep(): KeptAvatars {
+        const jids: Array<[string, string]> = [];
+        const bytes: Record<string, string> = {};
+        let chars = 0;
+        for (const [k, hash] of [...this.#drawn].reverse()) {
+            if (this.#hash.get(k) !== hash) continue;
+            const url = this.#bytes.get(hash);
+            if (typeof url !== 'string') continue;
+            if (!(hash in bytes)) {
+                if (chars + url.length > KEEP_CHARS) continue;
+                chars += url.length;
+                bytes[hash] = url;
+            }
+            jids.push([k, hash]);
+        }
+        return { v: 1, jids, bytes };
+    }
+
+    /**
+     * Take what the page before the reload drew (`takeKeptAvatars`): each
+     * JID's hash and its bytes, as if their <Update> and fetch were done. A
+     * JID the backend has told of since keeps what it was told, and the
+     * marks still go out at the first `src`, so the backend's <Update>
+     * (from its cache, the truth) corrects any picture changed meanwhile.
+     */
+    seed(kept: KeptAvatars | null): void {
+        if (!kept) return;
+        let any = false;
+        for (const [k, hash] of kept.jids) {
+            const url = kept.bytes[hash];
+            if (this.#hash.has(k) || !url) continue;
+            this.#hash.set(k, hash);
+            if (!this.#bytes.has(hash)) this.#bytes.set(hash, url);
+            any = true;
+        }
+        if (any) this.#changed(() => true);
     }
 
     /**
@@ -135,6 +196,72 @@ export class Avatars {
                 console.error('anotherim: avatar listener threw', err);
             }
         }
+    }
+}
+
+/** The most pictures remembered as drawn (`keep`): a few screens of rows, the chat's senders. */
+export const KEEP_DRAWN = 200;
+/** The most characters of data URLs kept over a reload: sessionStorage holds a few million in all. */
+export const KEEP_CHARS = 1_500_000;
+
+/** sessionStorage: the pictures kept for the page reloaded at a lock (`keepAvatars`). */
+export const KEPT_AVATARS_KEY = 'anotherim.avatars';
+
+/** What `keep` saves: [key, hash] newest first, and each hash's data URL. */
+export interface KeptAvatars {
+    v: 1;
+    jids: Array<[string, string]>;
+    bytes: Record<string, string>;
+}
+
+/*
+ * The pictures over the page's reload at a lock (state/device-lock.ts, the
+ * Android report of 2026-11-04: "while catch up, avatars are missing").
+ * Reloaded, the page knows no picture: each is a `visible` mark, the
+ * backend's <Update> and an `avatar data` answer away, and at an unlock
+ * every one of those waits behind what the backend does first in that same
+ * turn -- the full client built over the kept stream replays every
+ * contact's presence and files what the call tier kept (libtacky client.tcl
+ * AdoptedReady) -- and behind the thousands of frames that sends the page,
+ * and then the catch-up's. The rows had their names (state/notice-context.ts)
+ * and their dimmed dots (state/last-presence.ts) at once, and letters for
+ * faces until the catch-up was through. Kept as those are, in this window's
+ * sessionStorage, read once by the reloaded page and applied only once the
+ * messages are open (Store's #opened): pictures contacts publish to their
+ * contacts, the ones last drawn and a bounded amount of them, nothing of the
+ * messages.
+ */
+export function keepAvatars(avatars: Avatars, storage: Pick<Storage, 'setItem'> | null = session()): void {
+    if (!storage) return;
+    try {
+        storage.setItem(KEPT_AVATARS_KEY, JSON.stringify(avatars.keep()));
+    } catch {
+        // A storage that refuses (its quota): the reloaded page asks for each.
+    }
+}
+
+/** What the last page kept, taken once: read and removed. */
+export function takeKeptAvatars(storage: Pick<Storage, 'getItem' | 'removeItem'> | null = session()): KeptAvatars | null {
+    if (!storage) return null;
+    try {
+        const raw = storage.getItem(KEPT_AVATARS_KEY);
+        storage.removeItem(KEPT_AVATARS_KEY);
+        const parsed = raw ? (JSON.parse(raw) as Partial<KeptAvatars>) : null;
+        if (parsed?.v !== 1 || !Array.isArray(parsed.jids) || !parsed.bytes || typeof parsed.bytes !== 'object') return null;
+        const jids = parsed.jids.filter((e): e is [string, string] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string');
+        const bytes: Record<string, string> = {};
+        for (const [hash, url] of Object.entries(parsed.bytes)) if (typeof url === 'string' && url.startsWith('data:image/')) bytes[hash] = url;
+        return { v: 1, jids, bytes };
+    } catch {
+        return null;
+    }
+}
+
+function session(): Storage | null {
+    try {
+        return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    } catch {
+        return null;
     }
 }
 

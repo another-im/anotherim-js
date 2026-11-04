@@ -8,6 +8,7 @@ import { androidCallbacks, androidShell } from './android-shell.js';
 import { inDesktopApp } from './desktop-key.js';
 import { keepNoticeContext } from './notice-context.js';
 import { keepLastPresence } from './last-presence.js';
+import { keepAvatars } from './avatars.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
 
 /**
@@ -311,6 +312,9 @@ export class DeviceLock extends Observable {
         keepNoticeContext(store);
         // The dots, for the reloaded page until its session is sure (state/last-presence.ts).
         keepLastPresence(store.state.chats, store.state.activeAccount);
+        // The faces too, which the reloaded page would otherwise ask for one
+        // by one behind the unlock's flood (state/avatars.ts keepAvatars).
+        keepAvatars(store.avatars);
         // The desktop's XML console windows are windows of their own, and
         // show the stanzas of the messages: they go with the tier.
         if (inDesktopApp()) {
