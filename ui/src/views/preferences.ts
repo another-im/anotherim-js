@@ -586,7 +586,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),

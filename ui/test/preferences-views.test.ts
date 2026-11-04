@@ -186,6 +186,23 @@ describe('the preferences sheet', () => {
             expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         }, WAIT);
 
+        // Read receipts and Link previews flip on the click, as Send typing
+        // notifications does, not only after leaving the page (#74).
+        for (const [cls, key, off] of [
+            ['send-chat-states', 'send_chat_states', '0'],
+            ['send-chat-markers', 'send_chat_markers', '0'],
+            ['link-previews', 'link_previews', 'never'],
+        ] as const) {
+            // Nothing else left to redraw the page: only the switch's own write.
+            await quiet(store);
+            await el.updateComplete;
+            expect(sw(cls).getAttribute('aria-checked')).toBe('true');
+            sw(cls).click();
+            await el.updateComplete;
+            expect(sw(cls).getAttribute('aria-checked')).toBe('false');
+            await vi.waitFor(async () => expect(await store.api.settingGet(key)).toBe(off), WAIT);
+        }
+
         // The log level, on Expert settings (the user, 2026-11-04).
         await go(el, 'expert');
         // happy-dom's select.value does not follow the options' selectedness; the attribute does.
