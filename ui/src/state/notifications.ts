@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
-import { isNotice, roomOf, sameChat } from '../protocol/model.js';
+import { isNotice, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -726,6 +726,17 @@ export class Notifications {
         this.#pendingTap = off;
     }
 
+    /**
+     * The chat open when the phone locked, opened again once the messages
+     * open (state/device-lock.ts reopenLockChat): as `activate`, unless a
+     * notice's tap waits for the store, which is what the person asked for
+     * now and is not replaced by it.
+     */
+    reopen(acc: string, jid: string): void {
+        if (this.#pendingTap) return;
+        this.activate(acc, jid);
+    }
+
     /** Stops waiting for the store on behalf of the last tap. */
     #pendingTap?: () => void;
 
@@ -749,6 +760,23 @@ export class Notifications {
         return accounts.find((a) => a === acc) ?? accounts.find((a) => noticeJid(a) === lower);
     }
 
+    /**
+     * The list's row a notice names. A push writes the chat as mod_apush
+     * does, nodeprepped (push/notice.ts noticeJid: lower case but for a room
+     * PM's nick), and a room bare, while the row keeps the bookmark's
+     * spelling and its `?join` (the user, 2026-11-04: a room's notice on
+     * Android opened an empty chat). A room's own row comes before a 1:1 row
+     * with the room's bare address, which an earlier miss may have left.
+     */
+    #tappedRow(acc: string, jid: string): ChatEntry | undefined {
+        const want = noticeJid(jid.replace(/\?join$/, ''));
+        const mine = this.#store.state.chats.filter((c) => !c.acc || c.acc === acc);
+        const exact = mine.find((c) => c.jid === jid);
+        if (exact && (exact.groupchat || jid.includes('/'))) return exact;
+        const bare = (c: ChatEntry) => noticeJid(c.jid.replace(/\?join$/, '')) === want;
+        return mine.find((c) => c.groupchat && bare(c)) ?? exact ?? mine.find((c) => noticeJid(c.jid) === want);
+    }
+
     #openTapped(acc: string, jid: string): void {
         const ours = this.#ours(acc) ?? acc;
         const known = !!acc && this.#store.state.accounts.includes(ours);
@@ -757,9 +785,8 @@ export class Notifications {
             // the list's row for it is the bookmark's `room?join`, and that
             // is the chat to open. Opened by the bare address, a 1:1 with
             // the room's address came up, empty.
-            const chats = this.#store.state.chats;
             const on = known ? ours : undefined;
-            const row = on ? (chats.find((c) => sameChat(c, on, jid)) ?? chats.find((c) => sameChat(c, on, `${jid}?join`))) : undefined;
+            const row = on ? this.#tappedRow(on, jid) : undefined;
             void this.#store.openChat(row?.jid ?? jid, on);
         } else if (known && ours !== this.#store.state.activeAccount) {
             this.#store.selectAccount(ours);
@@ -923,16 +950,38 @@ export class AndroidNotifier implements Notifier {
 
     constructor(shell: AndroidShell, onClick: (acc: string, jid: string) => void) {
         this.#shell = shell;
-        androidCallbacks().__anotherActivate = onClick;
-        try {
-            const first = shell.takeActivation();
-            if (first) {
-                const { acc, jid } = JSON.parse(first) as { acc?: string; jid?: string };
-                if (jid) onClick(str(acc), jid);
+        // MainActivity keeps a tap for a page not up yet and also tells a
+        // running one: the one told takes it from the shell too, so a page
+        // reloaded later (the device lock's, a renderer's) does not carry
+        // out a tap that is long done.
+        androidCallbacks().__anotherActivate = (acc, jid) => {
+            try {
+                shell.takeActivation();
+            } catch {
+                // Nothing kept, then.
             }
+            onClick(acc, jid);
+        };
+        let first = '';
+        try {
+            first = shell.takeActivation();
         } catch (err) {
             console.warn('anotherim: the activation could not be read', err);
         }
+        if (!first) return;
+        // The tap that started the app, carried out once the notifier is
+        // made: it is made inside the Notifications' own making (boot.ts),
+        // whose click handler names the Notifications not made yet. Called
+        // at once, the tap was lost to that (a ReferenceError, caught), and a
+        // notice tapped with the app closed opened nothing of its own.
+        queueMicrotask(() => {
+            try {
+                const { acc, jid } = JSON.parse(first) as { acc?: string; jid?: string };
+                if (jid) onClick(str(acc), jid);
+            } catch (err) {
+                console.warn('anotherim: the activation could not be read', err);
+            }
+        });
     }
 
     ready(): boolean {

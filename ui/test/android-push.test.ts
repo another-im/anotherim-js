@@ -210,12 +210,16 @@ describe('the Android notifier', () => {
         ]);
     });
 
-    it('opens the chat a notice was tapped for: at start, and while running', () => {
+    it('opens the chat a notice was tapped for: at start, and while running', async () => {
         const { shell } = fakeShell();
         shell.takeActivation = () => JSON.stringify({ acc: 'ann@example.org', jid: 'pavel@example.org' });
         const opened: string[][] = [];
         new AndroidNotifier(shell, (acc, jid) => void opened.push([acc, jid]));
+        // The tap that started the app: once the notifier is made (boot.ts makes it inside the Notifications' making).
+        expect(opened).toEqual([]);
+        await Promise.resolve();
         expect(opened).toEqual([['ann@example.org', 'pavel@example.org']]);
+        shell.takeActivation = () => '';
         androidCallbacks().__anotherActivate!('ann@example.org', 'mira@example.org');
         expect(opened).toHaveLength(2);
     });

@@ -80,6 +80,25 @@ class ShellNotificationsTest {
     assertEquals(2, n.number)
   }
 
+  // The user, 2026-11-04: "when you press to the notifications from MUC in
+  // android - empty chat opens". The tap names the room, never a member:
+  // the push's bare room, the live session's `?join` row, and a room's
+  // private message its own room/nick. The page places them on the list
+  // (state/notifications.ts, Notifications.activate).
+  @Test fun aRoomsNoticeTapOpensTheRoomAndARoomPmItsMember() {
+    fun tapOf(key: String) = shadowOf(chat(key)!!.contentIntent).savedIntent
+    ShellNotifications.showSealed(app, room, "mira · Room", "1 new message", "ann@x", "room@muc.x", 1)
+    assertEquals(ShellNotifications.ACTION_OPEN, tapOf(room).action)
+    assertEquals("ann@x", tapOf(room).getStringExtra(ShellNotifications.EXTRA_ACC))
+    assertEquals("room@muc.x", tapOf(room).getStringExtra(ShellNotifications.EXTRA_JID))
+    ShellNotifications.showMessage(app, "$room?join", "Room", "one", "ann@x", "room@muc.x?join", sender = "mira", unread = 1)
+    assertEquals("room@muc.x?join", tapOf(room).getStringExtra(ShellNotifications.EXTRA_JID))
+    val pm = "ann@x\u001froom@muc.x/Mira K"
+    ShellNotifications.showMessage(app, pm, "Mira K", "psst", "ann@x", "room@muc.x/Mira K", unread = 1)
+    assertEquals("room@muc.x/Mira K", tapOf(pm).getStringExtra(ShellNotifications.EXTRA_JID))
+    assertEquals("room@muc.x?join", tapOf(room).getStringExtra(ShellNotifications.EXTRA_JID))
+  }
+
   @Test fun aMessageSentQuietlyGoesOnTheQuietChannelSilently() {
     ShellNotifications.showMessage(app, bob, "Bob", "psst", "ann@x", "bob@x", unread = 1, quietChannel = true)
     val n = chat(bob)!!
