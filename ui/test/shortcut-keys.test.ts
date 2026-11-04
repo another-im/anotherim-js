@@ -136,6 +136,36 @@ describe('Ctrl+F', () => {
         expect(deepActiveElement()).toBe(filter());
     });
 
+    // #76: messages picked by a drag leave the caret in the input bar, picked
+    // by the menu's Select they leave it nowhere; the key did two things.
+    it('with messages picked searches the chat wherever the focus is, its bar shown over the selection (#76)', async () => {
+        const [m] = HISTORY[PAVEL]!;
+        for (const focus of ['composer', 'none'] as const) {
+            const { store, view, list, composer, row } = await page();
+            await view.shadowRoot!.querySelector('aim-composer')!.updateComplete;
+            selection(store).toggle(m!);
+            await view.updateComplete;
+            if (focus === 'composer') composer().focus();
+            else blurAll();
+            expect(press(store, 'f')).toBe(true);
+            await settle();
+            await view.updateComplete;
+            await list!.updateComplete;
+            expect(chatSearch(store).state.open).toBe(true);
+            expect(row().hidden).toBe(true);
+            expect(view.shadowRoot!.querySelector('header aim-chat-search-bar')).not.toBeNull();
+            expect(view.shadowRoot!.querySelector('header .count')).toBeNull();
+            // Still picked: the selection bar comes back once the search is closed.
+            expect(selection(store).count).toBe(1);
+            chatSearch(store).close();
+            await view.updateComplete;
+            expect(view.shadowRoot!.querySelector('header .count')?.textContent).toContain('1 selected');
+            await stop?.();
+            stop = undefined;
+            document.body.replaceChildren();
+        }
+    });
+
     it('on a phone with a chat open, where the list is off-screen, searches the chat wherever the focus is', async () => {
         const phone = (q: string) => ({ matches: q === '(max-width: 720px)', media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
         vi.spyOn(window, 'matchMedia').mockImplementation(phone);
@@ -177,12 +207,43 @@ describe('Ctrl+C on picked messages', () => {
         expect(copy).toHaveBeenCalledTimes(2);
     });
 
-    it('leaves the copy to a focused field', async () => {
+    // #75: a drag beside the bubbles leaves the caret in the input bar
+    // (empty-space.ts keeps it there), and the key went to the empty field.
+    it('copies them with the caret in the input bar, as a drag leaves it (#75)', async () => {
+        const { store, view, composer } = await page();
+        await view.shadowRoot!.querySelector('aim-composer')!.updateComplete;
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+        composer().focus();
+        selection(store).toggle(a!);
+        selection(store).toggle(b!);
+        expect(press(store, 'c')).toBe(true);
+        expect(copied).toEqual([text]);
+        expect(selection(store).count).toBe(0);
+    });
+
+    it('copies them from a focused field with nothing selected in it', async () => {
         const { store, filter } = await page();
         const copy = vi.spyOn(store.ui, 'copy').mockImplementation(async () => undefined);
         selection(store).toggle(a!);
+        filter().value = 'pav';
         filter().focus();
-        expect(press(store, 'c')).toBe(false);
+        filter().setSelectionRange(3, 3);
+        expect(press(store, 'c')).toBe(true);
+        expect(copy).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the copy to words selected in a focused field', async () => {
+        const { store, view, filter, composer } = await page();
+        await view.shadowRoot!.querySelector('aim-composer')!.updateComplete;
+        const copy = vi.spyOn(store.ui, 'copy').mockImplementation(async () => undefined);
+        selection(store).toggle(a!);
+        for (const field of [filter(), composer()]) {
+            field.value = 'some words';
+            field.focus();
+            field.setSelectionRange(0, 4);
+            expect(press(store, 'c')).toBe(false);
+        }
         expect(copy).not.toHaveBeenCalled();
         expect(selection(store).count).toBe(1);
     });

@@ -2226,8 +2226,11 @@ export class AimChatView extends LitElement {
     #header(name: string, self = false) {
         const store = this.store;
         const sel = store ? selection(store) : null;
-        if (store && sel?.count) return this.#selectionHeader(store);
+        // The search over a selection, which comes back once it is closed:
+        // Ctrl+F with messages picked opens it (#76), and under the
+        // selection's bar it was out of sight until the selection went.
         if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
+        if (store && sel?.count) return this.#selectionHeader(store);
         const chat = this.chat!;
         if (store && isSecret(chat)) return this.#secretHeader(store, chat, name);
         // A room's private message is with an occupant, not a contact: no
