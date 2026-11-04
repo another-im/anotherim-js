@@ -1400,6 +1400,39 @@ fn gdk_event(kind: gtk::gdk::EventType, window: &gtk::gdk::Window, fill: impl Fn
     ev
 }
 
+/// A finger down and up on `window`'s edge, then one in its middle, as
+/// GTK hands them to the window: whether each was kept from the page.
+fn touch_edge_and_middle(app: &AppHandle, window: &WebviewWindow) -> (bool, bool) {
+    let w = window.clone();
+    on_main(app, move || {
+        use gtk::prelude::*;
+        let gtk_window = w.gtk_window().unwrap();
+        let gdk_window = gtk_window.window().unwrap();
+        let device = gdk_window.display().default_seat().and_then(|s| s.pointer()).expect("a pointer");
+        let (left, top) = gdk_window.position();
+        let touch = |kind, seq: usize, x: f64, y: f64| {
+            gdk_event(kind, &gdk_window, |raw| unsafe {
+                use gtk::glib::translate::ToGlibPtr;
+                let t = raw as *mut gtk::gdk::ffi::GdkEventTouch;
+                (*t).x = x;
+                (*t).y = y;
+                (*t).x_root = left as f64 + x;
+                (*t).y_root = top as f64 + y;
+                (*t).time = 42;
+                (*t).sequence = seq as *mut gtk::gdk::ffi::GdkEventSequence;
+                gtk::gdk::ffi::gdk_event_set_device(raw, device.to_glib_none().0);
+            })
+        };
+        let send = |ev: gtk::gdk::Event| gtk_window.emit_by_name::<bool>("touch-event", &[&ev]);
+        let edge = send(touch(gtk::gdk::EventType::TouchBegin, 11, 1.0, 1.0));
+        send(touch(gtk::gdk::EventType::TouchEnd, 11, 1.0, 1.0));
+        let (w2, h2) = (gdk_window.width() as f64 / 2.0, gdk_window.height() as f64 / 2.0);
+        let middle = send(touch(gtk::gdk::EventType::TouchBegin, 12, w2, h2));
+        send(touch(gtk::gdk::EventType::TouchEnd, 12, w2, h2));
+        (edge, middle)
+    })
+}
+
 /// The main window's frame: the setting, the portal's desktop settings,
 /// and GTK's side -- touch resizing and moving, the empty paste, the pinch.
 fn frame(cx: &Ctx) {
@@ -1762,6 +1795,25 @@ fn call_windows(cx: &Ctx) {
     let attached = ok(&call, "call_window_attach", json!({}));
     assert_eq!((attached["key"].clone(), attached["sid"].clone()), (json!("k1"), json!("s1")));
     ok(&call, "tacky_send", json!({ "frame": "[\"fake\",\"emit\",{\"frames\":[]}]" }));
+
+    // forge #82: the call window's touches are its own, as the main
+    // window's are (window_frame.rs touch_window): a finger on the edge of
+    // the window without the system's frame starts one resize, one in the
+    // middle goes to the page; the tile, which cannot be resized, gives
+    // every touch to the page, whose drag asks the shell to move the
+    // window by it (granted to the call window: capabilities/call.json).
+    let bare = !call.is_decorated().unwrap();
+    let (edge, middle) = touch_edge_and_middle(app, &call);
+    assert_eq!(edge, bare, "a touch on the edge is the resize's where the page draws the title bar");
+    assert!(!middle, "a touch in the middle goes on to the page");
+    ok(&call, "window_touch_move", json!({}));
+    ok(&call, "call_window_mini", json!({ "on": true }));
+    until("the tile", || !call.is_resizable().unwrap());
+    let (edge, middle) = touch_edge_and_middle(app, &call);
+    assert!(!edge && !middle, "every touch on the tile is the page's: {edge} {middle}");
+    ok(&call, "window_touch_move", json!({}));
+    ok(&call, "call_window_mini", json!({ "on": false }));
+    until("the window back", || call.is_resizable().unwrap());
 
     // M2: the main window, the only page window, closed under the call
     // window: hidden, the call window kept, nothing hung up.

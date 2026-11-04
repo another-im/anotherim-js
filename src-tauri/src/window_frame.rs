@@ -756,18 +756,42 @@ mod win {
     }
 }
 
-/// Move the window by the finger dragging the page's title bar (Linux;
-/// elsewhere nothing): `linux::touch_move`, on the main thread, where GTK
-/// keeps the touch.
+/// Move the calling window by the finger dragging the page's title bar,
+/// or a call's tile (Linux; elsewhere nothing): `linux::touch_move`, on the
+/// main thread, where GTK keeps the touch. The window the page is in, not
+/// the main one: a call window and an XML console window take their own
+/// touches too (`touch_window`; forge #82).
 #[tauri::command]
-pub fn window_touch_move(app: AppHandle) {
+pub fn window_touch_move(window: tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
-        let main = app.clone();
-        let _ = app.run_on_main_thread(move || linux::touch_move(&main));
+        let app = window.app_handle().clone();
+        let label = window.label().to_owned();
+        let _ = window.run_on_main_thread(move || linux::touch_move(&app, &label));
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
-    let _ = app;
+    let _ = window;
+}
+
+/// A window of the app's besides the main one, made (a call's, an XML
+/// console's): its touches taken as the main window's are (`setup`,
+/// `linux::touch_resize`), so a finger on its edges starts one resize, only
+/// where it has no system frame and can be resized, and a finger anywhere
+/// else goes to the page, kept for the move the page may ask for
+/// (`window_touch_move`). Without it tao's and tauri-runtime-wry's own
+/// handlers resized an undecorated window whenever a dragging finger came
+/// within 5px of its border, and nothing moved it (forge #82: "a touch drag
+/// resizes it"). Linux; elsewhere nothing.
+#[cfg(desktop)]
+pub(crate) fn touch_window(window: &tauri::WebviewWindow) {
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let app = window.app_handle().clone();
+        let w = window.clone();
+        let _ = window.run_on_main_thread(move || linux::touch_resize(&app, &w));
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+    let _ = window;
 }
 
 /// The desktop's title-bar settings, for the buttons the page draws.
@@ -1029,12 +1053,16 @@ mod linux {
     /// a touch mutter has not cancelled. WebKit's own touch handling is the
     /// view's class handler, which no block reaches; every other touch
     /// still goes to the page.
+    ///
+    /// Per window (`label`): the main window's at start, and each call or
+    /// XML console window's as it is made (`super::touch_window`, #82).
     pub fn touch_resize(app: &AppHandle, window: &tauri::WebviewWindow) {
+        let label = window.label().to_owned();
         if let Ok(gtk_window) = window.gtk_window() {
-            take_touch(app, gtk_window.upcast_ref(), "window");
+            take_touch(app, &label, gtk_window.upcast_ref(), "window");
         }
         let app = app.clone();
-        let done = window.with_webview(move |wv| take_touch(&app, wv.inner().upcast_ref(), "webview"));
+        let done = window.with_webview(move |wv| take_touch(&app, &label, wv.inner().upcast_ref(), "webview"));
         if let Err(err) = done {
             eprintln!("anotherim: a touch at the window's border may resize it more than once, the webview was not reached: {err}");
         }
@@ -1042,17 +1070,18 @@ mod linux {
 
     /// Our touch handler on `widget`, the others there blocked from the
     /// next idle on and at every touch that begins.
-    fn take_touch(app: &AppHandle, widget: &gtk::Widget, name: &'static str) {
+    fn take_touch(app: &AppHandle, label: &str, widget: &gtk::Widget, name: &'static str) {
         use std::cell::Cell;
         use std::rc::Rc;
         let ours: Rc<Cell<u64>> = Rc::new(Cell::new(0));
         let app = app.clone();
+        let label = label.to_owned();
         let mine = ours.clone();
         let id = widget.connect_touch_event(move |w, event| {
             if event.event_type() == gtk::gdk::EventType::TouchBegin {
                 block_others(w, mine.get());
             }
-            on_touch(&app, event)
+            on_touch(&app, &label, event)
         });
         // SAFETY: only read back as the id it is.
         ours.set(unsafe { id.as_raw() } as u64);
@@ -1092,8 +1121,11 @@ mod linux {
         }
     }
 
-    /// The first finger down, for a move the page asks for (`touch_move`).
+    /// The first finger down on a window, for a move its page asks for
+    /// (`touch_move`).
     struct Touch {
+        /// The window it is down on.
+        label: String,
         sequence: usize,
         device: gtk::gdk::Device,
         root: (f64, f64),
@@ -1105,10 +1137,11 @@ mod linux {
         /// The touch a resize was started for (its GDK sequence), whose
         /// moves and release are kept from the page and from the window.
         static RESIZING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-        static TOUCH: std::cell::RefCell<Option<Touch>> = const { std::cell::RefCell::new(None) };
+        /// The first finger down on each window that has one down.
+        static TOUCH: std::cell::RefCell<Vec<Touch>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
-    fn on_touch(app: &AppHandle, event: &gtk::gdk::Event) -> gtk::glib::Propagation {
+    fn on_touch(app: &AppHandle, label: &str, event: &gtk::gdk::Event) -> gtk::glib::Propagation {
         use gtk::gdk::EventType;
         use gtk::glib::Propagation;
         use gtk::glib::translate::ToGlibPtr;
@@ -1118,7 +1151,7 @@ mod linux {
         });
         let held = sequence != 0 && RESIZING.get() == sequence;
         match event.event_type() {
-            EventType::TouchBegin if begin_resize(app, event) => {
+            EventType::TouchBegin if begin_resize(app, label, event) => {
                 RESIZING.set(sequence);
                 return Propagation::Stop;
             }
@@ -1129,41 +1162,42 @@ mod linux {
             }
             _ => {}
         }
-        // Every other touch goes on to the page; the first finger is kept
-        // while it is down, for a move the page may ask for.
-        TOUCH.with_borrow_mut(|touch| match event.event_type() {
-            EventType::TouchBegin if touch.is_none() && sequence != 0 => {
+        // Every other touch goes on to the page; the window's first finger
+        // is kept while it is down, for a move the page may ask for.
+        TOUCH.with_borrow_mut(|touches| match event.event_type() {
+            EventType::TouchBegin if sequence != 0 && !touches.iter().any(|t| t.label == label) => {
                 if let (Some(device), Some(root)) = (event.device(), event.root_coords()) {
-                    *touch = Some(Touch { sequence, device, root, time: event.time(), moved: false });
+                    touches.push(Touch { label: label.to_owned(), sequence, device, root, time: event.time(), moved: false });
                 }
             }
             EventType::TouchUpdate => {
-                if let (Some(t), Some(root)) = (touch.as_mut().filter(|t| t.sequence == sequence), event.root_coords()) {
+                if let (Some(t), Some(root)) = (touches.iter_mut().find(|t| t.label == label && t.sequence == sequence), event.root_coords()) {
                     t.root = root;
                     t.time = event.time();
                 }
             }
-            EventType::TouchEnd | EventType::TouchCancel if touch.as_ref().is_some_and(|t| t.sequence == sequence) => {
-                *touch = None;
+            EventType::TouchEnd | EventType::TouchCancel => {
+                touches.retain(|t| !(t.label == label && t.sequence == sequence));
             }
             _ => {}
         });
         Propagation::Proceed
     }
 
-    /// Moves the window by the touch that is down, once per touch: the
-    /// page's drag regions ask for it when a finger drags one
-    /// (`ui/src/views/window-drag.ts`). tao's move takes the pointer, which
+    /// Moves the window `label` by the touch that is down on it, once per
+    /// touch: the page's drag regions ask for it when a finger drags one
+    /// (`ui/src/views/window-drag.ts`), and a call's tile when one drags it
+    /// (`CallWindowPage.drag`). tao's move takes the pointer, which
     /// is not what a finger drags, so the move is started for the touch's
     /// own device and carries the serial of a touch mutter has not
     /// cancelled; a second ask for the same touch, which would carry it
     /// once the move has, is dropped (#7, #9).
-    pub fn touch_move(app: &AppHandle) {
-        let Some(gdk_window) = app.get_webview_window(MAIN_WINDOW).and_then(|w| w.gtk_window().ok()).and_then(|w| w.window()) else {
+    pub fn touch_move(app: &AppHandle, label: &str) {
+        let Some(gdk_window) = app.get_webview_window(label).and_then(|w| w.gtk_window().ok()).and_then(|w| w.window()) else {
             return;
         };
-        let start = TOUCH.with_borrow_mut(|touch| {
-            touch.as_mut().filter(|t| !t.moved).map(|t| {
+        let start = TOUCH.with_borrow_mut(|touches| {
+            touches.iter_mut().find(|t| t.label == label && !t.moved).map(|t| {
                 t.moved = true;
                 (t.device.clone(), t.root, t.time)
             })
@@ -1174,10 +1208,12 @@ mod linux {
         }
     }
 
-    /// Starts a resize for a touch that begins on an edge; whether it did.
-    fn begin_resize(app: &AppHandle, event: &gtk::gdk::Event) -> bool {
+    /// Starts a resize of the window `label` for a touch that begins on its
+    /// edge; whether it did. Only a window without the system's frame that
+    /// can be resized: not a call's tile, which a finger only moves.
+    fn begin_resize(app: &AppHandle, label: &str, event: &gtk::gdk::Event) -> bool {
         use gtk::gdk::WindowState;
-        let (Some(frame), Some(w)) = (app.try_state::<WindowFrame>(), app.get_webview_window(MAIN_WINDOW)) else {
+        let (Some(frame), Some(w)) = (app.try_state::<WindowFrame>(), app.get_webview_window(label)) else {
             return false;
         };
         let Ok(gtk_window) = w.gtk_window() else {
@@ -1193,7 +1229,7 @@ mod linux {
         if state.intersects(WindowState::MAXIMIZED | WindowState::FULLSCREEN) {
             return false;
         }
-        let framed = frame_logic::draws_frame(frame.csd(), frame.transparent(), false, false, frame_logic::tiled(state.bits()));
+        let framed = frame_logic::touch_frame(label == MAIN_WINDOW, frame.csd(), frame.transparent(), frame_logic::tiled(state.bits()));
         let (left, top) = gdk_window.position();
         let x = root_x - left as f64;
         let y = root_y - top as f64;
