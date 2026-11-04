@@ -429,7 +429,7 @@ function guestShell(mode: Partial<CallWindowMode> = {}, caps?: DisplayCaps) {
             return fs;
         },
         snap: async () => void log.push('snap'),
-        drag: async () => void log.push('drag'),
+        drag: async (touch) => void log.push(touch ? 'drag touch' : 'drag'),
         setTitle: (title) => log.push(`title ${title}`),
         ...(caps ? { displayCaps: async () => caps } : {}),
     };
@@ -765,6 +765,26 @@ describe('<aim-call-window>', () => {
         tile.dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 2, clientX: 30, clientY: 10, bubbles: true }));
         await m.settle();
         expect(m.log).toContain('drag');
+        expect(m.log).not.toContain('mini false');
+    });
+
+    it('drags the tile by a finger through the shell’s touch move, by the mouse through the pointer’s (forge #82)', async () => {
+        const m = await mounted({ mini: true });
+        m.ears.sync!(liveCall());
+        await m.settle();
+        const tile = m.el.shadowRoot!.querySelector<HTMLElement>('.tile')!;
+        const drag = (pointerType: string, pointerId: number) => {
+            tile.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId, pointerType, clientX: 10, clientY: 10, bubbles: true }));
+            tile.dispatchEvent(new PointerEvent('pointermove', { button: 0, pointerId, pointerType, clientX: 10, clientY: 30, bubbles: true }));
+            tile.dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId, pointerType, clientX: 10, clientY: 30, bubbles: true }));
+        };
+        drag('touch', 3);
+        await m.settle();
+        expect(m.log.filter((l) => l.startsWith('drag'))).toEqual(['drag touch']);
+        drag('mouse', 4);
+        drag('pen', 5);
+        await m.settle();
+        expect(m.log.filter((l) => l.startsWith('drag'))).toEqual(['drag touch', 'drag', 'drag']);
         expect(m.log).not.toContain('mini false');
     });
 

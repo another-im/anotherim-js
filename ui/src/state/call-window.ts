@@ -316,8 +316,13 @@ export interface CallWindowGuestShell {
     fullscreen(on?: boolean): Promise<boolean>;
     /** The tile to its nearest corner. */
     snap(): Promise<void>;
-    /** The tile dragged by the pointer. */
-    drag(): Promise<void>;
+    /**
+     * The tile dragged: by the mouse (Tauri's move, which follows the
+     * pointer), or by a finger (`touch`: the shell's move for the touch that
+     * is down, window_frame.rs `window_touch_move`; tao's never starts for a
+     * finger, forge #82).
+     */
+    drag(touch: boolean): Promise<void>;
     setTitle(title: string): void;
     /** What the display lets the shell do with the window; absent: everything. */
     displayCaps?(): Promise<DisplayCaps>;
@@ -539,9 +544,9 @@ export class CallWindowPage {
         return false;
     }
 
-    /** The tile is being dragged by the pointer. */
-    drag(): void {
-        void this.shell.drag().catch(() => undefined);
+    /** The tile is being dragged, by a finger when `touch`. */
+    drag(touch = false): void {
+        void this.shell.drag(touch).catch(() => undefined);
     }
 
     /** The window moved: a tile let go goes to its nearest corner once it rests. */
@@ -635,7 +640,9 @@ export function tauriCallGuest(): CallWindowGuestShell {
         pin: (on) => invoke('call_window_pin', { on }),
         fullscreen: (on) => invoke<boolean>('call_window_fullscreen', on === undefined ? {} : { on }),
         snap: () => invoke('call_window_snap'),
-        async drag() {
+        async drag(touch) {
+            // A finger: tao's move takes the pointer, not the touch (forge #82).
+            if (touch) return invoke<void>('window_touch_move');
             const { getCurrentWindow } = await import('@tauri-apps/api/window');
             await getCurrentWindow().startDragging();
         },

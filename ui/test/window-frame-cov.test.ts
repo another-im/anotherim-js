@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
 import { WindowFrame, tauriConsoleWindowShell, tauriWindowShell } from '../src/state/window-frame.js';
+import { tauriCallGuest } from '../src/state/call-window.js';
 import { until } from './state-cov-helpers.js';
 
 /*
@@ -132,13 +133,15 @@ describe('the desktop shell’s window, through the frame', () => {
 });
 
 describe('the XML console’s window', () => {
-    it('hears its own resize, has no frame-state event and no finger move', async () => {
+    it('hears its own resize, has no frame-state event, and a finger moves it as the main window (forge #82)', async () => {
         tauri.answers.window_frame = LINUX;
         const target = new EventTarget() as unknown as Window;
         const shell = tauriConsoleWindowShell(target);
         expect(shell.onFrameState).toBeUndefined();
+        // The shell moves the window the page is in by the touch that is down.
         await shell.startTouchDragging();
-        expect(tauri.invoked).toEqual([]);
+        expect(tauri.invoked).toEqual([['window_touch_move', {}]]);
+        tauri.invoked.length = 0;
         const frame = new WindowFrame(shell);
         await frame.refresh();
         tauri.win.fullscreen = true;
@@ -147,5 +150,17 @@ describe('the XML console’s window', () => {
         // The same commands as the main window's otherwise.
         await frame.close();
         expect(tauri.calls).toEqual(['close']);
+    });
+});
+
+describe("a call's tile dragged (forge #82)", () => {
+    it('moves by the mouse through Tauri, by a finger through the shell’s touch move', async () => {
+        const guest = tauriCallGuest();
+        await guest.drag(false);
+        expect(tauri.calls).toEqual(['start_dragging']);
+        expect(tauri.invoked).toEqual([]);
+        await guest.drag(true);
+        expect(tauri.invoked).toEqual([['window_touch_move', {}]]);
+        expect(tauri.calls).toEqual(['start_dragging']);
     });
 });
