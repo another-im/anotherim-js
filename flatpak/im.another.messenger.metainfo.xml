@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~beta5" date="2026-11-04" type="development">
+      <description>
+        <p>
+          The fifth beta of another.im 0.8, built on libtacky 1.2.0-beta5.
+          A chat row swiped to the left by touch closes the chat; tag
+          folders by kind: People, Groups, Channels and Bots; Android's
+          back gesture closes the search before it leaves the app.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~beta4" date="2026-11-04" type="development">
       <description>
         <p>

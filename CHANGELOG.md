@@ -6,6 +6,23 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.8.0-beta5 — 2026-11-04
+
+Built on libtacky 1.2.0-beta5; pairs with tackygram 0.4.0-beta4.
+
+- Chats: a chat row swiped to the left by touch closes the chat (a
+  room you are in asks first; Saved messages stays), on every platform
+  with a touchscreen.
+- Chats: the search's cross is always there while the search is out,
+  not only while the field has the focus; it empties and puts away the
+  search.
+- Tags: folders by kind: the tag editor's Show offers People, Groups,
+  Channels and Bots where it offered "Private"; People no longer shows
+  bots, and a Telegram channel is told from a group by the gateway's
+  mark (#84).
+- Android: the back gesture closes the search before it leaves the
+  app.
+
 ## 0.8.0-beta4 — 2026-11-04
 
 Built on libtacky 1.2.0-beta4; pairs with tackygram 0.4.0-beta3.
