@@ -1154,6 +1154,13 @@ export class Calls {
                 peer.negotiated = true;
                 this.api.callsLocalDescription(acc, sid, pc.localDescription?.sdp ?? answer.sdp ?? '', 'answer');
             } catch (err) {
+                // A renegotiation the browser cannot take ends nothing: the
+                // call goes on as it stood (CONTRACT-video.md), only the
+                // first description failing ends it.
+                if (peer.negotiated) {
+                    console.warn('anotherim: renegotiation refused by the browser', type, message(err));
+                    return;
+                }
                 this.api.callsMediaFailed(acc, sid, `remote ${type} rejected: ${message(err)}`);
             }
         });

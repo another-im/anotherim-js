@@ -347,6 +347,22 @@ describe('the peer adds video', () => {
     });
 });
 
+describe('a renegotiation the browser refuses', () => {
+    it('is logged, not reported: the call goes on', async () => {
+        const { transport, pc, call } = await upCall(false);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        pc.setRemoteDescription = async () => {
+            throw new Error('bad sdp');
+        };
+        transport.emit('MediaRemote', { acc: ACC, sid: SID, type: 'offer', sdp: VIDEO_SDP });
+        await settle();
+        expect(transport.to('media_failed')).toEqual([]);
+        expect(call().state).toBe('active');
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+});
+
 describe('sharing the screen (#81)', () => {
     it('on a video call: the screen replaces the camera on the sender, the category is marked, the camera comes back when the browser stops it', async () => {
         const { transport, eng, pc, call } = await upCall(true);
