@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~beta4" date="2026-11-04" type="development">
+      <description>
+        <p>
+          The fourth beta of another.im 0.8, built on libtacky 1.2.0-beta4.
+          The Camera in an audio call adds video, and the Linux desktop can
+          share the screen; reactions and disappearing messages look as in
+          Signal; a network's badge sits in the status dot's place; tapping
+          a room's notification on Android opens the room.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~beta3" date="2026-11-03" type="development">
       <description>
         <p>

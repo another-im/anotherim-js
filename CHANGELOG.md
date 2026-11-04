@@ -6,6 +6,30 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.8.0-beta4 — 2026-11-04
+
+Built on libtacky 1.2.0-beta4; pairs with tackygram 0.4.0-beta3.
+
+- Chats: reactions are one small pill under the bubble with a count
+  past one reactor; a disappearing message's timer is a pie after the
+  time, and the chat header says "⏱ 1d" under the name (Signal's look).
+- Chats: a contact on Telegram or another network wears the network's
+  badge where the status dot sits, instead of the dot; one setting,
+  "Show status dots and network badges", rules both (it replaces "Show
+  status dots" and "Show network badges").
+- Chats: the chat list has a tags button (a folder) before the sort
+  button, putting the tag bar out or away.
+- Chats: a notice never names a chat "jid (jid)".
+- Calls: the Camera button in an audio call adds video, on every
+  platform; the peer accepts or refuses with a quiet word (Telegram
+  contacts cannot receive video).
+- Calls: Share screen on the Linux desktop and the web (Android, Windows
+  and Mac later).
+- Android: tapping a room's notification opens the room: a tap that
+  starts the app, a room named with capitals and the lock's reopen no
+  longer lose it.
+- Linux: the call window moves on a touch drag.
+
 ## 0.8.0-beta3 — 2026-11-03
 
 Built on libtacky 1.2.0-beta3; pairs with tackygram 0.4.0-beta2.
