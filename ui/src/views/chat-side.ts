@@ -1,7 +1,7 @@
 import { unsafeCSS, type CSSResult } from 'lit';
 
 /**
- * The thirty-three palette tokens, in `styles/theme.css`'s order. Each has a
+ * The thirty-six palette tokens, in `styles/theme.css`'s order. Each has a
  * chat-side twin `--chat-<name>`, which is the token itself unless the
  * theme says otherwise (Day: ocean's colours on the chat side, day's on the
  * window's).
@@ -24,6 +24,7 @@ export const PALETTE_TOKENS = [
     'accent2',
     'accent-deep',
     'accent-fill',
+    'accent-strong',
     'positive',
     'quote',
     'negative',
@@ -40,6 +41,8 @@ export const PALETTE_TOKENS = [
     'bubble-danger-text',
     'fingerprint-s',
     'fingerprint-l',
+    'nick-l',
+    'nick-c',
 ] as const;
 
 export type PaletteToken = (typeof PALETTE_TOKENS)[number];

@@ -10,7 +10,7 @@ import './video-note.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, lastReply, stamp } from './format.js';
-import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
@@ -236,12 +236,22 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
-            /* The XEP-0392 colour of the nick, tacky's; the accent until it lands. */
+            /* The nick in its XEP-0392 colour's hue, tacky's, at the theme's
+               own lightness and chroma (theme.css --nick-l, --nick-c), so a
+               violet reads on Night's bubble as a yellow does on Day's; the
+               colour as given where the engine has no oklch(), the accent
+               until it lands. */
             .nick {
                 font-size: var(--font-size-small);
                 font-weight: 600;
-                color: var(--tint, var(--accent));
+                color: var(--tint, var(--accent-strong));
                 margin-bottom: 2px;
+            }
+
+            @supports (color: oklch(50% 0.1 0)) {
+                .nick.hued {
+                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
+                }
             }
 
             .body {
@@ -307,14 +317,20 @@ export class AimMessageRow extends LitElement {
                 font-weight: 600;
             }
 
+            /* The quoted sender's name and a forward's header in the accent
+               as words (theme.css --accent-strong), not a colour of their
+               own: Night's --accent-deep stood 3.3:1 off its bubble and 2.8:1
+               off a mention's tint (the user, 2026-11-04: "mentions and
+               responses are out of palette"). Our own bubble re-points it to
+               its words (bubble-styles.ts). */
             .quote .who {
                 display: block;
-                color: var(--accent-deep);
+                color: var(--accent-strong);
                 font-weight: 600;
             }
 
             .forwarded {
-                color: var(--accent-deep);
+                color: var(--accent-strong);
             }
 
             .quote .what {
@@ -384,9 +400,24 @@ export class AimMessageRow extends LitElement {
                ours or theirs, with the words, the meta line and the marks
                re-pointed to the danger palette's (theme.css; 4.5:1 at the
                least), and the line that says why. */
-            /* Someone else's words that name us: a quiet wash of the accent. */
+            /* Someone else's words that name us: a quiet wash of the accent
+               (state/accent.ts MENTION_TINT), and on it the accent as words
+               re-pointed to its strong shade and the dim words a fifth of the
+               way to the words' colour (MENTION_DIM), so a link, the quote, a
+               chip and the time read on the wash at 4.5:1 (theme.css), a chip
+               without a second wash of its own. */
             .row .bubble.bubble--mention {
-                background: color-mix(in srgb, var(--accent) 13%, var(--bubble-in));
+                background: color-mix(in srgb, var(--accent) 12%, var(--bubble-in));
+                --mention-dim: color-mix(in srgb, var(--text-dim) 80%, var(--text-primary));
+            }
+
+            .row .bubble.bubble--mention > * {
+                --accent: var(--accent-strong);
+                --text-dim: var(--mention-dim);
+            }
+
+            .bubble--mention .mention {
+                background: none;
             }
 
             /* A sticker (XEP-0449): its picture on the chat's own ground, no
@@ -400,6 +431,7 @@ export class AimMessageRow extends LitElement {
                 --text-dim: inherit;
                 --accent: inherit;
                 --accent-deep: inherit;
+                --accent-strong: inherit;
                 --text-on-accent: inherit;
             }
 
@@ -458,6 +490,7 @@ export class AimMessageRow extends LitElement {
                 --text-dim: color-mix(in srgb, var(--bubble-danger-text) 75%, var(--bubble-danger));
                 --accent: var(--bubble-danger-text);
                 --accent-deep: var(--bubble-danger-text);
+                --accent-strong: var(--bubble-danger-text);
                 --text-on-accent: var(--bubble-danger);
                 --field: rgb(0 0 0 / 12%);
                 --receipt: var(--bubble-danger-text);
@@ -1531,8 +1564,8 @@ export class AimMessageRow extends LitElement {
      * it and the same nick in any other client. Absent, the accent.
      */
     #nickLine(m: Message, author: string) {
-        const tint = tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author);
-        return html`<div class="nick" style=${tint ? `--tint:${tint}` : nothing}>${author}</div>`;
+        const style = nickStyle(tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author));
+        return html`<div class="nick ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>${author}</div>`;
     }
 
     override render() {

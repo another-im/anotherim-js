@@ -28,7 +28,23 @@
  * properties on <html>, the accent family and the tokens drawn from it on
  * both sides; with the theme's own accent nothing is written.
  *
- * Do not add a token to one theme only: every view reads all thirty-one.
+ * Do not add a token to one theme only: every view reads all thirty-six.
+ *
+ * `--accent-strong` is the accent as words where it stands on a wash of
+ * itself or on the incoming bubble's mention tint: a reply quote's name,
+ * a forward's header, a mention chip (the user, 2026-11-04: "mentions and
+ * responses are out of palette (esp. in dark theme)"). The accent family's
+ * shade further from the ground -- lighter in Night (its `--accent2`), deeper
+ * in Day (its `--accent-deep`) -- so it reaches 4.5:1 on the incoming
+ * bubble, on its mention tint and on a chip's wash; `--accent` itself is
+ * 4.5:1 on the plain bubble alone, and Night's `--accent-deep` read 3.3:1.
+ *
+ * `--nick-l` and `--nick-c` are a room-mate's name over their message and
+ * in the occupant list: the XEP-0392 colour's own hue (tacky's, which the
+ * picture beside it is filled with) at this OKLCH lightness and chroma
+ * (`views/tint.ts` `nickHue`), so every hue stands 4.5:1 off the incoming
+ * bubble, its mention tint and the panels; the colour as tacky gives it was
+ * 2.6-3.1:1 for a violet on Night's bubble.
  *
  * `--accent-fill` is the accent as a fill under `--text-on-accent` (a
  * button, the unread badge, a picked check), apart from `--accent`, the
@@ -113,6 +129,7 @@
     --chat-accent2: var(--accent2);
     --chat-accent-deep: var(--accent-deep);
     --chat-accent-fill: var(--accent-fill);
+    --chat-accent-strong: var(--accent-strong);
     --chat-positive: var(--positive);
     --chat-quote: var(--quote);
     --chat-negative: var(--negative);
@@ -129,6 +146,8 @@
     --chat-bubble-danger-text: var(--bubble-danger-text);
     --chat-fingerprint-s: var(--fingerprint-s);
     --chat-fingerprint-l: var(--fingerprint-l);
+    --chat-nick-l: var(--nick-l);
+    --chat-nick-c: var(--nick-c);
 }
 
 /* Night: Signal Desktop's dark palette (it was `twilight`, and `night` before that): near-black, a grey incoming bubble, ultramarine for our own. The default, and the system's dark. */
@@ -152,6 +171,7 @@
     --accent2: #7fa6f5;
     --accent-deep: #3a76f0;
     --accent-fill: #3270eb;
+    --accent-strong: #7fa6f5;
     --positive: #4ec27b;
     --quote: #7fa6f5;
     --negative: #f26d6d;
@@ -169,6 +189,9 @@
     /* A fingerprint group's colour, its hue its own (fingerprint.ts groupHue): every hue at 3:1 on the surface. */
     --fingerprint-s: 55%;
     --fingerprint-l: 68%;
+    /* A room-mate's name, its hue the XEP-0392 colour's (tint.ts nickHue): every hue at 4.5:1 on the bubble. */
+    --nick-l: 73%;
+    --nick-c: 0.12;
 }
 
 /* Day, the window: Signal Desktop's light palette -- white, a grey incoming bubble, ultramarine for our own with white words on it. The system's light. */
@@ -192,6 +215,7 @@
     --accent2: #5b8def;
     --accent-deep: #1d4fc4;
     --accent-fill: #2c6bed;
+    --accent-strong: #1d4fc4;
     --positive: #28874e;
     --quote: #1d4fc4;
     --negative: #d93025;
@@ -209,6 +233,9 @@
     /* A fingerprint group's colour, its hue its own (fingerprint.ts groupHue): every hue at 3:1 on the surface. */
     --fingerprint-s: 60%;
     --fingerprint-l: 35%;
+    /* A room-mate's name, its hue the XEP-0392 colour's (tint.ts nickHue): every hue at 4.5:1 on the bubble. */
+    --nick-l: 50%;
+    --nick-c: 0.1;
 }
 
 /* Day, the chat side: Theme.qml's ocean -- white incoming bubbles, a pale blue tint for our own with dark words -- on Day's own very light ground and wallpaper, not ocean's blue, and a lighter message field (the user, 2026-10-12). */
@@ -230,6 +257,7 @@
     --chat-accent2: #6aa6dd;
     --chat-accent-deep: #2c6aa6;
     --chat-accent-fill: #387ab9;
+    --chat-accent-strong: #2c6aa6;
     --chat-positive: #2fae8f;
     --chat-quote: #2c8a66;
     --chat-negative: #c73a36;
@@ -246,6 +274,8 @@
     --chat-bubble-danger-text: #6b1813;
     --chat-fingerprint-s: 60%;
     --chat-fingerprint-l: 35%;
+    --chat-nick-l: 50%;
+    --chat-nick-c: 0.1;
 }
 
 /* Day's shields (views/shield.ts) outlined in a darker shade of each one's

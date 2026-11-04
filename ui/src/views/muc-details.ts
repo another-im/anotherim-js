@@ -31,7 +31,7 @@ import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import { openPm } from '../state/muc-pm.js';
 import { statusText } from '../state/one-status.js';
-import { tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import type { IconName } from './icon.js';
 import './avatar.js';
 import './media-browser.js';
@@ -439,6 +439,13 @@ export class AimMucDetails extends LitElement {
                 color: var(--tint, var(--text-primary));
             }
 
+            /* The nick's XEP-0392 hue at the theme's lightness (message-row.ts .nick). */
+            @supports (color: oklch(50% 0.1 0)) {
+                .nickline strong.hued {
+                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
+                }
+            }
+
             .nickline .you {
                 flex: none;
                 color: var(--text-dim);
@@ -824,7 +831,7 @@ export class AimMucDetails extends LitElement {
         const second = (o.jid ? bareJid(o.jid) : '') || statusText(o.status ?? '');
         const tone = showTone(o.show);
         const mark = rankMark(o);
-        const tint = tintOfNick(o.nick);
+        const tint = nickStyle(tintOfNick(o.nick));
         // Anyone but oneself can be written to privately, so everyone else
         // has a menu; what moderation it offers is still the caps'.
         const menu = can || !self;
@@ -855,7 +862,7 @@ export class AimMucDetails extends LitElement {
             </span>
             <span class="two">
                 <span class="nickline">
-                    <strong style=${tint ? `--tint:${tint}` : nothing}>${o.nick}</strong>
+                    <strong class=${tint.includes('--tint-h') ? 'hued' : ''} style=${tint || nothing}>${o.nick}</strong>
                     ${self ? html`<span class="you">${t('(you)')}</span>` : nothing}
                     ${mark
                         ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}
