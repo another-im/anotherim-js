@@ -79,6 +79,8 @@ describe("the shell's commands", () => {
                 'window_frame_desktop',
                 // Whether the display lets it place the window: no pin or snap on native Wayland (linux-10).
                 'display_caps',
+                // A finger moves its title bar or its tile, by the shell's touch move (forge #82).
+                'window_touch_move',
             ].sort(),
         );
         const core = capability('call').permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => p.startsWith('core:'));
