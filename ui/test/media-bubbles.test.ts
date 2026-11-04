@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Attachment, Message, Transfer } from '../src/protocol/model.js';
-import { attachment, share } from '../src/protocol/mock/fixtures.js';
+import { share } from '../src/protocol/mock/fixtures.js';
 import { fitWithin, WIRE_MAX } from '../src/protocol/thumbs.js';
 import type { DirectTransfer } from '../src/state/direct-transfers.js';
 import type { PendingUpload } from '../src/state/uploads.js';
 import '../src/views/message-row.js';
-import { captionBox, clipBox, shotBox, type AimMessageRow } from '../src/views/message-row.js';
+import { clipBox, shotBox, type AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * The media bubbles keep their size (2026-10-02).
@@ -71,40 +71,6 @@ function transfer(state: Transfer['state'], over: Partial<Transfer> = {}): Trans
     return { state, loaded: state === 'done' ? 9 : 3, total: 9, src: state === 'done' ? 'blob:copy' : '', width: 0, height: 0, error: '', ...over };
 }
 
-describe('one picture with a caption is one column with it (#77)', () => {
-    it('reaches from the picture\'s own box to its width at 320 pixels high, no further for a small one', () => {
-        // Landscape 16:10: 320 wide in its own box, up to 512 under a long caption.
-        expect(captionBox(1600, 1000)).toBe('--shot-base: 320px; --shot-cap: 512px');
-        // Portrait: already 320 high, so the caption wraps at its width.
-        const [w] = fitWithin(800, 1200, WIRE_MAX);
-        expect(captionBox(800, 1200)).toBe(`--shot-base: ${w * 2}px; --shot-cap: ${w * 2}px`);
-        // Smaller than a thumbnail: its own size, not blown up.
-        expect(captionBox(100, 50)).toBe('--shot-base: 100px; --shot-cap: 100px');
-        expect(captionBox(0, 0)).toBe('');
-    });
-
-    it('draws the picture and the caption in that column; an album or a bare picture keeps its layout', async () => {
-        const pic: Attachment = attachment({ url: 'https://example.org/upload/pond.png', type: 'image', name: 'pond.png', mime: 'image/png', size: 4 });
-        const row = (caption: string, attachments: Attachment[]) =>
-            draw((el) => {
-                el.message = { timestamp: 1, is_outgoing: false, from_jid: 'pavel@another.im', body: '', server_status: '', content: { type: 'media', caption, attachments } } as unknown as Message;
-                el.transfers = { [pic.url]: transfer('done', { width: 1600, height: 1000 }) };
-            });
-        const long = 'A long caption.\n\nWith a second paragraph, and a third after it.';
-        const one = (await row(long, [pic])).shadowRoot!;
-        const col = one.querySelector('.captioned')!;
-        expect(col.getAttribute('style')).toBe('--shot-base: 320px; --shot-cap: 512px');
-        expect([...col.children].map((c) => c.classList[0])).toEqual(['shot-frame', 'body']);
-        expect(col.querySelector('.body')!.textContent).toContain('second paragraph');
-        // No caption: the picture alone, as before.
-        expect((await row('', [pic])).shadowRoot!.querySelector('.captioned')).toBeNull();
-        // Two pictures are an album, the caption under the grid.
-        const two = (await row(long, [pic, { ...pic, url: 'https://example.org/upload/b.png' }])).shadowRoot!;
-        expect(two.querySelector('.captioned')).toBeNull();
-        expect(two.querySelector('.album')).not.toBeNull();
-    });
-});
-
 describe('a picture keeps one box from its first paint to its last copy', () => {
     it('is the same box from the original, the 320-pixel copy and the wire thumbnail', () => {
         const [tw, th] = fitWithin(1080, 2400, WIRE_MAX);
@@ -165,6 +131,31 @@ describe('a picture keeps one box from its first paint to its last copy', () => 
             el.transfers = { [URL_]: transfer('done', { width: 1080, height: 2400 }) };
         });
         expect(styleOf(stamp)).toBe(shotBox(1080, 2400));
+    });
+});
+
+describe('one picture with a caption keeps its own box', () => {
+    // 0.8.0-rc2 drew a captioned picture in a column with its caption (#77),
+    // which shrank every captioned picture to a thumbnail; the picture is in
+    // its shotBox again and the caption a block under it, short or long.
+    const pic = (caption: string) =>
+        draw((el) => {
+            el.message = msg({ is_outgoing: false, content: { ...share({ url: URL_, mime: 'image/png', name: 'pond.png', size: 900_000 }), caption } as Message['content'] });
+            el.transfers = { [URL_]: transfer('done', { width: 1600, height: 1000 }) };
+        });
+
+    it('a short caption: the picture fills its shotBox, the words under it', async () => {
+        const row = await pic('деньги');
+        expect(styleOf(row)).toBe(shotBox(1600, 1000));
+        expect(styleOf(row)).toContain('width: 320px');
+        expect(row.shadowRoot!.querySelector('.captioned')).toBeNull();
+        expect(row.shadowRoot!.querySelector('.body')!.textContent).toContain('деньги');
+    });
+
+    it('a long caption does not change the picture\'s box', async () => {
+        const row = await pic('A long caption.\n\nWith a second paragraph, and a third after it.');
+        expect(styleOf(row)).toBe(shotBox(1600, 1000));
+        expect(row.shadowRoot!.querySelector('.captioned')).toBeNull();
     });
 });
 
