@@ -599,6 +599,30 @@ SCREENS = [
         f"{LIST}.querySelector('.title .find').click()",
         ('the glass brings it back, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
+        # The cross at the field's right whenever the row is out, focused
+        # or not, empty or not, and WebKit's own clear button gone (the
+        # user, 2026-11-04: "the search close button (cross) should be
+        # visible always - not only when focused").
+        f"{LIST}.querySelector('input.search').blur()",
+        ('the cross shows at the field\'s right with the focus elsewhere and nothing typed', f"(() => {{ const x = {LIST}.querySelector('.search-box button.close-search'); const r = x?.getBoundingClientRect(); const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && r.right <= s.right && r.left > s.left + s.width / 2 && x.title === 'Close search' && !!x.querySelector('svg[data-icon=close]') && {LIST}.activeElement?.id !== 'chat-filter'; }})()"),
+        f"(() => {{ const i = {LIST}.querySelector('input.search'); i.value = 'pav'; i.dispatchEvent(new Event('input')); i.blur(); }})()",
+        ('with words and no focus, still one cross', f"{LIST}.querySelectorAll('.search-box button.close-search').length === 1 && {LIST}.querySelector('.search-box button.close-search').getBoundingClientRect().width > 0"),
+        f"{LIST}.querySelector('.search-box button.close-search').click()",
+        ('the cross empties the field and puts the row away, remembered', f"{LIST}.querySelector('input.search').value === '' && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
+    ]),
+    # A chat list row dragged to the left by touch closes its chat (the
+    # user, 2026-11-04: "swipe from right to the left should close the chat
+    # just like telegram"): the row follows the finger over a red "Close"
+    # stripe, springs back short of the threshold, slides out past it.
+    ('chat row swipe', 380, 760, [
+        "window.__rowDrag = (jid, x0, x1, end) => { const b = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot.querySelector(`li[data-jid=\"${jid}\"] button.row`); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); if (end) p('pointerup', x1); }",
+        "window.__rowDrag('pavel@another.im', 320, 270, false)",
+        ('the row follows the finger over the red Close stripe', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const s = li.querySelector('.close-stripe'); const b = li.querySelector('button.row'); return !!s && s.textContent.trim() === 'Close' && !!s.querySelector('svg[data-icon=close]') && getComputedStyle(s).backgroundColor !== getComputedStyle(b).backgroundColor && b.getBoundingClientRect().left <= s.getBoundingClientRect().left - 40 && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
+        f"{LIST}.querySelector('li[data-jid=\"pavel@another.im\"] button.row').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: 270, clientY: 0, bubbles: true, composed: true }}))",
+        ('let go short, it springs back and the stripe goes', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return !li.querySelector('.close-stripe') && li.querySelector('button.row').style.transform === ''; }})()"),
+        ('the chat is still on the list', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "window.__rowDrag('pavel@another.im', 340, 40, true)",
+        ('let go past the threshold, the row slides out of sight', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] button.row'); return !b || b.getBoundingClientRect().right <= 1; }})()"),
     ]),
     # Our own voice note's play button: the glyph in the bubble's colour on
     # the white disc, not white on white (the user's screenshot, 2026-10-05).
