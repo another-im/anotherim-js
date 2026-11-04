@@ -2437,7 +2437,6 @@
     "No roster groups yet.": "Kontaktirühmi veel pole.",
     "Only chats with unread messages are shown.": "Näidatakse ainult lugemata sõnumitega vestlusi.",
     "Only the chosen chats are shown; groups and the address pattern apply to the other choices.": "Näidatakse ainult valitud vestlusi; rühmad ja aadressi muster kehtivad teiste valikute puhul.",
-    "Private": "Isiklikud",
     "Read chats": "Loetud vestlused",
     "Roster groups": "Kontaktirühmad",
     "Roster groups, address, accounts": "Kontaktirühmad, aadress, kontod",
@@ -2603,5 +2602,7 @@
     "Share screen": "Jaga ekraani",
     "Sharing their screen": "Jagab oma ekraani",
     "The screen could not be shared.": "Ekraani ei õnnestunud jagada.",
-    "{name} cannot receive video": "{name} ei saa videot vastu võtta"
+    "{name} cannot receive video": "{name} ei saa videot vastu võtta",
+    "Bots": "Botid",
+    "Channels": "Kanalid"
 }

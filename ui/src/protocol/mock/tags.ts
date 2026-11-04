@@ -1,6 +1,8 @@
 import type { JsonValue } from '../frames.js';
 import type { Tag, TagFilter } from '../generated/api.js';
+import type { ChatEntry } from '../model.js';
 import { tagMatches } from '../../state/tag-filter.js';
+import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
 /*
@@ -137,6 +139,31 @@ mockHandler('tags.match', (args, ctx) => {
             return (!only || acc === only) && tagMatches(tag.filter, c, acc);
         })
         .map((c) => ({ acc: c.acc || ctx.acc, jid: c.jid }));
+});
+
+/** A Telegram bot and a Telegram channel through the gateway, as `mock kinds` adds them. */
+export const MOCK_BOT = '100200500@telegram.another.im';
+export const MOCK_CHANNEL = '-1009876543@telegram.another.im';
+
+/*
+ * The rows a People / Bots / Groups / Channels tag sorts (anotherim-js #84):
+ * a bot contact (`bot`, its client/bot identity known) and a broadcast
+ * channel (`channel`, its urn:tacky:room:1 form says so), each with an
+ * unread message so the tabs' counts show them. Asked for, not in the
+ * fixtures, so the rest of the mock's world keeps its rows.
+ */
+mockHandler('mock.kinds', (_args, ctx) => {
+    const base = { autojoin: false, unread: 1, unread_mentions: 0, approved: true, groups: [] as string[], pinned: 0, last_activity: nowUs() - 2 * 3600 * 1_000_000 };
+    const rows: ChatEntry[] = [
+        { ...base, jid: MOCK_BOT, name: 'Tallinn Weather', source: 'roster', subscription: 'both', groupchat: false, kind: 'chat', bot: true, callable: false },
+        { ...base, jid: MOCK_CHANNEL, name: 'Tallinn News', source: 'bookmarks', room_state: 'joined', groupchat: true, autojoin: true, kind: 'muc', channel: true },
+    ];
+    for (const row of rows) {
+        if (ctx.chats.some((c) => c.jid === row.jid)) continue;
+        ctx.chats.push(row);
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
+    return null;
 });
 
 /** `t` and eight hex digits, as `tags set` makes them. */

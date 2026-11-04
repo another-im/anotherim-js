@@ -2601,7 +2601,6 @@
     "No roster groups yet.": "Груп контактів поки немає.",
     "Only chats with unread messages are shown.": "Показуються лише чати з непрочитаними повідомленнями.",
     "Only the chosen chats are shown; groups and the address pattern apply to the other choices.": "Показуються лише вибрані чати; групи й шаблон адреси діють для інших варіантів.",
-    "Private": "Особисті",
     "Read chats": "Прочитані чати",
     "Roster groups": "Групи контактів",
     "Roster groups, address, accounts": "Групи контактів, адреса, облікові записи",
@@ -2771,5 +2770,7 @@
     "Share screen": "Показати екран",
     "Sharing their screen": "Показує екран",
     "The screen could not be shared.": "Не вдалося показати екран.",
-    "{name} cannot receive video": "{name} не може приймати відео"
+    "{name} cannot receive video": "{name} не може приймати відео",
+    "Bots": "Боти",
+    "Channels": "Канали"
 }

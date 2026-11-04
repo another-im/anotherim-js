@@ -4680,7 +4680,8 @@ def tag_screens(theme):
         (f'tag editor{sfx}', 1100, 720, [
             "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
             ('the form opens on the tag', f"{TAGED}.querySelector('#tag-name').value === 'Work'"),
-            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('[data-group=tag-show] [aria-checked=true]').dataset.value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chat').length === 2"),
+            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chat').length === 2"),
+            ('Show lists All, the four kinds and Chosen (#84)', f"[...{TAGED}.querySelectorAll('select[data-group=tag-show] option')].map((o) => o.textContent.trim()).join('|') === 'All|People|Groups|Channels|Bots|Chosen'"),
             f"{TAGED}.querySelector('.add-exclude').click()",
             ('the chooser lists the chats to leave out', f"{TAGED}.querySelectorAll('.picker label.chat').length >= 3"),
         ], '', None, theme),
@@ -4688,11 +4689,42 @@ def tag_screens(theme):
             "anotherim.store.ui.open('tag-editor', {})",
             ('Save waits for a name', f"{TAGED}.querySelector('button.save').disabled"),
             ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
-            ('the four choices fit the line', f"(() => {{ const g = {TAGED}.querySelector('[data-group=tag-show]'); return g.scrollWidth <= g.clientWidth + 1; }})()"),
+            ('the six choices fit the line, a select inside the sheet', f"(() => {{ const g = {TAGED}.querySelector('select[data-group=tag-show]'), b = {TAGED}.querySelector('.tag-include').getBoundingClientRect(), r = g.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; }})()"),
+        ], '', None, theme),
+        # Folders by a chat's kind (anotherim-js #84): the mock's bot and
+        # channel (`mock kinds`) in a Bots and a Channels tag, each alone,
+        # and People and Groups without them.
+        (f'tag kinds{sfx}', 1100, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.store.settings.set('use_tags', '1')",
+            "anotherim.backend.notify('mock', 'kinds', {})",
+            *[f"anotherim.backend.request('tags', 'set', {{ name: '{n}', filter: {f} }})" for n, f in TAG_KINDS],
+            "",
+            ('a tab for each kind', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work|People|Groups|Channels|Bots'"),
+            ('the bot and the channel each count on their own tab', f"['Channels', 'Bots'].every((n) => {{ const t = {TAGTABS}.find((x) => x.querySelector('.name').textContent.trim() === n); return t && /1$/.test(t.textContent.trim()); }})"),
+            f"{TAGTABS}[6].click()",
+            "",
+            ('Bots holds the mock bot alone', f"[...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid).join('|') === '100200500@telegram.another.im'"),
+            f"{TAGTABS}[5].click()",
+            "",
+            ('Channels holds the mock channel alone', f"[...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid).join('|') === '-1009876543@telegram.another.im'"),
+            f"{TAGTABS}[3].click()",
+            "",
+            ('People has Pavel and no bot or room', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); return j.includes('pavel@another.im') && !j.includes('100200500@telegram.another.im') && !j.includes('tacky@conference.another.im') && !j.includes('-1009876543@telegram.another.im'); }})()"),
+            f"{TAGTABS}[4].click()",
+            "",
+            ('Groups has tacky and not the channel', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); return j.includes('tacky@conference.another.im') && !j.includes('-1009876543@telegram.another.im') && !j.includes('pavel@another.im'); }})()"),
         ], '', None, theme),
     ]
 
 
+# The four kinds' tags as the editor saves them (CONTRACT-kinds).
+TAG_KINDS = [
+    ('People', "{ kind: 'chat', bot: false }"),
+    ('Groups', "{ kind: 'muc', channel: false }"),
+    ('Channels', "{ kind: 'muc', channel: true }"),
+    ('Bots', "{ kind: 'chat', bot: true }"),
+]
 SCREENS += tag_screens('night') + tag_screens('day')
 SCREENS.append(('typing ends', 1100, 720, [
     OPEN_PAVEL,

@@ -1115,6 +1115,23 @@ export interface ChatEntry {
      */
     kind?: 'chat' | 'muc' | 'secret' | 'mtproto';
     /**
+     * A 1:1 chat whose contact is a bot: its disco identity (through its
+     * caps, or a disco#info answer the backend has) is `client/bot`, on any
+     * server. False for a room, a room PM, and a contact not (yet) known to
+     * be a bot; absent from an older backend, which reads as false. Learnt
+     * lazily and kept in the account's store (libtacky 1.2.0-beta5); a
+     * change re-emits the row, so the tags re-filter.
+     */
+    bot?: boolean;
+    /**
+     * A room (kind `muc`) that is a broadcast channel: its disco#info carries
+     * the `urn:tacky:room:1` form with `kind` = `channel` (tackygram's
+     * docs/). False for every other room -- a group, a supergroup, a forum, a
+     * gigagroup, a plain XMPP MUC -- and for every 1:1 chat; absent from an
+     * older backend, which reads as false. Kept like `bot`.
+     */
+    channel?: boolean;
+    /**
      * A secret chat's contact (`kind` `secret` or `mtproto`): the bare JID
      * whose name, picture and presence the row shows. A Telegram secret
      * chat's own `jid` is `<peer>@<gateway>/e2e-<chat id>`, an OTR one's the
