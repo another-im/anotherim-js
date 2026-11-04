@@ -401,6 +401,9 @@ COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 # The OMEMO padlock, in the chat header before the call button since
 # 2026-10-10 (the user: "Move the encryption lock icon to the top").
 LOCK = f"{CHAT}.querySelector('header .tool.lock')"
+# A tap on it, and a right click at its corner (what a long press does).
+LOCK_TAP = f"{LOCK}.click()"
+LOCK_HOLD = f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()"
 # The focused element through the shadow roots on the way to it (sheet.ts's deepActiveElement).
 DEEP_ACTIVE = "(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; })()"
 
@@ -1813,10 +1816,50 @@ SCREENS = [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
         f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
-        ('OMEMO and No encryption, OMEMO checked, nothing else', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 2 && items.map((i) => i.textContent.trim()).join('|') === 'OMEMO|No encryption' && items.every((i) => i.getAttribute('role') === 'menuitemradio') && items.map((i) => i.getAttribute('aria-checked')).join() === 'true,false' && !{OVERLAYS}.querySelector('.menu .menu-title, .menu .item.sub'); }})()"),
+        ('OMEMO and No encryption, OMEMO checked, then the OTR starter Pavel announces', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 3 && items.map((i) => i.textContent.trim()).join('|') === 'OMEMO|No encryption|Start secret chat (OTR)…' && items.slice(0, 2).every((i) => i.getAttribute('role') === 'menuitemradio') && items.slice(0, 2).map((i) => i.getAttribute('aria-checked')).join() === 'true,false' && !{OVERLAYS}.querySelector('.menu .menu-title, .menu .item.sub'); }})()"),
         ('no window opened', f"!{OVERLAYS}.querySelector('aim-encryption-info')"),
         ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # The padlock's menu of a chat with no end-to-end encryption (the user,
+    # 2026-11-04, on a Telegram contact's: "too much sloppy information
+    # instead of just 'not end to end encrypted' ... but missing 'Start
+    # secret chat…' button"): one line, the secret chats the contact can
+    # take, no Encryption information; an another.im contact's selector
+    # gains OTR, and MTProto once Expert settings allow it. Desktop and
+    # phone, Night and Day.
+    *[(f'padlock {what}{phone}{suffix}', w, 720, [
+        f"anotherim.store.openChat('{jid}')",
+        "void 0",
+        *pre,
+        "",
+        LOCK_TAP if tap else LOCK_HOLD,
+        "",
+        (f'the menu: {title or "no title"}; {" | ".join(labels) or "no items"}', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); if (!m) return false; const t = m.querySelector('.menu-title strong'); const items = [...m.querySelectorAll('button.item')].map((i) => i.querySelector('.label').textContent.trim()); return (t ? t.textContent.trim() : '') === {title!r} && !m.querySelector('.menu-title span') && items.join('|') === {'|'.join(labels)!r}; }})()"),
+        ('no Encryption information entry', f"![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((i) => i.textContent.includes('Encryption information'))"),
+        ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
+    ], '', None, theme)
+        for what, jid, pre, tap, title, labels in (
+            ('telegram', '100200300@telegram.another.im', [], True, 'Not end-to-end encrypted', ['Start secret chat…']),
+            # Nadia's client, as libtacky would say of one with no OMEMO device, announcing no secret chat either.
+            ('no omemo', 'nadia@example.org', ["anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'ChatState', args: { acc: 'ann@another.im', jid: 'nadia@example.org', state: { jid: 'nadia@example.org', enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported', profiles: [], legacy_jids: [] } } })"], True, 'Not end-to-end encrypted', []),
+            ('another.im', 'pavel@another.im', [], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…']),
+            ('another.im mtproto', 'pavel@another.im', ["anotherim.store.settings.set('secret_foreign_mtproto', '1')"], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…', 'Start secret chat (MTProto)…']),
+        )
+        for w, phone in ((1100, ''), (360, ' phone'))
+        for theme, suffix in (('night', ''), ('day', ' day'))],
+    # The switch that lets the padlock offer MTProto to an XMPP contact:
+    # Expert settings, off by default.
+    *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        ('a Secret chats card with the switch, off', f"(() => {{ const c = {PREFS}.querySelector('.card.secret-chats'); const b = c?.querySelector('button.secret-foreign-mtproto'); return !!b && b.getAttribute('aria-checked') === 'false' && c.querySelector('.title').textContent.trim() === 'Allow MTProto secret chats with XMPP contacts'; }})()"),
+        f"{PREFS}.querySelector('button.secret-foreign-mtproto').scrollIntoView({{ block: 'center' }})",
+        f"{PREFS}.querySelector('button.secret-foreign-mtproto').click()",
+        "",
+        ('on, and stored', f"{PREFS}.querySelector('button.secret-foreign-mtproto').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('secret_foreign_mtproto') === '1'"),
+        ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+    ], '', None, theme)
+        for w, phone in ((1440, ''), (360, ' phone'))
+        for theme, suffix in (('night', ''), ('day', ' day'))],
     # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
     # Calavera" and increase system messages font by 1 point"; then 2026-10-25:
     # "there should be placeholder - 'Write a message...' like in telegram in
@@ -2461,7 +2504,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('Privacy and security is the Privacy and Encryption cards, Attachments encryption held off on the plaintext store', f"[...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,Encryption' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
-        ('Expert settings is the Version information and Log cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
+        ('Expert settings is the Version information, Log and Secret chats cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Secret chats' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
@@ -2724,7 +2767,7 @@ for _theme in ('night', 'day'):
         _phone = ' phone' if _w < 500 else ''
         SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
-            ('the page is Expert settings: Version information, then Log', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log'"),
+            ('the page is Expert settings: Version information, Log, then Secret chats', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Secret chats'"),
             ("0.7.5-beta1's lines, then Copy all", f"{EXPERT_ROWS.format(p=PREFS)} === 'Version,Commit,libtacky,Built,Media engine,Runs in,Copy all'"),
             ('each line has its value, the browser named where it runs', f"(() => {{ const c = {PREFS}.querySelector('.card.version-info'); const v = (k) => c.querySelector(`.${{k}} .value`).textContent.trim(); return /^\\d+\\.\\d+/.test(v('version')) && v('commit') !== '' && v('tacky-version') !== '' && /^\\d{{4}}-\\d\\d-\\d\\d/.test(v('build-date')) && v('media-engine') !== '' && v('runs-in') === 'This browser'; }})()"),
             ('the log level after it, with no log file in a browser', f"!!{PREFS}.querySelector('.card.log select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),

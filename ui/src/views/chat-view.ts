@@ -17,7 +17,7 @@ import { askLongWay } from './long-message.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayCardText, gatewayChats, encryptionGateway, gatewayExplanation, gatewayLine, gatewayName } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayChats, encryptionGateway, gatewayName } from '../state/gateway-chat.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { changedOnly, chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
@@ -29,7 +29,7 @@ import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
-import { canEnable, encryptionReason, encryptionTitle, openEncryptionInfo, roomEncryptionReason, roomEncryptionTitle } from './encryption-info.js';
+import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
@@ -118,7 +118,7 @@ import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { isSecret, isVerified, lockLabel, personOf, secretDevice, secretName } from '../state/secret-chat.js';
 import { kindLock, secretLockStyles } from './secret-lock.js';
-import './secret-chats.js';
+import { padlockStarters } from './secret-chats.js';
 import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
@@ -4019,14 +4019,14 @@ export class AimChatView extends LitElement {
         const via = this.#gateway();
         const swaps = this.#lockSwitchable();
         const title = via
-            ? gatewayLine()
+            ? t('Not end-to-end encrypted')
             : swaps
               ? mark
                   ? t('{what}; tap for the OMEMO keys, hold to choose the encryption', { what: mark.label })
                   : t('Not end-to-end encrypted; tap for the OMEMO keys, hold to choose the encryption')
               : mark
                 ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
-                : t('Not end-to-end encrypted; tap to choose the encryption, hold for encryption information');
+                : t('Not end-to-end encrypted');
         // What a tap opens, and what a right click or a long press opens.
         const tap = (at: { x: number; y: number }) => (swaps ? this.#openEncryption() : this.#lockMenu(at));
         const hold = (at: { x: number; y: number }) => (swaps ? this.#lockSelector(at) : this.#openEncryption());
@@ -4164,6 +4164,8 @@ export class AimChatView extends LitElement {
         const set = chat.groupchat
             ? (v: boolean) => omemoRooms(store).setEnabled(this.acc, roomOf(chat.jid), v)
             : (v: boolean) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
+        // The secret chats the contact can take, under the two (the user, 2026-11-04).
+        const starters = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
         store.ui.menu({
             x: at.x,
             y: at.y,
@@ -4177,89 +4179,35 @@ export class AimChatView extends LitElement {
                         if (on) void this.#disableEncryption(chat, () => set(false));
                     },
                 },
+                ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
             ],
         });
     }
 
     /**
      * The padlock's menu, on a tap where the chat cannot be encrypted (a
-     * gateway's chat, a room open to anyone, a contact without OMEMO): why,
-     * and the Encryption information window. The versions were two switches under OMEMO
-     * (2026-10-13, "Enable OMEMO2" and "Enable legacy OMEMO") until the
-     * user, 2026-10-25: "i guess we are stable enough to set the OMEMO in
-     * auto mode - i mean in the lock icon we no more can disable/enable
-     * single omemo version (but still can be done through encryption menu
-     * with this contact)"; since 2026-11-01 no chat has a mode of its own
-     * to choose (the OMEMO keys window, encryption-info.ts). The switch keeps the menu up when it turns
-     * OMEMO on and draws it again as it now is (`next`, ahead of the
-     * store's answer); turning OMEMO off asks first.
+     * gateway's chat, a room open to anyone, a contact without OMEMO): one
+     * short line, "Not end-to-end encrypted", as plain as the chat's other
+     * state words, and the secret chats the contact can take under it
+     * (secret-chats.ts `padlockStarters`; the user, 2026-11-04: "too much
+     * sloppy information instead of just 'not end to end encrypted' ... and
+     * instead of 'Encryption information' (what information if encryption is
+     * not supported here?) but missing 'Start secret chat…' button"). The
+     * why is the Encryption information window's, which a right click or a
+     * long press still opens; the menu offers it only in a room that is no
+     * gateway's, where the window says what the room would need. With nothing
+     * to start the line stands alone. A chat that can have OMEMO never comes
+     * here: its tap is the keys window and its hold the selector.
      */
-    #lockMenu(at: { x: number; y: number }, next?: { on: boolean }) {
+    #lockMenu(at: { x: number; y: number }) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return;
-        let on = false;
-        let canOn = false;
-        let title = '';
-        let why = '';
-        let jid = chat.jid;
-        let set: (on: boolean) => void;
-        const via = this.#gateway();
-        if (via) {
-            // Through a gateway, a 1:1 or a room: nothing to switch, only what it means.
-            store.ui.menu({
-                x: at.x,
-                y: at.y,
-                title: gatewayLine(),
-                subtitle: gatewayExplanation(via),
-                items: [{ label: t('Encryption information…'), icon: 'info', run: () => this.#openEncryption() }],
-            });
-            return;
+        const items: MenuItem[] = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
+        if (chat.groupchat && !this.#gateway()) {
+            items.push({ label: t('Encryption information…'), icon: 'info', run: () => this.#openEncryption() });
         }
-        if (chat.groupchat) {
-            const r = omemoRooms(store).get(this.acc, chat.jid);
-            if (!r.known) return;
-            on = r.enabled;
-            canOn = r.eligible;
-            jid = roomOf(chat.jid);
-            title = roomEncryptionTitle(r);
-            why = canOn ? '' : roomEncryptionReason(r);
-            set = (v) => omemoRooms(store).setEnabled(this.acc, jid, v);
-        } else {
-            const s = omemoChats(store).get(this.acc, chat.jid);
-            if (!s.known) return;
-            on = s.enabled;
-            canOn = on || canEnable(s);
-            title = encryptionTitle(s);
-            why = canOn ? '' : encryptionReason(s, chat.name || shortJid(chat.jid));
-            set = (v) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
-        }
-        if (next) on = next.on;
-        const items: MenuItem[] = [
-            {
-                label: t('OMEMO'),
-                icon: on ? 'lock' : 'lockOpen',
-                toggle: true,
-                checked: on,
-                disabled: !on && !canOn,
-                stay: !on,
-                run: () => {
-                    if (on) {
-                        void this.#disableEncryption(chat, () => set(false));
-                        return;
-                    }
-                    set(true);
-                    this.#lockMenu(at, { on: true });
-                },
-            },
-        ];
-        items.push({
-            label: t('Encryption information…'),
-            icon: 'info',
-            separator: true,
-            run: () => this.#openEncryption(),
-        });
-        store.ui.menu({ x: at.x, y: at.y, title, subtitle: why || undefined, items });
+        store.ui.menu({ x: at.x, y: at.y, title: t('Not end-to-end encrypted'), titleOnly: true, items });
     }
 
     /** Off only once the user has said so, in the app's own confirm. */

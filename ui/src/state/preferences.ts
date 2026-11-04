@@ -238,6 +238,25 @@ export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
 
+/**
+ * Expert settings' "Allow MTProto secret chats with XMPP contacts" (the
+ * user, 2026-11-04: "allowance of starting foreign proto secret chat should
+ * be explicitly enabled in Expert settings"): `1` lets this app start a
+ * Telegram-style (MTProto) secret chat with an XMPP contact whose client
+ * announces urn:tacky:mtproto-direct:0 (ChatEntry.mtproto_direct_capable);
+ * anything else, unset among it, hides every such offer -- the padlock's
+ * "Start secret chat (MTProto)…" and the kind in "Start secret chat"'s own
+ * menu (views/secret-chats.ts `secretOptions`). The app's own; libtacky
+ * still announces the direct mode and an invitation from a contact is still
+ * answered. A Matrix one, when there is one, gets a key of its own beside it.
+ */
+export const SECRET_FOREIGN_MTPROTO = 'secret_foreign_mtproto';
+
+/** Whether a Telegram-style secret chat may be started with an XMPP contact. */
+export function foreignMtprotoAllowed(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(SECRET_FOREIGN_MTPROTO, '0') === '1';
+}
+
 /** tacky's own defaults, in force until a stored value replaces them. */
 export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
@@ -272,6 +291,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
+    [SECRET_FOREIGN_MTPROTO]: '0',
 };
 
 const KEYS = Object.keys(DEFAULTS);

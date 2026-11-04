@@ -997,11 +997,14 @@ describe('<aim-chat-view> with the store', () => {
         const items = () => store.ui.state.menu!.items;
         const hold = () => lock().dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         hold();
-        // Exactly two radio choices, nothing else: no title, no window, no versions.
+        // Two radio choices and the secret chats Pavel can take (his devices
+        // announce OTR; the Telegram-style one waits for Expert settings):
+        // no title, no window, no versions.
         expect(store.ui.state.menu!.title).toBeUndefined();
-        expect(items().map((i) => [i.label, i.checked, i.toggle, i.icon])).toEqual([
-            ['OMEMO', true, undefined, 'lock'],
-            ['No encryption', false, undefined, 'lockOpen'],
+        expect(items().map((i) => [i.label, i.checked, i.toggle, i.icon, !!i.separator])).toEqual([
+            ['OMEMO', true, undefined, 'lock', false],
+            ['No encryption', false, undefined, 'lockOpen', false],
+            ['Start secret chat (OTR)…', undefined, undefined, 'lock', true],
         ]);
         // OMEMO again: nothing sent.
         items()[0]!.run();
@@ -1025,6 +1028,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(items().map((i) => [i.label, i.checked])).toEqual([
             ['OMEMO', false],
             ['No encryption', true],
+            ['Start secret chat (OTR)…', undefined],
         ]);
         items()[0]!.run();
         await settle();
@@ -1033,20 +1037,41 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('greys OMEMO for a contact without it, saying why', async () => {
+    // The user, 2026-11-04: "just 'not end to end encrypted'", no OMEMO
+    // where there is none, no Encryption information, the secret chats.
+    it('says only "Not end-to-end encrypted" for a contact without OMEMO, with the secret chats they can take', async () => {
         const { store, view, event, done } = await page();
         await settle();
         // What tacky says of a peer that announces no OMEMO device.
         event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' } });
         await view.updateComplete;
+        const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+        expect(lock.getAttribute('title')).toBe('Not end-to-end encrypted');
+        lock.click();
+        let menu = store.ui.state.menu!;
+        expect(menu.title).toBe('Not end-to-end encrypted');
+        expect(menu.subtitle).toBeUndefined();
+        expect(menu.items.map((i) => [i.label, !!i.disabled])).toEqual([['Start secret chat (OTR)…', false]]);
+        // Expert settings' switch on: the Telegram-style one too, his devices taking the direct mode.
+        store.settings.set('secret_foreign_mtproto', '1');
+        lock.click();
+        menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['Start secret chat (OTR)…', 'Start secret chat (MTProto)…']);
+        // The why is still the window's, on a right click.
+        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        await done();
+    });
+
+    it('opens the line alone for a contact with no OMEMO and no secret chat', async () => {
+        const { store, view, event, done } = await page();
+        await settle();
+        const row = store.state.chats.find((c) => c.jid === PAVEL)!;
+        Object.assign(row, { otr_capable: false, otr_tagged: false, mtproto_direct_capable: false });
+        event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' } });
+        await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
-        const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Not encrypted');
-        expect(menu.subtitle).toContain("doesn't support OMEMO");
-        expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
-            ['OMEMO', false, true],
-            ['Encryption information…', undefined, false],
-        ]);
+        expect(store.ui.state.menu).toMatchObject({ title: 'Not end-to-end encrypted', titleOnly: true, items: [] });
         await done();
     });
 
@@ -1061,21 +1086,27 @@ describe('<aim-chat-view> with the store', () => {
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(lock.getAttribute('title')).toBe('Not encrypted');
+        expect(lock.getAttribute('title')).toBe('Not end-to-end encrypted');
         lock.click();
+        // One line and the Telegram secret chat her gateway relays (the user, 2026-11-04).
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Not encrypted');
-        expect(menu.subtitle).toBe(
-            'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
-        );
-        expect(menu.items.map((i) => i.label)).toEqual(['Encryption information…']);
-        menu.items[0]!.run();
+        expect(menu.title).toBe('Not end-to-end encrypted');
+        expect(menu.subtitle).toBeUndefined();
+        expect(menu.items.map((i) => [i.label, !!i.disabled])).toEqual([['Start secret chat…', false]]);
+        store.ui.closeMenu();
+        // The gateway's why lives in the window, a right click away.
+        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: TELEGRAM_PEER } });
+        store.ui.close();
         // Nothing switched it on, and nothing reads red.
         expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
         const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
         expect(rows.length).toBeGreaterThan(0);
         expect(rows.some((r) => r.exposed)).toBe(false);
+        // The starter starts her gateway's secret chat.
+        menu.items[0]!.run();
+        await settle();
+        expect(frames('mtproto', 'start')).toEqual([{ acc: ACC, jid: TELEGRAM_PEER }]);
         await done();
     });
 
@@ -1099,7 +1130,7 @@ describe('<aim-chat-view> with the store', () => {
             expect(frames('disco', 'info')).toContainEqual({ acc: ACC, jid: GW });
             const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
             expect(lock.classList.contains('lock--off')).toBe(true);
-            expect(lock.getAttribute('title')).toBe('Not encrypted');
+            expect(lock.getAttribute('title')).toBe('Not end-to-end encrypted');
             // libtacky switched off to match, never on.
             expect(frames('omemo', 'set_enabled')).toContainEqual({ acc: ACC, jid: GW, value: 0 });
             expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
@@ -1123,7 +1154,7 @@ describe('<aim-chat-view> with the store', () => {
         try {
             lock.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 3, clientY: 4 }));
             vi.advanceTimersByTime(600);
-            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['OMEMO', 'No encryption']);
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['OMEMO', 'No encryption', 'Start secret chat (OTR)…']);
             store.ui.closeMenu();
             // The engine's own context menu and the click that end the press open nothing more.
             lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));

@@ -124,6 +124,12 @@ export interface MenuSpec {
     /** A title line over the items, as ChatRowMenu.qml has. */
     title?: string;
     subtitle?: string;
+    /**
+     * Open with the title alone when no item is left: what the padlock of a
+     * chat with no encryption and nothing to start says ("Not end-to-end
+     * encrypted"). Without it an empty list opens nothing.
+     */
+    titleOnly?: boolean;
     /** Emoji shown as a quick bar above the items (the reaction bar). */
     quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void };
 }
@@ -418,10 +424,10 @@ export class Ui {
         this.#patch({ sheets: [], menu: null });
     }
 
-    /** Open a popup menu at a point. An empty list opens nothing. */
+    /** Open a popup menu at a point. An empty list opens nothing, unless `titleOnly` asks for the title alone. */
     menu(spec: Omit<MenuSpec, 'items'> & { items: Array<MenuItem | false | null | undefined> }): void {
         const items = spec.items.filter((i): i is MenuItem => !!i);
-        if (!items.length && !spec.quick) return;
+        if (!items.length && !spec.quick && !(spec.titleOnly && spec.title)) return;
         this.#patch({ menu: { ...spec, items } });
     }
 

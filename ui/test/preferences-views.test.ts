@@ -303,7 +303,7 @@ describe('the preferences sheet', () => {
         await go(el, 'storage');
         expect(labels()).toEqual(['Network', 'Backup']);
         await go(el, 'expert');
-        expect(labels()).toEqual(['Version information', 'Log']);
+        expect(labels()).toEqual(['Version information', 'Log', 'Secret chats']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1222,7 +1222,7 @@ describe('Data and storage', () => {
         g.__TAURI_INTERNALS__ = {};
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log']);
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log', 'Secret chats']);
         // 0.7.5-beta1's About lines (the user, 2026-11-04), then Copy all.
         expect(rows('version-info')).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in', 'Copy all']);
         expect(root.querySelector('.version-info .version .value')?.textContent?.trim()).toBe(__APP_VERSION__);

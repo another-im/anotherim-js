@@ -8,6 +8,7 @@ import { refusal, secretChats } from '../state/otr.js';
 import { bareJid, isSecret, isVerified, otrGroups, resourceOf, secretName, secretRow } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { gatewayFor } from '../state/gateway-chat.js';
+import { foreignMtprotoAllowed } from '../state/preferences.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -142,7 +143,10 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * a Telegram secret chat by a Telegram contact whose gateway relays them
  * (`mtproto_capable`). Nothing announced, nothing is preferred: the entry
  * is inactive. The browser build has no `mtproto` module, so neither
- * MTProto kind is there.
+ * MTProto kind is there. The Telegram-style kind is not there either while
+ * Expert settings' "Allow MTProto secret chats with XMPP contacts" is off
+ * (`foreignMtprotoAllowed`, off by default; the user, 2026-11-04): not
+ * offered, not preferred, not listed.
  */
 export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind | null } {
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
@@ -170,7 +174,7 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
             : t('Only with Telegram contacts');
     const options: SecretOption[] = [
         { kind: 'otr', available: !otr, reason: otr },
-        { kind: 'mtproto', available: !direct, reason: direct },
+        ...(foreignMtprotoAllowed(store.settings) ? [{ kind: 'mtproto' as const, available: !direct, reason: direct }] : []),
         { kind: 'telegram', available: !telegram, reason: telegram },
     ];
     return { options, preferred: options.find((o) => o.available)?.kind ?? null };
@@ -180,6 +184,53 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
     if (kind === 'telegram') void mtproto(store).start(acc, jid);
     else if (kind === 'mtproto') void mtproto(store).startDirect(acc, jid);
     else void startSecretChat(store, acc, jid);
+}
+
+/**
+ * The padlock's starters (chat-view.ts `#lockMenu`, `#lockSelector`; the
+ * user, 2026-11-04: "missing 'Start secret chat…' button. And if someone
+ * uses also anotherim-js the buttons 'Start secret chat (OTR)' and 'Start
+ * secret chat (MTProto)'"), beside the one "Start secret chat" of the
+ * header, the row and the contact page, which stay. Whose client speaks
+ * what is judged by what it announces, never by its server's domain:
+ *
+ * - a Telegram contact through a gateway: "Start secret chat…", a Telegram
+ *   secret chat, greyed with the reason when their gateway does not relay
+ *   them (or in the browser);
+ * - an XMPP contact whose device announces OTR (urn:tacky:otr:0 in its caps,
+ *   `otr_capable`, or OTR's whitespace tag, `otr_tagged`): "Start secret
+ *   chat (OTR)…", greyed while no device of theirs is online;
+ * - an XMPP contact with a device online announcing the direct mode
+ *   (urn:tacky:mtproto-direct:0, `mtproto_direct_capable`), and only with
+ *   Expert settings' switch on: "Start secret chat (MTProto)…". A Matrix
+ *   one would follow here, under a switch of its own.
+ *
+ * Nothing for a room, a private message, our own chat, a secret chat, or
+ * a contact who announces none of them.
+ */
+export function padlockStarters(store: Store, acc: string, chat: ChatEntry): MenuItem[] {
+    if (!showsSecretStart(acc, chat)) return [];
+    const { options } = secretOptions(store, acc, chat);
+    const option = (kind: SecretKind) => options.find((o) => o.kind === kind);
+    const item = (kind: SecretKind, label: string): MenuItem => {
+        const o = option(kind)!;
+        return {
+            label,
+            icon: 'lock',
+            ...(o.available ? {} : { disabled: true, subtitle: o.reason }),
+            run: () => startKind(store, acc, chat.jid, kind),
+        };
+    };
+    const gateway = gatewayFor(store, acc, chat.jid);
+    if (gateway || mtproto(store).capable(acc, chat.jid)) {
+        const telegram = !gateway || gateway.kind.toLowerCase() === 'telegram';
+        return telegram ? [item('telegram', t('Start secret chat…'))] : [];
+    }
+    const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
+    const items: MenuItem[] = [];
+    if (row?.otr_capable === true || row?.otr_tagged === true) items.push(item('otr', t('Start secret chat (OTR)…')));
+    if (option('mtproto')?.available) items.push(item('mtproto', t('Start secret chat (MTProto)…')));
+    return items;
 }
 
 function kindLabel(kind: SecretKind): string {
