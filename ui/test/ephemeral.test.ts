@@ -330,7 +330,9 @@ describe('a disappearing row', () => {
         await el.updateComplete;
         const mark = el.shadowRoot!.querySelector('.meta .ttl')!;
         expect(mark.getAttribute('title')).toBe('Disappearing messages: 1 day');
-        expect(mark.textContent!.trim()).toBe('1d');
+        // Signal's pie, whole until the count starts; no words in the line.
+        expect(mark.textContent!.trim()).toBe('');
+        expect(mark.querySelector<SVGElement>('svg.ttl-pie')!.dataset.left).toBe('1.00');
     });
 
     it('shows its time left and no Telegram timer', async () => {
@@ -339,8 +341,10 @@ describe('a disappearing row', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const mark = el.shadowRoot!.querySelector('.meta .ttl')!;
-        expect(mark.getAttribute('title')).toBe('Disappearing message');
-        expect(mark.textContent!.trim()).toMatch(/^[45]:\d\d$/);
+        expect(mark.getAttribute('title')).toMatch(/^Disappearing message · [45]:\d\d$/);
+        expect(mark.textContent!.trim()).toBe('');
+        // Its whole life unknown (no ttl): the pie stays whole.
+        expect(mark.querySelector<SVGElement>('svg.ttl-pie')!.dataset.left).toBe('1.00');
     });
 
     it('reads “Message disappeared” when its end is a retraction (preserve_history on, libtacky 1.1.10), its history kept', async () => {

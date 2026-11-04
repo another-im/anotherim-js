@@ -2768,5 +2768,6 @@
     "Where dialogs open": "Де відкриваються вікна",
     "Popups": "Спливні вікна",
     "Beside the chat": "Поруч із чатом",
-    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Відомості про контакт, учасники кімнати, контакти, дзвінки тощо. «Авто» показує їх поруч із чатом у широкому вікні. У вузькому вікні вони завжди поверх чату."
+    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Відомості про контакт, учасники кімнати, контакти, дзвінки тощо. «Авто» показує їх поруч із чатом у широкому вікні. У вузькому вікні вони завжди поверх чату.",
+    "Reactions": "Реакції"
 }

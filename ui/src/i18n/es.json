@@ -2683,5 +2683,6 @@
     "Where dialogs open": "Dónde se abren los diálogos",
     "Popups": "Ventanas emergentes",
     "Beside the chat": "Junto al chat",
-    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "La información del contacto, los miembros de una sala, Contactos, Llamadas y similares. Automático los pone junto al chat en una ventana ancha. Una ventana estrecha siempre los muestra sobre el chat."
+    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "La información del contacto, los miembros de una sala, Contactos, Llamadas y similares. Automático los pone junto al chat en una ventana ancha. Una ventana estrecha siempre los muestra sobre el chat.",
+    "Reactions": "Reacciones"
 }

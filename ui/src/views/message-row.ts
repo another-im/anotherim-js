@@ -29,7 +29,7 @@ import { dangerWords, incomingTrust, keyDanger, readEye, shield, shieldFill, shi
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import { ephemeralLabel } from '../state/ephemeral.js';
-import { ttlLabel, ttlLeft, ttlShort } from '../state/mtproto.js';
+import { ttlLabel, ttlLeft } from '../state/mtproto.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import './avatar.js';
 import { modules } from '../edition.js';
@@ -130,6 +130,31 @@ function unconfirmedName(a: Attachment) {
     const flag = a.name_unauthenticated;
     if (!(flag === true || Number(flag) === 1)) return nothing;
     return html` <span class="dim small unconfirmed" title=${t("Nothing confirms this name: it is the sender's word.")}>${t('(name unconfirmed)')}</span>`;
+}
+
+/**
+ * The timer pie (Signal's mark for a disappearing message): a 12px ring
+ * with the part of the message's life still left filled, `fraction` 1 for
+ * whole (the count not started) down to 0.
+ */
+export function ttlPie(fraction: number) {
+    const f = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 1));
+    const cx = 6;
+    const cy = 6;
+    const r = 3.6;
+    let fill;
+    if (f >= 0.999) fill = svg`<circle cx=${cx} cy=${cy} r=${r} fill="currentColor" />`;
+    else if (f <= 0.001) fill = nothing;
+    else {
+        const a = f * 2 * Math.PI;
+        const x = (cx + r * Math.sin(a)).toFixed(2);
+        const y = (cy - r * Math.cos(a)).toFixed(2);
+        fill = svg`<path d="M${cx} ${cy} L${cx} ${cy - r} A${r} ${r} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y} Z" fill="currentColor" />`;
+    }
+    return svg`<svg class="ttl-pie" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" data-left=${f.toFixed(2)}>
+        <circle cx=${cx} cy=${cy} r="5.25" fill="none" stroke="currentColor" stroke-width="1.5" />
+        ${fill}
+    </svg>`;
 }
 
 @customElement('aim-message-row')
@@ -316,12 +341,13 @@ export class AimMessageRow extends LitElement {
                 display: inline-flex;
             }
 
-            /* A Telegram secret chat's self-destruct timer, counting down once read. */
+            /* A disappearing message's timer: a pie after the time, emptying once it counts (ttlPie). */
             .meta .ttl {
                 display: inline-flex;
                 align-items: center;
-                gap: 2px;
-                font-variant-numeric: tabular-nums;
+            }
+            .meta .ttl svg {
+                display: block;
             }
 
             /* A GIF before it is fetched: the word over its thumbnail. */
@@ -675,27 +701,68 @@ export class AimMessageRow extends LitElement {
                 background: color-mix(in srgb, currentColor 16%, transparent);
             }
 
+            /* Reactions as Signal draws them (the user, 2026-11-04): one
+               small pill hanging off the bubble's bottom edge on its inner
+               side, the emojis side by side and one count after them when
+               more than one person reacted; a ring of the page's colour
+               cuts it out of the bubble. The bubble leaves room under
+               itself for it. */
+            .bubble {
+                position: relative;
+            }
+
+            .bubble.has-reactions {
+                margin-bottom: 13px;
+            }
+
             .reactions {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 4px;
-                margin-top: 4px;
+                position: absolute;
+                right: 8px;
+                bottom: -12px;
+                display: inline-flex;
+                align-items: center;
+                gap: 1px;
+                padding: 1px 6px;
+                border-radius: 999px;
+                background: color-mix(in srgb, var(--bubble-in) 80%, var(--text-primary) 20%);
+                border: 2px solid var(--background);
+                color: var(--text-primary);
+                font-size: var(--font-size-small);
+                line-height: 16px;
+                white-space: nowrap;
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+            }
+
+            .row--own .reactions {
+                right: auto;
+                left: 8px;
             }
 
             .reaction {
-                padding: 1px 6px;
-                border-radius: var(--radius-control);
-                background: var(--field);
-                border: var(--hairline-width) solid var(--hairline);
-                font-size: var(--font-size-small);
+                padding: 0 2px;
+                border: 0;
+                border-radius: 999px;
+                background: none;
+                color: inherit;
+                font: inherit;
+                line-height: inherit;
+                cursor: pointer;
             }
 
             .reaction:hover {
-                border-color: var(--text-dim);
+                background: color-mix(in srgb, currentColor 16%, transparent);
             }
 
+            /* Our own reaction: a wash of the accent behind it. */
             .reaction--mine {
-                border-color: var(--accent);
+                background: color-mix(in srgb, var(--accent-fill) 45%, transparent);
+            }
+
+            .reactions .count {
+                margin-left: 2px;
+                font-size: var(--font-size-tiny);
+                font-weight: 600;
+                font-variant-numeric: tabular-nums;
             }
 
             .attachment {
@@ -1508,7 +1575,7 @@ export class AimMessageRow extends LitElement {
             ${own ? nothing : gutter}
             <div
                 data-testid="message-bubble"
-                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''} ${Object.keys(m.reactions ?? {}).length ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -2398,8 +2465,10 @@ export class AimMessageRow extends LitElement {
     #ttlMark(m: Message) {
         const at = m.expires_at ? m.expires_at / 1000 : 0;
         const left = at ? at - Date.now() : 0;
-        // Past a day the mark reads whole days: a minute's tick will do.
-        const step = left >= 86_400_000 ? 60_000 : 1000;
+        const whole = (m.ttl ?? 0) * 1000;
+        // The pie empties in about fifty steps over the message's life, a
+        // second apart at the least, a minute at the most.
+        const step = Math.max(1000, Math.min(60_000, Math.round((whole || left) / 48)));
         if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(step, left));
         // A disappearing message (XEP-0466, libtacky 1.1.9) carries the
         // chat's timer (`ttl`) and its end once it runs; a Telegram secret
@@ -2410,7 +2479,11 @@ export class AimMessageRow extends LitElement {
                 : m.ttl
                   ? t('Disappearing messages: {time}', { time: ephemeralLabel(m.ttl) })
                   : t('Disappearing message');
-        return html`<span class="ttl" title=${title}>${icon('timer', 12)}${at ? ttlLeft(left) : ttlShort(m.ttl ?? 0)}</span>`;
+        // Signal's mark: a small pie beside the time, whole until the
+        // count starts, then emptying as the time runs out (the user,
+        // 2026-11-04); the words stay in the title.
+        const words = at ? `${title} · ${ttlLeft(left)}` : title;
+        return html`<span class="ttl" role="img" title=${words} aria-label=${words}>${ttlPie(at && whole ? left / whole : 1)}</span>`;
     }
 
     #tick: ReturnType<typeof setTimeout> | undefined;
@@ -2641,20 +2714,26 @@ export class AimMessageRow extends LitElement {
         this.#fire('quick-action', { ts: this.message.timestamp, id });
     }
 
+    /**
+     * The reactions pill: each emoji a button that toggles ours of that
+     * kind, named by who reacted, and after them how many reacted in all,
+     * written only past one (Signal's "💯", "👍❤️ 3").
+     */
     #reactions() {
         const entries = Object.entries(this.message?.reactions ?? {});
         if (!entries.length) return nothing;
-        return html`<div class="reactions">
+        const total = entries.reduce((n, [, r]) => n + r.reactors.length, 0);
+        return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>
             ${entries.map(
                 ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
                     title=${r.reactors.join(', ')}
+                    aria-label=${`${emoji} ${r.reactors.join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
                     @click=${(e: Event) => this.#react(e, emoji)}
-                >
-                    ${emoji} ${r.reactors.length}
-                </button>`,
+                >${emoji}</button>`,
             )}
+            ${total > 1 ? html`<span class="count">${total}</span>` : nothing}
         </div>`;
     }
 
@@ -2672,9 +2751,9 @@ export class AimMessageRow extends LitElement {
             ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
             ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
             ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
-            ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
             ${m.silent ? silentMark() : nothing}
             <span>${clock(m.newtimestamp || m.timestamp)}</span>
+            ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
             ${own ? this.#status() : nothing}
         </div>`;
     }

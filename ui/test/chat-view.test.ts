@@ -427,6 +427,31 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.forwarded')?.getAttribute('title')).toMatch(/^Forwarded from mira@example.org, /);
     });
 
+    it('draws the reactions as one pill hanging off the bubble: the emojis, and a count only past one', async () => {
+        // Signal's look (the user, 2026-11-04): "💯" alone, "👍❤️ 3" with the count after.
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, reactions: { '\u{1f4af}': { reactors: ['a@b'], mine: false } } });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.bubble')!.classList.contains('has-reactions')).toBe(true);
+        expect(root.querySelector('.bubble > .reactions')).not.toBeNull();
+        expect([...root.querySelectorAll('.reaction')].map((b) => b.textContent!.trim())).toEqual(['\u{1f4af}']);
+        expect(root.querySelector('.reactions .count')).toBeNull();
+        el.message = row({
+            timestamp: 5,
+            reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true }, '\u{2764}': { reactors: ['e@f'], mine: false } },
+        });
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.reaction')].map((b) => b.textContent!.trim())).toEqual(['\u{1f44d}', '\u{2764}']);
+        expect(root.querySelector('.reactions .count')!.textContent).toBe('3');
+        expect(root.querySelector('.reaction--mine')!.textContent!.trim()).toBe('\u{1f44d}');
+        expect(root.querySelector('.reaction--mine')!.getAttribute('title')).toBe('a@b, c@d');
+        el.message = row({ timestamp: 5, reactions: {} });
+        await el.updateComplete;
+        expect(root.querySelector('.bubble')!.classList.contains('has-reactions')).toBe(false);
+        expect(root.querySelector('.reactions')).toBeNull();
+    });
+
     it('toggles a reaction from its chip and asks for the menu on a right-click', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
@@ -1971,6 +1996,36 @@ describe('<aim-chat-view> on an OTR secret chat', () => {
         const gate = root.querySelector('aim-secret-gate')!;
         await gate.updateComplete;
         expect(gate.shadowRoot!.querySelector('.restart')).not.toBeNull();
+        await done();
+    });
+});
+
+// The user, 2026-11-04: Signal as the reference for disappearing messages,
+// whose header writes the timer under the name ("⏱ 1d").
+describe('<aim-chat-view> the disappearing-messages timer under the name', () => {
+    it('writes it under the name, a dot after it only when status words follow', async () => {
+        const { view, event, done } = await page();
+        await settle();
+        event('ephemeral', 'TimerChanged', { acc: ACC, jid: PAVEL, seconds: 86_400, by: PAVEL });
+        await settle();
+        await view.updateComplete;
+        const header = view.shadowRoot!.querySelector('header')!;
+        await vi.waitFor(() => expect(header.querySelector('.under .ephemeral-mark')?.textContent!.trim()).toBe('1d'));
+        expect(header.querySelector('.title .ephemeral-mark')).toBeNull();
+        const mark = header.querySelector('.under .ephemeral-mark')!;
+        expect(mark.getAttribute('title')).toBe('Disappearing messages: 1 day');
+        expect(mark.querySelector('svg')).not.toBeNull();
+        // A dot between the timer and the status words, none when the line has no words.
+        const words = header.querySelector('.subject.presence')!.textContent!.trim();
+        expect(!!header.querySelector('.under .timer-sep')).toBe(words !== '');
+        event('presence', 'Changed', { acc: ACC, jid: PAVEL, show: 'available', status: 'On the bus' });
+        await settle();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(header.querySelector('.subject.presence')?.textContent!.trim()).toBe('On the bus'));
+        const sep = header.querySelector('.under .timer-sep')!;
+        expect(sep.textContent).toBe('·');
+        expect(sep.previousElementSibling).toBe(header.querySelector('.under .ephemeral-mark'));
+        expect(header.querySelector('.under')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1d·On the bus');
         await done();
     });
 });

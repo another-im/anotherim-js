@@ -2600,5 +2600,6 @@
     "Where dialogs open": "Kus dialoogid avanevad",
     "Popups": "Hüpikaknad",
     "Beside the chat": "Vestluse kõrval",
-    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Kontakti teave, ruumi liikmed, kontaktid, kõned ja muu selline. Automaatne paneb need laias aknas vestluse kõrvale. Kitsas aknas on need alati vestluse peal."
+    "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Kontakti teave, ruumi liikmed, kontaktid, kõned ja muu selline. Automaatne paneb need laias aknas vestluse kõrvale. Kitsas aknas on need alati vestluse peal.",
+    "Reactions": "Reaktsioonid"
 }

@@ -604,19 +604,26 @@ export class AimChatView extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            /* The disappearing-messages timer beside the name (ephemeral-actions.ts). */
+            /* The disappearing-messages timer under the name, as Signal
+               writes it ("⏱ 1d"; the user, 2026-11-04), in the line's own
+               dim colour, a dot before the status words (ephemeral-actions.ts). */
             .ephemeral-mark {
                 flex: none;
                 display: inline-flex;
                 align-items: center;
-                gap: 2px;
-                padding: 0 5px;
+                gap: 3px;
+                margin: 0 -3px;
+                padding: 0 3px;
                 border-radius: var(--radius-control);
-                color: var(--accent);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                line-height: 18px;
+                color: inherit;
+                font-size: inherit;
+                font-weight: 500;
+                line-height: inherit;
                 cursor: pointer;
+            }
+
+            .under .timer-sep {
+                margin: 0 5px;
             }
 
             span.ephemeral-mark[role='img'] {
@@ -2249,10 +2256,11 @@ export class AimChatView extends LitElement {
                     <span class="title">
                         ${strangerGlyph(hint)}<span class="name">${name}</span>
                         ${self ? presenceDot(this.#ownLine()) : plain ? nothing : presenceDot(this.#peerLine(chat))}
-                        ${self || secret ? nothing : ephemeralMark(store, this.acc, chat)}
                     </span>
                     <span class="under"
-                        >${self
+                        >${self || secret
+                            ? nothing
+                            : this.#timerUnder(ephemeralMark(store, this.acc, chat), plain || !!this.#typingLine(chat) || !!this.#peerLine(chat).text)}${self
                             ? this.#selfLine()
                             : this.#strangerLine(
                                   address,
@@ -3085,6 +3093,16 @@ export class AimChatView extends LitElement {
      * room's for a room: `ContactDetailsPage`
      * from the header, as the Qt client opens it from the name.
      */
+    /**
+     * The timer mark under the name, a dot after it when status words
+     * follow (`words`), so a contact whose line has none shows "⏱ 1d" and
+     * not "⏱ 1d ·"; nothing when the chat has no timer.
+     */
+    #timerUnder(mark: unknown, words: boolean) {
+        if (mark === nothing) return nothing;
+        return words ? html`${mark}<span class="timer-sep" aria-hidden="true">·</span>` : mark;
+    }
+
     #openInfo = () => {
         const store = this.store;
         const chat = this.chat;

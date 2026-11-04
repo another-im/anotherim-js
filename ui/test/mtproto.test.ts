@@ -383,11 +383,15 @@ describe('stickers and GIFs in the bubble', () => {
         vi.useFakeTimers();
         vi.setSystemTime(1_000_000_000);
         const unread = await draw(msg({ ttl: 30, content: { type: 'text', body: 'gone soon' } }));
-        expect(unread.querySelector('.meta .ttl')!.textContent!.trim()).toBe('30s');
+        // Signal's pie beside the time: whole before it is read, the words in the title.
+        expect(unread.querySelector('.meta .ttl')!.textContent!.trim()).toBe('');
+        expect(unread.querySelector('.meta .ttl')!.getAttribute('title')).toBe('Self-destruct timer: 30 seconds');
+        expect(unread.querySelector<SVGElement>('.meta .ttl svg.ttl-pie')!.dataset.left).toBe('1.00');
         document.body.innerHTML = '';
         const read = await draw(msg({ ttl: 30, expires_at: (1_000_000_000 + 7_000) * 1000, content: { type: 'text', body: 'gone soon' } }));
-        expect(read.querySelector('.meta .ttl')!.textContent!.trim()).toBe('0:07');
-        expect(read.querySelector('.meta .ttl')!.getAttribute('title')).toBe('Self-destruct timer: 30 seconds');
+        // Seven of thirty seconds left: the pie nearly empty, the time left in the title.
+        expect(read.querySelector<SVGElement>('.meta .ttl svg.ttl-pie')!.dataset.left).toBe('0.23');
+        expect(read.querySelector('.meta .ttl')!.getAttribute('title')).toBe('Self-destruct timer: 30 seconds · 0:07');
     });
 
     it('sends a sticker into a secret chat as into any chat', async () => {
