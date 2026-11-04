@@ -193,17 +193,25 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    // The user, 2026-10-13: "set default state of roster search bar as visible. but if user presses
-    // search button - it should remember it should be hidden. no sync, just local".
-    it('shows the search field by default; the glass puts it away and back, and this browser remembers', async () => {
+    // The user, 2026-11-04: "the search bar (with filters two buttons) should be hidden by default and
+    // shown using search button or ctrl+f unfocused from chat (but should save its position like now)";
+    // 2026-10-13 it was out by default: "if user presses search button - it should remember ... no sync, just local".
+    it('hides the search field by default; the glass brings it out and away, and this browser remembers', async () => {
         localStorage.removeItem(SEARCH_BAR_KEY);
         const first = await mounted();
         let root = first.el.shadowRoot!;
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
         const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
         const glass = () => root.querySelector<HTMLButtonElement>('.title .find')!;
+        expect(row().hidden).toBe(true);
+        expect(glass().getAttribute('aria-expanded')).toBe('false');
+        // The folder and sort buttons are on the row, away with it.
+        expect(row().querySelector('.sort')).not.toBeNull();
+        glass().click();
+        await first.el.updateComplete;
         expect(row().hidden).toBe(false);
         expect(glass().getAttribute('aria-expanded')).toBe('true');
+        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('1');
         // Escape empties the field and leaves it out; an empty blur too.
         input().value = 'pav';
         input().dispatchEvent(new Event('input'));
@@ -234,21 +242,24 @@ describe('the chat list header', () => {
         expect(row().hidden).toBe(false);
         expect(root.activeElement).toBe(input());
         expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('1');
-        // Without an account there is no glass, so the field stays out.
+        // Without an account the glass is on a bare header line, and the field is away by default there too.
         glass().click();
         await second.el.updateComplete;
         second.el.acc = '';
         await second.el.updateComplete;
-        expect(row().hidden).toBe(false);
+        expect(row().hidden).toBe(true);
+        expect(root.querySelector('.title.bare .find')).not.toBeNull();
         second.el.remove();
         localStorage.removeItem(SEARCH_BAR_KEY);
     });
 
-    it('draws no header line without an account', async () => {
+    it('draws only the glass on the header line without an account', async () => {
         const { el } = await mounted();
         el.acc = '';
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.title')).toBeNull();
+        const line = el.shadowRoot!.querySelector('.title')!;
+        expect(line.classList.contains('bare')).toBe(true);
+        expect([...line.querySelectorAll('button')].map((b) => b.className)).toEqual(['tool find']);
         el.remove();
     });
 });

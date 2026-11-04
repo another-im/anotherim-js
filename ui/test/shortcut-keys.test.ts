@@ -16,8 +16,8 @@ import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 
 /*
- * The window's keys by where the focus is (the user, 2026-11-01): Ctrl+F
- * searches the chat only from its input bar and otherwise the chat list,
+ * The window's keys by where the focus is (the user, 2026-11-01, 2026-11-04):
+ * Ctrl+F searches the chat from inside the chat and otherwise the chat list,
  * and Ctrl+C copies the picked messages when nothing else takes the copy.
  */
 
@@ -91,9 +91,21 @@ describe('Ctrl+F', () => {
         expect(deepActiveElement()).not.toBe(list!.shadowRoot!.querySelector('input.search'));
     });
 
+    it('with the focus elsewhere in the chat view (a button of its header) searches the chat too', async () => {
+        const { store, view, list, row } = await page();
+        blurAll();
+        const button = view.shadowRoot!.querySelector<HTMLButtonElement>('button')!;
+        button.focus();
+        expect(deepActiveElement()).toBe(button);
+        expect(press(store, 'f')).toBe(true);
+        await settle();
+        await list!.updateComplete;
+        expect(chatSearch(store).state.open).toBe(true);
+        expect(row().hidden).toBe(true);
+    });
+
     it('with the focus anywhere else shows the chat list\'s search box and puts the caret in it', async () => {
-        // The row put away by the glass (remembered), so the key must bring it out.
-        localStorage.setItem('anotherim.chatlist.searchBar', '0');
+        // The row away (the default since 2026-11-04), so the key must bring it out.
         const { store, list, filter, row } = await page();
         await list!.updateComplete;
         expect(row().hidden).toBe(true);
@@ -104,8 +116,8 @@ describe('Ctrl+F', () => {
         expect(chatSearch(store).state.open).toBe(false);
         expect(row().hidden).toBe(false);
         expect(deepActiveElement()).toBe(filter());
-        // Brought out for this search only: the glass's remembered choice stands.
-        expect(localStorage.getItem('anotherim.chatlist.searchBar')).toBe('0');
+        // Brought out for this search only: nothing is remembered for it.
+        expect(localStorage.getItem('anotherim.chatlist.searchBar')).toBeNull();
     });
 
     it('with a Cyrillic layout too (the letter read from the key\'s place)', async () => {

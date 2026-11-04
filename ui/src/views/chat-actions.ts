@@ -476,9 +476,9 @@ contribute('chat-header', 50, (_ctx, store) => [
  * Ctrl+F by where the caret is (the user, 2026-11-01: "ctrl+f should open
  * the search bar in the chat only if it's already focused in input bar. if
  * it is not -- should open search bar in chat list and focus to it"): from
- * the chat's input bar (or its own search bar) the search in the chat; from
- * anywhere else the chat list's search box, brought out with the caret in
- * it. On a phone with a chat open the list is not on screen (app-shell.ts
+ * the chat's input bar, its own search bar or anything else in the chat
+ * view the search in the chat; from anywhere else the chat list's search
+ * box, brought out with the caret in it. On a phone with a chat open the list is not on screen (app-shell.ts
  * shows one pane below 720px), and the key searches the chat wherever the
  * focus is rather than leave it; so it does with no list on the page.
  */
@@ -492,11 +492,20 @@ shortcut('Ctrl+F', (_e, store) => {
     void list.findChats();
 });
 
-/** Whether the caret is in the open chat's input bar or its search bar. */
+/**
+ * Whether the focus is in the open chat: its input bar, its search bar or
+ * anything else of the chat view (the user, 2026-11-04: "ctrl+f unfocused
+ * from chat" brings out the list's search), through the shadow roots.
+ */
 function inChatField(): boolean {
-    const root = deepActiveElement()?.getRootNode();
-    const host = root instanceof ShadowRoot ? root.host.localName : '';
-    return host === 'aim-composer' || host === 'aim-chat-search-bar';
+    let el: Element | null = deepActiveElement();
+    while (el) {
+        const name = el.localName;
+        if (name === 'aim-chat-view' || name === 'aim-composer' || name === 'aim-chat-search-bar') return true;
+        const root = el.getRootNode();
+        el = el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+    return false;
 }
 
 /**
