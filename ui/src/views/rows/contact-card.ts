@@ -69,7 +69,7 @@ export class AimContactCard extends LitElement {
             ${!own && (jid || add)
                 ? html`<div class="actions">
                       ${jid
-                          ? html`<button class="act message" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'open-chat', jid })}>
+                          ? html`<button class="act message" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'open-chat', jid, name: (c.name ?? '').trim() })}>
                                 ${icon('chatBubble', 14)}${t('Message')}
                             </button>`
                           : nothing}
