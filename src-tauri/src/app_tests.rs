@@ -1400,9 +1400,10 @@ fn gdk_event(kind: gtk::gdk::EventType, window: &gtk::gdk::Window, fill: impl Fn
     ev
 }
 
-/// A finger down and up on `window`'s edge, then one in its middle, as
-/// GTK hands them to the window: whether each was kept from the page.
-fn touch_edge_and_middle(app: &AppHandle, window: &WebviewWindow) -> (bool, bool) {
+/// A finger down and up on `window`'s edge (with `edge`), then one in its
+/// middle, as GTK hands them to the window: whether each was kept from the
+/// page.
+fn touch_edge_and_middle(app: &AppHandle, window: &WebviewWindow, edge: bool) -> (bool, bool) {
     let w = window.clone();
     on_main(app, move || {
         use gtk::prelude::*;
@@ -1424,7 +1425,7 @@ fn touch_edge_and_middle(app: &AppHandle, window: &WebviewWindow) -> (bool, bool
             })
         };
         let send = |ev: gtk::gdk::Event| gtk_window.emit_by_name::<bool>("touch-event", &[&ev]);
-        let edge = send(touch(gtk::gdk::EventType::TouchBegin, 11, 1.0, 1.0));
+        let edge = edge && send(touch(gtk::gdk::EventType::TouchBegin, 11, 1.0, 1.0));
         send(touch(gtk::gdk::EventType::TouchEnd, 11, 1.0, 1.0));
         let (w2, h2) = (gdk_window.width() as f64 / 2.0, gdk_window.height() as f64 / 2.0);
         let middle = send(touch(gtk::gdk::EventType::TouchBegin, 12, w2, h2));
@@ -1797,19 +1798,17 @@ fn call_windows(cx: &Ctx) {
     ok(&call, "tacky_send", json!({ "frame": "[\"fake\",\"emit\",{\"frames\":[]}]" }));
 
     // forge #82: the call window's touches are its own, as the main
-    // window's are (window_frame.rs touch_window): a finger on the edge of
-    // the window without the system's frame starts one resize, one in the
-    // middle goes to the page; the tile, which cannot be resized, gives
-    // every touch to the page, whose drag asks the shell to move the
+    // window's are (window_frame.rs touch_window): one in the middle goes
+    // to the page; the tile, which cannot be resized, gives every touch to
+    // the page, its edges' too, whose drag asks the shell to move the
     // window by it (granted to the call window: capabilities/call.json).
-    let bare = !call.is_decorated().unwrap();
-    let (edge, middle) = touch_edge_and_middle(app, &call);
-    assert_eq!(edge, bare, "a touch on the edge is the resize's where the page draws the title bar");
-    assert!(!middle, "a touch in the middle goes on to the page");
+    // (No touch on the edge of the call window itself: broadway emulates
+    // one move or resize per process, the main window's in `frame`.)
+    assert!(!touch_edge_and_middle(app, &call, false).1, "a touch in the middle goes on to the page");
     ok(&call, "window_touch_move", json!({}));
     ok(&call, "call_window_mini", json!({ "on": true }));
     until("the tile", || !call.is_resizable().unwrap());
-    let (edge, middle) = touch_edge_and_middle(app, &call);
+    let (edge, middle) = touch_edge_and_middle(app, &call, true);
     assert!(!edge && !middle, "every touch on the tile is the page's: {edge} {middle}");
     ok(&call, "window_touch_move", json!({}));
     ok(&call, "call_window_mini", json!({ "on": false }));
