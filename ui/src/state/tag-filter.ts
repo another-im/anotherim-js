@@ -2,6 +2,13 @@ import type { TagFilter } from '../protocol/generated/api.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isMuted } from './mute.js';
 
+/**
+ * A tag's filter with the two kind keys of libtacky 1.2.0-beta5 (anotherim-js
+ * #84): `bot` and `channel`, booleans like `unread`. The generated
+ * `TagFilter` gains them when api.ts is next made from libtacky's schema.
+ */
+export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
+
 /*
  * Whether a chat row is shown under a tag: the rule of the backend's
  * `tags match`, applied here to the rows the page already holds rather than
@@ -22,8 +29,8 @@ import { isMuted } from './mute.js';
  * The order (libtacky 1.1.5, docs/protocol/tags-0.md): `exclude`,
  * `accounts`, `unread` and `muted` hold for every chat, a chosen one too;
  * a chat in `chats` is then shown; any other is shown when the selectors
- * (`groups`, `jid`, `kind`) all hold, and -- with no selector -- only when
- * the tag chose no chats.
+ * (`groups`, `jid`, `kind`, `bot`, `channel`) all hold, and -- with no
+ * selector -- only when the tag chose no chats.
  *
  * - `exclude`: the row's chat, bare (a room's `?join` taken off) and
  *   lowercased, is not in the list.
@@ -33,6 +40,10 @@ import { isMuted } from './mute.js';
  * - `unread`: the row has unread messages (true) or none (false).
  * - `kind`: `chat` or `muc`, the row's `kind` (from `groupchat` for a backend
  *   that sends none); `""` is either.
+ * - `bot`: the row is a bot's 1:1 chat (true) or not (false); a row without
+ *   the field is not (libtacky 1.2.0-beta5).
+ * - `channel`: the row is a broadcast channel (true) or not (false); a row
+ *   without the field is not (libtacky 1.2.0-beta5).
  * - `jid`: a glob (`*`, `?`) over the row's bare chat JID -- a room's
  *   `?join` taken off -- case-insensitively; `""` is any.
  * - `groups`: at least one of the row's roster groups is in the list; an
@@ -59,6 +70,8 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     if (typeof f.kind === 'string' && f.kind !== '') {
         if ((row.kind ?? (row.groupchat ? 'muc' : 'chat')) !== f.kind) return false;
     }
+    if (hasValue(f.bot) && (row.bot === true) !== asBool(f.bot)) return false;
+    if (hasValue(f.channel) && (row.channel === true) !== asBool(f.channel)) return false;
     if (typeof f.jid === 'string' && f.jid !== '') {
         if (!globToRegExp(f.jid).test(bare)) return false;
     }
@@ -71,7 +84,7 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
 }
 
 /** The criteria that pick chats (tags.tcl's SELECTOR_KEYS). */
-const SELECTORS = ['groups', 'jid', 'kind'] as const;
+const SELECTORS = ['groups', 'jid', 'kind', 'bot', 'channel'] as const;
 
 function hasValue(v: unknown): boolean {
     if (Array.isArray(v)) return v.length > 0;
