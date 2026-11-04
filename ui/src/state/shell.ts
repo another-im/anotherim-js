@@ -19,8 +19,11 @@ import { androidShell, type AndroidShell } from './android-shell.js';
  * (`dismissTopLayer`: the menu, the dialog, the certificate question, the
  * topmost sheet, the add-account sheet), the chat's search bar or selection, and at phone width the
  * open chat itself (`app-shell.ts` shows one pane below 720px; wider, both
- * panes stand and a chat is not "gone into"). A boolean comes back so the
- * shell can decide synchronously.
+ * panes stand and a chat is not "gone into"), and last the chat list's
+ * search (`onRootLayer`; the user, 2026-11-04: "When in chat list and
+ * search is active, the 'Swipe left' gesture should close the search, not
+ * the application"). A boolean comes back so the shell can decide
+ * synchronously.
  */
 export function installShellBack(store: Store): void {
     installBackHandled(store);
@@ -40,7 +43,7 @@ export function installShellBack(store: Store): void {
                 return true;
             }
         }
-        return false;
+        return dismissRootLayer();
     };
     const back = (): boolean => {
         const took = step();
@@ -66,6 +69,26 @@ export function onDismissLayer(step: () => boolean, open: () => boolean = () => 
 }
 
 /**
+ * Layers of the screen under everything else that a step back closes last,
+ * after the open chat: the chat list's search (`chat-list.ts`). Esc reaches
+ * them too once no chat is open (`views/chat-actions.ts`). `step` answers
+ * whether it closed something; `open`, without closing, whether it would.
+ * Returns the unregistration.
+ */
+const rootLayers = new Map<() => boolean, () => boolean>();
+
+export function onRootLayer(step: () => boolean, open: () => boolean): () => void {
+    rootLayers.set(step, open);
+    return () => rootLayers.delete(step);
+}
+
+/** Close the last-registered root layer that is open (the chat list's search); false when none was. */
+export function dismissRootLayer(): boolean {
+    for (const step of [...rootLayers.keys()].reverse()) if (step()) return true;
+    return false;
+}
+
+/**
  * Whether a step back has nothing to close in the page (the shell audit of
  * 2026-11-02, android-14): no chat open, nothing floating, no sheet, no
  * column beside the chat, no certificate question, and every lower layer
@@ -79,6 +102,7 @@ export function backAtRoot(store: Store): boolean {
     if (ui.menu || ui.dialog || ui.sheets.length || ui.attached.length || store.ui.shellModal) return false;
     if (certificates(store).pending) return false;
     for (const open of lowerLayers.values()) if (open()) return false;
+    for (const open of rootLayers.values()) if (open()) return false;
     return true;
 }
 

@@ -4,7 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
+import { byPin, chatActions, inRoom, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
@@ -53,6 +53,9 @@ import { secretListLine } from './secret-words.js';
 import { secretLock, secretLockStyles } from './secret-lock.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import { secretChats } from '../state/otr.js';
+import { backMayChange, onRootLayer } from '../state/shell.js';
+import { androidShell } from '../state/android-shell.js';
+import { RowSwipe, type RowTarget } from './row-swipe.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -516,8 +519,33 @@ export class AimChatList extends LitElement {
                 outline: none;
             }
 
+            /* The engine's own clear button showed only while the field had
+               the focus and words; the row's cross (.close-search) stands
+               in its place, always (the user, 2026-11-04). */
             .search::-webkit-search-cancel-button {
+                -webkit-appearance: none;
+                appearance: none;
+                display: none;
+            }
+
+            .search-box .close-search {
+                display: grid;
+                place-items: center;
+                flex: 0 0 auto;
+                width: 24px;
+                height: 24px;
+                margin-inline-end: -6px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: transparent;
+                color: var(--text-dim);
                 cursor: pointer;
+            }
+
+            .search-box .close-search:hover {
+                color: var(--text-primary);
+                background: var(--menu-hover);
             }
 
             /* One scroller for the invitations, the rows and the message hits,
@@ -543,6 +571,45 @@ export class AimChatList extends LitElement {
             li[aria-current='true'] button.row,
             li[aria-current='true'] button.row:hover {
                 background: var(--selection);
+            }
+
+            /* A row dragged to the left closes its chat (row-swipe.ts): the
+               sideways drag is the page's, the list scrolls up and down as
+               ever; the row slides over a red "Close" stripe. */
+            ul.chats button.row {
+                touch-action: pan-y;
+            }
+
+            ul.chats li {
+                position: relative;
+            }
+
+            ul.chats li.swiping {
+                overflow: hidden;
+            }
+
+            li.swiping button.row,
+            li.swiping .secret-offer {
+                position: relative;
+                background: var(--surface);
+            }
+
+            li.swiping[aria-current='true'] button.row {
+                background: linear-gradient(var(--selection), var(--selection)), var(--surface);
+            }
+
+            .close-stripe {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 6px;
+                padding-inline-end: calc(var(--list-gutter) + 8px);
+                background: var(--negative);
+                color: var(--text-on-negative);
+                font-weight: 600;
+                pointer-events: none;
             }
 
             .empty {
@@ -728,6 +795,23 @@ export class AimChatList extends LitElement {
     /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): shown unless put away. */
     @state() private barShown = readSearchBar();
 
+    /** The row being dragged to the left (row-swipe.ts), by its key: its "Close" stripe is drawn. */
+    @state() private swipeKey = '';
+
+    /** The touch drag that closes a row's chat. */
+    #rowSwipe = new RowSwipe(
+        {
+            sliding: (key, on) => {
+                if (on) this.swipeKey = key;
+                else if (this.swipeKey === key) this.swipeKey = '';
+            },
+        },
+        { android: () => !!androidShell() },
+    );
+
+    /** The search as a step back's last layer (state/shell.ts `onRootLayer`). */
+    #offRootLayer: (() => void) | undefined;
+
     #unsubscribe: (() => void) | undefined;
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
     /** Set when a long press opened the menu, so the click that ends it opens no chat. */
@@ -773,7 +857,9 @@ export class AimChatList extends LitElement {
         });
     }
 
-    override updated() {
+    override updated(changed: Map<string, unknown>) {
+        // Whether a step back has the search to put away (Android's back, state/shell.ts).
+        if (this.store && (changed.has('filter') || changed.has('searching'))) backMayChange(this.store);
         if (!(this.#rowsWindow.windowed || this.#foundWindow.windowed)) return;
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
         if (!scroller) return;
@@ -796,6 +882,7 @@ export class AimChatList extends LitElement {
         super.connectedCallback();
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
         this.#offListSearch ??= addListSearch(this);
+        this.#offRootLayer ??= onRootLayer(this.#searchBack, () => this.#searchOpen);
     }
 
     override willUpdate(changed: Map<string, unknown>) {
@@ -846,6 +933,9 @@ export class AimChatList extends LitElement {
         super.disconnectedCallback();
         this.#offListSearch?.();
         this.#offListSearch = undefined;
+        this.#offRootLayer?.();
+        this.#offRootLayer = undefined;
+        this.#rowSwipe.cancel();
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
         this.#offAccounts?.();
@@ -1088,6 +1178,9 @@ export class AimChatList extends LitElement {
                             @keydown=${this.#filterKey}
                             @blur=${this.#searchBlur}
                         />
+                        <button class="close-search" title=${t('Close search')} @click=${this.#closeSearch}>
+                            ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
+                        </button>
                     </div>
                     ${this.store && this.acc && useTags(this.store)
                         ? html`<button
@@ -1115,7 +1208,7 @@ export class AimChatList extends LitElement {
                 ${rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
-                              ${repeat(shown.rows, this.#key, (c, i) => this.#row(c, many, shown.windowed ? [shown.first + i + 1, rows.length] : null))}
+                              ${repeat(shown.rows, this.#key, (c, i) => this.#row(c, many, shown.windowed ? [shown.first + i + 1, rows.length] : null, true))}
                           </ul>`
                     : this.store && this.filter
                       ? nothing
@@ -1161,8 +1254,11 @@ export class AimChatList extends LitElement {
         return new Set(rows.map((c) => chatAcc(c, this.acc))).size;
     }
 
-    #row(c: ChatEntry, many: boolean, pos: [number, number] | null = null) {
+    #row(c: ChatEntry, many: boolean, pos: [number, number] | null = null, closable = false) {
         const acc = chatAcc(c, this.acc);
+        const key = this.#key(c);
+        // The row's swipe closes it as its menu's last item does (row-swipe.ts).
+        const swipe = closable ? this.#swipeTarget(acc, c, key) : null;
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
         // A secret chat (OTR, this device only) is the contact's: their name
@@ -1234,6 +1330,7 @@ export class AimChatList extends LitElement {
         const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
         return html`<li
+            class=${this.swipeKey === key ? 'swiping' : ''}
             aria-current=${open ? 'true' : 'false'}
             aria-posinset=${pos ? pos[0] : nothing}
             aria-setsize=${pos ? pos[1] : nothing}
@@ -1243,9 +1340,13 @@ export class AimChatList extends LitElement {
             ?data-muted=${muted}
             data-unread=${c.unread ?? 0}
         >
+            ${this.swipeKey === key
+                ? html`<span class="close-stripe" aria-hidden="true">${icon('close', 20)}${t('Close')}</span>`
+                : nothing}
             <button
                 class="row"
-                @click=${() => {
+                @click=${(e: MouseEvent) => {
+                    if (this.#rowSwipe.swallows(e)) return;
                     if (this.#swallowClick) {
                         this.#swallowClick = false;
                         return;
@@ -1257,10 +1358,23 @@ export class AimChatList extends LitElement {
                     this.#cancelPress();
                     this.#menu(c, e.clientX, e.clientY);
                 }}
-                @pointerdown=${(e: PointerEvent) => this.#pressStart(c, e)}
-                @pointermove=${(e: PointerEvent) => this.#pressMove(e)}
-                @pointerup=${() => this.#cancelPress()}
-                @pointercancel=${() => this.#cancelPress()}
+                @pointerdown=${(e: PointerEvent) => {
+                    this.#pressStart(c, e);
+                    this.#rowSwipe.down(e, swipe);
+                }}
+                @pointermove=${(e: PointerEvent) => {
+                    this.#pressMove(e);
+                    this.#rowSwipe.move(e);
+                }}
+                @pointerup=${(e: PointerEvent) => {
+                    this.#cancelPress();
+                    this.#rowSwipe.up(e);
+                }}
+                @pointercancel=${(e: PointerEvent) => {
+                    this.#cancelPress();
+                    this.#rowSwipe.up(e);
+                }}
+                @touchmove=${this.#rowSwipe.touchmove}
             >
                 <span class="face">
                     <aim-avatar
@@ -1417,6 +1531,53 @@ export class AimChatList extends LitElement {
         if (this.filter) this.#setFilter('');
         else this.searching = false;
     };
+
+    /**
+     * The search is out for a search (`searching`, or words in the field),
+     * not only as the remembered bar: a step back has it to put away.
+     */
+    get #searchOpen(): boolean {
+        return this.searching || this.filter !== '';
+    }
+
+    /**
+     * A step back (Android's back gesture or button, Esc with the focus
+     * elsewhere) with the search open: the words go and a row brought out
+     * for this search goes with them, before the app is left (the user,
+     * 2026-11-04: "When in chat list and search is active, the 'Swipe
+     * left' gesture should close the search, not the application"). The
+     * remembered bar stays, empty.
+     */
+    #searchBack = (): boolean => {
+        if (!this.#searchOpen) return false;
+        if (this.filter) this.#setFilter('');
+        this.searching = false;
+        this.renderRoot.querySelector<HTMLInputElement>('input.search')?.blur();
+        return true;
+    };
+
+    /**
+     * The cross at the field's right, there whenever the row is out (the
+     * user, 2026-11-04: "When search is active, the search close button
+     * (cross) should be visible always - not only when focused"): the words
+     * go and the row is put away, as the glass puts it away.
+     */
+    #closeSearch = () => {
+        if (this.filter) this.#setFilter('');
+        this.searching = false;
+        if (this.barShown) {
+            this.barShown = false;
+            writeSearchBar(false);
+        }
+    };
+
+    /** A row's close for its swipe: none for the self chat; a room we are in asks first. */
+    #swipeTarget(acc: string, c: ChatEntry, key: string): RowTarget | null {
+        const store = this.store;
+        const item = store ? chatActions(store).closeEntry(acc, c) : null;
+        if (!item) return null;
+        return { key, asks: c.groupchat === true && inRoom(c), close: () => item.run() };
+    }
 
     /**
      * The search row is out by default (the user, 2026-10-13: "set default
