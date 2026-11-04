@@ -14,10 +14,11 @@ import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
  * The list header's two ways into the account menus (2026-10-27): a click
- * on the account row is the account menu (since 2026-11-01 Set status
- * through XML console, then Change account ›, Disconnect and Log out…); a
- * right-click, the context-menu key or a long press is the aux one (the
- * accounts, then the app's own items); and the gear left of the search
+ * on the account row is the account menu (since 2026-11-05 Set status
+ * through Service discovery, then Change account › with more than one
+ * account); a right-click, the context-menu key or a long press is the aux
+ * one (the accounts, then XML console, Disconnect, Log out…, the app's own
+ * items and the list's view checks); and the gear left of the search
  * glass (the "…" menu until 2026-11-01) opens Settings.
  */
 
@@ -45,25 +46,26 @@ const touch = (type: string) => new PointerEvent(type, { pointerType: 'touch', c
 afterEach(() => vi.useRealTimers());
 
 describe('the list header’s account menus', () => {
-    it('opens the account menu on a click: Set status first, Change account, Disconnect and Log out last', async () => {
+    it('opens the account menu on a click: Set status first, Service discovery and Change account last', async () => {
         const { backend, store, q, labels } = await header();
         q('.me').click();
         // No accounts at its head any more: they are under Change account.
         expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
         expect(labels()[0]).toBe('Set status…');
-        expect(labels().slice(-3)).toEqual(['Change account', 'Disconnect', 'Log out…']);
+        expect(labels().slice(-2)).toEqual(['Service discovery', 'Change account']);
+        for (const gone of ['XML console', 'Disconnect', 'Log out…']) expect(labels()).not.toContain(gone);
         expect(labels()).not.toContain('Account settings');
         expect(labels()).not.toContain('Add an account…');
         await backend.stop();
     });
 
-    it('opens the aux menu on a right-click or the context-menu key: the accounts, then Add an account, XML console, Settings', async () => {
+    it('opens the aux menu on a right-click or the context-menu key: the accounts, then Add an account, XML console, Disconnect, Log out, Settings', async () => {
         const { backend, store, q, labels } = await header();
         const e = contextmenu();
         q('.me').dispatchEvent(e);
         expect(e.defaultPrevented).toBe(true);
         expect(store.ui.state.menu!.items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual([ACCOUNT, 'work@example.org']);
-        expect(labels().slice(2, 5)).toEqual(['Add an account…', 'XML console', 'Settings']);
+        expect(labels().slice(2, 7)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings']);
         // Esc and the back gesture close it, as any menu.
         expect(dismissTopLayer(store)).toBe(true);
         expect(store.ui.state.menu).toBeNull();

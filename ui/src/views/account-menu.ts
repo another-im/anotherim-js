@@ -374,12 +374,13 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
         ...(window ? [window] : []),
         ...menuItems('settings', {}, store),
         // The tag bar's switch, the list header's folder button before (the
-        // user, 2026-11-05), there only while Settings' Use tags is.
+        // user, 2026-11-05), there only while Settings' Use tags is; each
+        // check wears the glyph of the button it replaces.
         ...(useTags(store)
-            ? [{ label: t('Show tags'), toggle: true, checked: bar.barShown, separator: true, run: () => bar.setBarShown(!bar.barShown) } satisfies MenuItem]
+            ? [{ label: t('Show tags'), icon: 'folder', toggle: true, checked: bar.barShown, separator: true, run: () => bar.setBarShown(!bar.barShown) } satisfies MenuItem]
             : []),
         // The search row's sort button's choice, as a switch: by name, or by activity unticked.
-        { label: t('Sort by name'), toggle: true, checked: byName, separator: !useTags(store), run: () => actions.setSort(byName ? 'activity' : 'name') },
+        { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, separator: !useTags(store), run: () => actions.setSort(byName ? 'activity' : 'name') },
     ];
 }
 
