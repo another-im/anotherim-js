@@ -21,6 +21,7 @@ import {
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
+    SECRET_FOREIGN_MTPROTO,
     MESSAGE_STYLING,
     SHOW_STICKERS,
     USE_THREADS,
@@ -775,7 +776,7 @@ export class AimPreferences extends LitElement {
                 title: t('Expert settings'),
                 subtitle: TauriTransport.available() ? t('Version, commit, build date, log file, log level') : t('Version, commit, build date, log level'),
                 icon: 'terminal',
-                cards: () => [this.#versionCard(), this.#log(p)],
+                cards: () => [this.#versionCard(), this.#log(p), this.#secretChats(p)],
             },
         ];
     }
@@ -1481,6 +1482,27 @@ export class AimPreferences extends LitElement {
     /** Expert settings' second card (Advanced's until 2026-11-04): the log's rows (`#logRows`). */
     #log(p: Preferences) {
         return card({ title: t('Log'), cls: 'log' }, this.#logRows(p));
+    }
+
+    /**
+     * Secret chats in a protocol not the contact's own network's (the user,
+     * 2026-11-04: "allowance of starting foreign proto secret chat should be
+     * explicitly enabled in Expert settings"): one switch, off by default,
+     * for the Telegram-style (MTProto) chat with an XMPP contact whose
+     * client announces it (state/preferences.ts `SECRET_FOREIGN_MTPROTO`).
+     * Off, no menu offers one. Not in the browser, which has no MTProto.
+     */
+    #secretChats(p: Preferences) {
+        if (this.store.backend.browser) return nothing;
+        return card({ title: t('Secret chats'), cls: 'secret-chats' }, [
+            toggleRow({
+                title: t('Allow MTProto secret chats with XMPP contacts'),
+                subtitle: t('Experimental: Telegram-style secret chats between two another.im users.'),
+                checked: p.get(SECRET_FOREIGN_MTPROTO) === '1',
+                cls: 'secret-foreign-mtproto',
+                onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
+            }),
+        ]);
     }
 
     /** The media engine in a word, and in English for Copy all: which backend, or why there is none. */

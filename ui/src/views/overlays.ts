@@ -63,6 +63,13 @@ export class AimOverlays extends LitElement {
                 margin-bottom: 4px;
             }
 
+            /* A title with nothing under it is the whole menu. */
+            .menu-title.alone {
+                border-bottom: 0;
+                margin-bottom: 0;
+                padding-bottom: 6px;
+            }
+
             .menu-title strong {
                 display: block;
                 white-space: nowrap;
@@ -638,7 +645,7 @@ export class AimOverlays extends LitElement {
                 @click=${(e: Event) => e.stopPropagation()}
             >
                 ${m.title
-                    ? html`<div class="menu-title">
+                    ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'}">
                           <strong>${m.title}</strong>${m.subtitle ? html`<span>${m.subtitle}</span>` : nothing}
                       </div>`
                     : nothing}
