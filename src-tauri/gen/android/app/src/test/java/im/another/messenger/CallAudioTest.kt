@@ -102,10 +102,125 @@ class CallAudioTest {
     assertEquals(listOf("earpiece", "speaker", "bluetooth"), audio.routes())
     assertEquals("bluetooth", audio.setRoute("bluetooth"))
     assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, am.communicationDevice!!.type)
-    // Not there: the system's own choice.
-    assertEquals("earpiece", audio.setRoute("wired"))
+    assertEquals("earpiece", audio.setRoute("earpiece"))
+    assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, am.communicationDevice!!.type)
+    // Not there, or none: the automatic route, the Bluetooth headset (#79).
+    assertEquals("bluetooth", audio.setRoute("wired"))
+    assertEquals("earpiece", audio.setRoute("earpiece"))
+    assertEquals("bluetooth", audio.setRoute(""))
+    assertEquals("earpiece", audio.setRoute("earpiece"))
+    assertEquals("bluetooth", audio.setSpeaker(false))
+  }
+
+  private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+
+  @Test fun theAutomaticRouteIsABluetoothHeadsetWhenThereIsOneElseTheSystemsChoice() {
+    assertEquals("bluetooth", CallAudio.automatic(listOf("earpiece", "speaker", "wired", "bluetooth")))
+    assertEquals("", CallAudio.automatic(listOf("earpiece", "speaker", "wired")))
+    assertEquals("", CallAudio.automatic(emptyList()))
+  }
+
+  // #79: the system routes a call's sound to the earpiece (or a wired
+  // headset) by itself, never to Bluetooth: the call asks for the headset.
+  @Test fun aBluetoothHeadsetConnectedWhenTheCallBeginsTakesItsSound() {
+    val audio = CallAudio(app)
+    shadowOf(am).setAvailableCommunicationDevices(
+      listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)),
+    )
+    audio.begin()
+    assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, am.communicationDevice!!.type)
+    assertEquals("bluetooth", audio.route())
+    assertEquals(listOf("earpiece", "speaker", "bluetooth"), audio.routes())
+    // The page's pick holds while it is there.
+    assertEquals("speaker", audio.setRoute("speaker"))
+    idle()
+    assertEquals("speaker", audio.route())
+    audio.end()
     assertNull(am.communicationDevice)
-    assertEquals("earpiece", audio.setRoute(""))
+  }
+
+  @Test fun anLeAudioHeadsetTooAndAWiredOneIsLeftToTheSystem() {
+    val audio = CallAudio(app)
+    shadowOf(am).setAvailableCommunicationDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), device(AudioDeviceInfo.TYPE_BLE_HEADSET)))
+    audio.begin()
+    assertEquals(AudioDeviceInfo.TYPE_BLE_HEADSET, am.communicationDevice!!.type)
+    audio.end()
+    shadowOf(am).setAvailableCommunicationDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), device(AudioDeviceInfo.TYPE_WIRED_HEADSET)))
+    audio.begin()
+    assertNull(am.communicationDevice)
+    audio.end()
+  }
+
+  @Test fun aHeadsetConnectedDuringTheCallTakesItAndItsGoingFallsBack() {
+    val audio = CallAudio(app)
+    val earpiece = device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+    val speaker = device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+    shadowOf(am).setAvailableCommunicationDevices(listOf(earpiece, speaker))
+    audio.begin()
+    idle()
+    assertNull(am.communicationDevice)
+    assertEquals("speaker", audio.setSpeaker(true))
+    // Paired and switched on mid-call: the headset takes the call, the speaker the page picked or not.
+    val bt = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    shadowOf(am).setAvailableCommunicationDevices(listOf(earpiece, speaker, bt))
+    shadowOf(am).addOutputDevice(bt, true)
+    idle()
+    assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, am.communicationDevice!!.type)
+    assertEquals(listOf("earpiece", "speaker", "bluetooth"), audio.routes())
+    // Another device that is no headset changes nothing.
+    assertEquals("earpiece", audio.setRoute("earpiece"))
+    shadowOf(am).addOutputDevice(device(AudioDeviceInfo.TYPE_TELEPHONY), true)
+    idle()
+    assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, am.communicationDevice!!.type)
+    assertEquals("bluetooth", audio.setRoute("bluetooth"))
+    // Switched off: the route picked is gone, the automatic one is back.
+    shadowOf(am).setAvailableCommunicationDevices(listOf(earpiece, speaker))
+    shadowOf(am).removeOutputDevice(bt, true)
+    idle()
+    assertNull(am.communicationDevice)
+    assertEquals("earpiece", audio.route())
+    assertEquals(listOf("earpiece", "speaker"), audio.routes())
+    audio.end()
+    // Over: a headset now routes nothing.
+    shadowOf(am).setAvailableCommunicationDevices(listOf(earpiece, speaker, bt))
+    shadowOf(am).addOutputDevice(bt, true)
+    idle()
+    assertNull(am.communicationDevice)
+  }
+
+  @Test fun theRouteIsReadAgainWhenTheCommunicationDeviceChanges() {
+    // A Bluetooth headset's audio link comes up after it was asked for: the
+    // system says so, and the route (here, the proximity lock) follows.
+    val audio = CallAudio(app)
+    shadowOf(am).setAvailableCommunicationDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)))
+    val pm = app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+    shadowOf(pm).setIsWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, true)
+    audio.begin()
+    assertEquals(true, audio.proximityHeld)
+    val bt = device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    shadowOf(am).setAvailableCommunicationDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE), bt))
+    am.setCommunicationDevice(bt)
+    shadowOf(am).callOnCommunicationDeviceChangedListeners(bt)
+    idle()
+    assertEquals("bluetooth", audio.route())
+    assertEquals(false, audio.proximityHeld)
+    audio.end()
+  }
+
+  @Config(sdk = [30])
+  @Test fun beforeAndroid12ABluetoothHeadsetIsTakenWithSco() {
+    val audio = CallAudio(app)
+    shadowOf(app.packageManager).setSystemFeature("android.hardware.telephony", true)
+    shadowOf(am).setIsBluetoothScoAvailableOffCall(true)
+    shadowOf(am).addOutputDevice(device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), false)
+    audio.begin()
+    @Suppress("DEPRECATION")
+    assertTrue(am.isBluetoothScoOn)
+    assertEquals("bluetooth", audio.route())
+    assertEquals("earpiece", audio.setRoute("earpiece"))
+    @Suppress("DEPRECATION")
+    assertFalse(am.isBluetoothScoOn)
+    audio.end()
   }
 
   @Test fun theScreenGoesOffAtTheEarOnlyOnTheEarpieceOfAVoiceCall() {

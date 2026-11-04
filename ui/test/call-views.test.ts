@@ -11,6 +11,7 @@ import { AimCallNotice } from '../src/views/call-notice.js';
 import { AimCallView, callWindowStatus, selfView } from '../src/views/call-view.js';
 import { installNativeCalls } from '../src/state/native-calls.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
 import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
 import { callSinks, sinkSids } from '../src/views/call-media.js';
@@ -1058,6 +1059,78 @@ describe('the call screen', () => {
         await el.updateComplete;
         expect(calls).toEqual([['callSpeaker', 'true']]);
         expect(seg().map((x) => x.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    });
+
+    it('the settings on Android: a Bluetooth headset is offered and shown once the shell has it, and goes with it (#79)', async () => {
+        const calls: string[][] = [];
+        let route = 'earpiece';
+        let routes = 'earpiece,speaker';
+        const b = await booted();
+        installNativeCalls(
+            b.store,
+            fakeAndroidShell({
+                callAccepted: () => undefined,
+                callSpeaker: (on) => {
+                    calls.push(['callSpeaker', String(on)]);
+                    return (route = on ? 'speaker' : 'earpiece');
+                },
+                callSetRoute: (r) => {
+                    calls.push(['callSetRoute', r]);
+                    return (route = r);
+                },
+                callAudioRoute: () => route,
+                callAudioRoutes: () => routes,
+                takeCallOpen: () => '',
+                requestCallPermissions: () => undefined,
+                callsFullScreenAllowed: () => true,
+                requestFullScreenCalls: () => true,
+            }),
+        );
+        const el = document.createElement('aim-call-view') as AimCallView;
+        el.store = b.store;
+        el.sid = 's';
+        b.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await flush();
+        await mount(el);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.corner[data-action=settings]')!.click();
+        await el.updateComplete;
+        const seg = () => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.seg button')].map((x) => [x.dataset.route, x.getAttribute('aria-pressed'), x.textContent!.trim()]);
+        expect(seg()).toEqual([
+            ['earpiece', 'true', 'Phone'],
+            ['speaker', 'false', 'Speaker'],
+        ]);
+        // The headset connects: the shell routes the call to it and says so.
+        route = 'bluetooth';
+        routes = 'earpiece,speaker,bluetooth';
+        androidCallbacks().__anotherCallAudioRoute!('bluetooth', ['earpiece', 'speaker', 'bluetooth']);
+        await el.updateComplete;
+        expect(seg()).toEqual([
+            ['earpiece', 'false', 'Phone'],
+            ['speaker', 'false', 'Speaker'],
+            ['bluetooth', 'true', 'Bluetooth'],
+        ]);
+        expect(el.shadowRoot!.querySelector('.seg')!.classList.contains('seg--many')).toBe(true);
+        const speaker = el.shadowRoot!.querySelector<HTMLElement>('[data-action=speaker]')!;
+        expect([speaker.getAttribute('aria-pressed'), speaker.querySelector('.label')!.textContent]).toEqual(['false', 'Bluetooth']);
+        // Picked away and back.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.seg button[data-route=earpiece]')!.click();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.seg button[data-route=bluetooth]')!.click();
+        await el.updateComplete;
+        expect(calls).toEqual([
+            ['callSetRoute', 'earpiece'],
+            ['callSetRoute', 'bluetooth'],
+        ]);
+        expect(seg().map((x) => x[1])).toEqual(['false', 'false', 'true']);
+        // Switched off: its entry goes, the earpiece is back.
+        route = 'earpiece';
+        routes = 'earpiece,speaker';
+        androidCallbacks().__anotherCallAudioRoute!('earpiece', ['earpiece', 'speaker']);
+        await el.updateComplete;
+        expect(seg()).toEqual([
+            ['earpiece', 'true', 'Phone'],
+            ['speaker', 'false', 'Speaker'],
+        ]);
     });
 
     it('the native engine\'s video: frame streams on canvases where the videos would be, and the camera through the backend', async () => {
