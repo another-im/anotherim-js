@@ -467,10 +467,12 @@ export class AimEncryptionInfo extends LitElement {
             </section>
 
             ${st.unreachable.length
-                ? html`<section class="card unreachable" role="status">
-                      <h3>${t('The last message was not sent')}</h3>
+                ? html`<section class="card unreachable" role="status" data-sent=${String(st.unreachableSent)}>
+                      <h3>${st.unreachableSent ? t('The last message did not reach everyone') : t('The last message was not sent')}</h3>
                       <p class="caption">
-                          ${t("It could not be encrypted to every member, so it was not sent at all. Send it again once they can be reached, or turn encryption off for this room.")}
+                          ${st.unreachableSent
+                              ? t('It went to the other members, but could not be encrypted to these.')
+                              : t("It could not be encrypted to every member, so it was not sent at all. Send it again once they can be reached, or turn encryption off for this room.")}
                       </p>
                       <ul class="who">
                           ${st.unreachable.map(

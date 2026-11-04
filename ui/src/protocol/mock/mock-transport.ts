@@ -112,6 +112,7 @@ export class MockTransport implements Transport {
         const members = mockRoomMembers(room);
         // A gateway's room has members too, and is still not eligible (`gateway`).
         const eligible = members !== null && !mockGatewayRoom(room);
+        const left = this.#featureState.get(`omemo-left-out:${room}`) as { members: Array<{ jid: string; reason: string }>; sent: boolean } | undefined;
         // Attention first, then by JID, as libtacky orders them.
         const keyed = (members ?? [])
             .filter((m) => m !== acc)
@@ -127,7 +128,9 @@ export class MockTransport implements Transport {
             offered: eligible || this.#omemoOn(room),
             member_list: eligible ? 'complete' : 'none',
             profile: '',
-            unreachable: [],
+            // What the last send left out (mock.roomLeftOut), as tacky keeps it.
+            unreachable: left?.members ?? [],
+            unreachable_sent: !!left?.sent,
         } as unknown as Record<string, JsonValue>;
     }
     #calls = new Map<string, MockCall>();

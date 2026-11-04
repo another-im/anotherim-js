@@ -54,6 +54,7 @@ function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
         member_list: 'complete',
         profile: '',
         unreachable: [],
+        unreachable_sent: false,
         ...over,
     };
 }
@@ -260,6 +261,38 @@ describe('the padlock in a room', () => {
         expect(notice()).toBeNull();
         await done();
     });
+
+    it('says nothing above a send that went to the others, the row naming whom it left out (libtacky #12)', async () => {
+        const { store, notice, event, redraw, done } = await page();
+        store.state.roster.push({ jid: 'mira@example.org', name: 'Mira' } as never);
+        event('MembersUnreachable', { acc: ACC, jid: ROOM, sent: true, members: [{ jid: 'mira@example.org', reason: 'no_devices' }] });
+        await redraw();
+        expect(notice()).toBeNull();
+        // Nor once the status that follows says the same.
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({ unreachable: [{ jid: 'mira@example.org', reason: 'no_devices' }], unreachable_sent: true }) as unknown as JsonValue });
+        await redraw();
+        expect(notice()).toBeNull();
+        expect(omemoRooms(store).get(ACC, ROOM).unreachableSent).toBe(true);
+        // A send they stopped says "Not sent" again.
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({ unreachable: [{ jid: 'mira@example.org', reason: 'no_devices' }], unreachable_sent: false }) as unknown as JsonValue });
+        await redraw();
+        expect(notice()!.textContent).toContain('Not sent: it could not be encrypted for Mira');
+        await done();
+    });
+
+    it("names the left-out members of our own row by their roster names, bare JIDs otherwise", async () => {
+        const { store, view, redraw, done } = await page();
+        store.state.roster.push({ jid: 'mira@example.org', name: 'Mira' } as never);
+        store.backend.notify('mock', 'message', {
+            jid: ROOM,
+            message: { is_outgoing: true, nick: 'ann', encryption: 'omemo', server_status: '', omemo_left_out: ['mira@example.org', 'zed@example.net'], content: { type: 'text', body: 'partial' } },
+        });
+        await redraw();
+        const row = [...view.shadowRoot!.querySelectorAll<Shadowed>('aim-message-row')].find((r) => (r as unknown as { message: { content: { body?: string } } }).message?.content?.body === 'partial')!;
+        await row.updateComplete;
+        expect(row.shadowRoot.querySelector('.left-out-line')!.textContent).toBe('Not delivered to Mira, zed@example.net');
+        await done();
+    });
 });
 
 describe('the room\'s Encryption information window', () => {
@@ -345,10 +378,26 @@ describe('the room\'s Encryption information window', () => {
         await done();
     });
 
+    it('tells a send that went to the others from one they stopped', async () => {
+        const left = [{ jid: 'pavel@another.im', reason: 'no_usable_device' }];
+        const { store, done } = await page(status({ unreachable: left, unreachable_sent: true }));
+        const el = await info(store);
+        const card = el.shadowRoot!.querySelector('.unreachable')!;
+        expect(card.getAttribute('data-sent')).toBe('true');
+        expect(card.querySelector('h3')!.textContent).toBe('The last message did not reach everyone');
+        expect(card.querySelector('.caption')!.textContent!.trim()).toBe('It went to the other members, but could not be encrypted to these.');
+        expect(card.querySelector('.who li')!.textContent).toContain('no device that can be used: trust one of their keys');
+        el.remove();
+        await done();
+    });
+
     it('lists who stopped the last send', async () => {
         const { store, done } = await page(status({ unreachable: [{ jid: 'pavel@another.im', reason: 'no_usable_device' }] }));
         const el = await info(store);
-        const who = el.shadowRoot!.querySelector('.unreachable .who li')!;
+        const card = el.shadowRoot!.querySelector('.unreachable')!;
+        expect(card.getAttribute('data-sent')).toBe('false');
+        expect(card.querySelector('h3')!.textContent).toBe('The last message was not sent');
+        const who = card.querySelector('.who li')!;
         expect(who.textContent).toContain('no device that can be used: trust one of their keys');
         el.remove();
         await done();

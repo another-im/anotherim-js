@@ -210,6 +210,12 @@ describe('files on their way', () => {
         const theirs = await draw(msg({ is_outgoing: false, omemo_left_out: ['reed@example.net'], content: { type: 'text', body: 'hi' } }));
         expect(q(theirs, '.left-out-line')).toBeNull();
     });
+
+    it("the left-out line names them as the chat knows them, a bare JID where it knows no name", async () => {
+        const m = msg({ is_outgoing: true, encryption: 'omemo', omemo_left_out: ['reed@example.net', 'lena@example.org'], content: { type: 'text', body: 'hi' } });
+        const el = await draw(m, (r) => (r.leftOut = ['Reed', 'lena@example.org']));
+        expect(q(el, '.left-out-line')!.textContent).toBe('Not delivered to Reed, lena@example.org');
+    });
 });
 
 describe('touches taken back', () => {

@@ -729,6 +729,7 @@
     "one": "It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.",
     "other": "They were sent to you encrypted. {chat} is not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them."
   },
+  "It went to the other members, but could not be encrypted to these.": "",
   "It will not be sent.": "",
   "Items": "",
   "Its commands could not be listed: {reason}": "",
@@ -1763,6 +1764,7 @@
     "one": "The keys of {n} device that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.",
     "other": "The keys of {n} devices that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects."
   },
+  "The last message did not reach everyone": "",
   "The last message was not sent": "",
   "The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.": {
     "one": "The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.",

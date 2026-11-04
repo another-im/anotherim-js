@@ -91,6 +91,7 @@ describe('a room whose member lists were read in part', () => {
             member_list: 'partial',
             profile: '',
             unreachable: [],
+            unreachable_sent: false,
         });
         await redraw();
         expect(root.querySelector('.status .why.partial')!.textContent!.trim()).toBe(
