@@ -80,6 +80,11 @@ describe('whose names need the address', () => {
         const { store } = await seededStore({ [ACC]: [] });
         expect(withAddress('Mom', EVIL)).toBe(`Mom (${EVIL})`);
         expect(withAddress('Mom', '')).toBe('Mom');
+        // No name known: the address is the name, and is not repeated.
+        expect(withAddress(EVIL, EVIL)).toBe(EVIL);
+        expect(withAddress(EVIL.toUpperCase(), EVIL)).toBe(EVIL.toUpperCase());
+        expect(plainName(store, ACC, { ...impostor, name: '' })).toBe(EVIL);
+        expect(plainName(store, ACC, { ...impostor, name: EVIL })).toBe(EVIL);
         expect(plainName(store, ACC, impostor)).toBe(`Mom (${EVIL})`);
         expect(plainName(store, ACC, mom)).toBe('Mom');
         // A name that is the address already says it once.

@@ -144,7 +144,10 @@ export function strangerAddress(store: Store | null | undefined, acc: string, c:
 
 /** The name with the address after it, for plain text (a notification's title): "Alice (alice@evil.example)". */
 export function withAddress(name: string, address: string): string {
-    return address ? `${name} (${address})` : name;
+    // A name that is the address itself (no name known: libtacky's and the
+    // rows' fallback) stands alone, never "jid (jid)" (the user's Android
+    // notice of 2026-11-04, "desu@another.im (desu@another.im)").
+    return address && address.toLowerCase() !== name.trim().toLowerCase() ? `${name} (${address})` : name;
 }
 
 /** A row's name for plain text: the name, with the address beside it when nobody vouched for it. */
