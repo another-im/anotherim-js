@@ -205,8 +205,8 @@ describe('the chat list header', () => {
         const glass = () => root.querySelector<HTMLButtonElement>('.title .find')!;
         expect(row().hidden).toBe(true);
         expect(glass().getAttribute('aria-expanded')).toBe('false');
-        // The folder and sort buttons are on the row, away with it.
-        expect(row().querySelector('.sort')).not.toBeNull();
+        // The field alone is on the row: no sort or folder button (2026-11-05).
+        expect(row().querySelector('.sort, .tags-toggle')).toBeNull();
         glass().click();
         await first.el.updateComplete;
         expect(row().hidden).toBe(false);

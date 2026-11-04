@@ -2603,6 +2603,8 @@
     "Only chats with unread messages are shown.": "Показываются только чаты с непрочитанными сообщениями.",
     "Only the chosen chats are shown; groups and the address pattern apply to the other choices.": "Показываются только выбранные чаты; группы и шаблон адреса действуют для других вариантов.",
     "Read chats": "Прочитанные чаты",
+    "Offline contacts": "Контакты не в сети",
+    "Contacts who are not online are left out; rooms stay.": "Контакты, которые не в сети, не показываются; комнаты остаются.",
     "Roster groups": "Группы контактов",
     "Roster groups, address, accounts": "Группы контактов, адрес, учётные записи",
     "Tags": "Теги",

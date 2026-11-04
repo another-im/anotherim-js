@@ -2521,6 +2521,8 @@
     "Only chats with unread messages are shown.": "Solo se muestran los chats con mensajes sin leer.",
     "Only the chosen chats are shown; groups and the address pattern apply to the other choices.": "Solo se muestran los chats elegidos; los grupos y el patrón de dirección se aplican a las demás opciones.",
     "Read chats": "Chats leídos",
+    "Offline contacts": "Contactos desconectados",
+    "Contacts who are not online are left out; rooms stay.": "Se dejan fuera los contactos que no están conectados; las salas se quedan.",
     "Roster groups": "Grupos de contactos",
     "Roster groups, address, accounts": "Grupos de contactos, dirección, cuentas",
     "Show": "Mostrar",

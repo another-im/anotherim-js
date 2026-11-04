@@ -2439,6 +2439,8 @@
     "Only chats with unread messages are shown.": "Näidatakse ainult lugemata sõnumitega vestlusi.",
     "Only the chosen chats are shown; groups and the address pattern apply to the other choices.": "Näidatakse ainult valitud vestlusi; rühmad ja aadressi muster kehtivad teiste valikute puhul.",
     "Read chats": "Loetud vestlused",
+    "Offline contacts": "Võrguühenduseta kontaktid",
+    "Contacts who are not online are left out; rooms stay.": "Kontaktid, kes pole võrgus, jäetakse välja; jututoad jäävad.",
     "Roster groups": "Kontaktirühmad",
     "Roster groups, address, accounts": "Kontaktirühmad, aadress, kontod",
     "Tags": "Sildid",

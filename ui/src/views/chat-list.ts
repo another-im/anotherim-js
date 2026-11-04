@@ -20,7 +20,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { STATUS_DOTS, preferences, showStatusDots, useTags } from '../state/preferences.js';
+import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
 import { networkBadges } from '../state/network-badge.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
@@ -484,8 +484,7 @@ export class AimChatList extends LitElement {
                 color: var(--negative);
             }
 
-            /* The search box: one slim pill with the glass leading the text. */
-            /* The search field and, at its right, the sort button (Signal's). */
+            /* The search box: one slim pill with the glass leading the text, the row's only thing. */
             .search-row[hidden] {
                 display: none;
             }
@@ -493,18 +492,12 @@ export class AimChatList extends LitElement {
             .search-row {
                 display: flex;
                 align-items: center;
-                gap: 4px;
                 margin: 8px 0 2px;
             }
 
             .search-row .search-box {
                 flex: 1 1 auto;
                 min-width: 0;
-            }
-
-            /* The tags button (a folder, the user's word of 2026-11-04) lit while the tag bar is out. */
-            .search-row .tags-toggle[aria-pressed='true'] {
-                color: var(--accent);
             }
 
             .search-box {
@@ -1145,31 +1138,6 @@ export class AimChatList extends LitElement {
         return store.state.accounts.reduce((n, x) => (x === this.acc ? n : n + unread.of(x)), 0);
     }
 
-    /**
-     * The order of the list, from the button beside the search field, as
-     * Signal for the Mac has its filter there (the user, 2026-10-05: "sort
-     * by - should be like button here"): by last activity or by name, the
-     * one in force ticked. The burger menu no longer carries it.
-     */
-    #sortMenu = (e: MouseEvent) => {
-        const store = this.store;
-        if (!store) return;
-        const actions = chatActions(store);
-        const r = (e.currentTarget as Element).getBoundingClientRect();
-        store.ui.menu({
-            x: r.right,
-            y: r.bottom + 4,
-            items: [
-                { label: t('Sort by activity'), checked: actions.sort === 'activity', run: () => actions.setSort('activity') },
-                { label: t('Sort by name'), checked: actions.sort === 'name', run: () => actions.setSort('name') },
-                // Switches rather than a choice: each one shows or hides its kind.
-                { label: t('Show dialogs'), toggle: true, checked: actions.shown.dialogs, separator: true, run: () => actions.setShown('dialogs', !actions.shown.dialogs) },
-                { label: t('Show rooms'), toggle: true, checked: actions.shown.rooms, run: () => actions.setShown('rooms', !actions.shown.rooms) },
-                { label: t('Show offline'), toggle: true, checked: actions.shown.offline, separator: true, run: () => actions.setShown('offline', !actions.shown.offline) },
-            ],
-        });
-    };
-
     #newChat = () => {
         if (this.store) this.store.ui.open('new-chat', { acc: this.acc });
         else this.dispatchEvent(new CustomEvent('new-chat', { detail: { acc: this.acc }, bubbles: true, composed: true }));
@@ -1204,21 +1172,6 @@ export class AimChatList extends LitElement {
                             ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
                         </button>
                     </div>
-                    ${this.store && this.acc && useTags(this.store)
-                        ? html`<button
-                              class="tool tags-toggle"
-                              title=${t('Tags')}
-                              aria-pressed=${tags(this.store).barShown ? 'true' : 'false'}
-                              @click=${this.#toggleTags}
-                          >
-                              ${icon('folder', 20)}<span class="sr-only">${t('Tags')}</span>
-                          </button>`
-                        : nothing}
-                    ${this.store
-                        ? html`<button class="tool sort" title=${t('Sort chats')} @click=${this.#sortMenu}>
-                              ${icon('sortLines', 22)}<span class="sr-only">${t('Sort chats')}</span>
-                          </button>`
-                        : nothing}
                 </div>
                 ${this.#tagsShown
                     ? html`<aim-tag-bar .store=${this.store!} .acc=${this.acc} .rows=${chatActions(this.store!).untagged(this.chats, this.acc)}></aim-tag-bar>`
@@ -1600,7 +1553,7 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The search row, with the folder and sort buttons on it, is away by
+     * The search row is away by
      * default in every layout (the user, 2026-11-04: "the search bar (with
      * filters two buttons) should be hidden by default and shown using
      * search button or ctrl+f unfocused from chat (but should save its
@@ -1613,17 +1566,10 @@ export class AimChatList extends LitElement {
         return this.barShown || this.searching || this.filter !== '';
     }
 
-    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), the folder button has it out, and there is an account to list. */
+    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), the account menu's "Show tags" has it out, and there is an account to list. */
     get #tagsShown(): boolean {
         return !!this.store && !!this.acc && tags(this.store).barShown;
     }
-
-    /** The tags button: the tag bar out or away, as the glass does the search row; kept for the next start. */
-    #toggleTags = () => {
-        if (!this.store) return;
-        const ctl = tags(this.store);
-        ctl.setBarShown(!ctl.barShown);
-    };
 
     #openSearch = async () => {
         const show = !this.#searchShown;
@@ -1652,7 +1598,7 @@ export class AimChatList extends LitElement {
         input?.select();
     }
 
-    /** A row brought out only for a search (not the remembered one) goes when the focus leaves it empty; not while the sort button takes the press. */
+    /** A row brought out only for a search (not the remembered one) goes when the focus leaves it empty; not while its cross takes the press. */
     #searchBlur = (e: FocusEvent) => {
         if (this.filter || this.barShown) return;
         const to = e.relatedTarget as Element | null;

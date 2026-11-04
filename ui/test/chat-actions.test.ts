@@ -280,28 +280,15 @@ describe('the row menu', () => {
     });
 });
 
-describe('the sort button', () => {
-    it('ticks the sort in force and switches it, where the header menus have neither the sort nor Refresh', async () => {
+describe('the search row', () => {
+    it('holds the search box alone: no sort/filter button, no folder button, and the header menus have neither the sort nor Refresh', async () => {
         const { el, store } = await list([]);
         const app = [...menuItems('compose', {}, store), ...menuItems('settings', {}, store)].map((i) => i.label);
         expect(app).not.toContain('Sort by activity');
         expect(app).not.toContain('Refresh');
-        const open = () => {
-            el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
-            return store.ui.state.menu!.items;
-        };
-        expect(open().slice(0, 2).map((i) => [i.label, i.checked])).toEqual([
-            ['Sort by activity', true],
-            ['Sort by name', false],
-        ]);
-        open()
-            .find((i) => i.label === 'Sort by name')!
-            .run();
-        expect(chatActions(store).sort).toBe('name');
-        expect(open().slice(0, 2).map((i) => [i.label, i.checked])).toEqual([
-            ['Sort by activity', false],
-            ['Sort by name', true],
-        ]);
+        const row = el.shadowRoot!.querySelector('.search-row')!;
+        expect([...row.children].map((c) => c.className)).toEqual(['search-box']);
+        expect(row.querySelector('.sort, .tags-toggle')).toBeNull();
         el.remove();
     });
 });
@@ -1212,7 +1199,7 @@ describe('Show status dots', () => {
 
 // -- the sort button's menu: order and what is shown (the user, 2026-10-12) -----
 
-describe('the sort and show menu', () => {
+describe('the sort, and what the list shows', () => {
     const rows = () => [
         chat({ jid: 'pin@x', name: 'Pinned', last_activity: 1, pinned: 1, presence: 'offline' }),
         chat({ jid: 'on@x', name: 'Zed online', last_activity: 50, presence: 'available' }),
@@ -1221,45 +1208,30 @@ describe('the sort and show menu', () => {
         chat({ jid: ACC, self: 1, last_activity: 20 }),
     ];
 
-    it('defaults to activity with dialogs, rooms and offline all shown', async () => {
+    it('defaults to activity and shows dialogs, rooms and offline contacts alike, with no switches of its own', async () => {
         const { store } = await seeded(rows());
         const a = chatActions(store);
         expect(a.sort).toBe('activity');
-        expect(a.shown).toEqual({ dialogs: true, rooms: true, offline: true });
+        // What the list shows is the tags' work now: no `shown` state left.
+        expect('shown' in a).toBe(false);
+        expect('setShown' in a).toBe(false);
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', 'on@x', 'off@x', 'r@conf?join', ACC]);
+        expect(a.untagged(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', 'on@x', 'off@x', 'r@conf?join', ACC]);
     });
 
-    it('keeps the sort and the switches as settings, the pins on top in each', async () => {
+    it('keeps the sort as a setting, the pins on top under either, and tells its listeners', async () => {
         const { store, transport } = await seeded(rows());
         const a = chatActions(store);
+        const heard = vi.fn();
+        const off = a.subscribe(heard);
         transport.sent = [];
         a.setSort('name');
         expect(transport.sent).toContainEqual(['setting', 'set', { key: 'chatlist_sort', value: 'name' }]);
+        expect(heard).toHaveBeenCalled();
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', ACC, 'off@x', 'r@conf?join', 'on@x']);
-        a.setShown('rooms', false);
-        expect(a.visible(store.state.chats).map((c) => c.jid)).not.toContain('r@conf?join');
-        a.setShown('rooms', true);
-        a.setShown('dialogs', false);
-        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['r@conf?join']);
-        a.setShown('dialogs', true);
-        a.setShown('offline', false);
-        // Offline contacts go, a pinned one too; the self chat and rooms stay.
-        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'r@conf?join', 'on@x']);
-        expect(store.settings.get('chatlist_show_offline', '1')).toBe('0');
-    });
-
-    it('draws the menu: two choices, then the three switches as checkboxes', async () => {
-        const { el, store } = await list(rows());
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
-        const items = store.ui.state.menu!.items;
-        expect(items.map((i) => i.label)).toEqual(['Sort by activity', 'Sort by name', 'Show dialogs', 'Show rooms', 'Show offline']);
-        expect(items.slice(0, 2).map((i) => [i.checked, i.toggle ?? false])).toEqual([[true, false], [false, false]]);
-        expect(items.slice(2).every((i) => i.toggle && i.checked)).toBe(true);
-        expect([items[2]!.separator, items[4]!.separator]).toEqual([true, true]);
-        items[4]!.run();
-        await el.updateComplete;
-        expect(names(el)).not.toContain('Off');
-        el.remove();
+        a.setSort('activity');
+        expect(a.sort).toBe('activity');
+        off();
     });
 });
 

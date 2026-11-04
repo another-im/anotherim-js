@@ -307,8 +307,8 @@ describe("the search's cross", () => {
         expect(cross()!.querySelector('svg')).not.toBeNull();
         const css = String((customElements.get('aim-chat-list') as unknown as { styles: unknown }).styles).replace(/\s+/g, ' ');
         expect(css).toMatch(/\.search::-webkit-search-cancel-button \{[^}]*display: none/);
-        // The sort button stays where it was, after the field.
-        expect(root.querySelector('.search-row > .search-box + button.sort, .search-row > .search-box + .tags-toggle')).not.toBeNull();
+        // The field is the row's only thing: the sort and folder buttons are gone (2026-11-05).
+        expect(root.querySelector('.search-row > .search-box:only-child')).not.toBeNull();
         void el;
     });
 

@@ -10,7 +10,7 @@ import { isSecret } from '../state/secret-chat.js';
 import { errorText } from '../state/observable.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
-import type { KindTagFilter } from '../state/tag-filter.js';
+import type { KindTagFilter, OnlineTagFilter } from '../state/tag-filter.js';
 import { chatKeyOf, tags } from '../state/tags.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
@@ -27,13 +27,14 @@ import './sheet.js';
  * them, one kind (people, groups, channels or bots, in the order of
  * Telegram's chat types; anotherim-js #84), or only the ones chosen -- with
  * chats added by hand beside a kind; which it leaves out -- the muted ones,
- * the read ones, chats chosen by hand; and, folded away, the rarer filters:
+ * the read ones, contacts who are offline, chats chosen by hand; and, folded away, the rarer filters:
  * roster groups, an address pattern and, with several accounts, accounts.
  *
  * The form is libtacky's TagFilter (docs/protocol/tags-0.md): `kind` with
  * `bot` or `channel` for a kind (see {@link KIND_FILTERS}; libtacky
  * 1.2.0-beta5), `chats` for the chats added, `exclude`,
- * `muted` 0 and `unread` 1 for what is left out, `groups`, `jid` and
+ * `muted` 0, `unread` 1 and the host's `online` 1 (state/tag-filter.ts) for
+ * what is left out, `groups`, `jid` and
  * `accounts` as they are. "All chats" with chats added and no group or
  * pattern sends no `chats` -- every chat is in already, and a tag of chats
  * alone would be those chats only. A key another device's newer client
@@ -185,6 +186,7 @@ export class AimTagEditorSheet extends LitElement {
     @state() private exclude: string[] = [];
     @state() private skipMuted = false;
     @state() private skipRead = false;
+    @state() private skipOffline = false;
     @state() private groups: string[] = [];
     @state() private pattern = '';
     @state() private accounts: string[] = [];
@@ -204,6 +206,7 @@ export class AimTagEditorSheet extends LitElement {
         this.exclude = [...(f.exclude ?? [])];
         this.skipMuted = f.muted === false;
         this.skipRead = f.unread === true;
+        this.skipOffline = (f as OnlineTagFilter).online === true;
         this.groups = [...(f.groups ?? [])];
         this.pattern = f.jid ?? '';
         this.accounts = [...(f.accounts ?? [])];
@@ -215,7 +218,7 @@ export class AimTagEditorSheet extends LitElement {
 
     /** The filter the form describes, with only the keys that narrow anything. */
     filter(): TagFilter {
-        const f: KindTagFilter = isKind(this.show) ? { ...KIND_FILTERS[this.show] } : {};
+        const f: OnlineTagFilter = isKind(this.show) ? { ...KIND_FILTERS[this.show] } : {};
         const groups = this.show === 'chosen' ? [] : this.groups;
         const jid = this.show === 'chosen' ? '' : this.pattern.trim();
         if (groups.length) f.groups = [...groups];
@@ -227,6 +230,7 @@ export class AimTagEditorSheet extends LitElement {
         if (this.exclude.length) f.exclude = [...this.exclude];
         if (this.skipMuted) f.muted = false;
         if (this.skipRead) f.unread = true;
+        if (this.skipOffline) f.online = true;
         if (this.accounts.length) f.accounts = [...this.accounts];
         // A filter the form does not draw: kept as it was when the tag was opened.
         const tag = this.tagId ? tags(this.store).list.find((x) => x.id === this.tagId) : undefined;
@@ -318,6 +322,7 @@ export class AimTagEditorSheet extends LitElement {
         return card({ title: t('Left out'), cls: 'tag-exclude' }, [
             toggleRow({ title: t('Muted chats'), checked: this.skipMuted, cls: 'skip-muted', onChange: (on) => (this.skipMuted = on) }),
             toggleRow({ title: t('Read chats'), subtitle: t('Only chats with unread messages are shown.'), checked: this.skipRead, cls: 'skip-read', onChange: (on) => (this.skipRead = on) }),
+            toggleRow({ title: t('Offline contacts'), subtitle: t('Contacts who are not online are left out; rooms stay.'), checked: this.skipOffline, cls: 'skip-offline', onChange: (on) => (this.skipOffline = on) }),
             ...this.exclude.map((jid) => this.#chatRow(jid, () => (this.exclude = this.exclude.filter((x) => x !== jid)))),
             this.picking === 'exclude'
                 ? this.#picker()

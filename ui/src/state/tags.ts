@@ -233,7 +233,7 @@ function oneTag(raw: unknown): Tag {
     const r = (raw ?? {}) as Record<string, unknown>;
     const f = r.filter && typeof r.filter === 'object' && !Array.isArray(r.filter) ? (r.filter as Record<string, unknown>) : {};
     const filter: Record<string, unknown> = { ...f };
-    for (const key of ['unread', 'muted', 'bot', 'channel'] as const) {
+    for (const key of ['unread', 'muted', 'bot', 'channel', 'online'] as const) {
         if (key in filter) filter[key] = flag(filter[key]);
     }
     return { id: String(r.id ?? ''), name: String(r.name ?? ''), filter: filter as TagFilter, builtin: flag(r.builtin) };

@@ -1,8 +1,7 @@
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
-import { CHATLIST_DIALOGS, CHATLIST_OFFLINE, CHATLIST_ROOMS, CHATLIST_SORT } from './preferences.js';
-import { isPm } from './muc-pm.js';
+import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat, selfName } from './self-chat.js';
@@ -27,10 +26,10 @@ export type ChatSort = 'activity' | 'name';
  * request would sit in flight for good (`ChatListModel::sendEdit`). What
  * happened arrives as a `chatlist <Item>` or `<Remove>` instead.
  *
- * The sort and what the list shows (one-to-one chats, rooms, offline
- * contacts) are kept like the other preferences (`chatlist_*`,
- * state/preferences.ts) since 2026-10-12, read from the settings each time
- * so a write from elsewhere moves the list too.
+ * The sort is kept like the other preferences (`chatlist_sort`,
+ * state/preferences.ts), read from the settings each time so a write from
+ * elsewhere moves the list too. What the list shows beyond the
+ * conversations of the account in front is the tag in front's to say.
  */
 /** A Telegram @username as typed into the search box (tackygram's jabber:iq:gateway takes it without the @). */
 const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
@@ -56,7 +55,7 @@ export class ChatActions {
     constructor(store: Store) {
         this.#store = store;
         store.settings.subscribe((key) => {
-            if (key === CHATLIST_SORT || key === CHATLIST_DIALOGS || key === CHATLIST_ROOMS || key === CHATLIST_OFFLINE) {
+            if (key === CHATLIST_SORT) {
                 for (const fn of [...this.#listeners]) fn();
             }
         });
@@ -69,17 +68,6 @@ export class ChatActions {
     setSort(sort: ChatSort): void {
         if (sort === this.sort) return;
         this.#store.settings.set(CHATLIST_SORT, sort);
-    }
-
-    /** What the list shows: one-to-one chats, rooms, contacts who are offline. */
-    get shown(): ChatShown {
-        const on = (key: string) => this.#store.settings.get(key, '1') !== '0';
-        return { dialogs: on(CHATLIST_DIALOGS), rooms: on(CHATLIST_ROOMS), offline: on(CHATLIST_OFFLINE) };
-    }
-
-    setShown(what: keyof ChatShown, on: boolean): void {
-        const key = what === 'dialogs' ? CHATLIST_DIALOGS : what === 'rooms' ? CHATLIST_ROOMS : CHATLIST_OFFLINE;
-        this.#store.settings.set(key, on ? '1' : '0');
     }
 
     /**
@@ -365,10 +353,9 @@ export class ChatActions {
         return Object.keys(filter).length ? mine.filter((c) => tagMatches(filter, c, chatAcc(c, acc))) : mine;
     }
 
-    /** The account in front's conversations as the sort button's switches leave them, before any tag or search: what the tag bar counts. */
+    /** The account in front's conversations, before any tag or search: what the tag bar counts. */
     untagged(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
-        const shown = this.shown;
-        return this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
+        return this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc);
     }
 
     /**
@@ -377,8 +364,8 @@ export class ChatActions {
      * has never been a chat with them"): the account in front's rows the
      * list leaves out -- a roster contact never written to, a chat the user
      * closed -- and the roster's items with no row at all, each as a row of
-     * its own, by name. A room we left is the Rooms picker's, not this. The
-     * sort button's choices are not applied: a search is asked for by name.
+     * its own, by name. A room we left is the Rooms picker's, not this. No
+     * tag applies: a search is asked for by name.
      * Empty while the box is.
      */
     contacts(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
@@ -427,30 +414,6 @@ export class ChatActions {
  * joining, or set to autojoin; a bookmark we left is the address book), a
  * chat with a draft, or the self chat (a row that exists to be opened).
  */
-/** What the list shows, from the sort button's menu. */
-export interface ChatShown {
-    dialogs: boolean;
-    rooms: boolean;
-    offline: boolean;
-}
-
-/**
- * Whether the sort button's choices let `c` through: a room (a private
- * message in one goes with the rooms) under "Show group chats", anything
- * else under "Show dialogs" ("Show rooms" in the app's word for them); and with "Show offline" off, a one-to-one chat
- * whose contact is offline (or never said) is left out -- not Saved
- * messages, which has no presence.
- */
-export function shownBy(c: ChatEntry, shown: ChatShown, acc: string): boolean {
-    const room = c.groupchat || isPm(c);
-    if (room ? !shown.rooms : !shown.dialogs) return false;
-    if (!shown.offline && !room && !isSelfChat(c, acc)) {
-        const p = c.presence ?? 'offline';
-        if (p === 'offline' || p === '') return false;
-    }
-    return true;
-}
-
 export function isActive(c: ChatEntry): boolean {
     if (c.last_activity > 0 || c.last_message) return true;
     // A secret chat is listed from its first moment, a request or a start

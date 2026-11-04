@@ -73,14 +73,10 @@ async function show(ed: AimTagEditorSheet, value: string) {
 }
 
 describe('the tag bar', () => {
-    it('is out by default, has a folder button in the search row, and goes while "Use tags" is off', async () => {
+    it('is out by default, with no folder button in the search row, and goes while "Use tags" is off', async () => {
         const { store, list } = await opened();
-        // The user, 2026-11-03: "Remove "tag" button - add "Use tags" to Appearance in Settings";
-        // 2026-11-04: "before filter button please add the tags icon, which may appear as folder".
-        const button = root(list).querySelector<HTMLButtonElement>('.search-row .tags-toggle')!;
-        expect(button).not.toBeNull();
-        expect(button.nextElementSibling?.classList.contains('sort')).toBe(true);
-        expect(button.querySelector('svg path')?.getAttribute('d')?.startsWith('M20 20a2 2 0 0 0 2-2V8')).toBe(true);
+        // The user, 2026-11-05: the "Folders" button goes to the account menu as a "Show tags" check.
+        expect(root(list).querySelector('.search-row .tags-toggle, .search-row .sort')).toBeNull();
         const b = (await bar(list))!;
         expect(b).not.toBeNull();
         expect([...root(b).querySelectorAll('.tab')].map((x) => x.textContent!.trim().replace(/\s+\d+$/, ''))).toEqual([
@@ -94,32 +90,38 @@ describe('the tag bar', () => {
         expect(await bar(list)).toBeNull();
         store.settings.set(USE_TAGS, '1');
         expect(await bar(list)).not.toBeNull();
-        // The button is only drawn while "Use tags" is on.
-        store.settings.set(USE_TAGS, '0');
-        await list.updateComplete;
-        expect(root(list).querySelector('.search-row .tags-toggle')).toBeNull();
-        store.settings.set(USE_TAGS, '1');
     });
 
-    it('the folder button puts the bar away and out again, remembered as a setting, and no tag narrows the list meanwhile', async () => {
+    it('setBarShown puts the bar away and out again, remembered as a setting, and no tag narrows the list meanwhile', async () => {
         const { store, list } = await opened();
-        const button = () => root(list).querySelector<HTMLButtonElement>('.search-row .tags-toggle')!;
-        await list.updateComplete;
-        expect(button().getAttribute('aria-pressed')).toBe('true');
+        expect(tags(store).barShown).toBe(true);
         expect(await bar(list)).not.toBeNull();
         tags(store).select(tags(store).custom.find((tag) => tag.name === 'Work')!.id);
         expect(Object.keys(tags(store).filter).length).toBeGreaterThan(0);
-        button().click();
+        tags(store).setBarShown(false);
         expect(store.settings.get(TAGS_BAR)).toBe('0');
         expect(tags(store).barShown).toBe(false);
         expect(tags(store).filter).toEqual({});
-        await list.updateComplete;
-        expect(button().getAttribute('aria-pressed')).toBe('false');
         expect(await bar(list)).toBeNull();
-        button().click();
+        tags(store).setBarShown(true);
         expect(store.settings.get(TAGS_BAR)).toBe('1');
         expect(await bar(list)).not.toBeNull();
         expect(Object.keys(tags(store).filter).length).toBeGreaterThan(0);
+    });
+
+    it('a tag that leaves out offline contacts keeps the online ones and every room in the list', async () => {
+        const { store, list } = await opened();
+        const acc = store.state.activeAccount;
+        const mine = chatActions(store).untagged(store.state.chats, acc);
+        const tag = await tags(store).save({ name: 'Online', filter: { online: true } as never });
+        tags(store).select(tag.id);
+        await bar(list);
+        const want = mine
+            .filter((c) => c.groupchat || c.pm === true || c.self === 1 || c.self === true || c.jid === acc || ((c.presence ?? '') !== '' && c.presence !== 'offline'))
+            .map((c) => c.jid);
+        expect(want.length).toBeLessThan(mine.length);
+        expect(want.some((jid) => mine.find((c) => c.jid === jid)!.groupchat)).toBe(true);
+        expect(rowJids(list)).toEqual(want);
     });
 
     it('All chats keeps New tag… in its menu, so a first tag is made without the old button', async () => {
@@ -347,6 +349,30 @@ describe('the tag editor', () => {
         const ed = await editor(overlays);
         root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.waitFor(() => expect(tags(store).custom.find((x) => x.id === old.id)!.filter).toEqual({ kind: 'chat', bot: false, muted: false }));
+    });
+
+    it('leaves out offline contacts with a switch, saved as the host key online and read back', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', {});
+        let ed = await editor(overlays);
+        const name = root(ed).querySelector<HTMLInputElement>('#tag-name')!;
+        name.value = 'Here';
+        name.dispatchEvent(new Event('input'));
+        root(ed).querySelector<HTMLButtonElement>('.skip-offline')!.click();
+        await ed.updateComplete;
+        expect(ed.filter()).toEqual({ online: true });
+        root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Here'));
+        const made = tags(store).custom.find((x) => x.name === 'Here')!;
+        expect(made.filter).toEqual({ online: true });
+        store.ui.close();
+        await vi.waitFor(() => expect(root(overlays).querySelector('aim-tag-editor-sheet')).toBeNull());
+        store.ui.open('tag-editor', { id: made.id });
+        ed = await editor(overlays);
+        expect(ed.filter()).toEqual({ online: true });
+        root(ed).querySelector<HTMLButtonElement>('.skip-offline')!.click();
+        await ed.updateComplete;
+        expect(ed.filter()).toEqual({});
     });
 
     it('opens the rarer filters for a tag that has them', async () => {
