@@ -22,7 +22,7 @@ import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
 import { shellStatus } from './android-shell.js';
-import { Avatars } from './avatars.js';
+import { Avatars, takeKeptAvatars, type KeptAvatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
 import { preservesHistory, USE_THREADS } from './preferences.js';
@@ -255,6 +255,12 @@ export class Store {
      * the page kept before a lock's reload, then what the rows said.
      */
     #presence = new LastPresence((acc) => this.#presenceSettled(acc), takeLastPresence());
+    /**
+     * The pictures the page drew before a lock's reload (state/avatars.ts
+     * `keepAvatars`), handed to `avatars` once the messages are open
+     * (`#opened`), not while the gate is up over the call tier.
+     */
+    #keptAvatars: KeptAvatars | null = takeKeptAvatars();
     #connected = new Set<(acc: string) => void>();
     /** Ears for a message sent from this device (`onSent`). */
     #sent = new Set<(acc: string, jid: string) => void>();
@@ -2049,6 +2055,8 @@ export class Store {
 
     #opened(): void {
         openStores.add(this);
+        this.avatars.seed(this.#keptAvatars);
+        this.#keptAvatars = null;
         for (const fn of [...openHooks]) runOpenHook(fn, this);
     }
 
