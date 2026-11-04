@@ -466,6 +466,14 @@ export class AimChatList extends LitElement {
                 color: var(--positive);
             }
 
+            .heading .presence--free {
+                color: var(--presence-chat);
+            }
+
+            .heading .presence--xa {
+                color: var(--presence-xa);
+            }
+
             .heading .presence--busy {
                 color: var(--warning);
             }

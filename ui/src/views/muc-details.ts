@@ -124,9 +124,20 @@ export function showLabel(show = ''): string {
     }
 }
 
-/** The presence dot's colour for a show: amber away, red busy, green otherwise. */
+/** The presence dot's colour for a show, as presenceTone's dots (#73): amber away, orange extended away, red busy, lighter green free to chat, green otherwise. */
 export function showTone(show = ''): string {
-    return show === 'away' || show === 'xa' ? 'var(--warning)' : show === 'dnd' ? 'var(--negative)' : 'var(--positive)';
+    switch (show) {
+        case 'away':
+            return 'var(--warning)';
+        case 'xa':
+            return 'var(--presence-xa)';
+        case 'dnd':
+            return 'var(--negative)';
+        case 'chat':
+            return 'var(--presence-chat)';
+        default:
+            return 'var(--positive)';
+    }
 }
 
 /**

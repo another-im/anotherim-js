@@ -4531,6 +4531,10 @@ def status_screens(theme):
         ('the emoji row, the picked one pressed and shown beside the field', f"{STATUS_SHEET}.querySelectorAll('.emoji').length >= 18 && {STATUS_SHEET}.querySelector('.emoji[aria-pressed=\"true\"]').dataset.emoji === '🌴' && {STATUS_SHEET}.querySelector('.picked').textContent.trim() === '🌴'"),
         ('the emoji cells inside the sheet, nothing sideways', f"(() => {{ const f = {STATUS_SHEET}.querySelector('form').getBoundingClientRect(); return [...{STATUS_SHEET}.querySelectorAll('.emoji')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width >= 30 && r.left >= f.left - 1 && r.right <= f.right + 1; }}); }})()"),
         ('the field beside the emoji on one row', f"(() => {{ const a = {STATUS_SHEET}.querySelector('.picked').getBoundingClientRect(); const b = {STATUS_SHEET}.querySelector('#presence-status').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right; }})()"),
+        # Five shows, five dots (#73): online green, free to chat a lighter
+        # green, away amber, extended away an orange ring, busy red.
+        ('each of the five shows has a dot of its own', f"(() => {{ const d = [...{STATUS_SHEET}.querySelectorAll('.show .dot')].map((x) => {{ const c = getComputedStyle(x); return c.backgroundColor + '|' + c.boxShadow; }}); return d.length === 5 && new Set(d).size === 5; }})()"),
+        ('extended away is a ring', f"getComputedStyle({STATUS_SHEET}.querySelector('.show[data-show=\"xa\"] .dot')).boxShadow.includes('inset')"),
     ]
     out = []
     for name, w in (('', 1100), ('phone ', 360)):

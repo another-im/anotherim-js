@@ -770,6 +770,10 @@ export class AimChatView extends LitElement {
                 color: var(--negative);
             }
 
+            .presence--xa {
+                color: var(--presence-xa);
+            }
+
             /* The devices popover: under the name, on hover or focus of the
                header button, a plain tooltip (nothing in it is pressed).
                It comes after a tooltip's usual half second, not at once

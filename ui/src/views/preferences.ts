@@ -337,6 +337,10 @@ export class AimPreferences extends LitElement {
                 background: var(--positive);
             }
 
+            .account-row .dot--free {
+                background: var(--presence-chat);
+            }
+
             .account-row .dot--recent {
                 background: var(--presence-recent, var(--positive));
             }
@@ -347,6 +351,11 @@ export class AimPreferences extends LitElement {
 
             .account-row .dot--bad {
                 background: var(--negative);
+            }
+
+            .account-row .dot--xa {
+                background: var(--background);
+                box-shadow: inset 0 0 0 2px var(--presence-xa);
             }
 
             .delivery--warn .sub {

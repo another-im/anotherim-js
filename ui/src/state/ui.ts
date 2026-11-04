@@ -90,7 +90,7 @@ export interface MenuItem {
      * connection (chat-list.ts's state--good/busy/bad/idle): each account's
      * in the account menu.
      */
-    dot?: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle';
+    dot?: '' | 'good' | 'free' | 'recent' | 'busy' | 'xa' | 'bad' | 'idle';
     /** The item opens another menu (the account menu's More): a chevron at the end. */
     more?: boolean;
     /**

@@ -19,6 +19,19 @@ async function mounted() {
 }
 
 describe('the presence sheet (PresencePopover.qml)', () => {
+    it('gives each of the five shows a dot of its own (#73)', async () => {
+        const { el, root } = await mounted();
+        const dots = [...root().querySelectorAll('.show')].map((b) => [b.getAttribute('data-show'), b.querySelector('.dot')!.className]);
+        expect(dots).toEqual([
+            ['available', 'dot dot--good'],
+            ['chat', 'dot dot--free'],
+            ['away', 'dot dot--busy'],
+            ['xa', 'dot dot--xa'],
+            ['dnd', 'dot dot--bad'],
+        ]);
+        el.remove();
+    });
+
     it('starts on what tacky says we are, publishes the status as our mood and sets the show through presence set', async () => {
         const { transport, store, el, root } = await mounted();
         // Opening asked `presence own` (and the nick); the answer seeds the sheet.

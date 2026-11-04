@@ -48,7 +48,7 @@ describe('the line under the name (state/idle.ts personLine)', () => {
         expect(personLine('dnd', 'Recording', 0, NOW)).toEqual({ kind: 'status', text: 'Recording', tone: 'bad', dot: true });
         expect(personLine('available', 'At work', 0, NOW)).toMatchObject({ kind: 'status', tone: 'recent', dot: true });
         expect(personLine('away', 'Lunch', ago(30 * 60_000), NOW)).toMatchObject({ kind: 'status', tone: 'busy', dot: true });
-        expect(personLine('xa', 'Holiday', 0, NOW)).toMatchObject({ kind: 'status', tone: 'bad', dot: true });
+        expect(personLine('xa', 'Holiday', 0, NOW)).toMatchObject({ kind: 'status', tone: 'xa', dot: true });
         // Offline with a status (their mood stands): the dim dot.
         expect(personLine('offline', 'Holiday', 0, NOW)).toMatchObject({ kind: 'status', text: 'Holiday', tone: '', dot: true });
         // Words that read like ours are theirs all the same.
@@ -60,19 +60,20 @@ describe('the line under the name (state/idle.ts personLine)', () => {
         expect(personLine('available', '  ', ago(12 * 60_000), NOW)).toEqual({ kind: 'seen', text: 'Last seen 12 minutes ago', tone: 'busy', dot: false });
         expect(personLine('away', '', ago(3 * 3600_000), NOW)).toEqual({ kind: 'seen', text: 'Last seen 3 hours ago', tone: 'busy', dot: false });
         const old = personLine('available', '', ago(3 * 24 * 3600_000), NOW);
-        expect(old).toMatchObject({ kind: 'seen', tone: 'bad', dot: false });
+        // Not seen for over a day reads as extended away: its orange (#73).
+        expect(old).toMatchObject({ kind: 'seen', tone: 'xa', dot: false });
         expect(old.text).toMatch(/^Last seen \S/);
         expect(old.text).not.toBe('Last seen recently');
     });
 
     it('3. neither: Online, Busy or Not available alone, no dot, colours as before', () => {
         expect(personLine('available', '', ago(60_000), NOW)).toEqual({ kind: 'state', text: 'Online', tone: 'good', dot: false });
-        expect(personLine('chat', '', ago(60_000), NOW)).toEqual({ kind: 'state', text: 'Online', tone: 'good', dot: false });
+        expect(personLine('chat', '', ago(60_000), NOW)).toEqual({ kind: 'state', text: 'Online', tone: 'free', dot: false });
         // Typing or in the chat: online, with no idle time to go by.
         expect(personLine('available', '', 0, NOW, true)).toEqual({ kind: 'state', text: 'Online', tone: 'good', dot: false });
         expect(personLine('dnd', '', ago(3 * 3600_000), NOW)).toEqual({ kind: 'state', text: 'Busy', tone: 'bad', dot: false });
         expect(personLine('away', '', 0, NOW)).toEqual({ kind: 'state', text: 'Not available', tone: 'busy', dot: false });
-        expect(personLine('xa', '', 0, NOW)).toEqual({ kind: 'state', text: 'Not available', tone: 'bad', dot: false });
+        expect(personLine('xa', '', 0, NOW)).toEqual({ kind: 'state', text: 'Not available', tone: 'xa', dot: false });
         expect(personLine('offline', '', 0, NOW)).toEqual({ kind: 'state', text: 'Not available', tone: '', dot: false });
         expect(personLine('', '', ago(3 * 24 * 3600_000), NOW)).toEqual({ kind: 'state', text: 'Not available', tone: '', dot: false });
         expect(['available', 'chat', 'dnd', 'away', 'xa', 'offline', ''].map(stateWord)).toEqual(['Online', 'Online', 'Busy', 'Not available', 'Not available', 'Not available', 'Not available']);
