@@ -79,6 +79,11 @@ FILE, one JSON object per element (`acc`, `dir`, `ts`, `bytes`, `xml`; the
 backlog from before an account's console went on carries `"backlog":1`),
 redacted as in the console window. For test sessions that keep the stanzas
 as proof; it sets `xml_console_backlog` to 2000 so a session's start is kept.
+The file is made readable by its owner only (it holds unencrypted message
+bodies), its first line names the build (`{"xml_log":1,"version":...}`), the
+shell log notes that it is on, and it stops at `ANOTHERIM_XML_LOG_MAX` bytes
+(512 MiB unless set, 0 for no cap) with a last line saying so. In the
+Flatpak: `flatpak run --env=ANOTHERIM_XML_LOG=FILE --filesystem=DIR`.
 
 The app ID is `im.another.messenger`. It was `im.another.desktop` up to
 0.4.6. The desktop moves the old data on first start. On Android the new ID

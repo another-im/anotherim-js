@@ -13,26 +13,56 @@
 //! order; a backlog's and an early event's may cross, `ts` orders them.
 //! While the log is on, closing a console window leaves its console on
 //! (console_window.rs).
+//!
+//! The file holds whole stanzas, message bodies included where they are not
+//! encrypted, so it is made readable by its owner only, its first line says
+//! which build wrote it (`{"xml_log":1,...}`), the shell log notes that it is
+//! on, and it stops at `ANOTHERIM_XML_LOG_MAX` bytes (512 MiB unless set; 0
+//! for none) with a last line saying so.
 
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::{Mutex, Once, OnceLock};
 
-use crate::xml_log_logic::{BACKLOG, ENV, console_line, event_account, path_from};
+use crate::xml_log_logic::{BACKLOG, ENV, ENV_MAX, Room, console_line, event_account, header_line, max_from, path_from, room, truncated_line};
+
+/// The open file and how much of the cap it has used.
+struct Log {
+    file: File,
+    written: u64,
+    max: u64,
+    truncated: bool,
+}
 
 /// The file, when the environment named one and it opened.
-static FILE: OnceLock<Option<Mutex<File>>> = OnceLock::new();
+static FILE: OnceLock<Option<Mutex<Log>>> = OnceLock::new();
 /// The accounts whose console has been asked on.
 static ASKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// The backlog setting, asked once.
 static BACKLOG_SET: Once = Once::new();
 
-fn file() -> Option<&'static Mutex<File>> {
+fn now_ms() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+fn file() -> Option<&'static Mutex<Log>> {
     FILE.get_or_init(|| {
         let path = path_from(std::env::var(ENV).ok().as_deref())?.to_owned();
-        match OpenOptions::new().create(true).append(true).open(&path) {
-            Ok(f) => Some(Mutex::new(f)),
+        let max = max_from(std::env::var(ENV_MAX).ok().as_deref());
+        let mut options = OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        match options.open(&path) {
+            Ok(file) => {
+                let written = file.metadata().map(|m| m.len()).unwrap_or(0);
+                let mut log = Log { file, written, max, truncated: false };
+                put(&mut log, &header_line(env!("CARGO_PKG_VERSION"), now_ms(), max));
+                eprintln!("{ENV}: every account's XML console goes to {path}");
+                crate::lock_log::note(&format!("XML log on: {path} (cap {max} bytes)"));
+                Some(Mutex::new(log))
+            }
             Err(e) => {
                 eprintln!("{ENV}: cannot open {path}: {e}");
                 None
@@ -42,17 +72,32 @@ fn file() -> Option<&'static Mutex<File>> {
     .as_ref()
 }
 
+/// One line and its newline in one write, under the cap; flushed by the OS
+/// on its own, so a crash loses nothing written so far.
+fn put(log: &mut Log, line: &str) {
+    let len = line.len() + 1;
+    let line = match room(log.written, len, log.max, log.truncated) {
+        Room::Write => line.to_owned(),
+        Room::Truncate => {
+            log.truncated = true;
+            truncated_line(now_ms(), log.max)
+        }
+        Room::Full => return,
+    };
+    if log.file.write_all(format!("{line}\n").as_bytes()).is_ok() {
+        log.written += line.len() as u64 + 1;
+    }
+}
+
 /// Whether the XML log is on: console windows then leave consoles on.
 pub(crate) fn active() -> bool {
     file().is_some()
 }
 
 fn write_line(line: &str) {
-    if let Some(f) = file() {
-        if let Ok(mut f) = f.lock() {
-            // A line and its newline in one write, flushed by the OS on its
-            // own: a crash loses nothing written so far.
-            let _ = f.write_all(format!("{line}\n").as_bytes());
+    if let Some(log) = file() {
+        if let Ok(mut log) = log.lock() {
+            put(&mut log, line);
         }
     }
 }
