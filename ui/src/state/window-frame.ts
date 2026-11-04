@@ -610,13 +610,13 @@ export function tauriWindowShell(): WindowShell {
  * (`getCurrentWindow()`), with neither of Tauri's events, which the
  * console's capability does not grant (src-tauri/capabilities/xml-console.json):
  * a maximise or a restore is the page's own `resize`, and nothing but the
- * main window's tiling would change the shell's word. No move by a finger,
- * which the shell starts for the main window's touches alone.
+ * main window's tiling would change the shell's word. A finger moves it as
+ * it does the main window: the shell keeps each window's touches
+ * (window_frame.rs `touch_window`, forge #82).
  */
 export function tauriConsoleWindowShell(win: Window = window): WindowShell {
     const shell: WindowShell = {
         ...tauriWindowShell(),
-        startTouchDragging: async () => undefined,
         onResized: (fn) => win.addEventListener('resize', () => fn()),
     };
     delete shell.onFrameState;

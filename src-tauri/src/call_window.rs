@@ -446,6 +446,9 @@ mod desk {
             Ok(window) => {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
+                // A finger moves it, the tile as the window, and resizes it
+                // only from its edges (Linux; forge #82).
+                crate::window_frame::touch_window(&window);
                 awake(CALLS.labels().len());
                 show(&window, showing);
                 Ok(label)

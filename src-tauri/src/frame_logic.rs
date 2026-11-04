@@ -142,6 +142,16 @@ pub fn draws_frame(csd: bool, transparent: bool, maximized: bool, fullscreen: bo
     csd && transparent && !maximized && !fullscreen && !tiled
 }
 
+/// Whether a touch's resize edges sit inside the drawn frame's shadow
+/// (`resize_edge`'s `frame`) on a window that floats (a touch starts no
+/// resize of a maximised or full-screen one): the main window's, as
+/// `draws_frame` has it. Any other window of the app's (a call's, an XML
+/// console's) is made without an alpha channel and has no shadow round it,
+/// its edges at its own border (forge #82).
+pub fn touch_frame(main: bool, csd: bool, transparent: bool, tiled: bool) -> bool {
+    main && draws_frame(csd, transparent, false, false, tiled)
+}
+
 /// The part of a `width`×`height` window that takes the pointer, as
 /// `(x, y, width, height)`: while the frame is drawn, the window and its
 /// resize edges, so a click on the rest of the shadow reaches what is
@@ -432,6 +442,14 @@ mod tests {
         assert!(!draws_frame(true, true, true, false, false), "maximised");
         assert!(!draws_frame(true, true, false, true, false), "full screen");
         assert!(!draws_frame(true, true, false, false, true), "tiled");
+    }
+
+    #[test]
+    fn a_touch_finds_the_frame_round_the_main_window_alone() {
+        assert!(touch_frame(true, true, true, false));
+        assert!(!touch_frame(true, true, true, true), "tiled");
+        assert!(!touch_frame(true, true, false, false), "no alpha channel");
+        assert!(!touch_frame(false, true, true, false), "a call or console window has no shadow");
     }
 
     #[test]

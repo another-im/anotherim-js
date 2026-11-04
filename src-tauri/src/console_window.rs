@@ -75,6 +75,8 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
                 crate::screen_protect::dress(&window);
                 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
                 crate::app::no_native_menu(&window);
+                // A finger on its title bar moves it, on its edges resizes it (Linux; forge #82).
+                crate::window_frame::touch_window(&window);
                 crate::window_frame::console_made(&window)
             }
             Err(err) => {

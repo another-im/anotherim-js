@@ -503,7 +503,7 @@ export class AimCallWindow extends LitElement {
         // The system moves the window from here; the shell puts it in its
         // corner once it rests (CallWindowPage, `call_window_snap`).
         p.dragging = true;
-        this.page.drag();
+        this.page.drag(e.pointerType === 'touch');
     };
 
     #up = (e: PointerEvent) => {
