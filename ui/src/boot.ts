@@ -256,7 +256,7 @@ export async function main(): Promise<void> {
     if (!beside) installOmemoModeReset(store);
     // The chat on screen as the phone locked opens again once the messages
     // are open (Android's silent reopen at the unlock, state/device-lock.ts).
-    if (notifications) reopenLockChat(store, activate);
+    if (notifications) reopenLockChat(store, (acc, jid) => notifications.reopen(acc, jid));
     // The Mac's shell posts a message's notice itself while this page is
     // throttled behind a hidden window, worded and muted as the page would
     // (state/notice-shell.ts, macos-8).

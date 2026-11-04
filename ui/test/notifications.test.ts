@@ -21,11 +21,14 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
-import { Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, type Alert, type Notifier } from '../src/state/notifications.js';
+import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, type Alert, type Notifier } from '../src/state/notifications.js';
 import { Store } from '../src/state/store.js';
 import { answerLists, chatRow, seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
+import { reopenLockChat, LOCK_CHAT } from '../src/state/device-lock.js';
 
 /*
  * Notices from the live session (state/notifications.ts): which `<Notify>`
@@ -266,6 +269,115 @@ describe('Notifications.activate: a notice clicked', () => {
         // A room with no row (not bookmarked here) opens by its address, as before.
         notifications.activate(WORK, 'other@rooms.example.net');
         expect(open).toHaveBeenLastCalledWith('other@rooms.example.net', WORK);
+    });
+
+    // The user, 2026-11-04: "when you press to the notifications from MUC in
+    // android - empty chat opens". A room's push names it as mod_apush
+    // writes it, nodeprepped (lower case); the bookmark keeps the room as it
+    // was typed. Matched case-sensitively the row was missed and a 1:1 with
+    // the room's address opened, empty.
+    it("opens a push's lower-cased room on the list's row typed in capitals", async () => {
+        const LOBBY = 'Lobby@Rooms.Example.net';
+        const { store, notifications } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: `${LOBBY}?join`, groupchat: true })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, LOBBY.toLowerCase());
+        expect(open).toHaveBeenLastCalledWith(`${LOBBY}?join`, WORK);
+        // the live session's notice names the row's own `?join` form
+        notifications.activate(WORK, `${LOBBY}?join`);
+        expect(open).toHaveBeenLastCalledWith(`${LOBBY}?join`, WORK);
+        // a room's private message stays the PM, its nick as it is
+        notifications.activate(WORK, `${LOBBY.toLowerCase()}/Mira K`);
+        expect(open).toHaveBeenLastCalledWith(`${LOBBY.toLowerCase()}/Mira K`, WORK);
+    });
+
+    it("opens the room's row, not a 1:1 row with the room's bare address left by an earlier tap", async () => {
+        const { store, notifications } = await wired({
+            [ANN]: [],
+            [WORK]: [chatRow({ jid: ROOM, groupchat: false }), chatRow({ jid: `${ROOM}?join`, groupchat: true })],
+        });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, ROOM);
+        expect(open).toHaveBeenLastCalledWith(`${ROOM}?join`, WORK);
+    });
+
+    it("a notice's tap that started the Android app is carried out, though the notifier is made inside the Notifications' own making (boot.ts)", async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        let pending = JSON.stringify({ acc: WORK, jid: ROOM });
+        const shell = fakeAndroidShell({
+            takeActivation: () => {
+                const was = pending;
+                pending = '';
+                return was;
+            },
+        });
+        // As boot.ts wires it: the click goes to the feature being made.
+        const activate = (acc: string, jid: string) => notifications?.activate(acc, jid);
+        const notifications = store.feature('notifications', (s) => new Notifications(s, new AndroidNotifier(shell, activate), () => false));
+        const begun = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        transport.answerSettings();
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ANN, WORK]);
+        await flush();
+        answerLists(transport, { [ANN]: [], [WORK]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        transport.answer('roster', 'get', []);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        expect(warn).not.toHaveBeenCalledWith('anotherim: the activation could not be read', expect.anything());
+        expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]);
+        delete androidCallbacks().__anotherActivate;
+    });
+
+    it('a tap the running page heard is taken from the shell, so a reloaded page does not carry it out again', () => {
+        let pending = '';
+        const shell = fakeAndroidShell({
+            takeActivation: () => {
+                const was = pending;
+                pending = '';
+                return was;
+            },
+        });
+        const opened: string[][] = [];
+        new AndroidNotifier(shell, (acc, jid) => void opened.push([acc, jid]));
+        // MainActivity keeps the tap for a page not up yet and tells a running one.
+        pending = JSON.stringify({ acc: WORK, jid: ROOM });
+        androidCallbacks().__anotherActivate!(WORK, ROOM);
+        expect(opened).toEqual([[WORK, ROOM]]);
+        expect(pending).toBe('');
+        delete androidCallbacks().__anotherActivate;
+    });
+
+    it("a notice's tap waiting for the messages to open wins over the chat that was open when the phone locked", async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const notifications = new Notifications(store, new Recorder(), () => false);
+        sessionStorage.setItem(LOCK_CHAT, JSON.stringify({ acc: WORK, jid: MIRA }));
+        const off = reopenLockChat(store, (acc, jid) => notifications.reopen(acc, jid));
+        const begun = store.begin();
+        notifications.activate(WORK, ROOM);
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        transport.answerSettings();
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ANN, WORK]);
+        await flush();
+        answerLists(transport, { [ANN]: [], [WORK]: [chatRow({ jid: MIRA }), chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        transport.answer('roster', 'get', []);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        off();
+        expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]);
     });
 
     it('a tap that started the app waits for the accounts and the chat list, then opens the row on its account', async () => {
