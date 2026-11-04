@@ -91,8 +91,8 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
 export interface PersonLine {
     kind: 'status' | 'seen' | 'state';
     text: string;
-    /** presenceTone's: 'good', 'recent', 'busy', 'bad', or '' for none. */
-    tone: '' | 'good' | 'recent' | 'busy' | 'bad';
+    /** presenceTone's: 'good', 'free', 'recent', 'busy', 'xa', 'bad', or '' for none. */
+    tone: '' | 'good' | 'free' | 'recent' | 'busy' | 'xa' | 'bad';
     /** Whether the presence dot leads the words. */
     dot: boolean;
     /** The last known presence, the session not sure of it yet (state/last-presence.ts): drawn dimmed. */

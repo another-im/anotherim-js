@@ -59,6 +59,8 @@ export type OnlineDevice = DeviceRow;
 /** The presence dot's colour for a tone (presenceTone's), as the chat list's dots have them. */
 const TONE_COLOUR: Record<string, string> = {
     good: 'var(--positive)',
+    free: 'var(--presence-chat)',
+    xa: 'var(--presence-xa)',
     recent: 'var(--presence-recent, var(--positive))',
     busy: 'var(--warning)',
     bad: 'var(--negative)',
@@ -349,6 +351,11 @@ export class AimContactInfo extends LitElement {
             }
 
             .line.tone-good {
+                color: var(--positive);
+            }
+
+            /* The words green as Online's; the dot has its lighter one (#73). */
+            .line.tone-free {
                 color: var(--positive);
             }
 

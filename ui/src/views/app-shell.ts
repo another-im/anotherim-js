@@ -16,6 +16,7 @@ import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from '../state/requests.js';
 import { withPmRow } from '../state/muc-pm.js';
 import { withGatewayRow } from '../state/gateway-contacts.js';
+import { withCardRow } from '../state/content.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
@@ -379,7 +380,12 @@ export class AimAppShell extends LitElement {
         const requests = subscriptionRequests(this.store);
         const chats = this.#withRequests(
             // A gateway's listed chat opened before its first message: drawn by the gateway's name (state/gateway-contacts.ts).
-            withGatewayRow(this.store, withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat), s.activeAccount, s.openChat),
+            withCardRow(
+                this.store,
+                withGatewayRow(this.store, withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat), s.activeAccount, s.openChat),
+                s.activeAccount,
+                s.openChat,
+            ),
             s.activeAccount,
             requests.rows(s.activeAccount),
             requests.accepted(s.activeAccount),

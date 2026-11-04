@@ -28,6 +28,10 @@ export const presenceTones = css`
         background: var(--positive) !important;
     }
 
+    .dot--free {
+        background: var(--presence-chat) !important;
+    }
+
     .dot--recent {
         background: var(--presence-recent) !important;
     }
@@ -38,6 +42,13 @@ export const presenceTones = css`
 
     .dot--bad {
         background: var(--negative) !important;
+    }
+
+    /* Extended away: a ring, its hole what is behind the dot (or the
+       colour a dot on a picture sets as --dot-hole). */
+    .dot--xa {
+        background: var(--dot-hole, transparent) !important;
+        box-shadow: inset 0 0 0 2px var(--presence-xa);
     }
 `;
 
@@ -52,6 +63,7 @@ export const chatRowStyles = css`
         border-radius: 50%;
         border: 2px solid var(--surface);
         background: var(--text-dim);
+        --dot-hole: var(--surface);
     }
 
     ${presenceTones}

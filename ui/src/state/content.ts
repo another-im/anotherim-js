@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { Message } from '../protocol/model.js';
+import { chatAcc, type ChatEntry, type Message } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -14,7 +14,7 @@ import type { Store } from './store.js';
 export type CardAction =
     | { action: 'vote'; choices: number[] }
     | { action: 'close-poll' }
-    | { action: 'open-chat'; jid: string }
+    | { action: 'open-chat'; jid: string; name?: string }
     | { action: 'add-contact'; text: string }
     | { action: 'copy'; text: string };
 
@@ -48,6 +48,9 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             return;
         }
         case 'open-chat':
+            // Someone we have no chat with yet (#72): drawn by the card's
+            // name until the first message gives the chat a row of its own.
+            cardChats(store).set(acc, a.jid, a.name ?? '');
             await store.openChat(a.jid, acc);
             return;
         case 'add-contact':
@@ -57,6 +60,57 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             await store.ui.copy(a.text);
             return;
     }
+}
+
+/**
+ * The chats a card's Message opened, by account and JID, with the name the
+ * card gave: a shared contact who is neither in the roster nor in the list
+ * has no row, and with no row the chat pane drew its empty screen (#72).
+ * Nothing is added to the roster for it.
+ */
+export class CardChats {
+    readonly #names = new Map<string, string>();
+
+    set(acc: string, jid: string, name: string): void {
+        this.#names.set(`${acc}\n${jid}`, name);
+    }
+
+    /** The card's name for the chat, or undefined when no card opened it. */
+    name(acc: string, jid: string): string | undefined {
+        return this.#names.get(`${acc}\n${jid}`);
+    }
+}
+
+export function cardChats(store: Store): CardChats {
+    return store.feature('card-chats', () => new CardChats());
+}
+
+/**
+ * The list with a row for the open chat when a card opened it and the
+ * backend has none yet: the chat pane draws it, and the first message
+ * makes the row real (as `withGatewayRow` does for a gateway's chat).
+ */
+export function withCardRow(store: Store, chats: ChatEntry[], acc: string, openChat: string): ChatEntry[] {
+    if (!acc || !openChat || !store.hasFeature('card-chats')) return chats;
+    if (chats.some((c) => c.jid === openChat && chatAcc(c, acc) === acc)) return chats;
+    const name = cardChats(store).name(acc, openChat);
+    if (name === undefined) return chats;
+    const row: ChatEntry = {
+        acc,
+        jid: openChat,
+        name,
+        groupchat: false,
+        kind: 'chat',
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: false,
+        groups: [],
+        source: 'free',
+        pinned: 0,
+    };
+    return [...chats, row];
 }
 
 /**

@@ -676,9 +676,9 @@ describe('the row indicators', () => {
         expect(tickStatus({ ...base, server_status: '', remote_status: 'delivered' })).toBe('delivered');
         expect(tickStatus({ ...base, server_status: '', remote_status: 'read' })).toBe('read');
         expect(presenceTone('available')).toBe('good');
-        expect(presenceTone('chat')).toBe('good');
+        expect(presenceTone('chat')).toBe('free');
         expect(presenceTone('away')).toBe('busy');
-        expect(presenceTone('xa')).toBe('bad');
+        expect(presenceTone('xa')).toBe('xa');
         expect(presenceTone('recent')).toBe('recent');
         expect(presenceTone('dnd')).toBe('bad');
         expect(presenceTone('')).toBe('');

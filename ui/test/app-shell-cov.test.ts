@@ -4,6 +4,8 @@ import { details } from '../src/state/details.js';
 import { connectivity } from '../src/state/connectivity.js';
 import { dismissTopLayer } from '../src/state/shell.js';
 import { AimAppShell } from '../src/views/app-shell.js';
+import { cardAction } from '../src/state/content.js';
+import type { Message } from '../src/protocol/model.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -111,6 +113,23 @@ describe('the chat list’s and the chat’s requests to the window', () => {
         store.ui.cancelDialog();
         store.ui.closeKind('media-viewer');
         await flush();
+    });
+});
+
+describe('a contact card’s Message for someone with no chat (#72)', () => {
+    it('opens a chat with them, drawn by the card’s name, not the empty screen; nothing goes into the roster', async () => {
+        const { store, shell, root, transport } = await mounted();
+        const card = { timestamp: 9, from: REED, body: '', content: { type: 'contact', jid: 'lena@example.org', name: 'Lena' } } as unknown as Message;
+        void cardAction(store, ACC, REED, card, { action: 'open-chat', jid: 'lena@example.org', name: 'Lena' });
+        await settle(shell);
+        const view = root.querySelector('aim-chat-view')!;
+        expect(view.chat).toMatchObject({ acc: ACC, jid: 'lena@example.org', name: 'Lena', source: 'free' });
+        expect(transport.calls('roster', 'add')).toHaveLength(0);
+
+        // A chat the list already has is drawn by its own row.
+        void cardAction(store, ACC, REED, card, { action: 'open-chat', jid: REED, name: 'Someone else' });
+        await settle(shell);
+        expect(view.chat).toMatchObject({ jid: REED, name: 'Reed' });
     });
 });
 

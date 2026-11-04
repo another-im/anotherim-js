@@ -338,6 +338,10 @@ export class AimPreferences extends LitElement {
                 background: var(--positive);
             }
 
+            .account-row .dot--free {
+                background: var(--presence-chat);
+            }
+
             .account-row .dot--recent {
                 background: var(--presence-recent, var(--positive));
             }
@@ -348,6 +352,11 @@ export class AimPreferences extends LitElement {
 
             .account-row .dot--bad {
                 background: var(--negative);
+            }
+
+            .account-row .dot--xa {
+                background: var(--background);
+                box-shadow: inset 0 0 0 2px var(--presence-xa);
             }
 
             .delivery--warn .sub {
@@ -578,7 +587,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),

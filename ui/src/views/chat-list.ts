@@ -466,6 +466,16 @@ export class AimChatList extends LitElement {
                 color: var(--positive);
             }
 
+            /* The words keep the colours they had before the dots took a
+               tone per show (#73): free to chat green, extended away red. */
+            .heading .presence--free {
+                color: var(--positive);
+            }
+
+            .heading .presence--xa {
+                color: var(--negative);
+            }
+
             .heading .presence--busy {
                 color: var(--warning);
             }

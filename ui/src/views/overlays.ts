@@ -177,6 +177,10 @@ export class AimOverlays extends LitElement {
                 background: var(--positive);
             }
 
+            .menu .icon-slot .dot--free {
+                background: var(--presence-chat);
+            }
+
             .menu .icon-slot .dot--recent {
                 background: var(--presence-recent, var(--positive));
             }
@@ -187,6 +191,11 @@ export class AimOverlays extends LitElement {
 
             .menu .icon-slot .dot--bad {
                 background: var(--negative);
+            }
+
+            .menu .icon-slot .dot--xa {
+                background: var(--surface);
+                box-shadow: inset 0 0 0 2px var(--presence-xa);
             }
 
             /* The label over a dim second line (an account's status). */

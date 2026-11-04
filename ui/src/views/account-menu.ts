@@ -184,7 +184,7 @@ import './sheets/disco-browser.js';
  * account menu's Disconnect being the app's one offline mode (2026-11-02);
  * `off` words it otherwise, as Settings does beside its Enable account.
  */
-export function accountLine(store: Store, acc: string, off = t('Disconnected')): { text: string; tone: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle' } {
+export function accountLine(store: Store, acc: string, off = t('Disconnected')): { text: string; tone: '' | 'good' | 'free' | 'recent' | 'busy' | 'xa' | 'bad' | 'idle' } {
     const a = accountsState(store);
     const state = a.connState(acc);
     const enabled = a.enabled(acc);
