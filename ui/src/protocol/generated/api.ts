@@ -1913,6 +1913,8 @@ export type OmemoRoomStatus = {
     reasons: string[];
     /** The members the last send left out, or who stopped it when it reached no other member (as <MembersUnreachable> told); empty once a message has gone out to every member. */
     unreachable: OmemoUnreachableMember[];
+    /** Since 1.2.0-rc2. Whether the send `unreachable` names went to every other member (true: they alone did not get it, as <MembersUnreachable> -sent true told and the row's `omemo_left_out` says) or was not sent (false: they stopped it, the row failed with reason `encrypt`); false when `unreachable` is empty. */
+    unreachable_sent: boolean;
 };
 
 /** One device of a peer with its trust. Identity, pin and trust are the device's, one each whichever OMEMO version it speaks: a device on both is verified once. Other fields may arrive, as strings. */
