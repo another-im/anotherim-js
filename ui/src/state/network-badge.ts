@@ -4,11 +4,14 @@ import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { NETWORK_BADGES, showNetworkBadges } from './preferences.js';
 
 /**
- * The network a contact lives on when it is not XMPP: the small mark at
- * the top left of their picture, opposite the presence dot (the user,
- * 2026-10-25: "we need small telegram logo in top left corner (in oppose
- * to status circle) - but not only telegram - if this contact is from
- * foreign network - show its network logo. option, enabled by default").
+ * The network a contact lives on when it is not XMPP: the small mark on
+ * their picture where the presence dot sits, at its size, in the dot's
+ * place (the user, 2026-10-25: "small telegram logo ... but not only
+ * telegram - if this contact is from foreign network - show its network
+ * logo. option, enabled by default"; 2026-11-04: "move the network badge
+ * to the same place where the online indicator is, and it should be same
+ * size", "use network badges instead of status" -- Telegram tells a
+ * contact's online only when their privacy allows it, so most read offline).
  *
  * Told by the gateway the chat goes through (state/gateway-chat.ts): its
  * XEP-0030 `gateway` identity's type, as the registry and the bridges

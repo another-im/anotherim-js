@@ -3753,27 +3753,29 @@ def gateway_screens(theme, width=1100):
 
 SCREENS += gateway_screens('night') + gateway_screens('day') + gateway_screens('night', 380) + gateway_screens('day', 380)
 
-# The network's mark on a gateway contact's picture, at its top left
-# opposite the status dot (state/network-badge.ts; the user, 2026-10-25:
-# "we need small telegram logo in top left corner (in oppose to status
-# circle) - but not only telegram - if this contact is from foreign network
-# - show its network logo. option, enabled by default. nearby status circle
-# in settings"): the chat list, the chat's header, the contact's card, the
-# Contacts window, and the switch under Show status dots.
+# The network's mark on a gateway contact's picture, where the status dot
+# sits and at its size, in the dot's place on the chat list
+# (state/network-badge.ts; the user, 2026-10-25: "small telegram logo ...
+# not only telegram - if this contact is from foreign network - show its
+# network logo. option, enabled by default. nearby status circle in
+# settings"; 2026-11-04: "move the network badge to the same place where the
+# online indicator is, and it should be same size", "use network badges
+# instead of status"): the chat list, the chat's header, the contact's
+# card, the Contacts window, and the switch under Show status dots.
 TG_FACE = f"[...{LIST}.querySelectorAll('.face')].find((f) => f.querySelector('aim-avatar').jid === '{TG_PEER}')"
 NET = "(a) => a.shadowRoot.querySelector('.net')"
-BADGE_AT_TOP_LEFT = f"""(a) => {{ const n = ({NET})(a); if (!n) return false; const r = a.getBoundingClientRect(); const b = n.getBoundingClientRect(); return b.width >= 13 && b.width <= 25 && Math.abs(b.width - b.height) < 0.5 && b.left - r.left >= -1.5 && b.top - r.top >= -1.5 && b.left + b.width / 2 < r.left + r.width * 0.25 && b.top + b.height / 2 < r.top + r.height * 0.25; }}"""
+BADGE_AT_BOTTOM_RIGHT = f"""(a) => {{ const n = ({NET})(a); if (!n) return false; const r = a.getBoundingClientRect(); const b = n.getBoundingClientRect(); return b.width >= 11.5 && b.width <= 25 && Math.abs(b.width - b.height) < 0.5 && r.right - b.right >= -1.5 && r.bottom - b.bottom >= -1.5 && b.left + b.width / 2 > r.left + r.width * 0.75 && b.top + b.height / 2 > r.top + r.height * 0.75; }}"""
 def network_badge_screens(theme, width=1100):
     phone = ' phone' if width < 600 else ''
     out = [
         (f'network badge list {theme}{phone}', width, 720, [
             f"anotherim.store.settings.set('network_badges', '1')",
-            # The mock's rows carry no presence: Mari online, so her dot is drawn beside the badge.
+            # The mock's rows carry no presence: Mari online, and still her row wears the badge, no dot.
             f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
-            ('her status dot is drawn', f"!!({TG_FACE}).querySelector('.dot')"),
+            ('no status dot on her row: the badge stands in its place', f"!({TG_FACE}).querySelector('.dot')"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ("the Telegram contact's row wears Telegram's mark at the picture's top left", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
-            ('it and the status dot sit in opposite corners, apart', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot'); if (!d) return true; const b = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const r = d.getBoundingClientRect(); return b.right < r.left && b.bottom < r.top; }})()"),
+            ("the Telegram contact's row wears Telegram's mark at the picture's bottom right, the dot's corner", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_BOTTOM_RIGHT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
+            ("it is the dot's size (12px) and sits where the dot sits (-1px off the face's bottom right)", f"(() => {{ const f = {TG_FACE}; const b = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const fb = f.querySelector('aim-avatar').getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && Math.abs(b.height - 12) <= 0.5 && fb.right - b.right >= -1.5 && fb.right - b.right <= 0.5 && fb.bottom - b.bottom >= -1.5 && fb.bottom - b.bottom <= 0.5; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
         ], '', None, theme),
     ]
@@ -3783,18 +3785,18 @@ def network_badge_screens(theme, width=1100):
         (f'network badge chat {theme}', width, 720, [
             f"anotherim.store.openChat('{TG_PEER}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ("the chat header's picture wears it too", f"({BADGE_AT_TOP_LEFT})({CHAT}.querySelector('.who-button aim-avatar'))"),
+            ("the chat header's picture wears it too", f"({BADGE_AT_BOTTOM_RIGHT})({CHAT}.querySelector('.who-button aim-avatar'))"),
             ("the pictures beside the messages wear none", f"[...{CHAT}.querySelectorAll('aim-message-row')].every((r) => [...r.shadowRoot.querySelectorAll('aim-avatar')].every((a) => !({NET})(a)))"),
         ], '', None, theme),
         (f'network badge contact info {theme}', width, 720, [
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
             "",
-            ("the card's big picture wears it, scaled up", f"(() => {{ const a = {CI}.querySelector('.head aim-avatar'); return ({BADGE_AT_TOP_LEFT})(a) && ({NET})(a).getBoundingClientRect().width >= 20; }})()"),
+            ("the card's big picture wears it, scaled up", f"(() => {{ const a = {CI}.querySelector('.head aim-avatar'); return ({BADGE_AT_BOTTOM_RIGHT})(a) && ({NET})(a).getBoundingClientRect().width >= 20; }})()"),
         ], '', None, theme),
         (f'network badge contacts {theme}', width, 720, [
             "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
             "",
-            ("the Contacts window's row wears it", f"(() => {{ const a = [...{CB}.querySelectorAll('aim-avatar')].find((x) => x.jid === '{TG_PEER}'); return !!a && ({BADGE_AT_TOP_LEFT})(a); }})()"),
+            ("the Contacts window's row wears it", f"(() => {{ const a = [...{CB}.querySelectorAll('aim-avatar')].find((x) => x.jid === '{TG_PEER}'); return !!a && ({BADGE_AT_BOTTOM_RIGHT})(a); }})()"),
         ], '', None, theme),
         (f'network badge setting {theme}', width, 720, [
             "anotherim.store.ui.open('preferences', { section: 'chats' })",

@@ -190,9 +190,10 @@ export const USE_TAGS = 'use_tags';
 /**
  * The network's mark on the picture of a contact who lives on another
  * network through a gateway -- Telegram's plane, Matrix's bracketed m --
- * at its top left, opposite the presence dot (state/network-badge.ts; the
+ * in the presence dot's place and at its size (state/network-badge.ts; the
  * user, 2026-10-25: "option, enabled by default. nearby status circle in
- * settings"): `1` (the default) draws it, `0` leaves the pictures bare.
+ * settings"): `1` (the default) draws it, `0` leaves the pictures bare and
+ * the row's dot comes back.
  */
 export const NETWORK_BADGES = 'network_badges';
 /**

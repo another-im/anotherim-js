@@ -112,15 +112,18 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
-    it("sits at the picture's top left, opposite the presence dot", () => {
+    it("sits where the presence dot sits, at its size: the bottom right, 12px with the dot's 2px ring", () => {
+        // The user, 2026-11-04: "move the network badge to the same place where
+        // the online indicator is, and it should be same size".
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(rule).toMatch(/position: absolute/);
-        expect(rule).toMatch(/left: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
-        expect(rule).toMatch(/top: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
-        expect(rule).not.toMatch(/right|bottom/);
-        // No edge: one in the surface colour read as a dark ring on the chat list.
-        expect(rule).not.toMatch(/border:/);
+        expect(rule).toMatch(/right: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
+        expect(rule).toMatch(/bottom: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
+        expect(rule).not.toMatch(/\bleft:|\btop:/);
+        expect(rule).toMatch(/--nb: var\(--badge-size, clamp\(12px, calc\(var\(--size, var\(--avatar\)\) \* 0\.3\), 24px\)\)/);
+        expect(rule).toMatch(/border: 2px solid var\(--surface\)/);
+        expect(rule).toMatch(/box-sizing: border-box/);
     });
 
     it('marks a bridged room as a room, and an occupant by the real JID the room gives', async () => {
@@ -174,7 +177,7 @@ describe('Show network badges', () => {
         el.remove();
     });
 
-    it("badges a Telegram contact's row in the chat list beside its presence dot", async () => {
+    it("badges a Telegram contact's row in the chat list in the presence dot's place, and no dot", async () => {
         const { store } = await withGateways([
             chatRow({ jid: TG, name: 'Tom', presence: 'available', last_activity: 2 }),
             chatRow({ jid: 'bob@another.im', name: 'Bob', presence: 'available', last_activity: 1 }),
@@ -197,14 +200,26 @@ describe('Show network badges', () => {
         await tom!.updateComplete;
         await bob!.updateComplete;
         expect(badgeOf(tom!)!.getAttribute('aria-label')).toBe('Telegram contact');
-        expect(faces[0]!.querySelector('.dot')).not.toBeNull();
+        // Tom is online, yet his row shows the badge instead of a dot (the
+        // user, 2026-11-04: "use network badges instead of status"); Bob's
+        // row keeps its dot.
+        expect(faces[0]!.querySelector('.dot')).toBeNull();
+        expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         expect(badgeOf(bob!)).toBeNull();
         // The two switches are apart: no dots, the badge stays.
         store.settings.set(STATUS_DOTS, '0');
         await list.updateComplete;
         await tom!.updateComplete;
         expect(faces[0]!.querySelector('.dot')).toBeNull();
+        expect(faces[1]!.querySelector('.dot')).toBeNull();
         expect(badgeOf(tom!)).not.toBeNull();
+        // Badges off: Tom's dot comes back.
+        store.settings.set(STATUS_DOTS, '1');
+        store.settings.set(NETWORK_BADGES, '0');
+        await list.updateComplete;
+        await tom!.updateComplete;
+        expect(badgeOf(tom!)).toBeNull();
+        expect(faces[0]!.querySelector('.dot')).not.toBeNull();
         list.remove();
     });
 

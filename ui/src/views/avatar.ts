@@ -122,32 +122,36 @@ export class AimAvatar extends LitElement {
             }
 
             /* The network a contact lives on, through a gateway: its mark on
-               a disc of its colour at the top left, opposite the presence
-               dot at the bottom right, with no edge (the user, 2026-10-25:
-               "the telegram icon have strange dark border. looks awful": an
-               edge in the surface's colour read as a dark ring on the chat
-               list, whose ground is not the surface). 16px on the chat list's
-               40px faces, kept between 14px and 24px; centred on the round
-               picture's edge at 45 degrees (0.1464 of the picture in from
-               the corner), as far out as the dot's -1px on a small one. */
+               a disc of its colour where the presence dot sits and at its
+               size, the bottom right, 12px with the dot's 2px ring of the
+               surface on the chat list's 40px faces (the user, 2026-11-04:
+               "move the network badge to the same place where the online
+               indicator is, and it should be same size", and a gateway
+               contact's row wears it instead of the dot; this supersedes
+               2026-10-25's top-left corner). Bigger faces scale it up to
+               24px; centred on the round picture's edge at 45 degrees
+               (0.1464 of the picture in from the corner), as far out as the
+               dot's -1px on a small one. */
             .net {
-                --nb: var(--badge-size, clamp(14px, calc(var(--size, var(--avatar)) * 0.4), 24px));
+                --nb: var(--badge-size, clamp(12px, calc(var(--size, var(--avatar)) * 0.3), 24px));
                 position: absolute;
-                left: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
-                top: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                right: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                bottom: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
                 width: var(--nb);
                 height: var(--nb);
+                box-sizing: border-box;
                 border-radius: 50%;
+                border: 2px solid var(--surface);
                 background: var(--net);
                 display: grid;
                 place-items: center;
             }
             .net svg {
-                width: 80%;
-                height: 80%;
+                width: 100%;
+                height: 100%;
                 fill: none;
                 stroke: #fff;
-                stroke-width: 1.6;
+                stroke-width: 2.2;
                 stroke-linecap: round;
                 stroke-linejoin: round;
             }
