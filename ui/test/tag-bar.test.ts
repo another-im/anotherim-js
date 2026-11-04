@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { USE_TAGS } from '../src/state/preferences.js';
-import { tags, tagUnread } from '../src/state/tags.js';
+import { TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
 import { fakeBackend } from './fake-transport.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -65,10 +65,14 @@ async function editor(overlays: AimOverlays): Promise<AimTagEditorSheet> {
 }
 
 describe('the tag bar', () => {
-    it('is out by default, has no button in the header, and goes while "Use tags" is off', async () => {
+    it('is out by default, has a folder button in the search row, and goes while "Use tags" is off', async () => {
         const { store, list } = await opened();
-        // The user, 2026-11-03: "Remove "tag" button - add "Use tags" to Appearance in Settings".
-        expect(root(list).querySelector('.tags-toggle')).toBeNull();
+        // The user, 2026-11-03: "Remove "tag" button - add "Use tags" to Appearance in Settings";
+        // 2026-11-04: "before filter button please add the tags icon, which may appear as folder".
+        const button = root(list).querySelector<HTMLButtonElement>('.search-row .tags-toggle')!;
+        expect(button).not.toBeNull();
+        expect(button.nextElementSibling?.classList.contains('sort')).toBe(true);
+        expect(button.querySelector('svg path')?.getAttribute('d')?.startsWith('M20 20a2 2 0 0 0 2-2V8')).toBe(true);
         const b = (await bar(list))!;
         expect(b).not.toBeNull();
         expect([...root(b).querySelectorAll('.tab')].map((x) => x.textContent!.trim().replace(/\s+\d+$/, ''))).toEqual([
@@ -82,6 +86,32 @@ describe('the tag bar', () => {
         expect(await bar(list)).toBeNull();
         store.settings.set(USE_TAGS, '1');
         expect(await bar(list)).not.toBeNull();
+        // The button is only drawn while "Use tags" is on.
+        store.settings.set(USE_TAGS, '0');
+        await list.updateComplete;
+        expect(root(list).querySelector('.search-row .tags-toggle')).toBeNull();
+        store.settings.set(USE_TAGS, '1');
+    });
+
+    it('the folder button puts the bar away and out again, remembered as a setting, and no tag narrows the list meanwhile', async () => {
+        const { store, list } = await opened();
+        const button = () => root(list).querySelector<HTMLButtonElement>('.search-row .tags-toggle')!;
+        await list.updateComplete;
+        expect(button().getAttribute('aria-pressed')).toBe('true');
+        expect(await bar(list)).not.toBeNull();
+        tags(store).select(tags(store).custom.find((tag) => tag.name === 'Work')!.id);
+        expect(Object.keys(tags(store).filter).length).toBeGreaterThan(0);
+        button().click();
+        expect(store.settings.get(TAGS_BAR)).toBe('0');
+        expect(tags(store).barShown).toBe(false);
+        expect(tags(store).filter).toEqual({});
+        await list.updateComplete;
+        expect(button().getAttribute('aria-pressed')).toBe('false');
+        expect(await bar(list)).toBeNull();
+        button().click();
+        expect(store.settings.get(TAGS_BAR)).toBe('1');
+        expect(await bar(list)).not.toBeNull();
+        expect(Object.keys(tags(store).filter).length).toBeGreaterThan(0);
     });
 
     it('All chats keeps New tag… in its menu, so a first tag is made without the old button', async () => {
@@ -268,7 +298,8 @@ describe('the tag in front', () => {
         t.select('t0badcafe');
         transport.answer('tags', 'list', listed);
         transport.answer('tags', 'active', 'all');
-        transport.answer('setting', 'get', '1');
+        // "Use tags" and the bar's place (TAGS_BAR) are read together.
+        transport.answerSettings(() => '1');
         await read;
         expect(t.active).toBe('t0badcafe');
     });

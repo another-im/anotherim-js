@@ -4,6 +4,9 @@ import { t } from '../i18n/index.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
 import { USE_TAGS, useTags } from './preferences.js';
+
+/** The installation setting that says whether the chat list's tag bar is out: '1' out (the default), '0' away. Not synced. */
+export const TAGS_BAR = 'ui_tags_bar';
 import { onStoreOpen, type Store } from './store.js';
 import { tagMatches } from './tag-filter.js';
 
@@ -56,7 +59,7 @@ export class Tags extends Observable {
             this.changed();
         });
         store.settings.subscribe((key) => {
-            if (key === USE_TAGS) this.changed();
+            if (key === USE_TAGS || key === TAGS_BAR) this.changed();
         });
     }
 
@@ -76,9 +79,20 @@ export class Tags extends Observable {
         return this.#list.filter((tag) => !tag.builtin);
     }
 
-    /** Whether the tag bar is out: Settings' "Use tags" (USE_TAGS). */
+    /**
+     * Whether the tag bar is out: Settings' "Use tags" (USE_TAGS) is on and
+     * the folder button beside the search box has not put it away (TAGS_BAR,
+     * this installation's; the user, 2026-11-04). While it is away no tag
+     * narrows the list.
+     */
     get barShown(): boolean {
-        return useTags(this.#store);
+        return useTags(this.#store) && this.#store.settings.get(TAGS_BAR, '1') !== '0';
+    }
+
+    /** Put the bar out or away; kept for the next start. */
+    setBarShown(on: boolean): void {
+        this.#store.settings.set(TAGS_BAR, on ? '1' : '0');
+        this.changed();
     }
 
     /**
@@ -101,7 +115,7 @@ export class Tags extends Observable {
         return this.barShown ? this.activeTag.filter : {};
     }
 
-    /** Read the list, the active id and "Use tags": what the store-open hook runs. */
+    /** Read the list, the active id, "Use tags" and the bar's place: what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { wire } = this.#store.api;
         const gen = ++this.#gen;
@@ -109,6 +123,7 @@ export class Tags extends Observable {
             wire.tags.list<unknown>({}),
             wire.tags.active<unknown>({}),
             this.#store.settings.read(USE_TAGS).catch(() => ''),
+            this.#store.settings.read(TAGS_BAR).catch(() => ''),
         ]);
         if (this.#listAt < gen) this.#list = tagList(list);
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;

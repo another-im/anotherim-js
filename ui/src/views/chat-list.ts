@@ -20,7 +20,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
+import { STATUS_DOTS, preferences, showStatusDots, useTags } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -482,6 +482,11 @@ export class AimChatList extends LitElement {
             .search-row .search-box {
                 flex: 1 1 auto;
                 min-width: 0;
+            }
+
+            /* The tags button (a folder, the user's word of 2026-11-04) lit while the tag bar is out. */
+            .search-row .tags-toggle[aria-pressed='true'] {
+                color: var(--accent);
             }
 
             .search-box {
@@ -1083,6 +1088,16 @@ export class AimChatList extends LitElement {
                             @blur=${this.#searchBlur}
                         />
                     </div>
+                    ${this.store && this.acc && useTags(this.store)
+                        ? html`<button
+                              class="tool tags-toggle"
+                              title=${t('Tags')}
+                              aria-pressed=${tags(this.store).barShown ? 'true' : 'false'}
+                              @click=${this.#toggleTags}
+                          >
+                              ${icon('folder', 20)}<span class="sr-only">${t('Tags')}</span>
+                          </button>`
+                        : nothing}
                     ${this.store
                         ? html`<button class="tool sort" title=${t('Sort chats')} @click=${this.#sortMenu}>
                               ${icon('sortLines', 22)}<span class="sr-only">${t('Sort chats')}</span>
@@ -1409,10 +1424,17 @@ export class AimChatList extends LitElement {
         return !this.acc || this.barShown || this.searching || this.filter !== '';
     }
 
-    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), and there is an account to list. */
+    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), the folder button has it out, and there is an account to list. */
     get #tagsShown(): boolean {
         return !!this.store && !!this.acc && tags(this.store).barShown;
     }
+
+    /** The tags button: the tag bar out or away, as the glass does the search row; kept for the next start. */
+    #toggleTags = () => {
+        if (!this.store) return;
+        const ctl = tags(this.store);
+        ctl.setBarShown(!ctl.barShown);
+    };
 
     #openSearch = async () => {
         const show = !this.#searchShown;
