@@ -1,15 +1,21 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { ownPresence } from '../src/state/own-presence.js';
+import { accountsState } from '../src/state/accounts.js';
 import '../src/views/presence-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 
-async function mounted() {
+async function mounted(disconnected = false) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    if (disconnected) {
+        // Held offline by Disconnect: known to libtacky, not enabled.
+        vi.spyOn(accountsState(store), 'known').mockReturnValue(true);
+        vi.spyOn(accountsState(store), 'enabled').mockReturnValue(false);
+    }
     const el = document.createElement('aim-presence-sheet');
     el.store = store;
     el.acc = ACC;
@@ -19,7 +25,7 @@ async function mounted() {
 }
 
 describe('the presence sheet (PresencePopover.qml)', () => {
-    it('gives each of the five shows a dot of its own (#73)', async () => {
+    it('gives each of the five shows a dot of its own (#73), and Offline the dim one of no presence', async () => {
         const { el, root } = await mounted();
         const dots = [...root().querySelectorAll('.show')].map((b) => [b.getAttribute('data-show'), b.querySelector('.dot')!.className]);
         expect(dots).toEqual([
@@ -28,7 +34,9 @@ describe('the presence sheet (PresencePopover.qml)', () => {
             ['away', 'dot dot--busy'],
             ['xa', 'dot dot--xa'],
             ['dnd', 'dot dot--bad'],
+            ['offline', 'dot dot--off'],
         ]);
+        expect(root().querySelector('.show[data-show="offline"]')!.textContent).toContain('Offline');
         el.remove();
     });
 
@@ -40,7 +48,7 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         await flush();
         await el.updateComplete;
         const checked = () => [...root().querySelectorAll('.show[aria-checked="true"]')].map((b) => b.getAttribute('data-show'));
-        expect(root().querySelectorAll('.show')).toHaveLength(5);
+        expect(root().querySelectorAll('.show')).toHaveLength(6);
         expect(checked()).toEqual(['away']);
         expect(root().querySelector<HTMLInputElement>('#presence-status')!.value).toBe('brb');
         expect(root().querySelector('.show[data-show="dnd"]')!.textContent).toContain('Do not disturb');
@@ -132,6 +140,51 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         await flush();
         await el.updateComplete;
         expect(root().querySelector('.clear-status')).toBeNull();
+        el.remove();
+    });
+
+    it('Offline disconnects the account, as the aux menu\'s Disconnect, and publishes nothing', async () => {
+        const { transport, store, el, root } = await mounted();
+        transport.answer('presence', 'own', { show: 'available', status: 'here', priority: 0 });
+        await flush();
+        await el.updateComplete;
+        const down = vi.spyOn(accountsState(store), 'disconnect').mockImplementation(() => undefined);
+        root().querySelector<HTMLButtonElement>('.show[data-show="offline"]')!.click();
+        await el.updateComplete;
+        expect(root().querySelector('.show[aria-checked="true"]')!.getAttribute('data-show')).toBe('offline');
+        // Nothing to clear on an account going down; the text stays as it is.
+        expect(root().querySelector('.clear-status')).toBeNull();
+        expect(root().querySelector<HTMLInputElement>('#presence-status')!.value).toBe('here');
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(down).toHaveBeenCalledWith(ACC);
+        expect(closed).toBe(1);
+        expect(transport.calls('presence', 'set')).toHaveLength(0);
+        expect(transport.calls('status', 'set')).toHaveLength(0);
+        el.remove();
+    });
+
+    it('ticks Offline while the account is disconnected, and any other show connects it first', async () => {
+        const { store, el, root } = await mounted(true);
+        expect(root().querySelector('.show[aria-checked="true"]')!.getAttribute('data-show')).toBe('offline');
+        const accounts = accountsState(store);
+        const down = vi.spyOn(accounts, 'disconnect');
+        const up = vi.spyOn(accounts, 'reconnect').mockResolvedValue(true);
+        // Offline again on a disconnected account: nothing to do but close.
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(down).not.toHaveBeenCalled();
+        expect(closed).toBe(1);
+        // Away: own-presence.ts `#shown` reconnects, the one path for it.
+        root().querySelector<HTMLButtonElement>('.show[data-show="away"]')!.click();
+        await el.updateComplete;
+        root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(up).toHaveBeenCalledWith(ACC);
         el.remove();
     });
 
