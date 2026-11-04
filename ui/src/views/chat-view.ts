@@ -770,8 +770,11 @@ export class AimChatView extends LitElement {
                 color: var(--negative);
             }
 
+            /* Extended away, and last seen over a day ago: the words red
+               as before (the status-line policy); only the dot is the
+               orange ring (#73). */
             .presence--xa {
-                color: var(--presence-xa);
+                color: var(--negative);
             }
 
             /* The devices popover: under the name, on hover or focus of the

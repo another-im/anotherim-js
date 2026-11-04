@@ -354,8 +354,9 @@ export class AimContactInfo extends LitElement {
                 color: var(--positive);
             }
 
+            /* The words green as Online's; the dot has its lighter one (#73). */
             .line.tone-free {
-                color: var(--presence-chat);
+                color: var(--positive);
             }
 
             .line.tone-recent {

@@ -16,6 +16,9 @@ import type { AimContactInfo } from '../src/views/contact-info.js';
 import { deviceName } from '../src/views/device-rows.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
 import { chatRow, seededStore } from './seeded-store.js';
+import { AimChatView as ChatViewClass } from '../src/views/chat-view.js';
+import { AimChatList } from '../src/views/chat-list.js';
+import { AimContactInfo as ContactInfoClass } from '../src/views/contact-info.js';
 import { flush } from './fake-transport.js';
 
 /*
@@ -40,6 +43,25 @@ const LONG = `${'A status that goes on and on, '.repeat(7)}to the end.`.slice(0,
 afterEach(() => {
     document.body.replaceChildren();
     vi.useRealTimers();
+});
+
+/** The colour a component's styles give `selector`, from its static CSS. */
+function colourOf(styles: unknown, selector: string): string {
+    const css = [styles].flat(Infinity as 1).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[},\\s])${esc}\\s*\\{[^}]*?color:\\s*([^;]+);`).exec(css)?.[1]?.trim() ?? '';
+}
+
+describe('the line\'s words keep their colours; only the dots took a tone per show (#73)', () => {
+    it('extended away and last seen long ago read red, free to chat green, as before', () => {
+        expect(colourOf(ChatViewClass.styles, '.presence--xa')).toBe('var(--negative)');
+        expect(colourOf(ChatViewClass.styles, '.presence--bad')).toBe('var(--negative)');
+        expect(colourOf(AimChatList.styles, '.heading .presence--xa')).toBe('var(--negative)');
+        expect(colourOf(AimChatList.styles, '.heading .presence--free')).toBe('var(--positive)');
+        expect(colourOf(ContactInfoClass.styles, '.line.tone-free')).toBe('var(--positive)');
+        // The dots are the ones that differ.
+        expect(personLine('available', '', ago(3 * 24 * 3600_000), NOW).tone).toBe('xa');
+    });
 });
 
 describe('the line under the name (state/idle.ts personLine)', () => {
