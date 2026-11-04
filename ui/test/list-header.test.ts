@@ -102,25 +102,12 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it('opens the account menu from the row: Set status through XML console, then Change account, Disconnect and Log out', async () => {
+    it('opens the account menu from the row: Set status through Service discovery, Change account only with more than one account', async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // The account's own items (2026-11-01), Calls among them; the accounts are under Change account, Settings the gear's.
-        expect(labels).toEqual([
-            'Set status…',
-            'My profile',
-            'Saved messages',
-            'Calls',
-            'Contacts',
-            'Bookmarks',
-            'Stickers',
-            'Service discovery',
-            'XML console',
-            'Change account',
-            'Disconnect',
-            'Log out…',
-        ]);
+        // The account's own items (2026-11-05), Calls among them; no account listed yet, so no Change account; Settings the gear's.
+        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();
@@ -130,23 +117,14 @@ describe('the chat list header', () => {
         expect(disco.more).toBeFalsy();
         disco.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['disco', { acc: 'ann@another.im', jid: 'another.im' }]]);
-        // Change account opens the accounts in the menu's place, Add an account… last.
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        let asked = 0;
-        el.addEventListener('add-account', () => asked++);
-        store.ui.state.menu!.items.find((i) => i.label === 'Change account')!.run();
-        const change = store.ui.state.menu!.items;
-        expect(change.at(-1)!.label).toBe('Add an account…');
-        change.at(-1)!.run();
-        expect(asked).toBe(1);
         el.remove();
     });
 
-    it('opens the aux menu on a right-click on the row: Add an account, XML console, Settings', async () => {
+    it('opens the aux menu on a right-click on the row: Add an account, XML console, Disconnect, Log out, Settings, the view checks', async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
         // No account listed yet (the backend has not said which).
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Settings']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'Show tags', 'Sort by name']);
         let asked = 0;
         el.addEventListener('add-account', () => asked++);
         store.ui.state.menu!.items[0]!.run();

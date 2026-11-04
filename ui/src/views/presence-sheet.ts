@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { ownPresence } from '../state/own-presence.js';
+import { accountsState } from '../state/accounts.js';
 import { showText, type Show } from '../state/peer-presence.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -14,8 +15,12 @@ import { errorText } from '../state/observable.js';
 import { STATUS_EMOJI, splitStatus } from '../state/one-status.js';
 import { groupKeys } from './settings-rows.js';
 
-/** The five a person can choose, in PresencePopover.qml's order. */
-const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
+/**
+ * The five a person can choose, in PresencePopover.qml's order, then
+ * Offline: the account menu's Disconnect (the user, 2026-11-05: "we should
+ * have possibility to set offline status").
+ */
+const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd', 'offline'];
 
 /**
  * Our own presence and our one status: `PresencePopover.qml`, what a tap
@@ -24,6 +29,9 @@ const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
  * optional, which Set publishes as the account's one status (libtacky's
  * `status set`, our XEP-0107 mood mirrored into every device's presence
  * <status/>, state/own-presence.ts); Clear status takes it back at once.
+ * Offline is the account disconnected (accounts.ts `disconnect`), the one
+ * ticked while it is; any other show set then connects it first
+ * (own-presence.ts `#shown`).
  */
 @customElement('aim-presence-sheet')
 export class AimPresenceSheet extends LitElement {
@@ -186,9 +194,15 @@ export class AimPresenceSheet extends LitElement {
         this.#off = undefined;
     }
 
+    /** Held offline by Disconnect (or Offline here): the account is there, not enabled. */
+    get #disconnected(): boolean {
+        const a = accountsState(this.store);
+        return a.known(this.acc) && !a.enabled(this.acc);
+    }
+
     #seed() {
         const me = ownPresence(this.store).of(this.acc);
-        this.show = me.show === 'offline' ? 'available' : me.show;
+        this.show = this.#disconnected ? 'offline' : me.show === 'offline' ? 'available' : me.show;
         const one = splitStatus(me.status);
         this.emoji = one.emoji;
         this.text = one.text;
@@ -259,7 +273,7 @@ export class AimPresenceSheet extends LitElement {
                 </div>
                 ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
                 <div class="buttons">
-                    ${this.had
+                    ${this.had && this.show !== 'offline'
                         ? html`<button class="btn btn--quiet clear-status" type="button" ?disabled=${this.busy} @click=${this.#clear}>${t('Clear status')}</button>`
                         : nothing}
                     <button class="btn btn--quiet cancel" type="button" @click=${this.#close}>${t('Cancel')}</button>
@@ -272,6 +286,12 @@ export class AimPresenceSheet extends LitElement {
     #set = async (e: Event) => {
         e.preventDefault();
         if (this.busy) return;
+        if (this.show === 'offline') {
+            // Offline publishes nothing: the account goes down as Disconnect takes it, the status kept for the next connect.
+            if (!this.#disconnected) accountsState(this.store).disconnect(this.acc);
+            this.#close();
+            return;
+        }
         this.busy = true;
         this.error = '';
         try {

@@ -3141,17 +3141,15 @@ MENU = f"{OVERLAYS}.querySelector('.menu')"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 def account_screens(theme):
     return [
-        # A click (the user, 2026-11-01: "status, profile, saved, contacts,
-        # bookmarks, stickers, service discovery, xml console, (delimeter),
-        # change account -> (...), disconnect/reconnect ..., log out"); no
-        # accounts, Change account the only entry with a menu of its own.
-        # Calls came in above Contacts the same day (no windows to open in a
-        # browser tab, so no Open new window after Change account here).
+        # A click (the user, 2026-11-05: 'In the left click menu to the
+        # account only stays what we have now from "Set status" to "Service
+        # discovery"'), Calls above Contacts; with one account no Change
+        # account › either, so nothing wears ›.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status through XML console with Calls above Contacts, a line, Change account, Disconnect, Log out; no Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Change account|Disconnect|Log out…'; }})()"),
+            ('Set status through Service discovery with Calls above Contacts, and nothing else with one account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
-            ('no account, no Night mode; only Change account wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 1 && {MENU}.querySelector('.more-mark').closest('button.item').querySelector('.label').textContent.trim() === 'Change account' && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
+            ('no account, no Night mode, nothing wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 0 && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
             ('My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Calls') === 'call' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
@@ -3159,11 +3157,15 @@ def account_screens(theme):
             "",
             ('Service discovery opens on the server', f"{DISCO}.querySelector('input.target').value === 'another.im'"),
         ], '', None, theme),
-        # A right-click (the context-menu key, a long press): the accounts, then the app's own items.
+        # A right-click (the context-menu key, a long press): the accounts and
+        # Add an account; the account's XML console, Disconnect, Log out; the
+        # app's own items; the list's view checks (2026-11-05).
         (f'account menu aux {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
-            ('then Add an account, a line, XML console and Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 4).join('|') === 'Add an account…|-|XML console|Settings'; }})()"),
+            ('then Add an account; a line, XML console, Disconnect, Log out; a line, Settings; a line, Show tags and Sort by name last', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 7).join('|') === 'Add an account…|-|XML console|Disconnect|Log out…|-|Settings' && k.slice(-3).join('|') === '-|Show tags|Sort by name'; }})()"),
+            ('Show tags and Sort by name are switches, Show tags ticked with the tag bar out', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l); return of('Show tags').getAttribute('role') === 'menuitemcheckbox' && of('Sort by name').getAttribute('role') === 'menuitemcheckbox' && of('Show tags').getAttribute('aria-checked') === String(anotherim.store.settings.get('ui_tags_bar', '1') !== '0'); }})()"),
+            ('Log out is the danger one', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Log out…').classList.contains('danger')"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
         # The gear left of the search glass, the "…" until 2026-11-01 (the
@@ -3440,14 +3442,14 @@ SCREENS += sessions_screens('night') + sessions_screens('day')
 # The XML console docked in the main window (state/xml-console-dock.ts; the
 # user, 2026-10-25: "it should attach a window like MUC member list. in
 # Android it should be fullscreen but detachable/hideable"): opened from the
-# account menu (a click on the account row; it left the "…" on 2026-11-01),
+# aux account menu (a right-click on the account row, since 2026-11-05),
 # a column at the right edge beside the room's Members;
 # on a phone the whole window, and put away it records on behind the chip.
 XMLC_DOCKED = f"{SHELL}.querySelector('aside.console aim-xml-console')"
 XMLC_OVER = f"{SHELL}.querySelector('aim-xml-console:not([docked])')"
 XMLC_CHIP = f"{SHELL}.querySelector('aim-xml-console-chip')"
 OPEN_XMLC = [
-    f"{LIST}.querySelector('.title .me').click()",
+    f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
     f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim().startsWith('XML console')).click()",
 ]
 def xml_console_screens(theme):
@@ -4178,8 +4180,8 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
 # the aux account menu, and Ctrl+N), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# the account menu has Open new window right after Change account
-# (2026-11-01; the "…" had it before), Ctrl+N, and an account's right-click opens "Open in this
+# the aux account menu has Open new window right after Settings
+# (2026-11-05; the click's menu before), Ctrl+N, and an account's right-click opens "Open in this
 # window" and "Open in new window" (Account settings left it on
 # 2026-10-27). Then a page booted as window 2 on the account, as the shell
 # opens one: the chats, that account in front, and no notices of its own. Two real windows over one backend are the desktop
@@ -4187,7 +4189,10 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 SCREENS += [
     ('account menu new window', 1100, 720, [
         f"{LIST}.querySelector('.title .me').click()",
-        ('a line, Change account, then Open new window, Disconnect and Log out', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.slice(-5).join('|') === '-|Change account|Open new window|Disconnect|Log out…'; }})()"),
+        ('not in the menu a click opens', f"!!{MENU} && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Open new window')"),
+        "anotherim.store.ui.closeMenu()",
+        f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+        ('the aux menu: a line, Settings, then Open new window', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Settings'); return i > 0 && k[i - 1] === '-' && k[i + 1] === 'Open new window'; }})()"),
         f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
@@ -4372,8 +4377,9 @@ SCREENS += [
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
     ], '', None, _t) for _t in ('night', 'day')],
     # #62 (bmt: "other accounts are visible and switchable on a normal
-    # click"), laid out again on 2026-11-01: the click's menu has no
-    # accounts at its head; Change account › (the arrow key or a click)
+    # click"), laid out again on 2026-11-01 and 2026-11-05: the click's menu
+    # has no accounts at its head and ends with Change account › after a
+    # line, there with more than one account alone; it (the arrow key or a click)
     # draws Back and every account in its place, the one in front ticked,
     # each with its picture, dot and status, then a line and Add an
     # account…; picking the other brings it to the front, Back (or the
@@ -4383,15 +4389,12 @@ SCREENS += [
         f"{LIST}.querySelector('.title .me').focus()",
         f"{LIST}.querySelector('.title .me').click()",
         "",
-        ('no account at the head: Set status first, Change account after the line', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return !{MENU}.querySelector('.icon-slot aim-avatar') && k[0] === 'Set status…' && k.slice(-4).join('|') === '-|Change account|Disconnect|Log out…'; }})()"),
+        ('no account at the head: Set status first, Change account last after the line', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return !{MENU}.querySelector('.icon-slot aim-avatar') && k[0] === 'Set status…' && k.slice(-3).join('|') === 'Service discovery|-|Change account'; }})()"),
         ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         key_js(DEEP_ACTIVE, 'Home'),
         ('Home: Set status', f"{FOCUSED_NAME} === 'Set status…'"),
         key_js(DEEP_ACTIVE, 'ArrowUp'),
-        ('ArrowUp round the end: Log out', f"{FOCUSED_NAME} === 'Log out…'"),
-        key_js(DEEP_ACTIVE, 'ArrowUp'),
-        key_js(DEEP_ACTIVE, 'ArrowUp'),
-        ('two up: Change account', f"{FOCUSED_NAME} === 'Change account'"),
+        ('ArrowUp round the end: Change account', f"{FOCUSED_NAME} === 'Change account'"),
         key_js(DEEP_ACTIVE, 'ArrowRight'),
         "",
         ('ArrowRight: Back, ann ticked, bob with his picture, dot and status, a line, Add an account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const b = [...{MENU}.querySelectorAll('button.item')]; return k.join('|') === 'Back|ann|bob|-|Add an account…' && !!b[0].querySelector('.icon-slot svg') && !!b[1].querySelector('.checked') && !b[2].querySelector('.checked') && !!b[2].querySelector('.icon-slot aim-avatar') && !!b[2].querySelector('.icon-slot .dot') && b[2].querySelector('.line2').textContent.trim().length > 0; }})()"),
@@ -4400,7 +4403,7 @@ SCREENS += [
         key_js(DEEP_ACTIVE, 'End'),
         key_js(DEEP_ACTIVE, 'ArrowLeft'),
         "",
-        ('ArrowLeft: the account menu again, Change account after the line', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k[0] === 'Set status…' && k.slice(-4).join('|') === '-|Change account|Disconnect|Log out…'; }})()"),
+        ('ArrowLeft: the account menu again, Change account after the line', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k[0] === 'Set status…' && k.slice(-3).join('|') === 'Service discovery|-|Change account'; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
     # Enter on bob (the keyboard) and a tap on him (the phone) bring him to the front.
     ('account menu two accounts enter', 1100, 720, [
@@ -4478,25 +4481,29 @@ SCREENS += [
 ]
 
 # Disconnect, per account (the user, 2026-11-02: the account-wide offline
-# mode goes away, disconnect per account stays): the account menu's
-# Disconnect takes the account down and keeps it so, its row saying so and
-# no corner bubble; the menu then offers Reconnect, which dials again; the
-# aux account menu (a right-click or a long press on the account row) has no
-# Offline mode any more. At a desktop's width and a phone's, Night and Day.
+# mode goes away, disconnect per account stays): the aux account menu's
+# Disconnect (a right-click or a long press on the account row, since
+# 2026-11-05) takes the account down and keeps it so, its row saying so and
+# no corner bubble; the menu then offers Reconnect, which dials again; no
+# Offline mode there any more, and none of it in the menu a click opens.
+# At a desktop's width and a phone's, Night and Day.
 NOTICE = f"{SHELL}.querySelector('aim-connection-notice')"
 AUX_MENU = f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))"
 MENU_ITEM = lambda label: f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
 SCREENS += [
     *[(f'disconnect account {_w} {_t}', _w, 720, [
         f"{LIST}.querySelector('.title .me').click()",
-        ('the account menu offers Disconnect', f"!!{MENU_ITEM('Disconnect')} && !{MENU_ITEM('Reconnect')}"),
+        ('the menu a click opens has no Disconnect, no Log out', f"!!{MENU} && !{MENU_ITEM('Disconnect')} && !{MENU_ITEM('Log out…')}"),
+        "anotherim.store.ui.closeMenu()",
+        AUX_MENU,
+        ('the aux account menu offers Disconnect', f"!!{MENU_ITEM('Disconnect')} && !{MENU_ITEM('Reconnect')}"),
         f"{MENU_ITEM('Disconnect')}.click()",
         "",
         ('the account is down', "anotherim.store.state.connState['ann@another.im'] === 'disconnected'"),
         ('the account row says Disconnected', f"{LIST}.querySelector('.title .me .presence').textContent.trim() === 'Disconnected'"),
         ('no corner bubble', f"{NOTICE}.hidden"),
-        f"{LIST}.querySelector('.title .me').click()",
-        ('the account menu offers Reconnect now', f"!!{MENU_ITEM('Reconnect')} && !{MENU_ITEM('Disconnect')}"),
+        AUX_MENU,
+        ('the aux account menu offers Reconnect now', f"!!{MENU_ITEM('Reconnect')} && !{MENU_ITEM('Disconnect')}"),
         f"{MENU_ITEM('Reconnect')}.click()",
         "", "",
         ('Reconnect dials again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && {LIST}.querySelector('.title .me .presence').textContent.trim() !== 'Disconnected' && {NOTICE}.hidden"),
@@ -4722,8 +4729,9 @@ def status_screens(theme):
         ('the emoji cells inside the sheet, nothing sideways', f"(() => {{ const f = {STATUS_SHEET}.querySelector('form').getBoundingClientRect(); return [...{STATUS_SHEET}.querySelectorAll('.emoji')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width >= 30 && r.left >= f.left - 1 && r.right <= f.right + 1; }}); }})()"),
         ('the field beside the emoji on one row', f"(() => {{ const a = {STATUS_SHEET}.querySelector('.picked').getBoundingClientRect(); const b = {STATUS_SHEET}.querySelector('#presence-status').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right; }})()"),
         # Five shows, five dots (#73): online green, free to chat a lighter
-        # green, away amber, extended away an orange ring, busy red.
-        ('each of the five shows has a dot of its own', f"(() => {{ const d = [...{STATUS_SHEET}.querySelectorAll('.show .dot')].map((x) => {{ const c = getComputedStyle(x); return c.backgroundColor + '|' + c.boxShadow; }}); return d.length === 5 && new Set(d).size === 5; }})()"),
+        # green, away amber, extended away an orange ring, busy red; then
+        # Offline (2026-11-05), the dim dot of no presence.
+        ('each of the five shows has a dot of its own, Offline last', f"(() => {{ const d = [...{STATUS_SHEET}.querySelectorAll('.show .dot')].map((x) => {{ const c = getComputedStyle(x); return c.backgroundColor + '|' + c.boxShadow; }}); return d.length === 6 && new Set(d.slice(0, 5)).size === 5 && !d.slice(0, 5).includes(d[5]) && {STATUS_SHEET}.querySelector('.show:last-child').dataset.show === 'offline' && {STATUS_SHEET}.querySelector('.show:last-child').textContent.trim().startsWith('Offline'); }})()"),
         ('extended away is a ring', f"getComputedStyle({STATUS_SHEET}.querySelector('.show[data-show=\"xa\"] .dot')).boxShadow.includes('inset')"),
     ]
     out = []
@@ -4746,6 +4754,27 @@ def status_screens(theme):
             OPEN_STATUS,
             ('opened again, it comes apart into the emoji and the text, with Clear status', f"{STATUS_SHEET}.querySelector('.emoji[aria-pressed=\"true\"]').dataset.emoji === '🌴' && {STATUS_SHEET}.querySelector('#presence-status').value === 'On vacation' && !!{STATUS_SHEET}.querySelector('.clear-status')"),
         ], '', None, theme))
+    # Offline (the user, 2026-11-05: "we should have possibility to set
+    # offline status"): the account disconnected as the aux menu's
+    # Disconnect does, ticked while it lasts; another show connects again.
+    for name, w in (('', 1100), ('phone ', 360)):
+        out.append((f'{name}status offline{sfx}', w, 720, [
+            OPEN_STATUS,
+            f"{STATUS_SHEET}.querySelector('.show[data-show=\"offline\"]').click()",
+            ('Offline ticked, no Clear status', f"{STATUS_SHEET}.querySelector('.show[aria-checked=\"true\"]').dataset.show === 'offline' && !{STATUS_SHEET}.querySelector('.clear-status')"),
+            SET_STATUS,
+            "",
+            "",
+            ('the sheet closed, the account down, its row saying Disconnected', f"!{OVERLAYS}.querySelector('aim-presence-sheet') && anotherim.store.state.connState['ann@another.im'] === 'disconnected' && {LIST}.querySelector('.title .me .presence').textContent.trim() === 'Disconnected'"),
+            OPEN_STATUS,
+            "",
+            ('opened again, Offline is the one ticked', f"{STATUS_SHEET}.querySelector('.show[aria-checked=\"true\"]').dataset.show === 'offline'"),
+            f"{STATUS_SHEET}.querySelector('.show[data-show=\"available\"]').click()",
+            SET_STATUS,
+            "",
+            "",
+            ('Online connects the account again', "anotherim.store.state.connState['ann@another.im'] === 'connected'"),
+        ], '&quiet', None, theme))
     out.append((f'status devices popover{sfx}', 1100, 720, [
         OPEN_PAVEL,
         ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === 'On the bus'"),

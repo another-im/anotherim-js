@@ -3,7 +3,9 @@ import type { MenuItem } from '../state/ui.js';
 import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
-import { presenceTone } from '../state/chat-actions.js';
+import { chatActions, presenceTone } from '../state/chat-actions.js';
+import { tags } from '../state/tags.js';
+import { useTags } from '../state/preferences.js';
 import { unreadTotal } from '../state/unread.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
@@ -176,6 +178,22 @@ import './sheets/disco-browser.js';
  * (Ctrl+N stays, and the aux menu keeps its own); and the list header's
  * button left of the search glass is a gear that opens Settings, no menu
  * (chat-list.ts).
+ *
+ * On 2026-11-05 the two menus were split again (the user: 'move
+ * "Disconnect" and "Log out" to the right click menu, as well as "XML
+ * Console" ... Only "Switch account" stays, but it is shown ONLY when we
+ * have more than 1 accounts ... In the left click menu to the account only
+ * stays what we have now from "Set status" to "Service discovery"'). A
+ * click: Set status through Service discovery, then Change account › with
+ * more than one account alone. A right-click, a long press or the
+ * context-menu key: the accounts and Add an account…; a line, XML console,
+ * Disconnect (Reconnect) and Log out…; a line, Settings, Open new window
+ * and the app's additions; a line, then the list's view checks: Show tags
+ * (the tag bar out, while Settings' Use tags is on; the list header's
+ * folder button went for it, the user: '"Folders" button - it should go to
+ * the right-click menu as "Show tags" check') and Sort by name (by name, or
+ * by activity unticked; the search row's sort button went with its filter).
+ * Offline is a status in Set status since, the same Disconnect.
  */
 
 /**
@@ -202,17 +220,13 @@ const UNREAD_SHOWN = 2;
 
 /**
  * The account menu (a click or a tap on the account row): what the account
- * in front does, from Set status to XML console, Calls among it; then Change
- * account ›, Open new window (the desktop app), Disconnect (Reconnect) and
- * Log out…. `at` is where Change account draws its own menu, in this one's
- * place.
+ * in front does, from Set status to Service discovery, Calls among it; then
+ * Change account › while there is more than one account to change to. `at`
+ * is where Change account draws its own menu, in this one's place.
  */
 export function accountMenuItems(store: Store, acc: string, addAccount: () => void = () => undefined, at: { x: number; y: number } = { x: 0, y: 0 }): MenuItem[] {
     const has = !!acc;
-    const accounts = accountsState(store);
-    const { console, window } = appItems(store, acc);
-    // Held offline by Disconnect: the account is there, not enabled.
-    const off = has && accounts.known(acc) && !accounts.enabled(acc);
+    const many = accountsState(store).listed(store.state.accounts).length > 1;
     return [
         // Set status ends a Disconnect too (own-presence.ts `#shown`).
         { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
@@ -230,30 +244,18 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
         { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
-        console,
-        {
-            label: t('Change account'),
-            icon: 'login',
-            more: true,
-            separator: true,
-            run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount, at) }),
-        },
-        // Open new window right after Change account (the user, 2026-11-01:
-        // 'move "Open new window..." after Change account'), the desktop app's alone.
-        ...(window ? [window] : []),
-        off
-            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
-            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has, run: () => accounts.disconnect(acc) },
-        {
-            label: t('Log out…'),
-            icon: 'logout',
-            danger: true,
-            disabled: !has,
-            run: () =>
-                void confirmRemove(store, acc).then((ok) => {
-                    if (ok) accounts.remove(acc);
-                }),
-        },
+        // With one account there is nothing to change to: the aux menu has Add an account….
+        ...(many
+            ? [
+                  {
+                      label: t('Change account'),
+                      icon: 'login',
+                      more: true,
+                      separator: true,
+                      run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount, at) }),
+                  } satisfies MenuItem,
+              ]
+            : []),
     ];
 }
 
@@ -335,19 +337,50 @@ export function accountSwitcherItems(store: Store, acc: string, addAccount: () =
 }
 
 /**
- * The app's own items, the aux account menu's after the accounts: Add an
- * account, then XML console, Settings, New window (the desktop app) and
- * whatever the app contributes (`contribute('settings', …)`: Install app
- * while a browser offers it).
+ * The aux account menu's items after the accounts: Add an account; a line,
+ * the account in front's XML console, Disconnect (Reconnect while it is
+ * disconnected) and Log out…; a line, Settings, New window (the desktop
+ * app) and whatever the app contributes (`contribute('settings', …)`:
+ * Install app while a browser offers it); a line, the chat list's view
+ * checks, Show tags (while Use tags is on) and Sort by name.
  */
 export function appMenuItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
+    const has = !!acc;
+    const accounts = accountsState(store);
     const { console, settings, window } = appItems(store, acc);
+    // Held offline by Disconnect: the account is there, not enabled.
+    const off = has && accounts.known(acc) && !accounts.enabled(acc);
+    const actions = chatActions(store);
+    const bar = tags(store);
+    const byName = actions.sort === 'name';
     return [
         { label: t('Add an account…'), icon: 'add', run: addAccount },
         { ...console, separator: true },
-        settings,
+        // Set status ends a Disconnect too (own-presence.ts `#shown`), Offline there starts one.
+        off
+            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
+            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has, run: () => accounts.disconnect(acc) },
+        {
+            label: t('Log out…'),
+            icon: 'logout',
+            danger: true,
+            disabled: !has,
+            run: () =>
+                void confirmRemove(store, acc).then((ok) => {
+                    if (ok) accounts.remove(acc);
+                }),
+        },
+        { ...settings, separator: true },
         ...(window ? [window] : []),
         ...menuItems('settings', {}, store),
+        // The tag bar's switch, the list header's folder button before (the
+        // user, 2026-11-05), there only while Settings' Use tags is; each
+        // check wears the glyph of the button it replaces.
+        ...(useTags(store)
+            ? [{ label: t('Show tags'), icon: 'folder', toggle: true, checked: bar.barShown, separator: true, run: () => bar.setBarShown(!bar.barShown) } satisfies MenuItem]
+            : []),
+        // The search row's sort button's choice, as a switch: by name, or by activity unticked.
+        { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, separator: !useTags(store), run: () => actions.setSort(byName ? 'activity' : 'name') },
     ];
 }
 
