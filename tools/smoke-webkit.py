@@ -6277,6 +6277,12 @@ def content_screens(theme, width=1100):
             ('the live location says until when and when it moved', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelector('aim-location-card'); return c && /^Live until .+ · updated .+/.test(c.shadowRoot.querySelector('.live')?.textContent ?? ''); }})"),
             ('the contact card: its picture, name, address, phone, Message and Add contact', f"(() => {{ const c = {INNER('aim-contact-card')}; return !!c.querySelector('aim-avatar') && c.querySelector('.title').textContent === 'Jaan Tamm' && !!c.querySelector('.tel') && !!c.querySelector('button.message') && !!c.querySelector('button.add'); }})()"),
             ('the contact card is inside its bubble', INSIDE_BUBBLE('aim-contact-card')),
+            # Message on a card of someone with no chat here opens a chat
+            # with them, drawn by the card's name (#72).
+            f"{INNER('aim-contact-card')}.querySelector('button.message').click()",
+            "",
+            "",
+            ("Message opened the card's person's chat, not the empty screen", f"!{CHAT}.textContent.includes('Pick a conversation') && {CHAT}.querySelector('header .who .title > .name').textContent.trim() === 'Jaan Tamm' && anotherim.store.state.openChat !== '{TG_PEER}'"),
         ], '', None, theme),
         (f'content poll {theme}{phone}', width, 720, CONTENT_OPEN + [
             SHOW('aim-poll-card'),
