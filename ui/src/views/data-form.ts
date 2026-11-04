@@ -111,6 +111,15 @@ export class AimDataForm extends LitElement {
                 align-items: flex-start;
             }
 
+            /* A boolean's fieldset is only its grouping: no frame of the
+               browser's around one tick. */
+            fieldset.field.tick {
+                min-width: 0;
+                margin-inline: 0;
+                padding: 0;
+                border: 0;
+            }
+
             .tick input {
                 margin-top: 3px;
             }
