@@ -74,6 +74,12 @@ Command-line options: `--config-dir`, `--data-dir`, `--cache-dir`,
 `ANOTHER_IM_PROFILE`) runs a separate profile, so several instances can run
 at once.
 
+`ANOTHERIM_XML_LOG=FILE` (desktop) writes every account's XML console to
+FILE, one JSON object per element (`acc`, `dir`, `ts`, `bytes`, `xml`; the
+backlog from before an account's console went on carries `"backlog":1`),
+redacted as in the console window. For test sessions that keep the stanzas
+as proof; it sets `xml_console_backlog` to 2000 so a session's start is kept.
+
 The app ID is `im.another.messenger`. It was `im.another.desktop` up to
 0.4.6. The desktop moves the old data on first start. On Android the new ID
 is a separate app: sign in again, then remove the old one.

@@ -91,6 +91,9 @@ mod background;
 // `console_windows` below.
 #[cfg(feature = "desktop")]
 mod console_window;
+#[cfg(feature = "desktop")]
+mod xml_log;
+pub mod xml_log_logic;
 // The page windows beside the main one (`window_open`) and their window
 // events, over `page_windows` below.
 #[cfg(feature = "desktop")]

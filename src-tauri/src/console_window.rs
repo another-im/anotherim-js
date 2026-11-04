@@ -118,8 +118,12 @@ pub async fn xml_console_detach(window: WebviewWindow) -> Result<(), String> {
 }
 
 /// `account xml_console -enabled 0`, off the calling thread: nobody waits
-/// for the answer.
+/// for the answer. Not while the XML log (xml_log.rs) writes every console
+/// to its file.
 fn turn_off(acc: String) {
+    if crate::xml_log::active() {
+        return;
+    }
     std::thread::spawn(move || {
         let args = serde_json::json!({ "acc": acc, "enabled": 0 }).to_string();
         let _ = crate::app::shell_request("account", "xml_console", &args);

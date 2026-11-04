@@ -289,6 +289,8 @@ pub(crate) fn shell_takes(frame: &str) -> bool {
     crate::native_calls::on_frame(frame);
     #[cfg(feature = "desktop")]
     crate::notify::on_frame(frame);
+    #[cfg(feature = "desktop")]
+    crate::xml_log::on_frame(frame);
     false
 }
 
