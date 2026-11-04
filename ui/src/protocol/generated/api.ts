@@ -348,8 +348,12 @@ export type ChatEntry = {
     /** `subscribe` while our own request is unanswered. */
     ask?: string;
     autojoin: boolean;
+    /** Since 1.2.0-beta5. A 1:1 chat whose contact is a bot: its disco identity (through the XEP-0115 caps of a device online, or a disco#info answer of theirs) has category `client` type `bot`, on any server, a gateway's users among them. Learnt lazily and kept in the account's store, so a restart has it before any answer; a later answer that says otherwise changes it and the row is said again. False for a room, a room PM, a secret chat and a contact not (yet) known to be a bot. */
+    bot?: boolean;
     /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`tacky_caps`), or the chat is a Matrix user's through a gateway that carries calls (urn:tacky:matrix-e2e:0#calls, since 1.2.0). */
     callable?: boolean;
+    /** Since 1.2.0-beta5. A room (kind `muc`) that is a broadcast channel: its disco#info carries a `urn:tacky:room:1` form whose `kind` is `channel` (a gateway's Telegram channel). Learnt from the room's disco#info and kept in the account's store, so a restart has it before the room answers again; a later answer that says otherwise changes it and the row is said again. False for every other room (a group, supergroup, forum or gigagroup, and a plain XEP-0045 room) and for every 1:1 chat. */
+    channel?: boolean;
     /** Whether the user closed the chat (`chatlist close`): the row stays -- a contact is still a contact, a room's bookmark still there -- but a front end leaves it out of its conversations until a new message or `chatlist reopen` clears it. */
     closed?: boolean;
     /** NOTIFY.md §3: the draft other devices published, and its stamp. */
@@ -2651,10 +2655,14 @@ export type Tag = {
     name: string;
 };
 
-/** The display filters a tag is made of, each optional. `exclude`, `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown; any other is shown when the selectors `groups`, `jid` and `kind` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+/** The display filters a tag is made of, each optional. `exclude`, `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown; any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
     /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
     accounts?: Jid[];
+    /** A selector like `kind`: only chats whose row's `bot` is true (true) or false (false); absent for both. With kind `chat`, true is a Bots folder and false a People one. Since 1.2.0-beta5; an older version keeps the key and ignores it. */
+    bot?: boolean;
+    /** A selector like `kind`: only chats whose row's `channel` is true (true) or false (false); absent for both. With kind `muc`, true is a Channels folder and false a Groups one. Since 1.2.0-beta5; an older version keeps the key and ignores it. */
+    channel?: boolean;
     /** Chats always shown, whatever the selectors say: bare JIDs, lowercased, a room without its `?join`. A tag with chats and no selector shows these alone. Since 1.2.0; an older version keeps the key and ignores it. */
     chats?: Jid[];
     /** Chats never shown, a chosen one or one the selectors pick: bare JIDs, lowercased, a room without its `?join`. Since 1.2.0; an older version keeps the key and ignores it. */
