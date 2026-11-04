@@ -1129,30 +1129,6 @@ export class AimMessageRow extends LitElement {
                 margin-top: 4px;
             }
 
-            /* One picture and a caption (#77): one column, from the
-               picture's own width up to its stretched one (captionBox);
-               the picture fills it, its shape kept, and adds nothing to
-               the column's width itself -- the caption sizes it. */
-            .captioned {
-                display: flex;
-                flex-direction: column;
-                width: fit-content;
-                min-width: min(var(--shot-base), 100%);
-                /* A length, not min(…, 100%): a percentage counts for
-                   nothing while the bubble sizes itself to its content, and
-                   a long caption would widen it past the picture. A narrow
-                   bubble still narrows the column (fit-content). */
-                max-width: var(--shot-cap);
-            }
-            .captioned > .shot,
-            .captioned > .shot-frame,
-            .captioned > .shot-frame > .shot,
-            .captioned > .shot--waiting {
-                width: 100% !important;
-                max-width: 100% !important;
-                contain: inline-size;
-            }
-
             /*
              * Our own picture on its way up: the same box the sent picture
              * is drawn in (the frame adds nothing to it), and the progress
@@ -1685,11 +1661,6 @@ export class AimMessageRow extends LitElement {
         if (m.content?.type !== 'media') return this.#body(m);
         if (sticker) return messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker));
         const { grid, list } = mediaLayout(m);
-        // One picture under words wider than it (#77): the picture and the
-        // words one column, the picture stretched to it (captionBox).
-        const one = !grid.length && list.length === 1 && list[0]![0].type === 'image' && messageBody(m) ? list[0]![0] : null;
-        const box = one ? captionBox(...pictureSize(one, one.url ? this.transfers[one.url] : undefined)) : '';
-        if (box) return html`<div class="captioned" style=${box}>${this.#attachment(one!, list[0]![1])}${this.#body(m, true)}</div>`;
         return html`${grid.length
                 ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#attachment(a, i))}</div>`
                 : nothing}${list.map(([a, i]) => this.#attachment(a, i))}${this.#body(m, true)}`;
@@ -3265,23 +3236,6 @@ export function shotBox(width: number, height: number): string {
     const [w, h] = fitWithin(width, height, WIRE_MAX);
     const scale = Math.max(w, h) < WIRE_MAX ? 1 : THUMB_MAX / WIRE_MAX;
     return `width: ${w * scale}px; height: auto; aspect-ratio: ${w} / ${h}`;
-}
-
-/**
- * The column one picture and its caption share (#77), as Telegram draws
- * it: at least the picture's own box (`shotBox`), at most as wide as that
- * picture is at THUMB_MAX pixels high, so a caption wider than the picture
- * stretches it -- its shape kept -- rather than leaving a gap beside it, and
- * one wider still wraps there. A picture under WIRE_MAX on its long side is
- * drawn at its own size and stretches no further. '' when nothing is known.
- */
-export function captionBox(width: number, height: number): string {
-    if (!width || !height) return '';
-    const [w, h] = fitWithin(width, height, WIRE_MAX);
-    const small = Math.max(w, h) < WIRE_MAX;
-    const base = small ? w : (w * THUMB_MAX) / WIRE_MAX;
-    const cap = small ? base : Math.max(base, Math.round((THUMB_MAX * w) / h));
-    return `--shot-base: ${base}px; --shot-cap: ${cap}px`;
 }
 
 /**

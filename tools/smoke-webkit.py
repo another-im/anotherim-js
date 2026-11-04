@@ -6030,45 +6030,6 @@ ALBUM_CHECKS = [
 ]
 SCREENS.append(('album', 1100, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
 
-# One picture with a caption of several paragraphs (#77): the picture
-# stretches to the caption's width, its shape kept, up to its width at 320
-# pixels high, where the caption wraps -- the picture and the words one
-# column, no gap beside the picture. A short caption leaves the picture its
-# own box. Landscape, portrait, short; the desktop's width and a phone's.
-CAPTION_LONG = ("Back from the lake. The ice held the whole way across, and we walked to the island and back before the light went. "
-                "\\n\\nNext weekend the forecast says it stays cold, so anyone who wants to come along, say so by Thursday and we will sort out the cars. "
-                "\\n\\nBring skates if you have them; the far side is smooth.")
-CAPTION_ROWS = (
-    "const pic = (w, h, c) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, w, h); return k.toDataURL('image/png'); }; "
-    "const box = document.createElement('div'); box.id = 'smoke-caption'; "
-    "box.style.cssText = 'position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: auto; z-index: 99; background: var(--surface, #fff)'; "
-    "const row = (n, w, h, c, caption) => { const url = `https://example.org/upload/c${n}.png`; const r = document.createElement('aim-message-row'); "
-    "  r.message = { timestamp: n, is_outgoing: false, from_jid: 'pavel@another.im', body: '', server_status: '', content: { type: 'media', caption, attachments: [{ type: 'image', url, name: `c${n}.png`, mime: 'image/png', size: 4, path: '' }] } }; "
-    "  r.transfers = { [url]: { state: 'done', loaded: 4, total: 4, src: pic(w, h, c), width: w, height: h, error: '' } }; return r; }; "
-    f"box.append(row(1, 1600, 1000, '#3a7bd5', '{CAPTION_LONG}'), row(2, 800, 1200, '#d53a7b', '{CAPTION_LONG}'), row(3, 1600, 1000, '#7bd53a', 'Short')); "
-    "document.body.append(box)"
-)
-CAPTION_ROW = lambda i: f"document.querySelectorAll('#smoke-caption aim-message-row')[{i}].shadowRoot"
-def caption_checks(phone):
-    rect = lambda i, sel: f"{CAPTION_ROW(i)}.querySelector('{sel}').getBoundingClientRect()"
-    inner = lambda i: (f"(() => {{ const b = {CAPTION_ROW(i)}.querySelector('.bubble'); const c = getComputedStyle(b); "
-                       "return b.getBoundingClientRect().width - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - parseFloat(c.borderLeftWidth) - parseFloat(c.borderRightWidth); })()")
-    out = [
-        ('every picture drew', "[...document.querySelectorAll('#smoke-caption aim-message-row')].every((e) => [...e.shadowRoot.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0))"),
-        ('a long caption: the picture as wide as the caption, its right edge on the caption\'s', f"(() => {{ const i = {rect(0, 'img.shot')}; const b = {rect(0, '.body')}; return Math.abs(i.width - b.width) < 1.5 && Math.abs(i.right - b.right) < 1.5 && Math.abs(i.left - b.left) < 1.5; }})()"),
-        ('no gap beside the picture: it fills the bubble', f"Math.abs({rect(0, 'img.shot')}.width - {inner(0)}) < 1.5"),
-        ('the stretched picture keeps its shape', f"(() => {{ const i = {rect(0, 'img.shot')}; return Math.abs(i.width / i.height - 1.6) < 0.02; }})()"),
-        ('a portrait one: the caption wraps at the picture\'s width', f"(() => {{ const i = {rect(1, 'img.shot')}; const b = {rect(1, '.body')}; return Math.abs(i.width - b.width) < 1.5 && i.height <= 321; }})()"),
-        ('a short caption leaves the picture its own box', f"(() => {{ const i = {rect(2, 'img.shot')}; return Math.abs(i.width - Math.min(320, {inner(2)})) < 1.5; }})()"),
-        ('every bubble inside the window', "[...document.querySelectorAll('#smoke-caption aim-message-row')].every((e) => { const b = e.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return b.left >= -0.5 && b.right <= innerWidth + 0.5; })"),
-        ('nothing scrolls sideways', "(() => { const b = document.getElementById('smoke-caption'); return b.scrollWidth <= b.clientWidth + 1; })()"),
-    ]
-    if not phone:
-        out.insert(2, ('on a desktop the long caption stretched it past its own 320', f"{rect(0, 'img.shot')}.width > 330"))
-    return out
-SCREENS.append(('picture caption', 1100, 900, [CAPTION_ROWS, *caption_checks(False)]))
-SCREENS.append(('phone picture caption', 360, 900, [CAPTION_ROWS, *caption_checks(True)]))
-
 # A Telegram GIF through the gateway (#65): the mock's Telegram chat has one
 # (fixtures.ts, IMG_5649.MOV, video/mp4, kind `animation` as libtacky reads
 # urn:tacky:animation:0). The page's XHR is a stand-in that serves it the
