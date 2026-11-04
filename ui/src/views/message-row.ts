@@ -1466,6 +1466,9 @@ export class AimMessageRow extends LitElement {
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
 
+    /** `omemo_left_out`'s members as the chat names them, in its order; its bare JIDs when not given. */
+    @property({ attribute: false }) leftOut: readonly string[] = [];
+
     #press: ReturnType<typeof setTimeout> | undefined;
 
     /** A finger is down on the bubble: the engine's contextmenu is not the menu. */
@@ -2122,7 +2125,8 @@ export class AimMessageRow extends LitElement {
     #leftOutLine(m: Message) {
         const who = m.omemo_left_out ?? [];
         if (!who.length || m.retracted || m.server_status === 'failed') return nothing;
-        return html`<div class="left-out-line" role="note">${t('Not delivered to {members}', { members: who.join(', ') })}</div>`;
+        const names = this.leftOut.length === who.length ? this.leftOut : who;
+        return html`<div class="left-out-line" role="note">${t('Not delivered to {members}', { members: names.join(', ') })}</div>`;
     }
 
     #fire(name: string, detail: unknown) {

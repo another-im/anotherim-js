@@ -35,8 +35,17 @@ export interface OmemoRoomState {
     memberList: string;
     /** `v2`, `legacy`, or "" before a message went out. */
     profile: string;
-    /** Who stopped the last send that failed closed; empty once one has gone out. */
+    /**
+     * The members the last send could not be encrypted to; empty once one
+     * reached everyone.
+     */
     unreachable: OmemoUnreachableMember[];
+    /**
+     * Whether that send went to the other members all the same (libtacky
+     * 1.2.0-rc2's `unreachable_sent`, `<MembersUnreachable> -sent`): true,
+     * they alone did not get it and its row says so; false, they stopped it.
+     */
+    unreachableSent: boolean;
 }
 
 const UNKNOWN: OmemoRoomState = {
@@ -50,6 +59,7 @@ const UNKNOWN: OmemoRoomState = {
     memberList: 'none',
     profile: '',
     unreachable: [],
+    unreachableSent: false,
 };
 
 /** A `room_status` reply or `<RoomStatus>` payload, as the state the views read. */
@@ -69,6 +79,7 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
         memberList: typeof r.member_list === 'string' && r.member_list ? r.member_list : 'none',
         profile: typeof r.profile === 'string' ? r.profile : '',
         unreachable: unreachableFrom(r.unreachable),
+        unreachableSent: truthy(r.unreachable_sent),
     };
 }
 
@@ -167,7 +178,7 @@ export class OmemoRooms {
         });
         on('MembersUnreachable', (acc, room, args) => {
             const was = this.#state.get(key(acc, room)) ?? { ...UNKNOWN };
-            this.#set(acc, room, { ...was, unreachable: unreachableFrom(args.members) });
+            this.#set(acc, room, { ...was, unreachable: unreachableFrom(args.members), unreachableSent: truthy(args.sent) });
             if (!was.known) this.get(acc, room);
         });
         store.onConnected((acc) => {
@@ -200,7 +211,7 @@ export class OmemoRooms {
         if (!acc || !room) return UNKNOWN;
         const s = this.#read(acc, room);
         if (!gatewayChats(this.#store).want(acc, room)) return s;
-        return { ...s, known: true, eligible: false, enabled: false, offered: false, reasons: ['gateway'], members: [], attention: 0, memberList: 'none', unreachable: [] };
+        return { ...s, known: true, eligible: false, enabled: false, offered: false, reasons: ['gateway'], members: [], attention: 0, memberList: 'none', unreachable: [], unreachableSent: false };
     }
 
     /**
@@ -230,7 +241,10 @@ export class OmemoRooms {
                     const now = roomStateFrom(st);
                     // An unreachable list that came while the read was out stands.
                     const was = this.#state.get(k);
-                    if (was?.unreachable.length && !now.unreachable.length) now.unreachable = was.unreachable;
+                    if (was?.unreachable.length && !now.unreachable.length) {
+                        now.unreachable = was.unreachable;
+                        now.unreachableSent = was.unreachableSent;
+                    }
                     this.#set(acc, room, now);
                 },
                 () => undefined,

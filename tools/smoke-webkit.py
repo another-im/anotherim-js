@@ -2021,6 +2021,29 @@ SCREENS = [
         ('OMEMO keys, with no versions', f"(() => {{ const r = {sheet('aim-encryption-info')}; return r.querySelector('aim-sheet').getAttribute('heading').startsWith('OMEMO keys') && !r.querySelector('[data-group=omemo-mode], .why.version'); }})()"),
         ("each member's card keeps its heading over the same key rows", f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members .member')].every((m) => m.querySelector('h4.member-name').textContent.trim() && [...m.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device')].every((d) => d.querySelector('.controls .trust') && d.querySelector('aim-fingerprint[colored], .no-key')))"),
     ]),
+    # A room send that some members' keys could not be reached for
+    # (libtacky #12): one that went to the others has no "Not sent" banner,
+    # its row names whom it missed (a contact by name, a stranger by JID)
+    # and the room's window says it went; one they stopped keeps the
+    # banner and the window says it was not sent.
+    ('room send left out', 1100, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        "anotherim.backend.notify('mock', 'roomLeftOut', { jid: 'tacky@conference.another.im', sent: true })",
+        ('our row names whom it did not reach, by name where known', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.left-out-line')?.textContent === 'Not delivered to Mira, zed@example.net')"),
+        ('and no "Not sent" banner above the feed', f"!{CHAT}.querySelector('.plain-notice.unreachable')"),
+        f"{LOCK}.click()",
+        ('the window says it went to the others', f"(() => {{ const c = {sheet('aim-encryption-info')}.querySelector('.unreachable'); return c?.dataset.sent === 'true' && c.querySelector('h3').textContent === 'The last message did not reach everyone' && c.querySelectorAll('.who li').length === 2; }})()"),
+    ]),
+    ('room send stopped', 1100, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        "anotherim.backend.notify('mock', 'roomLeftOut', { jid: 'tacky@conference.another.im', sent: false })",
+        ('the banner says it was not sent, naming them', f"{CHAT}.querySelector('.plain-notice.unreachable')?.textContent.includes('Not sent: it could not be encrypted for Mira (no device with OMEMO keys), zed@example.net')"),
+        ('our row failed, with no left-out line', f"{ROWS}.some((r) => r.message?.content?.body === 'Stopped by two members' && !!r.shadowRoot.querySelector('.failed-line') && !r.shadowRoot.querySelector('.left-out-line'))"),
+        f"{LOCK}.click()",
+        ('the window says it was not sent', f"(() => {{ const c = {sheet('aim-encryption-info')}.querySelector('.unreachable'); return c?.dataset.sent === 'false' && c.querySelector('h3').textContent === 'The last message was not sent'; }})()"),
+    ]),
     *[(f'phone room encryption info{suffix}', 360, 720, [
         OPEN_ROOM,
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', room: true })",

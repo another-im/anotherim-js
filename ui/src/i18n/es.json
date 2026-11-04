@@ -647,6 +647,7 @@
         "many": "Te los enviaron cifrados. {chat} no tiene cifrado de extremo a extremo, así que los archivos se volverán a subir sin cifrar y el servidor podrá leerlos.",
         "other": "Te los enviaron cifrados. {chat} no tiene cifrado de extremo a extremo, así que los archivos se volverán a subir sin cifrar y el servidor podrá leerlos."
     },
+    "It went to the other members, but could not be encrypted to these.": "Se envió a los demás miembros, pero no se pudo cifrar para estos.",
     "It will not be sent.": "No se enviará.",
     "Items": "Elementos",
     "Its commands could not be listed: {reason}": "No se pudieron listar sus comandos: {reason}",
@@ -1582,6 +1583,7 @@
         "many": "Las claves de {n} dispositivos que tu cuenta ya no lista se borran de este dispositivo. Un dispositivo que sigue en uso se vuelve a añadir la próxima vez que se conecte.",
         "other": "Las claves de {n} dispositivos que tu cuenta ya no lista se borran de este dispositivo. Un dispositivo que sigue en uso se vuelve a añadir la próxima vez que se conecte."
     },
+    "The last message did not reach everyone": "El último mensaje no llegó a todos",
     "The last message was not sent": "El último mensaje no se envió",
     "The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.": {
         "one": "El enlace trae {n} clave OMEMO de {jid}. Una clave suya que coincida se marca como verificada; nada más cambia. Úsalo solo si te llegó de esa persona por un canal de confianza.",

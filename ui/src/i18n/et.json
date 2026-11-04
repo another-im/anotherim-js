@@ -640,6 +640,7 @@
         "one": "See saadeti sulle krüpteeritult. Vestlus {chat} pole otspunktkrüpteeritud, seega laaditakse fail uuesti üles krüpteerimata ja server saab seda lugeda.",
         "other": "Need saadeti sulle krüpteeritult. Vestlus {chat} pole otspunktkrüpteeritud, seega laaditakse failid uuesti üles krüpteerimata ja server saab neid lugeda."
     },
+    "It went to the other members, but could not be encrypted to these.": "See läks teistele liikmetele, kuid neile ei õnnestunud seda krüpteerida.",
     "It will not be sent.": "Seda ei saadeta.",
     "Items": "Üksused",
     "Its commands could not be listed: {reason}": "Selle käske ei õnnestunud loetleda: {reason}",
@@ -1557,6 +1558,7 @@
         "one": "{n} seadme võtmed, mida sinu konto enam ei loetle, kustutatakse sellest seadmest. Kasutusel olev seade lisab end järgmisel ühendumisel tagasi.",
         "other": "{n} seadme võtmed, mida sinu konto enam ei loetle, kustutatakse sellest seadmest. Kasutusel olev seade lisab end järgmisel ühendumisel tagasi."
     },
+    "The last message did not reach everyone": "Viimane sõnum ei jõudnud kõigini",
     "The last message was not sent": "Viimane sõnum jäi saatmata",
     "The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.": {
         "one": "Lingis on {n} kasutaja {jid} OMEMO võti. Tema võti, mis sellele vastab, märgitakse verifitseerituks; midagi muud ei muutu. Kasuta seda ainult siis, kui see tuli temalt kanali kaudu, mida usaldad.",

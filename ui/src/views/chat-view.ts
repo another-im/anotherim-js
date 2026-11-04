@@ -2808,6 +2808,7 @@ export class AimChatView extends LitElement {
                     ?readHere=${readTs !== 0 && m.timestamp === readTs}
                     .readCount=${m.timestamp === readTs ? read.count : 0}
                     .readers=${m.timestamp === readTs ? read.names : NO_NAMES}
+                    .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
             );
@@ -3659,7 +3660,9 @@ export class AimChatView extends LitElement {
      * does not ask for anything. None until the state is known, or in
      * the self chat. In a room whose last send failed closed, the line
      * names the members it could not be encrypted to instead, so the
-     * failure is not left to the row alone.
+     * failure is not left to the row alone; a send that went to the others
+     * without them (`unreachableSent`) has none, its row's "Not delivered
+     * to ..." line saying it.
      */
     #plainNotice() {
         const store = this.store;
@@ -3672,7 +3675,7 @@ export class AimChatView extends LitElement {
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             if (!r.known) return nothing;
-            if (r.enabled && r.unreachable.length) {
+            if (r.enabled && r.unreachable.length && !r.unreachableSent) {
                 const who = r.unreachable
                     .map((m) => `${this.#memberName(m.jid)} (${unreachableReason(m.reason)})`)
                     .join(', ');

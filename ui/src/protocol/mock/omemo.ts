@@ -1,5 +1,5 @@
 import type { JsonValue } from '../frames.js';
-import type { OmemoTrust } from '../model.js';
+import type { Message, OmemoTrust } from '../model.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
 /*
@@ -330,4 +330,47 @@ mockHandler('mock.omemoDevices', (args, ctx) => {
     }
     ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
     return rows.length;
+});
+
+/**
+ * Not a backend method: a send to a room that some members' keys could not
+ * be reached for (libtacky #12), for the WebKit smoke's screens of the room's
+ * banner, our row's "Not delivered to ..." line and its Encryption
+ * information card.
+ *
+ *     anotherim.backend.notify('mock', 'roomLeftOut', { jid: 'tacky@conference.another.im', sent: true })
+ *
+ * With `sent`, our message went to the others and its row names Mira (a
+ * contact) and zed@example.net (no one the roster knows) as left out;
+ * without, they stopped it and the row failed. `<MembersUnreachable>` says
+ * so, and the room's `room_status` keeps saying so (`unreachable`,
+ * `unreachable_sent`).
+ */
+mockHandler('mock.roomLeftOut', (args, ctx) => {
+    const room = ctx.jid.replace(/\?join$/, '');
+    const sent = args.sent === true || args.sent === 1;
+    const members = [
+        { jid: 'mira@example.org', reason: 'no_devices' },
+        { jid: 'zed@example.net', reason: 'no_usable_device' },
+    ];
+    ctx.state.set(`omemo-left-out:${room}`, { members, sent });
+    const message: Message = {
+        timestamp: Date.now() * 1000,
+        is_outgoing: true,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        nick: ctx.acc.split('@')[0] ?? '',
+        from_jid: `${room}/${ctx.acc.split('@')[0] ?? ''}`,
+        encryption: 'omemo',
+        server_status: sent ? '' : 'failed',
+        ...(sent ? { omemo_left_out: members.map((m) => m.jid) } : { fail_reason: 'encrypt' }),
+        content: { type: 'text', body: sent ? 'Went to the others' : 'Stopped by two members' },
+    };
+    (ctx.history[room] ??= []).push(message);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: room, message: message as unknown as JsonValue });
+    ctx.emit('omemo', 'MembersUnreachable', { acc: ctx.acc, jid: room, sent, members: members as unknown as JsonValue });
+    return null;
 });
