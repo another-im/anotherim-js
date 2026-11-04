@@ -278,6 +278,18 @@ export class AimCallView extends LitElement {
                 object-fit: cover;
             }
 
+            /* The peer shares its screen: all of it, always, on a plain dark
+               ground (no blurred copy of a page of text). */
+            .stage.peer-screen .remote {
+                object-fit: contain;
+            }
+
+            /* Our screen in the self-view: as it is, not a mirror, and whole. */
+            .self.screen {
+                transform: none;
+                object-fit: contain;
+            }
+
             /* Flip the camera: a small disc on the self-view's inner corner. */
             .flip {
                 position: absolute;
@@ -372,6 +384,12 @@ export class AimCallView extends LitElement {
                 gap: 8px;
                 max-width: 100%;
                 min-width: 0;
+            }
+
+            .sharing {
+                display: block;
+                font-size: 0.875rem;
+                opacity: 0.85;
             }
 
             .peer-muted {
@@ -1096,6 +1114,7 @@ export class AimCallView extends LitElement {
         s.remoteNative.canvas.hidden = !remoteVideo(c) || !nativeRemote;
         s.self.hidden = !selfView(c) || nativeSelf;
         s.selfNative.canvas.hidden = !selfView(c) || !nativeSelf;
+        s.self.classList.toggle('screen', !!c.screen);
         // Our camera's real shape, for the tile: the video's frame size, or
         // the canvas the native frames are drawn at (a size change of the
         // video redraws at once; the canvas's is read on the clock's tick).
@@ -1123,7 +1142,7 @@ export class AimCallView extends LitElement {
      * stream to give one).
      */
     #blurCheck() {
-        const want = !!this.#remoteSource && this.fit === 'contain';
+        const want = !!this.#remoteSource && this.fit === 'contain' && !this.call?.peerScreen;
         if (want && this.#blurTimer === undefined) {
             this.#drawBlur();
             this.#blurTimer = setInterval(() => this.#drawBlur(), BLUR_MS);
@@ -1290,14 +1309,15 @@ export class AimCallView extends LitElement {
         const ringingOut = !terminal && c.direction === 'outgoing' && (c.state === 'calling' || c.state === 'ringing');
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
+        const peerScreen = remote && c.peerScreen;
         return html`<div
             data-testid="call"
-            class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'cover' ? 'fit-cover' : ''} ${side ? 'panel-side' : ''}"
+            class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'cover' ? 'fit-cover' : ''} ${peerScreen ? 'peer-screen' : ''} ${side ? 'panel-side' : ''}"
             data-corner=${this.corner}
             style=${this.selfAspect ? `--self-aspect: ${this.selfAspect.toFixed(3)}` : ''}
             @click=${(e: Event) => this.#stageClick(e)}
         >
-            <canvas class="blur" width="48" height="27" aria-hidden="true" ?hidden=${!remote || this.fit === 'cover'}></canvas>
+            <canvas class="blur" width="48" height="27" aria-hidden="true" ?hidden=${!remote || this.fit === 'cover' || peerScreen}></canvas>
             ${remote
                 ? nothing
                 : html`<div class="backdrop" aria-hidden="true">
@@ -1347,6 +1367,7 @@ export class AimCallView extends LitElement {
                           >`
                         : nothing}</span
                 >
+                ${peerScreen && c.state === 'active' ? html`<span class="sharing" data-peer="screen">${t('Sharing their screen')}</span>` : nothing}
                 ${this.peerHint.address
                     ? html`<bdi class="peer-address" dir=${this.peerHint.address.includes('@') ? 'ltr' : 'auto'}>${this.peerHint.address}</bdi>`
                     : nothing}
@@ -1461,8 +1482,11 @@ export class AimCallView extends LitElement {
             ${this.#button('dismiss', 'close', t('Close'), '', true)}`;
         }
         // Switches keep their label; aria-pressed and the solid disc say the state.
+        // An audio call's camera is off: on, it adds video.
+        const camOn = c.video && !c.cameraOff;
         return html`
-            ${c.video ? this.#button('camera', c.cameraOff ? 'videoCamOff' : 'videoCam', t('Camera'), '', true, !c.cameraOff) : nothing}
+            ${cameraButton(c, this.engine) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn) : nothing}
+            ${c.state === 'active' && this.store.screenShare ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen) : nothing}
             ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', true, c.muted)}
             ${nativeCalls(this.store).available ? this.#speaker() : nothing}
             ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative', true)}
@@ -1720,9 +1744,18 @@ export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'> & Partial<Pi
     return c.video && !c.peerCameraOff && (streamVideo(c.remoteStream) || !!c.remoteVideoName);
 }
 
-/** Whether our own camera is on, for the self-view. */
-export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName'>>): boolean {
-    return c.video && (!!c.localStream || !!c.selfVideoName) && !c.cameraOff;
+/** Whether our own camera is on, or our screen shared, for the self-view. */
+export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName' | 'screen'>>): boolean {
+    return c.video && (!!c.localStream || !!c.selfVideoName) && (!c.cameraOff || !!c.screen);
+}
+
+/**
+ * Whether the Camera button is drawn: on a video call, and, where the page
+ * holds the media, on an audio call that is up, where it adds video (#80).
+ * The native engine's backends add no video to a call that has none.
+ */
+export function cameraButton(c: Pick<Call, 'video' | 'state'>, engine: MediaEngine | ''): boolean {
+    return c.video || (engine === 'remote' && c.state === 'active');
 }
 
 /** How often the blurred copy behind a whole picture is redrawn. */

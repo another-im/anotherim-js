@@ -5139,6 +5139,26 @@ CALL_CHECKS = [
 ]
 
 
+# A call that gains video mid-call and the peer's screen (#80, #81; libtacky
+# 1.2.0-beta4's renegotiation, state/call-video.ts): the mock says what the
+# backend would -- the round's <Renegotiated>, then <ScreenShare> -- and the
+# canvases stand in for the pictures, since no peer connection connects here.
+CALL_GAINS_VIDEO = [
+    *CALL_CONNECTED,
+    ('an audio call that is up has the Camera, off, where the page holds the media', f"anotherim.store.state.mediaEngine !== 'remote' || {CALLVIEW}.querySelector('[data-action=camera]')?.getAttribute('aria-pressed') === 'false'"),
+    f"anotherim.backend.notify('mock', 'callEvent', {{ name: 'Renegotiated', sid: {SID}, video_local: 1, video_remote: 1 }})",
+    FAKE_VIDEO,
+    ('the video that came in mid-call fills the stage as a video call\'s does', f"{STAGE}.classList.contains('stage--video') && (() => {{ const v = {CALLVIEW}.querySelector('video.remote'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && Math.abs(r.width - a.width) < 1 && Math.abs(r.height - a.height) < 1; }})()"),
+    ('the Camera leads the row', f"{CALLVIEW}.querySelector('.cbtn').dataset.action === 'camera'"),
+    f"anotherim.backend.notify('mock', 'callEvent', {{ name: 'ScreenShare', sid: {SID}, jid: 'pavel@another.im', enabled: 1 }})",
+    ('the peer\'s screen: whole, on a plain ground, "Sharing their screen" under the name', f"{STAGE}.classList.contains('peer-screen') && getComputedStyle({CALLVIEW}.querySelector('video.remote')).objectFit === 'contain' && {CALLVIEW}.querySelector('canvas.blur').hidden && {CALLVIEW}.querySelector('.band .sharing').textContent.trim() === 'Sharing their screen' && {inside(STAGE, '.band .sharing')}"),
+    f"{CALLVIEW}.querySelector('.sinks').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, composed: true }}))",
+    ('a double tap leaves a screen whole', f"getComputedStyle({CALLVIEW}.querySelector('video.remote')).objectFit === 'contain'"),
+    f"anotherim.backend.notify('mock', 'callEvent', {{ name: 'ScreenShare', sid: {SID}, jid: 'pavel@another.im', enabled: 0 }})",
+    ('back to the camera, the words go', f"!{STAGE}.classList.contains('peer-screen') && !{CALLVIEW}.querySelector('.sharing')"),
+]
+
+
 def call_screens(theme):
     out = []
     for layout, w in (('desktop', 1100), ('phone', 380)):
@@ -5156,9 +5176,10 @@ def call_screens(theme):
             ('the peer\'s video fills the stage', f"{STAGE}.classList.contains('stage--video') && (() => {{ const v = {CALLVIEW}.querySelector('video.remote'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && Math.abs(r.width - a.width) < 1 && Math.abs(r.height - a.height) < 1; }})()"),
             ('no avatar over it', f"!{CALLVIEW}.querySelector('.center')"),
             ('our tile is in the bottom right corner, over the stage', f"(() => {{ const v = {CALLVIEW}.querySelector('video.self'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && r.width > 80 && r.right <= a.right && r.left > a.left + a.width / 2 && r.bottom < a.bottom - 80; }})()"),
-            ('the camera button leads the row, a switch that is on', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'camera,mute,hangup' && {CALLVIEW}.querySelector('[data-action=camera]').getAttribute('aria-pressed') === 'true'"),
+            ('the camera button leads the row, a switch that is on; Share screen beside it where the page can capture one', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === (anotherim.store.screenShare ? 'camera,screen,mute,hangup' : 'camera,mute,hangup') && {CALLVIEW}.querySelector('[data-action=camera]').getAttribute('aria-pressed') === 'true'"),
             *CALL_CHECKS,
         ], '', 100, theme))
+        out.append((f'call gains video {sfx}', w, 720, CALL_GAINS_VIDEO, '', 100, theme))
         out.append((f'call native video {sfx}', w, 720, [
             *CALL_CONNECTED,
             f"anotherim.backend.notify('mock', 'nativeVideo', {{ sid: {SID} }})",

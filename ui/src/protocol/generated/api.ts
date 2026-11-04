@@ -8177,6 +8177,22 @@ export type CallsPeerStateEvent = {
     video_muted: boolean;
 };
 
+/** A renegotiation of a running one-to-one call is over (XEP-0166 content-add, content-accept, content-reject, content-remove): ours after a mid-call local_description offer, or the peer's after the answer to its MediaRemote offer. Says whether the call now has a video content we send on and one the peer sends on. */
+export type CallsRenegotiatedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Why our offer was not taken, for the log (with rejected). */
+    reason?: string;
+    /** Our own offer was not taken: the peer rejected or never answered the content-add, or the call cannot renegotiate now. Its new m-sections were answered rejected. */
+    rejected?: boolean;
+    /** The call. */
+    sid: string;
+    /** The call has a video content we send on. */
+    video_local: boolean;
+    /** The call has a video content the peer sends on. */
+    video_remote: boolean;
+};
+
 /** The peer's device is ringing. */
 export type CallsRingingEvent = {
     /** The account the event is about. */
@@ -10169,6 +10185,7 @@ export interface TackyEvents {
     'calls.MediaPreviewOpen': CallsMediaPreviewOpenEvent;
     'calls.Outgoing': CallsOutgoingEvent;
     'calls.PeerState': CallsPeerStateEvent;
+    'calls.Renegotiated': CallsRenegotiatedEvent;
     'calls.Ringing': CallsRingingEvent;
     'calls.ScreenShare': CallsScreenShareEvent;
     'calls.Security': CallsSecurityEvent;
@@ -10813,7 +10830,7 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'local_candidate', args);
     }
 
-    /** The page's local SDP description (the remote media backend). */
+    /** The page's local SDP description (the remote media backend). Mid-call, once the session stands, a new offer is a renegotiation (since 1.2.0-beta4): an m-section the session lacks goes to the peer in a content-add, one it rejects (port 0) in a content-remove, and the answer comes back as MediaRemote (type answer), the new m-sections rejected when the peer did not take them; an answer after a MediaRemote offer becomes a content-accept or content-reject. <Renegotiated> reports each. */
     local_description<T = string>(args: CallsLocalDescriptionArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'local_description', args);
     }

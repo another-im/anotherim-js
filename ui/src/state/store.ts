@@ -324,6 +324,11 @@ export class Store {
             if (key === USE_THREADS) this.#rescope();
         });
         this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
+        // Our video refused mid-call (a peer that bridges sound only): said in passing, the call goes on.
+        this.#calls.onVideoRefused((c) => {
+            const name = this.#state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
+            this.ui.toast(t('{name} cannot receive video', { name }), 5000);
+        });
         this.history = new ChatHistory(backend, this.api, {
             onMessages: (messages) => {
                 this.#patch({ messages });
@@ -1454,6 +1459,15 @@ export class Store {
         return this.#state.mediaEngine === 'remote' || this.#state.mediaEngine === 'native';
     }
 
+    /**
+     * Whether the call view offers to share the screen: where the page
+     * holds the media (the native engine's backends capture no screen) and
+     * the webview can capture one (`getDisplayMedia`; not on phones).
+     */
+    get screenShare(): boolean {
+        return this.#state.mediaEngine === 'remote' && this.#calls.canShareScreen;
+    }
+
     /** Take a chat's call notice down (tapped, as `ChatPage.qml`'s TapHandler). */
     dismissCallNotice(acc: string, jid: string): void {
         this.#calls.dismissNotice(acc, jid);
@@ -1506,9 +1520,17 @@ export class Store {
             case 'camera':
                 // Where the backend holds the camera it is `calls set_video`,
                 // which also tells the peer; the page's own track otherwise.
-                if (this.#state.mediaEngine === 'native') detach(this.api.callsSetVideo(call.acc, call.sid, call.cameraOff), 'calls.set_video');
-                else this.#calls.tellMuted(sid, 'video', !call.cameraOff);
-                this.#calls.setCameraOff(sid, !call.cameraOff);
+                if (this.#state.mediaEngine === 'native') {
+                    detach(this.api.callsSetVideo(call.acc, call.sid, call.cameraOff), 'calls.set_video');
+                    this.#calls.setCameraOff(sid, !call.cameraOff);
+                    return;
+                }
+                // The page's own track, or on a call without a camera yet the
+                // camera added (state/call-video.ts): the peer is told either way.
+                this.#calls.toggleCamera(sid);
+                return;
+            case 'screen':
+                if (this.#state.mediaEngine === 'remote') this.#calls.shareScreen(sid, !call.screen);
                 return;
             case 'dismiss':
                 this.#calls.dismiss(sid);

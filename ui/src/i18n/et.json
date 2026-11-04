@@ -2599,5 +2599,9 @@
     "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Kontakti teave, ruumi liikmed, kontaktid, kõned ja muu selline. Automaatne paneb need laias aknas vestluse kõrvale. Kitsas aknas on need alati vestluse peal.",
     "Reactions": "Reaktsioonid",
     "Show status dots and network badges": "Näita olekutäppe ja võrgumärke",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus. Telegrami, Matrixi või muu võrgu kontaktil, kes on seal lüüsi kaudu, on selle asemel tema võrgu märk."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place.": "Täpp kontakti pildil vestluste loendis, valijates ja ruumi liikmete seas ning tema nime järel vestluse päises ja tema lehel näitab, kas ta on võrgus. Telegrami, Matrixi või muu võrgu kontaktil, kes on seal lüüsi kaudu, on selle asemel tema võrgu märk.",
+    "Share screen": "Jaga ekraani",
+    "Sharing their screen": "Jagab oma ekraani",
+    "The screen could not be shared.": "Ekraani ei õnnestunud jagada.",
+    "{name} cannot receive video": "{name} ei saa videot vastu võtta"
 }
