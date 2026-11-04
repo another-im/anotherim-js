@@ -7,7 +7,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MIRA_SECRET, OWN_FINGERPRINT, PAVEL_PHONE, fingerprintFor } from '../src/protocol/mock/otr.js';
 import { isPm } from '../src/state/muc-pm.js';
 import { refusal, secretChats } from '../src/state/otr.js';
-import { isVerified, lockLabel, lockTone, otrGroups, personOf, secretName } from '../src/state/secret-chat.js';
+import { isVerified, lockLabel, lockTone, otrGroups, personOf, secretKind, secretName } from '../src/state/secret-chat.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
 import { noticeKey } from '../src/push/notice.js';
 import { Store } from '../src/state/store.js';
@@ -74,6 +74,12 @@ describe('the words', () => {
         expect([isVerified('smp'), isVerified('manual'), isVerified('untrusted')]).toEqual([true, true, false]);
     });
 
+    it("colours a secret chat's lock by its protocol: OTR's, Telegram's, none for another row", () => {
+        expect(secretKind({ kind: 'secret' })).toBe('otr');
+        expect(secretKind({ kind: 'mtproto' })).toBe('telegram');
+        expect([secretKind({ kind: 'chat' }), secretKind({ kind: 'muc' }), secretKind({}), secretKind(null)]).toEqual([null, null, null, null]);
+    });
+
     it('groups a fingerprint as OTR clients show it', () => {
         expect(otrGroups('aaaaaaaabbbbbbbb cccccccc DDDDDDDDEEEEEEEE')).toEqual(['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC', 'DDDDDDDD', 'EEEEEEEE']);
     });
@@ -120,20 +126,26 @@ describe('the chat list row', () => {
         return { ...w, el, li };
     }
 
-    it("is a row of its own beside the contact's: their picture and name, the lock after the name in the trust's colour", async () => {
+    it("is a row of its own beside the contact's: their picture and name, OTR's green lock after the name, its words the trust", async () => {
         const { li } = await list([contact(), secret(CHAT, 'encrypted', 'untrusted'), secret(`${PEER}/a`, 'encrypted', 'smp'), secret(`${PEER}/b`, 'encrypted', 'manual')]);
         const row = li(CHAT);
         expect(row.dataset.secret).toBe('encrypted');
         expect(row.querySelector('aim-avatar')!.jid).toBe(PEER);
         expect(row.querySelector('.name')!.textContent).toBe('Romeo');
-        const lock = row.querySelector('.secret-lock')!;
+        const lock = row.querySelector('.kind-lock')!;
         expect(lock.previousElementSibling?.classList.contains('name')).toBe(true);
-        expect(lock.classList.contains('secret-lock--unverified')).toBe(true);
+        expect(lock.classList.contains('kind-lock--otr')).toBe(true);
+        expect(lock.classList.contains('kind-lock--off')).toBe(false);
+        expect(lock.getAttribute('data-kind')).toBe('otr');
+        expect(lock.querySelector('svg[data-icon=lock]')).not.toBeNull();
         expect(lock.getAttribute('aria-label')).toBe('Secret chat, not verified');
-        expect(li(`${PEER}/a`).querySelector('.secret-lock')!.classList.contains('secret-lock--smp')).toBe(true);
-        expect(li(`${PEER}/b`).querySelector('.secret-lock')!.classList.contains('secret-lock--manual')).toBe(true);
+        // The same green whatever the trust; the words say it.
+        const a = li(`${PEER}/a`).querySelector('.kind-lock')!;
+        expect(a.classList.contains('kind-lock--otr')).toBe(true);
+        expect(a.getAttribute('title')).toBe('Secret chat, verified by question (SMP)');
+        expect(li(`${PEER}/b`).querySelector('.kind-lock')!.getAttribute('title')).toBe('Secret chat, verified by fingerprint');
         // The contact's own row has none of it.
-        expect(li(PEER).querySelector('.secret-lock')).toBeNull();
+        expect(li(PEER).querySelector('.kind-lock')).toBeNull();
         expect(li(PEER).dataset.secret).toBeUndefined();
     });
 

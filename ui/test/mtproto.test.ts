@@ -115,20 +115,22 @@ describe('the chat list row', () => {
         return { ...w, el, li };
     }
 
-    it("wears the padlock with the plane and the contact's picture, green once ready, with where it stands for a preview", async () => {
+    it("wears Telegram's blue lock and the contact's picture, with where it stands for a preview", async () => {
         const { li } = await list();
         const ready = li(CHAT);
         expect(ready.dataset.secret).toBe('ready');
-        const glyph = ready.querySelector('.secret-glyph')!;
+        const glyph = ready.querySelector('.kind-lock')!;
         expect(glyph.getAttribute('title')).toBe('Telegram secret chat');
-        expect(glyph.classList.contains('secret--ready')).toBe(true);
-        expect(glyph.querySelector('svg[data-icon=secretChat]')).not.toBeNull();
+        expect(glyph.classList.contains('kind-lock--telegram')).toBe(true);
+        expect(glyph.classList.contains('kind-lock--off')).toBe(false);
+        expect(glyph.querySelector('svg[data-icon=lock]')).not.toBeNull();
+        expect(ready.querySelector('svg[data-icon=telegram]')).toBeNull();
         expect(ready.querySelector('aim-avatar')!.jid).toBe(PEER);
         expect(ready.querySelector('.secret-state')!.textContent).toBe('End-to-end encrypted');
         // The contact's own row has none of it.
         const plain = li(PEER);
         expect(plain.dataset.secret).toBeUndefined();
-        expect(plain.querySelector('.secret-glyph')).toBeNull();
+        expect(plain.querySelector('.kind-lock')).toBeNull();
     });
 
     it('carries Accept and Decline on an offer, each answering it', async () => {
@@ -209,6 +211,12 @@ describe('the bar and the timer', () => {
         const root = el.shadowRoot!;
         expect(root.querySelector('.bar')!.getAttribute('data-state')).toBe('ready');
         expect(root.querySelector('.label')!.textContent).toBe('Telegram secret chat');
+        // Telegram's blue lock before the words, drawn only: they say it.
+        const lock = root.querySelector('.glyph .kind-lock')!;
+        expect(lock.classList.contains('kind-lock--telegram')).toBe(true);
+        expect(lock.classList.contains('kind-lock--off')).toBe(false);
+        expect(lock.getAttribute('aria-hidden')).toBe('true');
+        expect(lock.querySelector('svg[data-icon=lock]')).not.toBeNull();
         expect(root.querySelector('.state')!.textContent).toBe('End-to-end encrypted');
         expect(root.querySelector('.ttl')!.getAttribute('title')).toBe('Self-destruct timer: Off');
         expect(root.querySelector('.ttl .short')).toBeNull();

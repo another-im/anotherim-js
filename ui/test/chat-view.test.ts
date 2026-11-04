@@ -1955,16 +1955,17 @@ describe('<aim-chat-view> on a Telegram-style secret chat (experimental)', () =>
 describe('<aim-chat-view> on an OTR secret chat', () => {
     const SECRET = 'mira@example.org/desk';
 
-    it("heads it as the contact's, the lock after the name in the trust's colour, its state and device under it; no search, calls or OMEMO lock", async () => {
+    it("heads it as the contact's, OTR's green lock after the name, its state and device under it; no search, calls or OMEMO lock", async () => {
         const { view, event, done } = await page(SECRET);
         await settle();
         await view.updateComplete;
         const root = view.shadowRoot!;
         const title = root.querySelector('.who-button.secret .title')!;
         expect(title.querySelector('.name')!.textContent).toBe('Mira');
-        const lock = title.querySelector('.secret-lock')!;
+        const lock = title.querySelector('.kind-lock')!;
         expect(lock.previousElementSibling!.classList.contains('name')).toBe(true);
-        expect(lock.classList.contains('secret-lock--unverified')).toBe(true);
+        expect(lock.classList.contains('kind-lock--otr')).toBe(true);
+        expect(lock.getAttribute('title')).toBe('Secret chat, not verified');
         expect(root.querySelector('.secret-line')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Encrypted, not verified · desk');
         expect((root.querySelector('.who-button.secret aim-avatar') as HTMLElement & { jid: string }).jid).toBe('mira@example.org');
         expect(root.querySelector('.tools [title="Search this chat"]')).toBeNull();
@@ -1978,10 +1979,10 @@ describe('<aim-chat-view> on an OTR secret chat', () => {
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
         expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
-        // SMP verified: the lock turns blue.
+        // SMP verified: the lock stays green, its words and the line under the name say so.
         event('otr', 'State', { acc: ACC, jid: SECRET, state: 'encrypted', trust: 'smp', fingerprint: 'AAAAAAAA BBBBBBBB CCCCCCCC DDDDDDDD EEEEEEEE', emoji: '', ssid: '', ssid_bold: '', by: '', fingerprint_changed: false });
         await view.updateComplete;
-        expect(root.querySelector('.who-button.secret .secret-lock')!.classList.contains('secret-lock--smp')).toBe(true);
+        expect(root.querySelector('.who-button.secret .kind-lock')!.getAttribute('title')).toBe('Secret chat, verified by question (SMP)');
         expect(root.querySelector('.secret-line')!.textContent).toContain('Encrypted, verified with a secret');
         await done();
     });

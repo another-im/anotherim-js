@@ -167,7 +167,7 @@ describe('starting one', () => {
         const rows = [...root.querySelectorAll<HTMLButtonElement>('button.device')];
         expect(rows.map((b) => b.querySelector('strong')!.textContent)).toEqual(['phone', 'laptop']);
         expect(rows.map((b) => b.querySelector('small')!.textContent)).toEqual(['Another IM · Online', 'Away']);
-        expect(rows[0]!.querySelector('svg[data-icon=secretChat]')).not.toBeNull();
+        expect(rows[0]!.querySelector('svg[data-icon=lock]')).not.toBeNull();
         rows[1]!.click();
         expect(transport.calls('mtproto', 'start').map(([a]) => a)).toEqual([{ acc: ACC, jid: DEVICE }]);
         expect(transport.calls('otr', 'start')).toEqual([]);
@@ -205,21 +205,25 @@ describe('the chat list row', () => {
         return { ...w, el, li };
     }
 
-    it('wears the badge, and once ready the lock yellow until the key is verified, then green', async () => {
+    it("wears the badge and Telegram's lock, dim on an offer, its words saying once ready whether the key was verified", async () => {
         const { transport, el, li } = await list();
         const ready = li(CHAT);
-        expect(ready.querySelector('.secret-glyph')!.getAttribute('title')).toBe('Telegram-style secret chat');
         expect(ready.querySelector('.exp-badge')!.textContent).toBe('Experimental');
-        const lock = ready.querySelector('.secret-lock')!;
-        expect(lock.classList.contains('secret-lock--unverified')).toBe(true);
+        // One lock, Telegram's: no second one for the trust.
+        expect(ready.querySelectorAll('.kind-lock, .secret-lock').length).toBe(1);
+        const lock = ready.querySelector('.kind-lock')!;
+        expect(lock.classList.contains('kind-lock--telegram')).toBe(true);
+        expect(lock.classList.contains('kind-lock--off')).toBe(false);
         expect(lock.getAttribute('aria-label')).toBe('Telegram-style secret chat, key not verified');
         expect(ready.querySelector('.secret-state')!.textContent).toBe('End-to-end encrypted');
-        // An offer: no lock yet, its words for a direct one.
-        expect(li(OFFER).querySelector('.secret-lock')).toBeNull();
+        // An offer: the lock dim, its words for a direct one.
+        const offer = li(OFFER).querySelector('.kind-lock')!;
+        expect(offer.classList.contains('kind-lock--off')).toBe(true);
+        expect(offer.getAttribute('title')).toBe('Telegram-style secret chat');
         expect(li(OFFER).querySelector('.exp-badge')).not.toBeNull();
         transport.event('mtproto', 'State', stateEvent(CHAT, { verified: true }));
         await el.updateComplete;
-        expect(li(CHAT).querySelector('.secret-lock')!.classList.contains('secret-lock--manual')).toBe(true);
+        expect(li(CHAT).querySelector('.kind-lock')!.getAttribute('title')).toBe('Telegram-style secret chat, key verified');
         // The contact's own row has none of it.
         expect(li(PEER).querySelector('.exp-badge')).toBeNull();
     });

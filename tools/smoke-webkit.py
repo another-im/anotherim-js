@@ -518,8 +518,12 @@ OTR_START = sheet('aim-secret-start')
 SECRET_START_ITEM = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim() === 'Start secret chat')"
 # The kinds' menu open, as [label, open, checked, line] per kind.
 KINDS_ARE = f"((want) => {{ const m = {OVERLAYS}.querySelector('.menu'); const got = [...m.querySelectorAll('button.item')].map((b) => [(b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim(), b.disabled ? 0 : 1, b.getAttribute('aria-checked') === 'true' ? 1 : 0, b.querySelector('.line2')?.textContent ?? '']); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && JSON.stringify(got) === JSON.stringify(want); }})"
-OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .secret-lock')"
-# The lock's colour is its trust's palette token, not the words'.
+OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .kind-lock')"
+# A secret chat's lock by its protocol (views/secret-lock.ts `kindLock`; the
+# user, 2026-11-04): its colour the protocol's token, its words the trust.
+KIND_LOCK_IS = ("((el, kind) => !!el && el.classList.contains('kind-lock--' + kind) && !el.classList.contains('kind-lock--off') && !!el.querySelector('svg[data-icon=lock]') && getComputedStyle(el).color === "
+                "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + kind + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
+# A key's trust lock (the verification sheets, a Telegram-style chat's Verify): its colour the trust's token.
 OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && getComputedStyle(el).color === "
                "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + tone + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
 OTR_TYPE = ("((root, sel, v) => { const i = root.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input')); })")
@@ -1898,7 +1902,7 @@ SCREENS = [
     # secret chats"; the design's §5): the mock's ready chat with Mari Kask,
     # her offer, the bar, the timer, the key sheet, the refusals.
     ('secret chat row', 1100, 720, [
-        ("the ready chat is a row of its own, the padlock with the plane after Mari's name, green", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{SECRET_JS}']`); const g = l.querySelector('.secret-glyph'); return l.dataset.secret === 'ready' && l.querySelector('.name').textContent.trim() === 'Mari Kask' && !!g.querySelector('svg[data-icon=secretChat]') && getComputedStyle(g).color !== getComputedStyle(l.querySelector('.when')).color; }})()"),
+        ("the ready chat is a row of its own, Telegram's blue lock after Mari's name, no plane", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{SECRET_JS}']`); const g = l.querySelector('.kind-lock'); return l.dataset.secret === 'ready' && l.querySelector('.name').textContent.trim() === 'Mari Kask' && {KIND_LOCK_IS}(g, 'telegram') && g.getAttribute('title') === 'Telegram secret chat' && !l.querySelector('.who svg[data-icon=telegram]') && getComputedStyle(g).color !== getComputedStyle(l.querySelector('.when')).color; }})()"),
         "anotherim.backend.notify('mock', 'mtprotoOffer', {})",
         "",
         ('her offer is a row with Decline and Accept under it, inside the list', f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OFFER_JS}']`); const o = l.querySelector('.secret-offer'); const r = o.getBoundingClientRect(); return l.dataset.secret === 'offered' && [...o.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Decline,Accept' && r.right <= l.getBoundingClientRect().right + 1 && r.height > 0; }})()"),
@@ -1906,7 +1910,7 @@ SCREENS = [
     ]),
     ('secret chat', 1100, 720, [
         OPEN_SECRET,
-        ('the header is Mari\'s, "Telegram secret chat" under her name, and no padlock or call button', f"{CHAT}.querySelector('header .secret-line').textContent.trim() === 'Telegram secret chat' && !{CHAT}.querySelector('header .tool.lock') && !{CHAT}.querySelector('header .tool.call')"),
+        ('the header is Mari\'s, Telegram\'s blue lock and "Telegram secret chat" under her name, and no padlock or call button', f"{CHAT}.querySelector('header .secret-line').textContent.trim() === 'Telegram secret chat' && {KIND_LOCK_IS}({CHAT}.querySelector('header .secret-line .kind-lock'), 'telegram') && {KIND_LOCK_IS}({E2E}.querySelector('.glyph .kind-lock'), 'telegram') && !{CHAT}.querySelector('header .tool.lock') && !{CHAT}.querySelector('header .tool.call')"),
         ('the bar says it is end-to-end encrypted, its timer 30s and the key beside it', f"(() => {{ const b = {E2E}; return b.querySelector('.bar').dataset.state === 'ready' && b.querySelector('.state').textContent.trim() === 'End-to-end encrypted' && b.querySelector('.ttl .short').textContent.trim() === '30s' && !!b.querySelector('.key svg[data-icon=fingerprint]'); }})()"),
         ('the bar is one line under the header', f"(() => {{ const r = {E2E}.querySelector('.bar').getBoundingClientRect(); return r.height <= 40 && r.top >= {CHAT}.querySelector('header').getBoundingClientRect().bottom - 1; }})()"),
         ('her message with a timer shows it in its meta line', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.meta .ttl')?.title ?? '').includes('Self-destruct timer: 30 seconds') && !!r.shadowRoot.querySelector('.meta .ttl svg.ttl-pie'))"),
@@ -2014,8 +2018,21 @@ SCREENS = [
     # beside the contact's, the lock after the name in the trust's colour, the
     # start with a device picked, a request, SMP and the fingerprints, a
     # changed key.
+    # A secret chat's lock by its protocol (the user, 2026-11-04: "Should be
+    # just lock icon ... For OTR the green lock ..., for Telegram a blue lock
+    # (same color as the default accent), and for Matrix the Element color"):
+    # Mira's OTR row and Mari's Telegram one in the list, each a plain lock in
+    # its colour, no plane. No row is a Matrix secret chat yet, so the third
+    # is OTR's lock given Matrix's class after Nadia's name, a stand-in that
+    # shows the token on the list's own style. Night and Day.
+    *[(f'secret locks{suffix}', 1100, 720, [
+        ("OTR's lock green, Telegram's the theme's default accent, two colours", f"(() => {{ const o = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .kind-lock`); const g = {LIST}.querySelector(`li[data-jid='{SECRET_JS}'] .kind-lock`); const accent = (() => {{ const d = document.createElement('span'); d.style.color = 'var(--accent)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }})(); return {KIND_LOCK_IS}(o, 'otr') && {KIND_LOCK_IS}(g, 'telegram') && getComputedStyle(g).color === accent && getComputedStyle(o).color !== getComputedStyle(g).color && getComputedStyle(o).color === '{otr}'; }})()"),
+        ("no plane, no Telegram mark, on either secret row", f"![...{LIST}.querySelectorAll(`li[data-secret] .title svg`)].some((x) => x.dataset.icon !== 'lock' && x.dataset.icon !== 'group')"),
+        f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='nadia@example.org'] .name`); const k = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .kind-lock`).cloneNode(true); k.className = 'kind-lock kind-lock--matrix'; k.dataset.kind = 'matrix'; k.dataset.standin = ''; k.title = 'Matrix (stand-in)'; l.after(k); }})()",
+        ("Matrix's lock in Element's #0dbd8b", f"{KIND_LOCK_IS}({LIST}.querySelector('.kind-lock[data-standin]'), 'matrix') && getComputedStyle({LIST}.querySelector('.kind-lock[data-standin]')).color === 'rgb(13, 189, 139)'"),
+    ], '', None, theme) for theme, suffix, otr in (('night', '', 'rgb(78, 194, 123)'), ('day', ' day', 'rgb(40, 135, 78)'))],
     ('otr row', 1100, 720, [
-        ("Mira's secret chat is a row of its own, her name and the yellow lock after it", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}']`); const k = l.querySelector('.secret-lock'); return l.dataset.secret === 'encrypted' && l.querySelector('.name').textContent.trim() === 'Mira' && k.previousElementSibling.classList.contains('name') && {OTR_LOCK_IS}(k, 'unverified') && !!{LIST}.querySelector(`li[data-jid='mira@example.org']`); }})()"),
+        ("Mira's secret chat is a row of its own, her name and OTR's green lock after it, its words not verified", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}']`); const k = l.querySelector('.kind-lock'); return l.dataset.secret === 'encrypted' && l.querySelector('.name').textContent.trim() === 'Mira' && k.previousElementSibling.classList.contains('name') && {KIND_LOCK_IS}(k, 'otr') && k.getAttribute('title') === 'Secret chat, not verified' && !!{LIST}.querySelector(`li[data-jid='mira@example.org']`); }})()"),
         "anotherim.backend.notify('mock', 'otrRequest', {})",
         "",
         ("Pavel's phone asks: a row with Decline and Accept under it, inside the list", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OTR_PAVEL_PHONE}']`); const o = l.querySelector('.secret-offer'); const r = o.getBoundingClientRect(); return l.dataset.secret === 'pending' && l.querySelector('.secret-state').textContent.trim() === 'wants a secret chat' && [...o.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Decline,Accept' && r.right <= l.getBoundingClientRect().right + 1 && r.height > 0; }})()"),
@@ -2023,7 +2040,7 @@ SCREENS = [
     ]),
     ('otr chat', 1100, 720, [
         OPEN_OTR,
-        ("the header is Mira's: the lock after her name, the state and the device under it", f"(() => {{ const h = {CHAT}.querySelector('header'); return h.querySelector('.who-button.secret .name').textContent.trim() === 'Mira' && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'unverified') && h.querySelector('.secret-line').textContent.replace(/\\s+/g, ' ').trim() === 'Encrypted, not verified · desk'; }})()"),
+        ("the header is Mira's: the lock after her name, the state and the device under it", f"(() => {{ const h = {CHAT}.querySelector('header'); return h.querySelector('.who-button.secret .name').textContent.trim() === 'Mira' && {KIND_LOCK_IS}({OTR_HEADER_LOCK}, 'otr') && h.querySelector('.secret-line').textContent.replace(/\\s+/g, ' ').trim() === 'Encrypted, not verified · desk'; }})()"),
         ('no search, call or OMEMO padlock; the verify tool instead', f"(() => {{ const h = {CHAT}.querySelector('header'); return !h.querySelector('.tool[title=\"Search this chat\"]') && !h.querySelector('.tool.call') && !h.querySelector('.tool.lock') && !!h.querySelector('.tool.secret-verify'); }})()"),
         ('the bar keeps "not verified" in view with Verify…, one line under the header', f"(() => {{ const b = {OTR_BAR}.querySelector('.unverified'); const r = b.getBoundingClientRect(); return b.textContent.includes('not verified') && b.querySelector('.verify').textContent.trim() === 'Verify…' && r.top >= {CHAT}.querySelector('header').getBoundingClientRect().bottom - 1 && r.height <= 44; }})()"),
         ('no "not encrypted" card, request bar or key review', f"!{CHAT}.querySelector('.plain-card') && !{CHAT}.querySelector('aim-request-bar') && !{CHAT}.querySelector('aim-key-review-bar')"),
@@ -2041,7 +2058,7 @@ SCREENS = [
         f"{OTR_VERIFY}.querySelector('.go').click()",
         "",
         "",
-        ('Mira gave the same answer: verified, the lock blue in the sheet and the header', f"{OTR_VERIFY}.querySelector('.result--succeeded').textContent.includes('Mira gave the same answer') && {OTR_LOCK_IS}({OTR_VERIFY}.querySelector('.status .secret-lock'), 'smp') && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'smp')"),
+        ('Mira gave the same answer: verified, the lock blue in the sheet, the header\'s green one saying so', f"{OTR_VERIFY}.querySelector('.result--succeeded').textContent.includes('Mira gave the same answer') && {OTR_LOCK_IS}({OTR_VERIFY}.querySelector('.status .secret-lock'), 'smp') && {KIND_LOCK_IS}({OTR_HEADER_LOCK}, 'otr') && {OTR_HEADER_LOCK}.getAttribute('title') === 'Secret chat, verified by question (SMP)'"),
         ('the header says verified with a secret; the bar says so until the sheet is closed', f"{CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted, verified with a secret') && !{OTR_BAR}.querySelector('.unverified') && !!{OTR_BAR}.querySelector('.smp-succeeded')"),
         f"{OTR_VERIFY}.querySelector('.done').click()",
         "",
@@ -2056,10 +2073,10 @@ SCREENS = [
         ("both fingerprints in five groups of eight, Mira's emoji beside hers", f"(() => {{ const g = (w) => [...{OTR_VERIFY}.querySelectorAll(`.${{w}} .groups span`)].map((s) => s.textContent); return g('theirs').length === 5 && g('ours').length === 5 && g('theirs').every((x) => /^[0-9A-F]{{8}}$/.test(x)) && {OTR_VERIFY}.querySelector('.theirs .emoji').textContent.trim().split(' ').length === 7; }})()"),
         f"{OTR_VERIFY}.querySelector('.mark').click()",
         "",
-        ('marked: the lock green in the sheet and the header', f"{OTR_LOCK_IS}({OTR_VERIFY}.querySelector('.status .secret-lock'), 'manual') && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'manual') && !!{OTR_VERIFY}.querySelector('.unverify')"),
+        ('marked: the lock green in the sheet, the header\'s saying so', f"{OTR_LOCK_IS}({OTR_VERIFY}.querySelector('.status .secret-lock'), 'manual') && {OTR_HEADER_LOCK}.getAttribute('title') === 'Secret chat, verified by fingerprint' && !!{OTR_VERIFY}.querySelector('.unverify')"),
         f"{OTR_VERIFY}.querySelector('aim-sheet').shadowRoot.querySelector('header button.x').click()",
         "",
-        ("the list's lock is green too", f"{OTR_LOCK_IS}({LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .secret-lock`), 'manual')"),
+        ("the list's lock says so too", f"(() => {{ const k = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .kind-lock`); return {KIND_LOCK_IS}(k, 'otr') && k.getAttribute('title') === 'Secret chat, verified by fingerprint'; }})()"),
     ]),
     # Telegram-style secret chats between two XMPP contacts (the user,
     # 2026-10-26: "telegram secret chats between two XMPP contacts - why
@@ -2088,7 +2105,7 @@ SCREENS = [
         "",
         ('ready: the header says Telegram-style with the badge, the bar names the laptop and says Not verified in yellow', f"(() => {{ const b = {E2E}; return {CHAT}.querySelector('header .secret-line--direct').textContent.includes('Telegram-style secret chat') && !!{CHAT}.querySelector('header .secret-line--direct .exp-badge') && b.querySelector('.label').textContent === 'Telegram-style secret chat' && b.querySelector('.device').textContent === 'on laptop' && b.querySelector('.verify .short').textContent === 'Not verified' && {OTR_LOCK_IS}(b.querySelector('.verify .secret-lock'), 'unverified'); }})()"),
         ('text only: no paperclip or stickers', f"(() => {{ const c = {CHAT}.querySelector('aim-composer').shadowRoot; return !c.querySelector('.attach') && !c.querySelector('.stickers'); }})()"),
-        ('a row of its own with the badge and the yellow lock', f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='${{anotherim.store.state.openChat}}']`); return !!l.querySelector('.exp-badge') && {OTR_LOCK_IS}(l.querySelector('.secret-lock'), 'unverified'); }})()"),
+        ("a row of its own with the badge and Telegram's one lock, its words not verified", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='${{anotherim.store.state.openChat}}']`); const k = l.querySelector('.kind-lock'); return !!l.querySelector('.exp-badge') && {KIND_LOCK_IS}(k, 'telegram') && l.querySelectorAll('.kind-lock, .secret-lock').length === 1 && k.getAttribute('title') === 'Telegram-style secret chat, key not verified'; }})()"),
     ]),
     ('tgstyle verify', 1100, 720, [
         TG_OPEN_MIRA,
@@ -2100,7 +2117,7 @@ SCREENS = [
         ('the sheet fits', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{KEY}.querySelector('.mark').click()",
         "",
-        ('marked: the lock green in the sheet, the bar and the row', f"{OTR_LOCK_IS}({KEY}.querySelector('.trust .secret-lock'), 'manual') && {OTR_LOCK_IS}({E2E}.querySelector('.verify .secret-lock'), 'manual') && {E2E}.querySelector('.verify .short').textContent === 'Verified' && {OTR_LOCK_IS}({TG_ROW}.querySelector('.secret-lock'), 'manual') && !!{KEY}.querySelector('.unverify')"),
+        ('marked: the lock green in the sheet, the bar and the row', f"{OTR_LOCK_IS}({KEY}.querySelector('.trust .secret-lock'), 'manual') && {OTR_LOCK_IS}({E2E}.querySelector('.verify .secret-lock'), 'manual') && {E2E}.querySelector('.verify .short').textContent === 'Verified' && {TG_ROW}.querySelector('.kind-lock').getAttribute('title') === 'Telegram-style secret chat, key verified' && !!{KEY}.querySelector('.unverify')"),
     ]),
     ('tgstyle offer', 1100, 720, [
         "anotherim.backend.notify('mock', 'mtprotoDirectOffer', {})",
@@ -2143,7 +2160,7 @@ SCREENS = [
         ('the new chat opens on the laptop, the composer giving way while it is set up', f"anotherim.store.state.openChat === 'pavel@another.im/laptop' && (!{CHAT}.querySelector('aim-composer') || {CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted'))"),
         "",
         "",
-        ('encrypted: not verified, the composer back, a row of its own', f"{CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted, not verified') && !!{CHAT}.querySelector('aim-composer') && !!{LIST}.querySelector(`li[data-jid='pavel@another.im/laptop'] .secret-lock`)"),
+        ('encrypted: not verified, the composer back, a row of its own', f"{CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted, not verified') && !!{CHAT}.querySelector('aim-composer') && !!{LIST}.querySelector(`li[data-jid='pavel@another.im/laptop'] .kind-lock--otr`)"),
     ]),
     ('otr request', 1100, 720, [
         "anotherim.backend.notify('mock', 'otrRequest', {})",
@@ -2165,7 +2182,7 @@ SCREENS = [
         ('the sheet opens on the fingerprints with the change, Mark as verified and Keep unverified', f"{OTR_VERIFY}.querySelector('.way-manual').getAttribute('aria-checked') === 'true' && {OTR_VERIFY}.querySelector('.changed').textContent.includes('Mira’s key changed') && !!{OTR_VERIFY}.querySelector('.mark') && {OTR_VERIFY}.querySelector('.unverify').textContent.trim() === 'Keep unverified'"),
         f"{OTR_VERIFY}.querySelector('.unverify').click()",
         "",
-        ('kept unverified: the chat writes again, the lock still yellow', f"!{OTR_VERIFY}.querySelector('.changed') && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'unverified') && !!{CHAT}.querySelector('aim-composer')"),
+        ('kept unverified: the chat writes again, the lock still saying so', f"!{OTR_VERIFY}.querySelector('.changed') && {OTR_HEADER_LOCK}.getAttribute('title') === 'Secret chat, not verified' && !!{CHAT}.querySelector('aim-composer')"),
     ]),
     ('otr smp asked', 1100, 720, [
         OPEN_OTR,
@@ -2179,7 +2196,7 @@ SCREENS = [
         f"{OTR_VERIFY}.querySelector('.go').click()",
         "",
         "",
-        ('answered alike: verified by question', f"{OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'smp')"),
+        ('answered alike: verified by question', f"{OTR_HEADER_LOCK}.getAttribute('title') === 'Secret chat, verified by question (SMP)'"),
     ]),
     ('otr chat phone', 380, 720, [
         OPEN_OTR,
