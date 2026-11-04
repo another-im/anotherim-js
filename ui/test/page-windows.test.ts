@@ -130,7 +130,7 @@ describe('the account menu’s windows', () => {
         return { backend, store };
     }
 
-    it('has Open new window after Settings in the app items and right after Change account on the account menu, before Disconnect, and Open in this window / Open in new window on each account', async () => {
+    it('has Open new window after Settings in the app items, none on the account menu, and Open in this window / Open in new window on each account', async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
@@ -138,16 +138,10 @@ describe('the account menu’s windows', () => {
         const app = appMenuItems(store, ACCOUNT, () => {});
         const labels = app.map((i) => i.label);
         expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Settings') + 1);
-        // The account menu (the user, 2026-11-01: 'move "Open new window..." after Change account').
-        const menu = accountMenuItems(store, ACCOUNT);
-        expect(menu.map((i) => i.label).slice(-4)).toEqual(['Change account', 'Open new window', 'Disconnect', 'Log out…']);
-        expect(menu.find((i) => i.label === 'Change account')).toMatchObject({ separator: true });
-        expect(menu.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
-        expect(menu.find((i) => i.label === 'Open new window')!.separator).toBeFalsy();
-        menu.find((i) => i.label === 'Open new window')!.run();
-        expect(mock.opened).toEqual([ACCOUNT]);
-        mock.opened.length = 0;
-        expect(accountMenuItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
+        // The account menu a click opens has Set status through Service discovery alone (2026-11-05).
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        expect(app.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
+        expect(appMenuItems(store, '', () => {}).find((i) => i.label === 'Open new window')!.disabled).toBe(true);
         app.find((i) => i.label === 'Open new window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
         const row = accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!;

@@ -1007,6 +1007,7 @@ export class AimChatList extends LitElement {
                 aria-haspopup="menu"
                 @click=${this.#meMenu}
                 @contextmenu=${this.#meAux}
+                @keydown=${this.#meKey}
                 @pointerdown=${this.#mePressStart}
                 @pointermove=${(e: PointerEvent) => this.#pressMove(e)}
                 @pointerup=${() => this.#cancelPress()}
@@ -1068,7 +1069,7 @@ export class AimChatList extends LitElement {
 
     /**
      * The account menu from the account row (account-menu.ts): Set status
-     * through XML console, then Change account ›, Disconnect and Log out….
+     * through Service discovery, then Change account › with more than one account.
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
@@ -1091,6 +1092,17 @@ export class AimChatList extends LitElement {
         // A touch's own contextmenu, before our timer: the click after it opens nothing.
         if (this.#press) this.#swallowClick = true;
         this.#cancelPress();
+        this.#openAux(e.currentTarget as Element);
+    };
+
+    /**
+     * The menu key and Shift+F10 on the account row open the aux menu
+     * themselves, as the tag bar's do: not every engine turns them into a
+     * contextmenu, and Disconnect and Log out are only there.
+     */
+    #meKey = (e: KeyboardEvent) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
         this.#openAux(e.currentTarget as Element);
     };
 

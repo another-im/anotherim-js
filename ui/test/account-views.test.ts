@@ -11,6 +11,9 @@ import { accountMenuItems, accountSwitcherItems, appMenuItems } from '../src/vie
 import { contribute } from '../src/views/menus.js';
 import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { unreadTotal } from '../src/state/unread.js';
+import { tags } from '../src/state/tags.js';
+import { chatActions } from '../src/state/chat-actions.js';
+import { USE_TAGS } from '../src/state/preferences.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
 import '../src/views/overlays.js';
@@ -87,31 +90,20 @@ let ticked = false;
 contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
 describe('the account menu', () => {
-    it('is Set status through XML console with Calls above Contacts, a line, Change account, Disconnect and Log out: no Account settings, accounts, Settings, New window or More (2026-11-01)', async () => {
+    it('is Set status through Service discovery, Calls above Contacts, and nothing else with one account: no Change account, XML console, Disconnect or Log out (2026-11-05)', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = accountMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual([
-            'Set status…',
-            'My profile',
-            'Saved messages',
-            'Calls',
-            'Contacts',
-            'Bookmarks',
-            'Stickers',
-            'Service discovery',
-            'XML console',
-            'Change account',
-            'Disconnect',
-            'Log out…',
-        ]);
-        expect(items.map((i) => !!i.separator)).toEqual([false, false, false, false, false, false, false, false, false, true, false, false]);
+        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
+        expect(items.some((i) => i.separator)).toBe(false);
         expect(items.some((i) => i.avatar)).toBe(false);
         // My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two.
         expect(items[1]).toMatchObject({ icon: 'person' });
         expect(items[2]).toMatchObject({ icon: 'bookmark' });
         expect(items[3]).toMatchObject({ icon: 'call' });
         expect(items[4]).toMatchObject({ icon: 'group' });
+        items[0]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'presence', props: { acc: ACCOUNT } });
         items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         // Saved messages (the user, 2026-10-29): the chat with ourselves.
@@ -135,50 +127,129 @@ describe('the account menu', () => {
         expect(items[7]).toMatchObject({ icon: 'search' });
         items[7]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
-        // XML console: this account's.
-        expect(items[8]).toMatchObject({ icon: 'code' });
-        // No windows to open in a test page: no Open new window.
-        for (const gone of ['Account settings', 'Add an account…', 'Settings', 'More', 'New window', 'Open new window', 'Night mode', 'Find people', 'Connection info', 'App item (test)'])
-            expect(items.map((i) => i.label)).not.toContain(gone);
-        // Without an account in front its own items are greyed, Calls too; Change account stays, to pick one.
+        // Without an account in front all of it is greyed, Calls too.
         const none = accountMenuItems(store, '');
         expect(none.find((i) => i.label === 'Calls')!.disabled).toBe(true);
-        expect(none.filter((i) => i.disabled).length).toBe(none.length - 1);
-        expect(none.find((i) => !i.disabled)!.label).toBe('Change account');
+        expect(none.every((i) => i.disabled)).toBe(true);
         await backend.stop();
     });
 
-    it('has the aux menu: every account with its status, then Add an account, a line, XML console, Settings and what the app adds', async () => {
+    it('ends with Change account › after a line when there is more than one account, and only then (2026-11-05)', async () => {
+        const { backend, store } = await opened();
+        const state = accountsState(store);
+        store.api.accountAdd({ acc: 'b@example.org', password: 'pw' });
+        await vi.waitFor(() => {
+            expect(store.state.accounts).toHaveLength(2);
+            for (const acc of store.state.accounts) expect(state.known(acc)).toBe(true);
+        }, WAIT);
+        const at = { x: 5, y: 6 };
+        const items = accountMenuItems(store, ACCOUNT, () => {}, at);
+        expect(items.map((i) => i.label)).toEqual([
+            'Set status…',
+            'My profile',
+            'Saved messages',
+            'Calls',
+            'Contacts',
+            'Bookmarks',
+            'Stickers',
+            'Service discovery',
+            'Change account',
+        ]);
+        expect(items.at(-1)).toMatchObject({ icon: 'login', more: true, separator: true });
+        items.at(-1)!.run();
+        expect(store.ui.state.menu).toMatchObject({ x: 5, y: 6 });
+        expect(store.ui.state.menu!.items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual(store.state.accounts);
+        // Without an account in front, Change account stays, to pick one.
+        const none = accountMenuItems(store, '');
+        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Change account']);
+        await backend.stop();
+    });
+
+    it('has the aux menu: every account with its status, Add an account; a line, XML console, Disconnect, Log out; a line, Settings and what the app adds; a line, Show tags and Sort by name', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
+        store.settings.set(USE_TAGS, '1');
         let added = 0;
         const items = accountSwitcherItems(store, ACCOUNT, () => added++, { x: 0, y: 0 });
-        expect(items.map((i) => i.label)).toEqual(['ann', 'Add an account…', 'XML console', 'Settings', 'App item (test)']);
-        expect(items.map((i) => !!i.separator)).toEqual([false, false, true, false, false]);
+        expect(items.map((i) => i.label)).toEqual(['ann', 'Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'App item (test)', 'Show tags', 'Sort by name']);
+        expect(items.map((i) => !!i.separator)).toEqual([false, false, true, false, false, true, false, true, false]);
         // The account: its picture, its status line and the dot, ticked as the one in front.
         expect(items[0]).toMatchObject({ avatar: { acc: ACCOUNT, jid: ACCOUNT }, checked: true });
         expect(items[0]!.subtitle).toBeTruthy();
         expect(items[0]!.dot).toBeDefined();
         items[1]!.run();
         expect(added).toBe(1);
-        items[3]!.run();
+        expect(items[3]).toMatchObject({ icon: 'cloudOff' });
+        expect(items[4]).toMatchObject({ icon: 'logout', danger: true });
+        items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // The app's contribution keeps its switch.
-        expect(items[4]).toMatchObject({ toggle: true, checked: false });
-        items[4]!.run();
-        expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).at(-1)).toMatchObject({ checked: true });
+        expect(items[6]).toMatchObject({ toggle: true, checked: false });
+        items[6]!.run();
+        expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'App item (test)')).toMatchObject({ checked: true });
         ticked = false;
         await backend.stop();
     });
 
-    it('has the aux menu\'s app items after the accounts: Add an account, XML console, Settings and the app\'s', async () => {
+    it("has the aux menu's app items after the accounts, the same in both, greyed where they want an account", async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
+        store.settings.set(USE_TAGS, '1');
         const app = appMenuItems(store, ACCOUNT, () => {});
-        expect(app.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Settings', 'App item (test)']);
+        expect(app.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'App item (test)', 'Show tags', 'Sort by name']);
         expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).filter((i) => !i.avatar).map((i) => i.label)).toEqual(app.map((i) => i.label));
-        // XML console wants an account; Add an account and Settings do not.
-        expect(appMenuItems(store, '', () => {}).map((i) => !!i.disabled)).toEqual([false, true, false, false]);
+        // XML console, Disconnect and Log out want an account; the rest do not.
+        expect(appMenuItems(store, '', () => {}).map((i) => !!i.disabled)).toEqual([false, true, true, true, false, false, false, false]);
+        await backend.stop();
+    });
+
+    it('has Disconnect while connected and Reconnect while disconnected, each doing its own', async () => {
+        const { backend, store } = await opened();
+        const state = accountsState(store);
+        await vi.waitFor(() => expect(state.known(ACCOUNT)).toBe(true), WAIT);
+        const item = (label: string) => appMenuItems(store, ACCOUNT, () => {}).find((i) => i.label === label);
+        const down = vi.spyOn(state, 'disconnect');
+        item('Disconnect')!.run();
+        expect(down).toHaveBeenCalledWith(ACCOUNT);
+        await vi.waitFor(() => expect(state.enabled(ACCOUNT)).toBe(false), WAIT);
+        expect(item('Disconnect')).toBeUndefined();
+        expect(item('Reconnect')).toMatchObject({ icon: 'refresh' });
+        const up = vi.spyOn(state, 'reconnect');
+        item('Reconnect')!.run();
+        expect(up).toHaveBeenCalledWith(ACCOUNT);
+        await vi.waitFor(() => expect(state.enabled(ACCOUNT)).toBe(true), WAIT);
+        expect(item('Disconnect')).toBeDefined();
+        await backend.stop();
+    });
+
+    it('has Show tags only while Use tags is on, ticked while the tag bar is out, and Sort by name ticked while the list goes by name', async () => {
+        const { backend, store } = await opened();
+        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
+        const labels = () => appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label);
+        const item = (label: string) => appMenuItems(store, ACCOUNT, () => {}).find((i) => i.label === label)!;
+        store.settings.set(USE_TAGS, '0');
+        expect(labels()).not.toContain('Show tags');
+        // Without Show tags, Sort by name opens the last group itself.
+        expect(item('Sort by name')).toMatchObject({ toggle: true, separator: true });
+        store.settings.set(USE_TAGS, '1');
+        expect(item('Show tags')).toMatchObject({ toggle: true, separator: true });
+        const bar = tags(store);
+        bar.setBarShown(true);
+        expect(item('Show tags').checked).toBe(true);
+        item('Show tags').run();
+        expect(bar.barShown).toBe(false);
+        expect(item('Show tags').checked).toBe(false);
+        item('Show tags').run();
+        expect(bar.barShown).toBe(true);
+        // Sort by name: by name ticked, by activity not.
+        const actions = chatActions(store);
+        actions.setSort('activity');
+        expect(item('Sort by name')).toMatchObject({ checked: false, separator: false });
+        item('Sort by name').run();
+        expect(actions.sort).toBe('name');
+        expect(item('Sort by name').checked).toBe(true);
+        item('Sort by name').run();
+        expect(actions.sort).toBe('activity');
         await backend.stop();
     });
 

@@ -6,7 +6,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { unreadTotal } from '../src/state/unread.js';
-import { accountLine, accountMenuItems, accountSwitcherItems, changeAccountItems } from '../src/views/account-menu.js';
+import { accountLine, accountMenuItems, accountSwitcherItems, appMenuItems, changeAccountItems } from '../src/views/account-menu.js';
 import '../src/views/chat-list.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -21,6 +21,12 @@ import { WAIT } from './timing.js';
  * Change account ›, which lists every account and Add an account….
  * Calls came in above Contacts the same day, out of the list header's "…",
  * which became the Settings gear.
+ *
+ * On 2026-11-05 XML console, Disconnect (Reconnect) and Log out… left it
+ * for the aux menu (a right-click, a long press, the menu key), and Change
+ * account › is there only with more than one account (the user: 'Only
+ * "Switch account" stays, but it is shown ONLY when we have more than 1
+ * accounts').
  */
 
 const OWN = [
@@ -32,10 +38,7 @@ const OWN = [
     'Bookmarks',
     'Stickers',
     'Service discovery',
-    'XML console',
     'Change account',
-    'Disconnect',
-    'Log out…',
 ];
 
 async function withAccounts(extra: string[]) {
@@ -53,7 +56,7 @@ async function withAccounts(extra: string[]) {
 }
 
 describe('the account menu', () => {
-    it('is the account in front alone, the same with one account or three', async () => {
+    it('is the account in front alone, with Change account last while there are other accounts', async () => {
         const { backend, store } = await withAccounts(['bob@example.org', 'cat@example.org']);
         const items = accountMenuItems(store, ACCOUNT);
         expect(items.map((i) => i.label)).toEqual(OWN);
@@ -61,7 +64,14 @@ describe('the account menu', () => {
         // The line comes before Change account, which opens a menu of its own.
         expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['Change account']);
         expect(items.find((i) => i.label === 'Change account')).toMatchObject({ more: true });
-        expect(items.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
+        // None of the account's actions: those are the aux menu's.
+        for (const gone of ['XML console', 'Open new window', 'Disconnect', 'Reconnect', 'Log out…', 'Settings']) expect(items.map((i) => i.label)).not.toContain(gone);
+        await backend.stop();
+    });
+
+    it('has no Change account with one account', async () => {
+        const { backend, store } = await withAccounts([]);
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).toEqual(OWN.slice(0, -1));
         await backend.stop();
     });
 
@@ -74,9 +84,9 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('XML console is the account’s own', async () => {
+    it('XML console, in the aux menu, is the account’s own', async () => {
         const { backend, store } = await withAccounts(['bob@example.org']);
-        const own = accountMenuItems(store, 'bob@example.org').find((i) => i.label === 'XML console')!;
+        const own = appMenuItems(store, 'bob@example.org', () => {}).find((i) => i.label === 'XML console')!;
         own.run();
         const { xmlConsoleDock } = await import('../src/state/xml-console-dock.js');
         expect(xmlConsoleDock(store).acc).toBe('bob@example.org');
@@ -118,7 +128,7 @@ describe('Change account', () => {
         menu.items[0]!.run();
         const again = store.ui.state.menu!;
         expect(again).toMatchObject(at);
-        expect(again.items.map((i) => i.label).slice(-3)).toEqual(['Change account', 'Disconnect', 'Log out…']);
+        expect(again.items.map((i) => i.label)).toEqual(OWN);
         again.items.find((i) => i.label === 'Change account')!.run();
         store.ui.state.menu!.items[2]!.run();
         expect(store.state.activeAccount).toBe('bob@example.org');
@@ -154,16 +164,42 @@ describe('Change account', () => {
     });
 });
 
+describe('the aux menu from the keyboard', () => {
+    it('opens on the menu key and on Shift+F10 on the account row, with Disconnect and Log out in it', async () => {
+        const { backend, store } = await withAccounts([]);
+        const list = document.createElement('aim-chat-list') as HTMLElement & { store: Store; acc: string; updateComplete: Promise<unknown> };
+        list.store = store;
+        list.acc = ACCOUNT;
+        document.body.replaceChildren(list);
+        await list.updateComplete;
+        const row = list.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
+        for (const init of [{ key: 'ContextMenu' }, { key: 'F10', shiftKey: true }]) {
+            store.ui.closeMenu();
+            const e = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+            row.dispatchEvent(e);
+            expect(e.defaultPrevented).toBe(true);
+            const labels = store.ui.state.menu!.items.map((i) => i.label);
+            expect(labels).toContain('Disconnect');
+            expect(labels).toContain('Log out…');
+        }
+        // A plain F10 is not the menu's.
+        store.ui.closeMenu();
+        row.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', bubbles: true, cancelable: true }));
+        expect(store.ui.state.menu).toBeFalsy();
+        await backend.stop();
+    });
+});
+
 describe('Disconnect and Reconnect', () => {
-    it('Disconnect disables the account, the menu then offers Reconnect, which enables it again', async () => {
+    it('Disconnect disables the account, the aux menu then offers Reconnect, which enables it again', async () => {
         const { backend, store } = await withAccounts([]);
         const accounts = accountsState(store);
         await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
-        accountMenuItems(store, ACCOUNT)
+        appMenuItems(store, ACCOUNT, () => {})
             .find((i) => i.label === 'Disconnect')!
             .run();
         await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
-        const items = accountMenuItems(store, ACCOUNT);
+        const items = appMenuItems(store, ACCOUNT, () => {});
         expect(items.map((i) => i.label)).not.toContain('Disconnect');
         items.find((i) => i.label === 'Reconnect')!.run();
         await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
@@ -209,7 +245,8 @@ describe('Disconnect and Reconnect', () => {
         const accounts = accountsState(store);
         const remove = vi.spyOn(accounts, 'remove').mockImplementation(() => undefined);
         const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-        const logOut = () => accountMenuItems(store, 'bob@example.org').find((i) => i.label === 'Log out…')!;
+        const logOut = () => appMenuItems(store, 'bob@example.org', () => {}).find((i) => i.label === 'Log out…')!;
+        expect(logOut()).toMatchObject({ danger: true });
         logOut().run();
         await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1), WAIT);
         expect(remove).not.toHaveBeenCalled();
