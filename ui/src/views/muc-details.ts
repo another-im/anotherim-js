@@ -11,6 +11,7 @@ import {
     MucRoom,
     canModerate,
     groupOf,
+    isOwnOccupant,
     memberSections,
     memberCount,
     occupantIgnored,
@@ -818,7 +819,7 @@ export class AimMucDetails extends LitElement {
 
     #occupant(muc: MucRoom, o: Occupant, ignored = false) {
         const can = canModerate(o.caps);
-        const self = !!this.room.myNick && o.nick === this.room.myNick;
+        const self = isOwnOccupant(o, this.acc, this.room.myNick, muc.me);
         // Who they really are where the room says so, else what they said
         // about themselves, quoted because it is theirs and not ours.
         const second = (o.jid ? bareJid(o.jid) : '') || statusText(o.status ?? '');

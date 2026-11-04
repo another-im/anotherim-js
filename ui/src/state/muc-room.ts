@@ -33,6 +33,20 @@ export function occupantMatches(o: Occupant, filter: string): boolean {
     return !f || o.nick.toLowerCase().includes(f) || (o.jid ?? '').toLowerCase().includes(f);
 }
 
+/**
+ * Whether an occupant is this account (issue #78): the one under our nick,
+ * and any other device of ours in the room under a nick of its own (the one
+ * it had before a name change here) -- by its real JID where the room gives
+ * it, else by the XEP-0421 occupant id, which the room stamps from the bare
+ * JID, matching our own row's.
+ */
+export function isOwnOccupant(o: Occupant, acc: string, myNick: string, me?: Occupant): boolean {
+    if (myNick && o.nick === myNick) return true;
+    const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+    if (real && acc && real === acc.split('/')[0]!.toLowerCase()) return true;
+    return !!me?.occupant_id && o.occupant_id === me.occupant_id;
+}
+
 /** True when tacky's caps let this account do anything at all to them. */
 export function canModerate(caps: Partial<OccupantCaps> | undefined): boolean {
     return Object.values(caps ?? {}).some((v) => v === true);

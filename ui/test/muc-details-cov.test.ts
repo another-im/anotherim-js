@@ -162,3 +162,31 @@ describe("the encryption row's words", () => {
         expect(cannot.root.querySelector('.encryption-state')!.textContent).toBe('Not end-to-end encrypted: this room cannot use OMEMO');
     });
 });
+
+// Issue #78: the same account in the room from another device, under the
+// nick it had before a name change here, is ours too -- by its real JID
+// where the room gives it, by the XEP-0421 occupant id (stamped from the
+// bare JID) where it does not -- and gets "(you)" and no Private message.
+describe('our other devices in the member list', () => {
+    it('marks every occupant of this account "(you)", not only the one under our nick', async () => {
+        const people = [
+            occ('ann', { jid: `${ACC}/desk`, occupant_id: 'oid-ann' }),
+            occ('Ann Old', { jid: `${ACC}/phone`, occupant_id: 'oid-ann' }),
+            occ('reed', { jid: 'reed@x/r', occupant_id: 'oid-reed' }),
+        ];
+        const { root, store } = await mounted(people, { page: true });
+        const you = (nick: string) => root.querySelector(`[data-nick="${nick}"] .you`)?.textContent ?? null;
+        expect(you('ann')).toBe('(you)');
+        expect(you('Ann Old')).toBe('(you)');
+        expect(you('reed')).toBeNull();
+        root.querySelector<HTMLElement>('[data-nick="Ann Old"]')!.click();
+        expect(store.ui.state.menu).toBeFalsy();
+    });
+
+    it('knows them by the occupant id in a room that keeps real JIDs to itself', async () => {
+        const people = [occ('ann', { occupant_id: 'oid-ann' }), occ('Ann Old', { occupant_id: 'oid-ann' }), occ('reed', { occupant_id: 'oid-reed' })];
+        const { root } = await mounted(people, { page: true });
+        expect(root.querySelector('[data-nick="Ann Old"]')!.classList.contains('self')).toBe(true);
+        expect(root.querySelector('[data-nick="reed"]')!.classList.contains('self')).toBe(false);
+    });
+});
