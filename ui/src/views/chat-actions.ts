@@ -486,7 +486,10 @@ shortcut('Ctrl+F', (_e, store) => {
     const list = listSearchOf(store);
     if (store.state.openChat) {
         const offScreen = typeof matchMedia === 'function' && matchMedia(NARROW).matches;
-        if (!list || offScreen || inChatField()) return void chatSearch(store).open();
+        // Messages picked are the chat's, however they were picked (#76: a
+        // drag leaves the caret in the input bar, the menu's Select leaves
+        // it nowhere, and the key went to two different searches).
+        if (!list || offScreen || inChatField() || selection(store).count) return void chatSearch(store).open();
     }
     if (!list) return false;
     void list.findChats();
@@ -511,20 +514,46 @@ function inChatField(): boolean {
 /**
  * Ctrl+C with messages picked (the user, 2026-11-01: "ctrl+c should copy in
  * case of selected message"): their text, as the selection header's Copy
- * gives it. A field with the focus and words selected in the page keep the
+ * gives it. Words selected in the page or in the focused field keep the
  * engine's own copy, and anything over the chat -- a sheet such as the
  * media viewer, which copies its picture, a menu, a dialog -- is left the key.
+ * A field with only its caret has nothing to copy: a drag beside the
+ * bubbles picks rows with the caret left in the input bar (empty-space.ts
+ * keeps it there), and the key copied nothing (#75).
  */
 shortcut('Ctrl+C', (_e, store) => {
     const sel = selection(store);
     if (!sel.count) return false;
     const ui = store.ui.state;
     if (ui.sheets.length || ui.menu || ui.dialog || store.ui.shellModal) return false;
-    if (isField(deepActiveElement())) return false;
+    if (wordsInField(deepActiveElement())) return false;
     const words = typeof getSelection === 'function' ? getSelection() : null;
     if (words && words.rangeCount > 0 && !words.isCollapsed) return false;
     void sel.copy();
 });
+
+/**
+ * Whether `el` is a field with words selected in it, which Ctrl+C is the
+ * engine's to copy. A text field says by its selection's ends; an input
+ * that keeps them to itself (an email or a number field) and a select are
+ * taken to have some, and an editable element answers by its root's
+ * selection.
+ */
+function wordsInField(el: Element | null): boolean {
+    if (!isField(el)) return false;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        try {
+            const { selectionStart: a, selectionEnd: b } = el;
+            return a === null || b === null || a !== b;
+        } catch {
+            return true;
+        }
+    }
+    if (!(el as HTMLElement).isContentEditable) return true;
+    const root = el!.getRootNode() as Document | (ShadowRoot & { getSelection?: () => globalThis.Selection | null });
+    const s = typeof root.getSelection === 'function' ? root.getSelection() : getSelection();
+    return !!s && s.rangeCount > 0 && !s.isCollapsed;
+}
 
 /** Esc leaves selection mode, when there is one to leave. */
 shortcut('Escape', (_e, store) => {
