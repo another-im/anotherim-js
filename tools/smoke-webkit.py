@@ -2053,8 +2053,8 @@ SCREENS = [
         ("her chat's menu has the one Start secret chat (the user, 2026-11-02)", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ("its kinds: the Telegram secret chat hers and the tap's, OTR and the Telegram-style one greyed, not through a gateway", f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'Not through a gateway'], ['Telegram-style secret chat', 0, 0, 'Not through a gateway'], ['Telegram secret chat', 1, 1, '']])"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][2].click()",
+        ("its kinds: the Telegram secret chat hers and the tap's, OTR greyed, not through a gateway; no Telegram-style one while Expert settings do not allow it", f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'Not through a gateway'], ['Telegram secret chat', 1, 1, '']])"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
         "",
         ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('/e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
     ]),
@@ -2160,6 +2160,8 @@ SCREENS = [
     # device picked, the key compared by its picture before it counts as
     # verified.
     ('tgstyle start', 1100, 720, [
+        # Expert settings' "Allow MTProto secret chats with XMPP contacts", off by default.
+        "anotherim.store.settings.set('secret_foreign_mtproto', '1')",
         OPEN_PAVEL,
         "",
         f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
@@ -2306,7 +2308,7 @@ SCREENS = [
         ('a click starts nothing and leaves the menu', f"!!{SECRET_START_ITEM} && !{OVERLAYS}.querySelector('aim-secret-start')"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram-style secret chat', 0, 0, 'No device of theirs takes it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+        ('every kind greyed with its reason (the Telegram-style one left out while Expert settings do not allow it)', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
     ]),
     # The browser build has no mtproto module: the two MTProto kinds say so.
     ('secret start browser', 1100, 720, [
@@ -2316,7 +2318,7 @@ SCREENS = [
         "",
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('OTR open and the tap\'s, the MTProto kinds not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram-style secret chat', 0, 0, 'Not available in the browser'], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
+        ('OTR open and the tap\'s, the MTProto kinds not in the browser', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Not available in the browser']])"),
     ], '&browser'),
     # The one "Start secret chat" on a phone: a finger held on it opens its
     # own menu of kinds (the user, 2026-11-02: "right click/long tap to it
@@ -2329,7 +2331,7 @@ SCREENS = [
         ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
         f"(() => {{ const b = {SECRET_START_ITEM}; window.__smokeHeld = b; const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: r.left + 20, clientY: r.top + 10, bubbles: true, composed: true, cancelable: true }})); }})()",
         "",
-        ("held: the kinds' menu in its place, titled, OTR the tap's, on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 3 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
+        ("held: the kinds' menu in its place, titled, OTR the tap's, on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 2 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
         "(() => { const b = window.__smokeHeld; b.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, composed: true, cancelable: true })); const e = new Event('touchend', { bubbles: true, composed: true, cancelable: true }); b.dispatchEvent(e); window.__smokeLift = e.defaultPrevented; })()",
         "",
         ('the lift is swallowed', "window.__smokeLift === true"),
@@ -3829,8 +3831,14 @@ NO_E2E = 'Not encrypted'
 TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
           'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
 TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
-GATEWAY_MENU = f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.length === 1 && items[0].textContent.includes('Encryption information') && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === {NO_E2E!r} && head.querySelector('span').textContent === {TG_WHY!r}; }})()"
-GATEWAY_LOCK = f"!!{LOCK} && {LOCK}.classList.contains('lock--off') && !!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.title === {NO_E2E!r}"
+# The padlock's words and its tap menu (the user, 2026-11-04: "just 'not end
+# to end encrypted'"): one line, no why under it, no switch and no Encryption
+# information; a Telegram contact's has the Telegram secret chat under it, a
+# gateway's room the line alone. The why is the window's, a right click away.
+PADLOCK_LINE = 'Not end-to-end encrypted'
+def gateway_menu(labels):
+    return f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((i) => i.querySelector('.label').textContent.trim()); const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.join('|') === {'|'.join(labels)!r} && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === {PADLOCK_LINE!r} && !head.querySelector('span'); }})()"
+GATEWAY_LOCK = f"!!{LOCK} && {LOCK}.classList.contains('lock--off') && !!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.title === {PADLOCK_LINE!r}"
 GATEWAY_WINDOW = f"(() => {{ const w = {sheet('aim-encryption-info')}; return w.querySelector('.status.gateway .title').textContent.trim() === {NO_E2E!r} && w.querySelector('.status.gateway .why').textContent.trim() === {TG_WHY!r} && !w.querySelector('aim-trust-list') && !w.querySelector('.members') && !w.querySelector('[data-group=omemo-mode]'); }})()"
 LOCK_INSIDE_HEADER = f"(() => {{ const l = {LOCK}.getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return l.width > 0 && l.left >= h.left && l.right <= h.right + 0.5 && l.top >= h.top && l.bottom <= h.bottom + 0.5; }})()"
 
@@ -3856,12 +3864,12 @@ def gateway_screens(theme, width=1100):
         (f'gateway chat {theme}{phone}', width, 720, [
             f"localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('{TG_PEER}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the padlock is the open one, saying Not encrypted', GATEWAY_LOCK),
+            ('the padlock is the open one, saying Not end-to-end encrypted', GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             ('no red row, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
             ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === {TG_CARD!r} && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
             f"{LOCK}.click()",
-            ('its menu has no encryption switch, only the window, under the why', GATEWAY_MENU),
+            ('its menu is the line and Start secret chat…, no switch, no why, no Encryption information', gateway_menu(['Start secret chat…'])),
             ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
         ], '', None, theme),
         (f'gateway room {theme}{phone}', width, 720, [
@@ -3869,11 +3877,12 @@ def gateway_screens(theme, width=1100):
             f"anotherim.store.openChat('{TG_ROOM}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             "void 0",
-            ("the Telegram group's padlock is the open one, saying Not encrypted", GATEWAY_LOCK),
+            ("the Telegram group's padlock is the open one, saying Not end-to-end encrypted", GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             f"{LOCK}.click()",
-            ('its menu has no OMEMO switch, only the window, under the why', GATEWAY_MENU),
-            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+            ('its menu is the line alone', gateway_menu([])),
+            "anotherim.store.ui.closeMenu()",
+            LOCK_HOLD,
             "void 0",
             ('its Encryption information is the why, with no members and no versions', GATEWAY_WINDOW),
         ], '', None, theme),
