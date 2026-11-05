@@ -2518,8 +2518,12 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const me = store ? ownPresence(store).of(this.acc) : null;
         const up = !!store && store.state.connState[this.acc] === 'connected';
-        // The dot always: our own online indicator, grey while offline.
-        return { ...personLine(me && up ? me.show : 'offline', me?.status ?? '', 0, Date.now(), up), dot: true };
+        // The dot always: our own online indicator, grey while offline. The
+        // show is the one we chose: being in the chat makes a peer online,
+        // and passed for an away or extended away of ours it drew them green.
+        const show = me && up ? me.show : 'offline';
+        const engaged = up && (show === 'available' || show === 'chat');
+        return { ...personLine(show, me?.status ?? '', 0, Date.now(), engaged), dot: true };
     }
 
     /** What the presence line last said, so the minute's check redraws only when it moved. */

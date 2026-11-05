@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: in the chat with yourself, an away or extended away you set
+  stays yellow or red in the header instead of turning green.
+
 ## 0.8.0-rc4 — 2026-11-05
 
 Built on libtacky 1.2.0-rc3; pairs with tackygram 0.4.0-rc3.
