@@ -1,3 +1,4 @@
+import { normJid } from '../protocol/jid.js';
 import type { Summary } from './envelope.js';
 import type { PushRecord } from './keystore.js';
 
@@ -31,8 +32,7 @@ export interface NoticeContext {
  * typed in.
  */
 export function noticeJid(jid: string): string {
-    const slash = jid.indexOf('/');
-    return slash < 0 ? jid.toLowerCase() : jid.slice(0, slash).toLowerCase() + jid.slice(slash);
+    return normJid(jid);
 }
 
 /** A chat's notice key, `acc\u001fjid` with both sides as `noticeJid` writes them. A JID cannot contain a control character, so this cannot collide. */

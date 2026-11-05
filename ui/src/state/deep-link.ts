@@ -1,3 +1,4 @@
+import { normJid } from '../protocol/jid.js';
 import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 
 /**
@@ -80,7 +81,7 @@ export function classify(uri: string): DeepLink {
         case 'invite': {
             const to = (p.jid ?? '').trim();
             if (!/^[^@/\s]+@[^@/\s]+$/.test(to)) return { kind: 'unknown', uri };
-            return { kind: 'room-invite', uri, jid: bare, to: to.toLowerCase() };
+            return { kind: 'room-invite', uri, jid: bare, to: normJid(to) };
         }
         case 'register': {
             const at = bare.indexOf('@');

@@ -19,10 +19,10 @@ describe('parseXmppUri', () => {
         });
     });
 
-    it('percent-decodes the JID and the values, and lower-cases only the domain', () => {
+    it('percent-decodes the JID and the values, and lower-cases the localpart and the domain', () => {
         const uri = parseXmppUri('xmpp:Al%2Bice@EXAMPLE.org?login;ua=one%3Btwo;token=a%2Fb%3D');
         expect(uri).toEqual({
-            jid: 'Al+ice@example.org',
+            jid: 'al+ice@example.org',
             action: 'login',
             params: { ua: 'one;two', token: 'a/b=' },
         });
@@ -49,7 +49,7 @@ describe('parseXmppUri', () => {
     });
 
     it('splits the domain off before the resource, which may hold an @', () => {
-        expect(parseXmppUri('xmpp:Bob@Example.ORG/phone@home')?.jid).toBe('Bob@example.org/phone@home');
+        expect(parseXmppUri('xmpp:Bob@Example.ORG/Phone@Home')?.jid).toBe('bob@example.org/Phone@Home');
         expect(parseXmppUri('xmpp:Example.ORG/a@b')?.jid).toBe('example.org/a@b');
         expect(parseXmppUri('xmpp:a@b@Example.ORG')).toBeNull();
     });

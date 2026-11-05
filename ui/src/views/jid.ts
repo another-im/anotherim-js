@@ -1,3 +1,4 @@
+import { normJid } from '../protocol/jid.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 
 /*
@@ -13,9 +14,9 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
  * one already there.
  */
 export function bareJid(text: string): string {
-    const raw = text.trim().toLowerCase();
+    const raw = text.trim();
     const cut = raw.search(/[/?]/);
-    return cut < 0 ? raw : raw.slice(0, cut);
+    return normJid(cut < 0 ? raw : raw.slice(0, cut));
 }
 
 /** Enough to enable an OK button on: a localpart, an @ and a domain. */

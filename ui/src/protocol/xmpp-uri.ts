@@ -7,8 +7,10 @@
  * key=value pairs, and to hand the parts on in a form the UI can act on.
  */
 
+import { normJid } from './jid.js';
+
 export interface XmppUri {
-    /** The JID the URI addresses, with a lower-cased domain. */
+    /** The JID the URI addresses, its localpart and domain lower-cased (`normJid`). */
     jid: string;
     /** The query type: the first word of the query, '' when there is none. */
     action: string;
@@ -181,9 +183,9 @@ function decode(s: string): string | null {
 }
 
 /**
- * The domain lower-cased, the localpart and resource left alone: the domain
- * is case-insensitive by definition, the localpart is a matter of the
- * server's stringprep, which is not second-guessed here.
+ * The localpart and the domain lower-cased, the resource left alone: both
+ * are case-insensitive (RFC 7622, `normJid`), so a link to `Bob@Example.org`
+ * opens the chat with `bob@example.org` rather than a second one beside it.
  */
 function normaliseJid(jid: string | null): string | null {
     if (jid === null) return null;
@@ -198,5 +200,5 @@ function normaliseJid(jid: string | null): string | null {
     // An @ with nothing before or after it, or a domain that is only a dot
     // or a port, is not an address anyone could be reached at.
     if (!domain || at === 0 || !/^[^@/]+$/.test(domain)) return null;
-    return localpart + domain.toLowerCase() + resource;
+    return normJid(localpart + domain) + resource;
 }

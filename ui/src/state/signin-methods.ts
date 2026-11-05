@@ -1,3 +1,5 @@
+import { normJid } from '../protocol/jid.js';
+
 /**
  * What the sign-in screen offers and in which order (the user, 2026-10-12,
  * "rework our login screen"), apart from the drawing (`views/signin-card.ts`):
@@ -58,20 +60,22 @@ export type AddressTarget = { kind: 'account'; jid: string; domain: string } | {
 /**
  * Read the address field against the provider: `ann@example.org` is that
  * account, `ann` is ann at the provider, `example.org` (a dot, no @) is a
- * server alone, and anything else is not yet an address.
+ * server alone, and anything else is not yet an address. An account's
+ * address comes back normalised (`normJid`): `Ann@Example.org` is the
+ * account `ann@example.org`, as the server binds it.
  */
 export function addressTarget(input: string, provider: string): AddressTarget {
     const text = input.trim();
     if (!text) return { kind: 'none' };
     if (text.includes('@')) {
-        const [node, domain] = [text.slice(0, text.indexOf('@')), text.slice(text.indexOf('@') + 1).toLowerCase()];
-        const jid = `${node}@${domain}`;
+        const jid = normJid(text);
+        const domain = jid.slice(jid.indexOf('@') + 1);
         return validJid(jid) && validServer(domain) ? { kind: 'account', jid, domain } : { kind: 'none' };
     }
     if (text.includes('.') && validServer(text)) return { kind: 'server', domain: text.toLowerCase() };
     const domain = provider.trim().toLowerCase();
     if (/[\s/]/.test(text) || !validServer(domain)) return { kind: 'none' };
-    return { kind: 'account', jid: `${text}@${domain}`, domain };
+    return { kind: 'account', jid: normJid(`${text}@${domain}`), domain };
 }
 
 /**
