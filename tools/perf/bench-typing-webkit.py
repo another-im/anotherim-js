@@ -83,10 +83,12 @@ TARGET = os.environ.get('BENCH_TARGET') or 'composer'
 # animation and transition on the page paused: the keystroke's own cost, without the page's beat), plainfocus (the
 # composer's field focused as any element is, not through focusAtEnd), noattrs / nostyle (the composer's textarea stripped
 # of its attributes but style, or of its inline style), plainstatic (the injected textarea in flow rather than absolute), copyattrs / rows1 (the injected textarea given the
-# composer field's attributes, or rows=1 alone).
+# composer field's attributes, or rows=1 alone), noaudio (every audio/video element removed).
 PATCH = [x for x in (os.environ.get('BENCH_PATCH') or '').split(',') if x]
 # BENCH_CSS: a stylesheet of one's own appended to the composer's shadow tree (a bisect of its rules).
 CSS = os.environ.get('BENCH_CSS') or ''
+# BENCH_CSS_CHAT: the same, into the chat view's shadow tree.
+CSS_CHAT = os.environ.get('BENCH_CSS_CHAT') or ''
 
 # At document start: the busy probe (a MessageChannel loop; a gap over 2 ms between its turns
 # is the thread held by script, style or layout).
@@ -177,6 +179,13 @@ const BEAT = { rafs: 0, muts: 0, by: {} };
     BEAT.reset = () => { BEAT.rafs = 0; BEAT.muts = 0; BEAT.by = {}; };
     BEAT.top = () => Object.fromEntries(Object.entries(BEAT.by).sort((a, b) => b[1] - a[1]).slice(0, 10));
 })();
+// nosmooth: every scrollTo/scrollIntoView made instant, before the chat opens (a smooth scroll as a frame source).
+if (PATCH.includes('nosmooth')) {
+    const o = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (a, ...r) { if (a && typeof a === 'object') a = { ...a, behavior: 'instant' }; return o.call(this, a, ...r); };
+    const i = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (a) { if (a && typeof a === 'object') a = { ...a, behavior: 'instant' }; return i.call(this, a); };
+}
 const feedRows = () => CHATV().querySelectorAll('.rows [data-ts]').length;
 const chatJid = () => CHATJID || (BIG ? 'long@another.im' : anotherim.store.state.chats[0].jid);
 const openChat = async () => {
@@ -212,6 +221,9 @@ const stop = (e) => e.stopImmediatePropagation();
 const animations = () => { try { return document.getAnimations(); } catch (e) { return []; } };
 const patch = () => {
     if (PATCH.includes('noanim')) for (const a of animations()) a.pause();
+    if (CSS_CHAT) { const st = document.createElement('style'); st.textContent = CSS_CHAT; CHATV().append(st); }
+    // noaudio: every <audio>/<video> of every shadow tree taken out (a media element's own pipeline or controls as a frame source).
+    if (PATCH.includes('noaudio')) { const rm = (root) => { for (const el of root.querySelectorAll('*')) { if (el.shadowRoot) rm(el.shadowRoot); if (/^(AUDIO|VIDEO)$/.test(el.tagName)) { try { el.pause(); } catch (e) {} el.remove(); } } }; rm(document); }
     if (TARGET !== 'composer') return;
     const c = composer();
     if (PATCH.includes('noinput')) c.shadowRoot.addEventListener('input', stop, true);
@@ -227,6 +239,9 @@ const patch = () => {
     if (CSS) { const st = document.createElement('style'); st.textContent = CSS; c.shadowRoot.append(st); }
     if (PATCH.includes('noattrs')) for (const a of [...area().attributes].map((x) => x.name)) if (a !== 'style') area().removeAttribute(a);
     if (PATCH.includes('nostyle')) area().removeAttribute('style');
+    // nofilter: no CSS filter anywhere (a filtered layer as a frame source); rowsA / rowsB: the feed's first or second half of rows hidden.
+    if (PATCH.includes('nofilter')) { const add = (root) => { const st = document.createElement('style'); st.textContent = '* { filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important }'; root.append(st); for (const el of root.querySelectorAll('*')) if (el.shadowRoot) add(el.shadowRoot); }; add(document.body); add(document.head); }
+    for (const half of ['rowsA', 'rowsB']) if (PATCH.includes(half)) { const rows = [...CHATV().querySelectorAll('.rows [data-ts]')]; const n = Math.ceil(rows.length / 2); for (const r of (half === 'rowsA' ? rows.slice(0, n) : rows.slice(n))) r.style.visibility = 'hidden'; }
     if (PATCH.includes('fixheight')) { const st = document.createElement('style'); st.textContent = ':host { height: 50px !important; box-sizing: border-box !important } textarea { height: 40px !important }'; c.shadowRoot.append(st); }
 };
 const hasCaret = () => TARGET === 'composer' ? composer().hasCaret : document.activeElement === area();
@@ -532,7 +547,7 @@ def run(mode: str) -> dict:
 
     def ready(_):
         consts = (f"const TEXT = {json.dumps(TEXT)}; const RATE_MS = {RATE_MS}; const IDLE_MS = {IDLE_MS}; "
-                  f"const BIG = {json.dumps(BIG)}; const CHATJID = {json.dumps(CHAT)}; const TARGET = {json.dumps(TARGET)}; const PATCH = {json.dumps(PATCH)}; const CSS = {json.dumps(CSS)}; ")
+                  f"const BIG = {json.dumps(BIG)}; const CHATJID = {json.dumps(CHAT)}; const TARGET = {json.dumps(TARGET)}; const PATCH = {json.dumps(PATCH)}; const CSS = {json.dumps(CSS)}; const CSS_CHAT = {json.dumps(CSS_CHAT)}; ")
         js = ("(() => { window.__result = null; window.__mark = ''; (async () => { " + consts + HELPERS +
               'await quiet(); ' + MODE_JS[mode] +
               " })().then((r) => { if (window.__trace) r.trace = window.__trace.renders; window.__result = JSON.stringify(r) }, "
