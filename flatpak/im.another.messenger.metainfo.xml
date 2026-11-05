@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc4" date="2026-11-05" type="development">
+      <description>
+        <p>
+          The fourth release candidate of another.im 0.8, built on libtacky
+          1.2.0-rc3. Locking the device while typing tells the contact you
+          paused; a gateway contact's picture shows no network mark until
+          the network is known; an "Ignore for 7 days" certificate
+          exception holds only for the certificate shown. From libtacky:
+          the newest messages draw first at a catch-up, calls from
+          strangers can be dropped, disappearing-message timers travel
+          inside OMEMO 2, and no link preview is fetched under OMEMO 0.3.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc3" date="2026-11-05" type="development">
       <description>
         <p>

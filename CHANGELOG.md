@@ -8,14 +8,24 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Typing: locking the device while typing tells the contact you paused, so a Telegram contact no longer sees typing for minutes.
-- Chat list: a Telegram contact's picture no longer shows a plain
-  bridge mark for a moment after a start (an Android page reopened
-  at the lock): no mark until the gateway says its network, then the
-  Telegram plane.
+## 0.8.0-rc4 — 2026-11-05
+
+Built on libtacky 1.2.0-rc3; pairs with tackygram 0.4.0-rc3.
+
+- Chats: locking the device while typing tells the contact you
+  paused; Telegram contacts no longer see typing for minutes.
+- Chat list: no network mark on a gateway contact's picture until the
+  gateway's network is known; the plain bridge glyph no longer shows
+  at a start before the account connects.
 - Settings: an "Ignore for 7 days" certificate exception is bound to
   the certificate shown; another certificate on that host asks again
   (libtacky 1.2.0-rc3).
+- From libtacky 1.2.0-rc3: at a catch-up the newest messages draw
+  within one archive answer, then history fills in behind; calls from
+  strangers can be dropped before any answer (calls_from_strangers);
+  a disappearing-message timer travels inside the OMEMO 2 envelope;
+  no link-preview page is fetched for a send that cannot carry it,
+  OMEMO 0.3 above all.
 
 ## 0.8.0-rc3 — 2026-11-05
 
