@@ -2,7 +2,7 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
-import { networkName, networkOfKind, type Network } from './network-badge.js';
+import { networkKnown, networkName, networkOfKind, type Network } from './network-badge.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it (the user,
@@ -89,6 +89,8 @@ export function hinted(h: StrangerHint): boolean {
 export function addressHint(jid: string, gateway: GatewayChat | null): StrangerHint {
     const bare = bareJid(jid);
     if (!gateway) return { address: bare, network: null, label: '' };
+    // A gateway of no type yet (network-badge.ts `networkKnown`): no mark until it says.
+    if (!networkKnown(gateway)) return { address: '', network: null, label: gatewayName(gateway) };
     const network = networkOfKind(gateway.kind);
     if (network === 'matrix') {
         const id = matrixUserId(bare);

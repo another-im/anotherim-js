@@ -6,6 +6,13 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- Chat list: a Telegram contact's picture no longer shows a plain
+  bridge mark for a moment after a start (an Android page reopened
+  at the lock): no mark until the gateway says its network, then the
+  Telegram plane.
+
 ## 0.8.0-rc3 — 2026-11-05
 
 Built on libtacky 1.2.0-rc2; pairs with tackygram 0.4.0-rc2.
