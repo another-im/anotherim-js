@@ -89,6 +89,10 @@ PATCH = [x for x in (os.environ.get('BENCH_PATCH') or '').split(',') if x]
 CSS = os.environ.get('BENCH_CSS') or ''
 # BENCH_CSS_CHAT: the same, into the chat view's shadow tree.
 CSS_CHAT = os.environ.get('BENCH_CSS_CHAT') or ''
+# BENCH_JS: script of one's own run in the page once the chat is open (an async function body; CHATV() is the chat
+# view's shadow tree, sleep(ms) waits): a nudge to the feed, say, to see what stops a beat. What it puts in
+# window.__jsout is printed with the run's timeline.
+JS = os.environ.get('BENCH_JS') or ''
 
 # At document start: the busy probe (a MessageChannel loop; a gap over 2 ms between its turns
 # is the thread held by script, style or layout).
@@ -176,7 +180,13 @@ const BEAT = { rafs: 0, muts: 0, by: {} };
     const mo = new MutationObserver((ms) => { for (const m of ms) { BEAT.muts++; const el = m.target.nodeType === 1 ? m.target : m.target.parentElement; const k = (el ? el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') : '?') + ' ' + (m.attributeName ? '@' + m.attributeName : m.type); BEAT.by[k] = (BEAT.by[k] || 0) + 1; } });
     const watch = (root) => { mo.observe(root, { attributes: true, childList: true, characterData: true, subtree: true }); root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) watch(el.shadowRoot); }); };
     watch(document);
-    BEAT.reset = () => { BEAT.rafs = 0; BEAT.muts = 0; BEAT.by = {}; };
+    BEAT.scrolls = 0;
+    // The feed's scroll events: counted in the span, and stamped from the chat's opening on (BEAT.scrollAt, page ms).
+    BEAT.scrollAt = [];
+    const onScroll = () => { BEAT.scrolls++; };
+    const stamp = (e) => { BEAT.scrollAt.push([Math.round(performance.now()), e.target.className || e.target.tagName]); };
+    const early = setInterval(() => { try { const r = CHATV(); clearInterval(early); r.addEventListener('scroll', stamp, true); } catch (e) {} }, 5);
+    BEAT.reset = () => { BEAT.rafs = 0; BEAT.muts = 0; BEAT.by = {}; BEAT.scrolls = 0; try { CHATV().removeEventListener('scroll', onScroll, true); CHATV().addEventListener('scroll', onScroll, true); } catch (e) {} };
     BEAT.top = () => Object.fromEntries(Object.entries(BEAT.by).sort((a, b) => b[1] - a[1]).slice(0, 10));
 })();
 // nosmooth: every scrollTo/scrollIntoView made instant, before the chat opens (a smooth scroll as a frame source).
@@ -222,6 +232,7 @@ const animations = () => { try { return document.getAnimations(); } catch (e) { 
 const patch = () => {
     if (PATCH.includes('noanim')) for (const a of animations()) a.pause();
     if (CSS_CHAT) { const st = document.createElement('style'); st.textContent = CSS_CHAT; CHATV().append(st); }
+    if (JS) USERJS().catch((e) => console.error(e));
     // noaudio: every <audio>/<video> of every shadow tree taken out (a media element's own pipeline or controls as a frame source).
     if (PATCH.includes('noaudio')) { const rm = (root) => { for (const el of root.querySelectorAll('*')) { if (el.shadowRoot) rm(el.shadowRoot); if (/^(AUDIO|VIDEO)$/.test(el.tagName)) { try { el.pause(); } catch (e) {} el.remove(); } } }; rm(document); }
     if (TARGET !== 'composer') return;
@@ -292,7 +303,7 @@ const t1 = performance.now();
 mark('done');
 CALLS.on = false;
 if (window.__trace) __trace.on = false;
-return { per, wall: t1 - t0, busy: P.span(t0, t1), keys: keys.length, calls: CALLS.by, rafs: BEAT.rafs, muts: BEAT.muts, mutsBy: BEAT.top(), rows: TARGET.startsWith('plain') ? 0 : feedRows(), left: area().value.length };
+return { per, wall: t1 - t0, busy: P.span(t0, t1), keys: keys.length, calls: CALLS.by, rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top(), rows: TARGET.startsWith('plain') ? 0 : feedRows(), left: area().value.length };
 """,
     'caret': r"""
 await openChat();
@@ -308,7 +319,7 @@ const t1 = performance.now();
 mark('done');
 CALLS.on = false;
 if (window.__trace) __trace.on = false;
-return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: feedRows(), caret: hasCaret(), rafs: BEAT.rafs, muts: BEAT.muts, mutsBy: BEAT.top() };
+return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: feedRows(), caret: hasCaret(), rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top() };
 """,
     'blur': r"""
 await openChat();
@@ -326,7 +337,7 @@ const t1 = performance.now();
 mark('done');
 CALLS.on = false;
 if (window.__trace) __trace.on = false;
-return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: feedRows(), caret: hasCaret(), rafs: BEAT.rafs, muts: BEAT.muts, mutsBy: BEAT.top() };
+return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: feedRows(), caret: hasCaret(), rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top() };
 """,
 }
 
@@ -509,12 +520,13 @@ def run(mode: str) -> dict:
     cpu: dict = {}
     # The view's draws, as GTK clips them: the update rects of the non-accelerated path, the propagated damage of the
     # accelerated one. Counted with their area, between the marks, as the CPU is.
-    draws = {'n': 0, 'area': 0.0, 'full': 0}
+    draws = {'n': 0, 'area': 0.0, 'full': 0, 'at': []}
 
     def on_draw(_w, cr):
         x1, y1, x2, y2 = cr.clip_extents()
         area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
         draws['n'] += 1
+        draws['at'].append(time.monotonic())
         draws['area'] += area
         if area >= 0.9 * WIDTH * HEIGHT:
             draws['full'] += 1
@@ -547,7 +559,8 @@ def run(mode: str) -> dict:
 
     def ready(_):
         consts = (f"const TEXT = {json.dumps(TEXT)}; const RATE_MS = {RATE_MS}; const IDLE_MS = {IDLE_MS}; "
-                  f"const BIG = {json.dumps(BIG)}; const CHATJID = {json.dumps(CHAT)}; const TARGET = {json.dumps(TARGET)}; const PATCH = {json.dumps(PATCH)}; const CSS = {json.dumps(CSS)}; const CSS_CHAT = {json.dumps(CSS_CHAT)}; ")
+                  f"const BIG = {json.dumps(BIG)}; const CHATJID = {json.dumps(CHAT)}; const TARGET = {json.dumps(TARGET)}; const PATCH = {json.dumps(PATCH)}; const CSS = {json.dumps(CSS)}; const CSS_CHAT = {json.dumps(CSS_CHAT)}; const JS = {json.dumps(JS)}; "
+                  "const USERJS = async () => { " + JS + "\n}; ")
         js = ("(() => { window.__result = null; window.__mark = ''; (async () => { " + consts + HELPERS +
               'await quiet(); ' + MODE_JS[mode] +
               " })().then((r) => { if (window.__trace) r.trace = window.__trace.renders; window.__result = JSON.stringify(r) }, "
@@ -582,6 +595,14 @@ def run(mode: str) -> dict:
             out['draws'] = {'per_s': n / wall, 'full_per_s': (draws['full'] - cpu['draws']['full']) / wall,
                             'mean_pct': (100 * (draws['area'] - cpu['draws']['area']) / n / (WIDTH * HEIGHT)) if n else 0.0}
             out['cpu_wall'] = wall
+            # The draws per second of the span, second by second (a beat that fades shows as a tail of zeros).
+            secs = [0] * max(1, int(wall + 0.999))
+            for t in draws['at']:
+                if cpu['t0'] <= t < cpu['t1']:
+                    secs[min(len(secs) - 1, int(t - cpu['t0']))] += 1
+            out['draws']['by_second'] = secs
+            # And from 8 s before the span (the chat's opening) to its end, as ms offsets of each draw, for a timeline.
+            out['draws']['at_ms'] = [round(1000 * (t - cpu['t0'])) for t in draws['at'] if cpu['t0'] - 8 <= t < cpu['t1']]
         loop.quit()
 
     view.load_uri(base)
@@ -622,6 +643,10 @@ def summarise(mode, runs):
         lines.append('web threads % ' + ', '.join(f'{t} {stats(v)}' for t, v in sorted(th.items(), key=lambda kv: -max(kv[1]))[:6] if max(v) >= 0.5))
     if 'draws' in runs[0]:
         lines.append('view draws/s ' + stats([r['draws']['per_s'] for r in runs]) + ', whole-window draws/s ' + stats([r['draws']['full_per_s'] for r in runs]) + ', mean draw area % of window ' + stats([r['draws']['mean_pct'] for r in runs]))
+    if 'draws' in runs[0]:
+        lines.append('draws by second ' + ' | '.join(' '.join(str(n) for n in r['draws'].get('by_second', [])) for r in runs))
+    if 'scrolls' in runs[0]:
+        lines.append('feed scroll events ' + stats([r['scrolls'] for r in runs]))
     if 'rafs' in runs[0]:
         lines.append('rAF ' + stats([r['rafs'] * 1000 / r['wall'] for r in runs]) + '/s; mutations ' + stats([r['muts'] * 1000 / r['wall'] for r in runs]) + '/s; by ' + json.dumps(runs[0].get('mutsBy')))
     calls = {}
@@ -630,7 +655,7 @@ def summarise(mode, runs):
             calls[k] = calls.get(k, 0) + n
     keys = sum(r.get('keys', 0) for r in runs) or None
     lines.append('backend: ' + (', '.join(f'{k} x{n}' for k, n in sorted(calls.items(), key=lambda kv: -kv[1])) or 'nothing') + (f' over {keys} keys' if keys else ''))
-    return f'{mode} ({DISPLAY_KIND} {WIDTH}x{HEIGHT}, damage {DAMAGE}, big {BIG or "-"}, target {TARGET}{", patch " + ",".join(PATCH) if PATCH else ""}{", css " + CSS if CSS else ""}): ' + '; '.join(lines)
+    return f'{mode} ({DISPLAY_KIND} {WIDTH}x{HEIGHT}, damage {DAMAGE}, big {BIG or "-"}, target {TARGET}{", patch " + ",".join(PATCH) if PATCH else ""}{", css " + CSS if CSS else ""}{", css_chat " + CSS_CHAT if CSS_CHAT else ""}{", js " + JS if JS else ""}): ' + '; '.join(lines)
 
 
 print(f'bench-typing: {DISPLAY_KIND}, {WIDTH}x{HEIGHT}, damage={DAMAGE}, big={BIG or "-"}, {REPS} reps, rate {RATE_MS} ms, '
@@ -646,6 +671,8 @@ for mode in MODES:
         runs.append(r)
         if rep == 0:
             print(f'  {mode}: damage off {r.get("damage_off")}, rows {r.get("rows")}')
+        if 'scrollAt' in r:
+            print(f'  {mode} rep {rep} timeline (ms from the span): feed scrolls {r["scrollAt"]}; js {r.get("jsout")}; draws at {r.get("draws", {}).get("at_ms")}')
         if r.get('trace'):
             top = sorted(r['trace'].items(), key=lambda kv: -kv[1][0])[:12]
             print(f'  {mode} rep {rep} renders: ' + '; '.join(f'{k} x{c} {ms:.0f} ms' for k, (c, ms) in top))
