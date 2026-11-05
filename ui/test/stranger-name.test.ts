@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
-import { addressHint, addressText, matrixUserId, plainName, strangerAddress, strangerHint, unvouchedName, withAddress } from '../src/state/stranger-name.js';
+import { addressHint, addressText, hinted, matrixUserId, plainName, strangerAddress, strangerHint, unvouchedName, withAddress } from '../src/state/stranger-name.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { gateText } from '../src/state/presence-gate.js';
@@ -70,6 +70,10 @@ describe('whose names need the address', () => {
         // Any other gateway's user: its mark too, titled by the gateway's name.
         expect(addressHint('x@irc.another.im', { jid: 'irc.another.im', kind: 'irc', name: 'IRC' })).toEqual({ address: '', network: 'irc', label: 'IRC' });
         expect(addressHint('x@gw.another.im', { jid: 'gw.another.im', kind: 'xyz', name: 'Bridge' })).toEqual({ address: '', network: 'bridge', label: 'Bridge' });
+        // A gateway of no type yet (known by its roster item alone): no mark until it says, the bridge's least of all.
+        const guessed = addressHint(TG, { jid: 'telegram.another.im', kind: '', name: 'Telegram' });
+        expect(guessed).toEqual({ address: '', network: null, label: 'Telegram' });
+        expect(hinted(guessed)).toBe(false);
         // In plain text the mark is the network's name.
         expect(addressText(TG, { jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' })).toBe('Telegram');
         expect(addressText(MX, { jid: 'matrix.another.im', kind: 'matrix', name: '' })).toBe('@mallory:matrix.org');

@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Store } from '../src/state/store.js';
+import { Store } from '../src/state/store.js';
+import { gatewayFor } from '../src/state/gateway-chat.js';
 import { gateways } from '../src/state/gateways.js';
 import { networkBadge, networkBadges, networkOfKind } from '../src/state/network-badge.js';
 import { STATUS_DOTS, showNetworkBadges } from '../src/state/preferences.js';
 import { AimAvatar, useNetworkBadges } from '../src/views/avatar.js';
 import '../src/views/chat-list.js';
-import { flush } from './fake-transport.js';
-import { chatRow, seededStore } from './seeded-store.js';
+import { fakeBackend, flush } from './fake-transport.js';
+import { answerLists, chatRow, seededStore } from './seeded-store.js';
 
 /*
  * The network's mark on the picture of a contact on another network (the
@@ -160,6 +161,54 @@ describe('the badge on <aim-avatar>', () => {
         await el.updateComplete;
         expect(badgeOf(el)!.classList.contains('net--whatsapp')).toBe(true);
         expect(badgeOf(el)!.getAttribute('aria-label')).toBe('WhatsApp contact');
+        el.remove();
+    });
+
+    // A start before the account is connected (an Android page reloaded at
+    // the lock): the server's listing not there yet, the gateway's disco
+    // info failing, its registration in the roster made it a gateway of no
+    // type, which drew the plain bridge -- a strange mark on a Telegram
+    // contact's picture until the listing came.
+    it('draws no mark for a gateway known only by its roster item, and its network once connected and asked again', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const booted = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        transport.answerSettings();
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ACC]);
+        await flush();
+        answerLists(transport, { [ACC]: [chatRow({ jid: TG, name: 'Tom' })] });
+        transport.answer('roster', 'get', [{ jid: 'telegram.another.im', name: 'Telegram', subscription: 'both', approved: true, groups: [] }] as never);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await booted;
+        transport.sent = [];
+        useNetworkBadges(networkBadges(store));
+        const el = await avatar({ jid: TG, name: 'Tom' });
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.another.im' }]);
+        transport.fail('disco', 'info', 'not-connected');
+        await flush();
+        await el.updateComplete;
+        // A gateway all the same (no OMEMO offered), but no network to draw.
+        expect(gatewayFor(store, ACC, TG)).toMatchObject({ jid: 'telegram.another.im', kind: '' });
+        expect(badgeOf(el)).toBeNull();
+        // Not asked again while still unconnected, however often it is drawn.
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(transport.calls('disco', 'info')).toHaveLength(1);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await el.updateComplete;
+        expect(transport.calls('disco', 'info')).toHaveLength(2);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
+        await flush();
+        await el.updateComplete;
+        expect(badgeOf(el)!.classList.contains('net--telegram')).toBe(true);
+        expect(gatewayFor(store, ACC, TG)).toMatchObject({ kind: 'telegram' });
         el.remove();
     });
 });

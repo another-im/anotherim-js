@@ -9,6 +9,10 @@ new words: the end-to-end tests find controls by their English labels.
 ## Unreleased
 
 - Typing: locking the device while typing tells the contact you paused, so a Telegram contact no longer sees typing for minutes.
+- Chat list: a Telegram contact's picture no longer shows a plain
+  bridge mark for a moment after a start (an Android page reopened
+  at the lock): no mark until the gateway says its network, then the
+  Telegram plane.
 
 ## 0.8.0-rc3 — 2026-11-05
 

@@ -93,6 +93,12 @@ export class GatewayChats {
      * server-to-server outage had kept its people unprobed all session).
      */
     #dead = new Map<string, number>();
+    /**
+     * Of `#known`, the ones `#remembered` guessed (no type: no network to
+     * draw): asked again once the account connects, so the guess gives way
+     * to the identity (network-badge.ts draws no mark until then).
+     */
+    #guessed = new Set<string>();
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -101,6 +107,8 @@ export class GatewayChats {
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}|`)) this.#failed.delete(k);
             for (const k of [...this.#dead.keys()]) if (k.startsWith(`${acc}|`)) this.#dead.delete(k);
+            // Who looks at a guessed one asks it again now.
+            if ([...this.#guessed].some((k) => k.startsWith(`${acc}|`))) this.#changed();
         });
     }
 
@@ -184,7 +192,8 @@ export class GatewayChats {
         const now = this.#lookup(acc, domain);
         const k = `${acc}|${domain}`;
         this.#lapse(k);
-        if (now || this.#known.has(k) || this.#failed.has(k)) return Promise.resolve(now);
+        const guessed = this.#guessed.has(k);
+        if (now?.kind || (this.#known.has(k) && !guessed) || this.#failed.has(k)) return Promise.resolve(now);
         const asking = this.#asking.get(k);
         if (asking) return asking;
         const p = this.#store.backend
@@ -193,7 +202,7 @@ export class GatewayChats {
                 (info) => {
                     const g = fromInfo(domain, info);
                     this.#known.set(k, g);
-                    if (g) this.#changed();
+                    if (this.#guessed.delete(k) || g) this.#changed();
                     return g;
                 },
                 (err: unknown) => {
@@ -204,8 +213,9 @@ export class GatewayChats {
                         setTimeout(() => this.#changed(), DEAD_MS + 1);
                     }
                     const g = this.#remembered(acc, domain);
-                    if (g) {
+                    if (g && !guessed) {
                         this.#known.set(k, g);
+                        this.#guessed.add(k);
                         this.#changed();
                     }
                     return g;
@@ -242,10 +252,10 @@ export class GatewayChats {
         }
     }
 
-    /** `gatewayFor`, with the domain asked about behind it when that is still to do. */
+    /** `gatewayFor`, with the domain asked about behind it when that is still to do (or its type: a guess). */
     want(acc: string, jid: string): GatewayChat | null {
         const g = this.gatewayFor(acc, jid);
-        if (!g) {
+        if (!g || !g.kind) {
             try {
                 void this.gatewayOf(acc, jid);
             } catch {

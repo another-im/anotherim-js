@@ -17,7 +17,12 @@ import { STATUS_DOTS, showNetworkBadges } from './preferences.js';
  * XEP-0030 `gateway` identity's type, as the registry and the bridges
  * (tackygram, mod_matrix_gw, slidge, biboumi, spectrum) spell it. A type
  * we have no mark for still gets one, the plain bridge: the contact is on
- * another network all the same.
+ * another network all the same. No type at all -- a gateway known only by
+ * its registration in the roster while its `disco info` could not be had,
+ * as at a start before the account is connected (gateway-chat.ts
+ * `#remembered`) -- is no network yet, and draws nothing until the type
+ * comes: a bridge drawn there would turn into another network's mark a
+ * moment later.
  */
 export type Network =
     'telegram' | 'matrix' | 'whatsapp' | 'signal' | 'discord' | 'irc' | 'phone' | 'facebook' | 'slack' | 'skype' | 'email' | 'bridge';
@@ -58,6 +63,11 @@ export function networkOfKind(kind: string): Network {
         default:
             return 'bridge';
     }
+}
+
+/** Whether the gateway has said which network it stands for: an identity type, which a roster-only guess has not. */
+export function networkKnown(g: GatewayChat): boolean {
+    return g.kind.trim() !== '';
 }
 
 /** The network's name, in a word: Telegram, IRC, Telephone; for the bridge, the gateway's own name or domain. */
@@ -114,8 +124,8 @@ export function networkBadge(g: GatewayChat, room = false): NetworkBadge {
 
 /**
  * What a picture asks for its badge (views/avatar.ts `useNetworkBadges`):
- * the badge for the JID, or null for one on XMPP itself, while it is not
- * known yet, or with the badges switched off (STATUS_DOTS: one switch for
+ * the badge for the JID, or null for one on XMPP itself, while it or its
+ * network is not known yet, or with the badges switched off (STATUS_DOTS: one switch for
  * the dots and the badges).
  */
 export function networkBadges(store: Store): {
@@ -127,7 +137,7 @@ export function networkBadges(store: Store): {
         badge(acc, jid, room) {
             if (!showNetworkBadges(store)) return null;
             const g = chats.want(acc, jid);
-            return g ? networkBadge(g, room) : null;
+            return g && networkKnown(g) ? networkBadge(g, room) : null;
         },
         subscribe(fn) {
             const offChats = chats.subscribe(fn);
