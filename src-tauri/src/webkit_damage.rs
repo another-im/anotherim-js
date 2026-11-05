@@ -1,12 +1,15 @@
-//! WebKitGTK's compositor paints whole frames again, while the window
-//! still redraws only what changed.
+//! WebKitGTK's compositor paints whole frames again, while the page still
+//! tracks and reports what changed in each frame.
 //!
 //! WebKitGTK 2.52 turned on damage propagation by default, two features,
 //! both still "testable", not stable. `PropagateDamagingInformation` has
 //! the page collect the rectangles that changed and hand them on with
-//! each frame: on GTK3 the UI process then invalidates only those
-//! rectangles of the widget (gtk_widget_queue_draw_area per rect, in
-//! WebKit's AcceleratedBackingStore) instead of the whole view.
+//! each frame. The UI process uses them only on GTK4, as the update region
+//! of the frame's texture; on GTK3, which the shell runs on, WebKitGTK 2.54's
+//! AcceleratedBackingStore queues a redraw of the whole view
+//! (gtk_widget_queue_draw) when a frame's fence signals and paints the whole
+//! buffer under the widget's clip (gdk_cairo_draw_from_gl), the rectangles
+//! unused.
 //! `UseDamagingInformationForCompositing` has the compositor itself draw
 //! only those rectangles into its swap chain of two or three buffers,
 //! scissored, each buffer patched with what changed since it was last
@@ -18,16 +21,18 @@
 //! drawn over the status line (b0890d0a); seen on NVIDIA under Wayland
 //! first and on other drivers too (the user, 2026-11-02).
 //!
-//! 0.7.20 (20d53159) turned both off. With the first one gone the UI
-//! process redrew the whole window for any change -- the reconnect
-//! notice's pulsing dot, the catch-up spinner, the composer's caret --
-//! at the frame rate, which on Intel under Wayland showed as a third of
-//! a core idle, more while reconnecting or catching up, and a whole core
-//! with the window full screen (the user, 2026-11-02). So now only the
+//! 0.7.20 (20d53159) turned both off, and the window was then redrawn
+//! whole for any change -- the reconnect notice's pulsing dot, the
+//! catch-up spinner, the composer's caret -- at the frame rate, which on
+//! Intel under Wayland showed as a third of a core idle, more while reconnecting or catching up, and a whole core
+//! with the window full screen (the user, 2026-11-02). Since then only the
 //! compositing one is turned off: the compositor paints each frame
 //! whole, as 2.50 and earlier did, so no buffer keeps a stale corner,
-//! and the frame's damage still reaches the UI process, which repaints
-//! the dot and not the window.
+//! and the web process keeps tracking the damage and reporting it with
+//! each frame. The GTK3 UI process still redraws the view whole for every
+//! frame, kept propagation or not: what this keeps is WebKit's own
+//! damage path on the web process's side, not a smaller redraw of the
+//! window.
 //!
 //! `ANOTHERIM_WEBKIT_DAMAGE=1` keeps WebKit's default, both on, to
 //! compare; `ANOTHERIM_WEBKIT_DAMAGE=0` (or `all`, develop's word for it)
@@ -51,7 +56,8 @@ pub const KEEP_VAR: &str = "ANOTHERIM_WEBKIT_DAMAGE";
 /// The compositor's use of the damage, off by default: the stale frames.
 pub const COMPOSITING: &str = "UseDamagingInformationForCompositing";
 /// The propagation of the damage to the UI process, kept by default: the
-/// window's partial redraws.
+/// web process's damage tracking (the GTK3 UI process redraws the view
+/// whole regardless).
 pub const PROPAGATION: &str = "PropagateDamagingInformation";
 
 /// Both, by WebKit's identifiers, for `ANOTHERIM_WEBKIT_DAMAGE=0`.
@@ -169,7 +175,7 @@ mod tests {
         assert_eq!(COMPOSITING, "UseDamagingInformationForCompositing");
         assert_eq!(PROPAGATION, "PropagateDamagingInformation");
         assert!(targeted(COMPOSITING, &DEFAULT));
-        assert!(!targeted(PROPAGATION, &DEFAULT), "the window's partial redraws stay");
+        assert!(!targeted(PROPAGATION, &DEFAULT), "the damage propagation stays");
         assert!(targeted(PROPAGATION, &BOTH));
         assert!(!targeted("UnifyDamagedRegions", &BOTH), "a refinement of the propagation, left to it");
         assert!(!targeted("AsyncFrameScrollingEnabled", &BOTH));

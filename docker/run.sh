@@ -49,10 +49,10 @@
 # HOME=/tmp and the caches under build/ -- cargo's registry, npm's, ccache --
 # and gradle's (GRADLE_USER_HOME: the wrapper's distribution and the
 # AndroidX dependencies), so a second run is incremental. ANOTHER_IM_*,
-# ANOTHER_QT_*, SOURCE_DATE_EPOCH, JOBS, WEBRTC_* and the smokes' SMOKE_*
-# are passed through, and the Windows signing's AZURE_TRUSTED_SIGNING_*,
-# AZURE_ACCESS_TOKEN, AZURE_TENANT_ID/CLIENT_ID/CLIENT_SECRET and
-# SIGNPATH_* (docker/windows-sign.sh); ANOTHER_IM_RUN_MOUNTS adds volumes
+# ANOTHER_QT_*, SOURCE_DATE_EPOCH, JOBS, WEBRTC_*, the smokes' SMOKE_* and
+# the benchmarks' BENCH_* are passed through, and the Windows signing's
+# AZURE_TRUSTED_SIGNING_*, AZURE_ACCESS_TOKEN, AZURE_TENANT_ID/CLIENT_ID/
+# CLIENT_SECRET and SIGNPATH_* (docker/windows-sign.sh); ANOTHER_IM_RUN_MOUNTS adds volumes
 # (`src:dst[:opts]`, space-separated) and ANOTHER_IM_RUN_ARGS engine options.
 # CONTAINER_ENGINE picks the engine (podman, else docker, otherwise).
 set -euo pipefail
@@ -197,7 +197,7 @@ env_args=()
 for name in $(compgen -e); do
     case $name in
         ANOTHER_IM_RUN_MOUNTS|ANOTHER_IM_RUN_ARGS|ANOTHER_IM_TACKY) ;;
-        SOURCE_DATE_EPOCH|JOBS|WEBRTC_*|ANOTHER_QT_*|ANOTHER_IM_*|SMOKE_*) env_args+=(-e "$name") ;;
+        SOURCE_DATE_EPOCH|JOBS|WEBRTC_*|ANOTHER_QT_*|ANOTHER_IM_*|SMOKE_*|BENCH_*) env_args+=(-e "$name") ;;
         # The Windows build's signing (docker/windows-sign.sh), by name: the
         # values stay out of the engine's command line.
         AZURE_TRUSTED_SIGNING_*|AZURE_ACCESS_TOKEN|AZURE_TENANT_ID|AZURE_CLIENT_ID|AZURE_CLIENT_SECRET|SIGNPATH_*) env_args+=(-e "$name") ;;

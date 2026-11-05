@@ -378,8 +378,8 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
 
 /// WebKitGTK's compositor set to paint whole frames (webkit_damage.rs):
 /// the header's blink between two chats, a buffer of the compositor's swap
-/// chain kept stale. The damage still reaches the UI process, which
-/// redraws only what changed.
+/// chain kept stale. The page still reports the damage of each frame; the
+/// GTK3 UI process redraws the view whole regardless.
 ///
 /// Before the view's first load (L-9): the web process takes the
 /// preferences as they are when its page is made, at the view's first

@@ -13,9 +13,9 @@ key, then deletes it again key by key. Per keystroke, from inside the page:
 the time to the frame after it, the handlers' own synchronous time (script
 and the layouts it forces), and with BENCH_PROBE=1 the main thread's busy
 time in that span and its longest task (the probe is a loop that costs a
-core itself, so it is off when the CPU is being read); and over the whole span, counted in the page, the Lit
-updates by element (BENCH_TRACE=1), the backend requests and notifications by
-name, and, read from /proc by this process, the CPU seconds of the
+core itself, so it is off when the CPU is being read); and over the whole
+span, counted in the page, the Lit updates by element (BENCH_TRACE=1), the
+backend requests and notifications by name, and, read from /proc by this process, the CPU seconds of the
 WebKitWebProcess (the user's "webkit process"), of this process (the UI
 process, the user's "anotherim") and of broadwayd (standing in for the
 compositor), against the wall seconds of the span.
@@ -23,19 +23,24 @@ compositor), against the wall seconds of the span.
 Modes (BENCH_MODES): `type` (the sentence typed and deleted), `caret` (the
 caret in the field, nothing typed, BENCH_IDLE_MS of it: what a blinking
 caret costs per frame) and `blur` (the same with the caret out of the field:
-the floor).
+the floor); `anims`, not in the default set, lists what animates on the open
+chat's page instead of timing anything.
 
+    BENCH_SIZE=3840x2160 make bench-typing
     docker/run.sh env BENCH_SIZE=3840x2160 python3 tools/perf/bench-typing-webkit.py build/ui-mock
     BENCH_MODES=type,caret,blur BENCH_REPS=3 BENCH_SIZE=1400x800 BENCH_BIG=2000,5000,20000
     BENCH_DAMAGE=default|all|keep    # default: UseDamagingInformationForCompositing off, as the shell does;
                                      # all: both features off (0.7.20); keep: WebKit's own default, both on
     BENCH_CHAT=<jid>                 # the chat to type in (default: the long chat under BENCH_BIG, else the first)
-    BENCH_DISPLAY=broadway|wayland      # wayland: a headless weston, GL by Mesa's software renderer, WebKit's accelerated path
-    BENCH_TARGET=composer|filter|plain|plainchat|plainlist|plainform|plaincomposer BENCH_PATCH=noinput,norender,noevent,fixheight,noanim,plainfocus,noattrs,nostyle
+    BENCH_DISPLAY=broadway|wayland   # wayland: a headless weston, GL by Mesa's software renderer, WebKit's accelerated path
+    BENCH_TARGET=composer|filter|plain|plainchat|plainlist|plainform|plaincomposer
+    BENCH_PATCH=noinput,norender,noevent,fixheight,nowall,noanim,plainfocus,noattrs,nostyle,...  # every one in the comment at PATCH below
+    BENCH_CSS='textarea { ... }'     # a stylesheet appended to the composer's shadow tree
     BENCH_TEXT='...' BENCH_RATE_MS=100 BENCH_IDLE_MS=5000 BENCH_TRACE=1 BENCH_PROBE=1
 
-Broadway has no GPU: WebKit composites with Mesa's software GL here, so a
-whole-frame cost scales with the window as it does under a software or
+Broadway gives GTK no GL, so WebKit takes its non-accelerated path there;
+BENCH_DISPLAY=wayland has the accelerated one, on Mesa's software GL. Either
+way a whole-frame cost scales with the window as it does under a software or
 starved driver, not as under a working one. A benchmark, not a check:
 nothing is asserted.
 """
@@ -319,7 +324,7 @@ const t1 = performance.now();
 mark('done');
 CALLS.on = false;
 if (window.__trace) __trace.on = false;
-return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: feedRows(), caret: hasCaret(), rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top() };
+return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: TARGET.startsWith('plain') ? 0 : feedRows(), caret: hasCaret(), rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top() };
 """,
     'blur': r"""
 await openChat();
@@ -337,7 +342,7 @@ const t1 = performance.now();
 mark('done');
 CALLS.on = false;
 if (window.__trace) __trace.on = false;
-return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: feedRows(), caret: hasCaret(), rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top() };
+return { wall: t1 - t0, busy: P.span(t0, t1), calls: CALLS.by, rows: TARGET.startsWith('plain') ? 0 : feedRows(), caret: hasCaret(), rafs: BEAT.rafs, scrolls: BEAT.scrolls, scrollAt: BEAT.scrollAt.map(([t, w]) => [Math.round(t - t0), w]), jsout: window.__jsout, muts: BEAT.muts, mutsBy: BEAT.top() };
 """,
 }
 
