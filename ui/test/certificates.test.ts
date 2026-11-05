@@ -131,7 +131,7 @@ describe('Certificates', () => {
         const { transport, certs } = await setup();
         const listed = certs.list(ACC);
         expect(transport.calls('account', 'certificates').at(-1)![0]).toEqual({ acc: ACC });
-        transport.answer('account', 'certificates', [{ host: 'example.org', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, expired: false }]);
+        transport.answer('account', 'certificates', [{ host: 'example.org', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, ignore_sha256: '', expired: false }]);
         expect((await listed)[0]!.host).toBe('example.org');
         const removed = certs.remove(ACC, 'example.org');
         expect(transport.calls('account', 'untrust_certificate').at(-1)![0]).toEqual({ acc: ACC, host: 'example.org' });
@@ -211,11 +211,11 @@ describe('the certificate prompt', () => {
 
 describe('the certificates card', () => {
     it('sums a pin and an exception up in one line', () => {
-        const pinned = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, expired: false });
+        const pinned = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, ignore_sha256: '', expired: false });
         expect(pinned).toBe(`Trusted certificate ${SHA}`);
-        const both = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 1_900_000_000, ignored_at: 1, expired: false });
+        const both = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 1_900_000_000, ignored_at: 1, ignore_sha256: SHA, expired: false });
         expect(both).toMatch(/^Trusted certificate .* · Errors ignored until /);
-        const ended = certificateSummary({ host: 'h', sha256: '', trusted_at: 0, ignore_until: 1_700_000_000, ignored_at: 1, expired: true });
+        const ended = certificateSummary({ host: 'h', sha256: '', trusted_at: 0, ignore_until: 1_700_000_000, ignored_at: 1, ignore_sha256: '', expired: true });
         expect(ended).toMatch(/^Ignoring errors ended /);
     });
 });
@@ -280,7 +280,7 @@ describe('a sign-up’s and the app’s certificates', () => {
         const { transport, certs } = await setup();
         const listed = certs.listApp();
         expect(transport.calls('setting', 'certificates').at(-1)![0]).toEqual({});
-        transport.answer('setting', 'certificates', [{ host: 'sso.example.org', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, expired: false }]);
+        transport.answer('setting', 'certificates', [{ host: 'sso.example.org', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, ignore_sha256: '', expired: false }]);
         expect((await listed)[0]!.host).toBe('sso.example.org');
         const removed = certs.removeApp('sso.example.org');
         expect(transport.calls('setting', 'untrust_certificate').at(-1)![0]).toEqual({ host: 'sso.example.org' });
