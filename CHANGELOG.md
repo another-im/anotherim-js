@@ -6,6 +6,32 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.8.0-rc3 — 2026-11-05
+
+Built on libtacky 1.2.0-rc2; pairs with tackygram 0.4.0-rc2.
+
+- Chats: a picture with a caption fills the bubble again; the rc2
+  change for #77 is reverted.
+- Chat list: the filter and sort button and the folder button are
+  gone; tags do the filtering: the People, Groups, Channels and Bots
+  tags, and a tag's "Offline contacts" switch to leave them out
+  (kept on this device for now, not synced).
+  "Show tags" and "Sort by name" live in the account row's right-click
+  menu.
+- Chat list: one ring, a pixel thinner and a shade lighter, on the
+  status dot and the network badge.
+- Account menu: a left click holds Set status… through Service
+  discovery, and Change account only with several accounts; a right
+  click (or a long press) holds the account switcher, XML console,
+  Disconnect and Log out…; Set status offers Offline.
+- Desktop: typing no longer repaints the whole window on Linux (the
+  message field is contained, the chat wallpaper is one raster tile).
+- Desktop: where WebKit draws with GL and typing still costs much,
+  try GTK_OVERLAY_SCROLLING=0 or ANOTHERIM_WEBKIT_DAMAGE=1.
+- Android: a room's "N new messages" count starts again once the
+  room is read here or on another device; your own room messages
+  written on another device no longer count as new.
+
 ## 0.8.0-rc2 — 2026-11-04
 
 Built on libtacky 1.2.0-rc2; pairs with tackygram 0.4.0-rc2.

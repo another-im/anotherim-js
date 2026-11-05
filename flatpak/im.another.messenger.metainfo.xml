@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc3" date="2026-11-05" type="development">
+      <description>
+        <p>
+          The third release candidate of another.im 0.8, built on libtacky
+          1.2.0-rc2. A captioned picture fills its bubble again; tags do
+          the chat list's filtering in place of the filter and folder
+          buttons; the account menu keeps statuses and services on a left
+          click and moves Disconnect, Log out and the XML console to a
+          right click; Set status offers Offline. Typing on Linux no longer
+          repaints the whole window. On Android a room read
+          here or elsewhere no longer comes back as a stale count.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc2" date="2026-11-04" type="development">
       <description>
         <p>
