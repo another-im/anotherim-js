@@ -45,6 +45,13 @@ export class OwnPresence {
             if (!acc) return;
             this.#set(acc, { ...this.of(acc), show: asShow(args.show), status: String(args.status ?? '') });
         });
+        // A session that came up is asked again (Store.onConnected's rule):
+        // a first read that found no client, or the client before a tier
+        // switch, left the header on a plain "Online" that libtacky, which
+        // emits `<Own>` only when the presence is set, would never correct.
+        store.onConnected((acc) => {
+            if (this.#asked.has(acc)) void this.#readPresence(acc);
+        });
         store.backend.on('nick', 'Changed', (args) => {
             // Our own nick moved (AccountSettings saved one): ask again.
             const acc = String(args.acc ?? '');

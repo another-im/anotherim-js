@@ -10,6 +10,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Chats: in the chat with yourself, an away or extended away you set
   stays yellow or red in the header instead of turning green.
+- Chat list: the header asks for your status again each time the
+  account connects, so it no longer stays on a green "Online" while
+  you are away.
 
 ## 0.8.0-rc4 — 2026-11-05
 
