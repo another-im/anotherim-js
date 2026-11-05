@@ -74,6 +74,28 @@ mockHandler('tags.select', (args, ctx) => {
     return '';
 });
 
+/** tags.tcl's FILTER_KEYS: the criteria a host may send. */
+const FILTER_KEYS = ['accounts', 'bot', 'channel', 'chats', 'exclude', 'groups', 'jid', 'kind', 'muted', 'unread'];
+
+/**
+ * `tags set`'s filter as tags.tcl takes it (strict Normalize): a key it does
+ * not know is refused from a host, but one another device already wrote into
+ * the tag being changed stays as it came, sent back or left out.
+ */
+function strictFilter(given: Record<string, unknown>, old: Tag | undefined): Record<string, unknown> {
+    const foreign: Record<string, unknown> = {};
+    const out: Record<string, unknown> = { ...given };
+    for (const [key, value] of Object.entries((old?.filter ?? {}) as Record<string, unknown>)) {
+        if (FILTER_KEYS.includes(key)) continue;
+        foreign[key] = value;
+        delete out[key];
+    }
+    for (const key of Object.keys(out)) {
+        if (!FILTER_KEYS.includes(key)) throw new Error(`tags set: unknown filter key "${key}"`);
+    }
+    return { ...out, ...foreign };
+}
+
 mockHandler('tags.set', (args, ctx) => {
     const s = held(ctx);
     const name = typeof args.name === 'string' ? args.name.trim() : '';
@@ -81,7 +103,8 @@ mockHandler('tags.set', (args, ctx) => {
     const raw = args.id;
     const id = typeof raw === 'string' && raw.trim() ? raw.trim() : '';
     if (id && BUILTIN.some((tag) => tag.id === id)) builtinRefused(id);
-    const filter = (args.filter && typeof args.filter === 'object' && !Array.isArray(args.filter) ? args.filter : {}) as TagFilter;
+    const given = (args.filter && typeof args.filter === 'object' && !Array.isArray(args.filter) ? args.filter : {}) as Record<string, unknown>;
+    const filter = strictFilter(given, id ? s.custom.find((x) => x.id === id) : undefined) as TagFilter;
     let tag: Tag;
     if (id) {
         const at = s.custom.findIndex((x) => x.id === id);

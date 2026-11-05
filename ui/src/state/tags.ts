@@ -7,6 +7,15 @@ import { USE_TAGS, useTags } from './preferences.js';
 
 /** The installation setting that says whether the chat list's tag bar is out: '1' out (the default), '0' away. Not synced. */
 export const TAGS_BAR = 'ui_tags_bar';
+/**
+ * The installation setting that holds, as a JSON list of tag ids, the tags
+ * whose "Offline contacts" switch is on (the host key `online`). libtacky
+ * refuses a key it does not know from a host on `tags set` (tags.tcl's
+ * strict Normalize), so the key stays here, per installation and not
+ * synced, until tags.tcl learns it; a tag that arrives with `online` from
+ * the backend keeps it either way. Not synced.
+ */
+export const TAG_ONLINE = 'tag_online';
 import { onStoreOpen, type Store } from './store.js';
 import { tagMatches } from './tag-filter.js';
 
@@ -34,7 +43,9 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  */
 export class Tags extends Observable {
     #store: Store;
-    #list: readonly Tag[] = [];
+    /** The tags as the backend gave them; `#list` adds this installation's `online` to them. */
+    #wire: readonly Tag[] = [];
+    #seen: { wire: readonly Tag[]; online: string; list: readonly Tag[] } | null = null;
     #active = 'all';
     /**
      * Every read's start and every write takes the next number; the list
@@ -50,7 +61,7 @@ export class Tags extends Observable {
         super();
         this.#store = store;
         store.backend.on('tags', 'Changed', (args) => {
-            this.#list = tagList(args.tags);
+            this.#wire = tagList(args.tags);
             this.#listAt = ++this.#gen;
             if (typeof args.active === 'string' && args.active) {
                 this.#active = args.active;
@@ -59,8 +70,34 @@ export class Tags extends Observable {
             this.changed();
         });
         store.settings.subscribe((key) => {
-            if (key === USE_TAGS || key === TAGS_BAR) this.changed();
+            if (key === USE_TAGS || key === TAGS_BAR || key === TAG_ONLINE) this.changed();
         });
+    }
+
+    /**
+     * The tags with `online: true` put on those this installation keeps the
+     * flag for (TAG_ONLINE), so tagMatches, the counts and the editor read
+     * one filter; the same array while neither side moved.
+     */
+    get #list(): readonly Tag[] {
+        const online = this.#store.settings.get(TAG_ONLINE, '');
+        const seen = this.#seen;
+        if (seen && seen.wire === this.#wire && seen.online === online) return seen.list;
+        const ids = onlineIds(online);
+        const list = ids.size
+            ? this.#wire.map((tag) => (!tag.builtin && ids.has(tag.id) ? { ...tag, filter: { ...tag.filter, online: true } as TagFilter } : tag))
+            : this.#wire;
+        this.#seen = { wire: this.#wire, online, list };
+        return list;
+    }
+
+    /** Keep or drop `id` in TAG_ONLINE. */
+    #keepOnline(id: string, on: boolean): void {
+        const ids = onlineIds(this.#store.settings.get(TAG_ONLINE, ''));
+        if (ids.has(id) === on) return;
+        if (on) ids.add(id);
+        else ids.delete(id);
+        this.#store.settings.set(TAG_ONLINE, ids.size ? JSON.stringify([...ids]) : '');
     }
 
     /** Every tag the backend has, the built-in ones first; [] until read. */
@@ -124,8 +161,9 @@ export class Tags extends Observable {
             wire.tags.active<unknown>({}),
             this.#store.settings.read(USE_TAGS).catch(() => ''),
             this.#store.settings.read(TAGS_BAR).catch(() => ''),
+            this.#store.settings.read(TAG_ONLINE).catch(() => ''),
         ]);
-        if (this.#listAt < gen) this.#list = tagList(list);
+        if (this.#listAt < gen) this.#wire = tagList(list);
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;
         this.changed();
     }
@@ -156,19 +194,25 @@ export class Tags extends Observable {
      * Make a custom tag (no id) or change one, name and filter whole. Resolves
      * with the tag as the backend kept it, already in `list`; rejects with
      * the backend's refusal (an empty name, a built-in id), for `errorText`.
+     * `online` does not go to the backend, which refuses it (TAG_ONLINE):
+     * it is kept here by the tag's id.
      */
     async save(input: { id?: string; name: string; filter: TagFilter }): Promise<Tag> {
-        const tag = oneTag(await this.#store.api.wire.tags.set<unknown>(input));
-        const at = this.#list.findIndex((x) => x.id === tag.id);
-        this.#list = at < 0 ? [...this.#list, tag] : this.#list.map((x, i) => (i === at ? tag : x));
+        const { online, ...filter } = input.filter as TagFilter & { online?: unknown };
+        const kept = oneTag(await this.#store.api.wire.tags.set<unknown>({ ...input, filter }));
+        const wire = this.#wire;
+        const at = wire.findIndex((x) => x.id === kept.id);
+        this.#wire = at < 0 ? [...wire, kept] : wire.map((x, i) => (i === at ? kept : x));
+        this.#keepOnline(kept.id, flag(online));
         this.changed();
-        return tag;
+        return this.#list.find((x) => x.id === kept.id) ?? kept;
     }
 
     /** Remove a custom tag; the active one falls back to `all` when it was this. */
     async remove(id: string): Promise<void> {
         await this.#store.api.wire.tags.remove({ id });
-        this.#list = this.#list.filter((x) => x.id !== id);
+        this.#wire = this.#wire.filter((x) => x.id !== id);
+        this.#keepOnline(id, false);
         if (this.#active === id) this.#active = 'all';
         this.changed();
     }
@@ -185,7 +229,7 @@ export class Tags extends Observable {
         ids.splice(at, 1);
         ids.splice(to, 0, id);
         const list = tagList(await this.#store.api.wire.tags.order<unknown>({ ids }));
-        if (list.length) this.#list = list;
+        if (list.length) this.#wire = list;
         this.changed();
     }
 }
@@ -241,6 +285,17 @@ function oneTag(raw: unknown): Tag {
 
 function tagList(raw: unknown): Tag[] {
     return Array.isArray(raw) ? raw.map(oneTag).filter((tag) => tag.id) : [];
+}
+
+/** TAG_ONLINE's ids; none for a value that is not a JSON list. */
+function onlineIds(raw: string): Set<string> {
+    if (!raw) return new Set();
+    try {
+        const v: unknown = JSON.parse(raw);
+        return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []);
+    } catch {
+        return new Set();
+    }
 }
 
 function flag(v: unknown): boolean {
