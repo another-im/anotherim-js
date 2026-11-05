@@ -6,6 +6,10 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- Typing: locking the device while typing tells the contact you paused, so a Telegram contact no longer sees typing for minutes.
+
 ## 0.8.0-rc3 — 2026-11-05
 
 Built on libtacky 1.2.0-rc2; pairs with tackygram 0.4.0-rc2.

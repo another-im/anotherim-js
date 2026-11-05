@@ -4,6 +4,8 @@ import { Store } from '../src/state/store.js';
 import { LINGER_MS, PAUSE_MS, SEND_CHAT_STATES, STALE_MS, typing, typingText } from '../src/state/typing.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
+import { DeviceLock } from '../src/state/device-lock.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
@@ -211,5 +213,77 @@ describe('a contact in the chat counts as online (state/idle.ts)', () => {
         const { transport, typer } = await setup();
         transport.event('message', 'ChatState', { acc: ACC2, jid: 'pond@rooms.example', nick: 'mira', state: 'active' });
         expect(typer.engaged(ACC2, 'pond@rooms.example')).toBe(false);
+    });
+});
+
+describe('the device locks while typing', () => {
+    afterEach(() => {
+        sessionStorage.clear();
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+        delete androidCallbacks().__anotherDeviceLocked;
+        delete androidCallbacks().__anotherCloseHeld;
+        delete androidCallbacks().__anotherScreenOff;
+        delete androidCallbacks().__anotherScreenUnlocked;
+    });
+
+    it('says paused at once, clears the pause, and says nothing more after the unlock until the next keystroke', async () => {
+        const { store, typer, states } = await setup();
+        const lock = new DeviceLock(store, () => undefined);
+        typer.typed(ACC, PAVEL, 'h');
+        expect(states()).toEqual([`${PAVEL}:composing`]);
+        lock.locked('relock', 1);
+        expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`]);
+        // The pause timer is gone, and the shell's screen-off or a second lock adds nothing.
+        lock.screenOff();
+        lock.locked();
+        vi.advanceTimersByTime(PAUSE_MS * 2);
+        lock.screenUnlocked();
+        vi.advanceTimersByTime(PAUSE_MS * 2);
+        expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`]);
+        typer.typed(ACC, PAVEL, 'he');
+        expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`, `${PAVEL}:composing`]);
+    });
+
+    it("says it at Android's screen-off, the shell's first word, and nothing for a chat already paused", async () => {
+        const { store, typer, states } = await setup();
+        new DeviceLock(store, () => undefined);
+        typer.typed(ACC, PAVEL, 'h');
+        vi.advanceTimersByTime(PAUSE_MS);
+        expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`]);
+        androidCallbacks().__anotherScreenOff!();
+        expect(states()).toHaveLength(2);
+        sessionStorage.clear();
+        typer.typed(ACC, PAVEL, 'he');
+        androidCallbacks().__anotherScreenOff!();
+        expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`, `${PAVEL}:composing`, `${PAVEL}:paused`]);
+        vi.advanceTimersByTime(PAUSE_MS * 2);
+        expect(states()).toHaveLength(4);
+    });
+
+    it('says it as the page leaves sight on Android', async () => {
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}' };
+        const { store, typer, states } = await setup();
+        new DeviceLock(store, () => undefined);
+        typer.typed(ACC, PAVEL, 'h');
+        let hidden = true;
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+        try {
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`]);
+            hidden = false;
+            document.dispatchEvent(new Event('visibilitychange'));
+            vi.advanceTimersByTime(PAUSE_MS * 2);
+            expect(states()).toHaveLength(2);
+        } finally {
+            delete (document as { visibilityState?: unknown }).visibilityState;
+        }
+    });
+
+    it('creates no typing feature of its own where nothing was typed', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        new DeviceLock(store, () => undefined).locked();
+        expect(store.hasFeature('typing')).toBe(false);
+        expect(transport.calls('message', 'chat_state')).toHaveLength(0);
     });
 });
