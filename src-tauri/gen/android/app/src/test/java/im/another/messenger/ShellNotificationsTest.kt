@@ -227,6 +227,26 @@ class ShellNotificationsTest {
     assertNull(summary())
   }
 
+  @Test fun aRoomsSealedNoticeReadUnderItsRowsNameGoesAndNoOtherChatsNoticeBringsItBack() {
+    // The call tier names the room bare; the page reads it as its row, `room?join`.
+    ShellNotifications.showLocked(app, room, "nick · Room", "28 new messages", "ann@x", "room@muc.x", 28)
+    ShellNotifications.showLocked(app, bob, "Bob", "1 new message", "ann@x", "bob@x", 1)
+    assertNotNull(summary())
+    ShellNotifications.withdraw(app, "$room?join")
+    assertNull(chat(room))
+    assertNull(summary())
+    // Another chat's messages later: only theirs show, the room's count is not re-posted.
+    ShellNotifications.showLocked(app, bob, "Bob", "2 new messages", "ann@x", "bob@x", 2)
+    ShellNotifications.showMessage(app, "ann@x\u001fcarol@x", "Carol", "hi", "ann@x", "carol@x", unread = 1)
+    assertNull(chat(room))
+    assertNull(chat("$room?join"))
+    val lines = summary()!!.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }
+    assertTrue(lines.none { it.contains("Room") })
+    // The room's next sealed message starts from one again.
+    ShellNotifications.showLocked(app, room, "nick · Room", "1 new message", "ann@x", "room@muc.x", 1)
+    assertEquals("1 new message", chat(room)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
   @Test fun withdrawingAChatLetsItsNextPushAlertAgain() {
     val key = ChatNotices.key(bob)
     assertTrue(PushNotices.alerts(key, 1000))
