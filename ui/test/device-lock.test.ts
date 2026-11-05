@@ -132,7 +132,7 @@ describe('the notices’ context', () => {
                 chatRow({ jid: MIRA, name: 'Mira', last_message: { body: 'secret' } as never }),
                 chatRow({ jid: 'muted@example.net', name: 'Muted', muted: 1, muted_until: 'never' }),
                 chatRow({ jid: `${ROOM}?join`, name: 'Lobby', groupchat: true, notify: 'mentions' }),
-                chatRow({ jid: `${LOUD}?join`, name: 'Loud', groupchat: true, notify: 'all' }),
+                chatRow({ jid: `${LOUD}?join`, name: 'Loud', groupchat: true, notify: 'all', nick: 'Ann' }),
             ],
         });
         await flush();
@@ -144,7 +144,7 @@ describe('the notices’ context', () => {
         expect(ctx[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
         expect(ctx[`${ANN}\u001fmuted@example.net`]?.quiet).toBe(2);
         expect(ctx[`${ANN}\u001f${ROOM}`]).toEqual({ name: 'Lobby', room: true, quiet: 1 });
-        expect(ctx[`${ANN}\u001f${LOUD}`]).toEqual({ name: 'Loud', room: true, quiet: 0 });
+        expect(ctx[`${ANN}\u001f${LOUD}`]).toEqual({ name: 'Loud', room: true, quiet: 0, nick: 'Ann' });
     });
 
     it('reads as empty from nothing kept, a broken value, or a storage that throws', () => {
@@ -221,6 +221,36 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat' });
         expect(n.shown.map(([, a]) => a.body)).toEqual(['1 new message', '1 new message']);
         expect(n.withdrawn).toEqual([`${ANN}\u001f${MIRA}`]);
+    });
+
+    it('starts a room’s count again once the room is read, named as the list names it (`room?join`)', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
+        // Read here: the message module names the room by its row.
+        transport.event('message', 'OwnRead', { acc: ANN, jid: `${LOUD}?join` });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
+        expect(n.shown.map(([k, a]) => [k, a.body])).toEqual([
+            [`${ANN}\u001f${LOUD}`, '1 new message'],
+            [`${ANN}\u001f${LOUD}`, '2 new messages'],
+            [`${ANN}\u001f${LOUD}`, '1 new message'],
+        ]);
+        expect(n.withdrawn).toEqual([`${ANN}\u001f${LOUD}`]);
+    });
+
+    it('takes a room message under our own nick as the room written in on another device: read, not counted', async () => {
+        const { transport, n } = await wired();
+        const ctx = JSON.parse(sessionStorage.getItem('anotherim.noticeContext')!) as { v: number; chats: Record<string, object> };
+        ctx.chats[`${ANN}\u001f${LOUD}`] = { name: 'Loud', room: true, quiet: 0, nick: 'Ann' };
+        sessionStorage.setItem('anotherim.noticeContext', JSON.stringify(ctx));
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'Ann' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
+        expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([
+            ['bob · Loud', '1 new message'],
+            ['bob · Loud', '1 new message'],
+        ]);
+        expect(n.withdrawn).toEqual([`${ANN}\u001f${LOUD}`]);
     });
 });
 

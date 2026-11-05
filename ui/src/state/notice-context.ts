@@ -18,6 +18,11 @@ export interface NoticeChat {
     room: boolean;
     /** 0 every message alerts, 1 only mentions (a room's default), 2 nothing. */
     quiet: 0 | 1 | 2;
+    /**
+     * Our nick in a room, from its bookmark: a room's message under it is
+     * ours, written on another device (state/notifications.ts onSealed).
+     */
+    nick?: string;
 }
 
 const CONTEXT_KEY = 'anotherim.noticeContext';
@@ -53,7 +58,7 @@ export function noticeChats(store: Store): Record<string, NoticeChat> {
         const jid = roomOf(c.jid);
         const quiet = m.silences(acc, c.jid, true) ? 2 : m.silences(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
         // A stranger's chosen name is kept with their address beside it (state/stranger-name.ts).
-        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet };
+        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet, ...(room && c.nick ? { nick: c.nick } : {}) };
     }
     return chats;
 }

@@ -291,10 +291,14 @@ export interface Notifier {
 /**
  * A chat's notice key: `acc\u001fjid`, both lower-cased but for a resource
  * (push/notice.ts `noticeKey`), as the worker's and the shells' push notices
- * are keyed from the server's nodeprepped account and sender.
+ * are keyed from the server's nodeprepped account and sender. A room's
+ * `?join` is left out (as ChatNotices.kt `key` leaves it out): the message
+ * module names a room by its list row, `room@service?join`, the call tier
+ * and a push by the bare address, and the three are one chat, so a room
+ * read here clears what its sealed messages counted.
  */
 export function keyFor(acc: string, jid: string): string {
-    return noticeKey(acc, jid);
+    return noticeKey(acc, jid.replace(/\?join$/, ''));
 }
 
 export class Notifications {
@@ -491,6 +495,14 @@ export class Notifications {
             const nick = str(args.nick);
             const bare = kind === 'pm' ? roomOf(chat.split('/')[0] ?? chat) : chat;
             const known = noticeContext()[keyFor(acc, kind === 'pm' ? bare : chat)];
+            // Our own message in a room, written on another device: the call
+            // tier cannot tell a room's echo of it (it knows no nick of
+            // ours), so it comes as anyone's. The room was written in there,
+            // as a sent carbon says of a 1:1 (`<SealedRead>`): read, not counted.
+            if (kind === 'groupchat' && known?.nick && nick === known.nick) {
+                onRead({ acc, jid: chat });
+                return;
+            }
             // A room alerts only where it was set to every message; a muted
             // chat never; a room's private message unless the room is muted.
             if (known?.quiet === 2) return;
