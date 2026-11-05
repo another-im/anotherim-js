@@ -282,8 +282,7 @@ anything may happen.
   screen. 0.7.20 had WebKit paint the whole window for any change, to
   stop the chat header blinking with old content; now only WebKit's
   compositor paints whole frames (where the stale frames came from), and
-  the window itself redraws only what changed, so a pulsing dot or a
-  caret no longer repaints a full-screen window at the frame rate.
+  the page goes on telling WebKit what changed in each frame.
   ANOTHERIM_WEBKIT_DAMAGE=0 (or =all) brings back 0.7.20's way, =1 WebKit's own.
 
 - Offline mode is per account: Disconnect in the account menu; the
