@@ -58,9 +58,12 @@ export function chatSide(selector = ':host'): CSSResult {
     // `--presence-recent` is mixed from two tokens at :root, where they are
     // the window's; mixed again here from the twins, so "Last seen
     // recently" in the chat header is ocean's in Day, as it was in Ocean.
+    // `--ring` likewise, so the chat header's dot and badge are ringed in
+    // the chat side's hairline.
     const body = [
         ...PALETTE_TOKENS.map((t) => `--${t}: var(--chat-${t});`),
         '--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));',
+        '--ring: var(--chat-hairline);',
     ].join('\n    ');
     return unsafeCSS(`${selector} {\n    ${body}\n}`);
 }

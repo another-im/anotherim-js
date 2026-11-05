@@ -124,30 +124,33 @@ export class AimAvatar extends LitElement {
             /* The network a contact lives on, through a gateway: its mark on
                a disc of its colour where the presence dot sits and at its
                size, the bottom right, 12px on the chat list's 40px faces,
-               with no edge (the user, 2026-11-04: "move the network badge
-               to the same place where the online indicator is, and it
-               should be same size", then "the black border around the
-               telegram icon should be removed"; a gateway contact's row
-               wears it instead of the dot; this supersedes 2026-10-25's
-               top-left corner). Bigger faces scale it up to
-               24px; centred on the round picture's edge at 45 degrees
-               (0.1464 of the picture in from the corner), as far out as the
-               dot's -1px on a small one. */
+               in the dot's own thin light ring (the user: "move the network
+               badge to the same place where the online indicator is, and it
+               should be same size", then "unificate the status and network
+               circles"; a gateway contact's row wears it instead of the
+               dot; this supersedes the top-left corner). Bigger faces scale
+               it up to 24px; centred on the round picture's edge at 45
+               degrees (0.1464 of the picture in from the corner) less the
+               ring's pixel, which puts it exactly at the dot's -1px on a
+               small face. */
             .net {
                 --nb: var(--badge-size, clamp(12px, calc(var(--size, var(--avatar)) * 0.3), 24px));
                 position: absolute;
-                right: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
-                bottom: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                right: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
+                bottom: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
                 width: var(--nb);
                 height: var(--nb);
                 border-radius: 50%;
+                border: var(--ring-width) solid var(--ring);
                 background: var(--net);
                 display: grid;
                 place-items: center;
             }
+            /* The mark at its size before the ring, which it clears (the
+               drawings keep 2px of their 16 clear at each side). */
             .net svg {
-                width: 80%;
-                height: 80%;
+                width: calc(var(--nb) * 0.8);
+                height: calc(var(--nb) * 0.8);
                 fill: none;
                 stroke: #fff;
                 stroke-width: 2.2;

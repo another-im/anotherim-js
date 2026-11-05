@@ -112,18 +112,21 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
-    it("sits where the presence dot sits, at its size: the bottom right, 12px, and no edge", () => {
+    it("sits where the presence dot sits, at its size: the bottom right, 12px, in the dot's ring", () => {
         // The user, 2026-11-04: "move the network badge to the same place where
-        // the online indicator is, and it should be same size", then "the black
-        // border around the telegram icon should be removed".
+        // the online indicator is, and it should be same size"; 2026-11-05:
+        // "unificate the status and network circles ... reduce the status
+        // border by 1px, make it not #000 but a bit lighter ... and then add
+        // same to the badge".
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(rule).toMatch(/position: absolute/);
-        expect(rule).toMatch(/right: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
-        expect(rule).toMatch(/bottom: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
+        expect(rule).toMatch(/right: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
+        expect(rule).toMatch(/bottom: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
         expect(rule).not.toMatch(/\bleft:|\btop:/);
         expect(rule).toMatch(/--nb: var\(--badge-size, clamp\(12px, calc\(var\(--size, var\(--avatar\)\) \* 0\.3\), 24px\)\)/);
-        expect(rule).not.toMatch(/border:|box-shadow/);
+        expect(rule).toMatch(/border: var\(--ring-width\) solid var\(--ring\)/);
+        expect(rule).not.toMatch(/box-shadow/);
     });
 
     it('marks a bridged room as a room, and an occupant by the real JID the room gives', async () => {

@@ -61,7 +61,7 @@ export const chatRowStyles = css`
         width: 12px;
         height: 12px;
         border-radius: 50%;
-        border: 2px solid var(--surface);
+        border: var(--ring-width) solid var(--ring);
         background: var(--text-dim);
         --dot-hole: var(--surface);
     }
