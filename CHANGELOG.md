@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: after you change your nick in a room on one device, your
+  other devices show those messages as yours, not as another member's,
+  unread; and they take the new nick too (with the libtacky that
+  carries it).
+
 ## 0.8.0-rc4 — 2026-11-05
 
 Built on libtacky 1.2.0-rc3; pairs with tackygram 0.4.0-rc3.
