@@ -344,6 +344,13 @@ html[data-theme="day"] {
     --list-width: 320px;
     --avatar: 40px;
     --hairline-width: 1px;
+    /* The one ring round whatever sits on an avatar's corner (a presence
+       dot, a network badge, the other accounts' count): a pixel of the
+       surface's own hairline, a shade lighter than Night's surface, a shade
+       darker than Day's, so the circle stands off a photo without the
+       heavy dark edge a surface-coloured ring drew on Night. */
+    --ring-width: 1px;
+    --ring: var(--hairline);
     /* One glyph size and one round button for every icon button in the
        window: a header's call and search, the composer's clip, the list
        header's pencil. `icon()` draws at --icon-size; `.icon-btn` (shared-styles.ts)

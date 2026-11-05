@@ -196,6 +196,17 @@ describe('theme', () => {
         expect(String(chatSide())).toContain('--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));');
     });
 
+    it('rings every circle on an avatar\'s corner in one thin hairline, the chat side\'s own there', async () => {
+        expect(themeCss).toMatch(/--ring-width: 1px;\s*--ring: var\(--hairline\);/);
+        const { chatSide } = await import('../src/views/chat-side.js');
+        expect(String(chatSide())).toContain('--ring: var(--chat-hairline);');
+        const ring = 'border: var(--ring-width) solid var(--ring);';
+        const views = join(root, 'views');
+        expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain(ring);
+        expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain(ring);
+        expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(2);
+    });
+
     it('writes on the red bubble at 4.5:1 at the least, in Night, Day and Day\'s chat side', () => {
         const lum = (hex: string) => {
             const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
