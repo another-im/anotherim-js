@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import { messageBody, messageCall, type Message } from '../src/protocol/model.js';
@@ -17,6 +17,7 @@ import { counter } from '../src/views/chat-search-bar.js';
 import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
 import { chooseWallpaperImage, clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
+import { setTileRenderer } from '../src/state/wallpaper-tile.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { resetKeyboard, watchKeyboard } from '../src/views/soft-keyboard.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
@@ -1622,24 +1623,37 @@ describe('<aim-chat-view> opening a chat', () => {
 });
 
 describe('the chat wallpaper behind <aim-chat-view>', () => {
+    // happy-dom has no canvas: a tile is a name for the ink it was drawn in.
+    const drawn: string[] = [];
+    beforeEach(() => {
+        drawn.length = 0;
+        setTileRenderer(async (ink, fill, scale) => {
+            drawn.push(`${ink}@${scale}`);
+            return `blob:tile-${ink.replace('#', '')}-${fill.replace('#', '')}-${scale}`;
+        });
+    });
     afterEach(() => {
         clearWallpaperImage();
         setWallpaperKind('pattern');
+        setTileRenderer(null);
+        document.documentElement.style.removeProperty('--chat-wallpaper-ink');
+        document.documentElement.style.removeProperty('--chat-wallpaper-fill');
         document.body.replaceChildren();
     });
 
     it('is the pattern by default, follows the pick, and shows a picture as its own background', async () => {
+        document.documentElement.style.setProperty('--chat-wallpaper-ink', '#2c6bed');
+        document.documentElement.style.setProperty('--chat-wallpaper-fill', '#e8eefb');
         const view = await mount(document.createElement('aim-chat-view') as AimChatView);
         const paper = () => view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!;
-        // Under everything, in the blank state too, and the pattern is a mask
-        // tinted from the palette rather than a picture of one colour.
+        // Under everything, in the blank state too, and the pattern is the
+        // palette's own tile over its fill.
         expect(paper().getAttribute('data-kind')).toBe('pattern');
         expect(view.shadowRoot!.querySelector('.blank')).not.toBeNull();
         const css = (AimChatView.styles as unknown as Array<{ cssText: string }>).map((s) => s.cssText).join('\n');
-        expect(css).toContain("[data-kind='pattern']::after");
-        expect(css).toMatch(/mask-image:\s*url\(/);
         expect(css).toContain('var(--wallpaper-fill)');
-        expect(css).toContain('var(--wallpaper-ink)');
+        await settle();
+        expect(paper().getAttribute('style')).toContain('blob:tile-2c6bed-e8eefb-1');
 
         setWallpaperKind('plain');
         await view.updateComplete;
@@ -1652,11 +1666,60 @@ describe('the chat wallpaper behind <aim-chat-view>', () => {
         expect(paper().getAttribute('data-kind')).toBe('image');
         expect(paper().getAttribute('style')).toContain(url);
 
-        // Off the picture, its URL leaves the page with it.
+        // Off the picture, its URL leaves the page with it; the tile is back.
         setWallpaperKind('pattern');
         await view.updateComplete;
         expect(paper().getAttribute('data-kind')).toBe('pattern');
-        expect(paper().getAttribute('style')).toBeNull();
+        expect(paper().getAttribute('style')).not.toContain(url);
+        expect(paper().getAttribute('style')).toContain('blob:tile-2c6bed-e8eefb-1');
+    });
+
+    /*
+     * The typing CPU (2026-11-05): in WebKitGTK's non-accelerated path a
+     * masked, translucent wallpaper under the chat column was re-rendered on
+     * every repaint there, three quarters of a keystroke's frame at 4K. The
+     * pattern is a ready-tinted opaque tile now, a plain repeated
+     * background, drawn once per palette and again when the palette changes;
+     * the gradient under it is the plain kind's alone.
+     */
+    it('paints the pattern as a tile in the ink, with no mask, and draws it again when the ink changes', async () => {
+        const css = (AimChatView.styles as unknown as Array<{ cssText: string }>).map((s) => s.cssText).join('\n');
+        const rules = [...css.matchAll(/([^{}]*\.wallpaper[^{}]*)\{([^{}]*)\}/g)];
+        expect(rules.length).toBeGreaterThan(0);
+        for (const [, , body] of rules) expect(body).not.toMatch(/mask|opacity/);
+        expect(css).not.toContain("[data-kind='pattern']::after");
+        expect(css).toMatch(/\.wallpaper\[data-kind='plain'\] \{[^}]*linear-gradient/);
+        expect(css).not.toMatch(/:host \{[^}]*linear-gradient/);
+        expect(css).toMatch(/\.wallpaper\[data-kind='pattern'\] \{[^}]*background-size: 600px 600px;[^}]*background-repeat: repeat;/);
+
+        document.documentElement.style.setProperty('--chat-wallpaper-fill', '#242424');
+        document.documentElement.style.setProperty('--chat-wallpaper-ink', '#ffffff');
+        const view = await mount(document.createElement('aim-chat-view') as AimChatView);
+        const paper = () => view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!;
+        await settle();
+        expect(paper().getAttribute('style')).toBe('background-image: url("blob:tile-ffffff-242424-1")');
+
+        // A theme or an accent lands on <html>; the view follows it.
+        document.documentElement.style.setProperty('--chat-wallpaper-ink', '#2c6bed');
+        document.documentElement.style.setProperty('--chat-wallpaper-fill', '#e8eefb');
+        await settle();
+        expect(paper().getAttribute('style')).toBe('background-image: url("blob:tile-2c6bed-e8eefb-1")');
+        document.documentElement.dataset.theme = 'day';
+        await settle();
+        delete document.documentElement.dataset.theme;
+        await settle();
+        // Each palette drawn once: back to one seen before is the kept tile.
+        document.documentElement.style.setProperty('--chat-wallpaper-ink', '#ffffff');
+        document.documentElement.style.setProperty('--chat-wallpaper-fill', '#242424');
+        await settle();
+        expect(paper().getAttribute('style')).toBe('background-image: url("blob:tile-ffffff-242424-1")');
+        expect(drawn).toEqual(['#ffffff@1', '#2c6bed@1']);
+
+        // Off the page it no longer listens.
+        view.remove();
+        document.documentElement.style.setProperty('--chat-wallpaper-ink', '#000000');
+        await settle();
+        expect(drawn).not.toContain('#000000@1');
     });
 
     it('stops listening once it leaves the page', async () => {
