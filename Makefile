@@ -258,7 +258,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup bench-lists perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -680,6 +680,12 @@ bench-catchup: build-mock
 ##   (tools/perf/bench-lists-webkit.py; BENCH_MODES=boot,search,tags,update,open,scroll,page,jump BENCH_REPS=5 BENCH_BIG=2000,5000,20000)
 bench-lists: build-mock
 	$(PYTHON) tools/perf/bench-lists-webkit.py $(MOCKDIST)
+
+## bench-typing: time a keystroke in the composer in WebKitGTK and the CPU of the web, UI and display processes over it
+##   (tools/perf/bench-typing-webkit.py; BENCH_MODES=type,caret,blur BENCH_REPS=3 BENCH_SIZE=1400x800 BENCH_DAMAGE=default|all|keep
+##   BENCH_DISPLAY=broadway|wayland BENCH_TARGET=composer|filter|plain... BENCH_PATCH=nowall,... BENCH_TRACE=1, the rest in the tool)
+bench-typing: build-mock
+	$(PYTHON) tools/perf/bench-typing-webkit.py $(MOCKDIST)
 
 ## perf-lists-profile: where bench-lists' JavaScript goes -- the same world in happy-dom under V8's profiler, the top
 ##   functions by self time per step, the profiles in build/perf/*.cpuprofile (ui/test/perf/lists.perf.ts; PERF_BIG=2000,5000,20000)

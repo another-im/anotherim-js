@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, render, unsafeCSS, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -35,7 +35,7 @@ import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
-import pattern from '../styles/wallpaper-pattern.png';
+import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.js';
 import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
@@ -185,9 +185,10 @@ export class AimChatView extends LitElement {
      * WebKitGTK scrolled this page by repainting it: the feed was a plain
      * overflow box, so every wheel notch re-rasterised the rows in software,
      * and everything under and around them came along -- the wallpaper,
-     * which is a full-pane pseudo element masked by a tiled picture (a mask
+     * which was a full-pane pseudo element masked by a tiled picture (a mask
      * means an intermediate buffer the size of the pane, filled again per
-     * paint), and a blurred box-shadow on every bubble and day pill (a blur
+     * paint; it is a ready-tinted tile now, state/wallpaper-tile.ts), and a
+     * blurred box-shadow on every bubble and day pill (a blur
      * is the dearest thing a 2D painter does, and a page holds fifty of
      * them). Each row also carried a transform with a transition, which
      * made every row a stacking context that was checked for animation on
@@ -295,8 +296,6 @@ export class AimChatView extends LitElement {
                 flex: 1;
                 min-width: 0;
                 min-height: 0;
-                background:
-                    linear-gradient(var(--background), var(--background2));
                 /* The wallpaper sits under the content at z-index -1, which
                    needs this element to be its stacking context. */
                 isolation: isolate;
@@ -399,10 +398,16 @@ export class AimChatView extends LitElement {
 
             /*
              * The wallpaper (state/wallpaper.ts), under everything and out of
-             * the way of the pointer. Plain is the host's own gradient. The
+             * the way of the pointer. Plain is the palette's gradient. The
              * pattern is the drawing tiled in the palette's ink at a low
-             * opacity over its fill; a mask rather than a picture, so the one
-             * drawing is every palette's own wallpaper. A picture fills and
+             * opacity over its fill, both baked into one opaque tile per
+             * palette (state/wallpaper-tile.ts), so the one drawing is every
+             * palette's own wallpaper and a repaint is a blit -- a mask over
+             * an ink fill, as it was, was rendered again on every repaint of
+             * the chat column in WebKitGTK's non-accelerated path. The fill
+             * alone shows until the tile is drawn. The gradient is the plain
+             * kind's only, not the host's: under a pattern or a picture it
+             * was a second full-pane paint nobody saw. A picture fills and
              * is cropped, as the Qt client's PreserveAspectCrop does.
              */
             .wallpaper {
@@ -410,25 +415,17 @@ export class AimChatView extends LitElement {
                 inset: 0;
                 z-index: -1;
                 pointer-events: none;
-                /* Its own layer: the mask below is rasterised once, not on every scroll step. */
+                /* Its own layer: rasterised once, not on every scroll step. */
                 will-change: transform;
                 contain: strict;
             }
-            .wallpaper[data-kind='pattern'] {
-                background: var(--wallpaper-fill);
+            .wallpaper[data-kind='plain'] {
+                background: linear-gradient(var(--background), var(--background2));
             }
-            .wallpaper[data-kind='pattern']::after {
-                content: '';
-                position: absolute;
-                inset: 0;
-                background: var(--wallpaper-ink);
-                opacity: 0.08;
-                -webkit-mask-image: url(${unsafeCSS(pattern)});
-                mask-image: url(${unsafeCSS(pattern)});
-                -webkit-mask-size: 600px 600px;
-                mask-size: 600px 600px;
-                -webkit-mask-repeat: repeat;
-                mask-repeat: repeat;
+            .wallpaper[data-kind='pattern'] {
+                background-color: var(--wallpaper-fill);
+                background-size: ${TILE}px ${TILE}px;
+                background-repeat: repeat;
             }
             .wallpaper[data-kind='image'] {
                 background-position: center;
@@ -1397,7 +1394,11 @@ export class AimChatView extends LitElement {
         }
         this.#observedEl = null;
         this.#subscribe();
-        this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
+        this.#offWallpaper = onWallpaperChange(() => {
+            this.requestUpdate();
+            this.#refreshTile();
+        });
+        this.#watchPalette();
         window.addEventListener('focus', this.#resume);
         document.addEventListener('visibilitychange', this.#resume);
         window.addEventListener('blur', this.#onWindowBlur);
@@ -1430,6 +1431,7 @@ export class AimChatView extends LitElement {
         this.#scrollFrame = 0;
         this.#offWallpaper?.();
         this.#offWallpaper = null;
+        this.#unwatchPalette();
         window.removeEventListener('focus', this.#resume);
         document.removeEventListener('visibilitychange', this.#resume);
         window.removeEventListener('blur', this.#onWindowBlur);
@@ -1819,6 +1821,11 @@ export class AimChatView extends LitElement {
         if (arrived) this.unseen += arrived;
     }
 
+    override firstUpdated() {
+        // The host's styles are in force from here, the ink's twin with them.
+        this.#refreshTile();
+    }
+
     override updated() {
         this.#updates++;
         this.#drawLatest();
@@ -2095,15 +2102,75 @@ export class AimChatView extends LitElement {
         this.#onScroll();
     }
 
-    /** What is behind the conversation; a picture is its own background image. */
+    /** What is behind the conversation; a picture, or the pattern's tile, is its background image. */
     #wallpaper() {
         const kind = wallpaperKind();
-        const image = kind === 'image' ? wallpaperImage() : null;
+        const image = kind === 'image' ? wallpaperImage() : kind === 'pattern' ? this.tile : null;
         return html`<div
             class="wallpaper"
             data-kind=${kind}
             style=${image ? `background-image: url("${image}")` : nothing}
         ></div>`;
+    }
+
+    /** The pattern's tile in force, an object URL (state/wallpaper-tile.ts); null until it is drawn. */
+    @state() private tile: string | null = null;
+    #tileKey = '';
+    #palette: MutationObserver | null = null;
+    #dpr: MediaQueryList | null = null;
+
+    /**
+     * Draw the tile again where the ink, the fill or the screen's scale changed. The
+     * palette is CSS: a theme lands as <html data-theme>, an accent as
+     * custom properties in <html style> (state/theme.ts, state/accent.ts),
+     * which `#watchPalette` watches; the colours are read back as the
+     * view resolves them, the chat side's twins included.
+     */
+    #refreshTile = () => {
+        if (!this.isConnected || wallpaperKind() !== 'pattern') return;
+        const cs = getComputedStyle(this);
+        const ink = cs.getPropertyValue('--wallpaper-ink').trim();
+        const fill = cs.getPropertyValue('--wallpaper-fill').trim();
+        if (!ink || !fill) return;
+        const scale = tileScale();
+        const key = `${ink} ${fill}@${scale}`;
+        if (key === this.#tileKey) return;
+        this.#tileKey = key;
+        const now = tileNow(ink, fill, scale);
+        if (now) {
+            this.tile = now;
+            return;
+        }
+        void patternTile(ink, fill, scale).then((url) => {
+            if (this.#tileKey === key) this.tile = url;
+        });
+    };
+
+    #watchPalette() {
+        this.#palette = new MutationObserver(this.#refreshTile);
+        this.#palette.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
+        this.#watchScale();
+        // Back on the page: the palette may have changed while it was off.
+        if (this.hasUpdated) this.#refreshTile();
+    }
+
+    /** A move to a screen of another scale: one media query for the scale in force, set again once it stops matching. */
+    #watchScale = () => {
+        this.#dpr?.removeEventListener?.('change', this.#onScale);
+        this.#dpr = typeof matchMedia === 'function' ? matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`) : null;
+        this.#dpr?.addEventListener?.('change', this.#onScale);
+    };
+    #onScale = () => {
+        this.#watchScale();
+        this.#refreshTile();
+    };
+
+    #unwatchPalette() {
+        this.#palette?.disconnect();
+        this.#palette = null;
+        this.#dpr?.removeEventListener?.('change', this.#onScale);
+        this.#dpr = null;
+        this.#tileKey = '';
     }
 
     override render() {
