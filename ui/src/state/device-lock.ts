@@ -9,6 +9,7 @@ import { inDesktopApp } from './desktop-key.js';
 import { keepNoticeContext } from './notice-context.js';
 import { keepLastPresence } from './last-presence.js';
 import { keepAvatars } from './avatars.js';
+import { typing } from './typing.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
 
 /**
@@ -107,7 +108,12 @@ export class DeviceLock extends Observable {
         androidCallbacks().__anotherScreenOff = () => this.screenOff();
         androidCallbacks().__anotherScreenUnlocked = () => this.screenUnlocked();
         this.#askPhone();
-        if (androidShell() && typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.#askPhone());
+        if (androidShell() && typeof document !== 'undefined')
+            document.addEventListener('visibilitychange', () => {
+                // Out of sight, Android's WebView runs no timer: the pause is said now.
+                if (document.visibilityState === 'hidden') pauseTyping(this.#store);
+                this.#askPhone();
+            });
         if (inDesktopApp()) {
             void import('@tauri-apps/api/event')
                 .then((m) => {
@@ -144,6 +150,8 @@ export class DeviceLock extends Observable {
 
     /** The screen locked: the gate's prompt waits for the unlock. */
     screenOff(): void {
+        // The first word of a lock on Android, before the tier closes.
+        pauseTyping(this.#store);
         if (this.screenLocked) return;
         keepFlag(SCREEN_LOCKED);
         this.changed();
@@ -217,6 +225,9 @@ export class DeviceLock extends Observable {
      * U12). Files in a composer's tray cannot outlive the reload.
      */
     locked(kind = '', seq = 0): void {
+        // Before the close the shell holds for `#flushed`: the contact is
+        // told the typing stopped while the messages' tier still sends.
+        pauseTyping(this.#store);
         try {
             attachDraftSync(this.#store, drafts(this.#store)).flushAll();
         } catch {
@@ -325,6 +336,20 @@ export class DeviceLock extends Observable {
             return;
         }
         this.#reload();
+    }
+}
+
+/**
+ * Words half typed as the device locks or the page leaves sight: `paused`
+ * goes now (state/typing.ts `away`), since the page's pause timer would
+ * not fire. Nothing where no chat was typed in since the page loaded.
+ */
+function pauseTyping(store: Store): void {
+    if (!store.hasFeature('typing')) return;
+    try {
+        typing(store).away();
+    } catch {
+        // A store already stopped: nothing to tell.
     }
 }
 

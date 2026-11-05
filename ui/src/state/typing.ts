@@ -168,6 +168,20 @@ export class Typing extends Observable {
         return this.#store.state.chats.some((c) => c.kind === 'mtproto' && c.jid === jid && (!c.acc || c.acc === acc));
     }
 
+    /**
+     * The device locks or the page goes out of sight with words half
+     * typed: `paused` now, while the page can still say it. The pause
+     * timer would fire in a page frozen, reloaded or with its tier closed
+     * under the lock, and the contact would see typing until their own
+     * timeout (a Telegram contact through the gateway: minutes). Said once;
+     * nothing more goes until the next keystroke.
+     */
+    away(): void {
+        clearTimeout(this.#pause);
+        const out = this.#out;
+        if (out?.state === 'composing') this.#send(out.acc, out.jid, 'paused');
+    }
+
     /** A message went: it carries <active/> itself, so only forget. */
     sent(acc: string, jid: string): void {
         if (this.#out?.acc !== acc || this.#out.jid !== jid) return;
@@ -189,7 +203,8 @@ export class Typing extends Observable {
         this.#out = state === 'composing' || state === 'paused' ? { acc, jid, state } : null;
         if (state === 'composing') this.#composedAt = Date.now();
         // A courtesy: the pause timer can fire after the backend stopped
-        // (quit, lock), and a chat state then is simply not sent.
+        // (quit), and a chat state then is simply not sent; a lock says
+        // `paused` before it (`away`).
         try {
             this.#store.backend.notify('message', 'chat_state', { acc, chat: jid, state });
         } catch {
