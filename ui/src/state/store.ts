@@ -1,6 +1,7 @@
 import { metered } from './metered.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
+import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type {
     Attachment,
@@ -592,6 +593,7 @@ export class Store {
         // Rows still gathering (a catch-up's land every STEADY_MS) go in
         // first: the chat is opened on the list as it now is.
         this.#rowsIn.flush();
+        jid = this.#chatSpelling(jid, acc);
         const on = acc || this.#accountOf(jid);
         const was = this.#state.activeAccount;
         if (on && on !== was) this.#toFront(on);
@@ -632,6 +634,20 @@ export class Store {
         const scope = this.timelineScope();
         if (h.thread === scope) return;
         void this.history.open(acc, jid, h.groupchat, this.#state.connState[acc] === 'connected', scope);
+    }
+
+    /**
+     * The spelling `openChat` opens `jid` in: a list row's for the same
+     * address in another case (on `acc` when given), else `jid` normalised,
+     * a resource kept -- so a link or a typed address with capitals opens
+     * the chat already there rather than a second, empty one beside it.
+     */
+    #chatSpelling(jid: string, acc?: string): string {
+        if (!jid) return jid;
+        const row = this.#state.chats.find((c) => c.jid === jid && (!acc || !c.acc || c.acc === acc));
+        if (row) return jid;
+        const other = this.#state.chats.find((c) => sameJid(c.jid, jid) && (!acc || !c.acc || c.acc === acc));
+        return other ? other.jid : normJid(jid);
     }
 
     /** The account `openChat` opens `jid` on when not told: see there. */
@@ -743,6 +759,9 @@ export class Store {
      * the settings it already has.
      */
     signIn(acc: string, password: string, websocketUrl = '', server: SignInServer = {}): void {
+        // An address typed with capitals is the account already listed in
+        // another case, else the normalised one the server will bind.
+        acc = knownSpelling(this.#state.accounts, acc.trim());
         const fields: Parameters<TackyApi['accountAdd']>[0] = { acc, password };
         const url = websocketUrl.trim();
         if (url) fields.websocket_url = url;
@@ -2076,7 +2095,10 @@ export class Store {
         if (engine) this.#patch({ mediaEngine: await engine });
         const accounts = await listed;
         const last = this.#remembersFront ? readFront() : '';
-        const was = this.#state.activeAccount || (accounts.includes(last) ? last : '');
+        // Kept as it was spelt then: a libtacky that normalised the stored
+        // address since lists the same account in lower case.
+        const front = last ? accounts.find((a) => sameJid(a, last)) : undefined;
+        const was = this.#state.activeAccount || (front ?? '');
         // A removed account's chats are not ones to keep showing.
         const chats = this.#state.chats.filter((c) => !c.acc || accounts.includes(c.acc));
         const chatsListed = this.#state.chatsListed.filter((a) => accounts.includes(a));
