@@ -938,7 +938,15 @@ SCREENS = [
         OPEN_PAVEL,
         ('the pattern is behind the conversation by default', f"{CHAT}.querySelector('.wallpaper').dataset.kind === 'pattern'"),
         ('drawn in the chat side\'s fill, under the rows', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); const cs = getComputedStyle(p); return cs.backgroundColor === getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--wallpaper-fill').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${{parseInt(r, 16)}}, ${{parseInt(g, 16)}}, ${{parseInt(b, 16)}})`) && cs.zIndex === '-1'; }})()"),
-        ('and its drawing is a mask, tiled', f"(() => {{ const cs = getComputedStyle({CHAT}.querySelector('.wallpaper'), '::after'); const mask = cs.webkitMaskImage || cs.maskImage; return /url\\(/.test(mask) && (cs.webkitMaskSize || cs.maskSize) === '600px 600px'; }})()"),
+        # The drawing is a tile already tinted in the ink (state/wallpaper-tile.ts),
+        # a plain repeated background: a mask under the chat column was
+        # re-rendered on every repaint in WebKit's non-accelerated path.
+        ('and its drawing is a tinted tile, repeated, no mask', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); const cs = getComputedStyle(p); const after = getComputedStyle(p, '::after'); return /^url\\(\"?blob:/.test(cs.backgroundImage) && cs.backgroundSize === '600px 600px' && cs.backgroundRepeat === 'repeat' && (after.webkitMaskImage || after.maskImage || 'none') === 'none' && (cs.webkitMaskImage || cs.maskImage || 'none') === 'none'; }})()"),
+        f"window.__tile = getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage",
+        "document.documentElement.dataset.theme = 'day'",
+        ('the other palette draws the tile in its own ink', f"/^url\\(\"?blob:/.test(getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage) && getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage !== window.__tile"),
+        "document.documentElement.dataset.theme = 'night'",
+        ('and back, the first tile again', f"getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage === window.__tile"),
         "localStorage.setItem('anotherim.wallpaper', 'plain')",
     ]),
     ('chat markup', 1100, 720, [
