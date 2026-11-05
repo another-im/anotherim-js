@@ -49,12 +49,29 @@ async function boot() {
     const shell = new AimAppShell();
     shell.store = store;
     document.body.replaceChildren(shell);
+    // Booted is every `conn <State>` of the account landed: the mock's own
+    // `connecting` and, 400 ms on, `connected`, and the echo of each
+    // `conn pull State` a chat opened sends (history.ts), `connected` again.
+    // One landing while the keys are counted redraws the shell, though no
+    // key caused it.
+    let pulls = 0;
+    let states = 0;
+    const tell = backend.notify.bind(backend);
+    backend.notify = (m, n, a) => {
+        if (m === 'conn' && n === 'pull' && a?.acc === ACCOUNT && a?.event === 'State') pulls++;
+        tell(m, n, a);
+    };
+    backend.on('conn', 'State', (args) => {
+        if (args.acc === ACCOUNT) states++;
+    });
     await backend.start();
     await store.begin();
     await store.openChat(PAVEL);
     await vi.waitFor(() => {
         expect(store.state.connState[ACCOUNT]).toBe('connected');
         expect(store.history.state.messages.length).toBeGreaterThan(0);
+        expect(pulls).toBeGreaterThan(0);
+        expect(states).toBe(pulls + 2);
     }, WAIT);
     await settle(shell);
     const requests: Array<[string, string, Args | undefined]> = [];
