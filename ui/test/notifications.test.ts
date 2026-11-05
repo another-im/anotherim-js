@@ -146,6 +146,8 @@ describe('Notifications: which notice, for which account', () => {
         ]);
         // The same JID on two accounts is two notices, never one replacing the other.
         expect(keyFor(ANN, MIRA)).not.toBe(keyFor(WORK, MIRA));
+        // A room is one chat whether named by its row (`room?join`), the call tier or a push (bare).
+        expect(keyFor(ANN, `${ROOM}?join`)).toBe(keyFor(ANN, ROOM));
     });
 
     it('withdraws only the notice of the account whose watermark moved', async () => {
