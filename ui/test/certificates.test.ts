@@ -104,11 +104,11 @@ describe('Certificates', () => {
         expect(certs.pending).toMatchObject({ host: 'upload.example.org' });
     });
 
-    it('ignores the host for seven days, and a refusal keeps the question with the backend’s words', async () => {
+    it('ignores the certificate shown on the host for seven days (bound by its sha256), and a refusal keeps the question with the backend’s words', async () => {
         const { transport, certs } = await setup();
         transport.event('account', 'CertificateUntrusted', report());
         let done = certs.ignore();
-        expect(transport.calls('account', 'ignore_certificate_errors').at(-1)![0]).toEqual({ acc: ACC, host: 'example.org' });
+        expect(transport.calls('account', 'ignore_certificate_errors').at(-1)![0]).toEqual({ acc: ACC, host: 'example.org', sha256: SHA });
         transport.fail('account', 'ignore_certificate_errors', "Account doesn't exist: me@example.org");
         await done;
         expect(certs.pending?.host).toBe('example.org');
@@ -264,7 +264,7 @@ describe('a sign-up’s and the app’s certificates', () => {
         expect(certs.pending).toMatchObject({ scope: 'app', acc: '', host: 'sso.example.org', source: 'https' });
         expect(leadText(certs.pending!)).toBe('another.im could not verify the certificate of sso.example.org.');
         let done = certs.ignore();
-        expect(transport.calls('setting', 'ignore_certificate_errors').at(-1)![0]).toEqual({ host: 'sso.example.org' });
+        expect(transport.calls('setting', 'ignore_certificate_errors').at(-1)![0]).toEqual({ host: 'sso.example.org', sha256: SHA });
         transport.answer('setting', 'ignore_certificate_errors', 1_900_000_000);
         await done;
         expect(certs.pending).toBeNull();

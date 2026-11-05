@@ -13,8 +13,9 @@ import type { CertificateTrust } from '../protocol/generated/api.js';
  *
  *   trust   `account trust_certificate`: pin that exact certificate for the
  *           host, until removed
- *   ignore  `account ignore_certificate_errors`: accept any failing
- *           certificate on the host for seven days
+ *   ignore  `account ignore_certificate_errors`: accept the certificate
+ *           shown (its `sha256`) on the host for seven days; another
+ *           certificate there asks again
  *   dismiss nothing is stored; the next connect the user asks for asks again
  *
  * Either answer reconnects an enabled account (the backend does it).
@@ -157,7 +158,8 @@ export class Certificates extends Observable {
     }
 
     /**
-     * Accept any failing certificate on the pending host for seven days. Not
+     * Accept the pending certificate (bound by its sha256: another
+     * certificate on the host asks again) for seven days. Not
      * for a pinned certificate that changed (the sheet offers no such button
      * then): that week would take whatever an interceptor shows.
      */
@@ -166,8 +168,8 @@ export class Certificates extends Observable {
         if (!c || c.changed) return;
         await this.#answer(c, () =>
             c.scope === 'app'
-                ? this.#store.api.wire.setting.ignore_certificate_errors({ host: c.host })
-                : this.#store.api.wire.account.ignore_certificate_errors({ acc: c.acc, host: c.host }),
+                ? this.#store.api.wire.setting.ignore_certificate_errors({ host: c.host, sha256: c.sha256 })
+                : this.#store.api.wire.account.ignore_certificate_errors({ acc: c.acc, host: c.host, sha256: c.sha256 }),
         );
     }
 

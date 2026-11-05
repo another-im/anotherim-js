@@ -19,8 +19,8 @@ registerDialogMeta('certificate', { surfaces: ['modal'] });
  * The question a refused certificate asks (CERTPIN, `state/certificates.ts`):
  * which server, why it was refused, the certificate's fingerprint and
  * validity, and three answers -- "Trust this certificate" (a pin of exactly
- * this one, until removed in account settings), "Ignore for 7 days" (any
- * certificate on this host that fails, for a week) and "Cancel". When the
+ * this one, until removed in account settings), "Ignore for 7 days" (this
+ * certificate on this host, for a week; another one asks again) and "Cancel". When the
  * host had a pinned certificate and this is another one the sheet says so
  * first and loudly: that is what an attacker in the middle looks like, and
  * trusting is then the dangerous button.
@@ -190,8 +190,8 @@ export class AimCertificatePrompt extends LitElement {
             </button>
             ${c.changed
                 ? // A pinned certificate replaced is the interception case: a
-                  // week's exception would take any certificate this host
-                  // shows, so only the red Trust of this one and Cancel stay
+                  // week's exception would accept the certificate an
+                  // interceptor shows, so only the red Trust of this one and Cancel stay
                   // (audit 2026-11-02 UI3-5). A first-seen failure keeps it.
                   nothing
                 : html`<button slot="actions" type="button" class="btn btn--quiet ignore" ?disabled=${this.busy} @click=${() => this.#run('ignore')}>

@@ -84,7 +84,7 @@ describe('Ignore for 7 days', () => {
         const ignore = el.shadowRoot!.querySelector<HTMLButtonElement>('.ignore')!;
         ignore.click();
         ignore.click();
-        expect(transport.calls('account', 'ignore_certificate_errors').map(([a]) => a)).toEqual([{ acc: ACC, host: 'example.org' }]);
+        expect(transport.calls('account', 'ignore_certificate_errors').map(([a]) => a)).toEqual([{ acc: ACC, host: 'example.org', sha256: SHA }]);
         transport.answer('account', 'ignore_certificate_errors', 1_900_000_000);
         await flush();
         await el.updateComplete;

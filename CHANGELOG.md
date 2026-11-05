@@ -13,6 +13,9 @@ new words: the end-to-end tests find controls by their English labels.
   bridge mark for a moment after a start (an Android page reopened
   at the lock): no mark until the gateway says its network, then the
   Telegram plane.
+- Settings: an "Ignore for 7 days" certificate exception is bound to
+  the certificate shown; another certificate on that host asks again
+  (libtacky 1.2.0-rc3).
 
 ## 0.8.0-rc3 — 2026-11-05
 
