@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { USE_TAGS } from '../src/state/preferences.js';
-import { TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import { TAG_ONLINE, TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
 import { fakeBackend } from './fake-transport.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -383,6 +383,68 @@ describe('the tag editor', () => {
         expect(r.querySelector('#tag-more-rows')).not.toBeNull();
         expect(r.querySelector<HTMLInputElement>('.ticks.groups input[data-group="Duck pond"]')!.checked).toBe(true);
         expect(ed.filter()).toEqual({ groups: ['Duck pond'] });
+    });
+});
+
+describe('Offline contacts on libtacky 1.2.0-rc2, whose tags set refuses a key it does not know', () => {
+    it('the backend refuses online from a host, as tags.tcl does', async () => {
+        const { backend } = await opened();
+        await expect(backend.request('tags', 'set', { name: 'Raw', filter: { online: true } })).rejects.toThrow(/unknown filter key "online"/);
+    });
+
+    it('saves with the switch on: online stays out of tags set, is kept by the tag id here, and reads back as online true', async () => {
+        const { backend, store, overlays } = await opened();
+        const sent = vi.spyOn(backend, 'request');
+        store.ui.open('tag-editor', {});
+        const ed = await editor(overlays);
+        const name = root(ed).querySelector<HTMLInputElement>('#tag-name')!;
+        name.value = 'Around';
+        name.dispatchEvent(new Event('input'));
+        root(ed).querySelector<HTMLButtonElement>('.skip-offline')!.click();
+        await ed.updateComplete;
+        root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Around'));
+        const made = tags(store).custom.find((x) => x.name === 'Around')!;
+        expect(made.filter).toEqual({ online: true });
+        const set = sent.mock.calls.find(([m, method]) => m === 'tags' && method === 'set')!;
+        expect(set[2]).toMatchObject({ name: 'Around', filter: {} });
+        expect(JSON.parse(store.settings.get(TAG_ONLINE))).toEqual([made.id]);
+        // A fresh read of the list (the next start, another device's change) keeps it.
+        await tags(store).refresh();
+        expect(tags(store).custom.find((x) => x.id === made.id)!.filter).toEqual({ online: true });
+        // The switch off drops the id; removing the tag drops it too.
+        await tags(store).save({ id: made.id, name: 'Around', filter: {} });
+        expect(tags(store).custom.find((x) => x.id === made.id)!.filter).toEqual({});
+        expect(store.settings.get(TAG_ONLINE)).toBe('');
+        await tags(store).save({ id: made.id, name: 'Around', filter: { online: true } as never });
+        await tags(store).remove(made.id);
+        expect(store.settings.get(TAG_ONLINE)).toBe('');
+    });
+
+    it('leaves a stored tag without the setting as it was, and honours an online the backend itself returns', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const t = tags(store);
+        // An older tag, stored before the switch: no TAG_ONLINE, so nothing is added to it.
+        // A libtacky that knows the key (or another device's newer client) may send online itself.
+        transport.event('tags', 'Changed', {
+            tags: [
+                { id: 'all', name: 'All chats', filter: {}, builtin: true },
+                { id: 't0c0ffee0', name: 'Work', filter: { chats: ['nadia@example.org'], muted: false }, builtin: false },
+                { id: 'tfeed', name: 'Here', filter: { online: '1' }, builtin: false },
+            ],
+            active: 'all',
+        });
+        expect(store.settings.get(TAG_ONLINE)).toBe('');
+        expect(t.custom.map((x) => [x.id, x.filter])).toEqual([
+            ['t0c0ffee0', { chats: ['nadia@example.org'], muted: false }],
+            ['tfeed', { online: true }],
+        ]);
+        // A setting that is not a list of ids adds nothing either.
+        store.settings.set(TAG_ONLINE, 'not json');
+        expect(t.custom[0]!.filter).toEqual({ chats: ['nadia@example.org'], muted: false });
+        store.settings.set(TAG_ONLINE, JSON.stringify(['t0c0ffee0']));
+        expect(t.custom[0]!.filter).toEqual({ chats: ['nadia@example.org'], muted: false, online: true });
     });
 });
 

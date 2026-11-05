@@ -4663,8 +4663,17 @@ SCREENS += [
         "anotherim.backend.request('tags', 'select', { id: 'all' })",
         "",
         f"window.__allRows = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); window.__allRooms = {LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li .room-glyph').length",
-        "anotherim.backend.request('tags', 'set', { name: 'Online', filter: { online: true } }).then((t) => anotherim.backend.request('tags', 'select', { id: t.id }))",
+        # Through the editor: libtacky 1.2.0-rc2 refuses `online` on tags set, so
+        # the host keeps it by the tag's id (tag_online) and the mock refuses it too.
+        "anotherim.store.ui.open('tag-editor', {})",
         "",
+        f"(() => {{ const n = {sheet('aim-tag-editor-sheet')}.querySelector('#tag-name'); n.value = 'Online'; n.dispatchEvent(new Event('input')); }})()",
+        "",
+        f"{sheet('aim-tag-editor-sheet')}.querySelector('.skip-offline').click()",
+        "",
+        f"{sheet('aim-tag-editor-sheet')}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))",
+        "",
+        ('the tag is saved, kept here by its id, and in front', f"!{OVERLAYS}.querySelector('aim-tag-editor-sheet') && !{SHELL}.querySelector('aim-tag-editor-sheet') && JSON.parse(anotherim.store.settings.get('tag_online', '[]')).length === 1 && [...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.getAttribute('aria-selected') === 'true' && t.textContent.includes('Online'))"),
         ('the tag leaves out some of All chats, and every row it keeps is a room or an online contact', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const acc = anotherim.store.state.activeAccount; const now = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => by.get(l.dataset.jid)).filter(Boolean); return now.length < window.__allRows.length && now.every((c) => c.groupchat || c.pm === true || c.self === 1 || c.self === true || c.jid === acc || (!!c.presence && c.presence !== 'offline')); }})()"),
         ('every room of All chats stays', f"window.__allRooms > 0 && {LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li .room-glyph').length === window.__allRooms"),
         ('every online contact of All chats stays', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const now = new Set([...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid)); return window.__allRows.filter((j) => {{ const c = by.get(j); return c && !c.groupchat && !!c.presence && c.presence !== 'offline'; }}).every((j) => now.has(j)); }})()"),
