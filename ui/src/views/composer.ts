@@ -196,6 +196,36 @@ export class AimComposer extends LitElement {
                 margin: 0 calc(8px - var(--gutter));
             }
 
+            /* The strip is a layout boundary: sized by #fit() rather than by
+               its content (the buttons' 40px line at the least), with its
+               layout contained. Without GL, WebKitGTK repainted the whole
+               window for every key typed into the field otherwise, the
+               chat's wallpaper and the chat list most of it (4K: about
+               140 ms and 58 % of a core in the web process per key; 13 ms
+               and 18 % now). */
+            form {
+                contain: size layout;
+                min-height: 40px;
+            }
+
+            /* The words' place in the strip: the flex item, and the box
+               #fit() sizes. The field itself is laid out of the flow, filling
+               it, so a key's layout stays in the field (WebKit makes a text
+               field a layout boundary only where it is no flex item): with
+               the strip's containment, a key at 4K costs WebKitGTK without
+               GL 13 ms instead of 34 with the containment alone. */
+            .words {
+                position: relative;
+                flex: 1;
+                min-width: 0;
+                min-height: 40px;
+                max-height: 40vh;
+            }
+
+            .words[hidden] {
+                display: none;
+            }
+
             /* border-box, and #fit() measures the same way whether the box
                is empty or not: the box once grew 2px on the first keystroke,
                because the empty box was its min-height while a typed line
@@ -204,11 +234,11 @@ export class AimComposer extends LitElement {
                their own. 10px above and below a 20px line make the empty
                field the buttons' 40px. */
             textarea {
-                flex: 1;
-                min-width: 0;
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
                 box-sizing: border-box;
-                min-height: 40px;
-                max-height: 40vh;
                 padding: 10px 8px;
                 border: 0;
                 border-radius: 0;
@@ -357,11 +387,14 @@ export class AimComposer extends LitElement {
                 color: var(--text-on-negative);
             }
 
-            /* Over the held button: slide up to here to lock. */
+            /* Over the held button: slide up to here to lock. The strip is
+               its containing block (the strip's layout containment), and
+               the strip stands 8px in from the bar's sides and 5px over its
+               bottom: so the hint stands where it did against the bar. */
             .lock-hint {
                 position: absolute;
-                right: var(--gutter);
-                bottom: calc(60px + var(--lift, 0) * 24px);
+                right: calc(var(--gutter) - 8px);
+                bottom: calc(55px + var(--lift, 0) * 24px);
                 width: 40px;
                 padding: 6px 0;
                 display: flex;
@@ -1090,7 +1123,7 @@ export class AimComposer extends LitElement {
                       ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
                   </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
-            <textarea
+            <div class="words" ?hidden=${!!this.rec}><textarea
                 ?hidden=${!!this.rec}
                 id="draft"
                 rows="1"
@@ -1108,7 +1141,7 @@ export class AimComposer extends LitElement {
                 @blur=${this.#onBlur}
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
-            ></textarea>
+            ></textarea></div>
             ${this.commands.length && !this.rec
                 ? html`<button
                       class="stickers commands"
@@ -1218,6 +1251,9 @@ export class AimComposer extends LitElement {
 
     override updated(changed: PropertyValues<this>) {
         super.updated?.(changed);
+        // The strip's height is #fit()'s: the recording bar's line, or the words' again.
+        const was = changed as Map<PropertyKey, unknown>; // `rec` is private: not in PropertyValues' keys
+        if (was.has('rec') && !!was.get('rec') !== !!this.rec) this.#fit();
         // The round preview shows the camera as it records.
         const v = this.shadowRoot?.querySelector<HTMLVideoElement>('.circle video');
         const stream = this.#recorder?.preview ?? null;
@@ -1888,10 +1924,13 @@ export class AimComposer extends LitElement {
 
     /**
      * Measure from scratch: shrinking needs the height released first. The
-     * height set is the content plus the border (scrollHeight leaves the
-     * border out), and the same rule holds for an empty box, so the box
-     * does not move when the first character lands in it. The field becomes
-     * a scroller (`.scrolls`) only once max-height holds the words back.
+     * height is set on the field's place in the strip (`.words`), which the
+     * field fills: the content plus the field's border (scrollHeight leaves
+     * the border out), and the same rule holds for an empty box, so the box
+     * does not move when the first character lands in it. Released, the
+     * place is its 40px min-height, so the field's scrollHeight is its
+     * words' own. The field becomes a scroller (`.scrolls`) only once the
+     * place's max-height holds the words back.
      *
      * The composer's own box is held at its height while the field is
      * released and measured (the user, 2026-10-27: "when i press a key - the
@@ -1903,14 +1942,24 @@ export class AimComposer extends LitElement {
      */
     #fit() {
         const el = this.area;
-        if (!el) return;
+        const place = el?.parentElement;
+        const strip = place?.parentElement;
+        if (!el || !place || !strip) return;
+        if (this.rec) {
+            // The recording bar stands in the strip: its 40px line.
+            strip.style.height = '';
+            return;
+        }
         const hold = { height: this.style.height, boxSizing: this.style.boxSizing };
         this.style.boxSizing = 'border-box';
         this.style.height = `${this.offsetHeight}px`;
         try {
-            el.style.height = 'auto';
+            place.style.height = '';
             const border = el.offsetHeight - el.clientHeight;
-            el.style.height = `${el.scrollHeight + border}px`;
+            const height = el.scrollHeight + border;
+            place.style.height = `${height}px`;
+            // The strip is as tall as the words' place, max-height and all.
+            strip.style.height = `${place.offsetHeight || height}px`;
             el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
         } finally {
             this.style.height = hold.height;
@@ -2120,7 +2169,10 @@ export class AimComposer extends LitElement {
         }
         this.draft = '';
         this.value = '';
-        if (this.area) this.area.style.height = 'auto';
+        // Back to one line: the field's place and the strip released to their min-height.
+        const place = this.area?.parentElement;
+        if (place) place.style.height = '';
+        if (place?.parentElement) place.parentElement.style.height = '';
         // Each pick whose `@Nick` is still in the words is a mention; an
         // edit (a correction) carries none.
         // A caption being edited (emptySends) is words a new caption message may carry mentions in.

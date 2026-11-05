@@ -6383,7 +6383,7 @@ BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(
              "const go = r.querySelector('.send') || r.querySelector('.mic'); "
              "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), f: g('form'), h: r.host.getBoundingClientRect(), go }; })()")
 BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; "
-             "return [...p.go.parentElement.children].filter((e) => e.matches('button, textarea')).map((e) => e.localName === 'textarea' ? 't' : e.classList[0]).join() === ['attach', 't', 'stickers', p.go.classList[0]].join() "
+             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['attach', 't', 'stickers', p.go.classList[0]].join() "
              "&& near(p.a.left, p.h.left + 8) && near(p.b.right, p.h.right - 8) "
              "&& near(p.t.left, p.a.right) && near(p.s.left, p.t.right) && near(p.b.left, p.s.right) "
              "&& [p.a, p.s, p.b].every((x) => near(x.bottom, p.t.bottom)) "
@@ -6635,6 +6635,44 @@ def composer_screens(theme):
             ('and Send stands at the right, the buttons on the words\' bottom line', f"{BAR_ROOT}.querySelector('.send') && !{BAR_ROOT}.querySelector('.send').disabled && {BAR_ORDER}"),
             ('still flat while focused and typed in', BAR_FLAT),
             ('Send is the accent plane on no fill, the rest dim', BAR_DIM),
+        ], '', None, theme))
+        # The field is laid out of the strip's flow in a box (.words) that
+        # #fit() sizes: past 40vh the box stops and the field scrolls, and
+        # emptied it is the 40px line again.
+        out.append((f'composer long{label}{suffix}', width, 720, [
+            OPEN_PAVEL,
+            "anotherim.store.ui.closeAll()",
+            f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = Array.from({{ length: 40 }}, (_, i) => `line ${{i + 1}}`).join('\\n'); a.dispatchEvent(new Event('input')); }})()",
+            "",
+            ('forty lines stop the field at 40vh, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
+             "return Math.abs(h - innerHeight * 0.4) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
+            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(x.bottom - p.t.bottom) <= 1); }})()"),
+            f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
+            "",
+            ('emptied, it is the 40px line again, no scroller', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return a.getBoundingClientRect().height === 40 && !a.classList.contains('scrolls') && a.scrollHeight === 40; }})()"),
+            f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = Array.from({{ length: 40 }}, (_, i) => `line ${{i + 1}}`).join('\\n'); a.dispatchEvent(new Event('input')); a.scrollTop = a.scrollHeight; }})()",
+            "",
+        ], '', None, theme))
+        # Recording, the bar stands in the strip in place of the words: the
+        # strip (sized by #fit(), its layout contained) is its 40px line
+        # whatever was typed, the lock hint over the mic where it stood
+        # against the bar (the strip is its containing block now), and the
+        # words come back at their height.
+        out.append((f'composer recording{label}{suffix}', width, 720, [
+            OPEN_PAVEL,
+            "anotherim.store.ui.closeAll()",
+            BAR_TYPE,
+            "",
+            "window.__barTyped = " + BAR_ROOT + ".querySelector('form').getBoundingClientRect().height",
+            f"{BAR_ROOT}.host.rec = {{ since: Date.now(), level: 0, locked: false, lift: 0, kind: 'voice' }}",
+            "",
+            ('the strip is the recording bar\'s 40px line', f"(() => {{ const r = {BAR_ROOT}; const f = r.querySelector('form').getBoundingClientRect(); const b = r.querySelector('.recording').getBoundingClientRect(); "
+             "return window.__barTyped >= 78 && f.height === 40 && b.top >= f.top - 0.5 && b.bottom <= f.bottom + 0.5 && r.querySelector('.words').hidden; })()"),
+            ('the lock hint stands over the mic, gutter in from the bar\'s side and 60px over its bottom', f"(() => {{ const r = {BAR_ROOT}; const h = r.host.getBoundingClientRect(); const g = parseFloat(getComputedStyle(r.host).paddingRight); "
+             "const l = r.querySelector('.lock-hint').getBoundingClientRect(); return Math.abs(l.right - (h.right - g)) <= 0.5 && Math.abs(l.bottom - (h.bottom - 60)) <= 0.5; })()"),
+            f"{BAR_ROOT}.host.rec = null",
+            "",
+            ('done, the words are back at their height', f"(() => {{ const r = {BAR_ROOT}; return r.querySelector('form').getBoundingClientRect().height === window.__barTyped && r.querySelector('textarea').getBoundingClientRect().height === window.__barTyped; }})()"),
         ], '', None, theme))
         # Send and show (the final audit of 2026-10-27, M5): a typed link is
         # offered with Show preview, nothing read until it is tapped.

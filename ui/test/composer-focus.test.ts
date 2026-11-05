@@ -240,8 +240,8 @@ describe('the bar, in Telegram Desktop\'s arrangement', () => {
     // attachments button inside inputbar, as the stickers button; same for
     // send message/voice button". One flat strip: everything a child of it.
     const order = (c: AimComposer) =>
-        [...c.shadowRoot!.querySelectorAll('form > button, form > textarea')].map((e) =>
-            e.localName === 'textarea' ? 'textarea' : e.classList[0],
+        [...c.shadowRoot!.querySelectorAll('form > button, form > .words')].map((e) =>
+            e.matches('.words') ? 'textarea' : e.classList[0],
         );
 
     it('puts the paperclip, the words, the stickers and the mic in one strip, in that order', async () => {
@@ -612,13 +612,82 @@ describe('the field scrolls only once it is full', () => {
         lay(a, 100);
         type(c, '');
         expect(a.classList.contains('scrolls')).toBe(false);
-        expect(a.style.height).toBe('42px');
+        expect(a.parentElement!.style.height).toBe('42px');
         type(c, 'one\ntwo\nthree\nfour');
         expect(a.classList.contains('scrolls')).toBe(false);
         type(c, 'one\ntwo\nthree\nfour\nfive\nsix');
         expect(a.classList.contains('scrolls')).toBe(true);
         type(c, '');
         expect(a.classList.contains('scrolls')).toBe(false);
+        c.remove();
+    });
+});
+
+describe('the field is out of the strip\'s flow', () => {
+    // WebKitGTK without GL repainted the whole window for every key typed
+    // into a text field that was a flex item of the strip (4K: ~140 ms and
+    // 58 % of a core in the web process per key). The flex item is a plain
+    // box (`.words`) the field fills, absolutely positioned; #fit() sizes
+    // the box. happy-dom resolves no cascade, so the rules are read.
+    const css = () =>
+        (customElements.get('aim-composer') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles
+            .map((x) => x.cssText)
+            .join('\n')
+            .replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel: string) => new RegExp(`(?:^|\\})\\s*${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css())![1];
+
+    it('is absolutely positioned, filling a relatively positioned flex item of the form', async () => {
+        const c = await composer();
+        const a = area(c);
+        const box = a.parentElement!;
+        expect(box.classList.contains('words')).toBe(true);
+        expect(box.parentElement!.localName).toBe('form');
+        const field = rule('textarea');
+        expect(field).toMatch(/position:\s*absolute/);
+        expect(field).toMatch(/inset:\s*0/);
+        expect(field).toMatch(/width:\s*100%/);
+        expect(field).toMatch(/height:\s*100%/);
+        expect(field).not.toMatch(/flex:/);
+        const words = rule('.words');
+        expect(words).toMatch(/position:\s*relative/);
+        expect(words).toMatch(/flex:\s*1/);
+        expect(words).toMatch(/min-width:\s*0/);
+        expect(words).toMatch(/min-height:\s*40px/);
+        expect(words).toMatch(/max-height:\s*40vh/);
+        // The strip a layout boundary: size and layout contained, a 40px line at the least.
+        const strip = css()
+            .split('}')
+            .filter((x) => /^\s*form\s*\{/.test(x))
+            .join('\n');
+        expect(strip).toMatch(/contain:\s*size layout/);
+        expect(strip).toMatch(/min-height:\s*40px/);
+        c.remove();
+    });
+
+    it('sizes the box and the strip to the field\'s scrollHeight and border, and gives them back after a send', async () => {
+        const c = await composer();
+        const a = area(c);
+        const box = a.parentElement!;
+        let content = 60;
+        Object.defineProperty(a, 'scrollHeight', { configurable: true, get: () => content });
+        Object.defineProperty(a, 'clientHeight', { configurable: true, get: () => Math.min(content, 100) });
+        Object.defineProperty(a, 'offsetHeight', { configurable: true, get: () => Math.min(content, 100) + 2 });
+        type(c, 'one\ntwo');
+        expect(box.style.height).toBe('62px');
+        // happy-dom lays nothing out: the strip takes the height set.
+        expect(box.parentElement!.style.height).toBe('62px');
+        expect(a.style.height).toBe('');
+        expect(a.classList.contains('scrolls')).toBe(false);
+        content = 160;
+        type(c, 'one\ntwo\nthree\nfour\nfive\nsix\nseven');
+        expect(box.style.height).toBe('162px');
+        expect(a.classList.contains('scrolls')).toBe(true);
+        await c.updateComplete;
+        enter(a);
+        await c.updateComplete;
+        expect(a.value).toBe('');
+        expect(box.style.height).toBe('');
+        expect(box.parentElement!.style.height).toBe('');
         c.remove();
     });
 });

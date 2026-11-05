@@ -343,6 +343,7 @@ describe('the composer mic', () => {
         // The recording bar stands where the words stood, in the same strip;
         // the paperclip stays at the left, the stickers step aside for it.
         expect(el.shadowRoot!.querySelector<HTMLTextAreaElement>('textarea')!.hidden).toBe(true);
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.words')!.hidden).toBe(true);
         expect(el.shadowRoot!.querySelector('form > .attach + .recording')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.stickers')).toBeNull();
         now.mockReturnValue(t0 + 3000);
