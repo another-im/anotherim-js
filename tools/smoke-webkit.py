@@ -5791,9 +5791,10 @@ OPEN_VIEWER = (
     "return URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/png'))); }; "
     "anotherim.store.closeAttachment = (src) => URL.revokeObjectURL(src); "
     "const at = (Date.now() - 3600e3) * 1000; "
+    "const src = (ts) => ({ acc: anotherim.store.state.activeAccount, chat: 'mira@example.org', message: { timestamp: ts, is_outgoing: false, from_jid: 'mira@example.org', nick: '', retracted: false, content: { type: 'media', caption: '', attachments: [] } } }); "
     "anotherim.store.ui.open('media-viewer', { index: INDEX, items: ["
-    "{ key: 'p', url: 'https://example.org/upload/pond.jpg', mime: 'image/jpeg', name: 'pond.jpg', kind: 'image', author: 'Mira', ts: at, poster: '', duration: 0, size: 184320 }, "
-    "{ key: 'v', url: 'https://example.org/upload/ducks.webm', mime: 'video/webm', name: 'ducks.webm', kind: 'video', author: 'Mira', ts: at + 60e6, poster: '', duration: 600, size: 2821 }] })"
+    "{ key: 'p', url: 'https://example.org/upload/pond.jpg', mime: 'image/jpeg', name: 'pond.jpg', kind: 'image', author: 'Mira', ts: at, poster: '', duration: 0, size: 184320, source: src(at) }, "
+    "{ key: 'v', url: 'https://example.org/upload/ducks.webm', mime: 'video/webm', name: 'ducks.webm', kind: 'video', author: 'Mira', ts: at + 60e6, poster: '', duration: 600, size: 2821, source: src(at + 60e6) }] })"
 ).replace('SMOKE', SMOKE_WEBM)
 
 
@@ -5889,7 +5890,7 @@ def viewer_screens(width, theme):
             ('the stage takes the whole frame, under the band', f"(() => {{ const s = {VIEWER_STAGE}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return s.top === f.top && s.bottom === f.bottom; }})()"),
             ('the band fades in over the picture', f"getComputedStyle({VIEWER_TOOLS if phone else VIEWER_BAND}).backgroundImage.startsWith('linear-gradient')"),
             *common('pond.jpg', '180 KB', True),
-            ('the tools: zoom out, the percentage, zoom in, full screen, copy, save, in that order', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).filter((c) => c !== 'share').join() === 'zoom-out,pct,zoom-in,fs,copy,save'"),
+            ('the tools: zoom out, the percentage, zoom in, full screen, forward, copy, save, in that order', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).join() === 'zoom-out,pct,zoom-in,fs,forward,copy,save'"),
             ('Previous is disabled on the first', f"{VIEWER}.querySelector('.prev').disabled && !{VIEWER}.querySelector('.next').disabled"),
             ('the cursor over the picture says zoom in', f"getComputedStyle({VIEWER}.querySelector('img.photo')).cursor === 'zoom-in'"),
             ('the zoom buttons: out disabled at fit, the scale in percent', f"{VIEWER}.querySelector('.zoom-out').disabled && !{VIEWER}.querySelector('.zoom-in').disabled && /^\\d+%$/.test({VIEWER}.querySelector('.pct').textContent)"),
@@ -5915,7 +5916,7 @@ def viewer_screens(width, theme):
             ('the player fills the stage and no more', inside(VIEWER_STAGE, 'video.movie')),
             ("and ends above the band: its own controls are not under it", f"{VIEWER}.querySelector('video.movie').getBoundingClientRect().bottom <= {VIEWER_TOOLS if phone else VIEWER_BAND}.getBoundingClientRect().top + 1"),
             *common('ducks.webm', '3 KB', False),
-            ('the tools: full screen and save, no zoom or copy for a video', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).filter((c) => c !== 'share').join() === 'fs,save'"),
+            ('the tools: full screen, forward and save, no zoom or copy for a video', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).join() === 'fs,forward,save'"),
             ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),
             f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",
             ('the left arrow steps back to the picture', f"{VIEWER}.querySelector('.pos').textContent === '1 of 2' && !!{VIEWER}.querySelector('img.photo')"),

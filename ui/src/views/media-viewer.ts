@@ -4,12 +4,15 @@ import { report } from '../trace.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Attachment, Message } from '../protocol/model.js';
-import { attachmentMediaKind, messageAttachments } from '../protocol/model.js';
+import { attachmentMediaKind, messageAttachments, sameChat } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { safeBlobType } from '../state/attachments.js';
+import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { isMtproto } from '../state/mtproto.js';
+import { isSecret } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
-import { saveAttachment, shareAttachment } from './file-actions.js';
+import { saveAttachment } from './file-actions.js';
 import { clock, duration, longDate, shortJid, sizeText } from './format.js';
 import { icon } from './icon.js';
 import { registerDialog } from './sheets/registry.js';
@@ -53,6 +56,8 @@ export interface ViewerItem {
     /** A recorded note's length, milliseconds; 0 when unknown. */
     duration: number;
     size: number;
+    /** The message it came in and where, for Forward; absent for a picture shown alone (a sticker pack's, a thread's reply). */
+    source?: { acc: string; chat: string; message: Message };
 }
 
 /** What the viewer makes of an attachment, or null for a file it does not show. */
@@ -67,10 +72,12 @@ export function itemAuthor(m: Message, chat: string): string {
     return m.nick || (m.from_jid ?? '').split('/')[1] || shortJid(m.from_jid || chat);
 }
 
-export function viewerItem(m: Message, a: Attachment, chat: string, key: string, who = itemAuthor(m, chat)): ViewerItem | null {
+/** `acc`: the account the chat is of; with one the item can be forwarded, as its bubble can. */
+export function viewerItem(m: Message, a: Attachment, chat: string, key: string, acc = '', who = itemAuthor(m, chat)): ViewerItem | null {
     const kind = viewerKind(a);
     if (!kind || !a.url) return null;
     return {
+        ...(acc ? { source: { acc, chat, message: m } } : {}),
         key,
         url: a.url,
         mime: a.mime ?? '',
@@ -89,12 +96,12 @@ export function viewerItem(m: Message, a: Attachment, chat: string, key: string,
  * order. Not a sticker's picture: swiping through the photos of a chat
  * never lands on one (#37).
  */
-export function viewerItemsOf(messages: readonly Message[], chat: string): ViewerItem[] {
+export function viewerItemsOf(messages: readonly Message[], chat: string, acc = ''): ViewerItem[] {
     const out: ViewerItem[] = [];
     for (const m of messages) {
         if (m.sticker) continue;
         messageAttachments(m).forEach((a, i) => {
-            const item = viewerItem(m, a, chat, `${keyOf(m)}:${i}`);
+            const item = viewerItem(m, a, chat, `${keyOf(m)}:${i}`, acc);
             if (item) out.push(item);
         });
     }
@@ -113,7 +120,7 @@ export function openMediaViewer(store: Store, items: ViewerItem[], index: number
  * say) is shown alone. False when it is not a kind the viewer shows.
  */
 export function viewAttachment(store: Store, url: string, mime = '', kind = ''): boolean {
-    const items = viewerItemsOf(store.state.messages, store.state.openChat);
+    const items = viewerItemsOf(store.state.messages, store.state.openChat, store.state.activeAccount);
     let at = -1;
     for (let i = items.length - 1; i >= 0; i--) {
         if (items[i]!.url === url) {
@@ -1144,9 +1151,18 @@ export class AimMediaViewer extends LitElement {
         return !androidShell() || this.store.canShareFiles;
     }
 
-    /** Share: the Android app's share sheet, as a mail app offers beside Save. */
-    get #canShare(): boolean {
-        return this.store.canShareFiles === true;
+    /**
+     * Forward: the message the item came in, as its bubble's Forward… does
+     * (chat-actions.ts), on every platform (the user, 2026-11-06: "we need
+     * to replace 'share' with 'forward' in image viewer"). Not a retracted
+     * message's, nor out of a secret chat, Telegram's or OTR's (both refuse
+     * it), nor an item shown without its message.
+     */
+    #canForward(item: ViewerItem): boolean {
+        const s = item.source;
+        if (!s || s.message.retracted) return false;
+        const row = this.store.state.chats?.find((c) => sameChat(c, s.acc, s.chat));
+        return !isMtproto(row) && !isSecret(row);
     }
 
     /**
@@ -1198,8 +1214,24 @@ export class AimMediaViewer extends LitElement {
         });
     }
 
-    #share(item: ViewerItem) {
-        return shareAttachment(this.store, item);
+    /**
+     * The forward picker, the viewer closed first, as Telegram does: a single
+     * pick opens the target chat with the forward over its composer, which
+     * the viewer would cover. The preview is taken before the close.
+     */
+    #forward(item: ViewerItem) {
+        const s = item.source;
+        if (!s) return;
+        const m = s.message;
+        const props = {
+            acc: s.acc,
+            chat: s.chat,
+            messageKey: keyOf(m),
+            encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
+            preview: forwardPreview(this.store, s.acc, s.chat, [m]),
+        };
+        this.store.ui.closeKind('media-viewer');
+        this.store.ui.open('forward', props);
     }
 
     // -- drawing ---------------------------------------------------------
@@ -1281,9 +1313,9 @@ export class AimMediaViewer extends LitElement {
                                   <span class="sr-only">${this.fullscreen ? t('Exit full screen') : t('Full screen')}</span>
                               </button>`
                             : nothing}
-                        ${item && this.#canShare
-                            ? html`<button class="tool share" title=${t('Share')} @click=${() => void this.#share(item)}>
-                                  ${icon('share', 18)}<span class="sr-only">${t('Share')}</span>
+                        ${item && this.#canForward(item)
+                            ? html`<button class="tool forward" title=${t('Forward…')} @click=${() => this.#forward(item)}>
+                                  ${icon('send', 18)}<span class="sr-only">${t('Forward…')}</span>
                               </button>`
                             : nothing}
                         ${item && this.#canCopy(item)
@@ -1310,7 +1342,7 @@ export class AimMediaViewer extends LitElement {
                 <span>${t('This file cannot be shown here.')}</span>
                 ${this.why[item.key] ? html`<span class="why">${this.why[item.key]}</span>` : nothing}
                 ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
-                ${this.#canShare ? html`<button class="btn share" @click=${() => void this.#share(item)}>${t('Share')}</button>` : nothing}
+                ${this.#canForward(item) ? html`<button class="btn forward" @click=${() => this.#forward(item)}>${t('Forward…')}</button>` : nothing}
             </div>`;
         }
         if (failed === 'fetch') {

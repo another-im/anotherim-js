@@ -542,7 +542,7 @@ export class AimMediaBrowser extends LitElement {
     #view(item: MediaItem) {
         const all = this.list.items.filter((i) => i.kind === item.kind).reverse();
         const items = all.flatMap((i) => {
-            const v = viewerItem(i.message, i.attachment!, i.chat, i.key);
+            const v = viewerItem(i.message, i.attachment!, i.chat, i.key, this.acc || this.store.state.activeAccount);
             return v ? [v] : [];
         });
         const at = items.findIndex((v) => v.key === item.key);

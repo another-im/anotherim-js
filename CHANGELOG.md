@@ -10,6 +10,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Sign-up: a name with capitals no longer leaves the screen on
   "Connecting…" once the account is made; it opens as any other.
+- Media viewer: the Share button (Android only) is now Forward… on
+  every platform; it opens the forward picker for the message the
+  picture, video or sound came in, and closes the viewer. Share stays
+  in the message's menu.
 
 ## 0.8.0-rc5 — 2026-11-06
 
