@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /*
@@ -49,6 +50,22 @@ class PushRouteTest {
   @Test fun aCallIsKindCall() {
     val body = JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "voip"))!!))
     assertEquals("call", body.getString("kind"))
+  }
+
+  @Test fun aReadPushIsKindReadWithOrWithoutItsEnvelope() {
+    // apushd's read push (apushKind read, normal priority): the body says
+    // read in the clear, so an envelope that does not open still shows nothing.
+    val sealed = PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "read"))!!
+    assertEquals("read", JSONObject(String(sealed)).getString("kind"))
+    assertEquals("AQID", JSONObject(String(sealed)).getString("enc"))
+    assertTrue(PushRoute.isRead(sealed))
+    assertTrue(PushRoute.isRead(PushRoute.fcmBody(mapOf("apushKind" to "read"))!!))
+    // UnifiedPush: apushd's Web Push body as the connector decrypted it
+    assertTrue(PushRoute.isRead("""{"v":2,"kind":"read","t":"acct1","enc":"AQID"}""".toByteArray()))
+    assertFalse(PushRoute.isRead(PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID"))!!))
+    assertFalse(PushRoute.isRead(PushRoute.fcmBody(mapOf("apushKind" to "voip"))!!))
+    assertFalse(PushRoute.isRead(byteArrayOf(1)))
+    assertFalse(PushRoute.isRead("[]".toByteArray()))
   }
 
   @Test fun noEnvelopeIsABodyWithoutOneAndAWakeUpIsNothing() {

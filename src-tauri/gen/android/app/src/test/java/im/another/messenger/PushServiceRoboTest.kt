@@ -193,6 +193,44 @@ class PushServiceRoboTest {
     assertTrue(queued().isEmpty())
   }
 
+  @Test fun aReadPushThatDoesNotOpenOrNamesNoChatShowsNothingAndWakesNothing() {
+    // The phone's app killed (no backend up): a read push is never a
+    // notice, a sound or a run, though its envelope did not open (a key made
+    // again) or its summary names no chat, which alone reads as "New message".
+    NativeFake.appUp = false
+    val read = """{"v":2,"kind":"read","t":""}""".toByteArray()
+    open("""{"error":"the envelope does not open with this key"}""")
+    PushServiceImpl.deliver(app, read)
+    open("""{"acc":"ann@x","jid":"","kind":"alert","title":"","body":"New message","count":1}""")
+    PushServiceImpl.deliver(app, read)
+    assertTrue(Robo.notices().isEmpty())
+    assertTrue(queued().isEmpty())
+    assertTrue(wakes().isEmpty())
+    assertTrue(PushConnect.pending(app).isEmpty())
+    // The same summary in a message's body is the generic notice, as before.
+    PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
+    assertFalse(Robo.notices().isEmpty())
+  }
+
+  @Test fun aReadPushOverFcmWithdrawsTheNoticeWhileTheAppIsFrozen() {
+    // The app frozen in the background, no page: FCM's read push (apushd's
+    // normal-priority data message) goes through fcmBody to deliver, and
+    // the chat's notice goes without a sound or a run.
+    NativeFake.appUp = false
+    open("""{"acc":"ann@x","jid":"alice@x","count":3}""")
+    PushServiceImpl.deliver(app, PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID"))!!)
+    assertNotNull(chat("ann@x", "alice@x"))
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    val before = Robo.notices().size
+    open("""{"acc":"ann@x","jid":"alice@x","kind":"read"}""")
+    PushServiceImpl.deliver(app, PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "read"))!!)
+    assertNull(chat("ann@x", "alice@x"))
+    assertTrue(Robo.notices().size < before)
+    assertTrue(queued().isEmpty())
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
   @Test fun aMutedChatsPushIsDroppedOrKeptQuietForAMention() {
     PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     open("""{"acc":"ann@x","jid":"bob@x"}""")
