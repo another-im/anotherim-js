@@ -51,10 +51,8 @@ class MainActivity : TauriActivity() {
   private val pendingDeepLink = AtomicReference<String?>(null)
   /** The OAuth sign-in's way back from the browser (OAUTH_REDIRECT?…), until the page takes it (takeOAuthRedirect). */
   private val pendingOAuth = AtomicReference<String?>(null)
-  /** What another app shared with us (ShareInbox), copied in, until the page takes it (takeShare). */
-  private val pendingShare = AtomicReference<ShareInbox.Share?>(null)
-  /** The shares' copies under the cache, read back by the page (ShareInbox). */
-  private val shares by lazy { ShareInbox(cacheDir) }
+  /** What another app shared with us, copied in and waiting for the page (ShareInbox; the process's, for every window). */
+  private val shares by lazy { ShareInbox.of(cacheDir) }
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
   }
@@ -67,7 +65,7 @@ class MainActivity : TauriActivity() {
   @Volatile private var promptSubtitle = ""
   /**
    * A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen).
-   * These hand-overs are set on the UI thread and taken on the WebView's bridge thread: atomic, as pendingShare.
+   * These hand-overs are set on the UI thread and taken on the WebView's bridge thread: atomic.
    */
   private val pendingCallOpen = AtomicReference("")
   /** What to do once the microphone (and camera) permission dialog has been answered. */
@@ -414,7 +412,7 @@ class MainActivity : TauriActivity() {
         Log.w(TAG, "a share could not be copied in: $e")
         null
       } ?: return@execute
-      pendingShare.getAndSet(share)?.let { shares.discard(it.id) }
+      shares.offer(share)
       page("window.__anotherShare && window.__anotherShare()")
     }
   }
@@ -684,9 +682,19 @@ class MainActivity : TauriActivity() {
 
     // -- a share from another app (state/share-in.ts, ShareInbox) --------------
 
-    /** What another app shared, once: `{id, text, subject, files: [{path, name, mime, size, preview?, thumb?, duration?}], skipped}` JSON, or "". */
+    /**
+     * What another app shared: `{id, text, subject, files: [{path, name,
+     * mime, size, preview?, thumb?, duration?}], skipped}` JSON, or "".
+     * The same share at every ask until the page settles it (shareTaken,
+     * shareDiscard), so a page that reloads before it asked which chat
+     * finds it again (ShareInbox.waiting).
+     */
     @JavascriptInterface
-    fun takeShare(): String = pendingShare.getAndSet(null)?.toJson()?.toString() ?: ""
+    fun takeShare(): String = shares.waiting()?.toJson()?.toString() ?: ""
+
+    /** The share is in a chat's composer now: no longer handed out; its files stay till shareDiscard. */
+    @JavascriptInterface
+    fun shareTaken(id: String) = shares.taken(id)
 
     /** What is left of the share removed: its files sent (moved out by `file_adopt`) or dropped from the tray, or it was cancelled. */
     @JavascriptInterface

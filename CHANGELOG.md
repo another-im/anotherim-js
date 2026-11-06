@@ -20,6 +20,10 @@ new words: the end-to-end tests find controls by their English labels.
   chat list already did.
 - Badges: Telegram's paper plane fills more of its badge, as heavy as
   the presence dot next to it.
+- Android: sharing to another.im from another app's Share menu brings
+  up "Share to…" again when the phone was locked since the app was last
+  open; the app reloads at that unlock, and the share went with the old
+  page, so the app just opened.
 
 ## 0.8.0-rc5 — 2026-11-06
 

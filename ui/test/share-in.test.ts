@@ -36,16 +36,20 @@ function aShare(over: Partial<IncomingShare> = {}): IncomingShare {
     };
 }
 
-/** The shell's half: one share waiting (or none); it never hands the page a file's bytes. */
+/**
+ * The shell's half: one share waiting (or none), handed out at every ask
+ * until the page settles it, as ShareInbox.waiting; it never hands the page
+ * a file's bytes.
+ */
 function fakeShell(waiting: IncomingShare | null) {
     let held = waiting ? JSON.stringify(waiting) : '';
+    const settle = (id: string) => {
+        if (held && (JSON.parse(held) as { id: string }).id === id) held = '';
+    };
     const shell = {
-        takeShare: vi.fn(() => {
-            const s = held;
-            held = '';
-            return s;
-        }),
-        shareDiscard: vi.fn(),
+        takeShare: vi.fn(() => held),
+        shareTaken: vi.fn(settle),
+        shareDiscard: vi.fn(settle),
         /** The shell has another share and says so (its JSON: pictures as `{src, width, height}`). */
         offer(s: IncomingShare | Record<string, unknown>) {
             held = JSON.stringify(s);
@@ -301,7 +305,7 @@ describe('a share that starts the app', () => {
         const store = await aStore([ACC], false);
         const shell = fakeShell(aShare());
         installShareIn(store, shell);
-        // Taken at once, so the shell forgets it, but offered only once the store knows its accounts.
+        // Taken at once, but offered only once the store knows its accounts.
         expect(shell.takeShare).toHaveBeenCalledTimes(1);
         expect(shareIn(store)!.pending?.id).toBe('s1');
         expect(sheets(store)).toEqual([]);
@@ -323,6 +327,73 @@ describe('a share that starts the app', () => {
         expect(store.state.accountsKnown).toBe(true);
         expect(sheets(store)).toEqual([]);
         expect(toast).toHaveBeenCalledWith('Sign in first, then share again.', 5000);
+        expect(shell.shareDiscard).toHaveBeenCalledWith('s1');
+        expect(shareIn(store)!.pending).toBeNull();
+    });
+});
+
+describe('a page that reloads before the share is settled (the user, 2026-11-06: "it just opens")', () => {
+    it('finds the share again: the shell hands it out until a chat took it', async () => {
+        const shell = fakeShell(aShare());
+        // The first page took it, then the phone's lock reloaded it before the accounts were known.
+        const before = await aStore([ACC], false);
+        installShareIn(before, shell);
+        expect(shareIn(before)!.pending?.id).toBe('s1');
+        // The reloaded page.
+        const store = await aStore([ACC], false);
+        installShareIn(store, shell);
+        expect(shareIn(store)!.pending?.id).toBe('s1');
+        await store.begin();
+        expect(sheets(store)).toEqual(['share-to']);
+        await shareIn(store)!.pick('s1', ACC, PAVEL);
+        expect(shell.shareTaken).toHaveBeenCalledWith('s1');
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
+        expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2);
+        // Settled: no page is offered it again.
+        const later = await aStore([ACC]);
+        installShareIn(later, shell);
+        expect(shareIn(later)!.pending).toBeNull();
+        expect(sheets(later)).toEqual([]);
+    });
+
+    it('offers a share once per page however often the shell announces it', async () => {
+        const store = await aStore([ACC]);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare());
+        const first = store.ui.state.sheets[0]!.id;
+        androidCallbacks().__anotherShare?.();
+        expect(store.ui.state.sheets.map((s) => s.id)).toEqual([first]);
+        // Picked, and the shell has not heard yet: not offered again.
+        const pick = shareIn(store)!.pick('s1', ACC, PAVEL);
+        androidCallbacks().__anotherShare?.();
+        await pick;
+        expect(shareIn(store)!.pending).toBeNull();
+        // Cancelled likewise.
+        shell.offer(aShare({ id: 's2' }));
+        shareIn(store)!.cancel('s2');
+        expect(shell.shareDiscard).toHaveBeenCalledWith('s2');
+        androidCallbacks().__anotherShare?.();
+        expect(shareIn(store)!.pending).toBeNull();
+    });
+
+    it('keeps the share while its picker is drawn over by the gate, and drops it once the sheet is closed', async () => {
+        const store = await aStore([ACC]);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare());
+        const { host } = await drawPicker(store);
+        // The picker taken out of the page with its sheet still open (the storage gate drawn instead).
+        render(null, host);
+        await flush();
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
+        expect(shareIn(store)!.pending?.id).toBe('s1');
+        // Drawn again, then closed for good.
+        render(sheetRenderer('share-to')!(store.ui.state.sheets[0]!.props, { store, close: () => store.ui.close(), id: 0 }), host);
+        await flush();
+        store.ui.close();
+        render(null, host);
+        await flush();
         expect(shell.shareDiscard).toHaveBeenCalledWith('s1');
         expect(shareIn(store)!.pending).toBeNull();
     });

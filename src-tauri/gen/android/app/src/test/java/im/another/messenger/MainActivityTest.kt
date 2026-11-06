@@ -273,6 +273,9 @@ class MainActivityTest {
     assertEquals("this", share.getString("subject"))
     assertEquals(0, share.getJSONArray("files").length())
     assertEquals(1, s.page.calls("__anotherShare").size)
+    // Asked again (a page reloaded under it, as the phone's lock reloads it): the same share, until settled.
+    assertEquals(share.getString("id"), JSONObject(s.bridge.takeShare()).getString("id"))
+    s.bridge.shareTaken(share.getString("id"))
     assertEquals("", s.bridge.takeShare())
     // Nothing at all to share: no share.
     s.intent(Intent(Intent.ACTION_SEND))
@@ -303,6 +306,7 @@ class MainActivityTest {
     assertFalse(file.has("preview") || file.has("thumb"))
     s.bridge.shareDiscard(share.getString("id"))
     assertFalse(copy.exists())
+    assertEquals("", s.bridge.takeShare())
   }
 
   @Test fun manyFilesOrOnlyAClipAreTakenTheirTypesGuessedFromTheName() {
@@ -313,7 +317,9 @@ class MainActivityTest {
     shadowOf(app.contentResolver).registerInputStream(a, ByteArrayInputStream(byteArrayOf(1, 2)))
     shadowOf(app.contentResolver).registerInputStream(b, ByteArrayInputStream(byteArrayOf(3)))
     s.intent(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(a, b)))
-    val files = takeShare(s).getJSONArray("files")
+    val many = takeShare(s)
+    val files = many.getJSONArray("files")
+    s.bridge.shareTaken(many.getString("id"))
     assertEquals(2, files.length())
     assertEquals("a.png", files.getJSONObject(0).getString("name"))
     assertEquals("image/png", files.getJSONObject(0).getString("mime"))
@@ -336,7 +342,9 @@ class MainActivityTest {
     Shell.waitFor("the first share") { s.page.calls("__anotherShare").size == 1 }
     s.intent(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "second"))
     Shell.waitFor("the second share") { s.page.calls("__anotherShare").size == 2 }
-    assertEquals("second", JSONObject(s.bridge.takeShare()).getString("text"))
+    val second = JSONObject(s.bridge.takeShare())
+    assertEquals("second", second.getString("text"))
+    s.bridge.shareDiscard(second.getString("id"))
     assertEquals("", s.bridge.takeShare())
   }
 

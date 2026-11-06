@@ -67,12 +67,16 @@ export interface AndroidShell {
     takeOAuthRedirect(): string;
     // -- a share from another app (state/share-in.ts, ShareInbox.kt) --
     /**
-     * What another app shared, once: `{id, text, subject, files: [{path,
-     * name, mime, size, preview?, thumb?, duration?}], skipped}` as JSON, or
-     * ""; announced by `__anotherShare`. The files' bytes stay with the
-     * shell: the backend sends them from where `file_adopt` moves them.
+     * What another app shared: `{id, text, subject, files: [{path, name,
+     * mime, size, preview?, thumb?, duration?}], skipped}` as JSON, or "";
+     * announced by `__anotherShare`. The same share at every ask until the
+     * page settles it (`shareTaken`, `shareDiscard`), so a page reloaded
+     * before it asked which chat finds it again. The files' bytes stay with
+     * the shell: the backend sends them from where `file_adopt` moves them.
      */
     takeShare(): string;
+    /** The share is in a chat's composer: no longer handed out; its files stay till `shareDiscard`. */
+    shareTaken(id: string): void;
     /** What is left of the share removed: its files sent or out of the tray, or it was cancelled. */
     shareDiscard(id: string): void;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --

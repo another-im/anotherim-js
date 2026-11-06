@@ -218,4 +218,49 @@ class ShareInboxTest {
     val asked = inbox.take(req(0, "hi"), emptyList())!!.toJson()
     assertFalse(asked.has("acc") || asked.has("jid"))
   }
+  // -- waiting for the page ------------------------------------------------------
+
+  @Test fun aShareIsHandedOutUntilThePageSettlesIt() {
+    val inbox = ShareInbox(tmp.root)
+    assertNull(inbox.waiting())
+    val a = inbox.take(req(1), listOf(src("a.jpg", "image/jpeg", byteArrayOf(1))))!!
+    inbox.offer(a)
+    // A page that took it and reloaded before it asked which chat gets it again.
+    assertEquals(a.id, inbox.waiting()!!.id)
+    assertEquals(a.id, inbox.waiting()!!.id)
+    // Put into a chat: no longer handed out, its copy kept for the send.
+    inbox.taken("someone else's")
+    assertEquals(a.id, inbox.waiting()!!.id)
+    inbox.taken(a.id)
+    assertNull(inbox.waiting())
+    assertTrue(File(a.files[0].path).exists())
+    inbox.discard(a.id)
+    assertFalse(File(a.files[0].path).exists())
+  }
+
+  @Test fun aDroppedShareIsNoLongerHandedOutAndANewerOneReplacesAnUnsettledOne() {
+    val inbox = ShareInbox(tmp.root)
+    val a = inbox.take(req(1), listOf(src("a", "", byteArrayOf(1))))!!
+    inbox.offer(a)
+    val b = inbox.take(req(0, "words"), emptyList())!!
+    inbox.offer(b)
+    // The one the page never settled goes with its copies.
+    assertEquals(b.id, inbox.waiting()!!.id)
+    assertFalse(File(a.files[0].path).exists())
+    inbox.discard(b.id)
+    assertNull(inbox.waiting())
+    // One the page put into a chat is not the waiting one: a newer share leaves its copies alone.
+    val c = inbox.take(req(1), listOf(src("c", "", byteArrayOf(3))))!!
+    inbox.offer(c)
+    inbox.taken(c.id)
+    inbox.offer(inbox.take(req(0, "more"), emptyList())!!)
+    assertTrue(File(c.files[0].path).exists())
+  }
+
+  @Test fun theProcessKeepsOneInboxForEveryWindow() {
+    val one = ShareInbox.of(tmp.root)
+    assertTrue(one === ShareInbox.of(tmp.root))
+    val other = tmp.newFolder("other")
+    assertFalse(one === ShareInbox.of(other))
+  }
 }

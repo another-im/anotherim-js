@@ -12,10 +12,18 @@ import type { Store } from './store.js';
  * (the user, 2026-10-18: "in android, the app does not appear in 'share
  * with..' menu"). The shell takes the ACTION_SEND or ACTION_SEND_MULTIPLE
  * intent, copies its files into its cache while the sender's grant holds,
- * and says one waits (`__anotherShare`); the page takes it once
- * (`takeShare`) at start and on each announcement, as an `xmpp:` link
- * (`os-links.ts`), so a share is offered exactly once whichever came first
- * (MainActivity.kt, ShareInbox.kt).
+ * and says one waits (`__anotherShare`); the page takes it (`takeShare`)
+ * at start and on each announcement, as an `xmpp:` link (`os-links.ts`),
+ * so a share is offered whichever came first (MainActivity.kt,
+ * ShareInbox.kt). The shell hands out the same share until the page
+ * settles it -- a chat took it (`shareTaken`) or it was dropped
+ * (`shareDiscard`) -- since the page may reload in between: the phone's
+ * lock closes the messages and the page reloads as the app comes to the
+ * front with the share (`device-lock.ts`), and a share the old page had
+ * taken went with it (the user, 2026-11-06: "if we select 'share with' …
+ * 'another.im' - i expect our app to be opened with contact selector,
+ * however it just opens"). A share this page already has or settled is not
+ * offered twice.
  *
  * Once the accounts are known -- at once in a running app, after the start
  * and any unlock in a cold one -- the "Share to…" picker comes up (the chat
@@ -64,7 +72,7 @@ export interface IncomingShare {
 }
 
 /** The shell's half (MainActivity's `takeShare`, `shareDiscard`). */
-export type ShareShell = Pick<AndroidShell, 'takeShare' | 'shareDiscard'>;
+export type ShareShell = Pick<AndroidShell, 'takeShare' | 'shareTaken' | 'shareDiscard'>;
 
 /** The shell's `{src, width, height}` as a thumbnail, or undefined for anything that is not a picture's data: URL. */
 function pic(v: unknown): WireThumb | undefined {
@@ -174,6 +182,8 @@ export class ShareIn {
     #offered = '';
     /** Shares whose files went into a tray, by id: the shell keeps what is left until each was sent or left it. */
     #open = new Map<string, File[]>();
+    /** Shares this page put into a chat or dropped, by id: the shell may hand one out again before it hears. */
+    #settled = new Set<string>();
 
     constructor(store: Store, shell: ShareShell) {
         this.#store = store;
@@ -193,7 +203,8 @@ export class ShareIn {
     /** Take whatever the shell holds: at start, and when it says one waits. */
     take(): void {
         const s = parseShare(this.#shell.takeShare());
-        if (s) this.arrive(s);
+        if (!s || s.id === this.#pending?.id || this.#settled.has(s.id)) return;
+        this.arrive(s);
     }
 
     /** A new share; one still waiting for a chat gives way to it. */
@@ -243,6 +254,7 @@ export class ShareIn {
         const s = this.#pending;
         if (!s || s.id !== id) return;
         this.#pending = null;
+        this.#settled.add(id);
         // The chat first, so it is there while the files are read in.
         await this.#store.openChat(jid, acc).catch(() => undefined);
         const on = this.#store.state.activeAccount || acc;
@@ -256,6 +268,11 @@ export class ShareIn {
         if (files.length) {
             this.#open.set(s.id, files);
             d.attach(on, jid, files);
+            try {
+                this.#shell.shareTaken(s.id);
+            } catch {
+                // Offered again after a reload at worst; this page settled it.
+            }
         } else this.#discard(s);
         if (s.skipped) this.#store.ui.toast(tn('{n} file could not be shared.', '{n} files could not be shared.', s.skipped), 5000);
     }
@@ -289,6 +306,7 @@ export class ShareIn {
     }
 
     #discard(s: IncomingShare): void {
+        this.#settled.add(s.id);
         this.#discardId(s.id);
     }
 
