@@ -8,18 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.0-rc5 — 2026-11-06
+
+Built on libtacky 1.2.0-rc4; pairs with tackygram 0.4.0-rc3.
+
 - Addresses: an address typed with capitals is the same account or
   chat as its lowercase spelling (RFC 7622); nothing in the app
   depends on the case any more.
 - Rooms: after you change your nick in a room on one device, your
   other devices show those messages as yours, not as another member's,
-  unread; and they take the new nick too (with the libtacky that
-  carries it).
-- Chats: in the chat with yourself, an away or extended away you set
-  stays yellow or red in the header instead of turning green.
-- Chat list: the header asks for your status again each time the
-  account connects, so it no longer stays on a green "Online" while
-  you are away.
+  unread, and take the new nick too.
 - Messages: the app keys messages by libtacky's message id, not the
   stamp; edits, reactions, replies and read marks no longer chase a
   message whose stamp moved.
@@ -28,20 +26,30 @@ new words: the end-to-end tests find controls by their English labels.
 - Chats: a forwarded message's "Forwarded from" line goes back to the
   original, your own forwards included, and never leaves an empty pane
   under the composer.
+- Status: an away or extended away you set stays yellow or red in the
+  chat with yourself, and the chat list's header asks for your status
+  again each time the account connects instead of staying on a green
+  "Online".
 - Notifications: a picture, video, file, sticker or voice message
   without a caption says so ("Picture", "Voice message"...) instead of
   arriving with no text, on Android's background notices too.
-Android
-- Startup: the backend starts at the top of the window's creation, on a
-  thread of its own, while the app and the page load, rather than after
-  them; the first answer comes some 250 ms sooner on the emulator.
-- Startup: a store split by the fingerprint opens again on a phone whose
-  system gives the app no temporary directory: the backend's temporary
-  files go to the app's cache, where every start had failed with "can't
-  create temporary file: permission denied".
-- A start can be timed on the phone: `adb shell setprop
-  debug.anotherim.trace 1`, then the steps in the system log and the
-  app's log (docs/android.md, "Timing a start").
+- Android: the backend starts at the top of the window's creation, on
+  its own thread, while the app and the page load; the first answer
+  comes some 250 ms sooner on the emulator.
+- Android: a store split by the fingerprint opens again on a phone
+  whose system gives the app no temporary directory (the backend's
+  temporary files go to the app's cache); a start can be timed with
+  `adb shell setprop debug.anotherim.trace 1` (docs/android.md).
+- From libtacky 1.2.0-rc4: addresses are normalised to lowercase, and
+  accounts and chats stored with capitals are migrated once, duplicate
+  chats merged; every message carries a stable id; interop fixes for
+  the stream-error loop, Bind 2 features and roster versioning,
+  unregister, SASL2 channel-binding rules, the vCard echo, the forward
+  namespace, empty uploads, forged stanza-ids, stream limits and the
+  happy-eyeballs/IAP settings; your own nick change reaches your other
+  devices; a forward of a forward keeps the original's sender; a
+  forwarded picture opens; a status you set is kept while the device is
+  locked; a pinned certificate holds after a restart.
 
 ## 0.8.0-rc4 — 2026-11-05
 

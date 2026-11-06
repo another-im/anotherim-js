@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc5" date="2026-11-06" type="development">
+      <description>
+        <p>
+          The fifth release candidate of another.im 0.8, built on libtacky
+          1.2.0-rc4. Addresses typed with capitals are the same account or
+          chat as lowercase ones; messages are keyed by a stable id; an
+          own nick change shows on every device; an away status no longer
+          turns green; a picture notification without a caption says what
+          it is; Android starts the backend sooner. From libtacky: the
+          address migration, interoperability fixes, forwards of forwards
+          and a status kept while the device is locked.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc4" date="2026-11-05" type="development">
       <description>
         <p>
