@@ -64,6 +64,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       }
     }
     Log.i(PushServiceImpl.TAG, "connect-on-push: run ended after ${System.currentTimeMillis() - started} ms")
+    followUp(ctx)
     return Result.success()
   }
 
@@ -123,6 +124,22 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       halted = { if (isStopped) "stopped by the system" else null },
       over = { run, now, ringing -> run.over(now, ringing) },
     ).go()
+  }
+
+  /**
+   * A new token or endpoint this run did not declare (no network, no
+   * backend, a store it could not open, a refusal): looked at again later
+   * (PushTargetsRetryWorker), since the server pushes to the old node and
+   * no push would come to start the next run.
+   */
+  private fun followUp(ctx: Context) {
+    try {
+      if (!PushTargets.owed(ctx, PushServiceImpl.status(ctx))) return
+      Log.i(PushServiceImpl.TAG, "push: a new token or endpoint is still not declared, looked at again later")
+      PushTargetsRetryWorker.enqueue(ctx)
+    } catch (e: Exception) {
+      Log.w(PushServiceImpl.TAG, "push: no later look at the new token or endpoint: $e")
+    }
   }
 
   /** Whether a call rings or waits for its propose, asked on the coordinator's thread (a second at most). */

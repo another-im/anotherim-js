@@ -176,6 +176,8 @@ class HeadlessSession(
           // The new node stands: the old one withdrawn (never answered).
           send(PushConnect.request("push", "remove_target", c.removeTarget))
           PushTargets.declared(ctx, c)
+          // All of them stand: nothing owed any more.
+          PushTargets.owed(ctx, PushServiceImpl.status(ctx))
           return
         }
         chatTokens.remove(token)?.let { acc ->
@@ -233,11 +235,12 @@ class HeadlessSession(
    * A new token or endpoint (PushTargets, android-10): declared for each
    * registration made with the old one, as the page would, before the
    * accounts connect -- libtacky keeps a target and sends it at every
-   * fresh session -- in the call tier too.
+   * fresh session -- in the call tier too. Still wanted until each one
+   * is answered (PushTargets.owed): a session that ends first, the process
+   * killed, leaves it to the next run (PushTargetsRetryWorker).
    */
   private fun declareTargets() {
     if (!PushTargets.wanted(ctx)) return
-    PushTargets.want(ctx, false)
     PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).forEachIndexed { i, c ->
       val token = "$TARGET$i"
       targetTokens[token] = c
