@@ -83,7 +83,7 @@ async function freshStore() {
 describe('the helpers', () => {
     it('makes a JID of a username and the chosen server, and keeps one that is a JID already', () => {
         expect(jidOf('ann', 'another.im')).toBe('ann@another.im');
-        expect(jidOf(' Ann ', 'Example.ORG')).toBe('Ann@example.org');
+        expect(jidOf(' Ann ', 'Example.ORG')).toBe('ann@example.org');
         expect(jidOf('ann@elsewhere.example', 'another.im')).toBe('ann@elsewhere.example');
     });
 

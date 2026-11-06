@@ -1,5 +1,6 @@
 import type { Args, EventFrame, InboundFrame, JsonValue, OutboundFrame } from './frames.js';
 import { isError, isEvent, isResult } from './frames.js';
+import { normJid } from './jid.js';
 import type { Transport, TransportFiles } from './transport.js';
 
 /** A broadcast handler. `module` and `name` are the frame's, unbracketed. */
@@ -98,6 +99,11 @@ export class Backend {
     #early: Array<{ key: string; frame: OutboundFrame }> = [];
     #closed: string | null = null;
     #closedHandlers = new Set<(reason: string) => void>();
+    /**
+     * Each account's spelling as `account list` answered it, by its
+     * normalised form (`normJid`). See `#spell`.
+     */
+    #accounts = new Map<string, string>();
 
     /**
      * `firstToken`: where this page's request tokens start, 1 unless it is
@@ -242,7 +248,7 @@ export class Backend {
                 reject,
                 timer,
             });
-            this.#transport.send([module, method, args, token]);
+            this.#transport.send([module, method, this.#spellArgs(args), token]);
         });
     }
 
@@ -264,7 +270,7 @@ export class Backend {
      */
     notify(module: string, method: string, args: Args = {}): void {
         if (this.#stopped) throw new BackendError(module, method, 'backend not started');
-        const frame: OutboundFrame = [module, method, args];
+        const frame: OutboundFrame = [module, method, this.#spellArgs(args)];
         if (!this.#ready) {
             const key = `${module}.${method}`;
             if (Backend.COALESCED.has(key)) this.#early = this.#early.filter((e) => e.key !== key);
@@ -329,12 +335,52 @@ export class Backend {
         if (isError(frame)) {
             pending.reject(new BackendError(pending.module, pending.method, frame[2]));
         } else {
+            if (pending.module === 'account' && pending.method === 'list' && Array.isArray(frame[2])) {
+                for (const acc of frame[2]) if (typeof acc === 'string') this.#learn(acc);
+            }
             pending.resolve(frame[2]);
         }
     }
 
+    /*
+     * An account's address has one spelling in the app: the one `account
+     * list` answers, which every account map, list row and key is by. A
+     * libtacky before 1.2.0 kept an account as it was first typed
+     * (`Ann@example.org`) but stamped its events, once bound, with the
+     * server's lower-case JID, and refused a method called with any other
+     * spelling than the stored one; from 1.2.0 it normalises every bare JID
+     * on entry (RFC 7622) and the two agree. Either way the page never sees
+     * the difference: an event's `acc` is turned into the listed spelling
+     * and an outgoing `acc` likewise, whatever case it arrived in (a push,
+     * a link, a shell's key). An address no list named passes as it is.
+     */
+
+    /** Remember `acc` as an account's spelling, unless that account has one already. */
+    #learn(acc: string): void {
+        const key = normJid(acc);
+        if (acc && !this.#accounts.has(key)) this.#accounts.set(key, acc);
+    }
+
+    /** The listed spelling of `acc`, or `acc` itself. */
+    #spell(acc: string): string {
+        return this.#accounts.get(normJid(acc)) ?? acc;
+    }
+
+    /** `args` with its `acc` in the listed spelling: the same object when it already is. */
+    #spellArgs<T extends Record<string, unknown>>(args: T): T {
+        const acc = args.acc;
+        if (typeof acc !== 'string' || !this.#accounts.size) return args;
+        const spelt = this.#spell(acc);
+        return spelt === acc ? args : { ...args, acc: spelt };
+    }
+
     #dispatchEvent(frame: EventFrame): void {
-        const [, module, name, args] = frame;
+        const [, module, name] = frame;
+        const args = this.#spellArgs(frame[3]);
+        if (module === 'account' && typeof args.acc === 'string') {
+            if (name === 'Added') this.#learn(args.acc);
+            else if (name === 'Removed') this.#accounts.delete(normJid(args.acc));
+        }
         for (const h of [...this.#handlers]) {
             if (h.module !== null && h.module !== module) continue;
             if (h.name !== null && h.name !== name) continue;

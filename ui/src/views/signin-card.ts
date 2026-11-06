@@ -6,6 +6,7 @@ import { accountsState, stateText } from '../state/accounts.js';
 import { ssoLogin, type SsoLogin } from '../state/sso.js';
 import { Registration } from '../state/registration.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
+import { normJid } from '../protocol/jid.js';
 import { oauthSignIn, type OAuthSignIn } from '../state/oauth-signin.js';
 import { addressTarget, signInMethods, type SignInMethod } from '../state/signin-methods.js';
 import type { AimDataForm } from './data-form.js';
@@ -50,11 +51,11 @@ export function brokerLabel(url: string): string {
  */
 export const REPEAT_VAR = 'password-repeat';
 
-/** A username and a server make a bare JID; a username that is already one is kept. */
+/** A username and a server make a bare JID, normalised (`normJid`); a username that is already one is kept. */
 export function jidOf(username: string, server: string): string {
     const user = username.trim();
-    if (user.includes('@')) return user;
-    return `${user}@${server.trim().toLowerCase()}`;
+    if (user.includes('@')) return normJid(user);
+    return normJid(`${user}@${server.trim()}`);
 }
 
 export { validJid, validServer } from '../state/signin-methods.js';

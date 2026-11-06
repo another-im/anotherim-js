@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Addresses: an address typed with capitals is the same account or
+  chat as its lowercase spelling (RFC 7622); nothing in the app
+  depends on the case any more.
+
 ## 0.8.0-rc4 — 2026-11-05
 
 Built on libtacky 1.2.0-rc3; pairs with tackygram 0.4.0-rc3.

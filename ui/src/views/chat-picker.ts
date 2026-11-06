@@ -22,6 +22,7 @@ import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
+import { sameJid } from '../protocol/jid.js';
 import { MucRoom } from '../state/muc-room.js';
 import { gatewayContacts, type GatewayContact, type GatewayHits } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
@@ -635,7 +636,7 @@ export class AimChatPicker extends LitElement {
         if (this.mode !== 'invite') return '';
         const a = bareJid(this.query);
         // Not the room's own account, whichever account's contacts are listed.
-        if (!plausibleJid(a) || a === this.acc || this.#inside().has(a)) return '';
+        if (!plausibleJid(a) || sameJid(a, this.acc) || this.#inside().has(a)) return '';
         return this.rows().some((r) => r.jid === a) ? '' : a;
     }
 
