@@ -10,6 +10,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Sign-up: a name with capitals no longer leaves the screen on
   "Connecting…" once the account is made; it opens as any other.
+- Notifications (Android): with the messages locked, a chat's "N new
+  messages" counts from this lock on top of what its notice showed, not
+  again what an earlier lock counted ("7 new messages" for 4).
 
 ## 0.8.0-rc5 — 2026-11-06
 
