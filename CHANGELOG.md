@@ -39,6 +39,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Notifications (Android): with the messages locked, a chat's "N new
   messages" counts from this lock on top of what its notice showed, not
   again what an earlier lock counted ("7 new messages" for 4).
+- Sign-in: a refused first sign-in stays on the sign-in screen with its
+  error, instead of flashing the chats and coming back with no message.
 
 ## 0.8.0-rc5 — 2026-11-06
 
