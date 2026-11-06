@@ -10,6 +10,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Sign-up: a name with capitals no longer leaves the screen on
   "Connecting…" once the account is made; it opens as any other.
+- Push (Android): a new push token or distributor address that came
+  while the app was closed and could not be sent to the server at once
+  (no network yet after a reboot, the phone's store locked) is tried
+  again later instead of waiting for the app to be opened, so pushes
+  keep coming.
+- Push: a changed push address no longer withdraws the old registration
+  before the new one is taken; a refusal left the account with none.
 
 ## 0.8.0-rc5 — 2026-11-06
 

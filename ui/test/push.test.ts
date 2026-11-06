@@ -221,13 +221,15 @@ describe('Push', () => {
         await settle();
         transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
         await settle();
+        // Withdrawn only once the new one is declared.
+        expect(transport.calls('push', 'remove_target')).toHaveLength(0);
+        transport.answer('push', 'set_target', '');
+        await done;
         expect(transport.calls('push', 'remove_target')[0]?.[0]).toEqual({
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: 'OLDNODE',
         });
-        transport.answer('push', 'set_target', '');
-        await done;
     });
 
     it('registers again on every connect once turned on, and never before', async () => {
@@ -495,8 +497,10 @@ describe('Push', () => {
         await settle();
         transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
         await settle();
-        expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: 'ann@another.im', serviceJid: 'push.another.im', node: 'fcm-token-1' });
         expect(transport.calls('push', 'set_target').at(-1)?.[0].node).toBe('fcm-token-2');
+        transport.answer('push', 'set_target', '');
+        await settle();
+        expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: 'ann@another.im', serviceJid: 'push.another.im', node: 'fcm-token-1' });
     });
 
     it('encodes the node the way fpush-webpush decodes it', () => {

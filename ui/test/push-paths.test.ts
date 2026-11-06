@@ -219,10 +219,27 @@ describe('Push.register, the other roads', () => {
         records.set(ACC, { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: encodeNode('https://push.example.net/kept', 'BP256', 'AUTH', 'T'), service: 'push.old.example' });
         const done = push.register(ACC);
         await throughKey(transport, [{ var: 'vapid-public-key', value: [VAPID] }]);
-        expect(transport.calls('push', 'remove_target').map(([a]) => a.serviceJid)).toEqual(['push.old.example']);
+        // Not before the new one is declared.
+        expect(transport.calls('push', 'remove_target')).toHaveLength(0);
         transport.answer('push', 'set_target', '');
         await done;
+        expect(transport.calls('push', 'remove_target').map(([a]) => a.serviceJid)).toEqual(['push.old.example']);
         expect(records.get(ACC)?.service).toBe('push.another.im');
+    });
+
+    it('keeps the old target when the new one is refused, so the account is never left with none', async () => {
+        const mgr = fakeManager({ key: VAPID, endpoint: 'https://push.example.net/rotated' });
+        const { transport, push, records } = await setup({ registration: async () => mgr.reg });
+        const old = encodeNode('https://push.example.net/before', 'BP256', 'AUTH', 'T');
+        records.set(ACC, { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: old, service: 'push.another.im' });
+        const done = push.register(ACC);
+        await throughKey(transport, [{ var: 'vapid-public-key', value: [VAPID] }]);
+        transport.fail('push', 'set_target', 'backend went away');
+        await done;
+        expect(transport.calls('push', 'remove_target')).toHaveLength(0);
+        // The registration made before stands, and is what the row says.
+        expect(records.get(ACC)?.node).toBe(old);
+        expect(push.state.accounts[ACC]?.status).toBe('on');
     });
 });
 

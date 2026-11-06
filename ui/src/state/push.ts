@@ -367,11 +367,6 @@ export class Push {
 
             // FCM's token as it is (apushd's push/fcm), a subscription as Web Push's node.
             const node = fcm ? token : encodeNode(endpoint, p256dh, auth, rec.tag);
-            if (rec.node && (rec.node !== node || rec.service !== service)) {
-                // The browser rotated the subscription, or the service moved:
-                // the old registration would push into nothing.
-                this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
-            }
             // `apushCalls: also`: messages and calls, as mod_apush gives a
             // Web Push, UnifiedPush or FCM registration; without it, messages only.
             const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
@@ -383,6 +378,16 @@ export class Push {
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node });
                 await this.#drop(rec);
                 return;
+            }
+            if (rec.node && (rec.node !== node || rec.service !== service)) {
+                // The browser rotated the subscription, or the service moved:
+                // the old registration would push into nothing. Withdrawn
+                // only once the new one is declared, as the call tier and
+                // the Android shell do (PushTargets.apply): withdrawn first,
+                // a set_target that failed left the account with no
+                // registration at all while its row said "on" (lane PUSHREG,
+                // 2026-11-06: "it lost PUSH registrations").
+                this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
             await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists });
             this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: fcm ? 'fcm' : 'unifiedpush' });
