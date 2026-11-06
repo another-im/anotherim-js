@@ -249,4 +249,34 @@ describe('our status in the self chat\'s header (the user, 2026-10-29: "in chat 
         await vi.waitFor(() => expect(line().textContent?.trim()).toBe('Not available'));
         view.remove();
     });
+
+    it('keeps an away or extended away we chose yellow and red, not the green of the chat on screen', async () => {
+        const { transport, store } = await seeded([selfEntry(ACC)]);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = ACC;
+        view.chat = selfEntry(ACC);
+        view.messages = [];
+        await mount(view);
+        const line = () => view.shadowRoot!.querySelector<HTMLElement>('header .subject.self-line')!;
+        const nameDot = () => view.shadowRoot!.querySelector<HTMLElement>('header .who .title > .name + .dot');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        transport.event('presence', 'Own', { acc: ACC, show: 'away', status: '' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(nameDot()?.classList.contains('dot--busy')).toBe(true));
+        expect(line().classList.contains('presence--busy')).toBe(true);
+        expect(line().textContent?.trim()).toBe('Not available');
+        transport.event('presence', 'Own', { acc: ACC, show: 'xa', status: '☕ Lunch' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(nameDot()?.classList.contains('dot--xa')).toBe(true));
+        expect(line().textContent?.trim()).toBe('☕ Lunch');
+        // Free to chat stays itself, and available is online.
+        transport.event('presence', 'Own', { acc: ACC, show: 'available', status: '' });
+        await flush();
+        await view.updateComplete;
+        await vi.waitFor(() => expect(nameDot()?.classList.contains('dot--good')).toBe(true));
+        view.remove();
+    });
 });

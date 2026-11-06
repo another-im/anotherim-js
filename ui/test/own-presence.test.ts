@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { ownPresence } from '../src/state/own-presence.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { seededStore } from './seeded-store.js';
 
 const ACC = 'ann@another.im';
 
@@ -72,6 +73,26 @@ describe('our own name and presence', () => {
         transport.answer('nick', 'get', '');
         await flush();
         expect(transport.calls('vcard', 'fetch')).toHaveLength(1);
+    });
+
+    it('asks our presence again when the session comes up, so a first read that failed does not leave the header online over an away', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const own = ownPresence(store);
+        own.of(ACC);
+        transport.fail('presence', 'own', 'no such account');
+        await flush();
+        expect(own.of(ACC).show).toBe('available');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(transport.calls('presence', 'own')).toHaveLength(2);
+        transport.answer('presence', 'own', { show: 'away', status: '', priority: 0 });
+        await flush();
+        expect(own.of(ACC).show).toBe('away');
+        expect(own.line(ACC)).toBe('Away');
+        // An account never asked about is not read for the header.
+        transport.event('conn', 'State', { acc: 'bob@another.im', state: 'connected' });
+        await flush();
+        expect(transport.calls('presence', 'own').filter((c) => c[0].acc === 'bob@another.im')).toHaveLength(0);
     });
 
     it('shows a presence being set at once, publishes the status as our one status (status set) and the show after it, and puts the old one back when the backend refuses', async () => {
