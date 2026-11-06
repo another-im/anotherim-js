@@ -32,7 +32,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
-import { startMark, startSink, traceRequests, tracingStart, watchStart } from './startup-trace.js';
+import { startMark, startSink, startSynced, traceRequests, tracingStart, watchStart } from './startup-trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
@@ -328,6 +328,11 @@ export async function main(): Promise<void> {
             open: () => !store.state.storageBlocked && store.state.storageStatus !== '',
             listRows: () => root(root(shell)?.querySelector('aim-chat-list'))?.querySelectorAll('li').length ?? 0,
             chatRows: () => (store.state.openChat ? (root(root(shell)?.querySelector('aim-chat-view'))?.querySelectorAll('aim-message-row').length ?? 0) : 0),
+            storage: () => store.state.storageStatus,
+            connected: () => Object.values(store.state.connState).includes('connected'),
+        });
+        backend.on('message', 'CatchupDone', (a) => {
+            if (a.jid === '') startSynced();
         });
     }
     // Its resize edges and drag listeners, where the page draws the title bar.

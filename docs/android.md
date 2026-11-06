@@ -103,3 +103,30 @@ registers with the lane's own distributor.
   finger (`adb emu finger touch`), which the lane does not set up.
 - **An incoming call over a dark screen** (full-screen intent) and a renderer
   kill (RendererGuard), which android-9 lists as further flows.
+
+## Timing a start
+
+A start's stages can be timed on any phone, release builds included:
+
+    adb shell setprop debug.anotherim.trace 1      # until the phone restarts
+    adb logcat -c
+    # start the app the way it is slow (after an hour away: swipe it from
+    # Recents first, or wait), unlock it, wait for the chats
+    adb logcat -v threadtime -d | grep -E 'ActivityTaskManager|Start proc|anotherim'
+
+The shell says its steps under the tag `anotherim-start` (`run`, `setup`,
+`tacky`, `window`, `ready`, `first-frame`, milliseconds from its start),
+the system says when the process started and when the window was drawn,
+and the page writes its own line into the app's log (Settings, Export log)
+as `start: page=… script=… begun=… storage-locked=… device-open=… prompt=…
+storage-call=… storage-unlocked=… open=… list=… connected=… synced=…`,
+milliseconds from the shell's start, with the requests it waited for
+(`start requests:`). `adb shell setprop debug.anotherim.trace 0` turns it
+off.
+
+`tools/perf/android-cold-start.sh` does the same on the emulator of this
+lane against libtacky's ejabberd rig: the debug apk signed in, killed, a
+backlog sent, started again, each round's timeline printed (the script's
+header says how). The emulator runs the arm64 libraries through its
+native bridge, several times slower than a phone's own CPU for the
+backend; compare its rounds with each other, not with a phone.
