@@ -149,3 +149,15 @@ export function networkBadges(store: Store): {
         },
     };
 }
+
+/**
+ * Whether a person's picture wears a network badge, which then stands in
+ * for their presence dot: a row draws one or the other, never both on the
+ * same corner (the user, 2026-11-04: "use network badges instead of
+ * status"; 2026-11-06, of the picker: "should be only 'telegram' badge
+ * like in the roster/chat list"). `jid` is the one the picture asks its
+ * badge for: a room occupant's real JID where the room gives it.
+ */
+export function networkBadged(store: Store | null | undefined, acc: string, jid: string): boolean {
+    return !!store && !!jid && !!networkBadges(store).badge(acc, jid, false);
+}

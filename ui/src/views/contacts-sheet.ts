@@ -8,6 +8,7 @@ import { chatActions, presenceTone } from '../state/chat-actions.js';
 import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
 import { showStatusDots } from '../state/preferences.js';
+import { networkBadged, networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
@@ -386,6 +387,8 @@ export class AimContactsSheet extends LitElement {
             this.store.subscribe(bump),
             marks.subscribe(bump),
             dirs.subscribe(bump),
+            // A gateway's network learnt: its people's rows trade the dot for the badge.
+            networkBadges(this.store).subscribe(bump),
             this.store.backend.on('roster', 'Changed', (a) => String(a.acc ?? '') === this.acc && void this.#read()),
         ];
         if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.back()));
@@ -811,7 +814,9 @@ export class AimContactsSheet extends LitElement {
             >
                 <span class="face">
                     <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
-                    ${tone && showStatusDots(this.store) ? html`<span class="dot dot--${tone}" data-presence=${show}></span>` : nothing}
+                    ${tone && showStatusDots(this.store) && !networkBadged(this.store, this.acc, r.jid)
+                        ? html`<span class="dot dot--${tone}" data-presence=${show}></span>`
+                        : nothing}
                 </span>
                 <span class="who">
                     <span class="name">${name}</span>
