@@ -159,6 +159,12 @@ object ShellNotifications {
   @Synchronized
   fun sealAll(context: Context, forLock: Boolean = false) {
     sealing = true
+    // What the call tier tells from here on is counted from the lock
+    // (ChatNotices.locked adds it to what the notice sealed below had
+    // read): a count left from an earlier lock was counted again on top of
+    // the unlock's notice of the same messages (the user, 2026-11-06:
+    // "32 new messages" for 2).
+    SealedNotices.forget()
     NoticeWords.install(context)
     SavedFiles.sealAll(context)
     // A shortcut names the chat outside the app: none while locked (ChatShortcuts).

@@ -135,6 +135,24 @@ class SealedNoticesTest {
     assertNotNull(chat("ann@x", "alice@x"))
   }
 
+  @Test fun aLockCountsFromTheLockNotFromTheLockBefore() {
+    // The user, 2026-11-06: "32 new messages" where 2 were new. Locked,
+    // bob writes 3; unlocked, the messages read show his 3 unread; locked
+    // again, he writes 1: 4 new messages, not the first lock's 3 counted
+    // again on top of the notice's 3.
+    repeat(3) { SealedNotices.show(app, sealed("bob@x")) }
+    assertEquals(PushNotices.newMessages(3), text(chat("ann@x", "bob@x")!!))
+    ShellNotifications.present()
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "three", "ann@x", "bob@x", unread = 3)
+    ShellNotifications.sealAll(app)
+    assertEquals(PushNotices.newMessages(3), text(chat("ann@x", "bob@x")!!))
+    SealedNotices.show(app, sealed("bob@x"))
+    assertEquals(PushNotices.newMessages(4), text(chat("ann@x", "bob@x")!!))
+    SealedNotices.show(app, sealed("bob@x"))
+    assertEquals(PushNotices.newMessages(5), text(chat("ann@x", "bob@x")!!))
+    ShellNotifications.present()
+  }
+
   @Test fun aPushSummaryShowingKeepsItsNameAndItsCount() {
     // The push's summary of the same message came first: the notice keeps
     // its count (the larger), and the name it showed.

@@ -31,6 +31,9 @@ new words: the end-to-end tests find controls by their English labels.
   keep coming.
 - Push: a changed push address no longer withdraws the old registration
   before the new one is taken; a refusal left the account with none.
+- Notifications (Android): with the messages locked, a chat's "N new
+  messages" counts from this lock on top of what its notice showed, not
+  again what an earlier lock counted ("7 new messages" for 4).
 
 ## 0.8.0-rc5 — 2026-11-06
 

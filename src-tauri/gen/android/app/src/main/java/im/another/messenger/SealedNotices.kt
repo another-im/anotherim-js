@@ -17,7 +17,7 @@ import org.json.JSONObject
  *
  * As the page words it, with what the shell knows: the chat's name as a
  * notice showing for it has it, else the address's local part; "N new
- * messages", N counted since the process heard the first. Never for a
+ * messages", N counted since the lock (or the chat's notice went). Never for a
  * room's message: whether a room alerts at every message is the room's
  * setting, which lives in the closed tier, and the shell knows nothing of
  * it (the page alerts a room only where it was set so); a room's private
@@ -87,7 +87,7 @@ object SealedNotices {
 
   private val counts = HashMap<String, Int>()
 
-  /** How many came for the chat since this process heard the first, this one counted. */
+  /** How many came for the chat since the lock (ShellNotifications.sealAll) or its notice went, this one counted. */
   @Synchronized
   fun count(key: String): Int {
     val n = (counts[key] ?: 0) + 1
