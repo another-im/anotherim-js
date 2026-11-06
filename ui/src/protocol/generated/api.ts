@@ -9664,7 +9664,7 @@ export type NotifySealedEvent = {
     timestamp: TimestampUs;
 };
 
-/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon with a body, an encrypted payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it. The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, a room's echo of our own message or anyone else's stanza. */
+/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon with a body, an encrypted payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it, live or found moved when the node is fetched at a fresh session (against the last fetch, or at the first one against what the full client knew as the main tier closed, so a read its stream never heard is told too; a point for a chat the node had none for counts as moved). The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, a room's echo of our own message or anyone else's stanza. */
 export type NotifySealedReadEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10130,7 +10130,7 @@ export type StickersCreateProgressEvent = {
     total: number;
 };
 
-/** The account's sticker packs changed: one imported, added to, removed, or taken from or dropped by its own node (another device's change); stickers packs has the new list. */
+/** The account's sticker packs changed: one imported, added to, removed, or taken from or dropped by its own node (another device's change); stickers packs has the new list. Since 1.2.0-rc5 another device's change comes through the session's explicit subscription to the account's own node (no +notify any more): live as before, or at the next sign-in on a server that refuses PEP subscriptions. */
 export type StickersPacksChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -13543,7 +13543,7 @@ export class StatusWire {
     }
 }
 
-/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0 and its +notify. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
+/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events; since 1.2.0-rc5 through an explicit subscription to that node, see Disco), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0; since 1.2.0-rc5 no longer its +notify, which had every contact's packs pushed at every sign-in (84 KB on one account) though none was read. The account's own devices still follow each other live: each session subscribes to the account's own node after <Ready> (on a server that refuses PEP subscriptions another device's change comes at the next sign-in). A contact's pack is fetched on demand, when fetch_pack asks for it; contacts' nodes are never subscribed to. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
 export class StickersWire {
     readonly #backend: WireBackend;
 
@@ -13571,7 +13571,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'create_pack', args);
     }
 
-    /** Preview a sticker pack: the pack at a URI import_pack takes (an xmpp: pubsub item URI such as a Message's sticker_pack_uri, or an https: document), fetched, read and checked as import_pack does, but neither kept nor published, and no sticker file fetched. `uri` is the URI asked, `held` whether the account holds a pack of that id. Errors as import_pack's. */
+    /** Preview a sticker pack: the pack at a URI import_pack takes (an xmpp: pubsub item URI such as a Message's sticker_pack_uri, or an https: document), fetched, read and checked as import_pack does, but neither kept nor published, and no sticker file fetched. `uri` is the URI asked, `held` whether the account holds a pack of that id. Errors as import_pack's. Since 1.2.0-rc5 a pack read is kept for the session: the same URI asked again is answered from it, until the next sign-in or an event of that JID's sticker node. */
     fetch_pack<T = StickerPack>(args: StickersFetchPackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'fetch_pack', args);
     }
