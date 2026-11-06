@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Sign-up: a name with capitals no longer leaves the screen on
+  "Connecting…" once the account is made; it opens as any other.
+
 ## 0.8.0-rc5 — 2026-11-06
 
 Built on libtacky 1.2.0-rc4; pairs with tackygram 0.4.0-rc3.
