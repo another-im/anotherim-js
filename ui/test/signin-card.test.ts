@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
+import { accountsState } from '../src/state/accounts.js';
 import { edition, type AuthSource } from '../src/edition.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
@@ -418,6 +419,41 @@ describe('<aim-signin-card>: the Create account button', () => {
             await backend.stop();
         });
     }
+
+    it('ends a sign-up with capitals as signed in, under the address the server keeps', async () => {
+        const { backend, store } = await freshStore();
+        const el = await mount(store, { sources: ['xmpp'] });
+        const signedIn: unknown[] = [];
+        el.addEventListener('signed-in', (e) => signedIn.push((e as CustomEvent).detail));
+        root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        await type(el, '#server-name', 'plain.example');
+        root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        root(el).querySelector<HTMLElement>('.register')!.click();
+        await el.updateComplete;
+        const form = await formIn(el);
+        const field = (name: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`)!;
+        const set = async (name: string, value: string) => {
+            field(name).value = value;
+            field(name).dispatchEvent(new Event('input'));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        await set('username', 'Newbie');
+        await set('password', 'secret');
+        field('tos').checked = true;
+        field('tos').dispatchEvent(new Event('change'));
+        await form.updateComplete;
+        await el.updateComplete;
+        await set(REPEAT, 'secret');
+        root(el).querySelector<HTMLButtonElement>('.register-go')!.click();
+        // The account comes up; what is left is the card noticing.
+        await vi.waitFor(() => expect(accountsState(store).connState('newbie@plain.example')).toBe('connected'), WAIT);
+        await vi.waitFor(() => expect(signedIn).toEqual([{ acc: 'newbie@plain.example', signedUp: true }]), WAIT);
+        expect(el.pendingAccount).toBe('');
+        await backend.stop();
+    });
 });
 
 /*

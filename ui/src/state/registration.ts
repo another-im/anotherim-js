@@ -1,3 +1,4 @@
+import { normJid } from '../protocol/jid.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
@@ -197,14 +198,16 @@ export class Registration extends Observable {
 
     /**
      * The account that was made: the `username` answer, with the host added
-     * when the server asked for the node only. "" when the server never
-     * asked for a username, which leaves nothing to add here.
+     * when the server asked for the node only, normalised (`normJid`) as the
+     * server binds it: the sign-in card waits for this address to connect. ""
+     * when the server never asked for a username, which leaves nothing to add
+     * here.
      */
     get registeredJid(): string {
         if (this.#state !== 'registered') return '';
         const user = (this.#entered.username ?? [])[0] ?? '';
         if (!user) return '';
-        return user.includes('@') ? user : this.#host ? `${user}@${this.#host}` : '';
+        return normJid(user.includes('@') ? user : this.#host ? `${user}@${this.#host}` : '');
     }
 
     /** The password that went in as an answer, read back out of the form. */

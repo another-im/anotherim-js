@@ -92,6 +92,16 @@ describe('Registration', () => {
         expect(reg.registeredPassword).toBe('pw');
     });
 
+    it('names an account registered with capitals in lower case, as the server binds it', async () => {
+        const { transport, reg } = await started();
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', FORM as never);
+        await flush();
+        reg.submit({ username: ['Duck'], password: ['pw'], ocr: ['quack'], tags: ['a', 'b'] });
+        transport.event('register', 'Success', { token: reg.token });
+        expect(reg.registeredJid).toBe('duck@pond.example');
+    });
+
     it('keeps a whole JID the server asked for, and cancels only a session it has', async () => {
         expect(submission(FORM, { username: ['a@b.c'] }).username).toBe('a@b.c');
         const { store, transport } = await setup();
