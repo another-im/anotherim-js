@@ -29,18 +29,36 @@ object PushRoute {
 
   /**
    * An FCM data message (apushd's push/fcm: `apushEncrypted`, and
-   * `apushKind` `voip` for a call, `wake` for the server's keepalive) as the
-   * body a UnifiedPush push decrypts to (`{"v":2,"kind","t","enc"}`), which
-   * PushCrypto.open reads. No tag: one token serves every account, and the
-   * sealed summary names the account (push_android.rs). Null for a
-   * wake-up, which has nothing to show; the next push or the app's next
-   * start connects anyway.
+   * `apushKind` `voip` for a call, `wake` for the server's keepalive, `read`
+   * for a chat read on another device) as the body a UnifiedPush push
+   * decrypts to (`{"v":2,"kind","t","enc"}`), which PushCrypto.open reads.
+   * No tag: one token serves every account, and the sealed summary names
+   * the account (push_android.rs). Null for a wake-up, which has nothing to
+   * show; the next push or the app's next start connects anyway.
    */
   fun fcmBody(data: Map<String, String>): ByteArray? {
     val kind = data["apushKind"] ?: ""
     if (kind == "wake") return null
-    val body = JSONObject().put("v", 2).put("kind", if (kind == "voip") "call" else "message").put("t", "")
+    val word = when (kind) {
+      "voip" -> "call"
+      "read" -> "read"
+      else -> "message"
+    }
+    val body = JSONObject().put("v", 2).put("kind", word).put("t", "")
     data["apushEncrypted"]?.takeIf { it.isNotEmpty() }?.let { body.put("enc", it) }
     return body.toString().toByteArray()
   }
+
+  /**
+   * Whether a push's body (apushd's Web Push body, or [fcmBody]'s) is a
+   * read push, `kind: read` in the clear: it never shows anything, even
+   * when its envelope does not open (a key made again) or names no chat,
+   * where the summary alone would make it a "New message".
+   */
+  fun isRead(content: ByteArray): Boolean =
+    try {
+      JSONObject(String(content)).optString("kind") == "read"
+    } catch (_: org.json.JSONException) {
+      false
+    }
 }

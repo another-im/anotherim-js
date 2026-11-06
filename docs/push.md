@@ -240,19 +240,32 @@ the pushes:
   put it up, drops a summary a push job kept for it (`PushConnect.forget`)
   and starts the chat's count from one again. The page does the same for
   `<SealedRead>` while it is in front. A phone whose session is gone (the
-  process killed, the socket cut by Doze) hears neither; for it the
-  server has to say so with a push, which mod_apush does not do yet: it
-  clears the chat's count and holds the other devices' pushes for the
-  grace period when the user reads or writes, and sends nothing. The app
-  is ready for one: a sealed summary of `kind: "read"` (or an explicit
-  `count: 0`) naming the chat (`push_crypto.rs` `summary_of`, `read`) goes
-  to Kotlin as `kind: read` (`push_android.rs`), and
-  `PushServiceImpl.deliver` withdraws the chat's notice with it, wakes
-  nothing and shows nothing. The Android page asks for these pushes with
-  `apushRead: "1"` on its registrations (`ShellPush.reads`, `state/push.ts`),
-  which a server that does not know the field keeps and ignores; a
-  desktop or a browser does not ask, since they would show it as a
-  message. What mod_apush needs for it is under "Left to do".
+  process killed, the socket cut by Doze, or frozen and not answering)
+  hears neither; for it the server says so with a **read push**
+  (anotherim-server's mod_apush, `read_push`, on by default): when one of
+  the account's resources reads or writes a chat (a message with content,
+  a `<displayed/>` marker, a XEP-0490 read position) and the chat has a
+  count, each registration that asked for it, was pushed a message of that
+  chat since, belongs to another resource and has no active session (none
+  online, held for resumption, or not acknowledging what was pushed) gets
+  one push: the sealed summary `{"v":2,"kind":"read","account","chat"}`,
+  nothing else, and `apushKind: read` in the clear, never held by the
+  window or the grace period, at most one per chat and registration in the
+  grace period. apushd sends it over FCM as a data message at normal
+  priority, which Android delivers to an app that is not force-stopped
+  (in Doze, at its next maintenance window), and over UnifiedPush as the
+  Web Push body `{"v":2,"kind":"read","t","enc"}`. The summary (`kind:
+  "read"`, or an explicit `count: 0`) naming the chat
+  (`push_crypto.rs` `summary_of`, `read`) goes to Kotlin as `kind: read`
+  (`push_android.rs`), and `PushServiceImpl.deliver` withdraws the chat's
+  notice with it, wakes nothing and shows nothing; a body that says `read`
+  in the clear (`PushRoute.fcmBody` keeps FCM's `read`, `PushRoute.isRead`)
+  shows nothing even when its envelope does not open or names no chat,
+  where the summary alone would read as "New message". The Android page
+  asks for these pushes with `apushRead: "1"` on its registrations
+  (`ShellPush.reads`, `state/push.ts`), which a server that does not know
+  the field keeps and ignores; a desktop or a browser does not ask, since
+  they would show it as a message, and the server sends none without it.
 - **Unlocked by this device.** An encrypted store may also be opened by
   keys this phone keeps: Preferences, Lock and encryption, "Unlock with
   this device" (Android only, on an encrypted store). Since the split
@@ -442,10 +455,11 @@ Firebase starts from, without the google-services plugin.
   runs, else from a connect-on-push run started for it. A UnifiedPush
   endpoint the distributor moves is handled the same way.
 - **A push** is apushd's high-priority data message, `apushEncrypted` and
-  `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up).
+  `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up; a
+  read push, `read`, at normal priority).
   `PushRoute.fcmBody` puts it in the body a UnifiedPush push decrypts to
-  (`{"v":2,"kind","t","enc"}`, with no tag: one token serves every
-  account), and from there it goes the UnifiedPush push's way
+  (`{"v":2,"kind","t","enc"}`, `kind` `message`, `call` or `read`, with no
+  tag: one token serves every account), and from there it goes the UnifiedPush push's way
   (`PushServiceImpl.deliver`): the summary opened in Rust with the same
   key, the account read from the summary's `account` where no tag names it
   (`push_android.rs`), a call rung (`pushRinging`), the connect-on-push job
@@ -565,23 +579,10 @@ scheme no workers); in `make dev` only with `?sw`.
   matched to a chat at all.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.
-- **A read push from mod_apush** (anotherim-server), for a phone whose
-  session is gone ("Read elsewhere" above). Today (master 3a0b477)
-  `note_activity` only deletes the chat's count, cancels the chat's
-  window and starts the grace period; nothing reaches the other devices.
-  What it should send: when a stanza from one of the account's resources
-  reads or writes a chat (`read_or_written`: a chat or groupchat message
-  with content, a XEP-0333 `<displayed/>`, a XEP-0490 publish), and the
-  chat had a count (something was pushed for it since the last read), one
-  push to each of the account's apush registrations that carries
-  `apushRead` and whose `apushResource` is not the resource that read --
-  at least those the chat was pushed to. The summary, sealed as any:
-  `{"v":2,"kind":"read","account":<account>,"chat":<chat as in the
-  message summaries>}`, nothing else (no name, no count, no id);
-  `apushCollapse` the chat's tag, as a message push of that chat has; in
-  the clear `apushKind: "read"`, so that apushd sends it at FCM's normal
-  priority (a high-priority message that shows nothing is the kind FCM
-  deprioritises) and, for APNs, as nothing the app does not ask for.
-  Never held by the window or the grace period. apushd's FCM module then
-  needs `read` among its kinds (`PushRoute.fcmBody` passes any kind but
-  `wake` through to the summary, which decides).
+- **The read push on iOS.** mod_apush sends it to an iOS registration
+  that asks (`apushRead`), and apushd as a silent background push, never
+  an alert and never to PushKit; the Swift app neither asks nor handles one
+  yet: it would have to open the envelope in the app (a background push
+  never reaches the notification service extension) and remove the chat's
+  delivered notifications, and iOS runs it for one only when it likes
+  (never after the user force-quit the app).

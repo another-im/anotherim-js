@@ -90,10 +90,16 @@ class PushServiceImpl : PushService() {
       val push = if (out.has("error")) null else PushNotices.fromOpen(out)
       // The chat was read or written on another device (mod_apush's read
       // push, docs/push.md "Read elsewhere"): its notice goes, as
-      // Conversations and Monal withdraw theirs, and nothing wakes for it.
+      // Conversations and Monal withdraw theirs, and nothing wakes for it:
+      // no sound, no notice, no run. One the body calls a read push but
+      // whose summary did not open or names no chat is dropped the same.
       if (push != null && push.read) {
         Log.i(TAG, "push: read elsewhere, the notice withdrawn (${PushLog.chat(push.acc, push.jid)})")
         ShellNotifications.readElsewhere(context, push.acc, push.jid)
+        return
+      }
+      if (PushRoute.isRead(content)) {
+        Log.i(TAG, "push: a read push naming no chat, dropped")
         return
       }
       // The app's own backend is in this process, out of sight: the push

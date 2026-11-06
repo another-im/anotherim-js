@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Push (Android): a chat read or answered on another device now takes
+  its notice off a phone whose app is frozen or closed, with a server
+  that sends the read push (anotherim-server's mod_apush); such a push
+  never makes a sound, a notice or a connection, even one that cannot
+  be opened.
 - Sign-up: a name with capitals no longer leaves the screen on
   "Connecting…" once the account is made; it opens as any other.
 - Media viewer: the Share button (Android only) is now Forward… on
