@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
-import { isNotice, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
+import { isNotice, noticeWords, roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -86,6 +86,14 @@ const pageClock: NoticeClock = {
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
 };
+
+/** How many incoming rows the notices keep for their words (`Notifications.#seen`). */
+const SEEN_MAX = 64;
+
+/** A row's key among those kept: a room's under its bare JID, however the event named it. */
+function seenKey(acc: string, jid: string, ts: number): string {
+    return `${acc}\n${roomOf(jid)}\n${ts}`;
+}
 
 /** The summary's key when the messages held back were in several chats. */
 export const SUMMARY_KEY = 'another.im\u001fsummary';
@@ -315,6 +323,12 @@ export class Notifications {
     #held = new Map<string, { n: number; alert: Alert; loud: boolean }>();
     /** Per chat, how many messages came sealed while the messages were locked (`onSealed`). */
     #sealed = new Map<string, number>();
+    /**
+     * The newest incoming rows, by `seenKey`, as `message <New>` brought
+     * them: `notify <Notify>`'s body is a file's caption, so for one sent
+     * without one the notice reads its kind off the row (`noticeWords`).
+     */
+    #seen = new Map<string, Message>();
 
     /**
      * `focused`: whether the user is looking at the app now, in which case
@@ -396,7 +410,7 @@ export class Notifications {
                 : !room && nick
                   ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
                   : jid;
-            const body = str(args.body);
+            const body = noticeWords(str(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
             this.#deliver(keyFor(acc, jid), {
                 acc,
                 jid,
@@ -569,6 +583,7 @@ export class Notifications {
         };
         for (const name of ['Request', '<Request>']) store.backend.on('otr', name, onSecretRequest);
         store.backend.on('message', 'New', onNew);
+        store.backend.on('message', 'New', (args) => this.#keep(args));
         for (const name of ['Nudge', '<Nudge>']) store.backend.on('mtproto', name, onNudge);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
@@ -578,6 +593,27 @@ export class Notifications {
         // `onSealed` told of it goes, as `<OwnRead>` withdraws a notice.
         for (const name of ['SealedRead', '<SealedRead>'])
             store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid }));
+    }
+
+    /** An incoming row kept for its notice's words, the oldest going past SEEN_MAX. */
+    #keep(args: Record<string, unknown>): void {
+        const m = args.message as Message | undefined;
+        const acc = str(args.acc);
+        const jid = str(args.jid ?? args.chat);
+        if (!acc || !jid || !m || m.is_outgoing || !(Number(m.timestamp) > 0)) return;
+        const key = seenKey(acc, jid, Number(m.timestamp));
+        this.#seen.delete(key);
+        this.#seen.set(key, m);
+        if (this.#seen.size > SEEN_MAX) this.#seen.delete(this.#seen.keys().next().value!);
+    }
+
+    /** The row a notice is about: as `message <New>` brought it, else the list's newest when it is that one. */
+    #rowOf(acc: string, jid: string, ts: number, row: ChatEntry | undefined): Message | undefined {
+        if (!(ts > 0)) return undefined;
+        const seen = this.#seen.get(seenKey(acc, jid, ts));
+        if (seen) return seen;
+        const last = row?.last_message;
+        return last && last.timestamp === ts ? last : undefined;
     }
 
     /**

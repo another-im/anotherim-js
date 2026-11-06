@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { chatAcc, chatKey, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -112,28 +112,13 @@ export function previewParts(m: Message, groupchat: boolean): { lead: string; fo
         // "Picture" rather than its thumbnail (the user, 2026-10-25:
         // "because of image preview in chat list, there are inconsistent
         // height"), so every row keeps one height.
-        words = (m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || kindWord(m, kind);
+        words = (m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
     } else {
         // The line without its prefix, nor the forward's mark, which the
         // glyph says: neither ours nor a room's, so nobody is named twice.
         words = messagePreview({ ...m, is_outgoing: false, forward_author: '', forward_from: '' }, false);
     }
     return { lead, forwarded, kind, words };
-}
-
-/** What a caption-less file is called after its glyph: "Picture", "Video", a note's kind, a file's name. */
-function kindWord(m: Message, kind: PreviewKind): string {
-    const a = messageAttachments(m)[0];
-    switch (kind) {
-        case 'image':
-            return t('Picture');
-        case 'voice':
-            return t('Voice message');
-        case 'video':
-            return a?.kind === 'video_note' ? t('Video message') : a?.kind === 'animation' ? t('GIF') : t('Video');
-        default:
-            return a?.name || t('File');
-    }
 }
 
 /**
