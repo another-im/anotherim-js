@@ -994,6 +994,13 @@ fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mu
     // SAFETY: called before the backend thread exists (the app's setup, or
     // the headless start, which the app's setup then adopts).
     unsafe { std::env::set_var("HOME", &data) };
+    // And for its temporary files (Tcl's `file tempfile`, the call tier's
+    // throwaway store among them): Android gives an app no TMPDIR, and
+    // Tcl's fallback is a directory the app may not write, so on such a
+    // phone every start of a split store failed its first unlock with
+    // "can't create temporary file: permission denied".
+    // SAFETY: as above.
+    unsafe { std::env::set_var("TMPDIR", app_cache) };
     Ok(())
 }
 
