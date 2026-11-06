@@ -8,11 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Push (Android): a chat read or answered on another device now takes
-  its notice off a phone whose app is frozen or closed, with a server
-  that sends the read push (anotherim-server's mod_apush); such a push
-  never makes a sound, a notice or a connection, even one that cannot
-  be opened.
+## 0.8.0-rc6 — 2026-11-07
+
+Built on libtacky 1.2.0-rc5; pairs with tackygram 0.4.0-rc3.
+
 - Sign-up: after the server refuses an account ("already exists", too
   soon after another), Create account asks for a fresh form and sends
   the name and password with it, instead of the spent one that answered
@@ -33,6 +32,11 @@ new words: the end-to-end tests find controls by their English labels.
   up "Share to…" again when the phone was locked since the app was last
   open; the app reloads at that unlock, and the share went with the old
   page, so the app just opened.
+- Push (Android): a chat read or answered on another device now takes
+  its notice off a phone whose app is frozen or closed, with a server
+  that sends the read push (anotherim-server's mod_apush); such a push
+  never makes a sound, a notice or a connection, even one that cannot
+  be opened.
 - Push (Android): a new push token or distributor address that came
   while the app was closed and could not be sent to the server at once
   (no network yet after a reboot, the phone's store locked) is tried
@@ -43,6 +47,13 @@ new words: the end-to-end tests find controls by their English labels.
 - Notifications (Android): with the messages locked, a chat's "N new
   messages" counts from this lock on top of what its notice showed, not
   again what an earlier lock counted ("7 new messages" for 4).
+- From libtacky 1.2.0-rc5: catch-up no longer loses messages under
+  clock skew, dropped connections and trimmed archives; a short absence
+  fetches about the missed rows instead of megabytes (bounded peeks, no
+  room history replay); the open chat draws its stored rows at once
+  after an unlock instead of "Loading"; a room read on another device
+  while the phone was locked is told read; Matrix sessions run on
+  vodozemac 0.11.2.
 
 ## 0.8.0-rc5 — 2026-11-06
 

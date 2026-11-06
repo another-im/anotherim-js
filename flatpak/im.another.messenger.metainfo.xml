@@ -42,6 +42,22 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc6" date="2026-11-07" type="development">
+      <description>
+        <p>
+          The sixth release candidate of another.im 0.8, built on libtacky
+          1.2.0-rc5. Sign-up with capitals in the name finishes, and after a
+          refused name a new try asks the server for a fresh form; the media
+          viewer forwards; a contact on another network shows only its
+          network badge; sharing from another app after an unlock works
+          again on Android; a chat read on another device takes its notice
+          off a closed app; push registrations are retried and never left
+          empty; the locked "new messages" count no longer counts twice.
+          From libtacky: catch-up that loses nothing and fetches only the
+          missed rows, and the open chat drawn at once after an unlock.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc5" date="2026-11-06" type="development">
       <description>
         <p>
