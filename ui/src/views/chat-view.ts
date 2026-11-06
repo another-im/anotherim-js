@@ -3274,7 +3274,10 @@ export class AimChatView extends LitElement {
         const screen = chatScreen(store);
         if (!screen.showing(this.acc, chat.jid)) return;
         const newest = this.#newestOnScreen(el);
-        if (newest) screen.view(this.acc, chat.jid, newest);
+        // Rows still the last chat's, a switch not drawn yet, are not this one's to read.
+        const h = this.hist;
+        if (!newest || (h && (h.chat !== chat.jid || rowsByKey(h.messages).get(keyOf(newest)) !== newest))) return;
+        screen.view(this.acc, chat.jid, newest);
     };
 
     /**

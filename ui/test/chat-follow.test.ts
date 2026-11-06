@@ -861,6 +861,29 @@ describe('reading a chat in a window that says it has no focus', () => {
  * up the newest row whose top shows, so what is below the fold stays unread.
  */
 describe('how far down the chat is read', () => {
+    it("never reads the chat switched to up to a row of the one it left", async () => {
+        const p = await page();
+        await p.toBottom();
+        const views = vi.spyOn(p.store.api, 'chatView');
+        const left = new Set(p.store.state.messages.map((m) => keyOf(m)));
+        // The switch draws the new chat's header before its rows: a scroll then
+        // found the last chat's newest row on screen, and libtacky was told to
+        // read the room up to it.
+        const opening = p.store.openChat(ROOM);
+        p.el.dispatchEvent(new Event('scroll'));
+        await opening;
+        await settle();
+        await p.scrolled();
+        const room = new Set(p.store.state.messages.map((m) => keyOf(m)));
+        const toRoom = views.mock.calls.filter(([, jid]) => jid === ROOM).map(([, , k]) => k);
+        expect(toRoom.length).toBeGreaterThan(0);
+        for (const k of toRoom) {
+            expect(room.has(k)).toBe(true);
+            expect(left.has(k)).toBe(false);
+        }
+        await p.done();
+    });
+
     it('views the newest row on screen, and the newest of all at the bottom', async () => {
         const p = await page();
         const rows = () => [...p.el.querySelectorAll<HTMLElement>('[data-ts]')];
