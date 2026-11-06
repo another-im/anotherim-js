@@ -93,6 +93,18 @@ object PushTargets {
   fun all(context: Context): List<Target> =
     prefs(context).all.entries.filter { it.key != WANTED }.mapNotNull { (it.value as? String)?.let(::parse) }
 
+  /**
+   * Whether a change is still owed: wanted, and some registration's node
+   * is not the one to push to now. Not wanted any more once none is.
+   */
+  @Synchronized
+  fun owed(context: Context, status: JSONObject): Boolean {
+    if (!wanted(context)) return false
+    if (changes(all(context), status).isNotEmpty()) return true
+    want(context, false)
+    return false
+  }
+
   /** The new node stands now: kept, so it is not declared again. */
   @Synchronized
   fun declared(context: Context, c: Change) {

@@ -289,7 +289,8 @@ class PushConnectWorkerTest {
 
   // -- a new token or endpoint (android-10) -----------------------------------------------
 
-  @Test fun aRunDeclaresANewEndpointForTheRegistrationsMadeWithTheOldOne() {
+  /** A distributor installed, ann's registration made with its old endpoint, and the new one kept: a change owed. */
+  private fun newEndpointOwed(): String {
     val shadow = shadowOf(app.packageManager)
     shadow.installPackage(android.content.pm.PackageInfo().apply {
       packageName = "org.example.distributor"
@@ -307,6 +308,15 @@ class PushConnectWorkerTest {
     PushTargets.remember(app, JSONObject().put("acc", "ann@x").put("service", "push.x").put("node", old).put("options", JSONObject().put("pushModule", "webpush")).put("tag", "TAG").put("via", "unifiedpush").toString())
     PushServiceImpl.prefs(app).edit().putString("endpoint", "https://up.example/new").putString("p256dh", "P").putString("auth", "A").commit()
     PushTargets.want(app, true)
+    return old
+  }
+
+  /** WorkManager that keeps what is enqueued and runs none of it. */
+  private fun keptWork() = WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+
+  @Test fun aRunDeclaresANewEndpointForTheRegistrationsMadeWithTheOldOne() {
+    keptWork()
+    val old = newEndpointOwed()
     val b = Backend()
     b.events.addAll(listOf(connected(), catchup(true)))
     b.install()
@@ -333,6 +343,62 @@ class PushConnectWorkerTest {
     run()
     assertEquals(sent, NativeFake.sent.size)
     assertFalse(PushTargets.wanted(app))
+    // Nothing owed: no later look.
+    assertTrue(WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushTargetsRetryWorker.WORK).get().isEmpty())
+    PushTargets.clear(app)
+  }
+
+  @Test fun aNewEndpointARunCouldNotDeclareIsLookedAtAgainOnceThereIsANetwork() {
+    keptWork()
+    newEndpointOwed()
+    // The phone just back, no network yet: the run ends without a backend
+    // and the server would push to the old endpoint for good.
+    online(false)
+    run()
+    assertEquals(0, NativeFake.attached)
+    assertTrue(PushTargets.wanted(app))
+    val later = WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushTargetsRetryWorker.WORK).get().single()
+    assertEquals(WorkInfo.State.ENQUEUED, later.state)
+    // A second run that fails too keeps the one chain.
+    run()
+    assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushTargetsRetryWorker.WORK).get().size)
+    PushTargets.clear(app)
+  }
+
+  @Test fun aSetTargetNotYetAnsweredWhenTheSessionEndsStaysOwed() {
+    keptWork()
+    newEndpointOwed()
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(true)))
+    // set_target never answered: the process killed before libtacky did.
+    b.install()
+    run()
+    assertTrue(NativeFake.sent.any { JSONArray(it).getString(1) == "set_target" })
+    assertTrue(PushTargets.wanted(app))
+    assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushTargetsRetryWorker.WORK).get().size)
+    PushTargets.clear(app)
+  }
+
+  @Test fun theLaterLookStartsARunWhileTheChangeIsOwedAndEndsOnceItIsNot() {
+    keptWork()
+    assertEquals(PushTargetsRetryWorker.Next.DONE, PushTargetsRetryWorker.next(false, 0))
+    assertEquals(PushTargetsRetryWorker.Next.RUN, PushTargetsRetryWorker.next(true, PushTargetsRetryWorker.TRIES - 1))
+    assertEquals(PushTargetsRetryWorker.Next.GIVE_UP, PushTargetsRetryWorker.next(true, PushTargetsRetryWorker.TRIES))
+    newEndpointOwed()
+    fun look(attempt: Int = 0) =
+      (TestListenableWorkerBuilder.from(app, PushTargetsRetryWorker::class.java).setRunAttemptCount(attempt).build() as PushTargetsRetryWorker).doWork()
+    // Owed: a run in connect-on-push's own chain, and another look later.
+    assertEquals(ListenableWorker.Result.retry(), look())
+    assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get().size)
+    // Out of tries: the app's next start declares it.
+    assertEquals(ListenableWorker.Result.success(), look(PushTargetsRetryWorker.TRIES))
+    assertTrue(PushTargets.wanted(app))
+    // Declared meanwhile (the page did): nothing owed, no run, the chain ends.
+    val t = PushTargets.all(app).single()
+    PushTargets.declared(app, PushTargets.Change(t.acc, t.service, t.node, PushTargets.encodeNode("https://up.example/new", "P", "A", "TAG"), JSONObject()))
+    assertEquals(ListenableWorker.Result.success(), look())
+    assertFalse(PushTargets.wanted(app))
+    assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get().size)
     PushTargets.clear(app)
   }
 
