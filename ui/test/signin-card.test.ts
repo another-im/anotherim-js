@@ -420,6 +420,79 @@ describe('<aim-signin-card>: the Create account button', () => {
         });
     }
 
+    /*
+     * A refused sign-up (anotherim-swift #31's twin): ejabberd spends the
+     * form's challenge on every submit, so Create account after "already
+     * exists" asks for a fresh form, with the name and password kept, rather
+     * than sending the spent one and getting "The CAPTCHA verification has
+     * failed" for ever after.
+     */
+    for (const host of ['pow.example', 'captcha.example']) {
+        it(`after a refusal on ${host}, the next Create account goes with a fresh form and the typed answers`, async () => {
+            const { backend, store } = await freshStore();
+            const signIn = vi.spyOn(store, 'signIn');
+            const connect = vi.spyOn(store.api, 'registerConnect');
+            const submit = vi.spyOn(store.api, 'registerSubmit');
+            const el = await mount(store, { sources: ['xmpp'] });
+            root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
+            await el.updateComplete;
+            await type(el, '#server-name', host);
+            root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await el.updateComplete;
+            root(el).querySelector<HTMLElement>('.register')!.click();
+            await el.updateComplete;
+            const form = await formIn(el);
+            const go = () => root(el).querySelector<HTMLButtonElement>('.register-go')!;
+            const field = (f: DataFormEl, name: string) => f.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`)!;
+            const set = async (f: DataFormEl, name: string, value: string) => {
+                field(f, name).value = value;
+                field(f, name).dispatchEvent(new Event('input'));
+                await f.updateComplete;
+                await el.updateComplete;
+            };
+            await set(form, 'username', 'taken');
+            await set(form, 'password', 'secret');
+            await set(form, REPEAT, 'secret');
+            if (host === 'captcha.example') await set(form, 'ocr', 'quack');
+            field(form, 'tos').checked = true;
+            field(form, 'tos').dispatchEvent(new Event('change'));
+            await form.updateComplete;
+            await el.updateComplete;
+            go().click();
+            // The server's own reason, as it gave it.
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(root(el).querySelector('.register-error')?.textContent).toBe('The requested username already exists');
+            }, WAIT);
+            const first = form.form;
+            await set(form, 'username', 'newbie');
+            expect(go().disabled).toBe(false);
+            go().click();
+            await el.updateComplete;
+            // A fresh form is asked for, not the spent one sent again.
+            expect(connect).toHaveBeenCalledTimes(2);
+            expect(submit).toHaveBeenCalledTimes(1);
+            expect(go().textContent!.trim()).toBe('Creating…');
+            const again = await formIn(el, first);
+            expect(field(again, 'username').value).toBe('newbie');
+            expect(field(again, 'password').value).toBe('secret');
+            expect(field(again, REPEAT).value).toBe('secret');
+            if (host === 'captcha.example') {
+                // The picture is new, so is its answer: the old one is gone, and nothing goes until it is typed.
+                expect(field(again, 'ocr').value).toBe('');
+                expect(submit).toHaveBeenCalledTimes(1);
+                await set(again, 'ocr', 'quack');
+                go().click();
+            }
+            await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
+            expect(submit).toHaveBeenCalledTimes(2);
+            expect(submit.mock.calls[1]![1]).toMatchObject({ username: 'newbie', password: 'secret' });
+            expect(signIn.mock.calls[0]![0]).toBe(`newbie@${host}`);
+            expect(root(el).textContent).not.toContain('CAPTCHA verification');
+            await backend.stop();
+        });
+    }
+
     it('ends a sign-up with capitals as signed in, under the address the server keeps', async () => {
         const { backend, store } = await freshStore();
         const el = await mount(store, { sources: ['xmpp'] });

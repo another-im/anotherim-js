@@ -13,6 +13,10 @@ new words: the end-to-end tests find controls by their English labels.
   that sends the read push (anotherim-server's mod_apush); such a push
   never makes a sound, a notice or a connection, even one that cannot
   be opened.
+- Sign-up: after the server refuses an account ("already exists", too
+  soon after another), Create account asks for a fresh form and sends
+  the name and password with it, instead of the spent one that answered
+  "The CAPTCHA verification has failed" from then on.
 - Sign-up: a name with capitals no longer leaves the screen on
   "Connecting…" once the account is made; it opens as any other.
 - Media viewer: the Share button (Android only) is now Forward… on

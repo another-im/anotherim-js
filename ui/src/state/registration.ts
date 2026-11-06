@@ -60,6 +60,16 @@ export class Registration extends Observable {
     #challenges: string[] = [];
     #challenge = '';
     #formAsked = 0;
+    /**
+     * The form's challenge is gone: ejabberd deletes the XEP-0158 challenge
+     * on every submit, refused or not, so a form refused for anything else
+     * ("User already exists", a sign-up too soon after another from the same
+     * address) answers "The CAPTCHA verification has failed" when sent again,
+     * for ever. Set by an `<Error>` on a form, cleared by a fresh one.
+     */
+    #spent = false;
+    /** A submit waiting for the fresh form a spent one asked for. */
+    #resend = false;
     #off: Array<() => void> = [];
 
     constructor(store: Store) {
@@ -83,6 +93,8 @@ export class Registration extends Observable {
                         return;
                     case 'Error':
                         this.#error = String(args.message ?? '');
+                        if (this.#form) this.#spent = true;
+                        this.#resend = false;
                         this.#set('failed');
                         return;
                     default:
@@ -132,6 +144,11 @@ export class Registration extends Observable {
         return this.#state === 'connecting' || this.#state === 'submitting';
     }
 
+    /** A submit under way: sent, or waiting for the fresh form a refused one made needed. */
+    get sending(): boolean {
+        return this.#state === 'submitting' || (this.#resend && this.#state === 'connecting');
+    }
+
     /**
      * Ask a server what it needs. Whatever this sign-up was doing goes:
      * another server asks its own questions. `url` is the WebSocket endpoint
@@ -164,10 +181,20 @@ export class Registration extends Observable {
      * since leaving one out keeps what the server had put there, which is not
      * what an emptied box means. A `*-multi` answer goes as a list, the rest
      * as one string.
+     *
+     * After a refusal the form is spent (`#spent`): the answers wait for a
+     * fresh one instead, and go with it as soon as it comes -- unless it
+     * carries a picture to read, whose answer the old one's cannot be.
      */
     submit(answers: Record<string, string[]>): void {
-        if (this.#state === 'submitting' || !this.#form) return;
+        if (this.busy || !this.#form) return;
         this.#entered = { ...this.#entered, ...answers };
+        if (this.#spent) {
+            this.#connect();
+            this.#resend = true;
+            this.changed();
+            return;
+        }
         this.#error = '';
         this.#store.api.registerSubmit(this.token, submission(this.#form, this.#entered));
         this.#set('submitting');
@@ -185,6 +212,8 @@ export class Registration extends Observable {
         this.#media = {};
         this.#entered = {};
         this.#error = '';
+        this.#spent = false;
+        this.#resend = false;
         this.#challenges = [];
         this.#challenge = '';
         this.#set('idle');
@@ -229,6 +258,13 @@ export class Registration extends Observable {
         this.#error = '';
         this.#formAsked++;
         this.#media = {};
+        this.#spent = false;
+        this.#resend = false;
+        // A picture's answer belongs to the challenge going away.
+        for (const f of this.#form?.fields ?? []) {
+            const v = fieldVar(f);
+            if (v && f.media) delete this.#entered[v];
+        }
         this.#store.api.registerConnect(this.token, this.#host, {
             ...(this.#url ? { url: this.#url } : {}),
             ...routeFields(this.#route),
@@ -243,9 +279,14 @@ export class Registration extends Observable {
                 if (asked !== this.#formAsked) return;
                 this.#form = visible(form, this.#entered);
                 this.#set('ready');
+                if (this.#resend) {
+                    this.#resend = false;
+                    if (!this.#form.fields.some((f) => f.media)) this.submit({});
+                }
             },
             (err: unknown) => {
                 if (asked !== this.#formAsked) return;
+                this.#resend = false;
                 this.#error = errorText(err);
                 this.#set('failed');
             },

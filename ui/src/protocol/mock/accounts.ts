@@ -14,6 +14,8 @@ interface SignUp {
     host: string;
     /** The challenge answered where both are offered: `pow` (tacky's default) or `captcha`. */
     challenge: string;
+    /** A submit went: ejabberd deletes the form's challenge on every one, whatever the verdict. */
+    spent?: boolean;
 }
 
 function signUps(ctx: MockContext): Map<string, SignUp> {
@@ -94,15 +96,20 @@ mockHandler('register.media', (args, ctx) => {
 
 /*
  * The verdict, as an event. `taken` is a username the server already has,
- * and a wrong CAPTCHA is refused the way ejabberd refuses one.
+ * and a wrong CAPTCHA is refused the way ejabberd refuses one -- as is a
+ * second submit of a form with a challenge, which the first spent.
  */
 mockHandler('register.submit', (args, ctx) => {
     const token = String(args.token ?? '');
     const s = session(ctx, token);
     const values = (args.values ?? {}) as Record<string, JsonValue>;
     if (answered(s) === 'pow') ctx.emit('register', 'Progress', { token, message: "Solving the server's proof of work" });
+    const spent = !!s.spent;
+    if (offered(s.host).length) s.spent = true;
     ctx.later(() => {
-        if (values.username === 'taken') {
+        if (spent) {
+            ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });
+        } else if (values.username === 'taken') {
             ctx.emit('register', 'Error', { token, message: 'The requested username already exists' });
         } else if (answered(s) === 'captcha' && values.ocr !== 'quack') {
             ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });

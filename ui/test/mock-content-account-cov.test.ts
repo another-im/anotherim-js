@@ -202,16 +202,25 @@ describe('sign-up', () => {
         await expect(rig.refused('register', 'form', { token: 't2' })).resolves.toBe('No registration session for token "t2"');
     });
 
-    it('refuses a username the server has, and a wrong CAPTCHA, then takes the right one', async () => {
-        await rig.tell('register', 'connect', { token: 't3', domain: 'captcha.example' });
-        await rig.after(250 + 20);
+    it('refuses a username the server has, a wrong CAPTCHA and a spent form, then takes the right one on a fresh form', async () => {
+        const fresh = async () => {
+            await rig.tell('register', 'connect', { token: 't3', domain: 'captcha.example' });
+            await rig.after(250 + 20);
+        };
+        await fresh();
         expect(rig.seen('register', 'MediaReady')).toEqual([{ token: 't3', var: 'ocr' }]);
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'taken', ocr: 'quack' } });
         await rig.after(300);
         expect(rig.seen('register', 'Error').at(-1)).toEqual({ token: 't3', message: 'The requested username already exists' });
+        // The first submit spent the challenge, as ejabberd deletes it whatever the verdict.
+        await rig.tell('register', 'submit', { token: 't3', values: { username: 'ann2', ocr: 'quack' } });
+        await rig.after(300);
+        expect(rig.seen('register', 'Error').at(-1)).toEqual({ token: 't3', message: 'The CAPTCHA verification has failed' });
+        await fresh();
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'ann2', ocr: 'moo' } });
         await rig.after(300);
         expect(rig.seen('register', 'Error').at(-1)).toEqual({ token: 't3', message: 'The CAPTCHA verification has failed' });
+        await fresh();
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'ann2', ocr: 'quack' } });
         await rig.after(300);
         expect(rig.seen('register', 'Success')).toEqual([{ token: 't3' }]);

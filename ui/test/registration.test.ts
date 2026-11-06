@@ -113,6 +113,71 @@ describe('Registration', () => {
         expect(transport.calls('register', 'cancel')[0]![0]).toEqual({ token: idle.token });
     });
 
+    /*
+     * ejabberd deletes a form's XEP-0158 challenge on every submit, refused
+     * or not (anotherim-swift #31): a form refused for its name is spent, and
+     * sent again it would answer "The CAPTCHA verification has failed" for
+     * ever. The next submit asks for a fresh form and goes with it.
+     */
+    const POW_FORM: DataForm = { ...FORM, fields: FORM.fields.filter((f) => f.var !== 'ocr') };
+
+    async function refused(form: DataForm) {
+        const { transport, reg } = await started();
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', form as never);
+        await flush();
+        reg.submit({ username: ['taken'], password: ['pw'], ocr: ['quack'] });
+        transport.event('register', 'Error', { token: reg.token, message: 'User already exists' });
+        expect([reg.state, reg.error]).toEqual(['failed', 'User already exists']);
+        return { transport, reg };
+    }
+
+    it('after a refused submit, sends the answers with a fresh form, never the spent one', async () => {
+        const { transport, reg } = await refused(POW_FORM);
+        reg.submit({ username: ['duck'], password: ['pw'] });
+        // No second submit of the spent form: a fresh one is asked for, same token.
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+        expect(transport.calls('register', 'connect').map(([a]) => a.token)).toEqual([reg.token, reg.token]);
+        expect([reg.state, reg.error, reg.sending]).toEqual(['connecting', '', true]);
+        transport.event('register', 'Form', { token: reg.token });
+        expect(transport.calls('register', 'form')).toHaveLength(2);
+        transport.answer('register', 'form', POW_FORM as never);
+        await flush();
+        // The fresh form comes back with what was typed, and goes at once.
+        expect(reg.form!.fields.find((f) => f.var === 'username')!.value).toEqual(['duck']);
+        expect(transport.calls('register', 'submit')).toHaveLength(2);
+        expect(transport.calls('register', 'submit')[1]![0].values).toMatchObject({ username: 'duck', password: 'pw' });
+        expect(reg.state).toBe('submitting');
+        transport.event('register', 'Success', { token: reg.token });
+        expect(reg.registeredJid).toBe('duck@pond.example');
+    });
+
+    it('after a refused submit with a picture, keeps the name, clears the old answer and waits for the new one', async () => {
+        const { transport, reg } = await refused(FORM);
+        reg.submit({ username: ['duck'], password: ['pw'], ocr: ['quack'] });
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', FORM as never);
+        await flush();
+        expect(reg.state).toBe('ready');
+        const value = (v: string) => reg.form!.fields.find((f) => f.var === v)!.value;
+        expect([value('username'), value('password'), value('ocr')]).toEqual([['duck'], ['pw'], []]);
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+        reg.submit({ ocr: ['moo'] });
+        expect(transport.calls('register', 'submit')[1]![0].values).toMatchObject({ username: 'duck', ocr: 'moo' });
+    });
+
+    it('a fresh form by Refresh form or another start is not spent', async () => {
+        const { transport, reg } = await refused(POW_FORM);
+        reg.retry({ username: ['duck'] });
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', POW_FORM as never);
+        await flush();
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+        reg.submit({ username: ['duck'], password: ['pw'] });
+        expect(transport.calls('register', 'submit')).toHaveLength(2);
+        expect(transport.calls('register', 'connect')).toHaveLength(2);
+    });
+
     it('fails with the reply when the form cannot be had', async () => {
         const { transport, reg } = await started();
         transport.event('register', 'Form', { token: reg.token });
