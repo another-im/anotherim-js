@@ -177,6 +177,17 @@ class MainActivity : TauriActivity() {
     // and they go to the coordinator CallsShell holds.
     NativeCalls.attach()
     calls.coordinator.addListener(callsChanged)
+    // The backend's own start (the interpreter, its packages, the store
+    // opened locked) is what the page's first answer waits for, and on a
+    // phone it takes seconds: begun here, on a thread of its own, it runs
+    // while Tauri builds the app and the WebView loads the page, and the
+    // setup adopts it (headless.rs). After the media library and the call
+    // surface, which the backend needs from its start.
+    try {
+      HeadlessBackend.startEarly(dataDir.absolutePath, cacheDir.absolutePath)
+    } catch (e: UnsatisfiedLinkError) {
+      Log.w(TAG, "no early backend: ${e.message}")
+    }
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
     // When the messages close again (DeviceLock.kt): heard for the life of

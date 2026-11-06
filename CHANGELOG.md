@@ -31,6 +31,17 @@ new words: the end-to-end tests find controls by their English labels.
 - Notifications: a picture, video, file, sticker or voice message
   without a caption says so ("Picture", "Voice message"...) instead of
   arriving with no text, on Android's background notices too.
+Android
+- Startup: the backend starts at the top of the window's creation, on a
+  thread of its own, while the app and the page load, rather than after
+  them; the first answer comes some 250 ms sooner on the emulator.
+- Startup: a store split by the fingerprint opens again on a phone whose
+  system gives the app no temporary directory: the backend's temporary
+  files go to the app's cache, where every start had failed with "can't
+  create temporary file: permission denied".
+- A start can be timed on the phone: `adb shell setprop
+  debug.anotherim.trace 1`, then the steps in the system log and the
+  app's log (docs/android.md, "Timing a start").
 
 ## 0.8.0-rc4 — 2026-11-05
 

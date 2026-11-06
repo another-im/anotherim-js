@@ -108,20 +108,31 @@ export interface StartProbe {
     listRows(): number;
     /** A chat is on screen, and rows of its messages in the document. */
     chatRows(): number;
+    /** The storage gate's status; a phone's start goes `locked`, `call`, `unlocked`. */
+    storage?(): string;
+    /** Some account's session is up. */
+    connected?(): boolean;
 }
 
+/** The storage statuses a start passes through, marked as `storage-<status>`. */
+const GATE = new Set(['locked', 'call', 'unlocked']);
+
 /**
- * Mark the drawn steps -- `paint` (the shell's first frame), `open`, `list`
- * and `chat` -- in the first animation frame they are in the document,
- * which is the frame that shows them. A frame at a time until the chat is
- * drawn, for half a minute at the most.
+ * Mark the drawn steps -- `paint` (the shell's first frame), the storage
+ * gate's statuses, `open`, `list`, `connected` and `chat` -- in the first
+ * animation frame they are in the document, which is the frame that shows
+ * them. A frame at a time until a chat is drawn, or the list is and the
+ * account has caught up (`startSynced`), for two minutes at the most: a
+ * phone's start waits on a fingerprint and a network.
  */
 export function watchStart(probe: StartProbe): void {
     if (!tracingStart) return;
-    const until = performance.now() + 30_000;
+    const until = performance.now() + 120_000;
     let listed = false;
     const frame = (): void => {
         startMark('paint');
+        const status = probe.storage?.() ?? '';
+        if (GATE.has(status)) startMark(`storage-${status}`);
         if (probe.open() && !said.has('open')) {
             startMark('open');
             say();
@@ -131,12 +142,24 @@ export function watchStart(probe: StartProbe): void {
             startMark('list');
             say();
         }
+        if (probe.connected?.() && !said.has('connected')) {
+            startMark('connected');
+            say();
+        }
         if (probe.chatRows() > 0) {
             startMark('chat');
             say();
             return;
         }
+        if (listed && said.has('synced')) return;
         if (performance.now() < until) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+}
+
+/** An account's catch-up is done (its `<CatchupDone>`): marked and said, once. */
+export function startSynced(): void {
+    if (!tracingStart || said.has('synced')) return;
+    startMark('synced');
+    say();
 }

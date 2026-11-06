@@ -4,6 +4,7 @@ import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
+import { startMark } from '../startup-trace.js';
 import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
@@ -930,6 +931,7 @@ export class StorageControl extends Observable {
         this.#mainFailure = '';
         this.changed();
         this.setDevicePrompt();
+        startMark('prompt');
         try {
             await this.#askDevice('open-main');
             // The shell called a held close off with the fingerprint's K2
@@ -1011,6 +1013,7 @@ export class StorageControl extends Observable {
         // there, so the store opens as before, in one tier, and is split
         // at a later start (the gate holds it then, behind the prompt).
         if (this.deviceTiers && this.splitKnown && !this.split && !this.overLockScreen) this.hold();
+        startMark('device-open');
         try {
             await this.#askDevice('open');
         } catch (err) {
