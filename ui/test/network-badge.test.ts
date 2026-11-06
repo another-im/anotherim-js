@@ -402,3 +402,22 @@ describe('the badge in place of the dot beyond the chat list', () => {
         plain.el.remove();
     });
 });
+
+describe("Telegram's mark", () => {
+    it('fills about two thirds of the badge, its tips clear of the ring', async () => {
+        // The user, 2026-11-06: "the telegram badge is not symmetrical with
+        // online status ... increase paper plane %". The svg is 0.8 of the
+        // badge (avatar.ts), so 16 units are 20 of the badge's; the ring
+        // leaves a disc of radius 8.3 units at the smallest, 12px.
+        const { networkMark } = await import('../src/views/network-marks.js');
+        const { render } = await import('lit');
+        const host = document.createElement('div');
+        render(networkMark('telegram'), host);
+        const d = host.querySelector('path')!.getAttribute('d')!;
+        const n = d.match(/-?\d*\.?\d+/g)!.map(Number);
+        const pts = n.flatMap((_, i) => (i % 2 ? [] : [[n[i]!, n[i + 1]!] as const]));
+        const xs = pts.map(([x]) => x);
+        expect((Math.max(...xs) - Math.min(...xs)) / 20).toBeGreaterThan(0.64);
+        for (const [x, y] of pts) expect(Math.hypot(x - 8, y - 8)).toBeLessThan(7.8);
+    });
+});
