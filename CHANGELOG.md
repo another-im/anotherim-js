@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: a forwarded message's "Forwarded from" line goes back to the
+  original, your own forwards included, and never leaves an empty pane
+  under the composer.
+- Notifications: a picture, video, file, sticker or voice message
+  without a caption says so ("Picture", "Voice message"...) instead of
+  arriving with no text, on Android's background notices too.
+
 ## 0.8.0-rc4 — 2026-11-05
 
 Built on libtacky 1.2.0-rc3; pairs with tackygram 0.4.0-rc3.
