@@ -960,6 +960,23 @@ SCREENS = [
         ('a reply carries its quote', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'You')"),
         ('bubble avatars are drawn', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.gutter aim-avatar'))"),
     ]),
+    # Our own forward's header goes back to the original (Dino's way), here
+    # the row just above it in the same chat: a jump to a row the feed
+    # cannot centre. The jump scrolled every box up the tree, the shell's
+    # `overflow: hidden` one too, and with anything hanging under the
+    # shell's edge (a box below it here, as something did in the user's
+    # window) the headers went off the top and an empty strip showed under
+    # the composer (chat-view.ts `revealIn`, app-shell.ts `#stayPut`).
+    ('forward header goes back', 1100, 720, [
+        OPEN_PAVEL,
+        "window.__fwdOf = anotherim.store.state.messages.filter((m) => !m.retracted && m.content?.type === 'text').at(-1).timestamp; "
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: true, server_status: '', forward_author: 'Ann', forward_from: 'ann@another.im', forward_date: Math.floor(window.__fwdOf / 1e6), forward_chat: 'pavel@another.im', forward_timestamp: window.__fwdOf, content: { type: 'text', body: 'Forwarded words' } } })",
+        ('our forward heads itself with a way back', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.forwarded.linked')?.textContent.trim() === 'Forwarded from Ann')"),
+        f"(() => {{ const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:0;top:100%;width:10px;height:135px;visibility:hidden'; {SHELL}.append(d); }})()",
+        f"{ROWS}.find((r) => r.shadowRoot.querySelector('.forwarded.linked')).shadowRoot.querySelector('.forwarded.linked').click()",
+        ('a click lights the original up', f"{ROWS}.some((r) => r.message?.timestamp === window.__fwdOf && r.hasAttribute('highlighted'))"),
+        ('the feed moved, the window did not: the headers on screen, no strip under the composer', f"(() => {{ const shell = document.querySelector('aim-app-shell'); const c = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return shell.scrollTop === 0 && document.scrollingElement.scrollTop === 0 && document.body.scrollTop === 0 && {CHAT}.querySelector('header').getBoundingClientRect().top >= 0 && Math.abs(c.bottom - innerHeight) < 2; }})()"),
+    ]),
     ('message menu', 1100, 720, [
         OPEN_PAVEL,
         MENU_ON_LAST,

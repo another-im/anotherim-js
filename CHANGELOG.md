@@ -25,6 +25,12 @@ new words: the end-to-end tests find controls by their English labels.
   message whose stamp moved.
 - Chats: switching chats no longer reads the new chat up to the newest
   message of the one left.
+- Chats: a forwarded message's "Forwarded from" line goes back to the
+  original, your own forwards included, and never leaves an empty pane
+  under the composer.
+- Notifications: a picture, video, file, sticker or voice message
+  without a caption says so ("Picture", "Voice message"...) instead of
+  arriving with no text, on Android's background notices too.
 
 ## 0.8.0-rc4 — 2026-11-05
 

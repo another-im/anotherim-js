@@ -774,6 +774,40 @@ export function attachmentPreview(attachments: Attachment[]): string {
     return att.name || t('File');
 }
 
+/** What a caption-less file is called after its glyph: "Picture", "Video", a note's kind, a file's name. */
+export function mediaWord(m: Message, kind: PreviewKind): string {
+    const a = messageAttachments(m)[0];
+    switch (kind) {
+        case 'image':
+            return t('Picture');
+        case 'voice':
+            return t('Voice message');
+        case 'video':
+            return a?.kind === 'video_note' ? t('Video message') : a?.kind === 'animation' ? t('GIF') : t('Video');
+        default:
+            return a?.name || t('File');
+    }
+}
+
+/**
+ * A message notice's words (`notify <Notify>`'s `body` is the body or the
+ * caption, so empty for a file sent without one): the words when there are
+ * any, else what the chat list says of the row -- "Picture", "Voice
+ * message", a sticker's emoji or "Sticker", a file's name. `m` is the row,
+ * when the page has it; without it a lone `aesgcm://` link is still a file,
+ * and nothing at all is "Message", never a blank line.
+ */
+export function noticeWords(body: string, m: Message | undefined): string {
+    if (m && !m.retracted) {
+        if (m.sticker) return stickerWord(m);
+        const kind = previewKind(m);
+        if (kind) return (m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
+    }
+    const text = body.trim();
+    if (/^aesgcm:\/\/\S+$/i.test(text)) return t('File');
+    return text ? body : t('Message');
+}
+
 /** The media kind a glyph stands for ahead of a preview's words, `''` for words alone (`ChatListModel::previewKindOf`). */
 export type PreviewKind = 'image' | 'video' | 'voice' | 'file' | '';
 

@@ -43,6 +43,10 @@ class HeadlessSession(
   private val parked = HashMap<String, MutableList<JSONObject>>()
   private val ringing = AtomicBoolean(false)
   private val callsChanged: () -> Unit = { ringing.set(calls.coordinator.hasCalls()) }
+  /** What the newest incoming files are ([PushConnect.mediaWord]), by `acc`, bare chat and stamp, for their notices' words. */
+  private val seen = object : LinkedHashMap<String, String>() {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > SEEN_MAX
+  }
   /** The chats whose idless summary has quieted one notice of this run already (PushConnect.quietOver). */
   private val covered = HashSet<String>()
 
@@ -305,6 +309,14 @@ class HeadlessSession(
         when (name) {
           "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t)
           "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t)
+          // A file's notice says what it is: tacky's body is only its caption.
+          "New" -> {
+            val m = args.optJSONObject("message")
+            val word = PushConnect.mediaWord(m)
+            if (m != null && word != null && !flag(m.opt("is_outgoing"))) {
+              seen[seenKey(acc, args.optString("jid"), m.optLong("timestamp"))] = word
+            }
+          }
           // Read here or elsewhere: its notice goes, as the page withdraws
           // it, and a summary for the room under its bare JID with it.
           "OwnRead" -> {
@@ -332,7 +344,8 @@ class HeadlessSession(
   private fun show(args: JSONObject) {
     val t = now()
     val acc = args.optString("acc")
-    val n = PushConnect.notice(args, chats[acc] ?: emptyMap(), PushMutes.rules(ctx, acc), t) ?: return
+    val words = seen[seenKey(acc, args.optString("jid"), args.optLong("timestamp"))]
+    val n = PushConnect.notice(args, chats[acc] ?: emptyMap(), PushMutes.rules(ctx, acc), t, words) ?: return
     // A catch-up can alert several times for one chat: the first rings,
     // the rest within the window only update it (PushNotices.alerts).
     val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
@@ -360,6 +373,14 @@ class HeadlessSession(
     private const val ERRAND = PushConnect.TOKEN_PREFIX + "errand-"
 
     private fun now() = System.currentTimeMillis()
+
+    /** How many incoming files [seen] keeps. */
+    private const val SEEN_MAX = 64
+
+    /** A row's key in [seen]: a room's under its bare JID, however the event named it. */
+    private fun seenKey(acc: String, jid: String, ts: Long) = "$acc\u001f${jid.removeSuffix("?join")}\u001f$ts"
+
+    private fun flag(v: Any?): Boolean = v == true || (v is Number && v.toInt() == 1) || v == "1"
 
     /**
      * Start the headless backend as the activity starts its own: the media

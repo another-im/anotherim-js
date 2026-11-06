@@ -212,6 +212,17 @@ export class AimAppShell extends LitElement {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
     };
 
+    /**
+     * The shell is the window and never scrolls: whatever hangs under its
+     * edge, a script scrolling a box into view (or a field taking the
+     * focus) could still take it up, the headers off the top and an empty
+     * strip under the composer. It goes back at once.
+     */
+    #stayPut = () => {
+        if (this.scrollTop) this.scrollTop = 0;
+        if (this.scrollLeft) this.scrollLeft = 0;
+    };
+
     #offLayer: (() => void) | undefined;
     /**
      * The details column and the docked console (views/attached-columns.ts).
@@ -225,6 +236,7 @@ export class AimAppShell extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         window.addEventListener('keydown', this.#onKey);
+        this.addEventListener('scroll', this.#stayPut);
         // Esc closes the add-account sheet before it takes the columns
         // down (views/attached-columns.ts, a layer below this one).
         this.#offLayer = onDismissLayer(
@@ -279,6 +291,7 @@ export class AimAppShell extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener('keydown', this.#onKey);
+        this.removeEventListener('scroll', this.#stayPut);
         this.#offLayer?.();
         this.#offRequests?.();
         this.#unsubscribe?.();

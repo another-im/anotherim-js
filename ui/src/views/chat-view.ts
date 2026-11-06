@@ -177,6 +177,27 @@ export function closePlainCard(acc: string, jid: string): void {
     }
 }
 
+/**
+ * A row brought into the feed's view, and nothing else moved: a jump's
+ * `scrollIntoView` scrolls every box up the tree that can scroll, an
+ * `overflow: hidden` one too, so a row the feed could not centre (one near
+ * its end) took the window's shell up by whatever hung under its bottom
+ * edge, the headers went off the top and an empty strip showed under the
+ * composer. The feed keeps where the jump put it; every box outside it
+ * goes back to where it was, in the same task, before anything is painted.
+ */
+export function revealIn(feed: HTMLElement, row: HTMLElement, block: ScrollLogicalPosition): void {
+    const outer: [Element, number, number][] = [];
+    for (let n: Node | null = feed.parentNode; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) {
+        if (n instanceof Element) outer.push([n, n.scrollTop, n.scrollLeft]);
+    }
+    row.scrollIntoView({ block });
+    for (const [box, top, left] of outer) {
+        if (box.scrollTop !== top) box.scrollTop = top;
+        if (box.scrollLeft !== left) box.scrollLeft = left;
+    }
+}
+
 @customElement('aim-chat-view')
 export class AimChatView extends LitElement {
     /*
@@ -2051,7 +2072,7 @@ export class AimChatView extends LitElement {
             // A row already in view leaves the feed where it is, held to
             // the bottom or not; one off screen is brought just inside.
             const before = el.scrollTop;
-            target.scrollIntoView({ block: 'nearest' });
+            revealIn(el, target, 'nearest');
             if (el.scrollTop !== before) {
                 this.#pinned = false;
                 this.#glideUntil = 0;
@@ -2059,7 +2080,7 @@ export class AimChatView extends LitElement {
         } else if (target) {
             this.#pinned = false;
             this.#glideUntil = 0;
-            target.scrollIntoView({ block: 'center' });
+            revealIn(el, target, 'center');
         } else if (mark && el.scrollHeight - mark.offsetTop > el.clientHeight) {
             // More unread than the viewport holds: the divider near the
             // top, the first unread under it, rather than the newest row.

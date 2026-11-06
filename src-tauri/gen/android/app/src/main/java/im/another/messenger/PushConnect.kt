@@ -286,7 +286,7 @@ object PushConnect {
    * when nothing is to be shown. Android's notices follow the activity's
    * rules, so there is no focus test here either.
    */
-  fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long): Notice? {
+  fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long, words: String? = null): Notice? {
     val acc = args.optString("acc")
     val jid = args.optString("jid")
     if (acc.isEmpty() || jid.isEmpty()) return null
@@ -296,12 +296,42 @@ object PushConnect {
     val row = chats[jid]
     val room = row?.groupchat ?: jid.endsWith("?join")
     val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
-    val body = args.optString("body")
+    // The body is the message's words or a file's caption: a file sent
+    // without one says what it is (`words`, [mediaWord] of the row), as the
+    // page's notices do, and nothing known says "Message", never a blank line.
+    val body = args.optString("body").ifBlank { words ?: "Message" }
     val sender = if (room) nick else ""
     val unread = args.optInt("unread", 0).coerceAtLeast(0)
     val silent = flag(args.opt("silent"))
     val stamp = args.optLong("timestamp", 0).coerceAtLeast(0)
     return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, stamp)
+  }
+
+  /**
+   * What a notice calls a row that is a file, as the chat list does
+   * (protocol/model.ts mediaWord, in English as every notice of this
+   * backend is): "Picture", "Video", "Voice message", "Video message",
+   * "Sticker", the file's name, else "File"; several, "N attachments". Null
+   * for a row with no file.
+   */
+  fun mediaWord(message: JSONObject?): String? {
+    if (message == null || flag(message.opt("retracted"))) return null
+    val c = message.optJSONObject("content") ?: return null
+    if (flag(message.opt("sticker"))) return "Sticker"
+    if (c.optString("type") != "media") return null
+    val list = c.optJSONArray("attachments") ?: return null
+    if (list.length() == 0) return null
+    if (list.length() > 1) return "${list.length()} attachments"
+    val a = list.optJSONObject(0) ?: return "File"
+    val kind = a.optString("kind")
+    val mime = a.optString("mime")
+    return when {
+      kind == "voice" -> "Voice message"
+      kind == "video_note" -> "Video message"
+      a.optString("type") == "video" || mime.startsWith("video/") -> "Video"
+      a.optString("type") == "image" -> "Picture"
+      else -> a.optString("name").ifEmpty { "File" }
+    }
   }
 
   /** A bool of tacky's JSON wire: `true`, or 1 / "1" as an older backend wrote it. */

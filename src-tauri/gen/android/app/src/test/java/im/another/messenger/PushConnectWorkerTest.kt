@@ -150,6 +150,27 @@ class PushConnectWorkerTest {
     assertTrue(PushConnect.pending(app).isEmpty())
   }
 
+  @Test fun aPictureWithoutACaptionIsToldAsAPicture() {
+    pushFor("bob@x")
+    pushFor("cid@x")
+    val b = Backend()
+    val picture = JSONObject("{\"timestamp\":7,\"is_outgoing\":false,\"content\":{\"type\":\"media\",\"caption\":\"\",\"attachments\":[{\"type\":\"image\",\"mime\":\"image/jpeg\"}]}}")
+    b.events.addAll(
+      listOf(
+        connected(), catchup(false),
+        event("message", "New", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("message", picture)),
+        event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("body", "").put("unread", 1).put("timestamp", 7)),
+        event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "cid@x").put("body", "").put("unread", 1).put("timestamp", 8)),
+        catchup(true),
+      ),
+    )
+    b.install()
+    assertEquals(ListenableWorker.Result.success(), run())
+    assertEquals(listOf("Picture"), lines(chat("ann@x", "bob@x")!!))
+    // Nothing known of the row: still words, never a blank line.
+    assertEquals(listOf("Message"), lines(chat("ann@x", "cid@x")!!))
+  }
+
   /** A push for `jid` as PushServiceImpl handles it now: its summary shown at once, kept as shown. */
   private fun deliverFor(jid: String, count: Int = 1, ids: List<String> = emptyList()) {
     NativeFake.opened = JSONObject().put("acc", "ann@x").put("jid", jid).put("count", count).put("ids", JSONArray(ids)).toString()
