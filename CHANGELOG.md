@@ -14,6 +14,12 @@ new words: the end-to-end tests find controls by their English labels.
   every platform; it opens the forward picker for the message the
   picture, video or sound came in, and closes the viewer. Share stays
   in the message's menu.
+- Badges: a contact on another network shows only the network's badge
+  on their picture, no presence dot beside it, in the Forward and New
+  chat picker, the Contacts window and a room's members too, as the
+  chat list already did.
+- Badges: Telegram's paper plane fills more of its badge, as heavy as
+  the presence dot next to it.
 
 ## 0.8.0-rc5 — 2026-11-06
 

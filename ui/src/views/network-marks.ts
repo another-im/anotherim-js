@@ -11,12 +11,18 @@ import type { Network } from '../state/network-badge.js';
  * for any other gateway. Strokes are round and 1.6 units, as heavy as the
  * app's icons come out at that size. Where a mark has a hole (Discord's
  * eyes, Messenger's bolt) it is drawn in the disc's own colour, `--net`.
+ * The paper plane is the one mark that leaves its 2-unit margin: a thin
+ * shape, at the others' size it read lighter than the plain presence dot
+ * beside it (the user, 2026-11-06: "the telegram badge is not symmetrical
+ * with online status ... increase paper plane %"), so it spans about two
+ * thirds of the badge, its tips clear of the ring and its top one blunted,
+ * set a little left and down of the middle as Telegram's own icon sets it.
  */
 
 const hole = 'fill:var(--net);stroke:var(--net)';
 
 const marks: Record<Network, SVGTemplateResult> = {
-    telegram: svg`<path class="fill" d="M2.4 7.6 13.5 3.1l-2 9.9-3.4-2.5-1.7 1.7-.3-3 4.9-4.3-5.6 3.3Z"></path>`,
+    telegram: svg`<path class="fill" d="M0.8 8.3 13.6 3 14 3.4 11.7 14.7 7.6 11.7 5.6 13.8 5.2 10.2 11.1 5 4.4 9Z"></path>`,
     matrix: svg`<path d="M4.6 3H3v10h1.6M11.4 3H13v10h-1.6M5.9 11V6.6m0 1.2a1.05 1.05 0 0 1 2.1 0V11m0-3.2a1.05 1.05 0 0 1 2.1 0V11"></path>`,
     whatsapp: svg`<path d="M4.4 11.1A5 5 0 1 1 5.9 12.5L3 13.2Z"></path><path d="M6.3 6.2c.1 1.9 1.6 3.4 3.5 3.5"></path>`,
     signal: svg`<path d="M4.4 11.1A5 5 0 1 1 5.9 12.5L3 13.2Z" stroke-dasharray="2.1 1.3"></path>`,

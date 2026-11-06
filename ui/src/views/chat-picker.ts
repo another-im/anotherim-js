@@ -13,6 +13,7 @@ import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
 import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
 import { showStatusDots } from '../state/preferences.js';
+import { networkBadged, networkBadges } from '../state/network-badge.js';
 import { shareIn } from '../state/share-in.js';
 import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
 import { drafts } from '../state/drafts.js';
@@ -418,6 +419,7 @@ export class AimChatPicker extends LitElement {
     #resolver: AddressResolver | undefined;
     #unsubscribe: (() => void) | undefined;
     #offMarks: (() => void) | undefined;
+    #offBadges: (() => void) | undefined;
     /** Invite: the room, read for who is in it already and told the invitations. */
     #muc: MucRoom | undefined;
 
@@ -425,6 +427,8 @@ export class AimChatPicker extends LitElement {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
+        // A gateway's network learnt, or the dots and badges switched: whose row wears a dot.
+        this.#offBadges = networkBadges(this.store).subscribe(() => this.requestUpdate());
         if (this.mode === 'invite') {
             this.#muc = new MucRoom(this.store, this.account, this.room);
             this.#muc.subscribe(() => this.requestUpdate());
@@ -452,6 +456,8 @@ export class AimChatPicker extends LitElement {
             });
         }
         this.#unsubscribe?.();
+        this.#offBadges?.();
+        this.#offBadges = undefined;
         this.#resolver?.dispose();
         this.#resolver = undefined;
         this.#offMarks?.();
@@ -931,9 +937,7 @@ export class AimChatPicker extends LitElement {
                         .name=${r.name}
                         ?room=${r.groupchat}
                     ></aim-avatar>
-                    ${presenceTone(r.presence) && showStatusDots(this.store)
-                        ? html`<span class="dot dot--${presenceTone(r.presence)}" data-presence=${r.presence}></span>`
-                        : nothing}
+                    ${this.#dot(r)}
                 </span>
                 <span class="who">
                     <span class="name">${r.name}</span>
@@ -942,6 +946,18 @@ export class AimChatPicker extends LitElement {
                 <span class="picker-check">${icon('check', 14)}</span>
             </button>
         </li>`;
+    }
+
+    /**
+     * A person's presence dot on their picture, as the chat list draws it:
+     * none for one on another network, whose picture wears the network's
+     * badge in that corner instead (the user, 2026-11-06: "should be only
+     * 'telegram' badge like in the roster/chat list").
+     */
+    #dot(r: Row) {
+        const tone = presenceTone(r.presence);
+        if (!tone || !showStatusDots(this.store) || networkBadged(this.store, r.acc, r.jid)) return nothing;
+        return html`<span class="dot dot--${tone}" data-presence=${r.presence}></span>`;
     }
 
     /** Invite: someone outside the roster, by an address asked for in a dialog. */
