@@ -4,6 +4,7 @@ import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { attachment } from '../src/protocol/mock/fixtures.js';
 import { PAGE } from '../src/state/media.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import type { AimMediaBrowser } from '../src/views/media-browser.js';
 import '../src/views/media-browser.js';
 import { calls, overlaysFor, rig, sheetEl, tick, until, type Rig } from './views2-cov-helpers.js';
@@ -59,13 +60,13 @@ function row(ts: number, over: Parameters<typeof attachment>[0]): Message {
     } as Message;
 }
 
-async function opened(r: Rig, tab?: string): Promise<{ el: AimMediaBrowser; root: ShadowRoot }> {
+async function opened(r: Rig, tab?: string): Promise<{ el: AimMediaBrowser; root: ShadowRoot; overlays: Awaited<ReturnType<typeof overlaysFor>> }> {
     const overlays = await overlaysFor(r.store);
     r.store.ui.open('media-browser', { acc: r.acc, jid: MIRA, name: 'Mira', ...(tab ? { tab } : {}) });
     const el = await sheetEl<AimMediaBrowser>(overlays, 'aim-media-browser');
     await tick(20);
     await el.updateComplete;
-    return { el, root: el.shadowRoot! };
+    return { el, root: el.shadowRoot!, overlays };
 }
 
 describe('the media list', () => {
@@ -163,6 +164,26 @@ describe('a row and a cell', () => {
         expect(r.store.ui.state.toast).toBe('Saved to /home/ann/pond.jpg.');
         menu.items[1]!.run();
         await until(() => r.store.state.openChat === MIRA);
+        await r.stop();
+    });
+
+    it("a picture's cell opens the viewer, whose Forward is the picker for its message (the user, 2026-11-06)", async () => {
+        const r = await rig();
+        const pond = row(5_000, { url: 'https://x/pond.jpg', type: 'image', name: 'pond.jpg', mime: 'image/jpeg', size: 9 });
+        r.answer('message', 'media', () => [pond]);
+        const { root, overlays } = await opened(r);
+        root.querySelector<HTMLButtonElement>('.cell')!.click();
+        await until(() => r.store.ui.state.sheets.some((x) => x.kind === 'media-viewer'));
+        const sheet = r.store.ui.state.sheets.find((x) => x.kind === 'media-viewer')!;
+        const items = (sheet.props as { items: Array<{ source?: { acc: string; chat: string; message: Message } }> }).items;
+        expect(items).toHaveLength(1);
+        expect(items[0]!.source).toMatchObject({ acc: r.acc, chat: MIRA, message: { timestamp: 5_000 } });
+        const viewer = await sheetEl<HTMLElement>(overlays, 'aim-media-viewer');
+        await until(() => !!viewer.shadowRoot?.querySelector('.tool.forward'));
+        viewer.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!.click();
+        await until(() => r.store.ui.state.sheets.some((x) => x.kind === 'forward'));
+        expect(r.store.ui.state.sheets.some((x) => x.kind === 'media-viewer')).toBe(false);
+        expect(r.store.ui.state.sheets.find((x) => x.kind === 'forward')!.props).toMatchObject({ acc: r.acc, chat: MIRA, messageKey: keyOf(pond) });
         await r.stop();
     });
 

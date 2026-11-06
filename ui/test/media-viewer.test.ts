@@ -2,6 +2,7 @@
 import { traceSink } from '../src/trace.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment, Message, Transfer } from '../src/protocol/model.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { Attachments } from '../src/state/attachments.js';
 import type { TackyApi } from '../src/protocol/api.js';
@@ -20,6 +21,7 @@ import '../src/views/message-row.js';
 import '../src/views/media-viewer.js';
 
 const CHAT = 'pavel@another.im';
+const ACC = 'ann@another.im';
 const base: Message = HISTORY[CHAT]![0]!;
 
 function withAttachment(ts: number, over: Partial<Attachment> & Pick<Attachment, 'url'>): Message {
@@ -46,8 +48,10 @@ function fakeStore(messages: Message[] = []) {
     const closed: string[] = [];
     const saved: string[] = [];
     const store = {
-        state: { messages, openChat: CHAT },
+        state: { messages, openChat: CHAT, activeAccount: ACC, chats: [] as Array<{ acc: string; jid: string; kind: string }>, transfers: {} },
         ui: new Ui(),
+        /* `authors` for the forward bar's author: no names known. */
+        feature: () => ({ names: () => ({}) }),
         openAttachment: vi.fn(async (url: string) => {
             const src = `blob:${++n}:${url}`;
             opened.push(src);
@@ -439,8 +443,14 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
     });
 
     it('the bottom band: the name over author · date · size, the counter after them, the tools at the right in order', async () => {
-        const store = Object.assign(fakeStore().store, { canShareFiles: true });
-        const items = photos(12).map((p) => ({ ...p, author: 'You', ts: Date.UTC(2026, 9, 25, 12, 0) * 1000, size: 2.4 * 1024 * 1024 }));
+        const { store } = fakeStore();
+        const items = photos(12).map((p) => ({
+            ...p,
+            author: 'You',
+            ts: Date.UTC(2026, 9, 25, 12, 0) * 1000,
+            size: 2.4 * 1024 * 1024,
+            source: { acc: ACC, chat: CHAT, message: PHOTO },
+        }));
         const el = await mountViewer(store, items, 2);
         const root = el.shadowRoot!;
         const band = root.querySelector('.band')!;
@@ -451,7 +461,7 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
         expect(meta).toMatch(/^You · .*25.*, \d{1,2}:\d{2}.* · 2\.4 MB$/);
         expect(info.querySelector('.file + .pos')!.textContent).toBe('3 of 12');
         const tools = [...band.querySelectorAll('.tools button')].map((b) => b.classList[1]);
-        expect(tools.filter((c) => c !== 'fs')).toEqual(['zoom-out', 'pct', 'zoom-in', 'share', 'copy', 'save']);
+        expect(tools.filter((c) => c !== 'fs')).toEqual(['zoom-out', 'pct', 'zoom-in', 'forward', 'copy', 'save']);
         expect(band.lastElementChild!.classList.contains('tools')).toBe(true);
     });
 
@@ -785,7 +795,7 @@ describe('the media viewer: what it will not show', () => {
     });
 });
 
-describe('the media viewer in the Android app: Save and Share', () => {
+describe('the media viewer in the Android app: Save', () => {
     /** The fake store with the Android app's two doors, each recorded. */
     function androidStore(messages: Message[] = []) {
         const base = fakeStore(messages);
@@ -806,13 +816,14 @@ describe('the media viewer in the Android app: Save and Share', () => {
         return { store, shared, savedWith, toasts };
     }
 
-    it('offers Save and Share beside each other, and Save puts the file in Downloads', async () => {
+    it('offers Save and Forward, no Share (the user, 2026-11-06), and Save puts the file in Downloads', async () => {
         fakeFileShell();
         const { store, savedWith, toasts } = androidStore();
-        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT, ACC), 0);
         const root = el.shadowRoot!;
         expect(root.querySelector('.tool.save')).not.toBeNull();
-        expect(root.querySelector('.tool.share')).not.toBeNull();
+        expect(root.querySelector('.tool.forward')).not.toBeNull();
+        expect(root.querySelector('.share')).toBeNull();
         // Full screen stays off in the Android app.
         expect(root.querySelector('.fs')).toBeNull();
         expect(root.querySelector('video')!.getAttribute('controlslist')).toBe('nofullscreen');
@@ -822,52 +833,89 @@ describe('the media viewer in the Android app: Save and Share', () => {
         expect(toasts).toEqual(['Saved to Downloads']);
     });
 
-    it('Share hands the item to the share sheet and says nothing when it went', async () => {
-        fakeFileShell();
-        const { store, shared, toasts } = androidStore();
-        const el = await mountViewer(store, viewerItemsOf([PHOTO, CLIP], CHAT), 1);
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.share')!.click();
-        await settle();
-        expect(shared).toEqual([['https://x/b.mp4', 'b.mp4', 'video/mp4']]);
-        expect(toasts).toEqual([]);
-    });
-
-    it('says a file is too large rather than that it failed, for Save and for Share', async () => {
+    it('says a file is too large rather than that it failed', async () => {
         fakeFileShell();
         const { store, toasts } = androidStore();
         store.saveAttachment.mockRejectedValueOnce(new FileTooLarge());
-        store.shareAttachment.mockRejectedValueOnce(new FileTooLarge());
         const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.save')!.click();
         await settle();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.share')!.click();
-        await settle();
-        expect(toasts).toEqual(['This file is too large to save from here.', 'This file is too large to share from here.']);
+        expect(toasts).toEqual(['This file is too large to save from here.']);
     });
 
-    it('says when the shell could not save or share', async () => {
+    it('says when the shell could not save', async () => {
         fakeFileShell();
         const { store, toasts } = androidStore();
         store.saveAttachment.mockRejectedValueOnce(new Error('Downloads refused the file'));
-        store.shareAttachment.mockRejectedValueOnce(new Error('the window did not answer'));
         const el = await mountViewer(store, viewerItemsOf([PHOTO], CHAT), 0);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.save')!.click();
         await settle();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.share')!.click();
-        await settle();
-        expect(toasts).toEqual(['Could not save the file.', 'Could not share the file.']);
+        expect(toasts).toEqual(['Could not save the file.']);
     });
 
-    it('offers Save and Share on a file it cannot show, too', async () => {
+    it('offers Save and Forward on a file it cannot show, too, and never the share sheet', async () => {
         fakeFileShell();
         const { store, shared } = androidStore();
         const odd = withAttachment(5_000_000, { url: 'https://x/e.svg', type: 'image', name: 'e.svg', mime: 'image/svg+xml' });
-        const el = await mountViewer(store, viewerItemsOf([odd], CHAT), 0);
+        const el = await mountViewer(store, viewerItemsOf([odd], CHAT, ACC), 0);
         const notice = el.shadowRoot!.querySelector('.notice.unsupported')!;
         expect(notice.querySelector('.btn.save')).not.toBeNull();
-        notice.querySelector<HTMLButtonElement>('.btn.share')!.click();
+        expect(notice.querySelector('.btn.share')).toBeNull();
+        notice.querySelector<HTMLButtonElement>('.btn.forward')!.click();
         await settle();
-        expect(shared).toEqual([['https://x/e.svg', 'e.svg', 'image/svg+xml']]);
+        expect(shared).toEqual([]);
+        expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['forward']);
+        expect(store.ui.state.sheets[0]!.props).toMatchObject({ acc: ACC, chat: CHAT, messageKey: keyOf(odd) });
+    });
+});
+
+describe('the media viewer: Forward', () => {
+    it('on every platform: the forward picker for the message the item came in, the viewer closed first', async () => {
+        const { store } = fakeStore();
+        const items = viewerItemsOf([PHOTO, CLIP, SONG], CHAT, ACC);
+        store.ui.open('media-viewer', { items, index: 1 });
+        const el = await mountViewer(store, items, 1);
+        const tool = el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!;
+        expect(tool.title).toBe('Forward…');
+        tool.click();
+        const sheets = store.ui.state.sheets;
+        expect(sheets.map((x) => x.kind)).toEqual(['forward']);
+        expect(sheets[0]!.props).toMatchObject({ acc: ACC, chat: CHAT, messageKey: keyOf(CLIP), encryptedFiles: 0 });
+        expect((sheets[0]!.props as { preview: { thumb: string } }).preview.thumb).toBe('data:image/webp;base64,UklGRg==');
+    });
+
+    it('counts an encrypted file, for the question a plain target asks', async () => {
+        const { store } = fakeStore();
+        const sealed = withAttachment(6_000_000, { url: 'aesgcm://x/f.jpg#00', type: 'image', name: 'f.jpg', mime: 'image/jpeg' });
+        const el = await mountViewer(store, viewerItemsOf([sealed], CHAT, ACC), 0);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!.click();
+        expect(store.ui.state.sheets[0]!.props).toMatchObject({ messageKey: keyOf(sealed), encryptedFiles: 1 });
+    });
+
+    it('not for an item shown without its message, a retracted one, or out of a secret chat', async () => {
+        const { store } = fakeStore();
+        let el = await mountViewer(store, viewerItemsOf([PHOTO], CHAT), 0);
+        expect(el.shadowRoot!.querySelector('.tool.forward')).toBeNull();
+        el.remove();
+        el = await mountViewer(store, viewerItemsOf([{ ...PHOTO, retracted: true } as Message], CHAT, ACC), 0);
+        expect(el.shadowRoot!.querySelector('.tool.forward')).toBeNull();
+        el.remove();
+        for (const kind of ['secret', 'mtproto'] as const) {
+            store.state.chats = [{ acc: ACC, jid: CHAT, kind } as unknown as (typeof store.state.chats)[number]];
+            el = await mountViewer(store, viewerItemsOf([PHOTO], CHAT, ACC), 0);
+            expect(el.shadowRoot!.querySelector('.tool.forward')).toBeNull();
+            el.remove();
+        }
+    });
+
+    it("a bubble's tap gives the items the open chat's account", () => {
+        const { store } = fakeStore([PHOTO, CLIP]);
+        expect(viewAttachment(store, 'https://x/b.mp4', 'video/mp4', 'video')).toBe(true);
+        const items = (store.ui.state.sheets[0]!.props as { items: ViewerItem[] }).items;
+        expect(items.map((i) => i.source)).toEqual([
+            { acc: ACC, chat: CHAT, message: PHOTO },
+            { acc: ACC, chat: CHAT, message: CLIP },
+        ]);
     });
 });
 
