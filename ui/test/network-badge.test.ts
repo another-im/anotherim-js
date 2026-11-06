@@ -310,7 +310,7 @@ describe('the badge in place of the dot beyond the chat list', () => {
     it('draws no dot on an online Telegram contact in the Forward and New chat picker, and keeps an XMPP one', async () => {
         await import('../src/views/chat-picker.js');
         const { store } = await withGateways(ROWS);
-        const el = document.createElement('aim-chat-picker') as HTMLElement & Record<string, unknown> & { updateComplete: Promise<unknown> };
+        const el = document.createElement('aim-chat-picker');
         Object.assign(el, { mode: 'forward', store, acc: ACC, chat: 'carl@another.im', messageKey: '@1' });
         document.body.appendChild(el);
         await el.updateComplete;
@@ -335,7 +335,7 @@ describe('the badge in place of the dot beyond the chat list', () => {
     it('draws the dot once the gateway turns out to be no network of ours, and drops it when it is one', async () => {
         await import('../src/views/chat-picker.js');
         const { store } = await seededStore({ [ACC]: ROWS });
-        const el = document.createElement('aim-chat-picker') as HTMLElement & Record<string, unknown> & { updateComplete: Promise<unknown> };
+        const el = document.createElement('aim-chat-picker');
         Object.assign(el, { mode: 'forward', store, acc: ACC, chat: 'carl@another.im', messageKey: '@1' });
         document.body.appendChild(el);
         await el.updateComplete;
@@ -358,7 +358,7 @@ describe('the badge in place of the dot beyond the chat list', () => {
             { jid: BOB, name: 'Bob', groups: [], subscription: 'both', approved: true },
         ] as never;
         vi.spyOn(store.api, 'rosterGet').mockResolvedValue(roster);
-        const el = document.createElement('aim-contacts-sheet') as HTMLElement & Record<string, unknown> & { updateComplete: Promise<unknown> };
+        const el = document.createElement('aim-contacts-sheet');
         Object.assign(el, { store, acc: ACC });
         document.body.appendChild(el);
         for (let i = 0; i < 3; i++) await flush();
@@ -377,7 +377,7 @@ describe('the badge in place of the dot beyond the chat list', () => {
         const occ = (nick: string, jid = '') => ({ nick, jid, role: 'participant', affiliation: 'none', show: '', status: '', caps: { ...NONE } });
         const mount = async (room: string, people: unknown[]) => {
             transport.sent = [];
-            const el = document.createElement('aim-muc-details') as HTMLElement & Record<string, unknown> & { updateComplete: Promise<unknown> };
+            const el = document.createElement('aim-muc-details');
             Object.assign(el, { store, acc: ACC, jid: room, people: true });
             document.body.appendChild(el);
             await el.updateComplete;
