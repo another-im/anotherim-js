@@ -445,10 +445,14 @@ export class AimChatPicker extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        // Dropped once it is gone for good, not when a redraw moves it.
+        // Dropped once it is gone for good, not when a redraw moves it nor
+        // while its sheet is still open behind something drawn over the app
+        // (the storage gate as the messages close: it comes back with them).
         if (this.mode === 'share' && !this.#shared) {
             queueMicrotask(() => {
-                if (!this.isConnected && !this.#shared) shareIn(this.store)?.cancel(this.share);
+                if (this.isConnected || this.#shared) return;
+                if (this.store.ui.state.sheets.some((s) => s.kind === 'share-to' && s.props.id === this.share)) return;
+                shareIn(this.store)?.cancel(this.share);
             });
         }
         this.#unsubscribe?.();

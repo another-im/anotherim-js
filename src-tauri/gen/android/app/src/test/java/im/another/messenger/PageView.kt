@@ -38,6 +38,8 @@ class PageView(context: Context) : WebView(context) {
 
 /** MainActivity up, with the page made and handed to it as wry does; the bridge it put in the page. */
 class Shell(intent: Intent? = null, client: WebViewClient? = null) {
+  // A test's shares are its own: the inbox is the process's (ShareInbox.of).
+  private val fresh = ShareInbox.forget()
   val controller: ActivityController<MainActivity> = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
   val activity: MainActivity get() = controller.get()
   val page = PageView(activity)

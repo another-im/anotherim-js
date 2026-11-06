@@ -16,7 +16,8 @@ import org.json.JSONObject
  * content:// URIs, one or many). The files are copied at once into
  * cache/incoming/<share id>/, each under its index, while the sender's
  * read grant holds; the page is told a share waits (`__anotherShare`),
- * takes its description once (`takeShare`: `{id, text, subject, files:
+ * takes its description (`takeShare`, the same one until the page settles
+ * it: `shareTaken`, `discard`; [waiting]: `{id, text, subject, files:
  * [{path, name, mime, size, preview?, thumb?, duration?}], skipped}`) and
  * never reads the bytes: the composer's tray holds each file by its path,
  * drawn from the small pictures made here (`describe`, ShareThumbs), and
@@ -39,7 +40,7 @@ import org.json.JSONObject
  * MainActivity reads the intent and opens the streams.
  */
 class ShareInbox(
-  private val cacheDir: File,
+  val cacheDir: File,
   private val maxFiles: Int = MAX_FILES,
   private val maxBytes: Long = MAX_BYTES,
 ) {
@@ -94,6 +95,37 @@ class ShareInbox(
 
   /** The shares copied in and not yet discarded, by id. */
   private val live = HashMap<String, Share>()
+
+  /**
+   * The share the page has not settled yet: handed out by every [waiting]
+   * until the page says a chat took it ([taken]) or it was dropped
+   * ([discard]). A page that took it and then reloaded before the picker
+   * came up -- the phone's lock closing the messages reloads the page as
+   * the app comes to the front with the share (DeviceLock.kt,
+   * ui/src/state/device-lock.ts), a renderer gone -- gets it again (the
+   * user, 2026-11-06: "if we select 'share with' ... 'another.im' - i
+   * expect our app to be opened with contact selector, however it just
+   * opens"): a share handed out once and forgotten went with that page.
+   */
+  private var pending: Share? = null
+
+  /** [share] waits for the page; one it never settled gives way, its copies removed. */
+  @Synchronized
+  fun offer(share: Share) {
+    val was = pending
+    pending = share
+    if (was != null && was.id != share.id) discard(was.id)
+  }
+
+  /** The share waiting for the page, if any; it stays until [taken] or [discard]. */
+  @Synchronized
+  fun waiting(): Share? = pending
+
+  /** The page put share [id] into a chat: no longer handed out; its copies stay till [discard]. */
+  @Synchronized
+  fun taken(id: String) {
+    if (pending?.id == id) pending = null
+  }
 
   private val root: File get() = File(cacheDir, INCOMING_DIR)
 
@@ -156,6 +188,7 @@ class ShareInbox(
   /** A share's copies removed: sent or dropped from the tray, cancelled, or replaced before the page took it. */
   @Synchronized
   fun discard(id: String) {
+    if (pending?.id == id) pending = null
     if (live.remove(id) == null) return
     File(root, id).deleteRecursively()
   }
@@ -177,6 +210,23 @@ class ShareInbox(
   }
 
   companion object {
+    private var shared: ShareInbox? = null
+
+    /**
+     * The process's inbox for [cacheDir]: one for every window of the
+     * process, so a share waiting for the page outlives an activity
+     * recreated under it (a renderer gone, a fresh window).
+     */
+    @Synchronized
+    fun of(cacheDir: File): ShareInbox =
+      shared?.takeIf { it.cacheDir == cacheDir } ?: ShareInbox(cacheDir).also { shared = it }
+
+    /** A fresh process's inbox from the next [of] on (src/test, one per test). */
+    @Synchronized
+    internal fun forget() {
+      shared = null
+    }
+
     const val ACTION_SEND = "android.intent.action.SEND"
     const val ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
 

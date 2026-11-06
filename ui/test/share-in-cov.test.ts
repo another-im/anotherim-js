@@ -43,6 +43,7 @@ describe('a share from another app', () => {
         const discarded: string[] = [];
         const shell: ShareShell = {
             takeShare: () => '',
+            shareTaken: () => undefined,
             shareDiscard: (id) => void discarded.push(id),
         };
         const inbox = new ShareIn(store, shell);
@@ -61,6 +62,7 @@ describe('a share from another app', () => {
         const { store } = await seededStore({ [ACC]: [] });
         const inbox = new ShareIn(store, {
             takeShare: () => '',
+            shareTaken: () => undefined,
             shareDiscard: () => {
                 throw new Error('bridge gone');
             },
