@@ -1386,7 +1386,7 @@ export class AimSignInCard extends LitElement {
                           ?disabled=${busy || reg.state === 'registered' || !this.formComplete}
                           @click=${() => this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.submit()}
                       >
-                          ${reg.state === 'submitting' ? t('Creating…') : t('Create account')}
+                          ${reg.sending ? t('Creating…') : t('Create account')}
                       </button>
                       ${reg.state === 'registered' && this.pending ? html`<p class="status" role="status">${this.#connecting()}</p>` : nothing}
                       <button type="button" class="disclosure refresh" ?disabled=${busy} @click=${() => reg.retry(this.#answers())}>
@@ -1402,7 +1402,7 @@ export class AimSignInCard extends LitElement {
         const pow = reg.challenge === 'pow';
         return html`${pow
                 ? html`<p class="status pow-note">
-                      ${reg.state === 'submitting'
+                      ${reg.sending
                           ? t('Your device is solving the server’s proof of work…')
                           : t('Your device proves you are not a robot with a short calculation when you create the account; there is nothing to read or type.')}
                   </p>`
