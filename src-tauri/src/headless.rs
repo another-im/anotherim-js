@@ -21,6 +21,17 @@
 //! without stopping it: the activity gets a backend whose sessions are
 //! already up. `stop` destroys under the lock, so a setup that comes during
 //! a stop waits for the store to close and then makes its own.
+//!
+//! # Started early by the activity
+//!
+//! A cold start of the app spends most of its first seconds in the
+//! backend's own start (the interpreter and its packages), which the page
+//! then waits for. MainActivity therefore starts the backend here at the
+//! top of its `onCreate` (`startEarly`), on a thread of its own, so that
+//! start runs while Tauri builds the app and the WebView loads the page,
+//! and the setup adopts it as it would a push's. Until it is up, `adopt`
+//! waits for it rather than make a second; what it said meanwhile (there
+//! is no job polling it) goes to the page with the rest.
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,13 +62,28 @@ static ARRIVED: Condvar = Condvar::new();
 /// its stop without a timer.
 static WOKEN: AtomicBool = AtomicBool::new(false);
 
+/// An early start under way (`start_early`), for `adopt` to wait for, and
+/// whether the backend in the slot was started early (its queued frames
+/// are the page's: nobody polls them).
+static EARLY: Mutex<Early> = Mutex::new(Early { pending: false, started: false });
+static EARLY_DONE: Condvar = Condvar::new();
+
+struct Early {
+    pending: bool,
+    started: bool,
+}
+
+/// How long `adopt` waits for an early start: a backend's start, with room
+/// for a slow phone; past it the app makes its own (which the profile lock
+/// refuses only if the early one did come up after all).
+const EARLY_WAIT: Duration = Duration::from_secs(30);
+
 /// A job that stops polling (stopped by the system mid-run) must not let
 /// the queue grow for as long as the backend lives: past this many, the
 /// oldest go.
 const FRAMES_MAX: usize = 4096;
 
-fn queue(frame: &str) {
-    let mut frames = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+fn queue_in(frames: &mut VecDeque<String>, frame: &str) {
     if frames.len() >= FRAMES_MAX {
         frames.pop_front();
     }
@@ -72,10 +98,13 @@ fn on_frame(frame: &str) {
     if crate::app::shell_takes(frame) {
         return;
     }
+    // Under the queue's lock, which `adopt` holds while it hands the queued
+    // frames on: a frame never overtakes one queued before it.
+    let mut frames = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
     if ADOPTED.load(Ordering::SeqCst) {
         crate::app::to_page(frame);
     } else {
-        queue(frame);
+        queue_in(&mut frames, frame);
     }
 }
 
@@ -95,14 +124,67 @@ fn start(app_data: PathBuf, app_cache: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
+/// The activity's start, before Tauri's: the backend started on a thread
+/// of its own, marked pending first so the setup's `adopt` waits for it.
+/// False when none was started (one runs, or the app's own is up).
+fn start_early(app_data: PathBuf, app_cache: PathBuf) -> bool {
+    {
+        let slot = SLOT.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() || ADOPTED.load(Ordering::SeqCst) || crate::app::app_up() {
+            return false;
+        }
+        let mut early = EARLY.lock().unwrap_or_else(|e| e.into_inner());
+        if early.pending {
+            return false;
+        }
+        early.pending = true;
+        early.started = false;
+    }
+    let spawned = std::thread::Builder::new().name("anotherim-early".to_owned()).spawn(move || {
+        let started = match start(app_data, app_cache) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("anotherim: the early backend did not start: {e}");
+                false
+            }
+        };
+        let mut early = EARLY.lock().unwrap_or_else(|e| e.into_inner());
+        early.pending = false;
+        early.started = started;
+        EARLY_DONE.notify_all();
+    });
+    if spawned.is_err() {
+        let mut early = EARLY.lock().unwrap_or_else(|e| e.into_inner());
+        early.pending = false;
+        EARLY_DONE.notify_all();
+        return false;
+    }
+    true
+}
+
 /// The app's setup, on Android: the headless backend, if one runs, now the
 /// app's. Called after the app has published its handle, so frames that
-/// arrive from here on have a page route to take.
+/// arrive from here on have a page route to take. An early start still
+/// under way is waited for (EARLY_WAIT at most); the frames it queued go
+/// to the page, a push job's (which it polled) do not.
 pub fn adopt() -> Option<Tacky> {
+    let early = {
+        let guard = EARLY.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut guard, _) = EARLY_DONE
+            .wait_timeout_while(guard, EARLY_WAIT, |e| e.pending)
+            .unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut guard.started, false)
+    };
     let mut slot = SLOT.lock().unwrap_or_else(|e| e.into_inner());
     let tacky = slot.take()?;
+    let mut frames = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
     ADOPTED.store(true, Ordering::SeqCst);
-    FRAMES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    for frame in frames.drain(..) {
+        if early {
+            crate::app::to_page(&frame);
+        }
+    }
+    drop(frames);
     ARRIVED.notify_all();
     Some(tacky)
 }
@@ -155,6 +237,14 @@ pub extern "system" fn Java_im_another_messenger_HeadlessBackend_start(mut env: 
         Err(e) => e,
     };
     ret(&env, out)
+}
+
+/// Start the backend early, for the activity being created (see "Started
+/// early by the activity"): true when a start is under way.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_startEarly(mut env: JNIEnv, _this: JObject, data: JString, cache: JString) -> jboolean {
+    let (data, cache) = (string(&mut env, &data), string(&mut env, &cache));
+    flag(start_early(PathBuf::from(data), PathBuf::from(cache)))
 }
 
 /// One frame to the headless backend; false when none runs or the frame

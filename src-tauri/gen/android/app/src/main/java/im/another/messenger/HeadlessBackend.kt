@@ -30,6 +30,13 @@ object HeadlessBackend {
   /** Start over the app's `dataDir` and `cacheDir`: "" when it started, else why not. */
   external fun start(dataDir: String, cacheDir: String): String
 
+  /**
+   * Start it on a thread of its own for the activity being created, before
+   * Tauri's setup, which then adopts it (headless.rs, "Started early by the
+   * activity"): true when a start is under way.
+   */
+  external fun startEarly(dataDir: String, cacheDir: String): Boolean
+
   /** One frame (`["module","method",{args},token]`); false when none runs. */
   external fun send(frame: String): Boolean
 
