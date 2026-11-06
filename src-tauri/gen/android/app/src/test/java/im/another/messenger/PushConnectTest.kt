@@ -180,6 +180,28 @@ class PushConnectTest {
     assertNull(PushConnect.notice(notify("""{"acc":"a","body":"x"}"""), chats, emptyMap(), t0))
   }
 
+  @Test fun aFileWithoutACaptionSaysWhatItIsAndNothingIsNeverBlank() {
+    fun row(json: String) = JSONObject(json)
+    fun one(att: String) = row("""{"content":{"type":"media","caption":"","attachments":[$att]}}""")
+    assertEquals("Picture", PushConnect.mediaWord(one("""{"type":"image","mime":"image/jpeg","name":"cat.jpg"}""")))
+    assertEquals("Video", PushConnect.mediaWord(one("""{"type":"file","mime":"video/mp4","name":"clip.mp4"}""")))
+    assertEquals("Voice message", PushConnect.mediaWord(one("""{"type":"file","kind":"voice","mime":"audio/ogg","name":"rec.ogg"}""")))
+    assertEquals("Video message", PushConnect.mediaWord(one("""{"type":"video","kind":"video_note","mime":"video/mp4"}""")))
+    assertEquals("plan.pdf", PushConnect.mediaWord(one("""{"type":"file","mime":"application/pdf","name":"plan.pdf"}""")))
+    assertEquals("File", PushConnect.mediaWord(one("""{"type":"file"}""")))
+    assertEquals("2 attachments", PushConnect.mediaWord(one("""{"type":"image"},{"type":"image"}""")))
+    assertEquals("Sticker", PushConnect.mediaWord(row("""{"sticker":1,"content":{"type":"media","caption":"","attachments":[{"type":"image"}]}}""")))
+    assertNull(PushConnect.mediaWord(row("""{"content":{"type":"text","body":"hi"}}""")))
+    assertNull(PushConnect.mediaWord(row("""{"retracted":true,"content":{"type":"media","attachments":[{"type":"image"}]}}""")))
+    assertNull(PushConnect.mediaWord(null))
+    // The notice: its caption when tacky gave one, else the row's word, else "Message".
+    val blank = notify("""{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":""}""")
+    assertEquals("mira: Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.body)
+    assertEquals("Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.text)
+    assertEquals("mira: Message", PushConnect.notice(blank, chats, emptyMap(), t0)!!.body)
+    assertEquals("the pond", PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"the pond"}"""), chats, emptyMap(), t0, "Picture")!!.body)
+  }
+
   @Test fun ourMuteListKeepsANoticeQuietAsThePageDoes() {
     val rules = PushMutes.parse(
       """[{"jid":"team@rooms.example.org","until":"","mentions":true},
