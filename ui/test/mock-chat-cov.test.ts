@@ -105,6 +105,17 @@ describe('a forward', () => {
         expect(rig.seen('message', 'New')).toHaveLength(1);
     });
 
+    it('forwards a forward under its original author and date, not the forwarder', async () => {
+        const theirs = (await history()).find((m) => !m.is_outgoing)!;
+        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: theirs.timestamp, to: 'mira@example.org' });
+        const first = (await history('mira@example.org')).at(-1)!;
+        await rig.call('message', 'forward', { acc, chat: 'mira@example.org', timestamp: first.timestamp, to: 'new@example.org' });
+        expect(rig.seen('message', 'New')[1]).toMatchObject({
+            jid: 'new@example.org',
+            message: { forward_author: 'Pavel', forward_from: PAVEL, forward_date: Math.floor(theirs.timestamp / 1_000_000) },
+        });
+    });
+
     it('names a room\'s occupant by their nick in the room\'s messages', async () => {
         await expect(rig.call('author', 'get', { acc, chat: 'tacky@conference.another.im' })).resolves.toMatchObject({
             'tacky@conference.another.im/reed': 'reed',

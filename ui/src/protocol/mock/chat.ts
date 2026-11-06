@@ -293,6 +293,10 @@ mockHandler('message.forward', (args, ctx) => {
     const to = String(args.to ?? '');
     if (!m || !to) return null;
     const timestamp = nowUs();
+    // A forward of a forward goes on under the original's header, as
+    // tacky's does: its author, its date and where it is kept.
+    const again = !!(m.forward_author || m.forward_from);
+    const from = m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!;
     const copy: Message = {
         timestamp,
         is_outgoing: true,
@@ -304,9 +308,10 @@ mockHandler('message.forward', (args, ctx) => {
         server_status: '',
         // As tacky flattens the header: the roster name when it has one,
         // else the JID again, with the JID on its own beside it.
-        forward_author: forwardName(m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!),
-        forward_from: m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!,
-        forward_date: Math.floor(m.timestamp / 1_000_000),
+        forward_author: again ? m.forward_author || m.forward_from || '' : forwardName(from),
+        forward_from: again ? m.forward_from ?? '' : from,
+        forward_date: again && m.forward_date ? m.forward_date : Math.floor(m.timestamp / 1_000_000),
+        ...(again && m.forward_chat && m.forward_timestamp ? { forward_chat: m.forward_chat, forward_timestamp: m.forward_timestamp } : {}),
         content: m.content,
     };
     (ctx.history[to] ??= []).push(copy);
