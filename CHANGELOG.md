@@ -11,6 +11,10 @@ new words: the end-to-end tests find controls by their English labels.
 - Addresses: an address typed with capitals is the same account or
   chat as its lowercase spelling (RFC 7622); nothing in the app
   depends on the case any more.
+- Rooms: after you change your nick in a room on one device, your
+  other devices show those messages as yours, not as another member's,
+  unread; and they take the new nick too (with the libtacky that
+  carries it).
 
 ## 0.8.0-rc4 — 2026-11-05
 
