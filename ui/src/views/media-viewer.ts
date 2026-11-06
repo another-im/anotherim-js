@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { keyOf } from '../protocol/message-key.js';
 import { report } from '../trace.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
@@ -93,7 +94,7 @@ export function viewerItemsOf(messages: readonly Message[], chat: string): Viewe
     for (const m of messages) {
         if (m.sticker) continue;
         messageAttachments(m).forEach((a, i) => {
-            const item = viewerItem(m, a, chat, `${m.timestamp}:${i}`);
+            const item = viewerItem(m, a, chat, `${keyOf(m)}:${i}`);
             if (item) out.push(item);
         });
     }

@@ -356,13 +356,14 @@ export class AimChatPicker extends LitElement {
 
     /** Forward: the chat the message is in, and the message. */
     @property({ type: String }) chat = '';
-    @property({ type: Number }) timestamp = 0;
+    /** Its key (`message-key.ts`). */
+    @property({ type: String }) messageKey = '';
     /**
-     * Forward of a selection: every message picked, oldest first, each sent
-     * as a forward of its own to each chat ticked (as Dino forwards a
-     * multi-selection). Empty for the one `timestamp`.
+     * Forward of a selection: every message picked (their keys), oldest
+     * first, each sent as a forward of its own to each chat ticked (as Dino
+     * forwards a multi-selection). Empty for the one `messageKey`.
      */
-    @property({ attribute: false }) timestamps: number[] = [];
+    @property({ attribute: false }) keys: string[] = [];
     /**
      * Forward: how many of the messages carry a file that came encrypted
      * (an `aesgcm://` share, state/forward.ts). Going into a chat that is
@@ -1148,7 +1149,7 @@ export class AimChatPicker extends LitElement {
      * to each chat in list order; then close.
      */
     #forwardTo(targets: Row[]) {
-        const all = this.timestamps.length ? this.timestamps : [this.timestamp];
+        const all = this.keys.length ? this.keys : [this.messageKey];
         if (targets.length === 1) {
             this.#pend(targets[0]!, all);
             return;
@@ -1158,7 +1159,7 @@ export class AimChatPicker extends LitElement {
     }
 
     /** The one chat picked: the forward goes over its composer, and the chat opens (a left room is joined). */
-    #pend(r: Row, all: number[]) {
+    #pend(r: Row, all: string[]) {
         const preview = this.preview ?? { author: '', body: tn('{n} message', '{n} messages', all.length), kind: '' as const, thumb: '' };
         drafts(this.store).forward(this.acc, r.jid, this.chat, all, preview);
         void (r.groupchat ? openRoom(this.store, this.acc, r.jid) : this.#openOn(this.acc, r.jid));
@@ -1244,8 +1245,8 @@ registerDialog(
         .store=${store}
         .acc=${String(props.acc ?? '')}
         .chat=${String(props.chat ?? '')}
-        .timestamp=${Number(props.timestamp ?? 0)}
-        .timestamps=${Array.isArray(props.timestamps) ? (props.timestamps as unknown[]).map(Number) : []}
+        .messageKey=${String(props.messageKey ?? '')}
+        .keys=${Array.isArray(props.keys) ? (props.keys as unknown[]).map(String) : []}
         .encryptedFiles=${Number(props.encryptedFiles ?? 0)}
         .preview=${(props.preview as ForwardPreview | undefined) ?? null}
     ></aim-chat-picker>`,

@@ -106,7 +106,7 @@ describe('the row', () => {
         const asked: unknown[] = [];
         el.addEventListener('quick-action', (e) => asked.push((e as CustomEvent).detail));
         buttons[1]!.click();
-        expect(asked).toEqual([{ ts: 77, id: '55:Tm8' }]);
+        expect(asked).toEqual([{ key: '@77', id: '55:Tm8' }]);
     });
 
     it('asks for no press while selecting rows', async () => {
@@ -144,11 +144,11 @@ describe('pressing an action', () => {
             },
             ui: { toast: (text: string) => toasts.push(text) },
         } as unknown as Store;
-        await selectAction(store, ACC, PAVEL, 77, '55:WWVz');
-        expect(calls).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 77, id: '55:WWVz' }]);
+        await selectAction(store, ACC, PAVEL, 'r77', '55:WWVz');
+        expect(calls).toEqual([{ acc: ACC, chat: PAVEL, message_id: 'r77', id: '55:WWVz' }]);
         expect(toasts).toEqual([]);
         refuse = true;
-        await selectAction(store, ACC, PAVEL, 77, '55:WWVz');
+        await selectAction(store, ACC, PAVEL, 'r77', '55:WWVz');
         expect(toasts).toHaveLength(1);
         expect(toasts[0]).toMatch(/^Could not send: /);
     });

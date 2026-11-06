@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Args } from '../src/protocol/frames.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
 import { rig, tick, type Rig } from './state-cov-helpers-a.js';
@@ -87,7 +88,7 @@ describe('opening a thread', () => {
         t.cancelReply();
         expect(told).not.toHaveBeenCalled();
         t.replyTo(ROOT);
-        expect(t.reply?.ts).toBe(ROOT.timestamp);
+        expect(t.reply?.key).toBe(keyOf(ROOT));
         t.cancelReply();
         expect(t.reply).toBeNull();
         expect(told).toHaveBeenCalledTimes(2);

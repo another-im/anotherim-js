@@ -68,13 +68,13 @@ describe('the chat search bar', () => {
         expect(search.hasNewer).toBe(false);
         search.step(false);
         expect(search.state.hitIndex).toBe(1);
-        expect(store.history.state.marks.ts).toBe(20);
+        expect(store.history.state.marks.key).toBe('@20');
         // Past the page's end: the next page is asked for, from the cursor, and its first hit shown.
         search.step(false);
         expect(asked.at(-1)).toMatchObject({ query: 'pond', before: 20, source: 'local' });
         await tick(5);
         expect(search.state.hitIndex).toBe(2);
-        expect(store.history.state.marks.ts).toBe(10);
+        expect(store.history.state.marks.key).toBe('@10');
         expect(search.hasOlder).toBe(false);
         // At the very end Enter asks for nothing more.
         search.step(false);
@@ -90,9 +90,9 @@ describe('the chat search bar', () => {
         search.setQuery('pond');
         search.run();
         await tick(5);
-        expect(store.history.state.marks.ts).toBe(30);
+        expect(store.history.state.marks.key).toBe('@30');
         search.setQuery('');
         expect(search.state).toMatchObject({ hits: [], hitIndex: -1, searched: false, complete: false, failed: false });
-        expect(store.history.state.marks.ts).toBe(0);
+        expect(store.history.state.marks.key).toBe('');
     });
 });

@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { keyOf } from '../../protocol/message-key.js';
 import { customElement, property } from 'lit/decorators.js';
 import type { Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
@@ -62,19 +63,19 @@ export class AimContactCard extends LitElement {
                     ${jid && jid !== name ? html`<span class="line jid">${jid}</span>` : nothing}
                     ${tel.map(
                         (n) =>
-                            html`<button class="tel" type="button" title=${t('Copy')} @click=${() => cardEvent(this, m.timestamp, { action: 'copy', text: n })}>${n}</button>`,
+                            html`<button class="tel" type="button" title=${t('Copy')} @click=${() => cardEvent(this, keyOf(m), { action: 'copy', text: n })}>${n}</button>`,
                     )}
                 </div>
             </div>
             ${!own && (jid || add)
                 ? html`<div class="actions">
                       ${jid
-                          ? html`<button class="act message" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'open-chat', jid, name: (c.name ?? '').trim() })}>
+                          ? html`<button class="act message" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'open-chat', jid, name: (c.name ?? '').trim() })}>
                                 ${icon('chatBubble', 14)}${t('Message')}
                             </button>`
                           : nothing}
                       ${add && !this.known
-                          ? html`<button class="act add" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'add-contact', text: add })}>
+                          ? html`<button class="act add" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'add-contact', text: add })}>
                                 ${icon('personAdd', 14)}${t('Add contact')}
                             </button>`
                           : nothing}

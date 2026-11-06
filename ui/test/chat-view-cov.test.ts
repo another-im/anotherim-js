@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { mockId } from '../src/protocol/mock/ids.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { selection } from '../src/state/selection.js';
@@ -32,12 +33,12 @@ describe('what the rows ask of the page', () => {
     it('picks a row on toggle-select, and puts it back on a second', async () => {
         const p = await chatPage();
         const m = HISTORY[PAVEL]![0]!;
-        p.fromFeed('toggle-select', { ts: m.timestamp });
-        expect(selection(p.store).has(m.timestamp)).toBe(true);
-        p.fromFeed('toggle-select', { ts: m.timestamp });
-        expect(selection(p.store).has(m.timestamp)).toBe(false);
+        p.fromFeed('toggle-select', { key: mockId(m.timestamp) });
+        expect(selection(p.store).has(mockId(m.timestamp))).toBe(true);
+        p.fromFeed('toggle-select', { key: mockId(m.timestamp) });
+        expect(selection(p.store).has(mockId(m.timestamp))).toBe(false);
         // A row the window does not hold picks nothing.
-        p.fromFeed('toggle-select', { ts: 1 });
+        p.fromFeed('toggle-select', { key: '@1' });
         expect(selection(p.store).count).toBe(0);
         await p.done();
     });
@@ -46,11 +47,11 @@ describe('what the rows ask of the page', () => {
         const p = await chatPage();
         const toast = vi.spyOn(p.store.ui, 'toast');
         const m = HISTORY[PAVEL]![0]!;
-        p.fromFeed('card-action', { ts: m.timestamp, action: 'vote', choices: ['a'] });
+        p.fromFeed('card-action', { key: mockId(m.timestamp), action: 'vote', choices: ['a'] });
         await settle();
         expect(toast).toHaveBeenCalledWith('This poll cannot be voted in yet');
         toast.mockClear();
-        p.fromFeed('card-action', { ts: 1, action: 'vote', choices: ['a'] });
+        p.fromFeed('card-action', { key: '@1', action: 'vote', choices: ['a'] });
         await settle();
         expect(toast).not.toHaveBeenCalled();
         await p.done();
@@ -59,9 +60,9 @@ describe('what the rows ask of the page', () => {
     it('sends a reaction a row asks for', async () => {
         const p = await chatPage();
         const m = HISTORY[PAVEL]![0]!;
-        p.fromFeed('react', { ts: m.timestamp, emoji: '👍' });
+        p.fromFeed('react', { key: mockId(m.timestamp), emoji: '👍' });
         await settle();
-        expect(p.transport.calls('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: m.timestamp, emoji: '👍' }]);
+        expect(p.transport.calls('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(m.timestamp), emoji: '👍' }]);
         await p.done();
     });
 
@@ -89,7 +90,7 @@ describe('a Telegram secret chat', () => {
         expect(p.root.querySelector('aim-request-bar')).toBeNull();
         expect(p.root.querySelector('header .secret-line')!.textContent!.trim()).toBe('Telegram secret chat');
         const toast = vi.spyOn(p.store.ui, 'toast');
-        p.fromFeed('react', { ts: HISTORY[PAVEL]![0]!.timestamp, emoji: '👍' });
+        p.fromFeed('react', { key: mockId(HISTORY[PAVEL]![0]!.timestamp), emoji: '👍' });
         expect(toast).toHaveBeenCalledTimes(1);
         expect(p.transport.calls('message', 'react')).toEqual([]);
         await p.done();

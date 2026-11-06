@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { keyOf } from '../protocol/message-key.js';
 import { Observable } from './observable.js';
 import type { Ui } from './ui.js';
 
@@ -139,13 +140,15 @@ export class ChatScreen extends Observable {
 
     /**
      * The newest message on screen in the chat shown: libtacky reads up to
-     * it. Ignored for a chat not shown and for a stamp at or behind the
-     * last one sent since it was shown.
+     * it, named by its key. Ignored for a chat not shown and for one whose
+     * stamp is at or behind the last one sent since it was shown.
      */
-    view(acc: string, jid: string, timestamp: number): void {
+    view(acc: string, jid: string, m: { id?: string; timestamp: number }): void {
+        const timestamp = Number(m.timestamp) || 0;
         if (timestamp <= 0 || !this.showing(acc, jid) || timestamp <= this.#viewed) return;
         this.#viewed = timestamp;
-        this.#tell(() => this.#store.api.chatView(acc, jid, timestamp));
+        const k = keyOf(m);
+        this.#tell(() => this.#store.api.chatView(acc, jid, k));
     }
 
     /** The page is in front: visible, and the window focused or pressed in. */

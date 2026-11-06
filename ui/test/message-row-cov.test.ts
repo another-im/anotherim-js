@@ -170,7 +170,7 @@ describe('files on their way', () => {
         expect(q(el, 'img.shot--sending')!.getAttribute('src')).toBe(PNG);
         const got = heard(el, 'cancel-transfer');
         q(el, '.ring-cancel')!.click();
-        expect(got).toEqual([['cancel-transfer', { ts: 1000 }]]);
+        expect(got).toEqual([['cancel-transfer', { key: '@1000' }]]);
     });
 
     it("an offer of ours waits for the contact, with Cancel", async () => {
@@ -180,7 +180,7 @@ describe('files on their way', () => {
         expect(q(el, '.attachment--offer')!.textContent).toContain('Waiting for the contact to accept');
         const got = heard(el, 'cancel-transfer');
         q(el, '.attachment--offer button.cancel')!.click();
-        expect(got).toEqual([['cancel-transfer', { ts: 1000 }]]);
+        expect(got).toEqual([['cancel-transfer', { key: '@1000' }]]);
     });
 
     it('our round video not up yet is drawn as the local clip', async () => {

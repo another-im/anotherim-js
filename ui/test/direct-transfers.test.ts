@@ -9,7 +9,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { mockHandler } from '../src/protocol/mock/handlers.js';
 import { HISTORY, attachment, nowUs } from '../src/protocol/mock/fixtures.js';
 import { Calls } from '../src/state/calls.js';
-import { DirectTransfers } from '../src/state/direct-transfers.js';
+import { DirectTransfers, transferOf } from '../src/state/direct-transfers.js';
 import { Attachments } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import { ChatHistory } from '../src/state/history.js';
@@ -290,28 +290,38 @@ describe('DirectTransfers: what `file <Update>` becomes', () => {
         let seen = {};
         const d = new DirectTransfers(api, (t) => (seen = t));
         d.handle({ acc: ACC, id: 77, direction: 'download', state: 'offered', loaded: 0, total: 5000, transport: 'p2p', peer: 'pavel@example.test/phone', url: '', error: '' });
-        expect(d.get(77)).toMatchObject({ state: 'offered', total: 5000, transport: 'p2p', peer: 'pavel@example.test/phone' });
-        expect(Object.keys(seen)).toEqual(['77']);
+        expect(d.get('@77')).toMatchObject({ state: 'offered', total: 5000, transport: 'p2p', peer: 'pavel@example.test/phone' });
+        expect(Object.keys(seen)).toEqual(['@77']);
         // An HTTP download of the file module (no transport, no timestamp) is not ours.
         d.handle({ acc: ACC, id: 3, direction: 'download', state: 'active', loaded: 1, total: 2 });
-        expect(d.get(3)).toBeUndefined();
+        expect(d.get('@3')).toBeUndefined();
         // The row's timestamp names it when the id is the module's own counter.
         d.handle({ acc: ACC, id: 9, message: 78, direction: 'download', state: 'active', loaded: 10, total: 20, transport: 'ibb' });
-        expect(d.get(78)).toMatchObject({ id: 9, message: 78, transport: 'ibb', loaded: 10 });
+        expect(d.get('@78')).toMatchObject({ id: 9, message: '@78', transport: 'ibb', loaded: 10 });
+        // libtacky 1.2 names the row by its id as well: kept under it, and
+        // later updates of the same transfer that carry no id stay there.
+        d.handle({ acc: ACC, id: 10, message: 79, message_id: 'r79', direction: 'download', state: 'offered', total: 7, transport: 'p2p' });
+        d.handle({ acc: ACC, id: 10, message: 79, direction: 'download', state: 'active', loaded: 3, total: 7, transport: 'p2p' });
+        expect(d.get('r79')).toMatchObject({ id: 10, message: 'r79', state: 'active', loaded: 3 });
+        expect(d.get('@79')).toBeUndefined();
+        // A row finds its transfer by its id, else by its stamp.
+        expect(transferOf(d.transfers, { id: 'r79', timestamp: 79 })?.id).toBe(10);
+        expect(transferOf(d.transfers, { id: 'x78', timestamp: 78 })?.id).toBe(9);
+        expect(transferOf(d.transfers, { id: 'x80', timestamp: 80 })).toBeUndefined();
 
-        d.accept(77);
+        d.accept('@77');
         expect(transport.calls('file', 'accept')).toEqual([[{ acc: ACC, id: 77 }, undefined]]);
         // The row's key in, the module's id out.
-        d.cancel(78);
+        d.cancel('@78');
         expect(transport.calls('file', 'cancel')).toEqual([[{ acc: ACC, id: 9 }, undefined]]);
-        d.decline(77);
+        d.decline('@77');
         expect(transport.calls('file', 'decline')).toEqual([[{ acc: ACC, id: 77 }, undefined]]);
-        expect(d.get(77)?.state).toBe('idle');
+        expect(d.get('@77')?.state).toBe('idle');
         // A second press does nothing: it is no longer offered.
-        d.accept(77);
+        d.accept('@77');
         expect(transport.calls('file', 'accept')).toHaveLength(1);
         d.handle({ acc: ACC, id: 77, direction: 'download', state: 'done', loaded: 5000, total: 5000, transport: 'p2p', url: 'p2p:abc/pic.png' });
-        expect(d.get(77)).toMatchObject({ state: 'done', url: 'p2p:abc/pic.png', peer: 'pavel@example.test/phone' });
+        expect(d.get('@77')).toMatchObject({ state: 'done', url: 'p2p:abc/pic.png', peer: 'pavel@example.test/phone' });
         d.clear();
         expect(seen).toEqual({});
     });
@@ -546,18 +556,18 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('draws the offer with Accept and Decline, which name the row', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
+        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('wants to send you a file');
         expect(text(el)).toContain('report.pdf');
-        const fired: Array<[string, number]> = [];
-        el.addEventListener('accept-transfer', (e) => fired.push(['accept', (e as CustomEvent<{ ts: number }>).detail.ts]));
-        el.addEventListener('decline-transfer', (e) => fired.push(['decline', (e as CustomEvent<{ ts: number }>).detail.ts]));
+        const fired: Array<[string, string]> = [];
+        el.addEventListener('accept-transfer', (e) => fired.push(['accept', (e as CustomEvent<{ key: string }>).detail.key]));
+        el.addEventListener('decline-transfer', (e) => fired.push(['decline', (e as CustomEvent<{ key: string }>).detail.key]));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.decline')!.click();
         expect(fired).toEqual([
-            ['accept', 4242],
-            ['decline', 4242],
+            ['accept', '@4242'],
+            ['decline', '@4242'],
         ]);
     });
 
@@ -566,7 +576,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         const unconfirmed = (over: Partial<Attachment>) => fileRow({ content: { type: 'media', attachments: [{ ...file, ...over }] } } as Partial<Message>);
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = unconfirmed({ name: 'invoice.pdf', name_unauthenticated: true });
-        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
+        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
         await el.updateComplete;
         const mark = () => el.shadowRoot!.querySelector<HTMLElement>('.unconfirmed');
         expect(text(el)).toContain('invoice.pdf (name unconfirmed)');
@@ -585,20 +595,20 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('shows the progress with the transport named, and a cancel', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'active', loaded: 61728, total: 123456, transport: 'ibb', peer: '', url: '', error: '' };
+        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'active', loaded: 61728, total: 123456, transport: 'ibb', peer: '', url: '', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('direct, in-band');
         expect(text(el)).toContain('50%');
-        let cancelled = 0;
-        el.addEventListener('cancel-transfer', (e) => (cancelled = (e as CustomEvent<{ ts: number }>).detail.ts));
+        let cancelled = '';
+        el.addEventListener('cancel-transfer', (e) => (cancelled = (e as CustomEvent<{ key: string }>).detail.key));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.cancel')!.click();
-        expect(cancelled).toBe(4242);
+        expect(cancelled).toBe('@4242');
     });
 
     it('says Declined after a decline, and the reason after a failure', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'idle', loaded: 0, total: 0, transport: 'p2p', peer: '', url: '', error: '' };
+        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'idle', loaded: 0, total: 0, transport: 'p2p', peer: '', url: '', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('Declined');
         el.direct = { ...el.direct, state: 'failed', error: 'connectivity-error' };
@@ -621,7 +631,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('a done incoming transfer offers the file by the url the update named', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'done', loaded: 123456, total: 123456, transport: 'p2p', peer: '', url: 'p2p:feed/report.pdf', error: '' };
+        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'done', loaded: 123456, total: 123456, transport: 'p2p', peer: '', url: 'p2p:feed/report.pdf', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('Download');
         let asked = '';
@@ -651,7 +661,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('an own row sent directly says to which device, and a declined one says who', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow({ is_outgoing: true });
-        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'upload', state: 'done', loaded: 1, total: 1, transport: 'p2p', peer: 'pavel@another.im/phone', url: 'p2p:feed/report.pdf', error: '' };
+        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'upload', state: 'done', loaded: 1, total: 1, transport: 'p2p', peer: 'pavel@another.im/phone', url: 'p2p:feed/report.pdf', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('Sent directly to phone');
         el.direct = null;
@@ -781,14 +791,14 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         // The mock's own `file accept` answers with the update the real module sends.
         store.api.fileAccept(acc, 555);
         await wait(30);
-        expect(store.state.direct['555']).toMatchObject({ state: 'active', transport: 'p2p', direction: 'download' });
+        expect(store.state.direct['@555']).toMatchObject({ state: 'active', transport: 'p2p', direction: 'download' });
         store.api.fileDecline(acc, 555);
         await wait(30);
-        expect(store.state.direct['555']?.state).toBe('idle');
+        expect(store.state.direct['@555']?.state).toBe('idle');
         // Another account's transfer is not this page's.
         store.api.fileAccept('other@another.im', 556);
         await wait(30);
-        expect(store.state.direct['556']).toBeUndefined();
+        expect(store.state.direct['@556']).toBeUndefined();
     });
 });
 

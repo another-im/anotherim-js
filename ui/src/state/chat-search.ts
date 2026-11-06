@@ -1,4 +1,5 @@
 import type { Message, SearchPage, TextRange } from '../protocol/model.js';
+import { keyOf } from '../protocol/message-key.js';
 import type { Store } from './store.js';
 
 /**
@@ -248,7 +249,7 @@ export class ChatSearch {
         if (!hit) return;
         this.#patch({ hitIndex: i });
         const matches: TextRange[] = hit.content?.matches ?? [];
-        this.#store.history.highlightMatches(hit.timestamp, matches);
+        this.#store.history.highlightMatches(keyOf(hit), matches);
         this.#store.history.gotoTimestamp(hit.timestamp, 'local');
     }
 
@@ -265,7 +266,7 @@ export class ChatSearch {
         this.#timer = undefined;
         this.#pending = false;
         this.#cancel();
-        this.#store.history.highlightMatches(0, []);
+        this.#store.history.highlightMatches('', []);
     }
 
     #patch(part: Partial<SearchState>): void {

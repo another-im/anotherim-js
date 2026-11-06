@@ -177,18 +177,18 @@ describe('the feed and the read eye', () => {
 describe('newestRead', () => {
     const own = (ts: number, over: Partial<Message> = {}) => ({ ...row(ts), is_outgoing: true, server_status: '', ...over }) as Message;
 
-    it('is the newest own read row by stamp, past calls, notices and theirs; 0 for none', () => {
-        expect(newestRead([])).toBe(0);
-        expect(newestRead([own(1, { remote_status: 'delivered' }), row(2)])).toBe(0);
+    it("is the newest own read row's key, past calls, notices and theirs; '' for none", () => {
+        expect(newestRead([])).toBe('');
+        expect(newestRead([own(1, { remote_status: 'delivered' }), row(2)])).toBe('');
         const list = [
             own(1, { remote_status: 'read' }),
-            own(2, { remote_status: 'read' }),
+            own(2, { remote_status: 'read', id: 'r2' }),
             own(3, { remote_status: 'read', server_status: 'failed' }),
             own(4, { remote_status: 'read', content: { type: 'call' } as Message['content'] }),
             { ...row(5), remote_status: 'read' } as Message,
             own(6, { remote_status: 'delivered' }),
         ];
-        expect(newestRead(list)).toBe(2);
+        expect(newestRead(list)).toBe('r2');
     });
 
     it('walks a rows array once, however often the feed is drawn', () => {
@@ -200,7 +200,7 @@ describe('newestRead', () => {
                 return Reflect.get(target, key, recv);
             },
         });
-        expect(newestRead(watched)).toBe(1);
+        expect(newestRead(watched)).toBe('@1');
         const first = reads;
         expect(first).toBe(51);
         for (let i = 0; i < 10; i++) newestRead(watched);

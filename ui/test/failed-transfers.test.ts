@@ -159,7 +159,7 @@ describe('an upload that failed, where the backend uploads (the desktop and Andr
         button(el, 'Retry')!.click();
 
         expect(again.notifies.filter(([m, n]) => m === 'message' && n === 'retry_upload')).toEqual([
-            ['message', 'retry_upload', { acc: again.store.state.activeAccount, chat: PAVEL, timestamp: ts }],
+            ['message', 'retry_upload', { acc: again.store.state.activeAccount, chat: PAVEL, id: again.store.state.messages.find((m) => m.timestamp === ts)!.id }],
         ]);
         await until(() => again.store.state.messages.find((m) => m.timestamp === ts)?.server_status === '');
         const row = again.store.state.messages.find((m) => m.timestamp === ts)!;

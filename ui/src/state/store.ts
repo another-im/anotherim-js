@@ -1,4 +1,5 @@
 import { metered } from './metered.js';
+import { eventKey, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
@@ -95,7 +96,7 @@ export interface AppState {
     uploads: PendingUpload[];
     /**
      * Files going straight to or from a contact's device (JINGLE-FT.md),
-     * keyed by the message row's timestamp: the backend carries these and
+     * keyed by the message row's key (`transferOf`): the backend carries these and
      * reports each step as `file <Update>`; a row draws its own by its key.
      */
     direct: Record<string, DirectTransfer>;
@@ -204,7 +205,8 @@ export interface ScheduledSend {
     chat: string;
     /** The words: the message, or the files' caption. */
     body: string;
-    replyTo: number;
+    /** The key of the row it answers (`message-key.ts`), '' for none. */
+    replyTo: MsgKey;
     mentions: Mention[];
     files: File[];
     at: number;
@@ -674,7 +676,7 @@ export class Store {
      * reply to that row. The composer sends through its draft (`drafts.ts`),
      * which calls this.
      */
-    send(body: string, replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
+    send(body: string, replyTo: MsgKey = '', mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
@@ -686,7 +688,7 @@ export class Store {
         // <Changed>`).
         const fit = fitMentions(body, mentions);
         const sent = this.api.messageSend(activeAccount, openChat, body, {
-            ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...(replyTo ? { replyTo } : {}),
             ...(fit.length ? { mentions: fit } : {}),
             ...opts,
         });
@@ -731,7 +733,7 @@ export class Store {
     /** What a scheduled file send was, from `#sends`/`#sendOpts`. */
     #scheduledFile(acc: string, chat: string, file: File): ScheduledSend {
         const s = this.#sends.get(file);
-        return { acc, chat, body: s?.caption ?? '', replyTo: s?.replyTo ?? 0, mentions: s?.mentions ?? [], files: [file], at: this.#sendOpts.get(file)?.at ?? 0 };
+        return { acc, chat, body: s?.caption ?? '', replyTo: s?.replyTo ?? '', mentions: s?.mentions ?? [], files: [file], at: this.#sendOpts.get(file)?.at ?? 0 };
     }
 
     /**
@@ -739,8 +741,8 @@ export class Store {
      * a `<New>`. Reported as a send from here into `to`, so a chat forwarded
      * into while it is open follows its own message.
      */
-    forward(acc: string, jid: string, timestamp: number, to: string): void {
-        this.api.messageForward(acc, jid, timestamp, to);
+    forward(acc: string, jid: string, key: MsgKey, to: string): void {
+        this.api.messageForward(acc, jid, key, to);
         this.#sentHere(acc, to);
     }
 
@@ -799,7 +801,7 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number; mentions?: Mention[] } & SendOptions = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[] } & SendOptions = {}): void {
         const opts: SendOptions = { ...(extra.silent ? { silent: true } : {}), ...(extra.at ? { at: extra.at } : {}) };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || this.#refuseFiles(activeAccount, openChat)) return;
@@ -866,7 +868,7 @@ export class Store {
      * the others go without it: as an album while two are left, else as a
      * file of its own.
      */
-    sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
+    sendAlbum(files: readonly File[], caption = '', replyTo: MsgKey = '', mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length || this.#refuseFiles(acc, chat)) return;
         // The caption under the album, shown under the page's last row while
@@ -1220,9 +1222,9 @@ export class Store {
      * `message <UploadNeeded>`: a direct transfer the backend gave up on, in
      * a browser, where the HTTP upload is the page's to make. The same
      * slot-encrypt-PUT as a fresh send, but the row exists and keeps its
-     * timestamp: the url goes back as `message uploaded`.
+     * key: the url goes back as `message uploaded`.
      */
-    #uploadNeeded(acc: string, chat: string, timestamp: number, path: string): void {
+    #uploadNeeded(acc: string, chat: string, key: MsgKey, path: string): void {
         const file = this.#uploadFiles.get(path);
         if (!file) {
             // Reloaded since: the bytes are gone from the page. The backend's
@@ -1236,7 +1238,7 @@ export class Store {
                 ...this.#notes.get(file),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
             }).then((url) =>
-                this.api.messageUploaded(acc, chat, timestamp, url),
+                this.api.messageUploaded(acc, chat, key, url),
             ),
             'message.uploaded',
         );
@@ -1245,18 +1247,18 @@ export class Store {
     // -- direct transfers (JINGLE-FT.md) ----------------------------------
 
     /** Take a file a contact offered; the row shows the transfer from here. */
-    acceptTransfer(timestamp: number): void {
-        this.#direct.accept(timestamp);
+    acceptTransfer(key: MsgKey): void {
+        this.#direct.accept(key);
     }
 
     /** Refuse an offered file. */
-    declineTransfer(timestamp: number): void {
-        this.#direct.decline(timestamp);
+    declineTransfer(key: MsgKey): void {
+        this.#direct.decline(key);
     }
 
     /** Stop a direct transfer in flight, either way. */
-    cancelTransfer(timestamp: number): void {
-        this.#direct.cancel(timestamp);
+    cancelTransfer(key: MsgKey): void {
+        this.#direct.cancel(key);
     }
 
     /** Give up on one that is still going up, or clear one that failed. */
@@ -1599,7 +1601,7 @@ export class Store {
     #notes = new WeakMap<File, NoteMark>();
 
     /** A file's caption and the message it answers, by the file object, so a retry sends them too. */
-    #sends = new WeakMap<File, { caption?: string; replyTo?: number; mentions?: Mention[] }>();
+    #sends = new WeakMap<File, { caption?: string; replyTo?: MsgKey; mentions?: Mention[] }>();
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
@@ -2033,7 +2035,8 @@ export class Store {
         });
         // A direct transfer that could not be made: the page uploads for the row.
         this.#backend.on('message', 'UploadNeeded', (args) => {
-            this.#uploadNeeded(str(args.acc), str(args.chat), Number(args.timestamp ?? args.own_id ?? 0), str(args.path));
+            const own = Number(args.own_id ?? 0) || 0;
+            this.#uploadNeeded(str(args.acc), str(args.chat), eventKey(args) || (own ? `@${own}` : ''), str(args.path));
         });
 
         // A backend error with no token behind it is the only way a module

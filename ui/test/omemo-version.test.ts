@@ -89,7 +89,7 @@ describe('the message details', () => {
             el.store = store;
             el.acc = ACC;
             el.chat = PEER;
-            el.timestamp = 7;
+            el.messageKey = '@7';
             el.version = version;
             await mount(el);
             transport.answer('message', 'raw_xml', '<message/>');

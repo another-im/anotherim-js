@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, TextRange } from '../protocol/model.js';
+import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
 import { learnLimit } from './long-message.js';
@@ -24,7 +25,9 @@ import { learnLimit } from './long-message.js';
  * the catch-up reconcile fetches them.
  *
  * Rows are kept oldest first, as the views draw them (Qt keeps them newest
- * first for its bottom-to-top list; the order is the only difference).
+ * first for its bottom-to-top list; the order is the only difference), and
+ * named by their key (`message-key.ts`, libtacky's id): a row whose stamp
+ * moves keeps its place in every map and only moves in the order.
  */
 
 export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust';
@@ -60,10 +63,10 @@ export interface HistoryState {
     online: boolean;
     /** An older page came back empty: the archive is dry for now. */
     olderExhausted: boolean;
-    /** The row a jump landed on, tinted until the fade; 0 for none. */
-    highlight: number;
-    /** The search hit whose matched characters are marked, and where. */
-    marks: { ts: number; ranges: TextRange[] };
+    /** The row a jump landed on (its key), tinted until the fade; '' for none. */
+    highlight: MsgKey;
+    /** The search hit whose matched characters are marked (its key), and where. */
+    marks: { key: MsgKey; ranges: TextRange[] };
 }
 
 export interface HistoryHooks {
@@ -93,8 +96,8 @@ const EMPTY: HistoryState = {
     loadError: '',
     online: false,
     olderExhausted: false,
-    highlight: 0,
-    marks: { ts: 0, ranges: [] },
+    highlight: '',
+    marks: { key: '', ranges: [] },
 };
 
 export class ChatHistory {
@@ -102,7 +105,7 @@ export class ChatHistory {
     #hooks: HistoryHooks;
     #state: HistoryState = EMPTY;
     #listeners = new Set<Listener>();
-    #anchored = new Set<(ts: number) => void>();
+    #anchored = new Set<(key: MsgKey) => void>();
     /** Directions with a request out, and the generation that request carries. */
     #inflight = new Map<HistoryDir, number>();
     #gen = 0;
@@ -126,7 +129,7 @@ export class ChatHistory {
      * and chat markers during sync too"). Only the peer's receipts wait; a
      * server's word on our own send is shown at once.
      */
-    #heldTicks = new Map<number, string>();
+    #heldTicks = new Map<MsgKey, string>();
     /** This chat's own `<CatchupDone>` came since the last bracket opened (see `#onMessage`). */
     #chatDone = false;
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
@@ -153,8 +156,8 @@ export class ChatHistory {
         return () => this.#listeners.delete(fn);
     }
 
-    /** Hear where a jump landed (0: nowhere), so the view can scroll to it. */
-    onAnchored(fn: (ts: number) => void): () => void {
+    /** Hear where a jump landed (the row's key, '' nowhere), so the view can scroll to it. */
+    onAnchored(fn: (key: MsgKey) => void): () => void {
         this.#anchored.add(fn);
         return () => this.#anchored.delete(fn);
     }
@@ -242,11 +245,11 @@ export class ChatHistory {
     }
 
     /** Land on the message a row answers; a row with no `reply_id` goes nowhere. */
-    gotoReply(ts: number): void {
-        const m = this.#state.messages.find((x) => x.timestamp === ts);
+    gotoReply(key: MsgKey): void {
+        const m = this.#state.messages.find((x) => keyOf(x) === key);
         if (!m) return;
         if (!m.reply_id) {
-            this.#announce(0);
+            this.#announce('');
             return;
         }
         const replyId = m.reply_id;
@@ -266,16 +269,16 @@ export class ChatHistory {
      * Light up a row held now for a moment, as a jump does, without moving
      * the window: the reply target Ctrl+Up picked. The page scrolls to it.
      */
-    flash(ts: number): void {
-        if (!this.#state.messages.some((m) => m.timestamp === ts)) return;
+    flash(key: MsgKey): void {
+        if (!key || !this.#state.messages.some((m) => keyOf(m) === key)) return;
         clearTimeout(this.#fade);
-        this.#patch({ highlight: ts });
-        this.#fade = setTimeout(() => this.#patch({ highlight: 0 }), HIGHLIGHT_MS);
+        this.#patch({ highlight: key });
+        this.#fade = setTimeout(() => this.#patch({ highlight: '' }), HIGHLIGHT_MS);
     }
 
-    /** Mark one message's matched characters (a search hit); empty clears. */
-    highlightMatches(ts: number, ranges: TextRange[]): void {
-        this.#patch({ marks: ranges.length ? { ts, ranges } : { ts: 0, ranges: [] } });
+    /** Mark one message's matched characters (a search hit, by its key); empty clears. */
+    highlightMatches(key: MsgKey, ranges: TextRange[]): void {
+        this.#patch({ marks: ranges.length && key ? { key, ranges } : { key: '', ranges: [] } });
     }
 
     /** Whether a direction has a request out (for tests and the pill). */
@@ -328,14 +331,18 @@ export class ChatHistory {
             (res) => {
                 if (this.#inflight.get('goto') !== gen) return;
                 this.#finish('goto');
+                // The anchor is a stamp (a moment, `goto -date` too): the
+                // row the slice holds at it is the one landed on.
                 const anchor = Number(res?.anchor) || 0;
-                if (anchor && !this.#state.messages.some((m) => m.timestamp === anchor)) {
+                const slice = Array.isArray(res?.messages) ? res.messages : [];
+                const at = anchor ? keyOf(slice.find((m) => m && m.timestamp === anchor) ?? { timestamp: anchor }) : '';
+                if (at && !this.#state.messages.some((m) => keyOf(m) === at)) {
                     // A goto slice may not reach the tail, so it is not claimed.
                     this.#synced = 0;
                     this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
-                    this.#apply(res.messages ?? []);
+                    this.#apply(slice);
                 }
-                this.#announce(anchor);
+                this.#announce(at);
             },
             (err: unknown) => {
                 if (this.#inflight.get('goto') !== gen) return;
@@ -369,11 +376,11 @@ export class ChatHistory {
         if (dir === 'new' && this.#tailTs && this.#newest() === this.#tailTs) this.#patch({ atTail: true });
     }
 
-    #announce(anchor: number): void {
+    #announce(anchor: MsgKey): void {
         if (anchor) {
             clearTimeout(this.#fade);
             this.#patch({ highlight: anchor });
-            this.#fade = setTimeout(() => this.#patch({ highlight: 0 }), HIGHLIGHT_MS);
+            this.#fade = setTimeout(() => this.#patch({ highlight: '' }), HIGHLIGHT_MS);
         }
         for (const fn of [...this.#anchored]) fn(anchor);
     }
@@ -478,6 +485,7 @@ export class ChatHistory {
 
         if (jid !== chat) return;
         const ts = num(args.timestamp);
+        const key = this.#rowKey(args);
         switch (name) {
             case 'New': {
                 // A message OMEMO could not open arrives here too: tacky writes
@@ -509,21 +517,22 @@ export class ChatHistory {
                 return;
             }
             case 'Removed': {
-                // A day's unreadable run moved to a newer stamp (its <New>
-                // comes next), or a placeholder folded into that run: the row
-                // goes, with no tombstone.
-                const messages = this.#state.messages.filter((m) => m.timestamp !== ts);
+                // A day's unreadable run moved to a newer stamp (its <New>,
+                // under the same id, comes next), or a placeholder folded
+                // into that run: the row goes, with no tombstone.
+                const messages = this.#state.messages.filter((m) => keyOf(m) !== key);
                 if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
             }
             case 'Expired': {
                 // A disappearing message's time is up (XEP-0466): the row is
                 // gone from the store, on every device, so here too, as for
-                // <Removed>: by its stamp, or by its id (`server_id`, else
-                // `own_id`).
+                // <Removed>: by the row's key (`message_id`, else its stamp),
+                // or by its stanza id (`id`: `server_id`, else `own_id`).
+                const gone = this.#rowKey(args, 'message_id');
                 const id = str(args.id);
                 const messages = this.#state.messages.filter(
-                    (m) => !((ts && m.timestamp === ts) || (id && (m.server_id === id || m.own_id === id || m.origin_id === id))),
+                    (m) => !((gone && keyOf(m) === gone) || (id && (m.server_id === id || m.own_id === id || m.origin_id === id))),
                 );
                 if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
@@ -532,11 +541,11 @@ export class ChatHistory {
                 // Every key the event carries wins, **including an empty one**:
                 // `server_status: ""` is the server confirming it has the
                 // message, and `fail_reason: ""` a failure taken back.
-                const { acc: _a, jid: _j, timestamp: _t, ...fields } = args;
+                const { acc: _a, jid: _j, timestamp: _t, id: _i, ...fields } = args;
                 const patch = fields as Partial<Message>;
                 const keys = Object.keys(patch);
                 if (this.#state.catchupBusy && keys.length === 1 && keys[0] === 'remote_status') {
-                    this.#heldTicks.set(ts, str(patch.remote_status));
+                    this.#heldTicks.set(key, str(patch.remote_status));
                     return;
                 }
                 // A room send that failed closed: the row says who it could
@@ -550,26 +559,26 @@ export class ChatHistory {
                 if (patch.fail_reason === 'too-large') learnLimit(this.#state.acc, patch.error);
                 // A row going again (a retry) forgets the words it failed with.
                 if (patch.server_status !== undefined && patch.server_status !== 'failed' && !('error' in patch)) {
-                    this.#patchRow(ts, (m) => {
+                    this.#patchRow(key, (m) => {
                         const { error: _e, ...rest } = m;
                         return { ...rest, ...patch };
                     });
                     return;
                 }
-                this.#patchRow(ts, (m) => ({ ...m, ...patch }));
+                this.#patchRow(key, (m) => ({ ...m, ...patch }));
                 return;
             }
             case 'Reactions':
-                this.#patchRow(ts, (m) => ({ ...m, reactions: args.reactions as unknown as Message['reactions'] }));
+                this.#patchRow(key, (m) => ({ ...m, reactions: args.reactions as unknown as Message['reactions'] }));
                 return;
             case 'Confirmed':
-                this.#confirmed(ts, num(args.newtimestamp), str(args.server_status));
+                this.#confirmed(key, num(args.newtimestamp), str(args.server_status));
                 return;
             case 'Retracted':
                 // A tombstone: kept for paging and anchoring, its payload gone
                 // -- to its history while tacky keeps one (`preserve_history`,
                 // on by default), which the event does not say.
-                this.#patchRow(ts, (m) => ({
+                this.#patchRow(key, (m) => ({
                     ...m,
                     retracted: true,
                     content: undefined,
@@ -593,6 +602,18 @@ export class ChatHistory {
     }
 
     /**
+     * The key of the row an event names: its id; an event with none names
+     * it by stamp, and the row held at that stamp is the one meant.
+     */
+    #rowKey(args: Record<string, JsonValue>, name: 'id' | 'message_id' = 'id'): MsgKey {
+        const k = eventKey(args, name);
+        const ts = keyStamp(k);
+        if (!ts) return k;
+        const row = this.#state.messages.find((m) => m.timestamp === ts);
+        return row ? keyOf(row) : k;
+    }
+
+    /**
      * A day's run of unreadable messages comes as `<New>`/`<Edited>` whenever
      * a catch-up or a page back counts more into it, wherever it sits. Only
      * one inside the window -- between its oldest and newest rows, or newer
@@ -604,7 +625,7 @@ export class ChatHistory {
     #runFits(m: Message): boolean {
         if (m.unreadable !== 'run' && m.content?.type !== 'unreadable') return true;
         const rows = this.#state.messages;
-        if (rows.some((x) => x.timestamp === m.timestamp)) return true;
+        if (rows.some((x) => keyOf(x) === keyOf(m))) return true;
         if (!rows.length) return this.#state.atTail;
         if (m.timestamp < rows[0]!.timestamp) return false;
         return m.timestamp <= this.#newest() || this.#state.atTail;
@@ -622,7 +643,7 @@ export class ChatHistory {
         if (this.#state.thread === null) return true;
         const thread = m.thread ?? '';
         if (thread === this.#state.thread) return true;
-        return this.#state.thread === '' && !m.thread_root_ts;
+        return this.#state.thread === '' && !threadRootKey(m);
     }
 
     /** The `thread` argument a request of this window carries: none for every row. */
@@ -695,10 +716,10 @@ export class ChatHistory {
         }
         if (this.#inflight.get('trust') !== gen) return;
         this.#inflight.delete('trust');
-        const now = new Map((Array.isArray(page) ? page : []).map((m) => [m.timestamp, m.untrusted_sender === true]));
+        const now = new Map((Array.isArray(page) ? page : []).map((m) => [keyOf(m), m.untrusted_sender === true]));
         let changed = false;
         const rows = this.#state.messages.map((m) => {
-            const flag = now.get(m.timestamp);
+            const flag = now.get(keyOf(m));
             if (flag === undefined || flag === (m.untrusted_sender === true)) return m;
             changed = true;
             return withSenderFlag(m, flag);
@@ -742,15 +763,15 @@ export class ChatHistory {
     }
 
     /**
-     * The server acknowledged a pending send. When it stored the message under
-     * a new stamp the row is re-keyed and re-sorted -- the only event that
-     * moves one -- since everything later about it arrives under the new key.
+     * The server acknowledged a pending send. It keeps its key (its id);
+     * when the server stored it under a new stamp the row takes that stamp,
+     * for its clock and its place in the order, and moves there.
      */
-    #confirmed(ts: number, moved: number, serverStatus: string): void {
-        const row = this.#state.messages.find((m) => m.timestamp === ts);
+    #confirmed(key: MsgKey, moved: number, serverStatus: string): void {
+        const row = this.#state.messages.find((m) => keyOf(m) === key);
         if (!row) return;
-        if (!moved || moved === ts) {
-            this.#patchRow(ts, (m) => ({ ...m, server_status: serverStatus }));
+        if (!moved || moved === row.timestamp) {
+            this.#patchRow(key, (m) => ({ ...m, server_status: serverStatus }));
             return;
         }
         const rest = this.#state.messages.filter((m) => m !== row);
@@ -770,14 +791,14 @@ export class ChatHistory {
         const fresh: Message[] = [];
         for (const m of batch) {
             if (!m || !m.timestamp) continue;
-            const at = messages.findIndex((x) => x.timestamp === m.timestamp);
+            const at = messages.findIndex((x) => keyOf(x) === keyOf(m));
             if (at >= 0) {
                 // A file announced before its source (libtacky 1.1.5, an
                 // attachment with url '') whose source came: fetched under
                 // the policy as a new row's is (`onInserted`).
                 if (sourceCame(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
-                messages = messages.with(at, withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true));
+                messages = insert(messages, withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -802,10 +823,11 @@ export class ChatHistory {
         if (!rows.length) return;
         const top = rows[rows.length - 1]!.timestamp;
         const was = this.#state.messages;
-        const shown = new Map(was.map((m) => [m.timestamp, m]));
+        const shown = new Map(was.map((m) => [keyOf(m), m]));
+        const inPage = new Set(rows.map((m) => keyOf(m)));
         const fresh: Message[] = [];
         const messages = rows.map((m) => {
-            const old = shown.get(m.timestamp);
+            const old = shown.get(keyOf(m));
             if (!old) {
                 fresh.push(m);
                 return m;
@@ -813,7 +835,7 @@ export class ChatHistory {
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
             return withSenderFlag(merged(old, m), m.untrusted_sender === true);
         });
-        for (const m of was) if (m.timestamp > top) messages.push(m);
+        for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m))) messages.push(m);
         this.#synced = top;
         const dropped = was.length > 0 && was[0]!.timestamp < rows[0]!.timestamp;
         this.#patch({ messages, atTail: true, ...(dropped ? { olderExhausted: false } : {}) }, true);
@@ -827,7 +849,7 @@ export class ChatHistory {
         this.#heldTicks = new Map();
         let changed = false;
         const messages = this.#state.messages.map((m) => {
-            const remote = held.get(m.timestamp);
+            const remote = held.get(keyOf(m));
             if (remote === undefined || m.remote_status === remote) return m;
             changed = true;
             return { ...m, remote_status: remote } as Message;
@@ -835,8 +857,9 @@ export class ChatHistory {
         if (changed) this.#patch({ messages }, true);
     }
 
-    #patchRow(ts: number, fn: (m: Message) => Message): void {
-        const at = this.#state.messages.findIndex((m) => m.timestamp === ts);
+    #patchRow(key: MsgKey, fn: (m: Message) => Message): void {
+        if (!key) return;
+        const at = this.#state.messages.findIndex((m) => keyOf(m) === key);
         if (at < 0) return;
         this.#patch({ messages: this.#state.messages.with(at, fn(this.#state.messages[at]!)) }, true);
     }
@@ -853,13 +876,18 @@ export class ChatHistory {
 }
 
 /**
- * Put a message into an ascending list by timestamp, replacing a row already
- * there. The replacement is the point: a `<New>` and a page of history are
- * two reports of the same row, and they race.
+ * Put a message into an ascending list by timestamp, replacing the row of
+ * its key already there. The replacement is the point: a `<New>` and a page
+ * of history are two reports of the same row, and they race. A row whose
+ * stamp moved (a confirmed send of ours) moves to its new place.
  */
 export function insert(messages: Message[], m: Message): Message[] {
-    const at = messages.findIndex((x) => x.timestamp === m.timestamp);
-    if (at >= 0) return messages.with(at, m);
+    const k = keyOf(m);
+    const at = messages.findIndex((x) => keyOf(x) === k);
+    if (at >= 0) {
+        if (messages[at]!.timestamp === m.timestamp) return messages.with(at, m);
+        messages = messages.toSpliced(at, 1);
+    }
     // Nearly always the newest, so scan from the end.
     let i = messages.length;
     while (i > 0 && (messages[i - 1] as Message).timestamp > m.timestamp) i--;
@@ -879,7 +907,7 @@ export function sourceCame(was: Message, next: Message): boolean {
  * and leaves out when the words have none: styling, mentions, hidden
  * links and spoilers, link previews, the caption's own row.
  */
-const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts'] as const;
+const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts', 'caption_id'] as const;
 
 /**
  * A row shown merged with a newer report of it. A whole row (one with its

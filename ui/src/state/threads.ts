@@ -1,4 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Message, type ThreadRow } from '../protocol/model.js';
 import type { Mention } from '../protocol/generated/api.js';
@@ -171,9 +172,10 @@ export class Threads {
     #askRepliers(): void {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         if (!acc || !jid || !this.enabled || !this.#list.length) return;
-        const shown = new Set(this.#store.history.state.messages.map((m) => m.timestamp));
+        const shown = new Set(this.#store.history.state.messages.map((m) => keyOf(m)));
         for (const row of this.#list) {
-            if (!row.root_ts || !shown.has(row.root_ts) || this.#asking.has(row.thread)) continue;
+            const root = rootKey(row);
+            if (!root || !shown.has(root) || this.#asking.has(row.thread)) continue;
             const have = this.#repliers.get(row.thread);
             if (have && have.last >= row.last_ts) continue;
             void this.#readRepliers(acc, jid, row);
@@ -235,16 +237,16 @@ export class Threads {
     }
 
     /**
-     * Open the thread the message at `ts` roots -- asking tacky which that
-     * is -- with the message as the pane's root. A message with no id yet
+     * Open the thread the message roots -- asking tacky which that is --
+     * with the message as the pane's root. A message with no stanza id yet
      * cannot anchor one, and says so.
      */
     async open(m: Message): Promise<void> {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
-        if (!acc || !jid || !m.timestamp) return;
+        if (!acc || !jid || !keyOf(m)) return;
         let id: { thread: string; parent: string };
         try {
-            id = await this.#store.api.messageThreadId(acc, jid, m.timestamp);
+            id = await this.#store.api.messageThreadId(acc, jid, keyOf(m));
         } catch (err) {
             this.#store.ui.toast(errorText(err) || t('Could not open the thread'));
             return;
@@ -292,7 +294,7 @@ export class Threads {
 
     /** Answer one of the thread's own rows rather than the root. */
     replyTo(m: Message): void {
-        this.#reply = { ts: m.timestamp, body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' };
+        this.#reply = { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' };
         this.#notify();
     }
 
@@ -312,7 +314,7 @@ export class Threads {
             .messageSend(pane.acc, pane.jid, body, {
                 thread: pane.thread,
                 thread_parent: pane.parent,
-                ...(this.#reply ? { reply_to_ts: this.#reply.ts } : {}),
+                ...(this.#reply ? { replyTo: this.#reply.key } : {}),
                 ...(fit.length ? { mentions: fit } : {}),
             })
             // The row arrives as `message <New>`; a refusal is only logged.
@@ -329,8 +331,8 @@ export class Threads {
     markRead(): void {
         const pane = this.pane;
         const ms = this.history.state.messages;
-        const ts = ms[ms.length - 1]?.timestamp ?? 0;
-        if (pane && ts > 0) chatScreen(this.#store).view(pane.acc, pane.jid, ts);
+        const newest = ms[ms.length - 1];
+        if (pane && newest) chatScreen(this.#store).view(pane.acc, pane.jid, newest);
     }
 
     #onNew(args: Record<string, JsonValue>): void {
@@ -351,6 +353,11 @@ export class Threads {
     #notify(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/** The key of a listed thread's root row: the root's own, else its stamp; '' for none stored. */
+export function rootKey(row: ThreadRow): MsgKey {
+    return row.root ? keyOf(row.root) : keyOf({ timestamp: row.root_ts });
 }
 
 /** Who wrote a row, as a footer's face names them: the sender's JID (a room's occupant JID), our account for our own. */

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { keyOf } from '../src/protocol/message-key.js';
 import { describe, expect, it } from 'vitest';
 import { render } from 'lit';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
@@ -43,7 +44,7 @@ async function store() {
 const items = (s: Store, m: Message) => menuItems('message', { acc: ACC, chat, message: m }, s);
 /** The entry, for a message picked with Select first: it is offered only then (the user, 2026-10-31). */
 const entry = (s: Store, m: Message) => {
-    if (!selection(s).has(m.timestamp)) selection(s).toggle(m);
+    if (!selection(s).has(keyOf(m))) selection(s).toggle(m);
     return items(s, m).find((i) => i.label === 'Select text');
 };
 

@@ -1,3 +1,4 @@
+import { eventIds, giveIds, idsToStamps } from './ids.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { mockExpiry } from './ephemeral.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
@@ -318,6 +319,8 @@ export class MockTransport implements Transport {
 
     #dispatch(module: string, method: string, args: Args, token: number | undefined): void {
         try {
+            giveIds(this.#history);
+            idsToStamps(module, method, args, this.#history);
             let result = this.#call(module, method, args);
             if (result === UNIMPLEMENTED) {
                 const handler = findMockHandler(`${module}.${method}`);
@@ -335,6 +338,7 @@ export class MockTransport implements Transport {
             }
             // A copy too: a result is often a row the mock keeps (a message,
             // a chat) and goes on editing, where the real wire's never could.
+            giveIds(this.#history);
             if (token !== undefined) this.#send(['result', token, structuredClone(result)]);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
@@ -1597,6 +1601,8 @@ export class MockTransport implements Transport {
         // A copy, as the wire would make one: the handlers edit the rows they
         // hold in place, and an event carrying that same object would reach
         // a view as "unchanged", where a real backend's never is.
+        giveIds(this.#history);
+        eventIds(module, name, args, this.#history);
         this.#send(['event', module, name, structuredClone(args)]);
     }
 

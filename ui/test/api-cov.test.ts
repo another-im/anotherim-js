@@ -52,8 +52,12 @@ describe('the backend\'s HTTP client', () => {
 describe('small tells', () => {
     it('reads a chat that is not shown up to a message: the read point and the marker', async () => {
         const { transport, backend } = await fakeBackend();
-        new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', 42);
+        new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', 'r42');
+        // A row with no id (a key of its stamp) goes by the deprecated -timestamp.
+        new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', '@42');
         expect(transport.sent).toEqual([
+            ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', id: 'r42' }],
+            ['message', 'mark_displayed', { acc: ACC, chat: 'pavel@another.im', id: 'r42' }],
             ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', timestamp: 42 }],
             ['message', 'mark_displayed', { acc: ACC, chat: 'pavel@another.im', timestamp: 42 }],
         ]);
@@ -62,11 +66,11 @@ describe('small tells', () => {
     it('resends a failed row, in the clear only when asked', async () => {
         const { transport, backend } = await fakeBackend();
         const api = new TackyApi(backend);
-        api.messageResend(ACC, 'pavel@another.im', 7);
-        api.messageResend(ACC, 'pavel@another.im', 8, true);
+        api.messageResend(ACC, 'pavel@another.im', 'r7');
+        api.messageResend(ACC, 'pavel@another.im', 'r8', true);
         expect(transport.calls('message', 'resend').map(([a]) => a)).toEqual([
-            { acc: ACC, chat: 'pavel@another.im', timestamp: 7, plaintext: 0 },
-            { acc: ACC, chat: 'pavel@another.im', timestamp: 8, plaintext: 1 },
+            { acc: ACC, chat: 'pavel@another.im', id: 'r7', plaintext: 0 },
+            { acc: ACC, chat: 'pavel@another.im', id: 'r8', plaintext: 1 },
         ]);
     });
 

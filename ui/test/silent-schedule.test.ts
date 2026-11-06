@@ -114,16 +114,16 @@ describe('the send options on the wire', () => {
         d.setText(ACC, PAVEL, 'under it');
         const at = Date.now() * 1000 + HOUR_US;
         d.send(ACC, PAVEL, [], { at, silent: true });
-        expect(one).toHaveBeenCalledWith([a], { caption: 'under it', replyTo: 0, mentions: [], at, silent: true });
+        expect(one).toHaveBeenCalledWith([a], { caption: 'under it', replyTo: '', mentions: [], at, silent: true });
         d.attach(ACC, PAVEL, [a, b]);
         d.setText(ACC, PAVEL, 'two');
         d.send(ACC, PAVEL, [], { silent: true });
-        expect(many).toHaveBeenCalledWith([a, b], 'two', 0, [], { silent: true });
+        expect(many).toHaveBeenCalledWith([a, b], 'two', '', [], { silent: true });
         // The words go with the files, never as a message of their own.
         expect(frames('message', 'send')).toEqual([]);
         // And on the wire: send_file and send_album carry them.
         store.api.messageSendFile(ACC, PAVEL, { url: 'https://x/a.txt', name: 'a.txt', caption: 'under it', at, silent: true });
-        store.api.messageSendAlbum(ACC, PAVEL, [{ url: 'https://x/a' }, { url: 'https://x/b' }], 'two', 0, [], { silent: true });
+        store.api.messageSendAlbum(ACC, PAVEL, [{ url: 'https://x/a' }, { url: 'https://x/b' }], 'two', '', [], { silent: true });
         expect(frames('message', 'send_file').at(-1)).toMatchObject({ caption: 'under it', at, silent: 1 });
         expect(frames('message', 'send_album').at(-1)).toMatchObject({ caption: 'two', silent: 1 });
         await backend.stop();
@@ -227,12 +227,12 @@ describe('scheduled messages against the mock', () => {
         // Edit: the words go into the composer as an edit, Send saves them.
         const d = drafts(store);
         d.editScheduled(ACC, MIRA, a!);
-        expect(d.get(ACC, MIRA)).toMatchObject({ editing: a!.timestamp, scheduled: true, text: a!.content!.body });
+        expect(d.get(ACC, MIRA)).toMatchObject({ editing: `@${a!.timestamp}`, scheduled: true, text: a!.content!.body });
         d.setText(ACC, MIRA, 'Bring the oats instead');
         d.send(ACC, MIRA);
         expect(frames('schedule', 'edit').at(-1)).toEqual({ acc: ACC, chat: MIRA, timestamp: a!.timestamp, body: 'Bring the oats instead' });
         expect(frames('message', 'edit')).toEqual([]);
-        expect(d.get(ACC, MIRA)).toMatchObject({ editing: 0, scheduled: false });
+        expect(d.get(ACC, MIRA)).toMatchObject({ editing: '', scheduled: false });
         await until(() => s.list(ACC, MIRA).some((m) => m.content?.body === 'Bring the oats instead'));
 
         await s.cancel(ACC, MIRA, a!.timestamp);
@@ -332,8 +332,8 @@ describe('scheduled messages against the mock', () => {
             d.setText(ACC, PAVEL, 'another');
             d.send(ACC, PAVEL, [], { at: (now + REPLY_KEEP_MS) * 1000 + HOUR_US });
             await settle();
-            d.restore({ acc: ACC, chat: PAVEL, body: 'later', replyTo: banner.ts, files: [] });
-            expect(d.get(ACC, PAVEL).reply).toEqual({ ts: banner.ts, body: '', outgoing: false, author: '' });
+            d.restore({ acc: ACC, chat: PAVEL, body: 'later', replyTo: banner.key, files: [] });
+            expect(d.get(ACC, PAVEL).reply).toEqual({ key: banner.key, body: '', outgoing: false, author: '' });
         } finally {
             clock.mockRestore();
         }
@@ -680,7 +680,7 @@ describe('the scheduled list', () => {
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Send now', 'Edit', 'Change time', 'Delete']);
         // Edit puts it into the composer.
         store.ui.state.menu!.items[1]!.run();
-        expect(drafts(store).get(ACC, MIRA)).toMatchObject({ scheduled: true, editing: items[0] ? Number(items[0].dataset.ts) : 0 });
+        expect(drafts(store).get(ACC, MIRA)).toMatchObject({ scheduled: true, editing: items[0] ? `@${items[0].dataset.ts}` : '' });
         await backend.stop();
     });
 

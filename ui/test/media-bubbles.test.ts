@@ -96,7 +96,7 @@ describe('a picture keeps one box from its first paint to its last copy', () => 
         // The backend's row, sent by path with no copy lent to it: the wire
         // thumbnail, with the upload's progress.
         const going: DirectTransfer = {
-            id: 1, message: 1000, acc: 'me@another.im', direction: 'upload', state: 'active',
+            id: 1, message: '@1000', acc: 'me@another.im', direction: 'upload', state: 'active',
             loaded: 3, total: 9, transport: 'http', peer: '', url: '', error: '',
         };
         const uploading = await draw((el) => {

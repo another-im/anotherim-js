@@ -657,7 +657,7 @@ export class Notifications {
     unsent(acc: string, jid: string, text: string, why: string): void {
         if (!acc || !jid || !text.trim()) return;
         console.warn('anotherim: a reply from a notice was not sent', why);
-        drafts(this.#store).restore({ acc, chat: jid, body: text, replyTo: 0, files: [] });
+        drafts(this.#store).restore({ acc, chat: jid, body: text, replyTo: '', files: [] });
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
         const words = text.trim().length > 60 ? `${text.trim().slice(0, 60)}…` : text.trim();
         if (this.#notifier.ready())

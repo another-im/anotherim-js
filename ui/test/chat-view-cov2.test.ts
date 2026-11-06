@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { keyOf } from '../src/protocol/message-key.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -54,8 +55,9 @@ describe('the selection bar', () => {
         button(p.root, 'Forward…')!.click();
         const sheet = p.store.ui.state.sheets.at(-1)!;
         expect(sheet.kind).toBe('forward');
-        const ts = [a!.timestamp, b!.timestamp].sort((x, y) => x - y);
-        expect(sheet.props).toMatchObject({ acc: ACC, chat: PAVEL, timestamp: ts[0], timestamps: ts });
+        // Picked as the fixtures hold them, with no id: named by their stamps.
+        const keys = [a!.timestamp, b!.timestamp].sort((x, y) => x - y).map((t) => `@${t}`);
+        expect(sheet.props).toMatchObject({ acc: ACC, chat: PAVEL, messageKey: keys[0], keys });
         expect(selection(p.store).count).toBe(0);
         await p.done();
     });
@@ -135,14 +137,14 @@ describe('Ctrl+Up for a reply', () => {
         await p.view.updateComplete;
         expect(step(composer, true).defaultPrevented).toBe(true);
         expect(older).toHaveBeenCalledTimes(1);
-        expect(drafts(p.store).get(ACC, ROOM).reply?.ts).toBe(first.timestamp);
+        expect(drafts(p.store).get(ACC, ROOM).reply?.key).toBe(keyOf(first));
 
         // From the newest, one older: the row is brought into view, which moves the feed.
         drafts(p.store).cancelReply(ACC, ROOM);
         const was = HTMLElement.prototype.scrollIntoView;
-        const into: number[] = [];
+        const into: string[] = [];
         HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-            into.push(Number(this.dataset.ts));
+            into.push(this.dataset.key ?? '');
             p.scroller().scrollTop = 0;
         };
         // Held at the bottom first.
@@ -156,7 +158,7 @@ describe('Ctrl+Up for a reply', () => {
             await settle();
             await p.view.updateComplete;
             await settle();
-            const picked = drafts(p.store).get(ACC, ROOM).reply!.ts;
+            const picked = drafts(p.store).get(ACC, ROOM).reply!.key;
             expect(into).toContain(picked);
             expect(p.scrollTop()).toBe(0);
             // Let go of the bottom: the arrow is up.

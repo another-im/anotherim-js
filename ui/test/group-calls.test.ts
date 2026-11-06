@@ -213,7 +213,7 @@ describe('answering', () => {
             api: { wire: { groupcall: { join: async () => Promise.reject(new Error('calls are unavailable')) } } },
             ui: { toast: (text: string) => toasts.push(text) },
         } as unknown as Store;
-        await joinGroupCall(store, ACC, ROOM, 500);
+        await joinGroupCall(store, ACC, ROOM, 'r500');
         expect(toasts).toEqual(['Could not join the call: calls are unavailable']);
     });
 
@@ -249,7 +249,7 @@ describe('answering', () => {
         press('join');
         await waitUntil(() => frames('join').length > 0);
         expect(asked).toHaveBeenCalledTimes(1);
-        expect(frames('join')[0]).toEqual({ acc: s.activeAccount, chat: ROOM, timestamp: row.message!.timestamp, video: false });
+        expect(frames('join')[0]).toEqual({ acc: s.activeAccount, chat: ROOM, message_id: row.message!.id, video: false });
         await waitUntil(() => !!row.shadowRoot!.querySelector('button[data-action="leave"]'));
         press('leave');
         await waitUntil(() => frames('leave').length > 0);

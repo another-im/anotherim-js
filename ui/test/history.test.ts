@@ -470,9 +470,9 @@ describe('ChatHistory jumps', () => {
         vi.useFakeTimers();
         try {
             const { transport, history } = await opened(false, [row(100), row(200, { reply_id: 'oid-1', reply_to: 'x@y' })]);
-            const seen: number[] = [];
+            const seen: string[] = [];
             history.onAnchored((t) => seen.push(t));
-            history.gotoReply(200);
+            history.gotoReply('@200');
             expect(transport.calls('message', 'goto_reply')[0]![0]).toEqual({
                 acc: ACC,
                 chat: CHAT,
@@ -482,14 +482,15 @@ describe('ChatHistory jumps', () => {
                 tag: `${CHAT}/goto`,
                 thread: '',
             });
-            transport.answer('message', 'goto_reply', { anchor: 20, messages: json([row(10), row(20), row(30)]) });
+            // The anchor is a stamp; the row at it is named by its id.
+            transport.answer('message', 'goto_reply', { anchor: 20, messages: json([row(10, { id: 'r10' }), row(20, { id: 'r20' }), row(30, { id: 'r30' })]) });
             await vi.advanceTimersByTimeAsync(0);
             expect(ts(history)).toEqual([10, 20, 30]);
             expect(history.state.atTail).toBe(false);
-            expect(history.state.highlight).toBe(20);
-            expect(seen).toEqual([20]);
+            expect(history.state.highlight).toBe('r20');
+            expect(seen).toEqual(['r20']);
             vi.advanceTimersByTime(HIGHLIGHT_MS);
-            expect(history.state.highlight).toBe(0);
+            expect(history.state.highlight).toBe('');
             // Off the tail, live rows wait for the forward paging.
             transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 999, message: row(999) as unknown as JsonValue });
             expect(ts(history)).toEqual([10, 20, 30]);
@@ -516,7 +517,7 @@ describe('ChatHistory jumps', () => {
         await flush();
         expect(ts(history)).toEqual([100, 200, 300]);
         expect(history.state.atTail).toBe(true);
-        history.gotoReply(300);
+        history.gotoReply('@300');
         expect(transport.calls('message', 'goto_reply')).toHaveLength(0);
     });
 

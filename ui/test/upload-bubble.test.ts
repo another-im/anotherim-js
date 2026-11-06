@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { transferOf } from '../src/state/direct-transfers.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
@@ -327,7 +328,7 @@ describe('the bubble of a picture going up', () => {
         page.store.sendFile([png()]);
         await until(() => {
             const m = fileRow(page.store.state.messages);
-            return !!m && page.store.state.direct[String(m.timestamp)]?.state === 'active';
+            return !!m && transferOf(page.store.state.direct, m)?.state === 'active';
         });
         await page.drawn();
         const m = fileRow(page.store.state.messages)!;
@@ -470,7 +471,7 @@ describe('two different pictures going up', () => {
         page.store.sendAlbum(pair());
         await until(() => {
             const m = fileRow(page.store.state.messages);
-            return !!m && m.content!.attachments!.length === 2 && page.store.state.direct[String(m.timestamp)]?.state === 'active';
+            return !!m && m.content!.attachments!.length === 2 && transferOf(page.store.state.direct, m)?.state === 'active';
         });
         await page.drawn();
         const m = fileRow(page.store.state.messages)!;
@@ -494,7 +495,7 @@ describe('two different pictures going up', () => {
         page.store.sendFile(pair());
         await until(() => {
             const own = page.store.state.messages.filter((m) => m.is_outgoing && m.content?.attachments?.length);
-            return own.length === 2 && own.every((m) => page.store.state.direct[String(m.timestamp)]?.state === 'active');
+            return own.length === 2 && own.every((m) => transferOf(page.store.state.direct, m)?.state === 'active');
         });
         await page.drawn();
         expect(drawnShots(page)).toEqual(['blob:shot-1', 'blob:shot-2']);

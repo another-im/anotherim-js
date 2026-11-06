@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import type { Message, QuickAction, QuickResponse } from '../protocol/model.js';
 import { messageBody } from '../protocol/model.js';
 import { errorText } from './observable.js';
@@ -18,10 +19,10 @@ import type { Store } from './store.js';
  * needs words of its own but the refusal.
  */
 
-/** Press the action `id` of the row at `ts` in `chat`. */
-export async function selectAction(store: Store, acc: string, chat: string, ts: number, id: string): Promise<void> {
+/** Press the action `id` of the row `key` in `chat`. */
+export async function selectAction(store: Store, acc: string, chat: string, key: MsgKey, id: string): Promise<void> {
     try {
-        await store.api.wire.message.select_action({ acc, chat, timestamp: ts, id });
+        await store.api.wire.message.select_action({ acc, chat, ...keyArgs(key, 'message_id'), id });
     } catch (err) {
         store.ui.toast(t('Could not send: {why}', { why: errorText(err) }), 4000);
     }

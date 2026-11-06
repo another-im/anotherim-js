@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import type { CallInvite } from '../protocol/model.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -34,14 +35,14 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
     return { join: open, decline: !own && inv.state === 'pending', leave: false };
 }
 
-/** Join the call of the invite at `ts` in `chat`, the camera off. */
-export async function joinGroupCall(store: Store, acc: string, chat: string, ts: number): Promise<void> {
-    await run(store, () => store.api.wire.groupcall.join({ acc, chat, timestamp: ts, video: false }), (why) => t('Could not join the call: {why}', { why }));
+/** Join the call of the invite `key` in `chat`, the camera off. */
+export async function joinGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
+    await run(store, () => store.api.wire.groupcall.join({ acc, chat, ...keyArgs(key, 'message_id'), video: false }), (why) => t('Could not join the call: {why}', { why }));
 }
 
-/** Turn down the invite at `ts` in `chat`. */
-export async function declineGroupCall(store: Store, acc: string, chat: string, ts: number): Promise<void> {
-    await run(store, () => store.api.wire.groupcall.decline({ acc, chat, timestamp: ts }), (why) => t('Could not decline the call: {why}', { why }));
+/** Turn down the invite `key` in `chat`. */
+export async function declineGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
+    await run(store, () => store.api.wire.groupcall.decline({ acc, chat, ...keyArgs(key) }), (why) => t('Could not decline the call: {why}', { why }));
 }
 
 /** Leave the group call held in `room`. */

@@ -1,3 +1,4 @@
+import { keyOf } from '../../protocol/message-key.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { callInvite, roomOf, type CallInvite, type Message } from '../../protocol/model.js';
@@ -204,13 +205,13 @@ export class AimCallInviteRow extends LitElement {
                 });
                 if (!ok) return;
             }
-            await joinGroupCall(s, this.acc, this.chat, m.timestamp);
+            await joinGroupCall(s, this.acc, this.chat, keyOf(m));
         });
     };
 
     #decline = () => {
         const m = this.message;
-        if (m) void this.#act((s) => declineGroupCall(s, this.acc, this.chat, m.timestamp));
+        if (m) void this.#act((s) => declineGroupCall(s, this.acc, this.chat, keyOf(m)));
     };
 
     #leave = () => {

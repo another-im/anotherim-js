@@ -1,11 +1,12 @@
 import { isNotice, type Message } from '../protocol/model.js';
 import { label } from './drafts.js';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Store } from './store.js';
 
 /**
  * Picked-out messages in the open chat: `ChatPage.qml`'s `selectedRows`.
  *
- * Kept as the rows themselves, not only their stamps, because the header acts
+ * Kept as the rows themselves, by their keys (`message-key.ts`), because the header acts
  * on a selected message long after its row may have left the window. It goes
  * when the chat does.
  *
@@ -17,18 +18,20 @@ import type { Store } from './store.js';
  * and `extend` makes the picked set what was picked before that anchor plus
  * every message from the anchor to the row named, so a drag (views/drag-select.ts)
  * or a Shift-click that comes back towards the anchor gives rows up again.
- * The run is by timestamp, not by element or index: rows are reused as the
- * window pages, and a page landing above moves every index.
+ * The run is by timestamp, the chat's order, not by element or index: rows
+ * are reused as the window pages, and a page landing above moves every index.
  */
 export class Selection {
-    #rows = new Map<number, Message>();
+    #rows = new Map<MsgKey, Message>();
     #chat = '';
-    /** The row a run is measured from; 0 for none. */
-    #anchor = 0;
+    /** The row a run is measured from (its key); '' for none. */
+    #anchor: MsgKey = '';
+    /** That row's stamp, where the run is measured from. */
+    #anchorTs = 0;
     /** What was picked before the anchor was set, which a run adds to. */
-    #base = new Map<number, Message>();
+    #base = new Map<MsgKey, Message>();
     /** What the run itself holds, so shrinking it gives exactly those back. */
-    #run = new Map<number, Message>();
+    #run = new Map<MsgKey, Message>();
     #listeners = new Set<() => void>();
     #store: Store;
 
@@ -52,8 +55,8 @@ export class Selection {
         return this.#rows.size;
     }
 
-    has(ts: number): boolean {
-        return this.#rows.has(ts);
+    has(key: MsgKey): boolean {
+        return this.#rows.has(key);
     }
 
     /** Oldest first, whatever order they were picked in. */
@@ -66,48 +69,50 @@ export class Selection {
         return this.#rows.size === 1 ? [...this.#rows.values()][0]! : null;
     }
 
-    /** The row a run is measured from, 0 when there is none. */
-    get anchor(): number {
+    /** The row a run is measured from (its key), '' when there is none. */
+    get anchor(): MsgKey {
         return this.#anchor;
     }
 
     /** Pick or unpick one message, which becomes the anchor of the next run (Ctrl-click, a tap). */
     toggle(m: Message): void {
-        if (this.#rows.has(m.timestamp)) this.#rows.delete(m.timestamp);
-        else this.#rows.set(m.timestamp, m);
+        const k = keyOf(m);
+        if (this.#rows.has(k)) this.#rows.delete(k);
+        else this.#rows.set(k, m);
         this.#anchorAt(m);
         this.#changed();
     }
 
     /** Pick `m`, if it is not, and make it the anchor of a run (a drag begins on it). */
     beginRange(m: Message): void {
-        const added = !this.#rows.has(m.timestamp);
-        this.#rows.set(m.timestamp, m);
+        const added = !this.#rows.has(keyOf(m));
+        this.#rows.set(keyOf(m), m);
         this.#anchorAt(m);
         if (added) this.#changed();
     }
 
     /**
-     * The run from the anchor to the message at `ts`, both ends included,
+     * The run from the anchor to the message `key`, both ends included,
      * over `list` (the window, oldest first): what was picked before the
      * anchor stays, the run is replaced. A row of the run that the window
      * has since paged away is kept while it is still inside the run. Call
      * rows are not messages anyone said and are passed over. With no anchor
      * this picks the one message, as a first Shift-click does.
      */
-    extend(list: readonly Message[], ts: number): void {
+    extend(list: readonly Message[], key: MsgKey): void {
+        const target = list.find((x) => keyOf(x) === key) ?? this.#rows.get(key);
+        if (!target) return;
         if (!this.#anchor) {
-            const m = list.find((x) => x.timestamp === ts);
-            if (m && selectable(m)) this.beginRange(m);
+            if (selectable(target)) this.beginRange(target);
             return;
         }
-        const lo = Math.min(this.#anchor, ts);
-        const hi = Math.max(this.#anchor, ts);
-        const run = new Map<number, Message>();
-        for (const [k, m] of this.#run) if (k >= lo && k <= hi) run.set(k, m);
+        const lo = Math.min(this.#anchorTs, target.timestamp);
+        const hi = Math.max(this.#anchorTs, target.timestamp);
+        const run = new Map<MsgKey, Message>();
+        for (const [k, m] of this.#run) if (m.timestamp >= lo && m.timestamp <= hi) run.set(k, m);
         for (const m of list) {
             if (m.timestamp > hi) break;
-            if (m.timestamp >= lo && selectable(m)) run.set(m.timestamp, m);
+            if (m.timestamp >= lo && selectable(m)) run.set(keyOf(m), m);
         }
         const rows = new Map(this.#base);
         for (const [k, m] of run) rows.set(k, m);
@@ -118,7 +123,8 @@ export class Selection {
     }
 
     clear(): void {
-        this.#anchor = 0;
+        this.#anchor = '';
+        this.#anchorTs = 0;
         this.#base.clear();
         this.#run.clear();
         if (!this.#rows.size) return;
@@ -150,11 +156,13 @@ export class Selection {
     }
 
     #anchorAt(m: Message): void {
-        this.#anchor = m.timestamp;
+        const k = keyOf(m);
+        this.#anchor = k;
+        this.#anchorTs = m.timestamp;
         this.#base = new Map(this.#rows);
-        this.#base.delete(m.timestamp);
+        this.#base.delete(k);
         this.#run = new Map();
-        if (this.#rows.has(m.timestamp)) this.#run.set(m.timestamp, m);
+        if (this.#rows.has(k)) this.#run.set(k, m);
     }
 
     #changed(): void {
@@ -183,7 +191,7 @@ export function selectable(m: Message): boolean {
     return m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
 }
 
-function sameKeys(a: Map<number, unknown>, b: Map<number, unknown>): boolean {
+function sameKeys(a: Map<MsgKey, unknown>, b: Map<MsgKey, unknown>): boolean {
     if (a.size !== b.size) return false;
     for (const k of a.keys()) if (!b.has(k)) return false;
     return true;

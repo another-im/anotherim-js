@@ -20,6 +20,11 @@ new words: the end-to-end tests find controls by their English labels.
 - Chat list: the header asks for your status again each time the
   account connects, so it no longer stays on a green "Online" while
   you are away.
+- Messages: the app keys messages by libtacky's message id, not the
+  stamp; edits, reactions, replies and read marks no longer chase a
+  message whose stamp moved.
+- Chats: switching chats no longer reads the new chat up to the newest
+  message of the one left.
 
 ## 0.8.0-rc4 — 2026-11-05
 

@@ -1,3 +1,4 @@
+import type { MsgKey } from '../../protocol/message-key.js';
 import { css } from 'lit';
 
 /**
@@ -87,6 +88,6 @@ export const cardStyles = css`
 `;
 
 /** A card's request to the chat view (state/content.ts `cardAction`): bubbles out of every shadow root. */
-export function cardEvent(el: HTMLElement, ts: number, detail: Record<string, unknown>): void {
-    el.dispatchEvent(new CustomEvent('card-action', { detail: { ts, ...detail }, bubbles: true, composed: true }));
+export function cardEvent(el: HTMLElement, key: MsgKey, detail: Record<string, unknown>): void {
+    el.dispatchEvent(new CustomEvent('card-action', { detail: { key, ...detail }, bubbles: true, composed: true }));
 }

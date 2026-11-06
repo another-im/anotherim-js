@@ -6,6 +6,8 @@ import type { Message } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { mockId } from '../src/protocol/mock/ids.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { Store } from '../src/state/store.js';
 import { chatScreen } from '../src/state/chat-screen.js';
 import '../src/views/features.js';
@@ -275,7 +277,7 @@ describe('the chat feed follows, holds and counts', () => {
         expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 2 new');
         // An edit, a reaction, a receipt, and our own row from another device: not news.
         const [a] = HISTORY[PAVEL]!;
-        await p.arrive({ ...a!, content: { type: 'text', body: 'corrected' }, edited: true });
+        await p.arrive({ ...a!, id: mockId(a!.timestamp), content: { type: 'text', body: 'corrected' }, edited: true });
         await p.arrive(incoming({ is_outgoing: true, from_jid: ACC }));
         expect(p.badge()).toBe('2');
         await p.done();
@@ -309,7 +311,7 @@ describe('the chat feed follows, holds and counts', () => {
         area.dispatchEvent(new Event('input'));
         // A redraw that brings no new row: an edit of an old one.
         const [a] = HISTORY[PAVEL]!;
-        await p.arrive({ ...a!, content: { type: 'text', body: 'corrected' }, edited: true });
+        await p.arrive({ ...a!, id: mockId(a!.timestamp), content: { type: 'text', body: 'corrected' }, edited: true });
         expect(p.el.scrollTop).toBe(500);
         p.view.requestUpdate();
         await p.view.updateComplete;
@@ -381,7 +383,7 @@ describe('the chat feed follows, holds and counts', () => {
         for (const [send, played] of [
             [() => p.store.sendFile([new File(['x'], 'x.txt', { type: 'text/plain' })]), uploadFailed],
             [() => p.store.sendVoice(new Blob(['x'], { type: 'audio/ogg' }), 1200), uploadFailed],
-            [() => p.store.forward(ACC, ROOM, HISTORY[ROOM]![0]!.timestamp, PAVEL), () => rows() > before],
+            [() => p.store.forward(ACC, ROOM, mockId(HISTORY[ROOM]![0]!.timestamp), PAVEL), () => rows() > before],
         ] as const) {
             await p.up();
             await p.arrive();
@@ -396,7 +398,7 @@ describe('the chat feed follows, holds and counts', () => {
         }
         // A forward elsewhere is not this chat's business.
         await p.up();
-        p.store.forward(ACC, PAVEL, HISTORY[PAVEL]![0]!.timestamp, ROOM);
+        p.store.forward(ACC, PAVEL, mockId(HISTORY[PAVEL]![0]!.timestamp), ROOM);
         await waitUntil(() => p.store.backend.pendingCount === 0);
         await settle();
         expect(p.el.scrollTop).toBe(500);
@@ -859,6 +861,29 @@ describe('reading a chat in a window that says it has no focus', () => {
  * up the newest row whose top shows, so what is below the fold stays unread.
  */
 describe('how far down the chat is read', () => {
+    it("never reads the chat switched to up to a row of the one it left", async () => {
+        const p = await page();
+        await p.toBottom();
+        const views = vi.spyOn(p.store.api, 'chatView');
+        const left = new Set(p.store.state.messages.map((m) => keyOf(m)));
+        // The switch draws the new chat's header before its rows: a scroll then
+        // found the last chat's newest row on screen, and libtacky was told to
+        // read the room up to it.
+        const opening = p.store.openChat(ROOM);
+        p.el.dispatchEvent(new Event('scroll'));
+        await opening;
+        await settle();
+        await p.scrolled();
+        const room = new Set(p.store.state.messages.map((m) => keyOf(m)));
+        const toRoom = views.mock.calls.filter(([, jid]) => jid === ROOM).map(([, , k]) => k);
+        expect(toRoom.length).toBeGreaterThan(0);
+        for (const k of toRoom) {
+            expect(room.has(k)).toBe(true);
+            expect(left.has(k)).toBe(false);
+        }
+        await p.done();
+    });
+
     it('views the newest row on screen, and the newest of all at the bottom', async () => {
         const p = await page();
         const rows = () => [...p.el.querySelectorAll<HTMLElement>('[data-ts]')];
@@ -880,11 +905,11 @@ describe('how far down the chat is read', () => {
             const n = rows().length;
             p.el.scrollTop = (n - 2) * ROW - VIEW;
             await p.scrolled();
-            const seen = Number(rows()[n - 3]!.dataset.ts);
+            const seen = rows()[n - 3]!.dataset.key;
             expect(views.mock.calls).toEqual([[ACC, PAVEL, seen]]);
-            expect(seen).toBeLessThan(p.store.state.messages.at(-1)!.timestamp);
+            expect(Number(rows()[n - 3]!.dataset.ts)).toBeLessThan(p.store.state.messages.at(-1)!.timestamp);
             await p.toBottom();
-            expect(views.mock.calls.at(-1)).toEqual([ACC, PAVEL, p.store.state.messages.at(-1)!.timestamp]);
+            expect(views.mock.calls.at(-1)).toEqual([ACC, PAVEL, keyOf(p.store.state.messages.at(-1))]);
             await p.done();
         } finally {
             if (offsetTop) Object.defineProperty(HTMLElement.prototype, 'offsetTop', offsetTop);

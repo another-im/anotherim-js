@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockId } from '../src/protocol/mock/ids.js';
 import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { ACCOUNT, AVATARS } from '../src/protocol/mock/fixtures.js';
 import type { Message } from '../src/protocol/model.js';
@@ -179,7 +180,7 @@ describe('messages', () => {
         // The upload starts on the mock's next task.
         await rig.after(1);
         expect(rig.seen('file', 'Update')).toEqual([expect.objectContaining({ id: ts, state: 'failed', error: 'file not readable', localpath: '/xfer/gone.png' })]);
-        expect(rig.seen('message', 'Status')).toEqual([{ acc, jid: PAVEL, timestamp: ts, server_status: 'failed' }]);
+        expect(rig.seen('message', 'Status')).toEqual([{ acc, jid: PAVEL, timestamp: ts, id: mockId(ts), server_status: 'failed' }]);
     });
 
     it('forgets a thumbnail once uncached', async () => {
@@ -206,13 +207,13 @@ describe('messages', () => {
         const rows = await rig.call<Message[]>('message', 'history', { acc, chat: PAVEL, limit: 100 });
         const last = rows.at(-1)!;
         const said = (last.content as { body: string }).body;
-        await rig.call('message', 'retract', { acc, chat: PAVEL, timestamp: last.timestamp });
-        expect(rig.seen('message', 'Retracted')).toEqual([{ acc, jid: PAVEL, timestamp: last.timestamp }]);
+        await rig.call('message', 'retract', { acc, chat: PAVEL, id: last.id! });
+        expect(rig.seen('message', 'Retracted')).toEqual([{ acc, jid: PAVEL, timestamp: last.timestamp, id: last.id }]);
         expect(rig.seen('chatlist', 'Item')).toEqual([{ acc, item: expect.objectContaining({ jid: PAVEL, last_message: expect.objectContaining({ retracted: true }) }) }]);
         await rig.call('message', 'retract', { acc, chat: PAVEL, timestamp: last.timestamp });
         expect(rig.seen('message', 'Retracted')).toHaveLength(1);
         // What it said stays, as its history.
-        const revisions = await rig.call<Array<{ kind: string; body: string }>>('message', 'revisions', { acc, chat: PAVEL, timestamp: last.timestamp });
+        const revisions = await rig.call<Array<{ kind: string; body: string }>>('message', 'revisions', { acc, chat: PAVEL, id: last.id! });
         expect(revisions.map((r) => r.kind)).toEqual(['original', 'retract']);
         expect(revisions[0]!.body).toBe(said);
     });

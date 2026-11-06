@@ -1,6 +1,7 @@
 import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire } from './generated/api.js';
+import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
 import type {
     AccountOauthBeginArgs,
     AccountOauthFinishArgs,
@@ -511,15 +512,15 @@ export class TackyApi {
     }
 
     /** Pin a message for this account, synced to our other devices; answers the chat's pins. */
-    chatPinMessage(acc: string, jid: string, timestamp: number): Promise<PinnedMessage[]> {
-        return this.wire.chats.pin_message<PinnedMessage[]>({ acc, jid, timestamp });
+    chatPinMessage(acc: string, jid: string, key: MsgKey): Promise<PinnedMessage[]> {
+        return this.wire.chats.pin_message<PinnedMessage[]>({ acc, jid, ...keyArgs(key) });
     }
 
-    chatUnpinMessage(acc: string, jid: string, timestamp: number): Promise<PinnedMessage[]> {
-        return this.wire.chats.unpin_message<PinnedMessage[]>({ acc, jid, timestamp });
+    chatUnpinMessage(acc: string, jid: string, key: MsgKey): Promise<PinnedMessage[]> {
+        return this.wire.chats.unpin_message<PinnedMessage[]>({ acc, jid, ...keyArgs(key) });
     }
 
-    /** A chat's pinned messages, in pinning order; `timestamp` 0 for one not stored here. */
+    /** A chat's pinned messages, in pinning order; `message_id` '' (`timestamp` 0) for one not stored here. */
     chatPinnedMessages(acc: string, jid: string): Promise<PinnedMessage[]> {
         return this.wire.chats.pinned_messages<PinnedMessage[]>({ acc, jid });
     }
@@ -545,18 +546,18 @@ export class TackyApi {
      * reads up to it (`mark_own_read`, and a 1:1's XEP-0333 marker or a
      * room's XEP-0490 read point), forward only.
      */
-    chatView(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.chats.view({ acc, jid, timestamp });
+    chatView(acc: string, jid: string, key: MsgKey): void {
+        this.wire.tell.chats.view({ acc, jid, ...keyArgs(key) });
     }
 
     /**
-     * Read a chat that is not shown, up to `timestamp` (its newest message):
+     * Read a chat that is not shown, up to `key` (its newest message):
      * `mark_own_read` moves the read point, `mark_displayed` sends the
      * marker, as `chats view` does for a chat on screen.
      */
-    chatMarkRead(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.mark_own_read({ acc, chat: jid, timestamp });
-        this.wire.tell.message.mark_displayed({ acc, chat: jid, timestamp });
+    chatMarkRead(acc: string, jid: string, key: MsgKey): void {
+        this.wire.tell.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) });
+        this.wire.tell.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) });
     }
 
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
@@ -685,18 +686,18 @@ export class TackyApi {
     }
 
     /** tacky's stored stanza for a row, one line; `""` when none was kept. */
-    messageRawXml(acc: string, jid: string, timestamp: number): Promise<string> {
-        return this.wire.message.raw_xml<string>({ acc, chat: jid, timestamp });
+    messageRawXml(acc: string, jid: string, key: MsgKey): Promise<string> {
+        return this.wire.message.raw_xml<string>({ acc, chat: jid, ...keyArgs(key) });
     }
 
     /** A notify: tacky forwards from its own row, and the copy arrives as a `<New>` in `to`. */
-    messageForward(acc: string, jid: string, timestamp: number, to: string): void {
-        this.wire.tell.message.forward({ acc, chat: jid, timestamp, to });
+    messageForward(acc: string, jid: string, key: MsgKey, to: string): void {
+        this.wire.tell.message.forward({ acc, chat: jid, ...keyArgs(key), to });
     }
 
     /** Try again an upload the backend carried and lost. */
-    messageRetryUpload(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.retry_upload({ acc, chat: jid, timestamp });
+    messageRetryUpload(acc: string, jid: string, key: MsgKey): void {
+        this.wire.tell.message.retry_upload({ acc, chat: jid, ...keyArgs(key) });
     }
 
     /**
@@ -714,17 +715,17 @@ export class TackyApi {
      * Answers the stored row's timestamp (the key its `message <New>`, which
      * comes first, carries); delivery is reported later as `message <Status>`.
      * A send tacky refuses before storing anything rejects.
-     * `reply_to_ts` makes it a XEP-0461 reply to that row; the body stays
+     * `replyTo` (a row's key) makes it a XEP-0461 reply to that row; the body stays
      * unquoted, since tacky builds the reference and the fallback itself.
      * `thread` puts it in a XEP-0201 thread (with `thread_parent` when that
      * thread branched from another); tacky then makes it a reply to the
-     * thread's root unless `reply_to_ts` named another target (THREADS.md §2).
+     * thread's root unless `replyTo` named another target (THREADS.md §2).
      */
     messageSend(
         acc: string,
         jid: string,
         body: string,
-        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } & SendOptions = {},
+        opts: { replyTo?: MsgKey; thread?: string; thread_parent?: string; mentions?: Mention[] } & SendOptions = {},
     ): Promise<number> {
         return this.wire.message.send<number>({
             acc,
@@ -732,7 +733,7 @@ export class TackyApi {
             body,
             ...sendOptions(opts),
             ...(opts.linkPreview === false ? { link_preview: 0 as const } : {}),
-            ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
+            ...replyArgs(opts.replyTo),
             ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
             ...(opts.thread ? { thread: opts.thread } : {}),
             ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
@@ -781,24 +782,24 @@ export class TackyApi {
     }
 
     /**
-     * The thread the message at `timestamp` opens (THREADS.md §2): its id and
-     * the thread the message is itself in. `thread` is `""` for a message
-     * that has no id yet and so cannot anchor one.
+     * The thread the message `key` opens (THREADS.md §2): its id and the
+     * thread the message is itself in. `thread` is `""` for a message that
+     * has no stanza id yet and so cannot anchor one.
      */
-    messageThreadId(acc: string, jid: string, timestamp: number): Promise<{ thread: string; parent: string }> {
+    messageThreadId(acc: string, jid: string, key: MsgKey): Promise<{ thread: string; parent: string }> {
         return this.wire.message.thread_id<{ thread: string; parent: string }>({
             acc,
             chat: jid,
-            timestamp,
+            ...keyArgs(key),
         });
     }
 
-    messageEdit(acc: string, jid: string, timestamp: number, body: string): void {
-        this.wire.tell.message.edit({ acc, chat: jid, timestamp, body });
+    messageEdit(acc: string, jid: string, key: MsgKey, body: string): void {
+        this.wire.tell.message.edit({ acc, chat: jid, ...keyArgs(key), body });
     }
 
-    messageRetract(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.retract({ acc, chat: jid, timestamp });
+    messageRetract(acc: string, jid: string, key: MsgKey): void {
+        this.wire.tell.message.retract({ acc, chat: jid, ...keyArgs(key) });
     }
 
     /**
@@ -806,17 +807,17 @@ export class TackyApi {
      * edit and before its retraction. tacky keeps them always (a message is
      * never deleted); a row edited by an older build may have none.
      */
-    messageRevisions(acc: string, jid: string, timestamp: number): Promise<MessageRevision[]> {
-        return this.wire.message.revisions<MessageRevision[]>({ acc, chat: jid, timestamp });
+    messageRevisions(acc: string, jid: string, key: MsgKey): Promise<MessageRevision[]> {
+        return this.wire.message.revisions<MessageRevision[]>({ acc, chat: jid, ...keyArgs(key) });
     }
 
     /**
      * Who read a room (libtacky 1.1.14, `message readers`): each occupant's
-     * newest displayed marker, newest first; with `timestamp`, only those
-     * who read that message. A 1:1 chat answers [].
+     * newest displayed marker, newest first; with `key`, only those who
+     * read that message. A 1:1 chat answers [].
      */
-    messageReaders(acc: string, jid: string, timestamp = 0): Promise<MessageReader[]> {
-        return this.wire.message.readers<MessageReader[]>({ acc, chat: jid, ...(timestamp ? { timestamp } : {}) });
+    messageReaders(acc: string, jid: string, key: MsgKey = ''): Promise<MessageReader[]> {
+        return this.wire.message.readers<MessageReader[]>({ acc, chat: jid, ...(key ? keyArgs(key) : {}) });
     }
 
     /**
@@ -824,13 +825,13 @@ export class TackyApi {
      * refuses anything that is not a single emoji (XEP-0444) -- text, two
      * emoji -- and the refusal is its reply.
      */
-    messageReact(acc: string, jid: string, timestamp: number, emoji: string): Promise<void> {
-        return this.wire.message.react<string>({ acc, chat: jid, timestamp, emoji }).then(() => undefined);
+    messageReact(acc: string, jid: string, key: MsgKey, emoji: string): Promise<void> {
+        return this.wire.message.react<string>({ acc, chat: jid, ...keyArgs(key), emoji }).then(() => undefined);
     }
 
     /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
-    messageResend(acc: string, jid: string, timestamp: number, plaintext = false): void {
-        this.wire.message.resend({ acc, chat: jid, timestamp, plaintext: plaintext ? 1 : 0 });
+    messageResend(acc: string, jid: string, key: MsgKey, plaintext = false): void {
+        this.wire.message.resend({ acc, chat: jid, ...keyArgs(key), plaintext: plaintext ? 1 : 0 });
     }
 
     /**
@@ -905,8 +906,8 @@ export class TackyApi {
             hash?: string;
             /** Words under the file (libtacky 1.1.5): sent after it as its caption (XEP-0367). */
             caption?: string;
-            /** The message this one answers: carried by the caption when there is one. */
-            replyTo?: number;
+            /** The message this one answers (its key): carried by the caption when there is one. */
+            replyTo?: MsgKey;
             /** Mentions in the caption (code points into it): they ride on the caption message. */
             mentions?: Mention[];
         } & SendOptions,
@@ -918,7 +919,7 @@ export class TackyApi {
         const args = {
             ...(share.hash ? { hash: share.hash } : {}),
             ...(share.caption?.trim() ? { caption: share.caption } : {}),
-            ...(share.replyTo ? { reply_to_ts: share.replyTo } : {}),
+            ...replyArgs(share.replyTo),
             ...(share.caption?.trim() && share.mentions?.length ? { mentions: share.mentions } : {}),
             acc,
             chat: jid,
@@ -951,7 +952,7 @@ export class TackyApi {
         jid: string,
         files: AlbumShare[],
         caption = '',
-        replyTo = 0,
+        replyTo: MsgKey = '',
         mentions: Mention[] = [],
         opts: SendOptions = {},
     ): Promise<unknown> | undefined {
@@ -961,7 +962,7 @@ export class TackyApi {
             chat: jid,
             ...sendOptions(opts),
             caption,
-            ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...replyArgs(replyTo),
             ...(caption.trim() && mentions.length ? { mentions } : {}),
             files: files.map((f) => ({
                 ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
@@ -997,8 +998,8 @@ export class TackyApi {
      * an upload only the page can do. The backend takes it from where
      * `OnUploaded` takes a desktop client's.
      */
-    messageUploaded(acc: string, jid: string, timestamp: number, url: string): void {
-        this.wire.tell.message.uploaded({ acc, chat: jid, timestamp, url });
+    messageUploaded(acc: string, jid: string, key: MsgKey, url: string): void {
+        this.wire.tell.message.uploaded({ acc, chat: jid, ...keyArgs(key), url });
     }
 
     /** Where this chat is read up to here (`message own_read`): the watermark's timestamp (0 for none) and what is unread past it. */

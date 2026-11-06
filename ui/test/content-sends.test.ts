@@ -79,13 +79,14 @@ describe('a caption goes under its file', () => {
         const files = r.sent.filter((s) => s.n === 'send_file');
         expect(files.length).toBe(1);
         expect(files[0]!.a.caption).toBe('the view');
-        expect(files[0]!.a.reply_to_ts).toBe(target.timestamp);
+        expect(files[0]!.a.reply_to_id).toBe(target.id);
         // No words of their own after the file.
         expect(r.sent.some((s) => s.n === 'send' && s.m === 'message')).toBe(false);
         // The row carries the caption, as libtacky folds it.
         await until(() => r.store.state.messages.some((m) => m.content?.type === 'media' && m.content.caption === 'the view'));
         const row = r.store.state.messages.find((m) => m.content?.type === 'media' && m.content.caption === 'the view');
         expect(row?.caption_ts).toBeGreaterThan(0);
+        expect(row?.caption_id).toBeTruthy();
         await r.stop();
     });
 
@@ -101,7 +102,7 @@ describe('a caption goes under its file', () => {
         await until(() => r.sent.some((s) => s.n === 'send_album'));
         const album = r.sent.find((s) => s.n === 'send_album')!;
         expect(album.a.caption).toBe('our trip');
-        expect(album.a.reply_to_ts).toBe(target.timestamp);
+        expect(album.a.reply_to_id).toBe(target.id);
         await r.stop();
     });
 
@@ -119,13 +120,13 @@ describe('a caption goes under its file', () => {
         const edit = menuItems('message', { acc: r.acc, chat, message: row }, r.store).find((i) => i.label === 'Edit caption');
         expect(edit).toBeDefined();
         edit!.run();
-        expect(d.get(r.acc, PAVEL)).toMatchObject({ editing: row.timestamp, caption: true, text: 'first words' });
+        expect(d.get(r.acc, PAVEL)).toMatchObject({ editing: row.id, caption: true, text: 'first words' });
         expect(d.canSend(r.acc, PAVEL)).toBe(true);
         d.setText(r.acc, PAVEL, '');
         expect(d.canSend(r.acc, PAVEL)).toBe(true);
         d.send(r.acc, PAVEL);
         await until(() => r.sent.some((s) => s.n === 'set_caption'));
-        expect(r.sent.find((s) => s.n === 'set_caption')!.a).toMatchObject({ chat: PAVEL, timestamp: row.timestamp, caption: '' });
+        expect(r.sent.find((s) => s.n === 'set_caption')!.a).toMatchObject({ chat: PAVEL, id: row.id, caption: '' });
         expect(r.sent.some((s) => s.n === 'edit')).toBe(false);
         await until(() => r.store.state.messages.find((m) => m.timestamp === row.timestamp)?.content?.caption === '');
         // With none, the menu offers to add one.

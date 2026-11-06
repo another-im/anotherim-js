@@ -1,3 +1,4 @@
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
@@ -109,9 +110,9 @@ export function newestOwnEditable(messages: readonly Message[], atTail: boolean)
  * when the key is not this one's (Down with no reply up, or nothing to
  * answer), so the caret moves as ever.
  */
-export function replyStep(messages: readonly Message[], current: number, older: boolean): Message | null | undefined {
+export function replyStep(messages: readonly Message[], current: MsgKey, older: boolean): Message | null | undefined {
     const rows = messages.filter((m) => !m.retracted && selectable(m));
-    const at = current ? rows.findIndex((m) => m.timestamp === current) : -1;
+    const at = current ? rows.findIndex((m) => keyOf(m) === current) : -1;
     if (older) {
         if (!rows.length) return undefined;
         // At the oldest row held it stays there; the caller asks for more.
@@ -139,16 +140,16 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
         store.ui.toast(t('Not sent: the file is no longer on this device'), 5000);
         return;
     }
-    if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, m.timestamp);
-    else store.api.messageResend(acc, chat, m.timestamp, false);
+    if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, keyOf(m));
+    else store.api.messageResend(acc, chat, keyOf(m), false);
 }
 
 /**
  * Toggle a reaction, and say so when tacky refuses it: a chip for a peer's
  * reaction that is not one emoji (text, two emoji) cannot be echoed.
  */
-export function react(store: Store, acc: string, chat: string, ts: number, emoji: string): void {
-    store.api.messageReact(acc, chat, ts, emoji).catch((err: unknown) => {
+export function react(store: Store, acc: string, chat: string, key: MsgKey, emoji: string): void {
+    store.api.messageReact(acc, chat, key, emoji).catch((err: unknown) => {
         store.ui.toast(t('Reaction not sent: {reason}', { reason: reason(err) }));
     });
 }
@@ -156,7 +157,7 @@ export function react(store: Store, acc: string, chat: string, ts: number, emoji
 export function viewXml(store: Store, acc: string, chat: string, m: Message): void {
     // The OMEMO version(s) the row is in go with it: the sheet reads the
     // stanza from the store, which keeps the readable form, not the wire's.
-    store.ui.open('message-xml', { acc, chat, timestamp: m.timestamp, version: m.encryption === 'omemo' ? omemoVersionLabel(m.omemo_profiles) : '' });
+    store.ui.open('message-xml', { acc, chat, messageKey: keyOf(m), version: m.encryption === 'omemo' ? omemoVersionLabel(m.omemo_profiles) : '' });
 }
 
 export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
@@ -168,7 +169,7 @@ export async function confirmDelete(store: Store, acc: string, chat: string, m: 
         confirm: t('Delete'),
         danger: true,
     });
-    if (ok) store.api.messageRetract(acc, chat, m.timestamp);
+    if (ok) store.api.messageRetract(acc, chat, keyOf(m));
 }
 
 /** Words picked out with the pointer, inside whichever bubble they are. */
@@ -217,7 +218,7 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
                 store.ui.open('forward', {
                     acc,
                     chat: chat.jid,
-                    timestamp: m.timestamp,
+                    messageKey: keyOf(m),
                     encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
                     preview: forwardPreview(store, acc, chat.jid, [m]),
                 }),
@@ -245,13 +246,13 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
         live &&
             !m.sticker &&
             !!messageBody(m) &&
-            selection(store).has(m.timestamp) && {
+            selection(store).has(keyOf(m)) && {
                 label: t('Select text'),
                 icon: 'contentCopy',
                 run: () => store.ui.open('message-text', { text: messageBody(m) }),
             },
         live &&
-            !selection(store).has(m.timestamp) && {
+            !selection(store).has(keyOf(m)) && {
                 label: t('Select'),
                 icon: 'check',
                 run: () => selection(store).toggle(m),
@@ -282,7 +283,7 @@ contribute('message', 300, ({ acc, chat, message: m }, store) => [
     canResendPlain(m) && {
         label: t('Send without encryption'),
         icon: 'lockOpen',
-        run: () => store.api.messageResend(acc, chat.jid, m.timestamp, true),
+        run: () => store.api.messageResend(acc, chat.jid, keyOf(m), true),
     },
 ]);
 
@@ -458,7 +459,7 @@ contribute('message', 900, ({ acc, chat, message: m }, store) => [
         label: t('Edit history'),
         icon: 'history',
         separator: true,
-        run: () => store.ui.open('message-history', { acc, chat: chat.jid, timestamp: m.timestamp, disappeared: !!(m.ttl || m.expires_at) }),
+        run: () => store.ui.open('message-history', { acc, chat: chat.jid, messageKey: keyOf(m), disappeared: !!(m.ttl || m.expires_at) }),
     },
     m.content?.type !== 'call' && {
         label: t('View XML'),

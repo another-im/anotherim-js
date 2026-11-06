@@ -809,10 +809,10 @@ describe('<aim-call-log-row>', () => {
         const el = await mount(document.createElement('aim-call-log-row'));
         el.message = logged({ state: 'ended', direction: 'in', duration_ms: 5000 });
         await el.updateComplete;
-        const asked: Array<{ ts: number; long: boolean }> = [];
-        el.addEventListener('message-menu', (e) => asked.push((e as CustomEvent<{ ts: number; long: boolean }>).detail));
+        const asked: Array<{ key: string; long: boolean }> = [];
+        el.addEventListener('message-menu', (e) => asked.push((e as CustomEvent<{ key: string; long: boolean }>).detail));
         el.shadowRoot!.querySelector('.bubble')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 6 }));
-        expect(asked).toEqual([{ ts: el.message.timestamp, x: 5, y: 6, long: false }]);
+        expect(asked).toEqual([{ key: `@${el.message.timestamp}`, x: 5, y: 6, long: false }]);
     });
 
     it('keeps the centred line, with nobody to ring back, in a room', async () => {

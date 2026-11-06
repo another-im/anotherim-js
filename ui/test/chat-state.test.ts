@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockId } from '../src/protocol/mock/ids.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -64,16 +66,17 @@ function mine(over: Partial<Message> = {}): Message {
 }
 
 describe('Drafts', () => {
-    it('sends a reply with reply_to_ts and the body unquoted, and takes the banner down', async () => {
+    it('sends a reply with reply_to_id and the body unquoted, and takes the banner down', async () => {
         const { backend, store, frames } = await onMock();
         const drafts = new Drafts(store);
-        const target = HISTORY[PAVEL]![0]!;
+        // The row as the store serves it, with its id.
+        const target = { ...HISTORY[PAVEL]![0]!, id: mockId(HISTORY[PAVEL]![0]!.timestamp) };
         drafts.replyTo(ACC, PAVEL, target);
-        expect(drafts.get(ACC, PAVEL).reply).toMatchObject({ ts: target.timestamp, outgoing: false });
+        expect(drafts.get(ACC, PAVEL).reply).toMatchObject({ key: target.id, outgoing: false });
         drafts.setText(ACC, PAVEL, '  yes, it did  ');
         drafts.send(ACC, PAVEL);
         expect(frames('message', 'send')).toEqual([
-            { acc: ACC, chat: PAVEL, body: 'yes, it did', reply_to_ts: target.timestamp },
+            { acc: ACC, chat: PAVEL, body: 'yes, it did', reply_to_id: target.id },
         ]);
         expect(drafts.get(ACC, PAVEL)).toMatchObject({ text: '', reply: null });
         await backend.stop();
@@ -85,12 +88,13 @@ describe('Drafts', () => {
         drafts.setText(ACC, PAVEL, 'half a thought');
         drafts.replyTo(ACC, PAVEL, HISTORY[PAVEL]![0]!);
         drafts.edit(ACC, PAVEL, mine());
-        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: 42, text: 'the old words', reply: null });
+        // A row with no id is named by its stamp, the deprecated -timestamp.
+        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: '@42', text: 'the old words', reply: null });
         drafts.setText(ACC, PAVEL, 'the new words');
         drafts.send(ACC, PAVEL);
         expect(frames('message', 'edit')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 42, body: 'the new words' }]);
         expect(frames('message', 'send')).toEqual([]);
-        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: 0, text: 'half a thought' });
+        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: '', text: 'half a thought' });
         // Cancelling restores it the same way.
         drafts.edit(ACC, PAVEL, mine());
         drafts.cancelEdit(ACC, PAVEL);
@@ -120,7 +124,7 @@ describe('Drafts', () => {
         expect(drafts.canSend(ACC, PAVEL)).toBe(true);
         drafts.setText(ACC, PAVEL, 'here');
         drafts.send(ACC, PAVEL);
-        expect(upload).toHaveBeenCalledWith([b], { caption: 'here', replyTo: 0, mentions: [] });
+        expect(upload).toHaveBeenCalledWith([b], { caption: 'here', replyTo: '', mentions: [] });
         // The words ride under the file, not as a message of their own.
         expect(frames('message', 'send')).toEqual([]);
         expect(drafts.get(ACC, PAVEL).tray).toEqual([]);
@@ -367,7 +371,7 @@ describe('ChatSearch', () => {
             await vi.advanceTimersByTimeAsync(5);
             const first = search.state.hits[0]!;
             expect(search.state.hitIndex).toBe(0);
-            expect(store.history.state.marks.ts).toBe(first.timestamp);
+            expect(store.history.state.marks.key).toBe(keyOf(first));
             expect(frames('message', 'goto').at(-1)).toMatchObject({ date: first.timestamp, source: 'local', limit: 50, tag: `${PAVEL}/goto` });
             search.older();
             expect(search.state.hitIndex).toBe(1);
@@ -376,7 +380,7 @@ describe('ChatSearch', () => {
             search.toggleServer();
             expect(frames('message', 'search').at(-1)).toMatchObject({ source: 'both' });
             expect(search.close()).toBe(true);
-            expect(store.history.state.marks.ts).toBe(0);
+            expect(store.history.state.marks.key).toBe('');
             await backend.stop();
         } finally {
             vi.useRealTimers();

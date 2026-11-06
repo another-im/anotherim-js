@@ -1,4 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
+import type { MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
@@ -92,7 +93,7 @@ export interface UploadHooks {
     at?: number;
     /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
     caption?: string;
-    replyTo?: number;
+    replyTo?: MsgKey;
     mentions?: Mention[];
 }
 

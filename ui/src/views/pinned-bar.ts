@@ -3,7 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { Message } from '../protocol/model.js';
 import { messageBody, retractedWords } from '../protocol/model.js';
-import { pins } from '../state/pins.js';
+import { pinKey, pins } from '../state/pins.js';
+import { keyOf } from '../protocol/message-key.js';
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
@@ -109,18 +110,18 @@ export class AimPinnedBar extends LitElement {
         const store = this.store;
         if (!store || !this.acc || !this.jid) return nothing;
         // Newest pin first; those not stored here are neither shown nor counted.
-        const shown = [...pins(store).list(this.acc, this.jid)].reverse().filter((p) => p.timestamp > 0);
+        const shown = [...pins(store).list(this.acc, this.jid)].reverse().filter((p) => !!pinKey(p));
         if (!shown.length) return nothing;
         const at = this.at % shown.length;
         const pin = shown[at]!;
         // The row loaded in the chat, else the one kept from the store: a pin
         // beyond the window, or one the window let go after a jump, still
-        // has its words. "Further up" only where the store has no row at
-        // its stamp; nothing while that is being read.
+        // has its words. "Further up" only where the store has no row for
+        // it; nothing while that is being read.
         const p = pins(store);
-        const loaded = this.messages.find((m) => m.timestamp === pin.timestamp);
+        const loaded = this.messages.find((m) => keyOf(m) === pinKey(pin));
         if (loaded) p.remember(this.acc, this.jid, loaded);
-        const row = loaded ?? p.row(this.acc, this.jid, pin.timestamp);
+        const row = loaded ?? p.row(this.acc, this.jid, pin);
         // A tombstone has no body: the words its row shows, not "Attachment".
         const words =
             row === undefined ? '' : !row ? t('A message further up') : row.retracted ? retractedWords(row) : messageBody(row) || t('Attachment');
@@ -136,7 +137,7 @@ export class AimPinnedBar extends LitElement {
                 class="tool unpin"
                 title=${t('Unpin')}
                 aria-label=${t('Unpin')}
-                @click=${() => void pins(store).unpin(this.acc, this.jid, pin.timestamp)}
+                @click=${() => void pins(store).unpin(this.acc, this.jid, pinKey(pin))}
             >
                 ${icon('close', 18)}
             </button>
@@ -152,15 +153,16 @@ export class AimPinnedBar extends LitElement {
 
 /* Pin and Unpin in a message's menu; a retracted message has nothing to pin, nor a logged call. */
 contribute('message', 160, ({ acc, chat, message: m }, store) => {
-    if (m.retracted || !m.timestamp || m.content?.type === 'call') return [];
+    if (m.retracted || !keyOf(m) || m.content?.type === 'call') return [];
     const p = pins(store);
-    const on = p.isPinned(acc, chat.jid, m.timestamp);
+    const k = keyOf(m);
+    const on = p.isPinned(acc, chat.jid, k);
     return [
         {
             label: on ? t('Unpin') : t('Pin'),
             icon: 'pushPin',
             run: () =>
-                void (on ? p.unpin(acc, chat.jid, m.timestamp) : p.pin(acc, chat.jid, m.timestamp)).catch(() =>
+                void (on ? p.unpin(acc, chat.jid, k) : p.pin(acc, chat.jid, k)).catch(() =>
                     store.ui.toast(on ? t('The message could not be unpinned.') : t('The message could not be pinned.')),
                 ),
         },

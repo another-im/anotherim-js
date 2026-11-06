@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { keyOf } from '../../protocol/message-key.js';
 import { customElement, property } from 'lit/decorators.js';
 import type { Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
@@ -64,7 +65,7 @@ export class AimLocationCard extends LitElement {
             ${where
                 ? html`<div class="actions">
                       <a class="act open-maps" href=${mapsUrl(lat, lon)} target="_blank" rel="noopener noreferrer">${icon('openInNew', 14)}${t('Open in maps')}</a>
-                      <button class="act copy" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'copy', text: coordinates(lat, lon) })}>
+                      <button class="act copy" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'copy', text: coordinates(lat, lon) })}>
                           ${icon('contentCopy', 14)}${t('Copy coordinates')}
                       </button>
                       ${c.uri && /^https?:\/\//i.test(c.uri)

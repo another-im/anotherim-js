@@ -335,8 +335,8 @@ describe('a row the server’s limit refused', () => {
         (line.querySelector('.long-split') as HTMLButtonElement).click();
         (line.querySelector('.long-file') as HTMLButtonElement).click();
         expect(got).toEqual([
-            { ts: 1000, way: 'split' },
-            { ts: 1000, way: 'file' },
+            { key: '@1000', way: 'split' },
+            { key: '@1000', way: 'file' },
         ]);
     });
 
@@ -372,9 +372,9 @@ describe('drafts: long words sent the way chosen', () => {
         const store = new Store(backend);
         await store.begin();
         await store.openChat(PAVEL);
-        const texts: Array<{ body: string; reply: number; mentions: Mention[]; opts: unknown }> = [];
+        const texts: Array<{ body: string; reply: string; mentions: Mention[]; opts: unknown }> = [];
         const files: Array<{ files: File[]; extra: Record<string, unknown> }> = [];
-        vi.spyOn(store, 'send').mockImplementation((body, reply = 0, mentions = [], opts = {}) => {
+        vi.spyOn(store, 'send').mockImplementation((body, reply = '', mentions = [], opts = {}) => {
             texts.push({ body, reply, mentions, opts });
         });
         vi.spyOn(store, 'sendFile').mockImplementation((f, extra = {}) => {
@@ -409,7 +409,7 @@ describe('drafts: long words sent the way chosen', () => {
             expect(x.body.endsWith(` (${i + 1}/3)`)).toBe(true);
             expect(utf8Length(x.body)).toBeLessThanOrEqual(PART_MAX_BYTES);
         });
-        expect(texts.map((x) => x.reply)).toEqual([77, 0, 0]);
+        expect(texts.map((x) => x.reply)).toEqual(['@77', '', '']);
         expect(texts[0]!.mentions).toEqual([mention]);
         expect(texts[1]!.mentions).toEqual([]);
         expect(d.get(acc, PAVEL).text).toBe('');

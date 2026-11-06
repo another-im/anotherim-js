@@ -30,17 +30,23 @@ afterEach(() => {
     focus.mockRestore();
 });
 
+/** A row as the view names it: its id (`r` and its stamp) and its stamp, which keeps the read point forward only. */
+function row(timestamp: number): { id: string; timestamp: number } {
+    return { id: `r${timestamp}`, timestamp };
+}
+
 async function seeded() {
     const s = await seededStore({ [ACC]: [chatRow({ jid: PAVEL }), chatRow({ jid: MIRA })] });
     const screen = chatScreen(s.store);
-    /** chats show/hide/view as [method, jid, timestamp?], in order. */
+    /** chats show/hide/view as [method, jid, id or timestamp?], in order. */
     const told = () =>
         s.transport.sent
             .filter((f) => f[0] === 'chats' && ['show', 'hide', 'view'].includes(f[1] as string))
             .map((f) => {
-                const a = f[2] as { acc: string; jid: string; timestamp?: number };
+                const a = f[2] as { acc: string; jid: string; id?: string; timestamp?: number };
                 expect(a.acc).toBe(ACC);
-                return a.timestamp === undefined ? [f[1], a.jid] : [f[1], a.jid, a.timestamp];
+                const at = a.id ?? a.timestamp;
+                return at === undefined ? [f[1], a.jid] : [f[1], a.jid, at];
             });
     return { ...s, screen, told };
 }
@@ -123,7 +129,7 @@ describe('the chat on screen', () => {
         expect(told().at(-1)).toEqual(['hide', PAVEL]);
         expect(screen.showing(ACC, PAVEL)).toBe(false);
         // A message arriving under the viewer is not read: no view goes out.
-        screen.view(ACC, PAVEL, 5_000);
+        screen.view(ACC, PAVEL, row(5_000));
         expect(told().at(-1)).toEqual(['hide', PAVEL]);
         // The media browser covers it as well.
         store.ui.open('media-browser', {});
@@ -135,8 +141,8 @@ describe('the chat on screen', () => {
         store.ui.open('forward', {});
         expect(told().at(-1)).toEqual(['show', PAVEL]);
         // Shown again, the chat reads up to what is on screen.
-        screen.view(ACC, PAVEL, 5_000);
-        expect(told().at(-1)).toEqual(['view', PAVEL, 5_000]);
+        screen.view(ACC, PAVEL, row(5_000));
+        expect(told().at(-1)).toEqual(['view', PAVEL, 'r5000']);
         detach();
     });
 
@@ -145,28 +151,28 @@ describe('the chat on screen', () => {
         void store.openChat(PAVEL);
         await flush();
         const detach = screen.attach();
-        screen.view(ACC, PAVEL, 200);
-        screen.view(ACC, PAVEL, 200);
-        screen.view(ACC, PAVEL, 100);
-        screen.view(ACC, MIRA, 300);
-        screen.view(ACC, PAVEL, 300);
+        screen.view(ACC, PAVEL, row(200));
+        screen.view(ACC, PAVEL, row(200));
+        screen.view(ACC, PAVEL, row(100));
+        screen.view(ACC, MIRA, row(300));
+        screen.view(ACC, PAVEL, row(300));
         expect(told()).toEqual([
             ['show', PAVEL],
-            ['view', PAVEL, 200],
-            ['view', PAVEL, 300],
+            ['view', PAVEL, 'r200'],
+            ['view', PAVEL, 'r300'],
         ]);
         visibility = 'hidden';
         document.dispatchEvent(new Event('visibilitychange'));
         // Hidden: nothing to view.
-        screen.view(ACC, PAVEL, 400);
+        screen.view(ACC, PAVEL, row(400));
         visibility = 'visible';
         document.dispatchEvent(new Event('visibilitychange'));
         // What a hidden chat held libtacky dropped: the same point goes again.
-        screen.view(ACC, PAVEL, 300);
+        screen.view(ACC, PAVEL, row(300));
         expect(told().slice(3)).toEqual([
             ['hide', PAVEL],
             ['show', PAVEL],
-            ['view', PAVEL, 300],
+            ['view', PAVEL, 'r300'],
         ]);
         detach();
     });
@@ -188,15 +194,15 @@ describe('the chat on screen', () => {
         void store.openChat(PAVEL);
         await flush();
         const detach = screen.attach();
-        screen.view(ACC, PAVEL, 200);
+        screen.view(ACC, PAVEL, row(200));
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         await flush();
-        screen.view(ACC, PAVEL, 200);
+        screen.view(ACC, PAVEL, row(200));
         expect(told()).toEqual([
             ['show', PAVEL],
-            ['view', PAVEL, 200],
+            ['view', PAVEL, 'r200'],
             ['show', PAVEL],
-            ['view', PAVEL, 200],
+            ['view', PAVEL, 'r200'],
         ]);
         detach();
     });
