@@ -1160,11 +1160,13 @@ export type Mention = {
 export type MentionKind = 'user' | 'everyone' | 'role';
 export const MentionKindValues = ['user', 'everyone', 'role'] as const;
 
-/** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings. */
+/** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Since 1.2.0-rc5 a row is named by its `id`: opaque, unique within the account, given when the row is stored and the same for as long as it lives. Its `timestamp` is when it was said and the chat's order, but not its identity: the store moves it a microsecond to keep two rows of a chat apart, a send of ours moves to the server's stamp when it is confirmed, and an archive copy settles onto the row it duplicates. Every method that names a message takes `-id` (the older `-timestamp` is deprecated and goes in 1.3), and every event that names one carries its `id`, so a host keys its rows by `id` and never has to follow a stamp. Other fields may arrive, as strings. */
 export type Message = {
     /** Since 1.1.7 (XEP-0439 Quick Responses): the actions the message offers, in the order sent (a bot keyboard's rows one after another), for buttons under it; any message's, not only the newest one's, may be pressed (`message select_action`). The fallback lines naming them (XEP-0428 for urn:xmpp:tmp:quick-response) are not in the body. A correction from the sender replaces them, one with none takes them away; one changing only these keeps no revision and leaves the row unmarked as edited. Absent when none, on a tombstone, and in a room's chat. */
     actions?: QuickAction[];
-    /** Since 1.1.5. On a media row that has a caption attached (XEP-0367 <attach-to/> with the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, anotherim-desktop's and tacky's caption form): the stamp of the caption's own row, which is hidden from history, the chat list and unread counts and whose current text is this row's `content.caption` (and `body`). `message edit` or `message retract` of that stamp, or `message set_caption` of this row, changes or removes the caption; reactions to the caption's id are folded into this row's. Absent when no caption is attached. */
+    /** Since 1.2.0-rc5. Beside `caption_ts`: the id (Message.id) of the caption's own row, what `message edit -id` and `message retract -id` take to change or remove the caption. */
+    caption_id?: string;
+    /** Since 1.1.5. On a media row that has a caption attached (XEP-0367 <attach-to/> with the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, anotherim-desktop's and tacky's caption form): the stamp of the caption's own row, which is hidden from history, the chat list and unread counts and whose current text is this row's `content.caption` (and `body`). `message edit` or `message retract` of that row (`caption_id`), or `message set_caption` of this row, changes or removes the caption; reactions to the caption's id are folded into this row's. Absent when no caption is attached. */
     caption_ts?: TimestampUs;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
@@ -1191,6 +1193,8 @@ export type Message = {
     from_jid?: Jid;
     /** Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept: `message revisions` lists them. Since 1.1.3 they are kept while the installation setting `preserve_history` is on (the default), so it is true on an edited or retracted row patched while it was on; absent otherwise, and on every row once the setting is turned off, which deletes what was kept. */
     has_history?: boolean;
+    /** Since 1.2.0-rc5. The row's own id, what every method naming a message takes as `-id`: opaque (do not parse it), unique within the account's store, never changed while the row lives, though `timestamp` may move. A store from before it gives every row one at its first open. Absent on a row of `schedule list`, which is no row of the chat yet. */
+    id?: string;
     is_outgoing: boolean;
     jid?: Jid;
     /** Since 1.1.6 (XEP-0511 Link Metadata): previews of the links in the body as the sender attached them, at most 4, in the order sent; on our own row the one we attached. Absent when none, on a tombstone and while the setting `link_previews` is `never`. Kept as the message first came: a correction leaves them. Not to be confused with `links`. */
@@ -1205,7 +1209,7 @@ export type Message = {
     mentions?: Mention[];
     /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
-    /** Set when the server echoed a pending send under a new stamp. */
+    /** Set when the server echoed a pending send under a new stamp. Deprecated since 1.2.0-rc5, removed in 1.3: the row's `id` does not change. */
     newtimestamp?: TimestampUs;
     nick?: string;
     /** XEP-0421 occupant id, the stable key a nick change does not move. */
@@ -1226,6 +1230,9 @@ export type Message = {
     /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, since 1.1.5 `album` (two attachments or more that are all pictures or clips), or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
     reply_kind?: string;
     reply_to?: Jid;
+    /** Since 1.2.0-rc5. The id (Message.id) of the message this one answers (XEP-0461), when it is stored here; with `reply_to_ts`, its stamp. */
+    reply_to_id?: string;
+    /** The stamp of the message this one answers (XEP-0461); `reply_to_id` is its id. */
     reply_to_ts: TimestampUs;
     /** Since 1.1.7 (XEP-0439 Quick Responses): the replies the message suggests, in the order sent. XEP-0439 has a client offer them for the chat's most recent received message with text only, which is the host's to pick; choosing one sends its value with `message send`. The fallback lines naming them are not in the body. Replaced by the sender's corrections as `actions` are. Absent when none, on a tombstone, and in a room's chat. */
     responses?: QuickResponse[];
@@ -1255,9 +1262,11 @@ export type Message = {
     /** XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. A row whose thread has no root here (`thread_root_ts` absent) is on the timeline as well. */
     thread?: string;
     thread_parent?: string;
+    /** Since 1.2.0-rc5. Beside `thread_root_ts`: the id (Message.id) of the message the thread was opened from. */
+    thread_root_id?: string;
     /** Since 1.0.0-beta7. On a row in a thread: the stamp of the message the thread was opened from, the one of this chat whose stanza-id, origin-id or own id the thread id is. Absent when the chat holds no such message -- a thread another client started under an id of its own, as Cheogram does for every reply it sends in a room -- and such a row is then on the chat's timeline too (`message history -thread ""` pages it there, and `message <Tail>` names its scope `""`), since there is no row on the timeline to open its thread from. */
     thread_root_ts?: TimestampUs;
-    /** Microseconds, and also the row's key within a chat. */
+    /** Microseconds: when it was said, and the chat's order. Not the row's identity (`id` is): the stamp may move while the row lives (a confirmed send of ours takes the server's, the store bumps a row a microsecond off a stamp taken). Until 1.2.0-rc5 also the row's key, as the deprecated `-timestamp` of the methods still is. */
     timestamp: TimestampUs;
     /** Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
@@ -2093,6 +2102,8 @@ export type PinnedMessage = {
     at: TimestampS;
     /** The message's id as pinned: its server stanza-id, else its origin-id, else our send id. */
     id: string;
+    /** Since 1.2.0-rc5. The stored message's own id (Message.id) on this device, '' while the message is not stored here. */
+    message_id?: string;
     /** The stored message's timestamp on this device, 0 while the message is not stored here. */
     timestamp: TimestampUs;
 };
@@ -3547,8 +3558,10 @@ export type CallsHideArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type CallsHistoryArgs = {
@@ -3799,10 +3812,12 @@ export type ChatsMuteArgs = {
 export type ChatsPinMessageArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. */
-    timestamp: TimestampUs;
+    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type ChatsPinnedMessagesArgs = {
@@ -3829,19 +3844,23 @@ export type ChatsUnmuteArgs = {
 export type ChatsUnpinMessageArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. */
-    timestamp: TimestampUs;
+    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type ChatsViewArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** The chat's JID: a contact's bare JID, or a room's with its ?join. */
     jid: Jid;
-    /** The newest message on screen, its key within the chat. */
-    timestamp: TimestampUs;
+    /** The newest message on screen, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type ClientsListArgs = {
@@ -4083,8 +4102,10 @@ export type FileRequestDirectArgs = {
     acc: Jid;
     /** The chat of the offer's row. */
     chat: Jid;
-    /** The offer's row, as `message` events name it and `file <Update>` -message does. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The offer's row, as `message` events name it and `file <Update>` -message does. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type FileSetThumbnailArgs = {
@@ -4269,8 +4290,10 @@ export type GroupcallDeclineArgs = {
     acc: Jid;
     /** The chat holding the `call_invite` message. */
     chat: Jid;
-    /** The message's timestamp. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's timestamp. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type GroupcallGetArgs = {
@@ -4307,7 +4330,9 @@ export type GroupcallJoinArgs = {
     id?: string;
     /** The call's room; not needed with `chat` and `timestamp`. */
     jid?: Jid;
-    /** The `call_invite` message's timestamp in `chat`. */
+    /** Since 1.2.0-rc5. The `call_invite` message's id (Message.id) in `chat`, in place of its timestamp. */
+    message_id?: string;
+    /** The `call_invite` message's timestamp in `chat`. Deprecated since 1.2.0-rc5, removed in 1.3: use `message_id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
     /** Join with the camera on (default false). */
     video?: boolean | 0 | 1;
@@ -4794,8 +4819,10 @@ export type MessageClearReactionsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageEditArgs = {
@@ -4805,8 +4832,10 @@ export type MessageEditArgs = {
     body: string;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageForwardArgs = {
@@ -4814,8 +4843,10 @@ export type MessageForwardArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
     /** The JID the call is addressed to. */
     to: Jid;
 };
@@ -4876,8 +4907,10 @@ export type MessageMarkDisplayedArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageMarkOwnReadArgs = {
@@ -4885,8 +4918,10 @@ export type MessageMarkOwnReadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageMediaArgs = {
@@ -4914,10 +4949,12 @@ export type MessageModerateArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** A human-readable reason, sent along or shown. */
     reason?: string;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageOwnReadArgs = {
@@ -4955,8 +4992,10 @@ export type MessageRawXmlArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageReactArgs = {
@@ -4966,8 +5005,10 @@ export type MessageReactArgs = {
     chat: Jid;
     /** One emoji (XEP-0444): anything else -- text, two emoji -- is an error and nothing is sent. */
     emoji: string;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageReadersArgs = {
@@ -4975,7 +5016,9 @@ export type MessageReadersArgs = {
     acc: Jid;
     /** The room's chat JID (room@service?join). */
     chat: Jid;
-    /** A message's stamp: only the readers who read it. 0 or absent: every reader of the room. */
+    /** Since 1.2.0-rc5. A message's id (Message.id): only the readers who read it. Absent (and no timestamp): every reader of the room. */
+    id?: string;
+    /** A message's stamp: only the readers who read it. 0 or absent: every reader of the room. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4984,10 +5027,12 @@ export type MessageResendArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** 1 sends a failed OMEMO row again without encryption. */
     plaintext?: boolean | 0 | 1;
-    /** The row's stamp. */
-    timestamp: TimestampUs;
+    /** The row's stamp. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageRetractArgs = {
@@ -4995,8 +5040,10 @@ export type MessageRetractArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageRetryArgs = {
@@ -5004,10 +5051,10 @@ export type MessageRetryArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The id of the item the call is about. */
+    /** Since 1.2.0-rc5 the message's id (Message.id). A number that is no row's id is taken as the row's stamp, the id the clients held before (deprecated, removed in 1.3). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageRetryUploadArgs = {
@@ -5015,8 +5062,10 @@ export type MessageRetryUploadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageRevisionsArgs = {
@@ -5024,8 +5073,10 @@ export type MessageRevisionsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageSearchArgs = {
@@ -5058,8 +5109,10 @@ export type MessageSelectActionArgs = {
     chat: Jid;
     /** The action's id, one of the message's QuickAction.id. */
     id: string;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    message_id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `message_id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageSendArgs = {
@@ -5075,7 +5128,9 @@ export type MessageSendArgs = {
     link_preview?: boolean | 0 | 1;
     /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
-    /** The stamp of the message this one answers (XEP-0461). */
+    /** Since 1.2.0-rc5. The id (Message.id) of the message this one answers (XEP-0461). */
+    reply_to_id?: string;
+    /** The stamp of the message this one answers (XEP-0461). Deprecated since 1.2.0-rc5, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
@@ -5098,7 +5153,9 @@ export type MessageSendAlbumArgs = {
     files: AlbumFile[];
     /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: they ride on the caption message. Ignored without a caption. */
     mentions?: Mention[];
-    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). */
+    /** Since 1.2.0-rc5. The id (Message.id) of the message this one answers (XEP-0461). */
+    reply_to_id?: string;
+    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). Deprecated since 1.2.0-rc5, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
@@ -5150,7 +5207,9 @@ export type MessageSendFileArgs = {
     name?: string;
     /** The file on the host running Tacky. */
     path?: string;
-    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). */
+    /** Since 1.2.0-rc5. The id (Message.id) of the message this one answers (XEP-0461). */
+    reply_to_id?: string;
+    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). Deprecated since 1.2.0-rc5, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
@@ -5200,10 +5259,12 @@ export type MessageSetCaptionArgs = {
     caption: string;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: a new caption message carries them and a caption still waiting to go keeps them; a correction of a caption already sent carries none, as `message edit` sends none. */
     mentions?: Mention[];
-    /** The media row's stamp. */
-    timestamp: TimestampUs;
+    /** The media row's stamp. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageThreadIdArgs = {
@@ -5211,8 +5272,10 @@ export type MessageThreadIdArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The message's stamp in microseconds, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MessageThreadsArgs = {
@@ -5240,8 +5303,10 @@ export type MessageUploadedArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
-    /** The row <UploadNeeded> named. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The row <UploadNeeded> named. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
     /** The GET URL of the uploaded file. */
     url: string;
 };
@@ -5687,8 +5752,10 @@ export type MucAcceptInviteArgs = {
     acc: Jid;
     /** The chat the invite is stored in: the inviter's bare JID for a direct invite, `room?join` for one the room relayed. */
     chat: Jid;
-    /** The invite message's timestamp, its key within the chat. */
-    timestamp: TimestampUs;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
+    /** The invite message's timestamp, its key within the chat. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MucAffiliationArgs = {
@@ -5791,10 +5858,12 @@ export type MucDeclineInviteArgs = {
     acc: Jid;
     /** The chat the invite is stored in, as for accept_invite. */
     chat: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id). */
+    id?: string;
     /** Why, sent along with a relayed invite's decline. */
     reason?: string;
-    /** The invite message's timestamp. */
-    timestamp: TimestampUs;
+    /** The invite message's timestamp. Deprecated since 1.2.0-rc5, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    timestamp?: TimestampUs;
 };
 
 export type MucDestroyHatArgs = {
@@ -8521,6 +8590,8 @@ export type FileUpdateEvent = {
     loaded?: number;
     localpath?: string;
     message?: number;
+    /** Since 1.2.0-rc5. On a direct transfer, the id (Message.id) of the message row it belongs to, the row `message` names by its stamp; '' for an HTTP transfer. */
+    message_id?: string;
     peer?: string;
     state?: string;
     total?: number;
@@ -8581,6 +8652,8 @@ export type GroupcallInvitedEvent = {
     chat: Jid;
     /** The inviter's bare JID, `""` when the room hides it. */
     from: Jid;
+    /** Since 1.2.0-rc5. The invite message's id (Message.id) in `chat`, what `groupcall join -message_id` and `decline -id` take. */
+    id?: string;
     /** The call's room. */
     jid: Jid;
     /** The invite message's timestamp. */
@@ -8903,6 +8976,8 @@ export type MessageClearedEvent = {
 export type MessageConfirmedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The confirmed row's id (Message.id): the same before and after, whatever the stamps; with it `newtimestamp` is not needed (deprecated, removed in 1.3). */
+    id?: string;
     jid?: Jid;
     newtimestamp?: number;
     server_status?: string;
@@ -8925,6 +9000,8 @@ export type MessageExpiredEvent = {
     id?: string;
     /** The chat's bare JID. */
     jid?: Jid;
+    /** Since 1.2.0-rc5. The expired row's own id (Message.id); `id` is the message's wire id, as before. */
+    message_id?: string;
     /** The expired row's stamp, its key within the chat (since 1.1.9). */
     timestamp?: TimestampUs;
 };
@@ -8958,6 +9035,8 @@ export type MessageNewEvent = {
 export type MessageOwnReadEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The id (Message.id) of the message the read point is at, when one is stored there. */
+    id?: string;
     jid?: Jid;
     timestamp?: number;
 };
@@ -8966,6 +9045,8 @@ export type MessageOwnReadEvent = {
 export type MessageReactionsEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    id?: string;
     jid?: Jid;
     reactions?: Record<string, Reaction>;
     timestamp?: number;
@@ -8975,6 +9056,8 @@ export type MessageReactionsEvent = {
 export type MessageReadersEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The id (Message.id) of the message they read up to, when it is stored here. */
+    id?: string;
     /** The room's chat JID (room@service?join). */
     jid?: Jid;
     /** Their nick when they marked it. */
@@ -8991,6 +9074,8 @@ export type MessageReadersEvent = {
 export type MessageRemovedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The id (Message.id) of the row that went. A row that moved (to the archive's stamp, a day's run growing) is told as `<Removed>` of its old stamp and `<New>` at its new one, both with its one id. */
+    id?: string;
     /** The chat. */
     jid: Jid;
     /** The row that went. */
@@ -9001,6 +9086,8 @@ export type MessageRemovedEvent = {
 export type MessageRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    id?: string;
     jid?: Jid;
     /** For a room's moderation (XEP-0425), the moderator as the room names them (usually room@service/nick); "" otherwise, or when the room does not say. */
     moderated_by?: string;
@@ -9018,6 +9105,8 @@ export type MessageStatusEvent = {
     error?: string;
     /** The row's new fail_reason (Message), when it changed: set when it fails, '' when an upload starts again. */
     fail_reason?: string;
+    /** Since 1.2.0-rc5. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    id?: string;
     jid?: Jid;
     /** Since 1.1.19. The row's new `omemo_left_out` (Message), with `omemo_profiles`, when a retry built it anew; empty when it now leaves out no one. */
     omemo_left_out?: Jid[];
@@ -9032,6 +9121,8 @@ export type MessageStatusEvent = {
 export type MessageTailEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The newest row's id (Message.id); absent when the chat has none. */
+    id?: string;
     jid?: Jid;
     thread?: string;
     timestamp?: number;
@@ -9042,6 +9133,8 @@ export type MessageUploadNeededEvent = {
     /** The account the event is about. */
     acc: Jid;
     chat?: Jid;
+    /** Since 1.2.0-rc5. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    id?: string;
     jid?: Jid;
     path?: string;
     timestamp?: number;
@@ -9538,6 +9631,8 @@ export type NotifyNotifyEvent = {
     id?: string;
     jid?: Jid;
     mention?: boolean;
+    /** Since 1.2.0-rc5. The stored message's own id (Message.id), for opening it; `id` stays the wire id push summaries are matched by. */
+    message_id?: string;
     nick?: string;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
     server_id?: string;
@@ -9846,6 +9941,8 @@ export type PaymentReceiptEvent = {
 export type PollsUpdatedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.2.0-rc5. The poll row's id (Message.id). */
+    id?: string;
     /** The chat's bare JID. */
     jid?: Jid;
     /** The whole poll as it now stands. */
