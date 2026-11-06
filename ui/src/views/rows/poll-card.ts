@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { keyOf } from '../../protocol/message-key.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Message, Poll } from '../../protocol/model.js';
 import { t, tn } from '../../i18n/index.js';
@@ -226,7 +227,7 @@ export class AimPollCard extends LitElement {
                     ? html`<button class="act retract" type="button" @click=${() => this.#vote(m, [])}>${t('Retract vote')}</button>`
                     : nothing}
                 ${m.is_outgoing && !over && ready
-                    ? html`<button class="act close" type="button" @click=${() => cardEvent(this, m.timestamp, { action: 'close-poll' })}>${t('Close poll')}</button>`
+                    ? html`<button class="act close" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'close-poll' })}>${t('Close poll')}</button>`
                     : nothing}
             </div>
         </div>`;
@@ -322,7 +323,7 @@ export class AimPollCard extends LitElement {
 
     #vote(m: Message, choices: number[]) {
         this.picked = [];
-        cardEvent(this, m.timestamp, { action: 'vote', choices });
+        cardEvent(this, keyOf(m), { action: 'vote', choices });
     }
 }
 

@@ -23,13 +23,13 @@ const logged: Message = {
     content: { type: 'call', state: 'ended', direction: 'out', duration_ms: 42_000, video: true, sid: 'c1', reason: '' },
 } as Message;
 
-async function row(): Promise<{ el: AimCallLogRow; bubble: HTMLElement; menus: Array<{ ts: number; x: number; y: number; long: boolean }> }> {
+async function row(): Promise<{ el: AimCallLogRow; bubble: HTMLElement; menus: Array<{ key: string; x: number; y: number; long: boolean }> }> {
     const el = document.createElement('aim-call-log-row') as AimCallLogRow;
     el.message = logged;
     el.jid = 'pavel@example.test';
     document.body.replaceChildren(el);
     await el.updateComplete;
-    const menus: Array<{ ts: number; x: number; y: number; long: boolean }> = [];
+    const menus: Array<{ key: string; x: number; y: number; long: boolean }> = [];
     el.addEventListener('message-menu', (e) => menus.push((e as CustomEvent).detail));
     return { el, bubble: el.shadowRoot!.querySelector<HTMLElement>('.bubble')!, menus };
 }
@@ -52,7 +52,7 @@ describe('<aim-call-log-row> menu', () => {
         const e = new MouseEvent('contextmenu', { clientX: 30, clientY: 40, bubbles: true, cancelable: true });
         bubble.dispatchEvent(e);
         expect(e.defaultPrevented).toBe(true);
-        expect(menus).toEqual([{ ts: TS, x: 30, y: 40, long: false }]);
+        expect(menus).toEqual([{ key: `@${TS}`, x: 30, y: 40, long: false }]);
     });
 
     it('a resting finger opens it as a long press, and the engine’s own contextmenu for that touch is ignored', async () => {
@@ -63,7 +63,7 @@ describe('<aim-call-log-row> menu', () => {
         await vi.advanceTimersByTimeAsync(499);
         expect(menus).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);
-        expect(menus).toEqual([{ ts: TS, x: 10, y: 20, long: true }]);
+        expect(menus).toEqual([{ key: `@${TS}`, x: 10, y: 20, long: true }]);
         bubble.dispatchEvent(new MouseEvent('contextmenu', { clientX: 10, clientY: 20, bubbles: true, cancelable: true }));
         expect(menus).toHaveLength(1);
         pointer(bubble, 'pointerup', 10, 20);

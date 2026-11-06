@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import type { PinnedMessage } from '../protocol/generated/api.js';
 import type { Message } from '../protocol/model.js';
 import { Observable } from './observable.js';
+import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
 
 /**
  * Pinned messages, the account's own (the user, 2026-10-05: "Implement
@@ -31,9 +32,10 @@ import { Observable } from './observable.js';
  * message further up". A row not loaded is read from the store by its stamp
  * (`message goto` -source local -limit 1: the store's nearest row and nothing
  * either side, never the archive), a loaded one is remembered as drawn, and
- * each is kept per (account, chat, stamp) until its pin goes, its chat is
- * cleared, or it is removed; an edit or a retraction is written into it.
- * `null` is a stamp the store has no row at, the one case for "further up".
+ * each is kept per (account, chat, row key -- `pinKey`, the pin's
+ * `message_id`) until its pin goes, its chat is cleared, or it is removed;
+ * an edit or a retraction is written into it. `null` is a pin the store has
+ * no row for, the one case for "further up".
  */
 export class Pins extends Observable {
     #store: Store;
@@ -41,7 +43,7 @@ export class Pins extends Observable {
     #reading = new Set<string>();
     /** Chats being read again, and whether another read is wanted after the one out. */
     #refreshing = new Map<string, boolean>();
-    /** The pinned rows by `acc\njid\nts`; null where the store has none. */
+    /** The pinned rows by `acc\njid\nkey`; null where the store has none. */
     #rows = new Map<string, Message | null>();
     #fetching = new Set<string>();
 
@@ -71,16 +73,16 @@ export class Pins extends Observable {
         // Everything gone, the pins naming nothing here now (jid "" for every chat).
         on('Cleared', () => true);
         on('Expired', () => true);
-        // A row that moved: a pin at its old stamp names it at the new one.
-        on('Confirmed', (list, a) => Number(a.newtimestamp) !== Number(a.timestamp) && has(list, Number(a.timestamp)));
-        on('Removed', (list, a) => has(list, Number(a.timestamp)));
+        // A row that moved: the pin's stamp is its old one (its id stays).
+        on('Confirmed', (list, a) => Number(a.newtimestamp) !== Number(a.timestamp) && has(list, eventKey(a)));
+        on('Removed', (list, a) => has(list, eventKey(a)));
         // The message an unresolved pin names arriving (a pin from another
         // device, or one left by a cleared history): only that one, by its
         // ids, or every message of the chat would read the list again.
         on('New', (list, a) => {
             const m = (a.message ?? {}) as Record<string, unknown>;
             const ids = [m.server_id, m.own_id, m.origin_id].filter((x): x is string => typeof x === 'string' && x !== '');
-            return ids.length > 0 && list.some((p) => !p.timestamp && ids.includes(p.id));
+            return ids.length > 0 && list.some((p) => !pinKey(p) && ids.includes(p.id));
         });
         // The rows kept for the bar: an edit re-sends the row, a retraction
         // leaves its tombstone, a row gone or a chat cleared is read again.
@@ -88,22 +90,22 @@ export class Pins extends Observable {
         store.backend.on('message', 'Edited', (args) => {
             const { acc, jid } = kept(args);
             const m = args.message as unknown as Message | undefined;
-            const k = rowKey(acc, jid, Number(m?.timestamp ?? args.timestamp));
+            const k = rowKey(acc, jid, m ? keyOf(m) : eventKey(args));
             if (m && this.#rows.get(k)) this.#keep(k, m);
         });
         store.backend.on('message', 'Retracted', (args) => {
             const { acc, jid } = kept(args);
-            const k = rowKey(acc, jid, Number(args.timestamp));
+            const k = rowKey(acc, jid, eventKey(args));
             const m = this.#rows.get(k);
             if (m) this.#keep(k, { ...m, retracted: true, content: undefined });
         });
         for (const name of ['Removed', 'Expired', 'Confirmed']) {
             store.backend.on('message', name, (args) => {
                 const { acc, jid } = kept(args);
-                const ts = Number(args.timestamp);
-                if (name === 'Confirmed' && Number(args.newtimestamp) === ts) return;
-                // An expiry may name its row by id alone: the chat's rows are read again.
-                this.#forget((k) => k === rowKey(acc, jid, ts) || (name === 'Expired' && k.startsWith(key(acc, jid) + '\n')));
+                if (name === 'Confirmed' && Number(args.newtimestamp) === Number(args.timestamp)) return;
+                const row = rowKey(acc, jid, eventKey(args, name === 'Expired' ? 'message_id' : 'id'));
+                // An expiry may name its row by its stanza id alone: the chat's rows are read again.
+                this.#forget((k) => k === row || (name === 'Expired' && k.startsWith(key(acc, jid) + '\n')));
             });
         }
         store.backend.on('message', 'Cleared', (args) => {
@@ -139,13 +141,15 @@ export class Pins extends Observable {
     }
 
     /**
-     * The pinned row at `ts` as kept here: the row, `null` when the store
-     * has none at that stamp, `undefined` while it is being read (the read
-     * starts here, and its answer tells the subscribers).
+     * A pin's row as kept here: the row, `null` when the store has none,
+     * `undefined` while it is being read (the read starts here, and its
+     * answer tells the subscribers).
      */
-    row(acc: string, jid: string, ts: number): Message | null | undefined {
-        if (!acc || !jid || !ts) return null;
-        const k = rowKey(acc, jid, ts);
+    row(acc: string, jid: string, pin: PinnedMessage): Message | null | undefined {
+        const pk = pinKey(pin);
+        const ts = Number(pin.timestamp) || 0;
+        if (!acc || !jid || !pk || !ts) return null;
+        const k = rowKey(acc, jid, pk);
         if (this.#rows.has(k)) return this.#rows.get(k);
         if (!this.#fetching.has(k)) {
             this.#fetching.add(k);
@@ -155,7 +159,7 @@ export class Pins extends Observable {
                 this.#keep(k, m);
             };
             this.#store.api.messageGoto(acc, jid, ts, { limit: 1, source: 'local' }).then(
-                (r) => done((r?.messages ?? []).find((m) => Number(m.timestamp) === ts) ?? null),
+                (r) => done((r?.messages ?? []).find((m) => keyOf(m) === pk) ?? (r?.messages ?? []).find((m) => Number(m.timestamp) === ts) ?? null),
                 () => done(null),
             );
         }
@@ -164,8 +168,8 @@ export class Pins extends Observable {
 
     /** A pinned row the chat has loaded, kept for when its window lets it go; tells nobody. */
     remember(acc: string, jid: string, m: Message): void {
-        if (!acc || !jid || !m.timestamp) return;
-        const k = rowKey(acc, jid, m.timestamp);
+        if (!acc || !jid || !keyOf(m)) return;
+        const k = rowKey(acc, jid, keyOf(m));
         this.#fetching.delete(k);
         this.#rows.set(k, m);
     }
@@ -183,16 +187,16 @@ export class Pins extends Observable {
         if (any) this.changed();
     }
 
-    isPinned(acc: string, jid: string, ts: number): boolean {
-        return !!ts && this.list(acc, jid).some((p) => Number(p.timestamp) === ts);
+    isPinned(acc: string, jid: string, k: MsgKey): boolean {
+        return has(this.list(acc, jid), k);
     }
 
-    async pin(acc: string, jid: string, ts: number): Promise<void> {
-        this.#set(acc, jid, await this.#store.api.chatPinMessage(acc, jid, ts));
+    async pin(acc: string, jid: string, k: MsgKey): Promise<void> {
+        this.#set(acc, jid, await this.#store.api.chatPinMessage(acc, jid, k));
     }
 
-    async unpin(acc: string, jid: string, ts: number): Promise<void> {
-        this.#set(acc, jid, await this.#store.api.chatUnpinMessage(acc, jid, ts));
+    async unpin(acc: string, jid: string, k: MsgKey): Promise<void> {
+        this.#set(acc, jid, await this.#store.api.chatUnpinMessage(acc, jid, k));
     }
 
     /** Read the chat's list again, keeping the one held until the answer; one read at a time. */
@@ -223,8 +227,8 @@ export class Pins extends Observable {
         // A read again that found what is held already: nothing to draw.
         if (same(this.#lists.get(k), list)) return;
         this.#lists.set(k, list);
-        // Rows of stamps no longer pinned are no longer wanted.
-        const kept = new Set(list.map((p) => rowKey(acc, jid, p.timestamp)));
+        // Rows no longer pinned are no longer wanted.
+        const kept = new Set(list.map((p) => rowKey(acc, jid, pinKey(p))));
         for (const r of [...this.#rows.keys(), ...this.#fetching]) {
             if (r.startsWith(k + '\n') && !kept.has(r)) {
                 this.#rows.delete(r);
@@ -236,19 +240,31 @@ export class Pins extends Observable {
 }
 
 function same(a: readonly PinnedMessage[] | undefined, b: readonly PinnedMessage[]): boolean {
-    return !!a && a.length === b.length && a.every((p, i) => p.id === b[i]!.id && p.timestamp === b[i]!.timestamp && p.at === b[i]!.at);
+    return (
+        !!a &&
+        a.length === b.length &&
+        a.every((p, i) => p.id === b[i]!.id && p.timestamp === b[i]!.timestamp && (p.message_id ?? '') === (b[i]!.message_id ?? '') && p.at === b[i]!.at)
+    );
 }
 
-function has(list: readonly PinnedMessage[], ts: number): boolean {
-    return !!ts && list.some((p) => p.timestamp === ts);
+/**
+ * The key of the row a pin names on this device (`message_id`, else its
+ * stamp as a key); '' while the message is not stored here.
+ */
+export function pinKey(p: PinnedMessage): MsgKey {
+    return keyOf({ id: p.message_id, timestamp: Number(p.timestamp) || 0 });
+}
+
+function has(list: readonly PinnedMessage[], k: MsgKey): boolean {
+    return !!k && list.some((p) => pinKey(p) === k);
 }
 
 function key(acc: string, jid: string): string {
     return `${acc}\n${jid}`;
 }
 
-function rowKey(acc: string, jid: string, ts: number): string {
-    return `${acc}\n${jid}\n${ts}`;
+function rowKey(acc: string, jid: string, k: MsgKey): string {
+    return `${acc}\n${jid}\n${k}`;
 }
 
 export function pins(store: Store): Pins {

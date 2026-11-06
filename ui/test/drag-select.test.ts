@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { keyOf } from '../src/protocol/message-key.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Message } from '../src/protocol/model.js';
@@ -52,14 +53,14 @@ describe('Selection runs', () => {
     it('runs from the anchor to the row named, both ways, and shrinks when it comes back', () => {
         const sel = new Selection(fakeStore());
         sel.beginRange(list[2]!);
-        expect(sel.anchor).toBe(3);
-        sel.extend(list, 5);
+        expect(sel.anchor).toBe('@3');
+        sel.extend(list, '@5');
         expect(picked(sel)).toEqual([3, 4, 5]);
-        sel.extend(list, 4);
+        sel.extend(list, '@4');
         expect(picked(sel)).toEqual([3, 4]);
-        sel.extend(list, 1);
+        sel.extend(list, '@1');
         expect(picked(sel)).toEqual([1, 2, 3]);
-        sel.extend(list, 3);
+        sel.extend(list, '@3');
         expect(picked(sel)).toEqual([3]);
     });
 
@@ -67,38 +68,38 @@ describe('Selection runs', () => {
         const sel = new Selection(fakeStore());
         sel.toggle(list[0]!); // Ctrl-click 1
         sel.toggle(list[3]!); // Ctrl-click 4: the anchor
-        sel.extend(list, 6); // Shift-click 6
+        sel.extend(list, '@6'); // Shift-click 6
         expect(picked(sel)).toEqual([1, 4, 5, 6]);
-        sel.extend(list, 5); // Shift-click 5 instead: the run is replaced, 1 stays
+        sel.extend(list, '@5'); // Shift-click 5 instead: the run is replaced, 1 stays
         expect(picked(sel)).toEqual([1, 4, 5]);
         sel.toggle(list[4]!); // Ctrl-click 5 off: it becomes the anchor
         expect(picked(sel)).toEqual([1, 4]);
-        sel.extend(list, 6);
+        sel.extend(list, '@6');
         expect(picked(sel)).toEqual([1, 4, 5, 6]);
     });
 
     it('picks the one message on a first Shift-click, passes over calls, and forgets the anchor on clear', () => {
         const withCall = [msg(1), msg(2, { content: { type: 'call' } as never }), msg(3)];
         const sel = new Selection(fakeStore());
-        sel.extend(withCall, 1);
+        sel.extend(withCall, '@1');
         expect(picked(sel)).toEqual([1]);
-        sel.extend(withCall, 3);
+        sel.extend(withCall, '@3');
         expect(picked(sel)).toEqual([1, 3]);
         sel.clear();
-        expect(sel.anchor).toBe(0);
+        expect(sel.anchor).toBe('');
         expect(sel.count).toBe(0);
     });
 
     it('keeps rows of the run the window paged away while they are still inside it', () => {
         const sel = new Selection(fakeStore());
         sel.beginRange(list[5]!);
-        sel.extend(list, 2);
+        sel.extend(list, '@2');
         expect(picked(sel)).toEqual([2, 3, 4, 5, 6]);
         // Older rows land and the newest leave the window.
-        const paged = [msg(-1), msg(0), ...list.slice(0, 3)];
-        sel.extend(paged, 0);
-        expect(picked(sel)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-        sel.extend(paged, 3);
+        const paged = [msg(-2), msg(-1), ...list.slice(0, 3)];
+        sel.extend(paged, '@-1');
+        expect(picked(sel)).toEqual([-1, 1, 2, 3, 4, 5, 6]);
+        sel.extend(paged, '@3');
         expect(picked(sel)).toEqual([3, 4, 5, 6]);
     });
 
@@ -107,8 +108,8 @@ describe('Selection runs', () => {
         let n = 0;
         sel.subscribe(() => n++);
         sel.beginRange(list[0]!);
-        sel.extend(list, 2);
-        sel.extend(list, 2);
+        sel.extend(list, '@2');
+        sel.extend(list, '@2');
         expect(n).toBe(2);
     });
 });
@@ -134,6 +135,7 @@ function feed(n: number) {
         messages.forEach((m, i) => {
             const row = document.createElement('aim-message-row') as HTMLElement;
             row.dataset.ts = String(m.timestamp);
+            row.dataset.key = keyOf(m);
             row.getBoundingClientRect = () => ({ top: i * ROW - top, bottom: (i + 1) * ROW - top, height: ROW }) as DOMRect;
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
@@ -150,7 +152,7 @@ function feed(n: number) {
     draw();
     document.body.append(scroller);
     const sel = new Selection(fakeStore());
-    const menus: Array<[number, number, number]> = [];
+    const menus: Array<[string, number, number]> = [];
     let sweeping = false;
     const ds = new DragSelect({
         scroller,
@@ -158,7 +160,7 @@ function feed(n: number) {
             return messages;
         },
         selection: sel,
-        openMenu: (ts, x, y) => menus.push([ts, x, y]),
+        openMenu: (key, x, y) => menus.push([key, x, y]),
         sweeping: (on) => (sweeping = on),
     });
     scroller.addEventListener('pointerdown', ds.down);
@@ -311,7 +313,7 @@ describe('sweeping with a mouse', () => {
         vi.advanceTimersByTime(EDGE_TICK_MS * 10);
         expect(f.scroller.scrollTop).toBe(EDGE_SPEED_PX * 10);
         // The last visible row is the run's end: rows 4 .. the one at the bottom.
-        const last = f.ds.rowAt(VIEW - 1);
+        const last = Number(f.ds.rowAt(VIEW - 1).slice(1));
         expect(last).toBe(Math.floor((VIEW - 1 + f.scroller.scrollTop) / ROW) + 1);
         expect(picked(f.sel)).toEqual(Array.from({ length: last - 3 }, (_, i) => i + 4));
         // Out of the band: it stops.
@@ -373,7 +375,7 @@ describe('the long press of a finger', () => {
 
     const press = (ts: number, y: number) => {
         const e = new CustomEvent('message-press', {
-            detail: { ts, x: 100, y, pointerId: 7 },
+            detail: { key: `@${ts}`, x: 100, y, pointerId: 7 },
             bubbles: true,
             composed: true,
             cancelable: true,
@@ -387,7 +389,7 @@ describe('the long press of a finger', () => {
     it('opens the message menu at once and picks nothing', () => {
         f = feed(20);
         expect(press(3, yOf(2)).defaultPrevented).toBe(true);
-        expect(f.menus).toEqual([[3, 100, yOf(2)]]);
+        expect(f.menus).toEqual([['@3', 100, yOf(2)]]);
         expect(picked(f.sel)).toEqual([]);
         expect(f.ds.active).toBe(false);
         finger('pointerup', yOf(2));
@@ -400,7 +402,7 @@ describe('the long press of a finger', () => {
         f.sel.toggle(f.messages[2]!);
         f.sel.toggle(f.messages[4]!);
         expect(press(8, yOf(7)).defaultPrevented).toBe(true);
-        expect(f.menus).toEqual([[8, 100, yOf(7)]]);
+        expect(f.menus).toEqual([['@8', 100, yOf(7)]]);
         finger('pointerup', yOf(7));
         expect(picked(f.sel)).toEqual([3, 5]);
         // On a picked one alike: its menu, still picked.
@@ -468,7 +470,7 @@ describe('the long press of a row', () => {
         t('pointerdown');
         vi.advanceTimersByTime(600);
         t('pointerup');
-        expect(menus).toEqual([{ ts: 9, x: 100, y: 100, long: true }]);
+        expect(menus).toEqual([{ key: '@9', x: 100, y: 100, long: true }]);
         menus.length = 0;
         const taken = (e: Event) => e.preventDefault();
         el.addEventListener('message-press', taken);
@@ -565,7 +567,7 @@ describe('in the chat page', () => {
         // A finger's long press: the message's menu at once, with its reactions and Select; nothing picked, so no
         // Select text yet (it is offered once the message is picked, the user, 2026-10-31).
         const press = new CustomEvent('message-press', {
-            detail: { ts: ts(1), x: 30, y: yOf(1), pointerId: 7 },
+            detail: { key: keyOf(rows[1]!.message), x: 30, y: yOf(1), pointerId: 7 },
             bubbles: true,
             composed: true,
             cancelable: true,
@@ -586,7 +588,7 @@ describe('in the chat page', () => {
         store.ui.closeMenu();
         expect(picked(selection(store))).toEqual([ts(1)]);
         // In selection mode a long press on another message is its menu, and picks nothing more.
-        const again = new CustomEvent('message-press', { detail: { ...press.detail, ts: ts(0), y: yOf(0) }, bubbles: true, composed: true, cancelable: true });
+        const again = new CustomEvent('message-press', { detail: { ...press.detail, key: keyOf(rows[0]!.message), y: yOf(0) }, bubbles: true, composed: true, cancelable: true });
         bubble(0).dispatchEvent(again);
         expect(again.defaultPrevented).toBe(true);
         expect(store.ui.state.menu).toBeTruthy();

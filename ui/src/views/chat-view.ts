@@ -1,3 +1,4 @@
+import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
@@ -22,7 +23,7 @@ import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { changedOnly, chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
-import { pins } from '../state/pins.js';
+import { pinKey, pins } from '../state/pins.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
@@ -46,7 +47,7 @@ import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
-import type { DirectTransfer } from '../state/direct-transfers.js';
+import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import {
     QUICK_REACTIONS,
     canDelete,
@@ -1064,7 +1065,7 @@ export class AimChatView extends LitElement {
     /** Our own pictures sent by path, as drawn while they went up (`AppState.localShots`). */
     @property({ attribute: false }) localShots: Record<string, LocalShot> = {};
 
-    /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
+    /** Direct transfers (JINGLE-FT.md), keyed by the row's key (`transferOf`). */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
 
     /**
@@ -1123,17 +1124,17 @@ export class AimChatView extends LitElement {
     #wasAtTail = true;
 
     /** The row at the top of the viewport before this update, and how far down it sat. */
-    #anchor: { ts: string; offset: number } | null = null;
+    #anchor: { key: string; offset: number } | null = null;
 
     /** The chat the last render drew, so a switch can jump rather than glide. */
     #drawnJid = '';
 
     /** How many rows the last render drew, and the newest of them. */
     #drawnRows = 0;
-    #drawnNewest = 0;
+    #drawnNewest: MsgKey = '';
 
-    /** A jump that landed, waiting for its row to be laid out. */
-    #jumpTo = 0;
+    /** A jump that landed (its row's key), waiting for its row to be laid out. */
+    #jumpTo: MsgKey = '';
     /** The jump is Ctrl+Up's reply target: into view only as far as it takes. */
     #jumpNear = false;
 
@@ -1143,8 +1144,8 @@ export class AimChatView extends LitElement {
     /**
      * The "New messages" divider of this visit (as Telegram and Signal draw
      * one): the chat's unread count when it was opened, and once the rows
-     * have shown where, the stamp of the first unread message it stands
-     * above (0 until then). Fixed for the visit -- reading moves the count,
+     * have shown where, the key of the first unread message it stands
+     * above ('' until then). Fixed for the visit -- reading moves the count,
      * not the divider -- and gone when the chat is left or a message is
      * sent in it. Null for a chat opened with nothing unread, so what
      * arrives while it is open never makes one. `readTs` is libtacky's own
@@ -1153,7 +1154,7 @@ export class AimChatView extends LitElement {
      * which the count holds and the window does not, cannot lift it; 0 while
      * it is being asked, -1 when it could not be had (the count alone then).
      */
-    #newMark: { unread: number; ts: number; pages: number; readTs: number } | null = null;
+    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number } | null = null;
 
     /** The divider is still to be put near the top of the viewport, once drawn. */
     #toNewMark = false;
@@ -1331,7 +1332,7 @@ export class AimChatView extends LitElement {
             get selection() {
                 return view.store && view.chat ? selection(view.store) : null;
             },
-            openMenu: (ts, x, y) => view.#openMenu(ts, x, y),
+            openMenu: (key, x, y) => view.#openMenu(key, x, y),
             sweeping: (on) => view.toggleAttribute('sweeping', on),
         });
     })();
@@ -1478,9 +1479,9 @@ export class AimChatView extends LitElement {
         this.#unsubscribe = [
             store.history.subscribe((h) => (this.hist = h)),
             peerPresence(store).subscribe((p) => (this.peer = p)),
-            store.history.onAnchored((ts) => {
-                if (!ts) return;
-                this.#jumpTo = ts;
+            store.history.onAnchored((key) => {
+                if (!key) return;
+                this.#jumpTo = key;
                 // The reader's own jump wins over this visit's scroll to the
                 // divider, which may be placed only once the read point is in.
                 this.#toNewMark = false;
@@ -1695,11 +1696,11 @@ export class AimChatView extends LitElement {
             this.#sweep.cancel();
             const unread = this.chat?.unread ?? 0;
             // No backend to ask (a view on its own): the count alone.
-            this.#newMark = unread > 0 ? { unread, ts: 0, pages: 0, readTs: this.store ? 0 : -1 } : null;
+            this.#newMark = unread > 0 ? { unread, key: '', pages: 0, readTs: this.store ? 0 : -1 } : null;
             this.#toNewMark = this.#newMark !== null;
             if (this.#newMark && this.chat && this.store) this.#askReadPoint(this.#newMark, this.acc, this.chat.jid);
         }
-        if (this.#newMark && !this.#newMark.ts && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
+        if (this.#newMark && !this.#newMark.key && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
             this.#findNewMark();
         }
         // The header follows the open contact's presence; a room and the
@@ -1738,7 +1739,7 @@ export class AimChatView extends LitElement {
             const first = this.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs);
             const reached = this.messages[0]!.timestamp <= mark.readTs;
             if (first && (reached || !h || h.olderExhausted || h.loadError || mark.pages >= 20)) {
-                mark.ts = first.timestamp;
+                mark.key = keyOf(first);
                 return;
             }
             if (!reached && h && this.store && !h.olderExhausted && !h.loadError && mark.pages < 20) {
@@ -1752,13 +1753,13 @@ export class AimChatView extends LitElement {
             return;
         }
         let seen = 0;
-        let oldest = 0;
+        let oldest: MsgKey = '';
         for (let i = this.messages.length - 1; i >= 0; i--) {
             const m = this.messages[i]!;
             if (!countsUnread(m)) continue;
-            oldest = m.timestamp;
+            oldest = keyOf(m);
             if (++seen === mark.unread) {
-                mark.ts = m.timestamp;
+                mark.key = oldest;
                 return;
             }
         }
@@ -1768,7 +1769,7 @@ export class AimChatView extends LitElement {
             queueMicrotask(() => history.loadOlder());
             return;
         }
-        mark.ts = oldest;
+        mark.key = oldest;
         if (!oldest) this.#newMark = null;
     }
 
@@ -1848,7 +1849,8 @@ export class AimChatView extends LitElement {
         // A chat opens empty and fills a moment later; the first rows to
         // arrive are a jump to the bottom, not a glide past all of them.
         const firstFill = this.#drawnRows === 0 && this.messages.length > 0;
-        const newest = this.messages[this.messages.length - 1]?.timestamp ?? 0;
+        // By key: our own send confirmed under the server's stamp is no newer row.
+        const newest = keyOf(this.messages[this.messages.length - 1]);
         const newer = newest !== this.#drawnNewest;
         const appended = newer && this.messages.length - this.#drawnRows <= 2;
         this.#drawnRows = this.messages.length;
@@ -2039,11 +2041,11 @@ export class AimChatView extends LitElement {
         // A jump to a message is the reader's own instruction, and newer than
         // the chat's opening: a jump made straight after a switch lands with
         // the first rows, and is not taken to the bottom on the way.
-        const target = this.#jumpTo ? el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`) : null;
+        const target = this.#jumpTo ? el.querySelector<HTMLElement>(`[data-key="${this.#jumpTo}"]`) : null;
         const near = this.#jumpNear;
-        this.#jumpTo = 0;
+        this.#jumpTo = '';
         this.#jumpNear = false;
-        const mark = this.#toNewMark && this.#newMark?.ts ? el.querySelector<HTMLElement>('.newmark') : null;
+        const mark = this.#toNewMark && this.#newMark?.key ? el.querySelector<HTMLElement>('.newmark') : null;
         if (mark) this.#toNewMark = false;
         if (target && near) {
             // A row already in view leaves the feed where it is, held to
@@ -2096,7 +2098,7 @@ export class AimChatView extends LitElement {
             // the bottom, not to the row that was at the top.
             el.scrollTop = el.scrollHeight;
         } else if (this.#anchor) {
-            const row = el.querySelector<HTMLElement>(`[data-ts="${this.#anchor.ts}"]`);
+            const row = el.querySelector<HTMLElement>(`[data-key="${this.#anchor.key}"]`);
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
         }
         this.#onScroll();
@@ -2203,7 +2205,7 @@ export class AimChatView extends LitElement {
                 ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
                 : nothing}
             ${this.#plainNotice()}
-            ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
+            ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => !!pinKey(p))
                 ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
                 : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
@@ -2233,11 +2235,11 @@ export class AimChatView extends LitElement {
                     @scroll=${this.#scrollListener}
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
-                    @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.history.gotoReply(e.detail.key)}
                     @card-action=${this.#onCardAction}
                     @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
-                    @open-thread=${(e: CustomEvent<{ ts: number }>) => {
-                        const m = this.#find(e.detail.ts);
+                    @open-thread=${(e: CustomEvent<{ key: MsgKey }>) => {
+                        const m = this.#find(e.detail.key);
                         if (this.store && m) void threads(this.store).open(m);
                     }}
                     @open-occupant=${this.#onOpenOccupant}
@@ -2245,15 +2247,15 @@ export class AimChatView extends LitElement {
                     @shield-menu=${this.#onShieldMenu}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
-                    @quick-action=${(e: CustomEvent<{ ts: number; id: string }>) => {
-                        if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.id);
+                    @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) => {
+                        if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.id);
                     }}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
-                    @long-resend=${(e: CustomEvent<{ ts: number; way: LongWay }>) => {
-                        if (this.store && this.chat) this.#resendLong(this.store, e.detail.ts, e.detail.way);
+                    @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
+                        if (this.store && this.chat) this.#resendLong(this.store, e.detail.key, e.detail.way);
                     }}
-                    @retry-message=${(e: CustomEvent<{ ts: number }>) => {
-                        const m = this.#find(e.detail.ts);
+                    @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
+                        const m = this.#find(e.detail.key);
                         if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                     }}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
@@ -2263,9 +2265,9 @@ export class AimChatView extends LitElement {
                     @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
                         if (this.store) void openOrSave(this.store, e.detail);
                     }}
-                    @accept-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.acceptTransfer(e.detail.ts)}
-                    @decline-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.declineTransfer(e.detail.ts)}
-                    @cancel-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.cancelTransfer(e.detail.ts)}
+                    @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
+                    @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
+                    @cancel-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.cancelTransfer(e.detail.key)}
                     @wheel=${this.#unpinListener}
                     @touchmove=${this.#unpinListener}
                     @keydown=${this.#unpinListener}
@@ -2622,7 +2624,7 @@ export class AimChatView extends LitElement {
                 ? button(
                       t('Send without encryption'),
                       'lockOpen',
-                      act((m) => store.api.messageResend(this.acc, chat.jid, m.timestamp, true)),
+                      act((m) => store.api.messageResend(this.acc, chat.jid, keyOf(m), true)),
                   )
                 : nothing}
             ${lone ? button(t('View XML'), 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
@@ -2633,8 +2635,8 @@ export class AimChatView extends LitElement {
                       store.ui.open('forward', {
                           acc: this.acc,
                           chat: chat.jid,
-                          timestamp: rows[0]!.timestamp,
-                          timestamps: rows.map((m) => m.timestamp),
+                          messageKey: keyOf(rows[0]),
+                          keys: rows.map((m) => keyOf(m)),
                           encryptedFiles: rows.filter(carriesEncryptedFile).length,
                           preview: forwardPreview(store, this.acc, chat.jid, rows),
                       });
@@ -2679,13 +2681,13 @@ export class AimChatView extends LitElement {
         const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
         // Link previews `never`: the ones rows carry are not drawn either.
         const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
-        const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => m.timestamp));
+        const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
         // What a reply answers, where this page holds it: its quote reads a file from the row.
-        const byTs = new Map(this.messages.map((m) => [m.timestamp, m]));
-        const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
-        const highlight = this.hist?.highlight ?? 0;
+        const byKey = rowsByKey(this.messages);
+        const marks = this.hist?.marks ?? { key: '', ranges: [] };
+        const highlight = this.hist?.highlight ?? '';
         const th = store ? threads(store) : null;
-        const newMark = this.#newMark?.ts ?? 0;
+        const newMark = this.#newMark?.key ?? '';
         // The chat's encryption is on: a row in the clear in it is drawn red
         // (message-row.ts `exposed`; the user, 2026-10-12: "unencrypted
         // message in encrypted conversation should be red").
@@ -2694,7 +2696,7 @@ export class AimChatView extends LitElement {
         const out: [string, unknown][] = [];
         const keys = new Set<string>();
         const put = (key: string, tpl: unknown) => {
-            // A stamp twice (never, from one store) must still be two keys.
+            // A key twice (never, from one store) must still be two keys.
             let k = key;
             for (let n = 2; keys.has(k); n++) k = `${key}#${n}`;
             keys.add(k);
@@ -2725,8 +2727,9 @@ export class AimChatView extends LitElement {
         // Read receipts off (Settings, Privacy; tacky's send_chat_markers): no
         // eye at all, as no marker of ours goes out (the user, 2026-10-31:
         // "a way to disable read indicator completely").
-        const readTs = this.hist?.atTail === false || (store && !readers(store).counting) ? 0 : newestRead(this.messages);
-        const read = readTs ? this.#readBy(chat, readTs) : NO_READERS;
+        const readKey = this.hist?.atTail === false || (store && !readers(store).counting) ? '' : newestRead(this.messages);
+        const readRow = readKey ? byKey.get(readKey) : undefined;
+        const read = readRow ? this.#readBy(chat, readRow.timestamp) : NO_READERS;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2734,7 +2737,8 @@ export class AimChatView extends LitElement {
                 lastDay = day;
                 put(`day:${day}`, html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
             }
-            if (newMark && m.timestamp === newMark) {
+            const mk = keyOf(m);
+            if (newMark && mk === newMark) {
                 put('new', html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
             }
             // A call that ended is a bubble on the side of whoever placed it,
@@ -2749,8 +2753,9 @@ export class AimChatView extends LitElement {
                 // as our rows have it, theirs as their rows do.
                 const gutter = avatars && !!(messageCall(m)?.direction === 'out' ? ownFrom : theirFrom);
                 put(
-                    `m:${m.timestamp}`,
+                    `m:${keyOf(m)}`,
                     html`<aim-call-log-row
+                        data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
                         .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
@@ -2765,8 +2770,8 @@ export class AimChatView extends LitElement {
             if (m.content?.type === 'call_invite' && !m.retracted) {
                 const by = (m.content.inviter ?? '').split('/')[0] ?? '';
                 put(
-                    `m:${m.timestamp}`,
-                    html`<aim-call-invite-row data-ts=${m.timestamp} .message=${m} .store=${store ?? null} .acc=${this.acc} .chat=${chat.jid} .inviter=${by ? (by === chat.jid && chat.name ? chat.name : this.#memberName(by)) : ''}></aim-call-invite-row>`,
+                    `m:${keyOf(m)}`,
+                    html`<aim-call-invite-row data-key=${keyOf(m)} data-ts=${m.timestamp} .message=${m} .store=${store ?? null} .acc=${this.acc} .chat=${chat.jid} .inviter=${by ? (by === chat.jid && chat.name ? chat.name : this.#memberName(by)) : ''}></aim-call-invite-row>`,
                 );
                 continue;
             }
@@ -2774,8 +2779,9 @@ export class AimChatView extends LitElement {
             // pill, like the day heading, that says why when tapped.
             if (m.unreadable === 'run' || m.content?.type === 'unreadable') {
                 put(
-                    `m:${m.timestamp}`,
+                    `m:${keyOf(m)}`,
                     html`<aim-unreadable-row
+                        data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
                         .store=${store ?? null}
@@ -2795,8 +2801,9 @@ export class AimChatView extends LitElement {
                 const bare = actor.split('/')[0] ?? '';
                 const via = this.#gateway();
                 put(
-                    `m:${m.timestamp}`,
+                    `m:${keyOf(m)}`,
                     html`<aim-service-row
+                        data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
                         .actor=${serviceActor(m, chat, (jid) => this.#memberName(jid))}
@@ -2811,8 +2818,9 @@ export class AimChatView extends LitElement {
             if (isNotice(m)) {
                 const who = omemoSession(m)?.jid ?? '';
                 put(
-                    `m:${m.timestamp}`,
+                    `m:${keyOf(m)}`,
                     html`<aim-omemo-session-row
+                        data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
                         .store=${store ?? null}
@@ -2841,12 +2849,13 @@ export class AimChatView extends LitElement {
             // instead of your avatar").
             const ownInRoom = chat.groupchat && m.is_outgoing;
             put(
-                `m:${m.timestamp}`,
+                `m:${keyOf(m)}`,
                 html`<aim-message-row
+                    data-key=${keyOf(m)}
                     data-ts=${m.timestamp}
                     .message=${m}
                     .transfers=${this.transfers}
-                    .direct=${this.direct[String(m.timestamp)] ?? null}
+                    .direct=${transferOf(this.direct, m) ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}
                     ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
                     .local=${localShotsOf(this.localShots, m)}
@@ -2859,24 +2868,24 @@ export class AimChatView extends LitElement {
                     .avatarNick=${ownInRoom ? nickOf(from) || m.nick || '' : ''}
                     ?showAvatar=${runEnd}
                     .threadFooter=${th ? this.#threadFooter(th.summaryFor(m), names) : null}
-                    ?highlighted=${highlight === m.timestamp}
-                    ?selected=${sel?.has(m.timestamp) ?? false}
+                    ?highlighted=${!!highlight && highlight === mk}
+                    ?selected=${sel?.has(mk) ?? false}
                     ?selecting=${selecting}
                     ?plain=${plain}
                     ?noStickers=${noStickers}
                     ?noLinkPreviews=${noLinkPreviews}
-                    ?replySticker=${!!m.reply_to_ts && stickerRows.has(m.reply_to_ts)}
-                    .replyTarget=${(m.reply_to_ts && byTs.get(m.reply_to_ts)) || null}
+                    ?replySticker=${!!replyKey(m) && stickerRows.has(replyKey(m))}
+                    .replyTarget=${(replyKey(m) && byKey.get(replyKey(m))) || null}
                     .senderTrust=${this.#senderTrust(chat, m)}
                     .senderDevice=${this.#senderDevice(chat, m)}
                     .weakDevices=${this.#weakDevices(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
-                    ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
-                    ?readHere=${readTs !== 0 && m.timestamp === readTs}
-                    .readCount=${m.timestamp === readTs ? read.count : 0}
-                    .readers=${m.timestamp === readTs ? read.names : NO_NAMES}
+                    ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
+                    ?readHere=${!!readKey && mk === readKey}
+                    .readCount=${!!readKey && mk === readKey ? read.count : 0}
+                    .readers=${!!readKey && mk === readKey ? read.names : NO_NAMES}
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
-                    .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
+                    .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
             );
         }
@@ -3226,7 +3235,7 @@ export class AimChatView extends LitElement {
         const threshold = Math.max(400, el.clientHeight);
         // Tried again from this oldest row: a try that brought older rows
         // earns the next one, an empty one waits for the reader to come back.
-        const here = `${this.acc}\n${this.chat?.jid ?? ''}\n${this.messages[0]!.timestamp}`;
+        const here = `${this.acc}\n${this.chat?.jid ?? ''}\n${keyOf(this.messages[0])}`;
         if (el.scrollTop > 0 || !h.olderExhausted) this.#edgeTried = '';
         if (el.scrollTop < threshold && !h.olderExhausted) store.history.loadOlder();
         else if (el.scrollTop <= 0 && h.olderExhausted && this.#edgeTried !== here) {
@@ -3264,8 +3273,8 @@ export class AimChatView extends LitElement {
         if (!store || !el || !chat) return;
         const screen = chatScreen(store);
         if (!screen.showing(this.acc, chat.jid)) return;
-        const ts = this.#newestOnScreen(el);
-        if (ts > 0) screen.view(this.acc, chat.jid, ts);
+        const newest = this.#newestOnScreen(el);
+        if (newest) screen.view(this.acc, chat.jid, newest);
     };
 
     /**
@@ -3274,10 +3283,10 @@ export class AimChatView extends LitElement {
      * viewport's bottom edge. Rows below the fold stay unread until the
      * reader scrolls to them.
      */
-    #newestOnScreen(el: HTMLElement): number {
-        if (!this.messages.length) return 0;
+    #newestOnScreen(el: HTMLElement): Message | undefined {
+        if (!this.messages.length) return undefined;
         if ((this.hist?.atTail ?? true) && el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
-            return this.messages[this.messages.length - 1]!.timestamp;
+            return this.messages[this.messages.length - 1]!;
         }
         const bottom = el.scrollTop + el.clientHeight;
         // The rows above the viewport's bottom edge are a run from the
@@ -3285,7 +3294,7 @@ export class AimChatView extends LitElement {
         // this is asked on every scroll frame, a glide's own among them,
         // and reading every row's offset up to the fold each time was the
         // feed's longest walk while a catch-up glided its rows in.
-        const rows = el.querySelectorAll<HTMLElement>('[data-ts]');
+        const rows = el.querySelectorAll<HTMLElement>('[data-key]');
         let lo = 0;
         let hi = rows.length;
         while (lo < hi) {
@@ -3293,18 +3302,19 @@ export class AimChatView extends LitElement {
             if (rows[mid]!.offsetTop >= bottom) hi = mid;
             else lo = mid + 1;
         }
-        let newest = 0;
+        const byKey = rowsByKey(this.messages);
+        let newest: Message | undefined;
         for (let i = 0; i < lo; i++) {
-            const ts = Number(rows[i]!.dataset.ts);
-            if (ts > newest) newest = ts;
+            const m = byKey.get(rows[i]!.dataset.key ?? '');
+            if (m && (!newest || m.timestamp > newest.timestamp)) newest = m;
         }
         return newest;
     }
 
     // -- the rows' requests ------------------------------------------------
 
-    #find(ts: number): Message | undefined {
-        return this.messages.find((m) => m.timestamp === ts);
+    #find(key: MsgKey): Message | undefined {
+        return rowsByKey(this.messages).get(key);
     }
 
     /**
@@ -3313,14 +3323,14 @@ export class AimChatView extends LitElement {
      * does (the user, 2026-10-30: "not possible to open context menu
      * (because of selects)"), and a selection already made stays as it is.
      */
-    #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number }>) {
-        this.#openMenu(e.detail.ts, e.detail.x, e.detail.y);
+    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number }>) {
+        this.#openMenu(e.detail.key, e.detail.x, e.detail.y);
     }
 
-    #openMenu(ts: number, x: number, y: number) {
+    #openMenu(key: MsgKey, x: number, y: number) {
         const store = this.store;
         const chat = this.chat;
-        const m = this.#find(ts);
+        const m = this.#find(key);
         if (!store || !chat || !m) return;
         // A call's bubble takes no reaction.
         const call = m.content?.type === 'call';
@@ -3337,34 +3347,34 @@ export class AimChatView extends LitElement {
                       mine: Object.entries(m.reactions ?? {})
                           .filter(([, r]) => r.mine)
                           .map(([emoji]) => emoji),
-                      pick: (emoji) => react(store, this.acc, chat.jid, m.timestamp, emoji),
+                      pick: (emoji) => react(store, this.acc, chat.jid, keyOf(m), emoji),
                   },
         });
     }
 
     /** A finger dragged the bubble far enough: the same as Reply on its menu. */
-    #onSwipeReply(e: CustomEvent<{ ts: number }>) {
-        const m = this.#find(e.detail.ts);
+    #onSwipeReply(e: CustomEvent<{ key: MsgKey }>) {
+        const m = this.#find(e.detail.key);
         if (this.store && this.chat && m && !m.retracted) drafts(this.store).replyTo(this.acc, this.chat.jid, m);
     }
 
-    #onToggleSelect(e: CustomEvent<{ ts: number }>) {
-        const m = this.#find(e.detail.ts);
+    #onToggleSelect(e: CustomEvent<{ key: MsgKey }>) {
+        const m = this.#find(e.detail.key);
         if (this.store && m) selection(this.store).toggle(m);
     }
 
     /** A card in a row asked for something (views/rows/*): state/content.ts carries it out. */
-    #onCardAction = (e: CustomEvent<CardAction & { ts: number }>) => {
-        const m = this.#find(e.detail.ts);
+    #onCardAction = (e: CustomEvent<CardAction & { key: MsgKey }>) => {
+        const m = this.#find(e.detail.key);
         if (!this.store || !this.chat || !m) return;
         void cardAction(this.store, this.acc, this.chat.jid, m, e.detail);
     };
 
-    #onReact(e: CustomEvent<{ ts: number; emoji: string }>) {
+    #onReact(e: CustomEvent<{ key: MsgKey; emoji: string }>) {
         if (!this.store || !this.chat) return;
         if (isMtproto(this.chat)) return mtproto(this.store).refuse('react');
         if (isSecret(this.chat)) return this.store.ui.toast(t('A secret chat has no reactions'), 3500);
-        react(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.emoji);
+        react(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.emoji);
     }
 
     // -- the composer ------------------------------------------------------
@@ -3488,19 +3498,19 @@ export class AimChatView extends LitElement {
      * again the way its row offered: as a text file, or split, under the
      * limit the refusal named. The failed row stays, as every row does.
      */
-    #resendLong(store: Store, ts: number, way: LongWay) {
-        const m = this.#find(ts);
+    #resendLong(store: Store, key: MsgKey, way: LongWay) {
+        const m = this.#find(key);
         if (!m) return;
         learnLimit(this.acc, m.error);
         const body = messageBody(m).trim();
         if (!body) return;
-        const reply = m.reply_to_ts || 0;
+        const reply = replyKey(m);
         if (way === 'file') {
             store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply });
             return;
         }
         splitMessage(body, partLimit(longThreshold(limitFromError(m.error) || learnedLimit(this.acc)))).forEach((p, i) =>
-            store.send(p.text, i === 0 ? reply : 0),
+            store.send(p.text, i === 0 ? reply : ''),
         );
     }
 
@@ -3650,7 +3660,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return;
         const d = drafts(store).get(this.acc, chat.jid);
-        const current = d.reply?.ts ?? 0;
+        const current = d.reply?.key ?? '';
         const next = replyStep(this.messages, current, e.detail.older);
         if (next === undefined) return;
         e.preventDefault();
@@ -3658,13 +3668,13 @@ export class AimChatView extends LitElement {
             drafts(store).cancelReply(this.acc, chat.jid);
             return;
         }
-        if (next.timestamp === current) {
+        if (keyOf(next) === current) {
             if (!(this.hist?.olderExhausted ?? true)) store.history.loadOlder();
             return;
         }
         drafts(store).replyTo(this.acc, chat.jid, next);
-        store.history.flash(next.timestamp);
-        this.#jumpTo = next.timestamp;
+        store.history.flash(keyOf(next));
+        this.#jumpTo = keyOf(next);
         this.#jumpNear = true;
         this.requestUpdate();
     }
@@ -3681,7 +3691,7 @@ export class AimChatView extends LitElement {
         const d = drafts(store).get(this.acc, chat.jid);
         if (d.editing && d.scheduled) return { title: t('Editing scheduled message'), body: '', cancel: t('Cancel edit') };
         if (d.editing && d.caption) {
-            const row = this.messages.find((m) => m.timestamp === d.editing);
+            const row = this.#find(d.editing);
             const had = !!row && !!row.content?.caption?.trim();
             return { title: had ? t('Editing caption') : t('Adding a caption'), body: '', cancel: t('Cancel edit') };
         }
@@ -3707,7 +3717,7 @@ export class AimChatView extends LitElement {
             who = authors(store).names(this.acc, chat.jid)[author] || author.split('/').pop() || name;
         }
         // A file is its glyph and caption, or "Photo", as the bubble's quote has it.
-        const q = quoteParts(d.reply.body, this.messages.find((m) => m.timestamp === d.reply!.ts));
+        const q = quoteParts(d.reply.body, this.#find(d.reply.key));
         return { title: t('Reply to {who}', { who }), kind: q.kind, body: q.words, cancel: t('Cancel reply') };
     }
 
@@ -3955,13 +3965,13 @@ export class AimChatView extends LitElement {
      * -- verified, refused, compromised, or a key the list does not hold --
      * only says how it stands. Encryption information under them either way.
      */
-    #onShieldMenu = (e: CustomEvent<{ ts: number; outgoing?: boolean; fingerprint: string; title: string; subtitle?: string; trustable: boolean; x: number; y: number }>) => {
+    #onShieldMenu = (e: CustomEvent<{ key: MsgKey; outgoing?: boolean; fingerprint: string; title: string; subtitle?: string; trustable: boolean; x: number; y: number }>) => {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
         const { fingerprint, title, x, y } = e.detail;
         if (e.detail.outgoing) {
-            this.#ownShieldMenu(e.detail.ts, title, e.detail.subtitle, x, y);
+            this.#ownShieldMenu(e.detail.key, title, e.detail.subtitle, x, y);
             return;
         }
         const keys = this.#keysOf(chat, fingerprint);
@@ -3991,11 +4001,11 @@ export class AimChatView extends LitElement {
      * devices, each only when that side has any, trusting without
      * verifying. Encryption information under them for the rest.
      */
-    #ownShieldMenu(ts: number, title: string, subtitle: string | undefined, x: number, y: number) {
+    #ownShieldMenu(key: MsgKey, title: string, subtitle: string | undefined, x: number, y: number) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        const m = this.messages.find((r) => r.timestamp === ts && r.is_outgoing);
+        const m = this.messages.find((r) => keyOf(r) === key && r.is_outgoing);
         const send = m ? this.#ownSend(chat, m) : null;
         const keys = this.#keys(chat);
         const own = omemoDevices(store, this.acc, this.acc);
@@ -4319,7 +4329,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return;
         const d = drafts(store).get(this.acc, chat.jid);
-        const now = d.editing ? `e${d.editing}` : d.reply ? `r${d.reply.ts}` : '';
+        const now = d.editing ? `e${d.editing}` : d.reply ? `r${d.reply.key}` : '';
         if (now !== this.#composing) {
             this.#composing = now;
             if (now && !quiet) this.composer?.focus();
@@ -4553,9 +4563,9 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
  * feed held to the bottom -- and a catch-up redraws the feed it is
  * growing time after time.
  */
-function topRow(el: HTMLElement): { ts: string; offset: number } | null {
+function topRow(el: HTMLElement): { key: string; offset: number } | null {
     const top = el.scrollTop;
-    const rows = el.querySelectorAll<HTMLElement>('[data-ts]');
+    const rows = el.querySelectorAll<HTMLElement>('[data-key]');
     let lo = 0;
     let hi = rows.length;
     while (lo < hi) {
@@ -4565,8 +4575,24 @@ function topRow(el: HTMLElement): { ts: string; offset: number } | null {
         else lo = mid + 1;
     }
     const row = rows[lo];
-    return row ? { ts: row.dataset.ts ?? '', offset: row.offsetTop - top } : null;
+    return row ? { key: row.dataset.key ?? '', offset: row.offsetTop - top } : null;
 }
+
+/**
+ * The rows by key, kept per rows array: the history's rows are a new array
+ * on every change, and a scroll frame or a row's request asks this again
+ * and again of the same one.
+ */
+function rowsByKey(list: readonly Message[]): Map<MsgKey, Message> {
+    let m = byKeyMemo.get(list);
+    if (!m) {
+        m = new Map(list.map((r) => [keyOf(r), r]));
+        byKeyMemo.set(list, m);
+    }
+    return m;
+}
+
+const byKeyMemo = new WeakMap<readonly Message[], Map<MsgKey, Message>>();
 
 declare global {
     interface HTMLElementTagNameMap {

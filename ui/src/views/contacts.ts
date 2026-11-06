@@ -1,3 +1,4 @@
+import { keyOf } from '../protocol/message-key.js';
 import type { MenuItem } from '../state/ui.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
@@ -61,7 +62,7 @@ contribute('chat-row', 140, ({ acc, chat }, store) => [
         !!chat.last_message && {
             label: t('Mark read'),
             icon: 'doneAll',
-            run: () => store.api.chatMarkRead(acc, chat.jid, chat.last_message!.timestamp),
+            run: () => store.api.chatMarkRead(acc, chat.jid, keyOf(chat.last_message)),
         },
 ]);
 

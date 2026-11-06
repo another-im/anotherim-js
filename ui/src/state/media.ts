@@ -1,4 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
+import { keyOf } from '../protocol/message-key.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, MediaCounts, MediaKind, Message } from '../protocol/model.js';
 import { attachmentMediaKind, extractLinks, messageAttachments, messageBody } from '../protocol/model.js';
@@ -38,7 +39,7 @@ export function asTab(tab: string): MediaTab {
 
 /** One cell or row: an attachment of a message, or one link out of its body. */
 export interface MediaItem {
-    /** Unique within the list: the stamp, the chat and the index in the message. */
+    /** Unique within the list: the message's key, the chat and the index in the message. */
     key: string;
     /** The message's stamp, microseconds. */
     ts: number;
@@ -95,11 +96,11 @@ export function itemsOf(rows: ReadonlyArray<Message & { chat_jid?: string }>, ta
         attachments.forEach((a, i) => {
             const kind = attachmentMediaKind(a);
             if (!wanted.has(kind) || !a.url) return;
-            out.push({ key: `${m.timestamp}:${at}:${i}`, ts: m.timestamp, chat: at, message: m, kind, attachment: a, link: '' });
+            out.push({ key: `${keyOf(m)}:${at}:${i}`, ts: m.timestamp, chat: at, message: m, kind, attachment: a, link: '' });
         });
         if (wanted.has('link')) {
             extractLinks(messageBody(m), attachments).forEach((link, i) => {
-                out.push({ key: `${m.timestamp}:${at}:l${i}`, ts: m.timestamp, chat: at, message: m, kind: 'link', attachment: null, link });
+                out.push({ key: `${keyOf(m)}:${at}:l${i}`, ts: m.timestamp, chat: at, message: m, kind: 'link', attachment: null, link });
             });
         }
     }

@@ -226,7 +226,7 @@ describe('<aim-message-hits>', () => {
         await flush();
         // Then onto the message itself, its match marked, once the chat is open.
         expect(jump).toHaveBeenCalledWith(5, 'local');
-        expect(mark).toHaveBeenCalledWith(5, expect.any(Array));
+        expect(mark).toHaveBeenCalledWith('@5', expect.any(Array));
         el.remove();
     });
 

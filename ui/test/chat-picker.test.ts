@@ -56,7 +56,7 @@ async function mounted(mode: 'forward' | 'new-chat' | 'invite' | 'share', over: 
     el.acc = ACC;
     if (mode === 'forward') {
         el.chat = PAVEL;
-        el.timestamp = 1234;
+        el.messageKey = '@1234';
     }
     Object.assign(el, over);
     document.body.appendChild(el);
@@ -85,7 +85,7 @@ afterEach(() => {
 /** The forward one chat picked holds over its composer: where from, and which messages. */
 const pending = (store: Store, jid: string) => {
     const f = drafts(store).get(ACC, jid).forward;
-    return f ? { chat: f.chat, timestamps: f.timestamps } : null;
+    return f ? { chat: f.chat, keys: f.keys } : null;
 };
 
 /** The account selector in the sheet's header (account-select.ts): its button, or null when it draws none. */
@@ -225,26 +225,26 @@ describe('the forward picker', () => {
         expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(3);
         action().click();
         expect(forward.mock.calls).toEqual([
-            [ACC, PAVEL, 1234, ACC],
-            [ACC, PAVEL, 1234, MIRA],
-            [ACC, PAVEL, 1234, NADIA],
+            [ACC, PAVEL, '@1234', ACC],
+            [ACC, PAVEL, '@1234', MIRA],
+            [ACC, PAVEL, '@1234', NADIA],
         ]);
         expect(closed()).toBe(1);
         el.remove();
     });
 
     it('forwards every message of a selection, oldest first, to each chat ticked', async () => {
-        const { store, el, row, action, closed } = await mounted('forward', { timestamps: [1234, 5678] });
+        const { store, el, row, action, closed } = await mounted('forward', { keys: ['@1234', '@5678'] });
         const forward = vi.spyOn(store.api, 'messageForward');
         row(MIRA).click();
         row(ACC).click();
         await el.updateComplete;
         action().click();
         expect(forward.mock.calls).toEqual([
-            [ACC, PAVEL, 1234, ACC],
-            [ACC, PAVEL, 5678, ACC],
-            [ACC, PAVEL, 1234, MIRA],
-            [ACC, PAVEL, 5678, MIRA],
+            [ACC, PAVEL, '@1234', ACC],
+            [ACC, PAVEL, '@5678', ACC],
+            [ACC, PAVEL, '@1234', MIRA],
+            [ACC, PAVEL, '@5678', MIRA],
         ]);
         expect(closed()).toBe(1);
         el.remove();
@@ -260,7 +260,7 @@ describe('the forward picker', () => {
         action().click();
         // One chat: nothing goes yet, the forward waits over Mira's composer.
         expect(forward).not.toHaveBeenCalled();
-        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, keys: ['@1234'] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -275,12 +275,12 @@ describe('the forward picker', () => {
         const open = vi.spyOn(store, 'openChat');
         action().click();
         expect(forward).not.toHaveBeenCalled();
-        expect(pending(store, REED)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        expect(pending(store, REED)).toEqual({ chat: PAVEL, keys: ['@1234'] });
         // The chat opens (and starts), on the message's account.
         expect(open).toHaveBeenCalledWith(REED, ACC);
         // Send there sends the forward.
         drafts(store).send(ACC, REED);
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, REED]]);
+        expect(forward.mock.calls).toEqual([[ACC, PAVEL, '@1234', REED]]);
         expect(pending(store, REED)).toBeNull();
         expect(closed()).toBe(1);
         el.remove();
@@ -297,7 +297,7 @@ describe('the forward picker', () => {
         await el.updateComplete;
         form.requestSubmit();
         expect(forward).not.toHaveBeenCalled();
-        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, keys: ['@1234'] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -332,7 +332,7 @@ describe('the forward picker with a file that came encrypted', () => {
         await flush();
         expect(confirm).toHaveBeenCalledTimes(2);
         expect(forward).not.toHaveBeenCalled();
-        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, keys: ['@1234'] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -348,13 +348,13 @@ describe('the forward picker with a file that came encrypted', () => {
         await flush();
         expect(confirm).not.toHaveBeenCalled();
         expect(forward).not.toHaveBeenCalled();
-        expect(pending(store, NADIA)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        expect(pending(store, NADIA)).toEqual({ chat: PAVEL, keys: ['@1234'] });
         expect(closed()).toBe(1);
         el.remove();
     });
 
     it('asks once for a selection of several files going to several chats, and then forwards them all', async () => {
-        const { store, el, row, action, closed } = await mounted('forward', { timestamps: [1234, 5678], encryptedFiles: 2 });
+        const { store, el, row, action, closed } = await mounted('forward', { keys: ['@1234', '@5678'], encryptedFiles: 2 });
         states(store);
         const forward = vi.spyOn(store.api, 'messageForward');
         const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
@@ -371,12 +371,12 @@ describe('the forward picker with a file that came encrypted', () => {
             'They were sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them.',
         );
         expect(forward.mock.calls).toEqual([
-            [ACC, PAVEL, 1234, ACC],
-            [ACC, PAVEL, 5678, ACC],
-            [ACC, PAVEL, 1234, MIRA],
-            [ACC, PAVEL, 5678, MIRA],
-            [ACC, PAVEL, 1234, NADIA],
-            [ACC, PAVEL, 5678, NADIA],
+            [ACC, PAVEL, '@1234', ACC],
+            [ACC, PAVEL, '@5678', ACC],
+            [ACC, PAVEL, '@1234', MIRA],
+            [ACC, PAVEL, '@5678', MIRA],
+            [ACC, PAVEL, '@1234', NADIA],
+            [ACC, PAVEL, '@5678', NADIA],
         ]);
         expect(closed()).toBe(1);
         el.remove();

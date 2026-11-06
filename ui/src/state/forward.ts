@@ -1,4 +1,5 @@
 import { t, tn } from '../i18n/index.js';
+import type { MsgKey } from '../protocol/message-key.js';
 import { isAesgcmUrl } from '../protocol/media.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
@@ -113,8 +114,8 @@ function truthy(v: unknown): boolean {
 export interface PendingForward {
     /** The chat the messages are in, on the same account as the target. */
     chat: string;
-    /** The messages, oldest first. */
-    timestamps: number[];
+    /** The messages' keys (`message-key.ts`), oldest first. */
+    keys: MsgKey[];
     /** Who wrote them, as the bar's title: one name, or several joined. */
     author: string;
     /** One line: the words, "Photo", a file's name; "N messages" for several. */
@@ -126,7 +127,7 @@ export interface PendingForward {
 }
 
 /** What the bar shows of a forward: `PendingForward` without where it comes from. */
-export type ForwardPreview = Omit<PendingForward, 'chat' | 'timestamps'> & {
+export type ForwardPreview = Omit<PendingForward, 'chat' | 'keys'> & {
     /** A page's drawn copy of the picture (an object URL the chat may revoke), to copy for the bar. */
     src?: string;
 };
@@ -189,10 +190,10 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
  * oldest first. Requests and notifies leave in the order they are made, so
  * the comment is on the wire before the forwards.
  */
-export function forwardWithComment(store: Store, acc: string, from: string, timestamps: readonly number[], to: string, comment: string): void {
+export function forwardWithComment(store: Store, acc: string, from: string, keys: readonly MsgKey[], to: string, comment: string): void {
     const words = comment.trim();
     if (words) {
         store.api.messageSend(acc, to, words).catch((err: unknown) => console.warn('forward comment:', err));
     }
-    for (const ts of timestamps) store.forward(acc, from, ts, to);
+    for (const k of keys) store.forward(acc, from, k, to);
 }

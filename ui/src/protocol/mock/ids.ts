@@ -1,0 +1,150 @@
+import type { Args, JsonValue } from '../frames.js';
+import type { Message } from '../model.js';
+
+/*
+ * libtacky 1.2's message ids, as the mock keeps them: every stored row gets
+ * one when it is first seen (`m` and the stamp it had then, so a test can
+ * name it) and keeps it whatever happens to its stamp. A method naming a row
+ * by `-id` (or `-message_id`, `-reply_to_id`) is turned back into the stamp
+ * the handlers look rows up by, and an event naming a row by stamp carries
+ * its id, as libtacky's client emit adds it (modules/client.tcl RowEvents).
+ */
+
+/** The id the mock gives a row first seen at `ts`. */
+export function mockId(ts: number): string {
+    return `m${ts}`;
+}
+
+/** The row's id, given now if it has none. */
+export function rowId(m: Message): string {
+    if (!m.id) m.id = mockId(m.timestamp);
+    return m.id;
+}
+
+/**
+ * Give every row of the store an id, and its pointers at other rows the
+ * ids beside their stamps, as libtacky serves them: `reply_to_id` and
+ * `thread_root_id` where the chat holds the row, `caption_id` for the
+ * caption row (which the mock folds away, so its id is the one it would have).
+ */
+export function giveIds(history: Record<string, Message[]>): void {
+    for (const rows of Object.values(history)) {
+        if (!Array.isArray(rows)) continue;
+        let at: Map<number, Message> | null = null;
+        const find = (ts: number): Message | undefined => {
+            at ??= new Map(rows.map((r) => [r.timestamp, r]));
+            return at.get(ts);
+        };
+        for (const m of rows) {
+            if (!m || typeof m !== 'object') continue;
+            rowId(m);
+            if (m.reply_to_ts && !m.reply_to_id) {
+                const r = find(m.reply_to_ts);
+                if (r) m.reply_to_id = rowId(r);
+            }
+            if (m.thread_root_ts && !m.thread_root_id) {
+                const r = find(m.thread_root_ts);
+                if (r) m.thread_root_id = rowId(r);
+            }
+            if (m.caption_ts && !m.caption_id) m.caption_id = mockId(m.caption_ts);
+        }
+    }
+}
+
+/** The methods whose `-id` names a chat row (the deprecated `-timestamp` beside it). */
+const BY_ID = new Set([
+    'message.edit',
+    'message.react',
+    'message.retract',
+    'message.forward',
+    'message.retry',
+    'message.resend',
+    'message.retry_upload',
+    'message.uploaded',
+    'message.revisions',
+    'message.raw_xml',
+    'message.thread_id',
+    'message.readers',
+    'message.mark_displayed',
+    'message.mark_own_read',
+    'message.mark_p2p_sent',
+    'message.mark_p2p_received',
+    'message.moderate',
+    'message.set_caption',
+    'message.clear_reactions',
+    'chats.pin_message',
+    'chats.unpin_message',
+    'chats.view',
+    'calls.hide',
+    'groupcall.decline',
+    'muc.accept_invite',
+    'muc.decline_invite',
+    'file.request_direct',
+]);
+/** Those that call it `-message_id`, their `-id` being something else. */
+const BY_MESSAGE_ID = new Set(['message.select_action', 'groupcall.join']);
+/** Sends, whose answered row is `-reply_to_id`. */
+const SENDS = new Set(['message.send', 'message.send_file', 'message.send_album']);
+
+/**
+ * Turn a method's row id into the stamp the handlers find rows by, in
+ * place; an id that names no row is an error, as libtacky's RowArgs makes
+ * it, and an id beside a stamp that names another row too.
+ */
+export function idsToStamps(module: string, method: string, args: Args, history: Record<string, Message[]>): void {
+    const name = `${module}.${method}`;
+    const chat = String((module === 'chats' ? args.jid : (args.chat ?? args.jid)) ?? '');
+    const rows = history[chat] ?? [];
+    const stampOf = (id: string): number => {
+        const row = rows.find((m) => m.id === id);
+        if (!row) throw new Error(`no message with id ${id}`);
+        return row.timestamp;
+    };
+    const resolve = (field: string, into: string) => {
+        const id = args[field];
+        if (typeof id !== 'string' || id === '') return;
+        // `message retry`'s older `-id` was the row's stamp: a number that is no row's id.
+        if (name === 'message.retry' && /^\d+$/.test(id) && !rows.some((m) => m.id === id)) {
+            args[into] = Number(id);
+            delete args[field];
+            return;
+        }
+        const ts = stampOf(id);
+        if (args[into] !== undefined && Number(args[into]) !== ts) throw new Error(`${field} and ${into} name different messages`);
+        args[into] = ts;
+        delete args[field];
+    };
+    if (BY_ID.has(name)) resolve('id', 'timestamp');
+    else if (BY_MESSAGE_ID.has(name)) resolve('message_id', 'timestamp');
+    else if (SENDS.has(name)) resolve('reply_to_id', 'reply_to_ts');
+}
+
+/** The events that name a row, by which stamp, under which name its id goes, and which argument is its chat. */
+const ROW_EVENTS: Record<string, { stamp: string; id: string; chat: string }> = {
+    'message.Status': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.Confirmed': { stamp: 'newtimestamp', id: 'id', chat: 'jid' },
+    'message.Reactions': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.Retracted': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.Removed': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.Expired': { stamp: 'timestamp', id: 'message_id', chat: 'jid' },
+    'message.OwnRead': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.Readers': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.Tail': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'message.UploadNeeded': { stamp: 'timestamp', id: 'id', chat: 'chat' },
+    'polls.Updated': { stamp: 'timestamp', id: 'id', chat: 'jid' },
+    'groupcall.Invited': { stamp: 'timestamp', id: 'id', chat: 'chat' },
+    'notify.Notify': { stamp: 'timestamp', id: 'message_id', chat: 'jid' },
+};
+
+/** An event's row id, where it names a stored row by stamp and carries none yet; and a carried row's own. */
+export function eventIds(module: string, name: string, args: Record<string, JsonValue>, history: Record<string, Message[]>): void {
+    const m = args.message;
+    if (m && typeof m === 'object' && !Array.isArray(m) && typeof m.timestamp === 'number') rowId(m as unknown as Message);
+    const how = ROW_EVENTS[`${module}.${name}`];
+    if (!how || args[how.id] !== undefined) return;
+    const ts = Number(args[how.stamp] ?? args.timestamp ?? 0);
+    const chat = String(args[how.chat] ?? '');
+    if (!ts || !chat) return;
+    const row = (history[chat] ?? []).find((r) => r.timestamp === ts);
+    if (row) args[how.id] = rowId(row);
+}

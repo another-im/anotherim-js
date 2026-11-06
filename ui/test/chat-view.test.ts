@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { mockId } from '../src/protocol/mock/ids.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
@@ -116,10 +117,10 @@ describe('<aim-message-row> for the chat page', () => {
         await el.updateComplete;
         const line = el.shadowRoot!.querySelector('.failed-line');
         expect(line?.querySelector('.why')?.textContent).toBe('No OMEMO keys for two of their devices');
-        const asked: number[] = [];
-        el.addEventListener('retry-message', (e) => asked.push((e as CustomEvent<{ ts: number }>).detail.ts));
+        const asked: string[] = [];
+        el.addEventListener('retry-message', (e) => asked.push((e as CustomEvent<{ key: string }>).detail.key));
         (line!.querySelector('.retry-send') as HTMLButtonElement).click();
-        expect(asked).toEqual([12]);
+        expect(asked).toEqual(['@12']);
     });
 
     it('marks an OMEMO message with a 16px shield whose mark is the trust: check verified, ! unchecked, x refused', async () => {
@@ -181,7 +182,7 @@ describe('<aim-message-row> for the chat page', () => {
         el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
         el.addEventListener('open-encryption', (e) => opened.push((e as CustomEvent<{ ts: number }>).detail.ts));
         m.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 12, clientY: 34 }));
-        expect(asked).toEqual([{ ts: 5, outgoing: false, fingerprint: '05ab', title: 'Reed phone · Refused (OMEMO 2)', subtitle: '05ab · OMEMO 2', trustable: false, x: 12, y: 34 }]);
+        expect(asked).toEqual([{ key: '@5', outgoing: false, fingerprint: '05ab', title: 'Reed phone · Refused (OMEMO 2)', subtitle: '05ab · OMEMO 2', trustable: false, x: 12, y: 34 }]);
         expect(opened).toEqual([]);
         // A key trusted without verifying it: the same, still decidable (to verify it, or refuse it).
         el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['legacy'] });
@@ -198,14 +199,14 @@ describe('<aim-message-row> for the chat page', () => {
         el.senderTrust = 'verified';
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
-        expect(asked.at(-1)).toMatchObject({ ts: 6, outgoing: true, title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: Ann laptop · OMEMO 2', trustable: false });
+        expect(asked.at(-1)).toMatchObject({ key: '@6', outgoing: true, title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: Ann laptop · OMEMO 2', trustable: false });
         // Our own row a device no one decided about went to: the "!", and the line names that device.
         el.senderTrust = 'undecided';
         el.weakDevices = 'another.im (Qt) (you)';
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
         expect(el.shadowRoot!.querySelector('.meta button.omemo svg.shield')!.getAttribute('data-trust')).toBe('unchecked');
-        expect(asked.at(-1)).toMatchObject({ ts: 6, outgoing: true, title: 'another.im (Qt) (you) · Undecided (OMEMO 2)', trustable: false });
+        expect(asked.at(-1)).toMatchObject({ key: '@6', outgoing: true, title: 'another.im (Qt) (you) · Undecided (OMEMO 2)', trustable: false });
         // Trusted by the user: the plain check, and the names go.
         el.senderTrust = 'trusted';
         await el.updateComplete;
@@ -220,9 +221,9 @@ describe('<aim-message-row> for the chat page', () => {
         el.message = row({ timestamp: 7, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] });
         el.senderDevice = 'Reed phone';
         const asked: Array<{ fingerprint: string; title: string; trustable: boolean }> = [];
-        const menus: number[] = [];
+        const menus: string[] = [];
         el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
-        el.addEventListener('message-menu', (e) => menus.push((e as CustomEvent<{ ts: number }>).detail.ts));
+        el.addEventListener('message-menu', (e) => menus.push((e as CustomEvent<{ key: string }>).detail.key));
         const right = async (trust: string) => {
             el.senderTrust = trust;
             await el.updateComplete;
@@ -418,7 +419,7 @@ describe('<aim-message-row> for the chat page', () => {
         const asked: unknown[] = [];
         el.addEventListener('goto-reply', (e) => asked.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.quote')!.click();
-        expect(asked).toEqual([{ ts: 9 }]);
+        expect(asked).toEqual([{ key: '@9' }]);
     });
 
     it('says where a forward came from, the date read in seconds', async () => {
@@ -466,8 +467,8 @@ describe('<aim-message-row> for the chat page', () => {
             new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 20 }),
         );
         expect(got).toEqual([
-            ['react', { ts: 5, emoji: '\u{1f44d}' }],
-            ['message-menu', { ts: 5, x: 10, y: 20, long: false }],
+            ['react', { key: '@5', emoji: '\u{1f44d}' }],
+            ['message-menu', { key: '@5', x: 10, y: 20, long: false }],
         ]);
     });
 
@@ -675,7 +676,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([
-            { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '\u{1f44d}' },
+            { acc: ACC, chat: PAVEL, id: mockId(theirs.timestamp), emoji: '\u{1f44d}' },
         ]);
         await done();
     });
@@ -685,7 +686,7 @@ describe('<aim-chat-view> with the store', () => {
         rightClick(rowOf(theirs.timestamp));
         const before = store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions;
         store.ui.state.menu!.quick!.pick('+1');
-        expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '+1' }]);
+        expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(theirs.timestamp), emoji: '+1' }]);
         await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'), WAIT);
         expect(store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions).toEqual(before);
         await done();
@@ -702,7 +703,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
-        expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);
+        expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(own.timestamp) }]);
         await done();
     });
 
@@ -714,9 +715,9 @@ describe('<aim-chat-view> with the store', () => {
         const plain = { ...own, edited: false, retracted: false, has_history: false };
         expect(menuItems('message', { acc: ACC, chat, message: plain }, store).map((i) => i.label)).not.toContain('Edit history');
         const before = messageBody(store.state.messages.find((m) => m.timestamp === own.timestamp)!);
-        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        store.api.messageEdit(ACC, PAVEL, mockId(own.timestamp), 'changed');
         await settle();
-        store.api.messageRetract(ACC, PAVEL, own.timestamp);
+        store.api.messageRetract(ACC, PAVEL, mockId(own.timestamp));
         await settle();
         const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
         expect(row.retracted).toBe(true);
@@ -729,7 +730,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(item).toBeDefined();
         expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Delete');
         store.ui.closeMenu();
-        const revisions = await store.api.messageRevisions(ACC, PAVEL, own.timestamp);
+        const revisions = await store.api.messageRevisions(ACC, PAVEL, mockId(own.timestamp));
         expect(revisions.map((r) => [r.kind, r.body])).toEqual([
             [own.edited ? 'edit' : 'original', before],
             ['edit', 'changed'],
@@ -739,7 +740,7 @@ describe('<aim-chat-view> with the store', () => {
         sheet.store = store;
         sheet.acc = ACC;
         sheet.chat = PAVEL;
-        sheet.timestamp = own.timestamp;
+        sheet.messageKey = mockId(own.timestamp);
         document.body.append(sheet);
         await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li')).toHaveLength(3), WAIT);
         const texts = [...sheet.shadowRoot!.querySelectorAll('li .text')].map((t) => t.textContent!.trim());
@@ -762,7 +763,7 @@ describe('<aim-chat-view> with the store', () => {
         sheet.store = store;
         sheet.acc = ACC;
         sheet.chat = PAVEL;
-        sheet.timestamp = retracted.timestamp;
+        sheet.messageKey = mockId(retracted.timestamp);
         document.body.append(sheet);
         await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'), WAIT);
         sheet.remove();
@@ -773,7 +774,7 @@ describe('<aim-chat-view> with the store', () => {
         const { store, rowOf, done } = await page();
         store.settings.set('preserve_history', '0');
         await settle();
-        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        store.api.messageEdit(ACC, PAVEL, mockId(own.timestamp), 'changed');
         await settle();
         const el = rowOf(own.timestamp);
         rightClick(el);
@@ -787,23 +788,23 @@ describe('<aim-chat-view> with the store', () => {
         const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
         expect(row.retracted).toBe(true);
         expect(row.has_history).toBeFalsy();
-        expect(await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).toEqual([]);
+        expect(await store.api.messageRevisions(ACC, PAVEL, mockId(own.timestamp))).toEqual([]);
         await done();
     });
 
     it('turning preserve_history off erases what was kept: the row no longer offers Edit history', async () => {
         const { store, done } = await page();
         const chat = CHATS.find((c) => c.jid === PAVEL)!;
-        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        store.api.messageEdit(ACC, PAVEL, mockId(own.timestamp), 'changed');
         await settle();
-        expect((await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).length).toBe(2);
+        expect((await store.api.messageRevisions(ACC, PAVEL, mockId(own.timestamp))).length).toBe(2);
         store.settings.set('preserve_history', '0');
         await settle();
-        expect(await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).toEqual([]);
+        expect(await store.api.messageRevisions(ACC, PAVEL, mockId(own.timestamp))).toEqual([]);
         // Back on, keeping starts again from the next edit.
         store.settings.set('preserve_history', '1');
         await settle();
-        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'again');
+        store.api.messageEdit(ACC, PAVEL, mockId(own.timestamp), 'again');
         await settle();
         const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
         expect(menuItems('message', { acc: ACC, chat, message: row }, store).map((i) => i.label)).toContain('Edit history');
@@ -872,7 +873,7 @@ describe('<aim-chat-view> with the store', () => {
         area.dispatchEvent(new Event('input'));
         composer.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         expect(frames('message', 'send')).toEqual([
-            { acc: ACC, chat: PAVEL, body: 'it did', reply_to_ts: theirs.timestamp },
+            { acc: ACC, chat: PAVEL, body: 'it did', reply_to_id: mockId(theirs.timestamp) },
         ]);
         await view.updateComplete;
         expect(composer.shadowRoot!.querySelector('.banner')).toBeNull();
@@ -1268,7 +1269,7 @@ describe('<aim-chat-view> with the store', () => {
 
     it('forwards from the picker to the chat ticked', async () => {
         const { store, view, overlays, frames, done } = await page();
-        store.ui.open('forward', { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp });
+        store.ui.open('forward', { acc: ACC, chat: PAVEL, messageKey: mockId(theirs.timestamp) });
         await overlays.updateComplete;
         const sheet = overlays.shadowRoot!.querySelector('aim-chat-picker')!;
         await sheet.updateComplete;
@@ -1299,13 +1300,13 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.banner')).toBeNull();
-        drafts(store).forward(ACC, first, held.chat, held.timestamps, held);
+        drafts(store).forward(ACC, first, held.chat, held.keys, held);
         await view.updateComplete;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.banner.forward')).not.toBeNull();
         // Send with the field empty sends the forward alone.
         composer.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);
+        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(theirs.timestamp), to: first }]);
         await done();
     });
 

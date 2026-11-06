@@ -97,7 +97,8 @@ export class AimMessageXml extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ type: String }) chat = '';
-    @property({ type: Number }) timestamp = 0;
+    /** The message's key (`message-key.ts`). */
+    @property({ type: String }) messageKey = '';
     /** The OMEMO version(s) the message is in (`omemoVersionLabel`), "" when none is known. */
     @property({ type: String }) version = '';
 
@@ -106,7 +107,7 @@ export class AimMessageXml extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.store.api.messageRawXml(this.acc, this.chat, this.timestamp).then(
+        this.store.api.messageRawXml(this.acc, this.chat, this.messageKey).then(
             (xml) => (this.xml = formatXml(typeof xml === 'string' ? xml : '')),
             // The tap has to end in a viewer either way, and an empty one says
             // the only thing still true: nothing was read.
@@ -139,7 +140,7 @@ registerDialog(
         .store=${store}
         .acc=${String(props.acc ?? '')}
         .chat=${String(props.chat ?? '')}
-        .timestamp=${Number(props.timestamp ?? 0)}
+        .messageKey=${String(props.messageKey ?? '')}
         .version=${String(props.version ?? '')}
     ></aim-message-xml>`,
 );

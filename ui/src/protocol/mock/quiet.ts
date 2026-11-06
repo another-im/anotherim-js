@@ -1,3 +1,4 @@
+import { rowId } from './ids.js';
 import type { JsonValue } from '../frames.js';
 import { mockHandler } from './handlers.js';
 
@@ -99,8 +100,17 @@ function pinsOf(ctx: { state: Map<string, unknown>; acc: string; jid: string }):
     return list;
 }
 
+/** The pins as tacky answers them: each with its row's own id here (libtacky 1.2), '' for none stored. */
+function pinsTold(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): JsonValue {
+    const rows = ctx.history[ctx.jid] ?? [];
+    return pinsOf(ctx).map((p) => {
+        const row = rows.find((m) => m.timestamp === p.timestamp);
+        return { ...p, message_id: row ? rowId(row) : '' };
+    }) as unknown as JsonValue;
+}
+
 function toldPins(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): JsonValue {
-    const list = pinsOf(ctx).map((p) => ({ ...p })) as unknown as JsonValue;
+    const list = pinsTold(ctx);
     ctx.emit('chats', 'PinnedMessages', { acc: ctx.acc, jid: ctx.jid, pins: list });
     return list;
 }
@@ -121,7 +131,7 @@ mockHandler('chats.unpin_message', (args, ctx) => {
     return toldPins(ctx);
 });
 
-mockHandler('chats.pinned_messages', (_args, ctx) => pinsOf(ctx).map((p) => ({ ...p })) as unknown as JsonValue);
+mockHandler('chats.pinned_messages', (_args, ctx) => pinsTold(ctx));
 
 /*
  * XEP-0377 as libtacky 1.1.9's `blocking report` does it: the report rides

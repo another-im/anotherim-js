@@ -121,7 +121,7 @@ describe('Esc on an open chat', () => {
         expect(store.state.openChat).toBe(PAVEL);
         drafts(store).edit(ACCOUNT, PAVEL, { ...message, is_outgoing: true });
         await esc(shell);
-        expect(drafts(store).get(ACCOUNT, PAVEL).editing).toBe(0);
+        expect(drafts(store).get(ACCOUNT, PAVEL).editing).toBe('');
         expect(drafts(store).get(ACCOUNT, PAVEL).text).toBe('my answer');
         expect(store.state.openChat).toBe(PAVEL);
         await esc(shell);

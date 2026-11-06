@@ -1,3 +1,4 @@
+import { keyOf } from '../protocol/message-key.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { messageBody } from '../protocol/model.js';
@@ -196,7 +197,7 @@ export class AimMessageHits extends LitElement {
      */
     async #open(h: SearchHit) {
         await this.store.openChat(this.#chat(h.chat_jid)?.jid ?? h.chat_jid, this.acc || undefined);
-        this.store.history.highlightMatches(h.timestamp, h.content?.matches ?? []);
+        this.store.history.highlightMatches(keyOf(h), h.content?.matches ?? []);
         this.store.history.gotoTimestamp(h.timestamp, 'local');
     }
 }

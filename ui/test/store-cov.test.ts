@@ -185,17 +185,17 @@ describe('files the backend sends from a path', () => {
 describe('direct transfers', () => {
     it('accepts, declines and cancels an offered file by its row', async () => {
         r = await rig();
-        r.transport.event('file', 'Update', { acc: r.acc, id: 7, message: 100, state: 'offered', transport: 'p2p', direction: 'download', total: 9 });
+        r.transport.event('file', 'Update', { acc: r.acc, id: 7, message: 100, message_id: 'r100', state: 'offered', transport: 'p2p', direction: 'download', total: 9 });
         r.transport.event('file', 'Update', { acc: r.acc, id: 8, message: 200, state: 'offered', transport: 'p2p', direction: 'download', total: 9 });
-        expect(r.store.state.direct['100']?.state).toBe('offered');
-        r.store.acceptTransfer(100);
-        r.store.cancelTransfer(100);
-        r.store.declineTransfer(200);
+        expect(r.store.state.direct['r100']?.state).toBe('offered');
+        r.store.acceptTransfer('r100');
+        r.store.cancelTransfer('r100');
+        r.store.declineTransfer('@200');
         await flush();
         expect(r.transport.sentArgs('file', 'accept')).toEqual([{ acc: r.acc, id: 7 }]);
         expect(r.transport.sentArgs('file', 'cancel')).toEqual([{ acc: r.acc, id: 7 }]);
         expect(r.transport.sentArgs('file', 'decline')).toEqual([{ acc: r.acc, id: 8 }]);
-        expect(r.store.state.direct['200']?.state).toBe('idle');
+        expect(r.store.state.direct['@200']?.state).toBe('idle');
     });
 });
 

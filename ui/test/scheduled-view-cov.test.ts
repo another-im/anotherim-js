@@ -152,7 +152,7 @@ describe("the item's menu", () => {
         await until(() => r.store.ui.state.sheets.length === 0);
         expect(r.store.ui.state.sheets).toEqual([]);
         const { drafts } = await import('../src/state/drafts.js');
-        expect(drafts(r.store).get(r.acc, MIRA)).toMatchObject({ scheduled: true, editing: ts });
+        expect(drafts(r.store).get(r.acc, MIRA)).toMatchObject({ scheduled: true, editing: `@${ts}` });
         await r.stop();
     });
 

@@ -125,11 +125,11 @@ describe('the forward waiting over a composer', () => {
         await store.openChat(MIRA);
         const calls = wire(store);
         const d = drafts(store);
-        d.forward(ACC, MIRA, PAVEL, [10, 20], { author: 'Pavel', body: '2 messages', kind: '', thumb: '' });
+        d.forward(ACC, MIRA, PAVEL, ['r10', 'r20'], { author: 'Pavel', body: '2 messages', kind: '', thumb: '' });
         expect(d.canSend(ACC, MIRA)).toBe(true);
         d.setText(ACC, MIRA, 'look at these');
         d.send(ACC, MIRA);
-        expect(calls).toEqual([`send ${ACC} ${MIRA} look at these`, `forward ${ACC} ${PAVEL} 10 ${MIRA}`, `forward ${ACC} ${PAVEL} 20 ${MIRA}`]);
+        expect(calls).toEqual([`send ${ACC} ${MIRA} look at these`, `forward ${ACC} ${PAVEL} r10 ${MIRA}`, `forward ${ACC} ${PAVEL} r20 ${MIRA}`]);
         expect(d.get(ACC, MIRA).forward).toBeNull();
         expect(d.get(ACC, MIRA).text).toBe('');
     });
@@ -138,30 +138,30 @@ describe('the forward waiting over a composer', () => {
         const store = await seeded();
         await store.openChat(MIRA);
         const calls = wire(store);
-        drafts(store).forward(ACC, MIRA, PAVEL, [10], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
+        drafts(store).forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
         drafts(store).send(ACC, MIRA);
-        expect(calls).toEqual([`forward ${ACC} ${PAVEL} 10 ${MIRA}`]);
+        expect(calls).toEqual([`forward ${ACC} ${PAVEL} r10 ${MIRA}`]);
     });
 
     it('is one chat\'s: another chat has none, and it stays while away', async () => {
         const store = await seeded();
         const d = drafts(store);
-        d.forward(ACC, MIRA, PAVEL, [10], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
+        d.forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
         expect(d.get(ACC, NADIA).forward ?? null).toBeNull();
         await store.openChat(NADIA);
         await store.openChat(MIRA);
-        expect(d.get(ACC, MIRA).forward?.timestamps).toEqual([10]);
+        expect(d.get(ACC, MIRA).forward?.keys).toEqual(['r10']);
     });
 
     it('a reply takes its place and it takes a reply\'s; the cross drops it', async () => {
         const store = await seeded();
         const d = drafts(store);
         d.replyTo(ACC, MIRA, row({ timestamp: 5, from_jid: MIRA, content: { type: 'text', body: 'q' } as Message['content'] }));
-        d.forward(ACC, MIRA, PAVEL, [10], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
+        d.forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
         expect(d.get(ACC, MIRA).reply).toBeNull();
         d.replyTo(ACC, MIRA, row({ timestamp: 5, from_jid: MIRA, content: { type: 'text', body: 'q' } as Message['content'] }));
         expect(d.get(ACC, MIRA).forward).toBeNull();
-        d.forward(ACC, MIRA, PAVEL, [10], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
+        d.forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
         d.cancelForward(ACC, MIRA);
         expect(d.get(ACC, MIRA).forward).toBeNull();
     });
@@ -172,16 +172,16 @@ describe('the forward waiting over a composer', () => {
         const calls = wire(store);
         const edit = vi.spyOn(store.api, 'messageEdit').mockImplementation(() => undefined);
         const d = drafts(store);
-        d.forward(ACC, MIRA, PAVEL, [10], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
+        d.forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
         d.edit(ACC, MIRA, row({ timestamp: 7, is_outgoing: true, content: { type: 'text', body: 'old' } as Message['content'] }));
         d.setText(ACC, MIRA, 'new');
         d.send(ACC, MIRA);
-        expect(edit).toHaveBeenCalledWith(ACC, MIRA, 7, 'new');
-        expect(d.get(ACC, MIRA).forward?.timestamps).toEqual([10]);
+        expect(edit).toHaveBeenCalledWith(ACC, MIRA, '@7', 'new');
+        expect(d.get(ACC, MIRA).forward?.keys).toEqual(['r10']);
         d.setText(ACC, MIRA, 'later');
         d.send(ACC, MIRA, [], { at: 2_000_000_000 });
         expect(calls.filter((c) => c.startsWith('forward'))).toEqual([]);
-        expect(d.get(ACC, MIRA).forward?.timestamps).toEqual([10]);
+        expect(d.get(ACC, MIRA).forward?.keys).toEqual(['r10']);
     });
 
     it('copies a picture the page drew into one of its own, and lets it go with the forward', async () => {
@@ -191,7 +191,7 @@ describe('the forward waiting over a composer', () => {
         const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ours');
         const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
         const d = drafts(store);
-        d.forward(ACC, MIRA, PAVEL, [10], { author: 'Pavel', body: 'Photo', kind: 'image', thumb: '', src: 'blob:theirs' });
+        d.forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'Photo', kind: 'image', thumb: '', src: 'blob:theirs' });
         await flush();
         await flush();
         expect(made).toHaveBeenCalled();
@@ -203,9 +203,9 @@ describe('the forward waiting over a composer', () => {
     it('forwardWithComment: the comment, then the forwards; no words, no comment', async () => {
         const store = await seeded();
         const calls = wire(store);
-        forwardWithComment(store, ACC, PAVEL, [1, 2], MIRA, '  hi  ');
-        forwardWithComment(store, ACC, PAVEL, [3], NADIA, '   ');
-        expect(calls).toEqual([`send ${ACC} ${MIRA} hi`, `forward ${ACC} ${PAVEL} 1 ${MIRA}`, `forward ${ACC} ${PAVEL} 2 ${MIRA}`, `forward ${ACC} ${PAVEL} 3 ${NADIA}`]);
+        forwardWithComment(store, ACC, PAVEL, ['r1', 'r2'], MIRA, '  hi  ');
+        forwardWithComment(store, ACC, PAVEL, ['r3'], NADIA, '   ');
+        expect(calls).toEqual([`send ${ACC} ${MIRA} hi`, `forward ${ACC} ${PAVEL} r1 ${MIRA}`, `forward ${ACC} ${PAVEL} r2 ${MIRA}`, `forward ${ACC} ${PAVEL} r3 ${NADIA}`]);
     });
 
 });
@@ -217,7 +217,7 @@ describe('the picker with several chats ticked', () => {
         el.store = store;
         el.acc = ACC;
         el.chat = PAVEL;
-        el.timestamp = 1234;
+        el.messageKey = '@1234';
         document.body.appendChild(el);
         await el.updateComplete;
         const root = el.shadowRoot!;
@@ -243,9 +243,9 @@ describe('the picker with several chats ticked', () => {
         root.querySelector<HTMLButtonElement>('.picker-action')!.click();
         expect(calls).toEqual([
             `send ${ACC} ${MIRA} for you both`,
-            `forward ${ACC} ${PAVEL} 1234 ${MIRA}`,
+            `forward ${ACC} ${PAVEL} @1234 ${MIRA}`,
             `send ${ACC} ${NADIA} for you both`,
-            `forward ${ACC} ${PAVEL} 1234 ${NADIA}`,
+            `forward ${ACC} ${PAVEL} @1234 ${NADIA}`,
         ]);
     });
 
@@ -270,7 +270,7 @@ describe('the picker with several chats ticked', () => {
         el.preview = { author: 'Pavel', body: 'Photo', kind: 'image', thumb: 'data:image/png;base64,AAAA' };
         await tick(MIRA);
         root.querySelector<HTMLButtonElement>('.picker-action')!.click();
-        expect(drafts(store).get(ACC, MIRA).forward).toMatchObject({ chat: PAVEL, timestamps: [1234], author: 'Pavel', body: 'Photo', kind: 'image' });
+        expect(drafts(store).get(ACC, MIRA).forward).toMatchObject({ chat: PAVEL, keys: ['@1234'], author: 'Pavel', body: 'Photo', kind: 'image' });
     });
 
 });

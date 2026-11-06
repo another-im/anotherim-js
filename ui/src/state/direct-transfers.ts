@@ -1,5 +1,6 @@
 import type { TackyApi } from '../protocol/api.js';
 import type { JsonValue } from '../protocol/frames.js';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 
 /**
  * Files that go straight to the contact's device (JINGLE-FT.md): XEP-0234
@@ -12,11 +13,12 @@ import type { JsonValue } from '../protocol/frames.js';
  * `transport` `p2p`, `socks5` or `ibb`, keyed by the message row it belongs to. That
  * is the one difference from an HTTP share, where the page carries the
  * bytes itself (`state/uploads.ts`, `state/attachments.ts`) and the backend
- * hears of a url when it is done. Every such update names its row: `message`
- * is the row's timestamp (`message send_file`'s own_id going out, which is
- * also the transfer's `id`; the row the offer inserted coming in, whose
- * `id` is the file module's own counter), so a row finds its transfer by
- * its own key, url or no url.
+ * hears of a url when it is done. Every such update names its row: by its
+ * id (`message_id`, libtacky 1.2), else by `message`, the row's stamp
+ * (`message send_file`'s own_id going out, which is also the transfer's
+ * `id`; the row the offer inserted coming in, whose `id` is the file
+ * module's own counter), so a row finds its transfer by its own key
+ * (`transferOf`), url or no url.
  *
  * What the page decides is small: whether to accept an offer the policy
  * held back (`file accept`/`decline`), and whether to give up
@@ -27,8 +29,8 @@ import type { JsonValue } from '../protocol/frames.js';
 export interface DirectTransfer {
     /** The transfer's id as `file <Update>` names it, for accept/decline/cancel. */
     id: number;
-    /** The message row's timestamp: the key a row finds its transfer by. */
-    message: number;
+    /** The message row's key (`message-key.ts`): what a row finds its transfer by. */
+    message: MsgKey;
     acc: string;
     direction: 'upload' | 'download';
     /**
@@ -73,8 +75,18 @@ function stateOf(v: unknown): DirectTransfer['state'] {
     }
 }
 
+/**
+ * The transfer of a row among those kept by row key: by its id, else by its
+ * stamp, for an update that named the row by stamp alone.
+ */
+export function transferOf(all: Record<string, DirectTransfer>, m: { id?: string; timestamp: number }): DirectTransfer | undefined {
+    return all[keyOf(m)] ?? all[`@${m.timestamp}`];
+}
+
 export class DirectTransfers {
     #state: Record<string, DirectTransfer> = {};
+    /** The row key each transfer id was last told under. */
+    #rows = new Map<number, MsgKey>();
 
     constructor(
         private readonly api: TackyApi,
@@ -85,9 +97,9 @@ export class DirectTransfers {
         return this.#state;
     }
 
-    /** The transfer of one row (by the row's timestamp), if the page has heard of one. */
-    get(timestamp: number): DirectTransfer | undefined {
-        return this.#state[String(timestamp)];
+    /** The transfer of one row (by the row's key), if the page has heard of one. */
+    get(key: MsgKey): DirectTransfer | undefined {
+        return this.#state[key];
     }
 
     /**
@@ -106,13 +118,17 @@ export class DirectTransfers {
         // `-message 0`, and its id is the row's timestamp too; an HTTP
         // download of the file module's has an id that is no row's, and is
         // not this page's to draw.
+        const known = id ? this.#rows.get(id) : undefined;
         const named = Number(args.message ?? 0) || Number(args.timestamp ?? 0);
-        const upload = String(args.direction ?? this.#state[String(id)]?.direction ?? '') === 'upload';
-        const row = named || (upload || args.message === undefined ? id : 0);
+        const upload = String(args.direction ?? (known ? this.#state[known]?.direction : '') ?? '') === 'upload';
+        const stamp = named || (upload || args.message === undefined ? id : 0);
+        const byId = typeof args.message_id === 'string' && args.message_id !== '' ? args.message_id : '';
+        const row: MsgKey = byId || known || (stamp ? `@${stamp}` : '');
         if (!row) return;
-        const prev = this.#state[String(row)];
+        if (id) this.#rows.set(id, row);
+        const prev = this.#state[row];
         const t: DirectTransfer = {
-            id: id || prev?.id || row,
+            id: id || prev?.id || stamp,
             message: row,
             acc: String(args.acc ?? prev?.acc ?? ''),
             direction: String(args.direction ?? prev?.direction ?? 'download') === 'upload' ? 'upload' : 'download',
@@ -124,31 +140,31 @@ export class DirectTransfers {
             url: String(args.url ?? prev?.url ?? ''),
             error: String(args.error ?? ''),
         };
-        this.#state = { ...this.#state, [String(row)]: t };
+        this.#state = { ...this.#state, [row]: t };
         this.onChange(this.#state);
     }
 
     /** Take an offered file. */
-    accept(timestamp: number): void {
-        const t = this.get(timestamp);
+    accept(key: MsgKey): void {
+        const t = this.get(key);
         if (!t || t.state !== 'offered') return;
         this.api.fileAccept(t.acc, t.id);
     }
 
     /** Refuse an offered file; the row then says "Declined". */
-    decline(timestamp: number): void {
-        const t = this.get(timestamp);
+    decline(key: MsgKey): void {
+        const t = this.get(key);
         if (!t || t.state !== 'offered') return;
         this.api.fileDecline(t.acc, t.id);
         // The backend answers with an `idle` update too; this keeps the
         // buttons from being pressed twice while it does.
-        this.#state = { ...this.#state, [String(t.message)]: { ...t, state: 'idle' } };
+        this.#state = { ...this.#state, [t.message]: { ...t, state: 'idle' } };
         this.onChange(this.#state);
     }
 
     /** Stop one in flight, either way. */
-    cancel(timestamp: number): void {
-        const t = this.get(timestamp);
+    cancel(key: MsgKey): void {
+        const t = this.get(key);
         if (!t || (t.state !== 'active' && t.state !== 'offered')) return;
         this.api.fileCancel(t.acc, t.id);
     }
@@ -156,6 +172,7 @@ export class DirectTransfers {
     /** Forget everything: the account changed. */
     clear(): void {
         this.#state = {};
+        this.#rows.clear();
         this.onChange(this.#state);
     }
 }

@@ -607,14 +607,14 @@ SCREENS = [
     ('pinned bar beyond the window', 1100, 720, [
         OPEN_ROOM,
         ('the newest page is drawn, the backlog\'s first message not in it', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
-        "void anotherim.store.api.messageGoto('ann@another.im', 'tacky@conference.another.im', 1, { limit: 1, source: 'local' }).then((r) => anotherim.store.api.chatPinMessage('ann@another.im', 'tacky@conference.another.im', r.messages[0].timestamp))",
+        "void anotherim.store.api.messageGoto('ann@another.im', 'tacky@conference.another.im', 1, { limit: 1, source: 'local' }).then((r) => anotherim.store.api.chatPinMessage('ann@another.im', 'tacky@conference.another.im', r.messages[0].id))",
         ('the pinned bar shows its words, not "A message further up"', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
         f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
         ('a tap on it jumps there', f"{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
         "anotherim.store.history.resetToBottom()",
         ('back at the bottom the row has left the window', f"{ROWS}.length > 0 && !{ROWS}.some((r) => r.shadowRoot.textContent.includes('Older message 1 of'))"),
         ('and the bar still shows its words', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent === 'Older message 1 of the backlog.'"),
-        "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].timestamp)",
+        "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
         ('the cross\'s work undone, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
     ]),
     ('menu', 1100, 720, [
@@ -793,13 +793,13 @@ SCREENS = [
     # after the second press.
     ('ctrl up reply', 1100, 720, [
         OPEN_PAVEL,
-        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; window.__smokeReplyable = anotherim.store.state.messages.filter((m) => !m.retracted && !['call', 'unreadable', 'omemo_session'].includes(m.content?.type)).map((m) => m.timestamp); }})()",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; window.__smokeReplyable = anotherim.store.state.messages.filter((m) => !m.retracted && !['call', 'unreadable', 'omemo_session'].includes(m.content?.type)).map((m) => m.id); }})()",
         "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
-        ('the first Ctrl+Up replies to the newest message', "anotherim.store.feature('drafts').get(anotherim.store.state.activeAccount, 'pavel@another.im').reply?.ts === window.__smokeReplyable.at(-1)"),
+        ('the first Ctrl+Up replies to the newest message', "anotherim.store.feature('drafts').get(anotherim.store.state.activeAccount, 'pavel@another.im').reply?.key === window.__smokeReplyable.at(-1)"),
         "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
-        ('the second moves the reply one message older', "anotherim.store.feature('drafts').get(anotherim.store.state.activeAccount, 'pavel@another.im').reply?.ts === window.__smokeReplyable.at(-2)"),
+        ('the second moves the reply one message older', "anotherim.store.feature('drafts').get(anotherim.store.state.activeAccount, 'pavel@another.im').reply?.key === window.__smokeReplyable.at(-2)"),
         ('the banner over the field says whom it answers', f"{COMPOSER}.querySelector('.banner strong')?.textContent.startsWith('Reply to')"),
-        ('the target row is lit up and inside the feed', f"(() => {{ const r = {ROWS}.find((x) => x.message?.timestamp === window.__smokeReplyable.at(-2)); const b = r.getBoundingClientRect(); const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return r.hasAttribute('highlighted') && b.bottom > f.top && b.top < f.bottom; }})()"),
+        ('the target row is lit up and inside the feed', f"(() => {{ const r = {ROWS}.find((x) => x.message?.id === window.__smokeReplyable.at(-2)); const b = r.getBoundingClientRect(); const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return r.hasAttribute('highlighted') && b.bottom > f.top && b.top < f.bottom; }})()"),
         ('and the caret is still in the field', f"{DEEP_ACTIVE} === window.__smokeArea"),
     ]),
     # Sweeping rows to select them (drag-select.ts): the left button pressed
@@ -978,9 +978,9 @@ SCREENS = [
     ]),
     ('edit history', 1100, 720, [
         OPEN_PAVEL,
-        "anotherim.store.api.messageEdit('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').timestamp, 'Starting on the UI now.')",
+        "anotherim.store.api.messageEdit('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id, 'Starting on the UI now.')",
         ('the edit lands', "anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting')?.content?.body === 'Starting on the UI now.'"),
-        "anotherim.store.api.messageRetract('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').timestamp)",
+        "anotherim.store.api.messageRetract('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id)",
         ('the retraction leaves the row, reading Message retracted', f"{ROWS}.some((r) => r.message?.own_id === 'oid-starting' && r.message.retracted && r.shadowRoot.querySelector('.body.retracted')?.textContent.trim() === 'Message retracted')"),
         f"{ROWS}.find((r) => r.message?.own_id === 'oid-starting').shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 300}}))",
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Edit history').click()",
@@ -1077,7 +1077,7 @@ SCREENS = [
     ]),
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
-        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
+        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
         ('the chat with ourselves first, as a contact\'s row (our name over our address, no bookmark), then every other chat but a secret chat (Telegram\'s or OTR\'s), and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return jids[0] === 'ann@another.im' && r[0].querySelector('.sub').textContent === 'ann@another.im' && r[0].querySelector('.name').textContent !== 'Saved messages' && !r[0].querySelector('aim-avatar').mark && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || c.kind === 'secret' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
         ('one account: no account selector, no row of avatars', f"(() => {{ const s = {sheet('aim-chat-picker')}; const sel = s.querySelector('aim-account-select'); return !s.querySelector('.picker-accounts, .picker-account') && !!sel && !sel.shadowRoot.querySelector('button'); }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
@@ -1093,7 +1093,7 @@ SCREENS = [
     # has no OMEMO in the mock. The shot is the question.
     ('forward encrypted file', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
-        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp, encryptedFiles: 1 })",
+        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id, encryptedFiles: 1 })",
         f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"reed@example.net\"]').click()",
         f"{sheet('aim-chat-picker')}.querySelector('.picker-action').click()",
         "",
@@ -1104,7 +1104,7 @@ SCREENS = [
     ]),
     ('forward sheet phone', 380, 720, [
         "anotherim.store.openChat('pavel@another.im')",
-        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
+        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
         ('the picker takes the whole window', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight; }})()"),
         ('the rows do not scroll sideways', f"(() => {{ const l = {sheet('aim-chat-picker')}.querySelector('.picker-list'); return l.scrollWidth <= l.clientWidth + 1; }})()"),
         ('the action button spans the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action').getBoundingClientRect(); return b.width > innerWidth - 60 && b.bottom <= innerHeight && b.bottom > innerHeight - 80; }})()"),
@@ -1263,7 +1263,7 @@ SCREENS = [
     ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
-        "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
+        "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: anotherim.store.state.messages[0].id })",
         ('the stanza is laid out one element a line', f"{OVERLAYS}.querySelector('aim-message-xml').shadowRoot.querySelector('pre').textContent.split('\\n').length > 3"),
     ]),
     # A contact request is a row of the list and a bar under the asker's
@@ -1873,8 +1873,8 @@ SCREENS = [
         ('share-contact', [OPEN_PAVEL, "anotherim.store.ui.open('share-contact', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '440px', None, True),
         ('adhoc', ["anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'another.im', name: 'another.im', node: 'http://jabber.org/protocol/admin#get-online-users-list' })"], '420px', None, True),
         ('relink-device', ["anotherim.store.ui.open('relink-device', { acc: 'ann@another.im' })"], '420px', None, True),
-        ('message-history', [OPEN_PAVEL, "anotherim.store.ui.open('message-history', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })"], None, None, True),
-        ('message-xml', [OPEN_PAVEL, "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })"], None, None, True),
+        ('message-history', [OPEN_PAVEL, "anotherim.store.ui.open('message-history', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: anotherim.store.state.messages[0].id })"], None, None, True),
+        ('message-xml', [OPEN_PAVEL, "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: anotherim.store.state.messages[0].id })"], None, None, True),
         ('log-view', ["anotherim.store.ui.open('log-view', {})"], '960px', None, True),
         ('threads', ["anotherim.store.settings.set('use_threads', '1')", "anotherim.store.openChat('mira@example.org')", "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })"], '380px', None, True),
         ('sticker-pack', ["anotherim.store.ui.open('sticker-pack', { acc: 'ann@another.im', name: 'Pond' })"], '440px', None, True),
@@ -4320,7 +4320,7 @@ def ACCOUNT_SELECT_MENU(ticked):
 
 
 PK = sheet('aim-chat-picker')
-FORWARD_OPEN = "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })"
+FORWARD_OPEN = "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })"
 SCREENS += [
     *[(f'forward account select {_w} {_t}', _w, 720, [
         *TWO_ACCOUNTS,

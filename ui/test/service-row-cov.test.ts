@@ -72,7 +72,7 @@ describe('a service row', () => {
         const asked: unknown[] = [];
         document.body.addEventListener('goto-reply', (e) => asked.push((e as CustomEvent).detail));
         got.el.shadowRoot!.querySelector<HTMLButtonElement>('.pill')!.click();
-        expect(asked).toEqual([{ ts: 1000 }]);
+        expect(asked).toEqual([{ key: '@1000' }]);
     });
 
     it('draws nothing without a message', async () => {

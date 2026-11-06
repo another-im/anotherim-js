@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { keyOf } from '../src/protocol/message-key.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import { Selection } from '../src/state/selection.js';
@@ -43,6 +44,7 @@ function feed() {
     messages.forEach((m, i) => {
         const row = document.createElement('aim-message-row');
         row.dataset.ts = String(m.timestamp);
+        row.dataset.key = keyOf(m);
         row.getBoundingClientRect = () => ({ top: i * ROW - top, bottom: (i + 1) * ROW - top, height: ROW }) as DOMRect;
         const body = document.createElement('span');
         body.textContent = m.content?.body ?? '';

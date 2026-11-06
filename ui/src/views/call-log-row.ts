@@ -1,3 +1,4 @@
+import { keyOf } from '../protocol/message-key.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { CallLog, Message } from '../protocol/model.js';
@@ -261,7 +262,7 @@ export class AimCallLogRow extends LitElement {
         if (!this.message) return;
         this.dispatchEvent(
             new CustomEvent('message-menu', {
-                detail: { ts: this.message.timestamp, x, y, long },
+                detail: { key: keyOf(this.message), x, y, long },
                 bubbles: true,
                 composed: true,
             }),

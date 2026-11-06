@@ -1,3 +1,4 @@
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Message } from '../protocol/model.js';
 import { selectable, type Selection } from '../state/selection.js';
 
@@ -28,7 +29,7 @@ import { selectable, type Selection } from '../state/selection.js';
  * with that message; there a tap picks or unpicks, and a long press is
  * still the menu of the message pressed, the selection left as it is.
  *
- * Everything is kept by timestamp: the rows are an unkeyed list that lit
+ * Everything is kept by the rows' keys (`message-key.ts`), never by index: lit
  * reuses, and a page of older history landing above, which the edge band
  * asks for by scrolling up, moves every index.
  */
@@ -40,7 +41,7 @@ export interface DragSelectHost {
     /** The open chat's selection, or null without a store. */
     readonly selection: Selection | null;
     /** A finger's long press on a message: its menu, where the finger rests. */
-    openMenu(ts: number, x: number, y: number): void;
+    openMenu(key: MsgKey, x: number, y: number): void;
     /** A sweep across rows is on or over: the view stops the engine's text selection meanwhile. */
     sweeping(on: boolean): void;
 }
@@ -85,7 +86,8 @@ export function pressIsOwn(path: readonly EventTarget[]): boolean {
 
 interface Sweep {
     id: number;
-    from: number;
+    /** The key of the row the press began on. */
+    from: MsgKey;
     x: number;
     y: number;
     /** Rows are being picked (the pointer has reached another row). */
@@ -129,13 +131,13 @@ export class DragSelect {
         if (e.ctrlKey || e.metaKey || e.shiftKey) {
             e.preventDefault();
             this.#tookDown = true;
-            if (e.shiftKey) sel.extend(this.#host.messages, m.timestamp);
+            if (e.shiftKey) sel.extend(this.#host.messages, keyOf(m));
             else sel.toggle(m);
             clearTextSelection();
             this.#swallowClick();
             return;
         }
-        this.#begin({ id: e.pointerId, from: m.timestamp, x: e.clientX, y: e.clientY, rows: false });
+        this.#begin({ id: e.pointerId, from: keyOf(m), x: e.clientX, y: e.clientY, rows: false });
     };
 
     /** The feed's `mousedown`, after a modifier click was taken: no text selection starts from it. */
@@ -150,9 +152,9 @@ export class DragSelect {
      * the row does not open its menu itself. The message's menu opens at
      * once, picked or not, and the selection stays as it is.
      */
-    press = (e: CustomEvent<{ ts: number; x: number; y: number; pointerId: number }>) => {
+    press = (e: CustomEvent<{ key: MsgKey; x: number; y: number; pointerId: number }>) => {
         const sel = this.#host.selection;
-        const m = this.#host.messages.find((x) => x.timestamp === e.detail.ts);
+        const m = this.#host.messages.find((x) => keyOf(x) === e.detail.key);
         if (!sel || !m || this.#sweep) return;
         const { x, y, pointerId } = e.detail;
         // A row no selection takes (an unreadable run's pill) is left to the
@@ -162,7 +164,7 @@ export class DragSelect {
         // The click the release sends, however long the finger stays, is not
         // a tap that picks or unpicks the message under its menu.
         this.#swallowOnRelease(pointerId);
-        this.#host.openMenu(m.timestamp, x, y);
+        this.#host.openMenu(keyOf(m), x, y);
     };
 
     /** The feed's `click`, in the capture phase: swallowed after a gesture this took. */
@@ -204,7 +206,7 @@ export class DragSelect {
             const at = this.rowAt(s.y);
             if (!at || at === s.from) return;
             const sel = this.#host.selection;
-            const m = this.#host.messages.find((x) => x.timestamp === s.from);
+            const m = this.#host.messages.find((x) => keyOf(x) === s.from);
             if (!sel || !m) return;
             s.rows = true;
             clearTextSelection();
@@ -326,24 +328,24 @@ export class DragSelect {
 
     #messageOf(path: readonly EventTarget[]): Message | undefined {
         const row = path.find((n): n is HTMLElement => n instanceof HTMLElement && n.tagName === 'AIM-MESSAGE-ROW');
-        const ts = Number(row?.dataset.ts ?? 0);
-        if (!ts) return undefined;
-        const m = this.#host.messages.find((x) => x.timestamp === ts);
+        const key = row?.dataset.key ?? '';
+        if (!key) return undefined;
+        const m = this.#host.messages.find((x) => keyOf(x) === key);
         return m && selectable(m) ? m : undefined;
     }
 
     /**
-     * The timestamp of the row at height `y` on the screen: the last row
+     * The key of the row at height `y` on the screen: the last row
      * whose top is above it, so a day heading between two rows counts as
      * the row above it. A pointer above or below the feed counts as on its
-     * first or last visible row. 0 with no rows. The rows are in order down
+     * first or last visible row. '' with no rows. The rows are in order down
      * the feed, so it is a binary search.
      */
-    rowAt(y: number): number {
+    rowAt(y: number): MsgKey {
         const el = this.#host.scroller;
-        if (!el) return 0;
-        const rows = [...el.querySelectorAll<HTMLElement>('aim-message-row[data-ts], aim-call-log-row[data-ts]')];
-        if (!rows.length) return 0;
+        if (!el) return '';
+        const rows = [...el.querySelectorAll<HTMLElement>('aim-message-row[data-key], aim-call-log-row[data-key]')];
+        if (!rows.length) return '';
         const box = el.getBoundingClientRect();
         if (box.height > 2) y = Math.min(Math.max(y, box.top + 1), box.bottom - 1);
         let lo = 0;
@@ -356,7 +358,7 @@ export class DragSelect {
                 lo = mid + 1;
             } else hi = mid - 1;
         }
-        return Number(rows[found]!.dataset.ts ?? 0);
+        return rows[found]!.dataset.key ?? '';
     }
 }
 

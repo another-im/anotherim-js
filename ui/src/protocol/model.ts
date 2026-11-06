@@ -15,7 +15,16 @@ import type { BackupFormat, ConnState, LinkMetadata, MediaEngine, Mention, Poll,
 /** `message` -- one row of the chat history. */
 export interface Message {
     /**
-     * **Microseconds**, and also the row's key within a chat.
+     * libtacky's name for the row (1.2): opaque, unique within the account,
+     * the same for as long as the row lives, while `timestamp` may move (a
+     * send of ours confirmed under the server's stamp, a row bumped off a
+     * stamp taken). What every per-message key here is (`message-key.ts`);
+     * absent on a row of `schedule list`, which is no chat row yet.
+     */
+    id?: string;
+    /**
+     * **Microseconds**: when it was said, and the chat's order -- not its
+     * identity, which is `id`.
      *
      * Tacky counts time in microseconds everywhere -- `clock microseconds` is
      * what stamps a row -- so every one of these is 1000x what `Date` wants.
@@ -23,7 +32,7 @@ export interface Message {
      * says the same thing on the Qt side.
      */
     timestamp: number;
-    /** Set when the server echoed a pending send under a new stamp. */
+    /** Set when the server echoed a pending send under a new stamp (deprecated by libtacky: `id` stays). */
     newtimestamp?: number;
     is_outgoing: boolean;
     edited: boolean;
@@ -35,6 +44,8 @@ export interface Message {
      */
     has_history?: boolean;
     reply_to_ts: number;
+    /** The id of the row this one answers (XEP-0461), when it is stored here. */
+    reply_to_id?: string;
     reactions: Record<string, { reactors: string[]; mine: boolean }>;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
@@ -143,6 +154,8 @@ export interface Message {
      * opens its thread.
      */
     thread_root_ts?: number;
+    /** The id of that row, beside its stamp. */
+    thread_root_id?: string;
     /**
      * The XEP-0461 target, as tacky resolved it from its own row: one line of
      * the quoted body and who wrote it (`""` for a reply to ourselves). Absent
@@ -208,6 +221,8 @@ export interface Message {
      * `content.caption`. `message set_caption` changes or removes it.
      */
     caption_ts?: number;
+    /** The id of that caption's row, what `message edit` and `retract` take. */
+    caption_id?: string;
     /**
      * libtacky 1.1.5 (urn:tacky:spans:0): hidden links and spoilers over the
      * shown text, code points into the body as stored.

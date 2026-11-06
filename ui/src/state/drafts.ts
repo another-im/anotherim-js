@@ -1,4 +1,5 @@
 import type { Message } from '../protocol/model.js';
+import { keyArgs, keyOf, keyStamp, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
@@ -24,7 +25,8 @@ import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, tex
  */
 
 export interface ReplyTarget {
-    ts: number;
+    /** The answered row's key (`message-key.ts`). */
+    key: MsgKey;
     /** One line of what is being answered: its text, else its file's name. */
     body: string;
     outgoing: boolean;
@@ -46,8 +48,8 @@ export interface QueuedFile {
 export interface Draft {
     text: string;
     reply: ReplyTarget | null;
-    /** The stamp of the own message being edited, or 0. */
-    editing: number;
+    /** The key of the own message being edited (`message-key.ts`), or ''. */
+    editing: MsgKey;
     /**
      * The message being edited is a scheduled one (`schedule list`), not one
      * of the history: Send saves its words with `schedule edit`.
@@ -79,7 +81,7 @@ export interface Draft {
 /** How long words go when the reader was asked (state/long-message.ts): as a text file, or split. */
 export type LongWay = 'file' | 'split';
 
-const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [], at: 0 };
+const EMPTY: Draft = { text: '', reply: null, editing: '', tray: [], at: 0 };
 /** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
 export const REPLY_KEEP_MS = 120_000;
 
@@ -143,7 +145,7 @@ export class Drafts {
         this.cancelEdit(acc, jid);
         this.#dropThumb(this.get(acc, jid).forward);
         this.#put(acc, jid, {
-            reply: { ts: m.timestamp, body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
+            reply: { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
             forward: null,
         });
     }
@@ -154,10 +156,10 @@ export class Drafts {
      * reply, the words stay. A picture the page drew (`preview.src`, an
      * object URL its chat revokes when left) is copied into one of our own.
      */
-    forward(acc: string, jid: string, from: string, timestamps: readonly number[], preview: ForwardPreview): void {
+    forward(acc: string, jid: string, from: string, keys: readonly MsgKey[], preview: ForwardPreview): void {
         this.#dropThumb(this.get(acc, jid).forward);
         const { src, ...shown } = preview;
-        const pending: PendingForward = { ...shown, chat: from, timestamps: [...timestamps] };
+        const pending: PendingForward = { ...shown, chat: from, keys: [...keys] };
         this.#put(acc, jid, { forward: pending, reply: null });
         if (!pending.thumb && src) void this.#copyThumb(acc, jid, pending, src);
     }
@@ -200,7 +202,7 @@ export class Drafts {
         const k = key(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: m.timestamp, caption: false, scheduled: false, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: false, scheduled: false, text: messageBody(m) });
     }
 
     /**
@@ -211,15 +213,19 @@ export class Drafts {
         const k = key(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: m.timestamp, caption: true, scheduled: false, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: true, scheduled: false, text: messageBody(m) });
     }
 
-    /** Put a scheduled message's words in the field; Send saves them to it (`schedule edit`). */
+    /**
+     * Put a scheduled message's words in the field; Send saves them to it
+     * (`schedule edit`). Its key is its stamp: a scheduled row has no id,
+     * and the scheduler names it by stamp.
+     */
     editScheduled(acc: string, jid: string, m: Message): void {
         const k = key(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: m.timestamp, scheduled: true, caption: false, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: `@${m.timestamp}`, scheduled: true, caption: false, text: messageBody(m) });
     }
 
     cancelEdit(acc: string, jid: string): void {
@@ -227,7 +233,7 @@ export class Drafts {
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
-        this.#put(acc, jid, { editing: 0, scheduled: false, caption: false, text: back });
+        this.#put(acc, jid, { editing: '', scheduled: false, caption: false, text: back });
     }
 
     /** Queue files for the next send, in the order they were picked. */
@@ -284,9 +290,8 @@ export class Drafts {
         const d = this.get(acc, jid);
         let body = d.text.trim();
         if (d.editing && d.caption) {
-            const ts = d.editing;
             const fit = fitMentions(body, mentions);
-            this.#store.api.wire.message.set_caption({ acc, chat: jid, timestamp: ts, caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
+            this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
                 this.#store.ui.toast(errorText(err), 4000);
             });
             this.cancelEdit(acc, jid);
@@ -294,7 +299,7 @@ export class Drafts {
         }
         if (d.editing) {
             if (!body) return;
-            if (d.scheduled) void schedule(this.#store).edit(acc, jid, d.editing, body);
+            if (d.scheduled) void schedule(this.#store).edit(acc, jid, keyStamp(d.editing), body);
             else this.#store.api.messageEdit(acc, jid, d.editing, body);
             // The field gets back what the edit displaced.
             this.cancelEdit(acc, jid);
@@ -302,14 +307,14 @@ export class Drafts {
         }
         const fwd = d.forward ?? null;
         if (!body && !d.tray.length && !fwd) return;
-        const replyTo = d.reply?.ts ?? 0;
+        const replyTo = d.reply?.key ?? '';
         // A scheduled one may be refused at once; its reply banner is
         // remembered so `restore` can put it back as it was.
         // Kept a couple of minutes, past any answer's timeout: an accepted
         // one is never asked for again (the audit of 2026-10-27, U5).
         const now = Date.now();
         for (const [k, r] of this.#replies) if (now - r.at > REPLY_KEEP_MS) this.#replies.delete(k);
-        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.ts}`, { reply: d.reply, at: now });
+        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.key}`, { reply: d.reply, at: now });
         // Sent without sound or scheduled (the Send button's menu): the
         // options go with the files and their caption too (libtacky sends a
         // scheduled caption a second after its file); a plain send is
@@ -340,7 +345,7 @@ export class Drafts {
             else this.#store.send(body, replyTo, mentions, opts);
         }
         parts.forEach((p, i) => {
-            const reply = i === 0 && !files.length ? replyTo : 0;
+            const reply = i === 0 && !files.length ? replyTo : '';
             // Scheduled, each a second after the one before, so they arrive in order.
             const at = opts.at ? { at: opts.at + i * 1_000_000 } : {};
             const o = { ...opts, ...at };
@@ -351,14 +356,14 @@ export class Drafts {
         const forwarding = !!fwd && !opts.at;
         if (fwd && forwarding) {
             // The words went above (with their mentions): the forwards alone now.
-            forwardWithComment(this.#store, acc, fwd.chat, fwd.timestamps, jid, '');
+            forwardWithComment(this.#store, acc, fwd.chat, fwd.keys, jid, '');
             this.#dropThumb(fwd);
         }
         this.#put(acc, jid, { text: '', tray: [], reply: null, forward: forwarding ? null : fwd });
         this.onSent?.(acc, jid);
     }
 
-    /** Reply banners of scheduled sends not answered yet, by chat and stamp. */
+    /** Reply banners of scheduled sends not answered yet, by chat and the answered row's key. */
     #replies = new Map<string, { reply: ReplyTarget; at: number }>();
 
     /**
@@ -369,7 +374,7 @@ export class Drafts {
      * reply begun since wins over the old one. An edit up in the chat is
      * left alone: what it displaced (the stash) gets the words instead.
      */
-    restore(sent: { acc: string; chat: string; body: string; replyTo: number; files: readonly File[] }): void {
+    restore(sent: { acc: string; chat: string; body: string; replyTo: MsgKey; files: readonly File[] }): void {
         const { acc, chat } = sent;
         const k = key(acc, chat);
         const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`)?.reply : undefined;
@@ -382,7 +387,7 @@ export class Drafts {
             this.#put(acc, chat, {
                 text: join(d.text),
                 at: Date.now(),
-                reply: d.reply ?? reply ?? (sent.replyTo ? { ts: sent.replyTo, body: '', outgoing: false, author: '' } : null),
+                reply: d.reply ?? reply ?? (sent.replyTo ? { key: sent.replyTo, body: '', outgoing: false, author: '' } : null),
             });
         }
         if (sent.files.length) {

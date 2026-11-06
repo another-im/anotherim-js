@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { mockId } from '../src/protocol/mock/ids.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
@@ -63,7 +64,7 @@ describe("a row's menu in the thread pane", () => {
         const { r, pane, root, rows, fire } = await paneOn();
         expect(rows()).toHaveLength(2);
         const theirs = IN_THREAD[0]!;
-        fire(rows()[0]!, 'message-menu', { ts: theirs.timestamp, x: 10, y: 20, long: false });
+        fire(rows()[0]!, 'message-menu', { key: mockId(theirs.timestamp), x: 10, y: 20, long: false });
         const menu = r.store.ui.state.menu!;
         expect(menu).toMatchObject({ x: 10, y: 20 });
         expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'View XML']);
@@ -73,12 +74,12 @@ describe("a row's menu in the thread pane", () => {
         // Reply: the banner over the field names Mira and her words.
         menu.items[0]!.run();
         await pane.updateComplete;
-        expect(threads(r.store).reply).toMatchObject({ ts: theirs.timestamp, outgoing: false });
+        expect(threads(r.store).reply).toMatchObject({ key: mockId(theirs.timestamp), outgoing: false });
         const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string; body: string } | null };
         expect(composer.banner).toMatchObject({ title: 'Reply to Mira', body: 'It is. He comes by every morning.' });
 
         menu.items[1]!.run();
-        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'forward', props: { chat: MIRA, timestamp: theirs.timestamp, encryptedFiles: 0 } });
+        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'forward', props: { chat: MIRA, messageKey: mockId(theirs.timestamp), encryptedFiles: 0 } });
 
         const copied: string[] = [];
         r.store.ui.copy = async (text: string) => void copied.push(text);
@@ -86,29 +87,29 @@ describe("a row's menu in the thread pane", () => {
         expect(copied).toEqual(['It is. He comes by every morning.']);
 
         menu.items[3]!.run();
-        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { chat: MIRA, timestamp: theirs.timestamp } });
+        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { chat: MIRA, messageKey: mockId(theirs.timestamp) } });
 
         menu.quick!.pick('👍');
         await until(() => calls(r, 'message', 'react').length > 0);
-        expect(calls(r, 'message', 'react')[0]!.a).toMatchObject({ timestamp: theirs.timestamp });
+        expect(calls(r, 'message', 'react')[0]!.a).toMatchObject({ id: mockId(theirs.timestamp) });
         await r.stop();
     });
 
     it('a retracted row offers View XML alone, with no reactions; a row not in the thread gets no menu', async () => {
         const { r, pane, rows, fire } = await paneOn();
         const ours = IN_THREAD[1]!;
-        r.store.api.messageRetract(r.acc, MIRA, ours.timestamp);
+        r.store.api.messageRetract(r.acc, MIRA, mockId(ours.timestamp));
         await until(() => !!threads(r.store).history.state.messages.find((m) => m.timestamp === ours.timestamp)?.retracted);
         await pane.updateComplete;
-        fire(rows()[1]!, 'message-menu', { ts: ours.timestamp, x: 1, y: 2, long: true });
+        fire(rows()[1]!, 'message-menu', { key: mockId(ours.timestamp), x: 1, y: 2, long: true });
         const menu = r.store.ui.state.menu!;
         expect(menu.items.map((i) => i.label)).toEqual(['View XML']);
         expect(menu.quick).toBeUndefined();
         r.store.ui.closeMenu();
-        fire(rows()[0]!, 'message-menu', { ts: 12345, x: 1, y: 2, long: false });
+        fire(rows()[0]!, 'message-menu', { key: '@12345', x: 1, y: 2, long: false });
         expect(r.store.ui.state.menu).toBeNull();
         // Nor does a swipe reply to it.
-        fire(rows()[1]!, 'swipe-reply', { ts: ours.timestamp });
+        fire(rows()[1]!, 'swipe-reply', { key: mockId(ours.timestamp) });
         expect(threads(r.store).reply).toBeNull();
         await r.stop();
     });
@@ -117,23 +118,23 @@ describe("a row's menu in the thread pane", () => {
 describe("the pane's rows", () => {
     it('a swipe on a row replies to it; our own reply says "Reply to You"', async () => {
         const { r, pane, root, rows, fire } = await paneOn();
-        fire(rows()[1]!, 'swipe-reply', { ts: IN_THREAD[1]!.timestamp });
+        fire(rows()[1]!, 'swipe-reply', { key: mockId(IN_THREAD[1]!.timestamp) });
         await pane.updateComplete;
-        expect(threads(r.store).reply).toMatchObject({ ts: IN_THREAD[1]!.timestamp, outgoing: true });
+        expect(threads(r.store).reply).toMatchObject({ key: mockId(IN_THREAD[1]!.timestamp), outgoing: true });
         const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string } | null };
         expect(composer.banner!.title).toBe('Reply to You');
         // A swipe on what is not held does nothing.
-        fire(rows()[0]!, 'swipe-reply', { ts: 1 });
-        expect(threads(r.store).reply!.ts).toBe(IN_THREAD[1]!.timestamp);
+        fire(rows()[0]!, 'swipe-reply', { key: '@1' });
+        expect(threads(r.store).reply!.key).toBe(mockId(IN_THREAD[1]!.timestamp));
         await r.stop();
     });
 
     it("a card's action acts on its row (a vote on words says it cannot be), and on nothing for a row not held", async () => {
         const { r, rows, fire } = await paneOn();
-        fire(rows()[0]!, 'card-action', { ts: 1, action: 'vote', choices: [0] });
+        fire(rows()[0]!, 'card-action', { key: '@1', action: 'vote', choices: [0] });
         await tick();
         expect(r.store.ui.state.toast).toBe('');
-        fire(rows()[0]!, 'card-action', { ts: IN_THREAD[0]!.timestamp, action: 'vote', choices: [0] });
+        fire(rows()[0]!, 'card-action', { key: mockId(IN_THREAD[0]!.timestamp), action: 'vote', choices: [0] });
         await until(() => r.store.ui.state.toast !== '');
         expect(r.store.ui.state.toast).toBe('This poll cannot be voted in yet');
         await r.stop();
@@ -188,24 +189,24 @@ describe("Ctrl+Up and Ctrl+Down in the pane's field", () => {
         expect(down().defaultPrevented).toBe(false);
 
         expect(up().defaultPrevented).toBe(true);
-        expect(th.reply!.ts).toBe(IN_THREAD[1]!.timestamp);
-        expect(th.history.state.highlight).toBe(IN_THREAD[1]!.timestamp);
+        expect(th.reply!.key).toBe(mockId(IN_THREAD[1]!.timestamp));
+        expect(th.history.state.highlight).toBe(mockId(IN_THREAD[1]!.timestamp));
         for (const row of root.querySelectorAll<HTMLElement>('aim-message-row')) row.scrollIntoView = () => void scrolled.push(row.dataset.ts!);
         up();
         await pane.updateComplete;
-        expect(th.reply!.ts).toBe(IN_THREAD[0]!.timestamp);
+        expect(th.reply!.key).toBe(mockId(IN_THREAD[0]!.timestamp));
         expect(scrolled).toEqual([String(IN_THREAD[0]!.timestamp)]);
 
         // At the oldest held: it stays there, and older replies are asked for.
         expect(th.history.state.olderExhausted).toBe(false);
         const before = calls(r, 'message', 'history').length;
         expect(up().defaultPrevented).toBe(true);
-        expect(th.reply!.ts).toBe(IN_THREAD[0]!.timestamp);
+        expect(th.reply!.key).toBe(mockId(IN_THREAD[0]!.timestamp));
         await until(() => calls(r, 'message', 'history').length > before);
         expect(calls(r, 'message', 'history').at(-1)!.a).toMatchObject({ chat: MIRA, thread: 'oid-mallard' });
 
         down();
-        expect(th.reply!.ts).toBe(IN_THREAD[1]!.timestamp);
+        expect(th.reply!.key).toBe(mockId(IN_THREAD[1]!.timestamp));
         expect(down().defaultPrevented).toBe(true);
         expect(th.reply).toBeNull();
         await r.stop();

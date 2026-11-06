@@ -16,8 +16,8 @@ describe('direct transfers', () => {
         expect(d.transfers).toEqual({});
         d.handle({ acc: 'ann@x', id: 4, message: 70, state: 'offered', transport: 'p2p', direction: 'download', total: 100, peer: 'bob@x/phone' });
         d.handle({ acc: 'ann@x', id: 4, message: 70, state: 'active', loaded: 40 });
-        expect(Object.keys(d.transfers)).toEqual(['70']);
-        expect(d.transfers['70']).toMatchObject({ id: 4, state: 'active', loaded: 40, total: 100, peer: 'bob@x/phone', transport: 'p2p' });
+        expect(Object.keys(d.transfers)).toEqual(['@70']);
+        expect(d.transfers['@70']).toMatchObject({ id: 4, state: 'active', loaded: 40, total: 100, peer: 'bob@x/phone', transport: 'p2p' });
         expect(told).toHaveBeenLastCalledWith(d.transfers);
     });
 });

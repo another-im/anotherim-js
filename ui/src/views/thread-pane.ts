@@ -1,3 +1,4 @@
+import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { selectAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
@@ -9,7 +10,7 @@ import { authorOf, authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
-import type { DirectTransfer } from '../state/direct-transfers.js';
+import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
 import { QUICK_REACTIONS, react, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
@@ -164,7 +165,7 @@ export class AimThreadPane extends LitElement {
 
     @property({ attribute: false }) store: Store | null = null;
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
-    /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
+    /** Direct transfers (JINGLE-FT.md), keyed by the row's key (`transferOf`). */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
     /** The chat's name, for the line under "Thread". */
     @property({ type: String }) chatName = '';
@@ -176,7 +177,7 @@ export class AimThreadPane extends LitElement {
     #unsubscribe: Array<() => void> = [];
     #wasAtBottom = true;
     /** Ctrl+Up's reply target, to bring into view once drawn. */
-    #reveal = 0;
+    #reveal: MsgKey = '';
 
     override connectedCallback() {
         super.connectedCallback();
@@ -220,8 +221,8 @@ export class AimThreadPane extends LitElement {
         const el = this.scroller;
         if (el && this.#wasAtBottom) el.scrollTop = el.scrollHeight;
         if (el && this.#reveal) {
-            el.querySelector<HTMLElement>(`[data-ts="${this.#reveal}"]`)?.scrollIntoView({ block: 'nearest' });
-            this.#reveal = 0;
+            el.querySelector<HTMLElement>(`[data-key="${this.#reveal}"]`)?.scrollIntoView({ block: 'nearest' });
+            this.#reveal = '';
         }
         if (this.store && this.hist?.messages.length) threads(this.store).markRead();
     }
@@ -255,20 +256,20 @@ export class AimThreadPane extends LitElement {
             <div
                 class="scroll"
                 @message-menu=${this.#onMessageMenu}
-                @goto-reply=${(e: CustomEvent<{ ts: number }>) => th.history.gotoReply(e.detail.ts)}
-                @card-action=${(e: CustomEvent<CardAction & { ts: number }>) => {
-                    const m = this.#find(e.detail.ts);
+                @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => th.history.gotoReply(e.detail.key)}
+                @card-action=${(e: CustomEvent<CardAction & { key: MsgKey }>) => {
+                    const m = this.#find(e.detail.key);
                     if (m) void cardAction(store, pane.acc, pane.jid, m, e.detail);
                 }}
                 @open-occupant=${this.#onOpenOccupant}
-                @swipe-reply=${(e: CustomEvent<{ ts: number }>) => {
-                    const m = this.#find(e.detail.ts);
+                @swipe-reply=${(e: CustomEvent<{ key: MsgKey }>) => {
+                    const m = this.#find(e.detail.key);
                     if (m && !m.retracted) th.replyTo(m);
                 }}
-                @react=${(e: CustomEvent<{ ts: number; emoji: string }>) =>
-                    react(store, pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
-                @quick-action=${(e: CustomEvent<{ ts: number; id: string }>) =>
-                    void selectAction(store, pane.acc, pane.jid, e.detail.ts, e.detail.id)}
+                @react=${(e: CustomEvent<{ key: MsgKey; emoji: string }>) =>
+                    react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
+                @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
+                    void selectAction(store, pane.acc, pane.jid, e.detail.key, e.detail.id)}
                 @open-encryption=${() =>
                     store.ui.open(
                         'encryption-info',
@@ -299,18 +300,18 @@ export class AimThreadPane extends LitElement {
     #onReplyStep(e: CustomEvent<{ older: boolean }>) {
         if (!this.store) return;
         const th = threads(this.store);
-        const current = th.reply?.ts ?? 0;
+        const current = th.reply?.key ?? '';
         const next = replyStep(this.hist?.messages ?? [], current, e.detail.older);
         if (next === undefined) return;
         e.preventDefault();
         if (next === null) return th.cancelReply();
-        if (next.timestamp === current) {
+        if (keyOf(next) === current) {
             if (!(this.hist?.olderExhausted ?? true)) th.history.loadOlder();
             return;
         }
         th.replyTo(next);
-        th.history.flash(next.timestamp);
-        this.#reveal = next.timestamp;
+        th.history.flash(keyOf(next));
+        this.#reveal = keyOf(next);
         this.requestUpdate();
     }
 
@@ -320,7 +321,7 @@ export class AimThreadPane extends LitElement {
             if (this.hist?.loadingOlder) return nothing;
             return html`<p class="blank">${t('No replies in this thread yet.')}</p>`;
         }
-        const rootTs = pane.root?.timestamp ?? 0;
+        const root = pane.root ? keyOf(pane.root) : '';
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
         const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
         const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
@@ -329,12 +330,13 @@ export class AimThreadPane extends LitElement {
             const next = list[i + 1];
             const runEnd = !next || (next.from_jid ?? '') !== from;
             // The quote of the root says nothing the strip above does not.
-            const shown = rootTs && m.reply_to_ts === rootTs ? { ...m, reply_body: '', reply_kind: '' } : m;
+            const shown = root && replyKey(m) === root ? { ...m, reply_body: '', reply_kind: '' } : m;
             return html`<aim-message-row
+                data-key=${keyOf(m)}
                 data-ts=${m.timestamp}
                 .message=${shown}
                 .transfers=${this.transfers}
-                .direct=${this.direct[String(shown.timestamp)] ?? null}
+                .direct=${transferOf(this.direct, shown) ?? null}
                 ?showNick=${pane.groupchat}
                 .author=${authorOf(names, from, m.nick)}
                 .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
@@ -342,7 +344,7 @@ export class AimThreadPane extends LitElement {
                 ?plain=${plain}
                 ?noStickers=${noStickers}
                 ?noLinkPreviews=${noLinkPreviews}
-                ?highlighted=${(this.hist?.highlight ?? 0) === m.timestamp}
+                ?highlighted=${!!this.hist?.highlight && this.hist.highlight === keyOf(m)}
             ></aim-message-row>`;
         });
     }
@@ -377,8 +379,8 @@ export class AimThreadPane extends LitElement {
         store.ui.open('contact-info', { acc: pane.acc, room: pane.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
     };
 
-    #find(ts: number): Message | undefined {
-        return this.hist?.messages.find((m) => m.timestamp === ts);
+    #find(key: MsgKey): Message | undefined {
+        return this.hist?.messages.find((m) => keyOf(m) === key);
     }
 
     #onScroll() {
@@ -389,10 +391,10 @@ export class AimThreadPane extends LitElement {
     }
 
     /** The thread's own menu: what acts inside the thread, and what any row offers. */
-    #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number; long: boolean }>) {
+    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean }>) {
         const store = this.store;
         const pane = store ? threads(store).pane : null;
-        const m = this.#find(e.detail.ts);
+        const m = this.#find(e.detail.key);
         if (!store || !pane || !m) return;
         const th = threads(store);
         const live = !m.retracted;
@@ -410,7 +412,7 @@ export class AimThreadPane extends LitElement {
                                   store.ui.open('forward', {
                                       acc: pane.acc,
                                       chat: pane.jid,
-                                      timestamp: m.timestamp,
+                                      messageKey: keyOf(m),
                                       encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
                                       preview: forwardPreview(store, pane.acc, pane.jid, [m]),
                                   }),
@@ -426,7 +428,7 @@ export class AimThreadPane extends LitElement {
                       mine: Object.entries(m.reactions ?? {})
                           .filter(([, r]) => r.mine)
                           .map(([emoji]) => emoji),
-                      pick: (emoji) => react(store, pane.acc, pane.jid, m.timestamp, emoji),
+                      pick: (emoji) => react(store, pane.acc, pane.jid, keyOf(m), emoji),
                   }
                 : undefined,
         });

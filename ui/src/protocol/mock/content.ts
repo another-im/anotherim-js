@@ -88,7 +88,10 @@ mockHandler('message.set_caption', (args, ctx) => {
     const caption = String(args.caption ?? '').trim();
     row.content.caption = caption;
     if (caption) row.caption_ts = row.caption_ts || nowUs();
-    else delete row.caption_ts;
+    else {
+        delete row.caption_ts;
+        delete row.caption_id;
+    }
     row.edited = !!caption || row.edited;
     edited(ctx, jid, row);
     return caption ? String(row.caption_ts) : '';

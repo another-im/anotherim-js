@@ -12,6 +12,8 @@ import { nthChat, stepChat } from '../src/state/keys.js';
 import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { newestOwnEditable, replyStep } from '../src/views/chat-actions.js';
+import { keyOf } from '../src/protocol/message-key.js';
+import { mockId } from '../src/protocol/mock/ids.js';
 import { menuItems } from '../src/views/menus.js';
 import { REPLY_COMMIT_PX } from '../src/views/message-row.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -448,7 +450,7 @@ describe('swipe to reply', () => {
         );
         touch(bubble, 'pointerup', 200 - REPLY_COMMIT_PX - 5);
         await el.updateComplete;
-        expect(asked).toEqual([{ ts: 9 }]);
+        expect(asked).toEqual([{ key: '@9' }]);
         expect(el.hasAttribute('swiping')).toBe(false);
     });
 
@@ -583,22 +585,22 @@ describe('replyStep', () => {
     ] as Message[];
 
     it('starts at the newest message, any sender, and walks older past what takes no reply', () => {
-        expect(replyStep(rows, 0, true)?.timestamp).toBe(7);
-        expect(replyStep(rows, 7, true)?.timestamp).toBe(2);
-        expect(replyStep(rows, 2, true)?.timestamp).toBe(1);
+        expect(replyStep(rows, '', true)?.timestamp).toBe(7);
+        expect(replyStep(rows, '@7', true)?.timestamp).toBe(2);
+        expect(replyStep(rows, '@2', true)?.timestamp).toBe(1);
         // The oldest held stays put (the caller pages older).
-        expect(replyStep(rows, 1, true)?.timestamp).toBe(1);
+        expect(replyStep(rows, '@1', true)?.timestamp).toBe(1);
         // A reply to a row no longer held starts again from the newest.
-        expect(replyStep(rows, 99, true)?.timestamp).toBe(7);
-        expect(replyStep([], 0, true)).toBeUndefined();
+        expect(replyStep(rows, '@99', true)?.timestamp).toBe(7);
+        expect(replyStep([], '', true)).toBeUndefined();
     });
 
     it('walks back toward the newest and drops the reply past it; Down with none is not its key', () => {
-        expect(replyStep(rows, 1, false)?.timestamp).toBe(2);
-        expect(replyStep(rows, 2, false)?.timestamp).toBe(7);
-        expect(replyStep(rows, 7, false)).toBeNull();
-        expect(replyStep(rows, 99, false)).toBeNull();
-        expect(replyStep(rows, 0, false)).toBeUndefined();
+        expect(replyStep(rows, '@1', false)?.timestamp).toBe(2);
+        expect(replyStep(rows, '@2', false)?.timestamp).toBe(7);
+        expect(replyStep(rows, '@7', false)).toBeNull();
+        expect(replyStep(rows, '@99', false)).toBeNull();
+        expect(replyStep(rows, '', false)).toBeUndefined();
     });
 });
 
@@ -627,14 +629,14 @@ describe('the chat page keys', () => {
         const area = () => c.shadowRoot!.querySelector('textarea')!;
         key(area(), 'ArrowUp');
         c = await composer();
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(newestOwn.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(mockId(newestOwn.timestamp));
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
         expect(area().value).toBe((newestOwn.content as { body: string }).body);
         // Down from the end of the (one-line) correction cancels it.
         area().setSelectionRange(area().value.length, area().value.length);
         key(area(), 'ArrowDown');
         c = await composer();
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe('');
         expect(c.shadowRoot!.querySelector('.banner')).toBeNull();
         expect(area().value).toBe('');
         // Escape drops a reply; with none the key goes on to the window.
@@ -657,10 +659,10 @@ describe('the chat page keys', () => {
         area.setSelectionRange(area.value.length, area.value.length);
         key(area, 'ArrowDown');
         await composer();
-        expect(drafts(store).get(ACC, PAVEL)).toMatchObject({ editing: 0, text: 'half a thought' });
+        expect(drafts(store).get(ACC, PAVEL)).toMatchObject({ editing: '', text: 'half a thought' });
         // Up with words in the field is the caret's, not an edit.
         key(area, 'ArrowUp');
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe('');
         await done();
     });
 
@@ -673,15 +675,15 @@ describe('the chat page keys', () => {
         const area = () => c.shadowRoot!.querySelector('textarea')!;
         expect(key(area(), 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(true);
         c = await composer();
-        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
-        expect(store.history.state.highlight).toBe(newest.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).reply?.key).toBe(keyOf(newest));
+        expect(store.history.state.highlight).toBe(keyOf(newest));
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toMatch(/^Reply to /);
         key(area(), 'ArrowUp', { ctrlKey: true });
         c = await composer();
-        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(older.timestamp);
-        expect(store.history.state.highlight).toBe(older.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).reply?.key).toBe(keyOf(older));
+        expect(store.history.state.highlight).toBe(keyOf(older));
         key(area(), 'ArrowDown', { ctrlKey: true });
-        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).reply?.key).toBe(keyOf(newest));
         expect(key(area(), 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(true);
         c = await composer();
         expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
@@ -691,13 +693,13 @@ describe('the chat page keys', () => {
         // Escape drops one begun with the key.
         key(area(), 'ArrowUp', { metaKey: true });
         c = await composer();
-        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).reply?.key).toBe(keyOf(newest));
         expect(key(area(), 'Escape').defaultPrevented).toBe(true);
         expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
         // Plain Up is still the edit of our own newest.
         await composer();
         key(area(), 'ArrowUp');
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(newestOwn.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(mockId(newestOwn.timestamp));
         await done();
     });
 
@@ -720,7 +722,7 @@ describe('the chat page keys', () => {
         const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
         await c.updateComplete;
         expect(key(c.shadowRoot!.querySelector('textarea')!, 'ArrowUp').defaultPrevented).toBe(false);
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe('');
         view.remove();
     });
 });
@@ -741,7 +743,7 @@ describe('the selection bar', () => {
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Edit"]')!.click();
         const c = await composer();
         expect(selection(store).count).toBe(0);
-        expect(drafts(store).get(ACC, PAVEL).editing).toBe(own.timestamp);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(keyOf(own));
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
         // Delete asks first, then retracts.
         selection(store).toggle(own);

@@ -1,3 +1,4 @@
+import { keyOf } from '../protocol/message-key.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { messageCall, sameChat, type CallLog, type ChatEntry, type Message } from '../protocol/model.js';
@@ -359,7 +360,7 @@ export class AimCallsSheet extends LitElement {
 }
 
 function key(m: CallRow): string {
-    return `${callChat(m)}/${m.timestamp}`;
+    return `${callChat(m)}/${keyOf(m)}`;
 }
 
 registerDialog('calls', { surfaces: ['modal', 'attached'], width: '480px', height: '80%' }, (props, { store, mode }) => html`<aim-calls-sheet ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);

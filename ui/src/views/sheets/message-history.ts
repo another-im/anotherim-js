@@ -78,7 +78,8 @@ export class AimMessageHistory extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ type: String }) chat = '';
-    @property({ type: Number }) timestamp = 0;
+    /** The message's key (`message-key.ts`). */
+    @property({ type: String }) messageKey = '';
     /** The row ended by its timer (XEP-0466, a secret chat's): its end reads as disappeared. */
     @property({ type: Boolean }) disappeared = false;
 
@@ -87,7 +88,7 @@ export class AimMessageHistory extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.store.api.messageRevisions(this.acc, this.chat, this.timestamp).then(
+        this.store.api.messageRevisions(this.acc, this.chat, this.messageKey).then(
             (list) => (this.revisions = Array.isArray(list) ? list : []),
             () => (this.revisions = []),
         );
@@ -123,7 +124,7 @@ registerDialog(
         .store=${store}
         .acc=${String(props.acc ?? '')}
         .chat=${String(props.chat ?? '')}
-        .timestamp=${Number(props.timestamp ?? 0)}
+        .messageKey=${String(props.messageKey ?? '')}
         .disappeared=${props.disappeared === true}
     ></aim-message-history>`,
 );

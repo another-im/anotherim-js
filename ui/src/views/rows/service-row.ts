@@ -1,3 +1,4 @@
+import { keyOf, replyKey } from '../../protocol/message-key.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Message } from '../../protocol/model.js';
@@ -15,7 +16,7 @@ import { icon, type IconName } from '../icon.js';
  * timer set (XEP-0466, `ephemeral_timer`): one centred, muted line,
  * as the OMEMO notice is, in the reader's language from `kind`, `actor` and
  * `attrs` -- the sender's English `body` only for a kind we do not know. A
- * pin's line is a button to the pinned message (its `reply_to_ts`).
+ * pin's line is a button to the pinned message (its `reply_to_id`).
  */
 @customElement('aim-service-row')
 export class AimServiceRow extends LitElement {
@@ -74,7 +75,7 @@ export class AimServiceRow extends LitElement {
         if (!m) return nothing;
         const line = serviceText(m, this.actor, this.own, this.network);
         const glyph = serviceIcon(m);
-        if (m.content?.type === 'service' && m.content.kind === 'pin' && m.reply_to_ts) {
+        if (m.content?.type === 'service' && m.content.kind === 'pin' && replyKey(m)) {
             return html`<button class="pill" type="button" title=${t('Go to the message')} @click=${this.#goto}>
                 ${icon(glyph, 14)}<span class="what">${line}</span>
             </button>`;
@@ -85,7 +86,7 @@ export class AimServiceRow extends LitElement {
     #goto = (e: Event) => {
         e.stopPropagation();
         const m = this.message;
-        if (m) this.dispatchEvent(new CustomEvent('goto-reply', { detail: { ts: m.timestamp }, bubbles: true, composed: true }));
+        if (m) this.dispatchEvent(new CustomEvent('goto-reply', { detail: { key: keyOf(m) }, bubbles: true, composed: true }));
     };
 }
 

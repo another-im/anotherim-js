@@ -43,8 +43,10 @@ describe('reactions', () => {
     it('adds ours to a message, and takes it back, the emoji gone with nobody left on it', async () => {
         const target = (await history()).find((m) => !m.is_outgoing && !Object.keys(m.reactions ?? {}).length)!;
         const ts = target.timestamp;
-        await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: ts, emoji: '👍' });
-        expect(rig.seen('message', 'Reactions').at(-1)).toEqual({ acc, jid: PAVEL, timestamp: ts, reactions: { '👍': { reactors: [acc], mine: true } } });
+        // By its id, as libtacky 1.2 names a row; the event carries it back.
+        await rig.call('message', 'react', { acc, chat: PAVEL, id: target.id!, emoji: '👍' });
+        expect(rig.seen('message', 'Reactions').at(-1)).toEqual({ acc, jid: PAVEL, timestamp: ts, id: target.id, reactions: { '👍': { reactors: [acc], mine: true } } });
+        // By the deprecated stamp alike.
         await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: ts, emoji: '🦆' });
         expect(Object.keys(rig.seen('message', 'Reactions').at(-1)!.reactions as object)).toEqual(['👍', '🦆']);
         await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: ts, emoji: '👍' });
@@ -54,7 +56,7 @@ describe('reactions', () => {
     it('takes back the one we had put on a message before', async () => {
         const reacted = (await history()).find((m) => m.reactions?.['👍']?.mine)!;
         await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: reacted.timestamp, emoji: '👍' });
-        expect(rig.seen('message', 'Reactions')).toEqual([{ acc, jid: PAVEL, timestamp: reacted.timestamp, reactions: {} }]);
+        expect(rig.seen('message', 'Reactions')).toEqual([{ acc, jid: PAVEL, timestamp: reacted.timestamp, id: reacted.id, reactions: {} }]);
     });
 
     it('refuses what is not one emoji, and does nothing for a message it does not have', async () => {
@@ -70,8 +72,8 @@ describe('a failed row sent again', () => {
         await rig.call('message', 'resend', { acc, chat: PAVEL, timestamp: a!.timestamp });
         await rig.call('message', 'retry_upload', { acc, chat: PAVEL, timestamp: b!.timestamp });
         expect(rig.seen('message', 'Status')).toEqual([
-            { acc, jid: PAVEL, timestamp: a!.timestamp, server_status: 'pending', fail_reason: '' },
-            { acc, jid: PAVEL, timestamp: b!.timestamp, server_status: 'pending', fail_reason: '' },
+            { acc, jid: PAVEL, timestamp: a!.timestamp, id: a!.id, server_status: 'pending', fail_reason: '' },
+            { acc, jid: PAVEL, timestamp: b!.timestamp, id: b!.id, server_status: 'pending', fail_reason: '' },
         ]);
         expect(rig.seen('message', 'Confirmed')).toEqual([]);
         await rig.after(400);

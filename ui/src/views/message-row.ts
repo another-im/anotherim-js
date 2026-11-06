@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import { closeEdgeTakes } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -1879,7 +1880,7 @@ export class AimMessageRow extends LitElement {
             this.#swipe = null;
             if (!this.message) return;
             const press = new CustomEvent('message-press', {
-                detail: { ts: this.message.timestamp, x, y, pointerId },
+                detail: { key: keyOf(this.message), x, y, pointerId },
                 bubbles: true,
                 composed: true,
                 cancelable: true,
@@ -1928,7 +1929,7 @@ export class AimMessageRow extends LitElement {
         if (!sw || e.pointerId !== sw.id) return;
         const commit = sw.decided && sw.pull >= REPLY_COMMIT_PX;
         this.#endSwipe();
-        if (commit && this.message) this.#fire('swipe-reply', { ts: this.message.timestamp });
+        if (commit && this.message) this.#fire('swipe-reply', { key: keyOf(this.message) });
     };
 
     #onPointerCancel = () => {
@@ -1965,7 +1966,7 @@ export class AimMessageRow extends LitElement {
         if (!this.selecting || !this.message) return;
         e.preventDefault();
         e.stopPropagation();
-        this.#fire('toggle-select', { ts: this.message.timestamp });
+        this.#fire('toggle-select', { key: keyOf(this.message) });
     };
 
     /**
@@ -1978,18 +1979,18 @@ export class AimMessageRow extends LitElement {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) this.#fire('toggle-select', { ts: this.message.timestamp });
+        if (!e.repeat) this.#fire('toggle-select', { key: keyOf(this.message) });
     };
 
     #menu(x: number, y: number, long: boolean) {
         if (!this.message) return;
-        this.#fire('message-menu', { ts: this.message.timestamp, x, y, long });
+        this.#fire('message-menu', { key: keyOf(this.message), x, y, long });
     }
 
     #gotoReply(e: Event) {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
-        this.#fire('goto-reply', { ts: this.message.timestamp });
+        this.#fire('goto-reply', { key: keyOf(this.message) });
     }
 
     #gotoForwarded(e: Event) {
@@ -2029,17 +2030,17 @@ export class AimMessageRow extends LitElement {
     #openThread(e: Event) {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
-        this.#fire('open-thread', { ts: this.message.timestamp });
+        this.#fire('open-thread', { key: keyOf(this.message) });
     }
 
     #resendLong(e: Event, way: 'file' | 'split') {
         e.stopPropagation();
-        if (this.message) this.#fire('long-resend', { ts: this.message.timestamp, way });
+        if (this.message) this.#fire('long-resend', { key: keyOf(this.message), way });
     }
 
     #retrySend = (e: Event) => {
         e.stopPropagation();
-        if (this.message) this.#fire('retry-message', { ts: this.message.timestamp });
+        if (this.message) this.#fire('retry-message', { key: keyOf(this.message) });
     };
 
     /**
@@ -2127,9 +2128,9 @@ export class AimMessageRow extends LitElement {
                 // A picture goes up as a picture, with its progress over it.
                 const shot = a.type === 'image' ? this.#ownShot(a) : null;
                 if (!shot) return this.#directCard(a, d);
-                const ts = this.message?.timestamp ?? 0;
+                const key = keyOf(this.message);
                 return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, () =>
-                    this.#fire('cancel-transfer', { ts }),
+                    this.#fire('cancel-transfer', { key }),
                 );
             }
             if (d.state !== 'done') return this.#localFile(a);
@@ -2274,7 +2275,7 @@ export class AimMessageRow extends LitElement {
      * with its reason, or the neutral end after a decline or a cancel.
      */
     #directCard(a: Attachment, d: DirectTransfer) {
-        const ts = this.message?.timestamp ?? 0;
+        const key = keyOf(this.message);
         const incoming = d.direction === 'download';
         const name = html`${icon('attachFile', 18)}
             <span class="grow">${a.name || t('File')}${unconfirmedName(a)}</span>
@@ -2285,17 +2286,17 @@ export class AimMessageRow extends LitElement {
                     ${name}
                     ${incoming
                         ? html`<span class="dim">${t('wants to send you a file')}</span>
-                              <button class="link accept" @click=${() => this.#fire('accept-transfer', { ts })}>${t('Accept')}</button>
-                              <button class="link decline" @click=${() => this.#fire('decline-transfer', { ts })}>${t('Decline')}</button>`
+                              <button class="link accept" @click=${() => this.#fire('accept-transfer', { key })}>${t('Accept')}</button>
+                              <button class="link decline" @click=${() => this.#fire('decline-transfer', { key })}>${t('Decline')}</button>`
                         : html`<span class="dim">${t('Waiting for the contact to accept')}</span>
-                              <button class="link cancel" @click=${() => this.#fire('cancel-transfer', { ts })}>${t('Cancel')}</button>`}
+                              <button class="link cancel" @click=${() => this.#fire('cancel-transfer', { key })}>${t('Cancel')}</button>`}
                 </div>`;
             case 'active':
                 return html`<div class="attachment attachment--direct">
                     ${name}
                     <span class="dim transport">${transportText(d.transport)}</span>
                     <span class="dim">${percent(d)}</span>
-                    <button class="link cancel" @click=${() => this.#fire('cancel-transfer', { ts })}>${t('Cancel')}</button>
+                    <button class="link cancel" @click=${() => this.#fire('cancel-transfer', { key })}>${t('Cancel')}</button>
                     <progress .value=${d.loaded} .max=${d.total || 1}></progress>
                 </div>`;
             case 'failed':
@@ -2748,7 +2749,7 @@ export class AimMessageRow extends LitElement {
     #quickAction(e: Event, id: string) {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
-        this.#fire('quick-action', { ts: this.message.timestamp, id });
+        this.#fire('quick-action', { key: keyOf(this.message), id });
     }
 
     /**
@@ -2778,7 +2779,7 @@ export class AimMessageRow extends LitElement {
     #react(e: Event, emoji: string) {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
-        this.#fire('react', { ts: this.message.timestamp, emoji });
+        this.#fire('react', { key: keyOf(this.message), emoji });
     }
 
     /** The time line: the eye, the shield, the marks, the time and our ticks. */
@@ -2974,7 +2975,7 @@ export class AimMessageRow extends LitElement {
         const version = omemoVersionLabel(m.omemo_profiles);
         const first = m.is_outgoing ? (this.senderDevice ? t('Sent from: {device}', { device: this.senderDevice }) : '') : fingerprintGroups(fp).join(' ');
         this.#fire('shield-menu', {
-            ts: m.timestamp,
+            key: keyOf(m),
             outgoing: m.is_outgoing,
             fingerprint: fp,
             title: this.#shieldLine(m, trust),
@@ -3136,7 +3137,7 @@ export class AimMessageRow extends LitElement {
 
 /**
  * The newest of our own messages the other side has read -- Conversations'
- * "read up to this point" -- by its stamp, 0 for none: the one row that
+ * "read up to this point" -- by its key, '' for none: the one row that
  * draws the eye (`readHere`). A room's row is read as libtacky marks it,
  * by the first occupant's displayed marker, and the rule is the same.
  * A logged call, a notice and an unreadable pill are no message of ours;
@@ -3144,19 +3145,19 @@ export class AimMessageRow extends LitElement {
  * list: the history's rows are a new array on every change (a tick, an
  * edit, a page), so a redraw for anything else does not walk the feed.
  */
-export function newestRead(list: readonly Message[]): number {
+export function newestRead(list: readonly Message[]): MsgKey {
     const kept = readMemo.get(list);
     if (kept !== undefined) return kept;
-    let ts = 0;
+    let ts: MsgKey = '';
     for (let i = list.length - 1; i >= 0 && !ts; i--) {
         const r = list[i]!;
-        if (r.is_outgoing && (r.server_status ?? '') === '' && r.remote_status === 'read' && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !r.unreadable && !isNotice(r)) ts = r.timestamp;
+        if (r.is_outgoing && (r.server_status ?? '') === '' && r.remote_status === 'read' && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !r.unreadable && !isNotice(r)) ts = keyOf(r);
     }
     readMemo.set(list, ts);
     return ts;
 }
 
-const readMemo = new WeakMap<readonly Message[], number>();
+const readMemo = new WeakMap<readonly Message[], MsgKey>();
 
 /**
  * An outgoing message's delivery state, by `#status`'s rule, as the row's

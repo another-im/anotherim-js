@@ -116,7 +116,7 @@ describe('a place', () => {
         expect(el.shadowRoot!.querySelector('.body')).toBeNull();
         const got = actions(el);
         c.querySelector<HTMLButtonElement>('button.copy')!.click();
-        expect(got).toEqual([{ ts: rows[2]!.timestamp, action: 'copy', text: '59.4372, 24.7454' }]);
+        expect(got).toEqual([{ key: `@${rows[2]!.timestamp}`, action: 'copy', text: '59.4372, 24.7454' }]);
     });
 
     it('says how a live one stands', () => {
@@ -230,7 +230,7 @@ describe('a poll', () => {
         expect(c.querySelector('button.option .label')!.textContent).toBe('Pizza');
         const got = actions(el);
         c.querySelectorAll<HTMLButtonElement>('button.option')[1]!.click();
-        expect(got).toEqual([{ ts: 1000, action: 'vote', choices: [1] }]);
+        expect(got).toEqual([{ key: '@1000', action: 'vote', choices: [1] }]);
         // Nobody's poll but its author's to close.
         expect(c.querySelector('button.close')).toBeNull();
     });
@@ -246,7 +246,7 @@ describe('a poll', () => {
         await (el.shadowRoot!.querySelector('aim-poll-card') as unknown as { updateComplete: Promise<unknown> }).updateComplete;
         expect(vote().disabled).toBe(false);
         vote().click();
-        expect(got).toEqual([{ ts: 1000, action: 'vote', choices: [0, 2] }]);
+        expect(got).toEqual([{ key: '@1000', action: 'vote', choices: [0, 2] }]);
     });
 
     it('shows the results once voted, ours ticked, with Retract vote; its author may close it', async () => {
@@ -260,8 +260,8 @@ describe('a poll', () => {
         c.querySelector<HTMLButtonElement>('button.retract')!.click();
         c.querySelector<HTMLButtonElement>('button.close')!.click();
         expect(got).toEqual([
-            { ts: 1000, action: 'vote', choices: [] },
-            { ts: 1000, action: 'close-poll' },
+            { key: '@1000', action: 'vote', choices: [] },
+            { key: '@1000', action: 'close-poll' },
         ]);
     });
 
@@ -381,10 +381,10 @@ describe('a service line', () => {
         el.actor = 'Mari Kask';
         document.body.appendChild(el);
         await el.updateComplete;
-        const got: number[] = [];
-        el.addEventListener('goto-reply', (e) => got.push((e as CustomEvent).detail.ts));
+        const got: string[] = [];
+        el.addEventListener('goto-reply', (e) => got.push((e as CustomEvent).detail.key));
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.pill')!.click();
-        expect(got).toEqual([kind('pin').timestamp]);
+        expect(got).toEqual([`@${kind('pin').timestamp}`]);
         expect(el.shadowRoot!.textContent).toContain('Mari Kask pinned');
     });
 });
