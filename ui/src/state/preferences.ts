@@ -15,10 +15,14 @@ export const AUTOFETCH_MAX = 'attachment_autofetch_max';
  */
 export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
 /**
- * Stickers' own auto-download (the user, 2026-10-27): `everyone` (the
- * default), `contacts` or `never`. libtacky's `http download -sticker`
- * judges it, and keeps such a fetch https only, under 512 KiB and off the
- * user's own network; read by `attachments.ts` too.
+ * Stickers' own auto-download (the user, 2026-10-27): `contacts` (the
+ * default since 2026-11-08: "stickers should be set to contacts only, as
+ * images") or `never`; there is no choice that takes strangers' stickers.
+ * A stored `everyone` or `anyone` (an older build's, or libtacky's
+ * permissive value) reads as `contacts` and is written back so
+ * (`attachments.ts` at start). libtacky's `http download -sticker` judges
+ * it, and keeps such a fetch https only, under 512 KiB and off the user's
+ * own network.
  */
 export const AUTOFETCH_STICKERS = 'attachment_autofetch_stickers';
 /**
@@ -306,7 +310,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
     [AUTOFETCH_MAX]: '5242880',
     [AUTOFETCH_FOREIGN]: '0',
-    [AUTOFETCH_STICKERS]: 'everyone',
+    [AUTOFETCH_STICKERS]: 'contacts',
     [AUTOFETCH_METERED]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',

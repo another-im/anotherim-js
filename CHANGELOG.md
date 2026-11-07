@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Stickers and pictures download by themselves only from contacts:
+  Settings, Chats' "Auto-download stickers" (Everyone, Contacts, Never)
+  is now one switch, "Auto-download stickers from contacts", on by
+  default; off, every sticker waits for a tap. A stored Everyone (or
+  libtacky's `anyone`) is turned into Contacts when the app starts, for
+  pictures and stickers alike.
+
 ## 0.8.0-rc7 — 2026-11-08
 
 Built on libtacky 1.2.1.

@@ -147,13 +147,6 @@ contribute('settings', 900, () => {
 
 // Built at import time, which is fine: main.ts has the catalogue in force
 // before any view module is evaluated, and a new pick reloads the page.
-// Stickers' own auto-download (the user, 2026-10-27), Everyone by default.
-const STICKER_OPTIONS = [
-    { label: t('Everyone'), value: 'everyone' },
-    { label: t('Contacts'), value: 'contacts' },
-    { label: t('Never'), value: 'never' },
-];
-
 // The theme (`state/theme.ts`): the system's light or dark, or one by hand.
 const THEME_OPTIONS: ReadonlyArray<{ label: string; value: 'system' | Theme }> = [
     { label: t('System'), value: 'system' },
@@ -1267,16 +1260,20 @@ export class AimPreferences extends LitElement {
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
             }),
-            // Stickers' own auto-download (the user, 2026-10-27), Everyone by
-            // default: libtacky fetches them https only, 512 KiB at most,
-            // never from the user's own network, and checks their hash.
-            choiceRow({
-                title: t('Auto-download stickers'),
-                subtitle: t('Whose stickers show by themselves. The rest wait for a tap.'),
-                name: 'autofetch-stickers',
-                options: STICKER_OPTIONS,
-                value: p.get(AUTOFETCH_STICKERS),
-                onPick: (v) => p.set(AUTOFETCH_STICKERS, v),
+            // Stickers' own auto-download (the user, 2026-10-27), from
+            // contacts or off (2026-11-08: "stickers should be set to
+            // contacts only, as images"; no choice takes strangers'): on,
+            // `attachment_autofetch_stickers` contacts (the default), off,
+            // never. A stored `everyone` or `anyone` shows as on, and is
+            // written back as contacts at start (attachments.ts). libtacky
+            // fetches them https only, 512 KiB at most, never from the
+            // user's own network, and checks their hash.
+            toggleRow({
+                title: t('Auto-download stickers from contacts'),
+                subtitle: t('Stickers your contacts send show by themselves. Off: every sticker waits for a tap.'),
+                checked: p.get(AUTOFETCH_STICKERS) !== 'never',
+                cls: 'autofetch-stickers',
+                onChange: (on) => p.set(AUTOFETCH_STICKERS, on ? 'contacts' : 'never'),
             }),
             // XEP-0201 threads drawn apart (state/threads.ts), off by default
             // (the user, 2026-10-12: "there should be a setting in the

@@ -146,7 +146,6 @@
     "Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.": "Automático toma su color de una imagen puesta como fondo del chat; hasta entonces, el del propio tema.",
     "Auto-download": "Descarga automática",
     "Auto-download from contacts": "Descarga automática de contactos",
-    "Auto-download stickers": "Descarga automática de stickers",
     "Auto-download, backup": "Descarga automática, copia de seguridad",
     "Auto-download, cache": "Descarga automática, caché",
     "Auto-download, cache, backup": "Descarga automática, caché, copia de seguridad",
@@ -873,7 +872,6 @@
     "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Necesita el icono en la bandeja: activa «Mostrar el icono en la bandeja» en Ajustes, Notificaciones. Hasta entonces, cerrar la ventana cierra la app.",
     "Neither of you can see the other's status.": "Ninguno de los dos puede ver el estado del otro.",
     "Network": "Red",
-    "Never": "Nunca",
     "New chat": "Nuevo chat",
     "New chat…": "Nuevo chat…",
     "New code": "Nuevo código",
@@ -1927,7 +1925,6 @@
     "While this page is closed": "Mientras esta página está cerrada",
     "Who can see this": "Quién puede verlo",
     "Who sees my profile": "Quién ve mi perfil",
-    "Whose stickers show by themselves. The rest wait for a tap.": "De quién se muestran los stickers solos. El resto espera a que los toques.",
     "Will messages reach you?": "¿Te llegarán los mensajes?",
     "Windows Hello may ask twice the first time: once to make the key, once to use it.": "Windows Hello puede pedirlo dos veces la primera vez: una para crear la clave y otra para usarla.",
     "With your passphrase.": "Con tu frase de contraseña.",
@@ -2844,5 +2841,7 @@
     "{name} wants to verify with you": "{name} quiere verificarse contigo",
     "{name}'s device changed its key": "El dispositivo de {name} cambió su clave",
     "{name}'s device is verified. Their messages show the verified shield from now on.": "El dispositivo de {name} está verificado. Sus mensajes muestran el escudo de verificado a partir de ahora.",
-    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; toca para el cifrado, mantén pulsado para las claves de Matrix"
+    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; toca para el cifrado, mantén pulsado para las claves de Matrix",
+    "Auto-download stickers from contacts": "Descargar automáticamente stickers de contactos",
+    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos se muestran solos. Desactivado: cada sticker espera un toque."
 }

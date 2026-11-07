@@ -6786,15 +6786,16 @@ SCREENS += sticker_screens('night') + sticker_screens('day')
 
 # Stickers' own auto-download (the user, 2026-10-27: stickers did not
 # auto-load at all, not even a contact's on another server): Settings, Chats
-# has "Auto-download stickers", Everyone by default, right after Show
-# stickers; Mira (a contact at example.org) sends one of her pack, whose
+# has "Auto-download stickers from contacts", one switch, on by default
+# (2026-11-08: from contacts only, as pictures; no Everyone), right after
+# Show stickers; Mira (a contact at example.org) sends one of her pack, whose
 # pictures are on her own server (stickers.example.org), and it is drawn by
 # itself, with no tap; her pack's pictures too.
 SCREENS += [
     (f'settings chats stickers{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
-        ('Auto-download stickers right after Show stickers, Everyone pressed, with Contacts and Never', f"(() => {{ const seg = {PREFS}.querySelector('.card.chats .seg[data-group=\"autofetch-stickers\"]'); if (!seg) return false; const row = seg.closest('.row'); const prev = row.previousElementSibling; return !!prev && !!prev.querySelector('.show-stickers') && [...seg.querySelectorAll('[data-value]')].map((b) => b.dataset.value).join() === 'everyone,contacts,never' && seg.querySelector('[aria-checked=\"true\"]').dataset.value === 'everyone'; }})()"),
-        f"{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"]').scrollIntoView({{ block: 'center' }})",
+        ('Auto-download stickers from contacts right after Show stickers, one switch, on; no Everyone, no choice of whose', f"(() => {{ const b = {PREFS}.querySelector('.card.chats .autofetch-stickers'); if (!b) return false; const row = b.closest('.row'); const prev = row.previousElementSibling; return !!prev && !!prev.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.textContent.includes('Auto-download stickers from contacts') && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
+        f"{PREFS}.querySelector('.autofetch-stickers').scrollIntoView({{ block: 'center' }})",
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ] + [

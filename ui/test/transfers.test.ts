@@ -551,11 +551,13 @@ describe('fetching an attachment', () => {
 
     /*
      * Stickers' own auto-download (the user, 2026-10-27: "today stickers
-     * don't auto-load at all", even a contact's on another server): Everyone
-     * by default, whatever the media switch or the foreign-host setting say;
-     * https only, never a local address, 512 KiB, an image, its pack's hash.
+     * don't auto-load at all", even a contact's on another server): from
+     * contacts by default since 2026-11-08 ("stickers should be set to
+     * contacts only, as images"), whatever the media switch or the
+     * foreign-host setting say; https only, never a local address, 512 KiB,
+     * an image, its pack's hash.
      */
-    it("fetches a contact's sticker on another server, and a stranger's, under the default Everyone", async () => {
+    it("fetches a contact's sticker on another server under the default, and not a stranger's", async () => {
         const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20]);
         answer = (x) => x.finish(200, webp.buffer.slice(0));
         const media = (a: Attachments) => {
@@ -576,11 +578,11 @@ describe('fetching an attachment', () => {
             from: 'stranger@elsewhere.example',
             mime: 'image/webp',
         });
-        expect(stranger.state).toBe('done');
-        expect(calls.map((c) => c.url)).toEqual(['https://upload.conversations.im/s/duck.webp', 'https://cdn.elsewhere.example/s/cat.webp']);
+        expect(stranger.state).toBe('idle');
+        expect(calls.map((c) => c.url)).toEqual(['https://upload.conversations.im/s/duck.webp']);
     });
 
-    it("Contacts: a contact's sticker and our own server's come, a stranger's elsewhere waits", async () => {
+    it("Contacts: a contact's sticker comes; a stranger's waits, on our own server too", async () => {
         const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
         answer = (x) => x.finish(200, png.buffer.slice(0));
         const contacts = (a: Attachments) => {
@@ -589,11 +591,21 @@ describe('fetching an attachment', () => {
         };
         const opts = (from: string) => ({ auto: true, sticker: true, from, mime: 'image/png' });
         expect((await fetched(contacts, 'https://upload.conversations.im/a.png', opts('alice@conversations.im'))).state).toBe('done');
-        expect((await fetched(contacts, 'https://pubsub.h/b.png', opts('pubsub.h'))).state).toBe('done');
+        // Our own server's file, a stranger's (the user, 2026-11-08: no
+        // stickers from strangers; libtacky refuses it since 1.1.9 too).
+        expect((await fetched(contacts, 'https://upload.h/b.png', opts('stranger@elsewhere.example'))).state).toBe('idle');
         expect((await fetched(contacts, 'https://cdn.elsewhere.example/c.png', opts('stranger@elsewhere.example'))).state).toBe('idle');
+        // An older `everyone`, libtacky's `anyone`, a typo: contacts.
+        for (const v of ['everyone', 'anyone', 'sometimes']) {
+            const loose = (a: Attachments) => {
+                a.useContactTest((jid) => jid === 'alice@conversations.im');
+                a.applySetting('attachment_autofetch_stickers', v);
+            };
+            expect((await fetched(loose, `https://cdn.elsewhere.example/${v}.png`, opts('stranger@elsewhere.example'))).state, v).toBe('idle');
+        }
         const never = (a: Attachments) => a.applySetting('attachment_autofetch_stickers', 'never');
         expect((await fetched(never, 'https://upload.conversations.im/d.png', opts('alice@conversations.im'))).state).toBe('idle');
-        expect(calls).toHaveLength(2);
+        expect(calls).toHaveLength(1);
     });
 
     it('a sticker that came by itself must be an image of its pack\'s hash, over https, off the local network', async () => {
@@ -635,9 +647,11 @@ describe('fetching an attachment', () => {
         expect(last?.state).toBe('idle');
     });
 
-    it("turns an old Everyone into Contacts, and the foreign-host setting follows the switch (the user, 2026-10-27)", async () => {
+    it("turns an old Everyone (or an anyone, a typo) into Contacts, and the foreign-host setting follows the switch (the user, 2026-10-27)", async () => {
         for (const [stored, foreign, wantMode, wantForeign] of [
             ['everyone', '0', 'contacts', '1'],
+            ['anyone', '1', 'contacts', null],
+            ['always', '0', 'contacts', '1'],
             ['', '', null, '1'],
             ['contacts', '1', null, null],
             ['never', '1', null, '0'],
@@ -651,6 +665,24 @@ describe('fetching an attachment', () => {
             const set = (key: string) => transport.notifies('setting', 'set').filter((a) => a.key === key).map((a) => a.value);
             expect(set('attachment_autofetch'), stored).toEqual(wantMode ? [wantMode] : []);
             expect(set('attachment_autofetch_foreign'), stored).toEqual(wantForeign ? [wantForeign] : []);
+        }
+    });
+
+    it("writes a stored everyone or anyone back as contacts for stickers at start, and leaves contacts, never and unset alone (the user, 2026-11-08)", async () => {
+        for (const [stored, want] of [
+            ['everyone', 'contacts'],
+            ['anyone', 'contacts'],
+            ['Everyone', 'contacts'],
+            ['contacts', null],
+            ['never', null],
+            ['', null],
+        ] as const) {
+            const transport = new StubTransport();
+            transport.settings['attachment_autofetch_stickers'] = stored;
+            const attachments = new Attachments(await apiOn(transport), () => {});
+            await attachments.loadPolicy();
+            const set = transport.notifies('setting', 'set').filter((a) => a.key === 'attachment_autofetch_stickers').map((a) => a.value);
+            expect(set, stored).toEqual(want ? [want] : []);
         }
     });
 
@@ -703,7 +735,7 @@ describe('fetching an attachment', () => {
      */
     it('abandons an automatic fetch that turns out to be too big', async () => {
         const transport = new StubTransport();
-        transport.settings['attachment_autofetch'] = 'everyone';
+        transport.settings['attachment_autofetch'] = 'contacts';
         transport.settings['attachment_autofetch_max'] = '10';
         answer = (x) => {
             x.progress(64, 0);
@@ -713,6 +745,7 @@ describe('fetching an attachment', () => {
         const attachments = new Attachments(await apiOn(transport), (_u, t) => {
             last = t;
         });
+        attachments.useContactTest((jid) => jid === 'friend@h');
         await attachments.loadPolicy();
         attachments.want('https://h/big.png', { auto: true, from: 'friend@h' });
         await waitUntil(() => last?.state !== 'active');

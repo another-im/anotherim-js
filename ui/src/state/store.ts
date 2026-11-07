@@ -1321,7 +1321,7 @@ export class Store {
      * stickers' own auto-download choice, https only, 512 KiB at most, an
      * image, and the hash its pack names (the audit of 2026-10-26, finding
      * 7, kept: nothing of a stranger's pack is fetched unpoliced; the user,
-     * 2026-10-27: stickers have their own Everyone / Contacts / Never). One
+     * 2026-10-27: stickers have their own choice; 2026-11-08: from contacts or off). One
      * the policy declines stays `idle`, for a tap (`loadAttachment`).
      */
     autoloadSticker(url: string, from: string, mime = '', size?: number, hash = ''): void {
@@ -1811,7 +1811,7 @@ export class Store {
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
                 // A sticker's picture under stickers' own choice (Settings,
-                // Chats, "Auto-download stickers").
+                // Chats, "Auto-download stickers from contacts").
                 sticker: m.sticker === true && a.type === 'image',
                 // Our own picture too is drawn from its kept thumbnail, not
                 // read and decoded again on every open (`want`'s `draw`).
