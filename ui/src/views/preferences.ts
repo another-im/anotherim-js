@@ -1704,12 +1704,12 @@ export class AimPreferences extends LitElement {
 
     /**
      * libtacky's legacy_file_metadata (unset is on): a file's name and type
-     * for devices with only the old OMEMO, which their server can read.
+     * for devices with only the old OMEMO, sent unencrypted, which servers may read.
      */
     #legacyFileMetadataRow() {
         return toggleRow({
-            title: t('Keep unencrypted metadata for legacy clients'),
-            subtitle: t('Devices with only the old OMEMO get file names, sizes and types unencrypted, so their server can read them. Off: files arrive unnamed there.'),
+            title: t('Keep metadata for legacy clients'),
+            subtitle: t('For devices with only the old OMEMO, file names, sizes and types are sent unencrypted, and servers may read them. Off: files arrive unnamed on those devices.'),
             checked: legacyFileMetadata(this.store.settings),
             cls: 'legacy-file-metadata',
             onChange: (on) => this.store.settings.set(LEGACY_FILE_METADATA, on ? '1' : '0'),

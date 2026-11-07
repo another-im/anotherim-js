@@ -288,7 +288,7 @@ export function mtprotoEnabled(settings: { get(key: string, dflt?: string): stri
 }
 
 /**
- * Privacy's "Keep unencrypted metadata for legacy clients" (libtacky 1.2.1's
+ * Privacy's "Keep metadata for legacy clients" (libtacky 1.2.1's
  * installation setting, `1` or `0`, unset is `1`): on, a file sent with
  * OMEMO also carries its name and type where a device with only the old
  * OMEMO (0.3) reads them, which its server can read too; off, files reach

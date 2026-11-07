@@ -2891,12 +2891,12 @@ SCREENS = [
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
-    # Privacy's "Keep unencrypted metadata for legacy clients" (libtacky
+    # Privacy's "Keep metadata for legacy clients" (libtacky
     # 1.2.1's legacy_file_metadata, unset is on).
     ('settings legacy file names', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').scrollIntoView()",
-        ('on while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Keep unencrypted metadata for legacy clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('their server can read them')"),
+        ('on while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Keep metadata for legacy clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('servers may read them')"),
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').click()",
         "",
         ('off writes 0', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('legacy_file_metadata') === '0'"),

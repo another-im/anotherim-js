@@ -422,7 +422,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers "Keep unencrypted metadata for legacy clients" on the Privacy page: unset reads as on, and the switch writes 0 and 1', async () => {
+    it('offers "Keep metadata for legacy clients" on the Privacy page: unset reads as on, and the switch writes 0 and 1', async () => {
         const { store, overlays } = await opened();
         expect(legacyFileMetadata({ get: (_k, d) => d ?? '' })).toBe(true);
         expect(legacyFileMetadata({ get: () => '0' })).toBe(false);
@@ -433,7 +433,7 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy button.switch.legacy-file-metadata')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
-        expect(sw().closest('.row')!.textContent).toContain('Keep unencrypted metadata for legacy clients');
+        expect(sw().closest('.row')!.textContent).toContain('Keep metadata for legacy clients');
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');

@@ -8,10 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Privacy: "Keep unencrypted metadata for legacy clients", on by
-  default: devices with only the old OMEMO get a file's name, size and
-  type unencrypted, which their server can read; off, files arrive
-  there unnamed (libtacky 1.2.1's legacy_file_metadata).
+- Privacy: "Keep metadata for legacy clients", on by default: for
+  devices with only the old OMEMO, a file's name, size and type are sent
+  unencrypted, and servers may read them; off, files arrive unnamed on
+  those devices (libtacky 1.2.1's legacy_file_metadata).
 - My profile: "Who sees my profile" is one choice of three, Contacts
   only, Picture and nickname public, or Everyone, sent at once and
   greyed while the account is offline. It replaces the profile editor's
