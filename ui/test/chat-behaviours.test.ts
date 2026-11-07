@@ -201,6 +201,7 @@ describe('pinned chats', () => {
             // devices speak it, a Telegram-style one, from its own menu.
             'Start secret chat',
             'Mute…',
+            'Clear history…',
             'Close chat',
         ]);
         header.find((i) => i.label === 'Pin chat')!.run();

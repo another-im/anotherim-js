@@ -803,6 +803,26 @@ export class TackyApi {
     }
 
     /**
+     * Delete messages from this device's history (libtacky 1.2, `message
+     * delete`): the rows of `ids` (Message.id) in one chat, and the captions
+     * folded into them, archived while `preserve_history` is on, else
+     * deleted with their files; nothing on the server or for the other side.
+     * Answers the count that went; message <Deleted> drops them from a view.
+     */
+    messageDelete(acc: string, jid: string, ids: string[]): Promise<string> {
+        return this.wire.message.delete<string>({ acc, chat: jid, ids });
+    }
+
+    /**
+     * Clear a chat's history on this device (`message clear_history`): its
+     * rows archived while `preserve_history` is on, else deleted; message
+     * <Cleared> empties a view.
+     */
+    messageClearHistory(acc: string, jid: string): Promise<string> {
+        return this.wire.message.clear_history<string>({ acc, chat: jid });
+    }
+
+    /**
      * The earlier forms of a message, oldest first: what it said before each
      * edit and before its retraction. tacky keeps them always (a message is
      * never deleted); a row edited by an older build may have none.

@@ -2659,5 +2659,17 @@
     "The room sent no settings to change.": "Ruum ei saatnud muudetavaid seadeid.",
     "The room stays when the last person leaves. Off, it goes with them.": "Ruum jääb alles, kui viimane inimene lahkub. Väljas kaob see koos temaga.",
     "Who can join": "Kes pääseb sisse",
-    "Who sees real addresses": "Kes näeb päris aadresse"
+    "Who sees real addresses": "Kes näeb päris aadresse",
+    "Could not clear the history: {reason}": "Ajalugu ei õnnestunud tühjendada: {reason}",
+    "Could not delete: {reason}": "Kustutamine ebaõnnestus: {reason}",
+    "Delete locally": "Kustuta sellest seadmest",
+    "Delete the message locally?": "Kas kustutada sõnum sellest seadmest?",
+    "Delete {n} message locally?": {
+        "one": "Kas kustutada {n} sõnum sellest seadmest?",
+        "other": "Kas kustutada {n} sõnumit sellest seadmest?"
+    },
+    "The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.": "Sõnum kustutatakse sellest seadmest koos selle failidega. Serverist ja teiselt poolelt ei kustutata midagi.",
+    "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.": "Sõnum lahkub vestlusest ja jääb selle seadme arhiivi. Serverist ja teiselt poolelt ei kustutata midagi.",
+    "The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.": "Sõnumid kustutatakse sellest seadmest koos nende failidega. Serverist ja teiselt poolelt ei kustutata midagi.",
+    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Sõnumid lahkuvad vestlusest ja jäävad selle seadme arhiivi. Serverist ja teiselt poolelt ei kustutata midagi."
 }

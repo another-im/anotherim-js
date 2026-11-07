@@ -18,6 +18,7 @@ import './common-actions.js';
 import './account-fields.js';
 import './preferences.js';
 import './chat-actions.js';
+import './local-delete.js';
 import './contacts.js';
 import './quiet-actions.js';
 import './ephemeral-actions.js';

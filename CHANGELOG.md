@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: "Clear history…" on a chat's row menu and its header menu, and
+  "Delete locally" on a message's menu and on the bar of selected
+  messages, take messages off this device alone, after asking: with
+  "Keep message history" on they move to this device's archive, off they
+  are deleted with their files; nothing is deleted on the server or for
+  the other side. A message deleted locally does not come back with the
+  next sync. Secret chats keep their own verbs. Needs libtacky's
+  `message delete`; until the pinned libtacky has it, Delete locally is
+  refused with its reason.
 - Chat list: a message that starts a code block no longer shows its ```
   line in the row's preview; the code's own words do.
 - Contact menu: the inactive "Start secret chat" entry says "Not available"

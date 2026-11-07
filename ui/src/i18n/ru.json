@@ -2827,5 +2827,19 @@
     "The room sent no settings to change.": "Комната не прислала настроек для изменения.",
     "The room stays when the last person leaves. Off, it goes with them.": "Комната остаётся, когда уходит последний человек. Если выключено — исчезает вместе с ним.",
     "Who can join": "Кто может войти",
-    "Who sees real addresses": "Кто видит настоящие адреса"
+    "Who sees real addresses": "Кто видит настоящие адреса",
+    "Could not clear the history: {reason}": "Не удалось очистить историю: {reason}",
+    "Could not delete: {reason}": "Не удалось удалить: {reason}",
+    "Delete locally": "Удалить на этом устройстве",
+    "Delete the message locally?": "Удалить сообщение на этом устройстве?",
+    "Delete {n} message locally?": {
+        "one": "Удалить {n} сообщение на этом устройстве?",
+        "few": "Удалить {n} сообщения на этом устройстве?",
+        "many": "Удалить {n} сообщений на этом устройстве?",
+        "other": "Удалить {n} сообщения на этом устройстве?"
+    },
+    "The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.": "Сообщение удаляется с этого устройства вместе с его файлами. На сервере и у собеседника ничего не удаляется.",
+    "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.": "Сообщение уходит из чата и остаётся в архиве этого устройства. На сервере и у собеседника ничего не удаляется.",
+    "The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.": "Сообщения удаляются с этого устройства вместе с их файлами. На сервере и у собеседника ничего не удаляется.",
+    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Сообщения уходят из чата и остаются в архиве этого устройства. На сервере и у собеседника ничего не удаляется."
 }

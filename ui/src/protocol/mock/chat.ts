@@ -3,6 +3,7 @@ import type { Message } from '../model.js';
 import { messageBody } from '../model.js';
 import { ACCOUNT, ROSTER, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { rowId } from './ids.js';
 
 /*
  * The chat page's methods, answered the way tacky answers them far enough to
@@ -130,6 +131,42 @@ mockHandler('chats.view', (_args, ctx) => {
 });
 mockHandler('message.mark_displayed', () => null);
 mockHandler('message.clear_reactions', () => null);
+
+/*
+ * `message clear_history` and `message delete`, as libtacky answers them:
+ * the rows leave the chat (archived or deleted by `preserve_history`, which
+ * the mock's rows do not tell apart), <Cleared> or <Deleted> says so, and
+ * the chat list's row follows with its preview the newest row left.
+ */
+function tailMoved(ctx: MockContext, jid: string): void {
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    if (!chat) return;
+    const last = rows(ctx, jid).at(-1);
+    if (last) chat.last_message = last;
+    else delete chat.last_message;
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+}
+
+mockHandler('message.clear_history', (_args, ctx) => {
+    ctx.history[ctx.jid] = [];
+    ctx.emit('message', 'Cleared', { acc: ctx.acc, jid: ctx.jid });
+    tailMoved(ctx, ctx.jid);
+    return 'cleared';
+});
+
+mockHandler('message.delete', (args, ctx) => {
+    const ids = [...new Set(Array.isArray(args.ids) ? args.ids.map(String) : [])];
+    if (!ids.length) throw new Error('delete: name at least one message');
+    const all = ctx.history[ctx.jid] ?? [];
+    for (const id of ids) if (!all.some((m) => rowId(m) === id)) throw new Error(`no message ${id} in ${ctx.jid}`);
+    const named = new Set(ids);
+    const gone: string[] = [...ids];
+    for (const m of all) if (named.has(rowId(m)) && m.caption_id && !named.has(m.caption_id)) gone.push(m.caption_id);
+    ctx.history[ctx.jid] = all.filter((m) => !named.has(rowId(m)));
+    ctx.emit('message', 'Deleted', { acc: ctx.acc, jid: ctx.jid, ids: gone });
+    tailMoved(ctx, ctx.jid);
+    return String(ids.length);
+});
 
 /** Every archive here can search its text, so the "Server" leg shows. */
 mockHandler('mam.fulltext_supported', () => true);
