@@ -43,6 +43,7 @@ import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.j
 import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
+import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
@@ -1529,6 +1530,8 @@ export class AimChatView extends LitElement {
             roomHeadcount(store).subscribe(bump),
             // A room's join held for its CAPTCHA (state/captcha.ts, the room gate).
             captchas(store).subscribe(bump),
+            // A room destroyed: its header line and the gate over the composer.
+            destroyedRooms(store).subscribe(bump),
             // Our own name heads the chat with ourselves.
             ownPresence(store).subscribe(bump),
             // A secret chat's header line and padlock follow its session.
@@ -2478,6 +2481,10 @@ export class AimChatView extends LitElement {
      * members"). One line, cut short with an ellipsis.
      */
     #roomLine(chat: ChatEntry) {
+        // A destroyed room says so in place of what it was about.
+        if (this.store && destroyedRooms(this.store).get(this.acc, chat.jid) && chat.room_state !== 'joined') {
+            return html`<span class="subject room-line room-line--destroyed">${t('This room was destroyed')}</span>`;
+        }
         const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
         return html`<span class="subject room-line">${roomSubtitle(about, chat.jid)}</span>`;
     }
@@ -3483,7 +3490,12 @@ export class AimChatView extends LitElement {
         this.#drawnDraft = { acc: this.acc, jid: chat.jid, draft: d };
         // A room we cannot write to: why, and the way in, over a composer
         // that keeps the draft but sends nothing (`roomGate`).
-        const out = roomGate(chat, store.state.connState[this.acc] === 'connected', !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)));
+        const out = roomGate(
+            chat,
+            store.state.connState[this.acc] === 'connected',
+            !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)),
+            chat.groupchat ? destroyedRooms(store).get(this.acc, chat.jid) : undefined,
+        );
         // A secret chat carries text alone (libtacky refuses files,
         // stickers and notes there rather than send them in the clear), and
         // tells nobody that someone is typing.

@@ -5,6 +5,7 @@ import type { Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
+import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { accountsState } from '../state/accounts.js';
@@ -802,8 +803,8 @@ export class AimMucDetails extends LitElement {
     /** A join the room refused: why, and Try again (`views/room-gate.ts`). */
     #joinFailed() {
         const row = this.#row();
-        const gate = row ? roomGate(row, true) : null;
-        if (!row || !gate?.failed) return nothing;
+        const gate = row ? roomGate(row, true, false, this.store ? destroyedRooms(this.store).get(this.acc, this.jid) : undefined) : null;
+        if (!row || !(gate?.failed || gate?.destroyed)) return nothing;
         return html`<aim-room-gate
             class="join-failed"
             .store=${this.store}

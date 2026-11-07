@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: a destroyed room says so. "This room was destroyed" under its
+  name in the header and in the row menu, its name struck through in the
+  list, and over the composer Remove (the bookmark removed, the chat
+  closed) and, when the owner named a new room, "Go to the new room", in
+  place of Join, which would make the room again. With libtacky 1.2.2
+  a room found gone at sign-in says so too, and is not made again.
 ## 0.8.0-rc7 — 2026-11-08
 
 Built on libtacky 1.2.1.

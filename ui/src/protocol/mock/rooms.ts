@@ -368,9 +368,24 @@ mockHandler('muc.affiliation', (args, ctx) => {
     return '';
 });
 
-mockHandler('muc.destroy_room', (_args, ctx) => {
-    const jid = ctx.jid;
-    ctx.later(() => ctx.emit('muc', 'Destroyed', { acc: ctx.acc, jid, altRoom: '', reason: '' }), 200);
+/*
+ * As libtacky 1.2.2 does it: the room's end told once, with the venue and
+ * reason the destroy named, we are out of it, and its bookmark's autojoin
+ * cleared, the bookmark kept (so the row stays, idle, until Remove).
+ */
+mockHandler('muc.destroy_room', (args, ctx) => {
+    const jid = ctx.jid.replace(/\?join$/, '');
+    const altRoom = String(args.altRoom ?? '');
+    const reason = String(args.reason ?? '');
+    ctx.later(() => {
+        const row = ctx.chats.find((c) => c.groupchat && c.jid.replace(/\?join$/, '') === jid);
+        if (row) {
+            row.autojoin = false;
+            row.room_state = 'idle';
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        }
+        ctx.emit('muc', 'Destroyed', { acc: ctx.acc, jid, altRoom, reason });
+    }, 200);
     return '';
 });
 

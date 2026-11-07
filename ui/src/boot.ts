@@ -28,6 +28,7 @@ import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
 import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
+import { destroyedRooms } from './state/destroyed-rooms.js';
 import { watchInviteRefusals } from './state/muc-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
@@ -187,6 +188,9 @@ export async function main(): Promise<void> {
     captchas(store).prompts = !beside;
     // A room's refusal of an invitation of ours comes after the picker is gone.
     watchInviteRefusals(store);
+    // A room destroyed (or found gone at sign-in) is told once, whatever is
+    // on screen then (state/destroyed-rooms.ts).
+    destroyedRooms(store);
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);

@@ -5,6 +5,7 @@ import { chatActions, type RoomGate } from '../state/chat-actions.js';
 import type { Store } from '../state/store.js';
 import { captchas } from '../state/captcha.js';
 import { roomOf } from '../protocol/model.js';
+import { openRoom } from '../state/bookmarks.js';
 import { sharedStyles } from './shared-styles.js';
 
 /*
@@ -13,7 +14,11 @@ import { sharedStyles } from './shared-styles.js';
  * -autojoin 1`, which joins a room we are not in; a nickname in use is
  * changed the way the room page changes it, in the bookmark, which joins
  * again under the new one. A join held for the room's CAPTCHA offers
- * "Verify…", its dialog again (views/captcha-sheet.ts). The composer under
+ * "Verify…", its dialog again (views/captcha-sheet.ts). A destroyed room
+ * (state/destroyed-rooms.ts) offers no Join, which would make it again,
+ * empty: Remove takes its bookmark away (`bookmarks remove`) and closes its
+ * chat, the history kept, and "Go to the new room" joins and opens the room
+ * its owner named in the destroy, when there is one. The composer under
  * it is disabled, the draft in it kept.
  */
 @customElement('aim-room-gate')
@@ -50,6 +55,13 @@ export class AimRoomGate extends LitElement {
     override render() {
         const g = this.gate;
         if (!g) return nothing;
+        if (g.destroyed) {
+            return html`<span class="why" role="status">${g.why}</span>
+                ${g.destroyed.altRoom
+                    ? html`<button class="btn btn--quiet alt" @click=${this.#goAlt}>${t('Go to the new room')}</button>`
+                    : nothing}
+                <button class="btn btn--quiet remove" @click=${this.#remove}>${t('Remove')}</button>`;
+        }
         return html`<span class="why" role="status">${g.why}</span>
             ${g.nick ? html`<button class="btn btn--quiet nick" @click=${this.#pickNick}>${t('Change my nickname…')}</button>` : nothing}
             ${g.verify
@@ -60,6 +72,20 @@ export class AimRoomGate extends LitElement {
     #join(nick = '') {
         if (this.store) chatActions(this.store).joinRoom(this.acc, this.jid, nick);
     }
+
+    /** A destroyed room's bookmark away, and its chat out of the list. */
+    #remove = () => {
+        if (!this.store) return;
+        const actions = chatActions(this.store);
+        actions.removeBookmark(this.acc, roomOf(this.jid));
+        actions.close(this.acc, this.jid);
+    };
+
+    /** The room the destroy named: joined (bookmarked) and opened. */
+    #goAlt = () => {
+        const alt = this.gate?.destroyed?.altRoom;
+        if (this.store && alt) void openRoom(this.store, this.acc, alt);
+    };
 
     /** The room's CAPTCHA dialog again, after Esc put it away. */
     #verify = () => {

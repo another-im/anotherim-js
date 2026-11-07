@@ -1,6 +1,7 @@
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import type { DestroyedRoom } from './destroyed-rooms.js';
 import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
@@ -538,8 +539,9 @@ export function chatActions(store: Store): ChatActions {
  * What the row menu says under a room's title (`ChatRowMenu.qml`
  * `statusLine`). States nobody can do anything about say nothing.
  */
-export function roomStatusLine(chat: ChatEntry, verifying = false): string {
+export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: DestroyedRoom): string {
     if (!chat.groupchat) return '';
+    if (destroyed) return t('This room was destroyed');
     // The room holds our join for its CAPTCHA (state/captcha.ts).
     if (verifying && chat.room_state !== 'joined') return t('Waiting for verification…');
     switch (chat.room_state) {
@@ -605,10 +607,21 @@ export interface RoomGate {
     nick: boolean;
     /** The room asks a CAPTCHA before it lets us in: "Verify…" brings its dialog back. */
     verify?: boolean;
+    /**
+     * The room was destroyed (state/destroyed-rooms.ts): Remove, and "Go to
+     * the new room" when its owner named one, in place of Join -- a join
+     * would make the room again, empty.
+     */
+    destroyed?: DestroyedRoom;
 }
 
-export function roomGate(chat: ChatEntry, connected: boolean, verifying = false): RoomGate | null {
-    if (!chat.groupchat || !connected) return null;
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom): RoomGate | null {
+    if (!chat.groupchat) return null;
+    // Said whether or not the account is connected: nothing brings it back.
+    if (destroyed && chat.room_state !== 'joined' && chat.room_state !== 'joining') {
+        return { why: t('This room was destroyed.'), failed: false, nick: false, destroyed };
+    }
+    if (!connected) return null;
     // The join waits for our answer (state/captcha.ts): nothing goes to the room till then.
     if (verifying && chat.room_state !== 'joined') {
         return { why: t('This room asks you to verify before it lets you in.'), failed: false, nick: false, verify: true };

@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
+import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
@@ -875,7 +876,9 @@ export class AimChatList extends LitElement {
                 const offGateways = gatewayChats(this.store).subscribe(() => this.requestUpdate());
                 // A gateway's chat list arriving while the search holds words.
                 const offListed = gatewayContacts(this.store).subscribe(() => this.filter.trim() && this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed());
+                // A destroyed room's row is drawn so (state/destroyed-rooms.ts).
+                const offDestroyed = destroyedRooms(this.store).subscribe(() => this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed());
             } else this.#offSecret = undefined;
         }
     }
@@ -1234,7 +1237,9 @@ export class AimChatList extends LitElement {
         const typed = this.store ? typingText(typing(this.store).who(acc, c.jid), c.groupchat) : '';
         const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(acc, c.jid) : false;
         const muted = isMuted(c);
-        const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
+        // A destroyed room's name is struck through (state/destroyed-rooms.ts).
+        const gone = c.groupchat && c.room_state !== 'joined' && !!this.store && !!destroyedRooms(this.store).get(acc, c.jid);
+        const tone = gone ? 'name--destroyed' : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
@@ -1582,7 +1587,9 @@ export class AimChatList extends LitElement {
             );
             return;
         }
-        const subtitle = roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid))) || strangerAddress(this.store, acc, c);
+        const subtitle =
+            roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid)), c.groupchat ? destroyedRooms(this.store).get(acc, c.jid) : undefined) ||
+            strangerAddress(this.store, acc, c);
         openMenu(
             this.store,
             'chat-row',

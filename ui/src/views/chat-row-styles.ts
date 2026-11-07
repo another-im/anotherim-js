@@ -198,6 +198,12 @@ export const chatRowStyles = css`
         font-style: italic;
     }
 
+    /* A destroyed room (state/destroyed-rooms.ts): dimmed and struck through. */
+    .name--destroyed {
+        color: var(--text-dim);
+        text-decoration: line-through;
+    }
+
     /* A badge beside a row's name (Blocked): a small capsule
        that ellipsises with the name rather than pushing the stamp out. */
     .kind {

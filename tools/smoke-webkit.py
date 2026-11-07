@@ -3915,6 +3915,40 @@ def reaction_screens(theme):
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
+# A destroyed room (interop issue 1, comment 1015: destroyed from the room
+# menu, the row stayed as if nothing happened and the next sign-in made the
+# room again). The mock's destroy_room does what libtacky 1.2.2 does -- the
+# room left, its bookmark's autojoin off, <Destroyed> with the new room the
+# owner named -- and the chat says so: the header line, the gate over a
+# disabled composer with "Go to the new room" and Remove and no Join, the
+# row's name struck through and the row menu's line. Desktop and phone,
+# Night and Day.
+DESTROY_TACKY = ("anotherim.backend.notify('muc', 'destroy_room', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', "
+                 "altRoom: 'tacky2@conference.another.im', reason: 'Moved' })")
+GONE_GATE = f"{CHAT}.querySelector('aim-room-gate')?.shadowRoot"
+TACKY_ROW_NAME = f"[...{LIST}.querySelectorAll('li button.row')].find((b) => b.textContent.includes('tacky'))?.querySelector('.name')"
+
+
+def destroyed_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'destroyed room{kind} {theme}', w, 720, [
+            OPEN_ROOM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            DESTROY_TACKY,
+            ('the header says the room was destroyed', f"{CHAT}.querySelector('header .room-line--destroyed')?.textContent.trim() === 'This room was destroyed'"),
+            ('over the composer: why, Go to the new room and Remove, no Join', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'This room was destroyed.' && !!g.querySelector('.alt') && !!g.querySelector('.remove') && !g.querySelector('.join'); }})()"),
+            ('the composer under it is disabled', f"{CHAT}.querySelector('aim-composer')?.disabled === true"),
+            ('the buttons fit the gate', f"(() => {{ const g = {CHAT}.querySelector('aim-room-gate'); const r = g.getBoundingClientRect(); return [...g.shadowRoot.querySelectorAll('button')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }}) && g.scrollWidth <= g.clientWidth + 1; }})()"),
+            *([] if w < 500 else [
+                ("the row's name is struck through", f"(() => {{ const n = {TACKY_ROW_NAME}; return !!n && n.classList.contains('name--destroyed') && getComputedStyle(n).textDecorationLine.includes('line-through'); }})()"),
+            ]),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += destroyed_screens('night') + destroyed_screens('day')
+
 # A room's private message from a refused key (the user, 2026-10-25, of the
 # bubble left undecided where the 1:1 chat draws it red: "fix it?"):
 # libtacky reads Kalev's private message from the tacky room with his real
