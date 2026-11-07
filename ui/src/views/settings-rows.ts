@@ -25,6 +25,62 @@ import { iconElements, strokeFor } from './icon.js';
 
 type Text = string | TemplateResult;
 
+/**
+ * The switch `toggleRow` draws, on its own for a page whose cards are not
+ * these (muc-details.ts's modern-only switch); `settingsStyles` has it too.
+ */
+export const switchStyles = css`
+    /* The switch: a 40x24 track, the knob slides 16px. */
+    .switch {
+        position: relative;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 24px;
+        border-radius: var(--radius-control);
+        background: var(--field);
+        box-shadow: inset 0 0 0 2px var(--text-dim);
+        transition:
+            background 140ms,
+            box-shadow 140ms;
+    }
+
+    /* The knob a rounded square, as the track (the user, 2026-10-25: "there
+       is round 'switch part' ... maybe try to make it square-ish?"). */
+    .switch::after {
+        content: '';
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 3px;
+        background: var(--text-dim);
+        transition:
+            transform 140ms,
+            background 140ms;
+    }
+
+    .switch[aria-checked='true'] {
+        background: var(--accent);
+        box-shadow: inset 0 0 0 2px var(--accent);
+    }
+
+    .switch[aria-checked='true']::after {
+        background: #ffffff;
+        transform: translateX(16px);
+    }
+
+    /* A switch that cannot be flipped now greys its words too. */
+    .row.toggle.disabled .title {
+        color: var(--text-dim);
+    }
+
+    .switch:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+`;
+
 export const settingsStyles = css`
     .settings {
         display: grid;
@@ -187,55 +243,7 @@ export const settingsStyles = css`
         white-space: nowrap;
     }
 
-    /* The switch: a 40x24 track, the knob slides 16px. */
-    .switch {
-        position: relative;
-        flex: 0 0 auto;
-        width: 40px;
-        height: 24px;
-        border-radius: var(--radius-control);
-        background: var(--field);
-        box-shadow: inset 0 0 0 2px var(--text-dim);
-        transition:
-            background 140ms,
-            box-shadow 140ms;
-    }
-
-    /* The knob a rounded square, as the track (the user, 2026-10-25: "there
-       is round 'switch part' ... maybe try to make it square-ish?"). */
-    .switch::after {
-        content: '';
-        position: absolute;
-        top: 4px;
-        left: 4px;
-        width: 16px;
-        height: 16px;
-        border-radius: 3px;
-        background: var(--text-dim);
-        transition:
-            transform 140ms,
-            background 140ms;
-    }
-
-    .switch[aria-checked='true'] {
-        background: var(--accent);
-        box-shadow: inset 0 0 0 2px var(--accent);
-    }
-
-    .switch[aria-checked='true']::after {
-        background: #ffffff;
-        transform: translateX(16px);
-    }
-
-    /* A switch that cannot be flipped now greys its words too. */
-    .row.toggle.disabled .title {
-        color: var(--text-dim);
-    }
-
-    .switch:disabled {
-        opacity: 0.5;
-        cursor: default;
-    }
+    ${switchStyles}
 
     /* The segmented control: one track, equal segments. */
     .seg {
