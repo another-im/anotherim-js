@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { messageBody, withoutQuote, withoutQuoteBlocks, type Message, type StyledBlock } from '../src/protocol/model.js';
+import { messageBody, messagePreview, withoutFences, withoutQuote, withoutQuoteBlocks, type Message, type StyledBlock } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -78,3 +78,19 @@ describe('a reply without its quote', () => {
         expect(previewParts(msg({ content: { type: 'text', body: '> only a quote' } }), false).words).toBe('> only a quote');
     });
 });
+
+describe('a one-line preview without code fences', () => {
+    it('drops the ``` lines and keeps the block\'s own lines', () => {
+        expect(withoutFences('```\nann@undercity ~> free\n```')).toBe('ann@undercity ~> free\n');
+        expect(withoutFences('Here is the fix:\n```tcl\nproc x {} {}\n```\nok')).toBe('Here is the fix:\nproc x {} {}\nok');
+        expect(withoutFences('an unclosed ```\nline')).toBe('an unclosed ```\nline');
+        expect(withoutFences('```\n```')).toBe('```\n```');
+        expect(withoutFences('no fences')).toBe('no fences');
+    });
+
+    it('is what the chat-list row reads', () => {
+        const m = { id: 'f', content: { type: 'text', body: '```\nann@undercity ~> free -m\ntotal 32\n```' }, is_outgoing: true } as unknown as Message;
+        expect(messagePreview(m, false)).toBe('You: ann@undercity ~> free -m total 32');
+    });
+});
+

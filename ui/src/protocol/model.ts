@@ -653,6 +653,20 @@ export function withoutQuote(text: string): string {
     return rest.trim() ? rest : text;
 }
 
+/**
+ * A body without its XEP-0393 fence lines: a line that is ``` (with a
+ * language word after it or not) opens or closes a preformatted block in
+ * the bubble, and says nothing in a one-line preview (the user, 2026-11-07,
+ * a chat-list row reading "Me: ``` ann@undercity ~> fr…": "the ``` is being
+ * shown - I guess shouldn't be"). The block's own lines stay; a text that
+ * is nothing but fences is left as it is.
+ */
+export function withoutFences(text: string): string {
+    if (!text.includes('```')) return text;
+    const rest = text.replace(/^[ \t]*```[^\n]*(?:\n|$)/gm, '');
+    return rest.trim() ? rest : text;
+}
+
 /** The same for a styled body: its leading quote blocks, and an empty line after them. */
 export function withoutQuoteBlocks(blocks: StyledBlock[]): StyledBlock[] {
     let i = 0;
@@ -706,7 +720,7 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
         // 2026-10-31, "if our buddy replied to our message, it will be
         // shown as '> my message...' and no buddy's reply will show up").
         // The bubble keeps such a quote: it is what was written.
-        text = withoutQuote(messageBody(m));
+        text = withoutFences(withoutQuote(messageBody(m)));
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
     }
     text = text.replace(/\s+/g, ' ').trim();
