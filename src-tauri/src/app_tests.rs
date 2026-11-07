@@ -1618,7 +1618,13 @@ fn clipboard(cx: &Ctx) {
     assert_eq!((&png[16..20], &png[20..24]), (&[0, 0, 0, 3][..], &[0, 0, 0, 2][..]));
     on_main(app, || gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text("words only"));
     assert_eq!(invoke(&main, "clipboard_image", json!({})).unwrap().raw(), b"");
-    assert_eq!(err_with(&main, "clipboard_put_image", InvokeBody::Raw(b"\x89PNG".to_vec()), &[("x-mime", hv(b"image/png"))]), "unsupported");
+    // Linux copies through GTK now: bytes that are no picture are refused
+    // with the decoder's reason, the clipboard left as it was.
+    assert_eq!(
+        err_with(&main, "clipboard_put_image", InvokeBody::Raw(b"\x89PNG".to_vec()), &[("x-mime", hv(b"image/png"))]),
+        "The image format could not be determined"
+    );
+    assert_eq!(invoke(&main, "clipboard_image", json!({})).unwrap().raw(), b"");
 }
 
 /// The XML console's windows: made or brought up, attached to their
