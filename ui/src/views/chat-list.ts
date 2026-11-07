@@ -23,7 +23,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
-import { chatRowStyles } from './chat-row-styles.js';
+import { chatRowStyles, presenceWords } from './chat-row-styles.js';
 import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
@@ -359,6 +359,7 @@ export class AimChatList extends LitElement {
                 border-radius: 50%;
                 border: var(--ring-width) solid var(--ring);
                 background: var(--text-dim);
+                --dot-hole: var(--surface);
             }
 
             /* What waits in the other accounts, on our picture's top corner,
@@ -378,18 +379,6 @@ export class AimChatList extends LitElement {
                 font-weight: 700;
                 line-height: 14px;
                 text-align: center;
-            }
-
-            .state--good {
-                background: var(--positive) !important;
-            }
-
-            .state--busy {
-                background: var(--warning) !important;
-            }
-
-            .state--bad {
-                background: var(--negative) !important;
             }
 
             .heading {
@@ -445,28 +434,6 @@ export class AimChatList extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-            }
-
-            .heading .presence--good {
-                color: var(--positive);
-            }
-
-            /* The words keep the colours they had before the dots took a
-               tone per show (#73): free to chat green, extended away red. */
-            .heading .presence--free {
-                color: var(--positive);
-            }
-
-            .heading .presence--xa {
-                color: var(--negative);
-            }
-
-            .heading .presence--busy {
-                color: var(--warning);
-            }
-
-            .heading .presence--bad {
-                color: var(--negative);
             }
 
             /* The search box: one slim pill with the glass leading the text, the row's only thing. */
@@ -746,6 +713,8 @@ export class AimChatList extends LitElement {
                 line-height: 1.4;
             }
         `,
+        // Last, over the heading's dim line (#91).
+        presenceWords,
     ];
 
     @property({ attribute: false }) chats: ChatEntry[] = [];
@@ -993,7 +962,7 @@ export class AimChatList extends LitElement {
             >
                 <span class="face">
                     <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
-                    <span class="state state--${tone}"></span>
+                    <span class="state dot--${tone}"></span>
                     ${others
                         ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}
                               >${others > 99 ? '99+' : others}</span

@@ -138,7 +138,7 @@ describe('boot', () => {
             await shell.updateComplete;
             const list = await child(shell, 'aim-chat-list');
             await (list.host as { updateComplete?: Promise<unknown> }).updateComplete;
-            expect(list.querySelector('.me .state--good')).toBeTruthy();
+            expect(list.querySelector('.me .state.dot--good')).toBeTruthy();
         }, WAIT);
         await backend.stop();
     });

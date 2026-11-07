@@ -52,14 +52,15 @@ function colourOf(styles: unknown, selector: string): string {
     return new RegExp(`(?:^|[},\\s])${esc}\\s*\\{[^}]*?color:\\s*([^;]+);`).exec(css)?.[1]?.trim() ?? '';
 }
 
-describe('the line\'s words keep their colours; only the dots took a tone per show (#73)', () => {
-    it('extended away and last seen long ago read red, free to chat green, as before', () => {
-        expect(colourOf(ChatViewClass.styles, '.presence--xa')).toBe('var(--negative)');
-        expect(colourOf(ChatViewClass.styles, '.presence--bad')).toBe('var(--negative)');
-        expect(colourOf(AimChatList.styles, '.heading .presence--xa')).toBe('var(--negative)');
-        expect(colourOf(AimChatList.styles, '.heading .presence--free')).toBe('var(--positive)');
-        expect(colourOf(ContactInfoClass.styles, '.line.tone-free')).toBe('var(--positive)');
-        // The dots are the ones that differ.
+describe('the line\'s words take their dot\'s colour, as the status sheet has it (#91)', () => {
+    it('extended away and last seen long ago read in extended away\'s orange, free to chat in its lighter green', () => {
+        expect(colourOf(ChatViewClass.styles, '.presence.presence--xa')).toBe('var(--presence-xa)');
+        expect(colourOf(ChatViewClass.styles, '.presence.presence--bad')).toBe('var(--negative)');
+        expect(colourOf(ChatViewClass.styles, '.presence.presence--free')).toBe('var(--presence-chat)');
+        expect(colourOf(AimChatList.styles, '.presence.presence--xa')).toBe('var(--presence-xa)');
+        expect(colourOf(AimChatList.styles, '.presence.presence--free')).toBe('var(--presence-chat)');
+        expect(colourOf(ContactInfoClass.styles, '.line.tone-free')).toBe('var(--presence-chat)');
+        expect(colourOf(ContactInfoClass.styles, '.line.tone-xa')).toBe('var(--presence-xa)');
         expect(personLine('available', '', ago(3 * 24 * 3600_000), NOW).tone).toBe('xa');
     });
 });

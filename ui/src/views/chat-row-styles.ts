@@ -53,6 +53,38 @@ export const presenceTones = css`
 `;
 
 /**
+ * A presence line's words, in its dot's colour by the same tone (#91: the
+ * chat list header's line read red for Extended away while the dot and the
+ * status sheet were orange). Two classes deep, so a view's own dim
+ * `.x .presence` placed before it does not win; a view puts it last.
+ */
+export const presenceWords = css`
+    .presence.presence--good {
+        color: var(--positive);
+    }
+
+    .presence.presence--free {
+        color: var(--presence-chat);
+    }
+
+    .presence.presence--recent {
+        color: var(--presence-recent);
+    }
+
+    .presence.presence--busy {
+        color: var(--warning);
+    }
+
+    .presence.presence--xa {
+        color: var(--presence-xa);
+    }
+
+    .presence.presence--bad {
+        color: var(--negative);
+    }
+`;
+
+/**
  * The presence dot on a picture's corner (views/presence-dot.ts), the
  * bottom right, whose opposite corner a network badge takes (avatar.ts).
  */

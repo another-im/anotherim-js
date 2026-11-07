@@ -67,7 +67,7 @@ import {
     viewXml,
 } from './chat-actions.js';
 import { saveAttachment } from './file-actions.js';
-import { presenceTones } from './chat-row-styles.js';
+import { presenceTones, presenceWords } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
@@ -775,33 +775,10 @@ export class AimChatView extends LitElement {
                 background: var(--text-dim);
             }
 
-            .presence--good {
-                color: var(--positive);
-            }
-
             /* The last known presence, the session not sure of it yet (state/last-presence.ts). */
             .title > .dot--stale,
             .presence--stale {
                 opacity: 0.45;
-            }
-
-            .presence--recent {
-                color: var(--presence-recent);
-            }
-
-            .presence--busy {
-                color: var(--warning);
-            }
-
-            .presence--bad {
-                color: var(--negative);
-            }
-
-            /* Extended away, and last seen over a day ago: the words red
-               as before (the status-line policy); only the dot is the
-               orange ring (#73). */
-            .presence--xa {
-                color: var(--negative);
             }
 
             /* The devices popover: under the name, on hover or focus of the
@@ -1073,6 +1050,8 @@ export class AimChatView extends LitElement {
                 pointer-events: none;
             }
         `,
+        // Last, over the subject's dim line (#91).
+        presenceWords,
     ];
 
     @property({ attribute: false }) chat: ChatEntry | null = null;

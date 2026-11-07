@@ -6,6 +6,8 @@ import '../src/views/features.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { SEARCH_BAR_KEY } from '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { presenceTones } from '../src/views/chat-row-styles.js';
+import { AimChatList as ChatListClass } from '../src/views/chat-list.js';
 
 /*
  * The conversations header, ChatListHeader.qml's: our avatar with the
@@ -63,7 +65,45 @@ describe('the chat list header', () => {
         transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
         await flush();
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.me .state')!.classList.contains('state--good')).toBe(true);
+        expect(el.shadowRoot!.querySelector('.me .state')!.classList.contains('dot--good')).toBe(true);
+        el.remove();
+    });
+
+    it('colours the dot and the line by the status sheet\'s tones, Extended away and Free to chat too (#91)', async () => {
+        const { transport, el } = await mounted();
+        for (const [, token] of transport.calls('account', 'list')) {
+            transport.deliver(['result', token!, ['ann@another.im']]);
+        }
+        await flush();
+        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await flush();
+        const css = [ChatListClass.styles].flat(Infinity as 1).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
+        // The status sheet's dot colour for a tone (chat-row-styles.ts presenceTones).
+        const sheet = [presenceTones.cssText].join('');
+        const rule = (text: string, selector: string, prop: string) => {
+            const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`(?:^|[},\\s])${esc}\\s*\\{[^}]*?${prop}:\\s*([^;]+);`).exec(text)?.[1]?.trim() ?? '';
+        };
+        for (const [show, tone, colour] of [
+            ['xa', 'xa', 'var(--presence-xa)'],
+            ['chat', 'free', 'var(--presence-chat)'],
+            ['away', 'busy', 'var(--warning)'],
+            ['dnd', 'bad', 'var(--negative)'],
+            ['available', 'good', 'var(--positive)'],
+        ] as const) {
+            transport.event('presence', 'Own', { acc: 'ann@another.im', show: show === 'available' ? '' : show, status: '' });
+            await flush();
+            await el.updateComplete;
+            const dot = el.shadowRoot!.querySelector('.me .state')!;
+            expect([show, [...dot.classList].filter((c) => c.startsWith('dot--'))]).toEqual([show, [`dot--${tone}`]]);
+            // The dot's class is the status sheet's own rule, in this list's styles.
+            expect(css).toContain(`.dot--${tone} {`);
+            expect(rule(sheet, `.dot--${tone}`, tone === 'xa' ? 'box-shadow' : 'background')).toContain(colour);
+            const line = el.shadowRoot!.querySelector('.heading .presence')!;
+            expect(line.classList.contains(`presence--${tone}`)).toBe(true);
+            expect([show, rule(css, `.presence.presence--${tone}`, 'color')]).toEqual([show, colour]);
+        }
         el.remove();
     });
 

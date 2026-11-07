@@ -355,13 +355,25 @@ export class AimContactInfo extends LitElement {
                 color: var(--positive);
             }
 
-            /* The words green as Online's; the dot has its lighter one (#73). */
+            /* The words in the dot's colour, as the status sheet's (#91). */
             .line.tone-free {
-                color: var(--positive);
+                color: var(--presence-chat);
             }
 
             .line.tone-recent {
                 color: var(--presence-recent, var(--positive));
+            }
+
+            .line.tone-busy {
+                color: var(--warning);
+            }
+
+            .line.tone-xa {
+                color: var(--presence-xa);
+            }
+
+            .line.tone-bad {
+                color: var(--negative);
             }
 
             .about {

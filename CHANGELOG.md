@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Status: your own dot on the chat list's header is coloured for
+  Extended away (the orange ring) and Free to chat (the lighter green) as
+  in Set status, instead of grey; the line under your name, a chat's
+  header and a contact's info say Extended away in its orange and Free to
+  chat in its green too, no longer in red (#91).
 - Settings: Expert settings' Log and Secret chats cards are one card,
   Experimental: "Telegram secret chats" (on by default; off, no secret
   chat is offered to a Telegram contact and libtacky takes none, at once),
