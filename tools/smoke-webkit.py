@@ -4930,6 +4930,42 @@ def contact_info_screens(theme):
     ]
 SCREENS += contact_info_screens('night') + contact_info_screens('day')
 
+# "Only devices with modern encryption" (the user, 2026-11-07): a chat's
+# OMEMO mode as one switch, on a room's details under Encryption
+# information and on a contact's page under the tiles, shown while the chat
+# is encrypted with OMEMO; on is `modern`, off `auto`. Desktop and phone,
+# Night and Day.
+MODERN_ROOM = f"{sheet('aim-muc-details')}.querySelector('.card.encryption .switch.modern-only')"
+MODERN_CI = f"{CI}.querySelector('.modern-only-card .switch.modern-only')"
+
+
+def modern_only_screens(theme):
+    sfx = '' if theme == 'night' else ' day'
+    out = []
+    for name, w in (('', 1100), ('phone ', 380)):
+        out.append((f'{name}room modern-only switch{sfx}', w, 760, [
+            "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+            ('the switch under Encryption information, off, with its words', f"(() => {{ const s = {MODERN_ROOM}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Messages go only to devices with OMEMO 2. Members') && r.getBoundingClientRect().top >= {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info').getBoundingClientRect().bottom - 1; }})()"),
+            ('the switch inside the card, nothing sideways', f"(() => {{ const c = {sheet('aim-muc-details')}.querySelector('.card.encryption').getBoundingClientRect(); const q = {MODERN_ROOM}.getBoundingClientRect(); const b = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return q.width === 40 && q.right <= c.right && q.left >= c.left && b.scrollWidth <= b.clientWidth + 1; }})()"),
+            f"{MODERN_ROOM}.click()",
+            ('on, and the room is modern', f"{MODERN_ROOM}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'tacky@conference.another.im') === 'modern'"),
+            f"{MODERN_ROOM}.click()",
+            ('off again, auto', f"{MODERN_ROOM}.getAttribute('aria-checked') === 'false' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'tacky@conference.another.im') === 'auto'"),
+        ], '', None, theme))
+        out.append((f'{name}contact modern-only switch{sfx}', w, 800, [
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            ('the switch on its own card between the tiles and the info, off, with its words', f"(() => {{ const s = {MODERN_CI}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Messages go only to devices with OMEMO 2. Their apps') && (() => {{ const c = s.closest('.card').getBoundingClientRect(); return c.top >= {CI}.querySelector('.tiles').getBoundingClientRect().bottom - 1 && c.bottom <= {CI}.querySelector('.card.info').getBoundingClientRect().top + 1; }})(); }})()"),
+            ('the switch inside the card', f"(() => {{ const c = {MODERN_CI}.closest('.card').getBoundingClientRect(); const q = {MODERN_CI}.getBoundingClientRect(); return q.width === 40 && q.right <= c.right && q.left >= c.left; }})()"),
+            f"{MODERN_CI}.click()",
+            ('on, and the chat is modern', f"{MODERN_CI}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'pavel@another.im') === 'modern'"),
+            f"{MODERN_CI}.click()",
+            ('off again, auto', f"{MODERN_CI}.getAttribute('aria-checked') === 'false' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'pavel@another.im') === 'auto'"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += modern_only_screens('night') + modern_only_screens('day')
+
 # One status per person (the user, 2026-10-27: "there is only one status
 # ... the pubsub announced one; maybe with some emoji"; libtacky 1.1.7's
 # status module): the Set status sheet with its emoji row, the line it sets
