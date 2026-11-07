@@ -524,6 +524,21 @@ export class ChatHistory {
                 if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
             }
+            case 'Deleted': {
+                // Rows deleted from this device (`message delete`): the ids
+                // named and the captions folded into them go at once, the
+                // rows around them staying where they are on screen.
+                const ids = new Set(Array.isArray(args.ids) ? args.ids.map((v) => str(v)) : []);
+                const messages = this.#state.messages.filter((m) => !(m.id && ids.has(m.id)));
+                if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
+                return;
+            }
+            case 'Cleared': {
+                // The chat's history cleared on this device (`message
+                // clear_history`, a secret chat's own): every row leaves it.
+                if (this.#state.messages.length) this.#patch({ messages: [] }, true);
+                return;
+            }
             case 'Expired': {
                 // A disappearing message's time is up (XEP-0466): the row is
                 // gone from the store, on every device, so here too, as for

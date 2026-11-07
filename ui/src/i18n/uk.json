@@ -2827,5 +2827,19 @@
     "The room sent no settings to change.": "Кімната не надіслала налаштувань для зміни.",
     "The room stays when the last person leaves. Off, it goes with them.": "Кімната лишається, коли йде остання людина. Якщо вимкнено — зникає разом з нею.",
     "Who can join": "Хто може увійти",
-    "Who sees real addresses": "Хто бачить справжні адреси"
+    "Who sees real addresses": "Хто бачить справжні адреси",
+    "Could not clear the history: {reason}": "Не вдалося очистити історію: {reason}",
+    "Could not delete: {reason}": "Не вдалося видалити: {reason}",
+    "Delete locally": "Видалити на цьому пристрої",
+    "Delete the message locally?": "Видалити повідомлення на цьому пристрої?",
+    "Delete {n} message locally?": {
+        "one": "Видалити {n} повідомлення на цьому пристрої?",
+        "few": "Видалити {n} повідомлення на цьому пристрої?",
+        "many": "Видалити {n} повідомлень на цьому пристрої?",
+        "other": "Видалити {n} повідомлення на цьому пристрої?"
+    },
+    "The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.": "Повідомлення видаляється з цього пристрою разом із його файлами. На сервері й у співрозмовника нічого не видаляється.",
+    "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.": "Повідомлення зникає з чату й лишається в архіві цього пристрою. На сервері й у співрозмовника нічого не видаляється.",
+    "The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.": "Повідомлення видаляються з цього пристрою разом із їхніми файлами. На сервері й у співрозмовника нічого не видаляється.",
+    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Повідомлення зникають з чату й лишаються в архіві цього пристрою. На сервері й у співрозмовника нічого не видаляється."
 }

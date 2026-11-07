@@ -2742,5 +2742,18 @@
     "The room sent no settings to change.": "La sala no envió ajustes que cambiar.",
     "The room stays when the last person leaves. Off, it goes with them.": "La sala sigue cuando se va la última persona. Desactivado, desaparece con ella.",
     "Who can join": "Quién puede entrar",
-    "Who sees real addresses": "Quién ve las direcciones reales"
+    "Who sees real addresses": "Quién ve las direcciones reales",
+    "Could not clear the history: {reason}": "No se pudo borrar el historial: {reason}",
+    "Could not delete: {reason}": "No se pudo eliminar: {reason}",
+    "Delete locally": "Eliminar en este dispositivo",
+    "Delete the message locally?": "¿Eliminar el mensaje en este dispositivo?",
+    "Delete {n} message locally?": {
+        "one": "¿Eliminar {n} mensaje en este dispositivo?",
+        "many": "¿Eliminar {n} mensajes en este dispositivo?",
+        "other": "¿Eliminar {n} mensajes en este dispositivo?"
+    },
+    "The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.": "El mensaje se elimina de este dispositivo junto con sus archivos. No se elimina nada en el servidor ni para la otra parte.",
+    "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.": "El mensaje sale de este chat y se queda en el archivo de este dispositivo. No se elimina nada en el servidor ni para la otra parte.",
+    "The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.": "Los mensajes se eliminan de este dispositivo junto con sus archivos. No se elimina nada en el servidor ni para la otra parte.",
+    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Los mensajes salen de este chat y se quedan en el archivo de este dispositivo. No se elimina nada en el servidor ni para la otra parte."
 }

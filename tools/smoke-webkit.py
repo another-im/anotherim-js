@@ -3616,7 +3616,7 @@ def call_bubble_screen(theme, kind, w):
         f"{CALL_ROOT}[2].querySelector('.back').click(); {CALL_ROOT}[3].querySelector('.back').click(); window.removeEventListener('start-call', window.__ring, true)",
         ('the camera rings Pavel back on video, the phone with audio', "JSON.stringify(window.__rang) === JSON.stringify([{ jid: 'pavel@another.im', video: true }, { jid: 'pavel@another.im', video: false }]) && Object.keys(anotherim.store.state.calls).length === 0"),
         f"(() => {{ const b = {CALL_ROOT}[1].querySelector('.bubble').getBoundingClientRect(); {CALL_ROOT}[1].querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 20, clientY: b.top + 10 }})); }})()",
-        ('a right-click opens its menu: Copy, and no reactions', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Copy' && {OVERLAYS}.querySelectorAll('.quick button').length === 0 && anotherim.store.feature('selection').count === 0"),
+        ('a right-click opens its menu: Copy and Delete locally, and no reactions', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Copy,Delete locally' && {OVERLAYS}.querySelectorAll('.quick button').length === 0 && anotherim.store.feature('selection').count === 0"),
         "anotherim.store.ui.closeMenu()",
         ('the menu closed', f"!{OVERLAYS}.querySelector('.menu')"),
     ], '', None, theme)
@@ -5066,6 +5066,86 @@ def typing_screens(theme):
 
 
 SCREENS += typing_screens('night') + typing_screens('day')
+
+
+# Clear history… and Delete locally (the user, 2026-11-07: "please add clear
+# local history with confirmation and even possibility to delete single
+# local message - or multi selected"): each asks first, a danger button
+# beside Cancel, in the words of the "Keep message history" setting; Delete
+# locally from a bubble's menu (one) and from the selection header (the
+# count), Clear history… from the chat list's row menu with the setting off.
+LD_DLG = f"{OVERLAYS}.querySelector('.dialog')"
+LD_ITEM = "[...{o}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === '{label}')"
+LD_SHOWS = ("(() => {{ const d = " + LD_DLG + "; if (!d) return false; const r = d.getBoundingClientRect(); "
+            "return d.querySelector('h2').textContent.trim() === {title!r} && d.querySelector('p').textContent.trim() === {text!r} "
+            "&& d.querySelector('button[type=submit]').classList.contains('btn--danger') && d.querySelector('button[type=submit]').textContent.trim() === {confirm!r} "
+            "&& !!d.querySelector('.cancel') && r.right <= innerWidth && r.left >= 0 "
+            "&& [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()")
+LD_CANCEL = f"{OVERLAYS}.querySelector('.dialog .cancel').click()"
+LD_OK = f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()"
+LD_KEEP_ONE = "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side."
+LD_KEEP_MANY = "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side."
+LD_GONE_MANY = 'The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.'
+
+
+def local_delete_screens(theme, w=1100):
+    phone = ' phone' if w < 600 else ''
+    return [
+        (f'delete locally{phone} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            "window.__ldRows = " + ROWS + ".length",
+            MENU_ON_LAST,
+            "",
+            ('the bubble menu has Delete locally', f"!!{LD_ITEM.format(o=OVERLAYS, label='Delete locally')}"),
+            f"{LD_ITEM.format(o=OVERLAYS, label='Delete locally')}.click()",
+            "",
+            ('it asks first, in the singular, the archive\'s words, a danger Delete beside Cancel, all inside the box',
+             LD_SHOWS.format(title='Delete the message locally?', text=LD_KEEP_ONE, confirm='Delete')),
+            LD_CANCEL,
+            "",
+            ('Cancel deleted nothing', f"!{LD_DLG} && {ROWS}.length === window.__ldRows"),
+            MENU_ON_LAST,
+            "",
+            f"{LD_ITEM.format(o=OVERLAYS, label='Delete locally')}.click()",
+            "",
+            LD_OK,
+            "",
+            ('Delete took the row away', f"!{LD_DLG} && {ROWS}.length === window.__ldRows - 1"),
+            f"(() => {{ const rows = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text'); const sel = anotherim.store.feature('selection'); sel.toggle(rows.at(-1).message); sel.toggle(rows.at(-2).message); }})()",
+            "",
+            ('the selection header has Delete locally', f"!!{CHAT}.querySelector('header button.tool[title=\"Delete locally\"]')"),
+            f"{CHAT}.querySelector('header button.tool[title=\"Delete locally\"]').click()",
+            "",
+            ('it asks for the two, in the plural', LD_SHOWS.format(title='Delete 2 messages locally?', text=LD_KEEP_MANY, confirm='Delete')),
+            LD_CANCEL,
+            "",
+            ('and Cancel left the rows', f"!{LD_DLG} && {ROWS}.length === window.__ldRows - 1"),
+        ], '', None, theme),
+        (f'clear history{phone} {theme}', w, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.store.closeChat()",
+            "anotherim.store.settings.set('preserve_history', '0')",
+            "",
+            f"{LIST}.querySelector(`li[data-jid='pavel@another.im'] button.row`).dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 200}}))",
+            "",
+            ('the row menu has Clear history…', f"!!{LD_ITEM.format(o=OVERLAYS, label='Clear history…')}"),
+            f"{LD_ITEM.format(o=OVERLAYS, label='Clear history…')}.click()",
+            "",
+            ('it asks first, the deleted-with-files words, a danger Clear beside Cancel, all inside the box',
+             LD_SHOWS.format(title='Clear the history?', text=LD_GONE_MANY, confirm='Clear')),
+            LD_OK,
+            "",
+            OPEN_PAVEL,
+            "",
+            ('Clear emptied the chat', f"!{LD_DLG} && {ROWS}.length === 0"),
+            "anotherim.store.settings.set('preserve_history', '1')",
+        ], '', None, theme),
+    ]
+
+
+SCREENS += [s for _t in ('night', 'day') for _w in (1100, 380) for s in local_delete_screens(_t, _w)]
 
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,

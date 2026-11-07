@@ -6,6 +6,7 @@ import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
@@ -2619,9 +2620,9 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * "%n selected", and what can be done to them: Copy for any number,
-     * the rest for exactly one -- there is no answering two messages at
-     * once. Edit and Delete under the same folds as the bubble menu's, so a
+     * "%n selected", and what can be done to them: Copy, Forward and
+     * Delete locally for any number, the rest for exactly one -- there is
+     * no answering two messages at once. Edit and Delete under the same folds as the bubble menu's, so a
      * long press reaches both without it. Every action ends the selection
      * that offered it.
      */
@@ -2644,6 +2645,13 @@ export class AimChatView extends LitElement {
             ${lone && canEdit(lone) ? button(t('Edit'), 'edit', act((m) => drafts(store).edit(this.acc, chat.jid, m))) : nothing}
             ${lone && canDelete(lone, chat)
                 ? button(t('Delete'), 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
+                : nothing}
+            ${sel.rows.some(deletableLocally)
+                ? button(t('Delete locally'), 'trash', () => {
+                      const picks = sel.rows.map((message) => ({ chat: chat.jid, message }));
+                      sel.clear();
+                      void deleteLocally(store, this.acc, picks);
+                  })
                 : nothing}
             ${lone && canRetry(lone) && !uploadGone(this.goneFiles, lone) ? button(t('Retry'), 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
             ${lone && canResendPlain(lone)
