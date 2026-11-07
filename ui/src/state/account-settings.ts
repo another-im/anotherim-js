@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
+import { fromBase64 } from '../protocol/bytes.js';
 import { DIRECT, routeOf, sameRoute, type Route } from './route.js';
 import type { AccountsState } from './accounts.js';
 
@@ -411,39 +412,122 @@ export function accountSettings(store: Store, acc: string): AccountSettings {
 export const AVATAR_EDGE = 128;
 
 /**
+ * The most bytes one rendition of our avatar may have: libtacky 1.2.1's
+ * `avatar publish` refuses a PNG or other image over 72 KiB
+ * ({TACKY AVATAR TOO_LARGE}), so its data item stays under 100 KiB as modern
+ * XMPP asks. Fitting is ours: every publish path scales or compresses first.
+ */
+export const AVATAR_MAX_BYTES = 73_728;
+
+/** The PNG's edges, largest first; the first whose PNG fits is published. */
+const PNG_EDGES = [AVATAR_EDGE, 96, 64, 48];
+
+/** A JPEG's longest edge and quality, tried in turn until one fits. */
+const JPEG_STEPS: ReadonlyArray<readonly [number, number]> = [
+    [512, 0.85],
+    [512, 0.7],
+    [384, 0.7],
+    [256, 0.7],
+    [256, 0.5],
+    [192, 0.5],
+    [128, 0.5],
+];
+
+/** How many bytes a base64 text decodes to. */
+export function base64Bytes(b64: string): number {
+    const text = b64.replace(/\s/g, '');
+    const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+    return Math.floor((text.length * 3) / 4) - pad;
+}
+
+/**
  * Centre-crop to a square, scale to 128x128 and encode as PNG: what
- * `QImageAvatarEncoder` does, on a canvas. Rejects with a reason fit for the
- * status line when the file is not a picture the browser can decode.
+ * `QImageAvatarEncoder` does, on a canvas. A PNG over `AVATAR_MAX_BYTES` (a
+ * noisy photo can come close at 128) is made again at 96, 64 and 48 until
+ * one fits. Rejects with a reason fit for the status line when the file is
+ * not a picture the browser can decode.
  *
  * `createImageBitmap` honours EXIF orientation where it is supported
  * (`imageOrientation: 'from-image'`, the default), so a phone photo does not
  * publish sideways -- the job `setAutoTransform(true)` does in Qt.
  */
 export async function encodeAvatar(file: Blob): Promise<{ data: string; width: number; height: number }> {
+    const source = await decodeOrRefuse(file);
+    try {
+        const w = source.width;
+        const h = source.height;
+        const side = Math.min(w, h);
+        for (const edge of PNG_EDGES) {
+            // Crop first, so scaling never stretches the face.
+            const data = draw(source, [(w - side) / 2, (h - side) / 2, side, side], edge, edge, 'image/png');
+            if (base64Bytes(data) <= AVATAR_MAX_BYTES) return { data, width: edge, height: edge };
+        }
+        throw new Error(t('The picture is too large to publish'));
+    } finally {
+        if ('close' in source) source.close();
+    }
+}
+
+/**
+ * A picture given as base64 bytes and their type, made to fit
+ * `AVATAR_MAX_BYTES`: as it is when it does; a PNG as `encodeAvatar` makes
+ * one; anything else as a JPEG, its shape kept, its longest edge and quality
+ * lowered stepwise (`JPEG_STEPS`) until it fits, never scaled up.
+ */
+export async function fitAvatarImage(data: string, type: string): Promise<{ data: string; type: string }> {
+    if (base64Bytes(data) <= AVATAR_MAX_BYTES) return { data, type };
+    const blob = new Blob([fromBase64(data)], { type });
+    if (type === 'image/png') return { data: (await encodeAvatar(blob)).data, type };
+    const source = await decodeOrRefuse(blob);
+    try {
+        const w = source.width;
+        const h = source.height;
+        for (const [longest, quality] of JPEG_STEPS) {
+            const k = Math.min(1, longest / Math.max(w, h));
+            const out = draw(source, [0, 0, w, h], Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), 'image/jpeg', quality);
+            if (base64Bytes(out) <= AVATAR_MAX_BYTES) return { data: out, type: 'image/jpeg' };
+        }
+        throw new Error(t('The picture is too large to publish'));
+    } finally {
+        if ('close' in source) source.close();
+    }
+}
+
+async function decodeOrRefuse(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
     let source: ImageBitmap | HTMLImageElement;
     try {
         source = await decode(file);
     } catch {
         throw new Error('Unsupported image format');
     }
-    const w = source.width;
-    const h = source.height;
-    if (!w || !h) throw new Error('Unsupported image format');
-    const side = Math.min(w, h);
+    if (!source.width || !source.height) {
+        if ('close' in source) source.close();
+        throw new Error('Unsupported image format');
+    }
+    return source;
+}
+
+/** One rendition on a canvas of `width` x `height`, as base64. */
+function draw(
+    source: ImageBitmap | HTMLImageElement,
+    crop: readonly [number, number, number, number],
+    width: number,
+    height: number,
+    mime: 'image/png' | 'image/jpeg',
+    quality?: number,
+): string {
     const canvas = document.createElement('canvas');
-    canvas.width = AVATAR_EDGE;
-    canvas.height = AVATAR_EDGE;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not encode the picture');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    // Crop first, so scaling never stretches the face.
-    ctx.drawImage(source, (w - side) / 2, (h - side) / 2, side, side, 0, 0, AVATAR_EDGE, AVATAR_EDGE);
-    if ('close' in source) source.close();
-    const url = canvas.toDataURL('image/png');
+    ctx.drawImage(source, crop[0], crop[1], crop[2], crop[3], 0, 0, width, height);
+    const url = canvas.toDataURL(mime, quality);
     const data = url.slice(url.indexOf(',') + 1);
-    if (!url.startsWith('data:image/png') || !data) throw new Error('Could not encode the picture');
-    return { data, width: AVATAR_EDGE, height: AVATAR_EDGE };
+    if (!url.startsWith(`data:${mime}`) || !data) throw new Error('Could not encode the picture');
+    return data;
 }
 
 /**

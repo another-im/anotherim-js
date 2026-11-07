@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { encodeAvatar } from './account-settings.js';
+import { AVATAR_MAX_BYTES, base64Bytes, encodeAvatar, fitAvatarImage } from './account-settings.js';
 import { t } from '../i18n/index.js';
 import type { SsoProfile } from './sso.js';
 import { Observable, errorText } from './observable.js';
@@ -35,9 +35,17 @@ const toPngByCanvas: ToPng = async (data, type) => {
     return (await encodeAvatar(new Blob([bytes], { type }))).data;
 };
 
+/**
+ * A picture given as base64 bytes and their type, made to fit
+ * `AVATAR_MAX_BYTES` (libtacky refuses a larger rendition): the broker's
+ * photo can be any size.
+ */
+export type FitPhoto = (data: string, type: string) => Promise<{ data: string; type: string }>;
+
 export class ProfileSetup extends Observable {
     #store: Store;
     #toPng: ToPng;
+    #fit: FitPhoto;
     #acc = '';
     #displayName = '';
     #given = '';
@@ -53,10 +61,11 @@ export class ProfileSetup extends Observable {
     #run = 0;
     #offered = new Set<(acc: string) => void>();
 
-    constructor(store: Store, toPng: ToPng = toPngByCanvas) {
+    constructor(store: Store, toPng: ToPng = toPngByCanvas, fit: FitPhoto = fitAvatarImage) {
         super();
         this.#store = store;
         this.#toPng = toPng;
+        this.#fit = fit;
     }
 
     get account(): string {
@@ -220,14 +229,18 @@ export class ProfileSetup extends Observable {
         if (name) work.push(api.request('nick', 'publish', { acc, nick: name }));
         if (this.#photo) {
             // tacky declares `data` base64 and decodes it.
-            const data = this.#photo;
-            const type = this.#photoType || 'image/jpeg';
-            // The broker's picture is kept as it came, with a PNG beside it
-            // when it is not one (tacky refuses the publish without).
-            const args =
-                type === 'image/png'
-                    ? Promise.resolve({ acc, data, type })
-                    : this.#toPng(data, type).then((png) => ({ acc, data, type, png }));
+            const photo = this.#photo;
+            const photoType = this.#photoType || 'image/jpeg';
+            // The broker's picture is kept as it came when it fits, else made
+            // smaller (libtacky refuses a rendition over 72 KiB), with a PNG
+            // beside it when it is not one (tacky refuses the publish without).
+            const fitted =
+                base64Bytes(photo) <= AVATAR_MAX_BYTES
+                    ? Promise.resolve({ data: photo, type: photoType })
+                    : this.#fit(photo, photoType);
+            const args = fitted.then(({ data, type }) =>
+                type === 'image/png' ? { acc, data, type } : this.#toPng(data, type).then((png) => ({ acc, data, type, png })),
+            );
             work.push(args.then((a) => api.request('avatar', 'publish', a)));
         }
         this.#pending = work.length;

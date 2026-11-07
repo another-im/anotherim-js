@@ -1855,6 +1855,7 @@
   "The password this app signs in with. Changing it here does not change it on the server.": "",
   "The passwords do not match.": "",
   "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "",
+  "The picture is too large to publish": "",
   "The picture is too large to show.": "",
   "The program this starts at login was moved or removed. Turn it off and on again to start this copy.": "",
   "The proxy was refused": "",

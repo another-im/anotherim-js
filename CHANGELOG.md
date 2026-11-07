@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Profile picture: a picture is made small enough before it is
+  published (libtacky 1.2.1 refuses one over 72 KiB): the PNG at a
+  smaller size when it must be, and a large sign-in photo as a smaller
+  JPEG. If it still cannot fit, "The picture is too large to publish".
 - Account: "Change password…" in a new "Password on the server" card
   changes the account's password at the server, with the current
   password and the new one typed twice; the server's refusal is shown,

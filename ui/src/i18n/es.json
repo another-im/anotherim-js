@@ -1633,6 +1633,7 @@
     "The password this app signs in with. Changing it here does not change it on the server.": "La contraseña con la que entra esta aplicación. Cambiarla aquí no la cambia en el servidor.",
     "The passwords do not match.": "Las contraseñas no coinciden.",
     "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "El directorio de personas es una lista en tu servidor de las personas que eligieron que se las pueda encontrar por nombre, número de teléfono o código personal. {domain} no tiene ninguno, pero puedes añadir a cualquiera por su dirección.",
+    "The picture is too large to publish": "La imagen es demasiado grande para publicarla",
     "The picture is too large to show.": "La imagen es demasiado grande para mostrarla.",
     "The program this starts at login was moved or removed. Turn it off and on again to start this copy.": "El programa que esto inicia al entrar se movió o se eliminó. Desactívalo y vuelve a activarlo para iniciar esta copia.",
     "The proxy was refused": "El proxy fue rechazado",

@@ -1659,6 +1659,7 @@
     "The password this app signs in with. Changing it here does not change it on the server.": "Пароль, с которым входит это приложение. Изменение здесь не меняет его на сервере.",
     "The passwords do not match.": "Пароли не совпадают.",
     "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Каталог людей — это список на вашем сервере тех, кто решил, что его можно найти по имени, номеру телефона или личному коду. У {domain} его нет, но вы всё равно можете добавить любого по адресу.",
+    "The picture is too large to publish": "Изображение слишком большое для публикации",
     "The picture is too large to show.": "Картинка слишком большая для показа.",
     "The program this starts at login was moved or removed. Turn it off and on again to start this copy.": "Программа, которую это запускает при входе, перемещена или удалена. Выключите и снова включите, чтобы запускать эту копию.",
     "The proxy was refused": "Прокси отказал",
