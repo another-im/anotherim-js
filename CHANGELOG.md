@@ -8,101 +8,61 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Chats: reactions are drawn inside the bubble, under the words, the
-  picture or the caption, as Telegram draws them: each emoji on a round
-  pill of its own with how many reacted, yours filled with the accent.
-  The pills wrap onto more rows, and the time sits at the bubble's
-  bottom corner on their last row when there is room. A tap on a pill
-  still adds or takes back your reaction.
-- Encryption: a room's details and a contact's info have a new switch,
-  "Only devices with modern encryption", while the chat is encrypted
-  with OMEMO. On, messages go only to devices with OMEMO 2, and devices
-  with only the old OMEMO cannot read them; off, the chat speaks both as
-  before. It is greyed while the account is offline, and a refusal is
-  shown with the switch put back.
-- Privacy: "Keep metadata for legacy clients", on by default: for
-  devices with only the old OMEMO, a file's name, size and type are sent
-  unencrypted, and servers may read them; off, files arrive unnamed on
-  those devices (libtacky 1.2.1's legacy_file_metadata).
-- My profile: "Who sees my profile" is one choice of three, Contacts
-  only, Picture and nickname public, or Everyone, sent at once and
-  greyed while the account is offline. It replaces the profile editor's
-  "Who can see this" (Contacts, Everyone), where a line now says what
-  was chosen; saving the editor keeps the choice.
-- Profile picture: a picture is made small enough before it is
-  published (libtacky 1.2.1 refuses one over 72 KiB): the PNG at a
-  smaller size when it must be, and a large sign-in photo as a smaller
-  JPEG. If it still cannot fit, "The picture is too large to publish".
+## 0.8.0-rc7 — 2026-11-08
+
+Built on libtacky 1.2.1.
+
+- Encryption: "Only devices with modern encryption", a switch on a
+  room's details and a contact's info while the chat is encrypted with
+  OMEMO: on, messages go only to devices with OMEMO 2; off, the chat
+  speaks both as before.
+- Privacy: "Keep metadata for legacy clients", on by default: devices
+  with only the old OMEMO get a file's name, size and type unencrypted;
+  off, files arrive unnamed there.
+- My profile: "Who sees my profile", one choice of Contacts only,
+  Picture and nickname public, or Everyone, in place of the profile
+  editor's "Who can see this" (Contacts, Everyone).
+- Profile picture: made small enough to publish (libtacky 1.2.1 refuses
+  one over 72 KiB); "The picture is too large to publish" when it
+  cannot fit.
 - Account: "Change password…" in a new "Password on the server" card
-  changes the account's password at the server, with the current
-  password and the new one typed twice; the server's refusal is shown,
-  and on success the app keeps the new password. The Password field
-  above it is now "Stored password", with a line saying it only changes
-  what the app signs in with (#94).
-- Chats: with messages picked, a right click on the empty space between
-  them opens a menu with the Selected bar's actions: Copy, Forward…,
-  the rest as the bar has them, and Clear selection (#93).
-- Status: your own dot on the chat list's header is coloured for
-  Extended away (the orange ring) and Free to chat (the lighter green) as
-  in Set status, instead of grey; the line under your name, a chat's
-  header and a contact's info say Extended away in its orange and Free to
-  chat in its green too, no longer in red (#91).
-- Settings: Expert settings' Log and Secret chats cards are one card,
-  Experimental: "Telegram secret chats" (on by default; off, no secret
-  chat is offered to a Telegram contact and libtacky takes none, at once),
-  "Matrix E2E encryption" (off by default; it arrives with libtacky 1.3
-  and needs a Matrix gateway on your server), "Allow foreign E2EE in
-  XMPP" (was "Allow MTProto secret chats with XMPP contacts", off by
-  default), then the log's rows as they were.
-- Linux: Copy image (on a message's menu and in the picture viewer) no
-  longer freezes the app for seconds on a photo. The picture goes onto
-  the clipboard through the app itself, as on macOS: as it is (a JPEG
-  stays a JPEG, a GIF keeps its frames) and as a PNG, made in the
-  background.
-- Experimental: Matrix end-to-end encryption through a gateway, off unless
-  switched on in Settings.
-- Chats: "Clear history…" on a chat's row menu and its header menu, and
-  "Delete locally" on a message's menu and on the bar of selected
-  messages, take messages off this device alone, after asking: with
-  "Keep message history" on they move to this device's archive, off they
-  are deleted with their files; nothing is deleted on the server or for
-  the other side. A message deleted locally does not come back with the
-  next sync. Secret chats keep their own verbs. Needs libtacky's
-  `message delete`; until the pinned libtacky has it, Delete locally is
-  refused with its reason.
-- Chat list: a message that starts a code block no longer shows its ```
-  line in the row's preview; the code's own words do.
-- Contact menu: the inactive "Start secret chat" entry says "Not available"
-  under its name instead of a sentence about what they cannot take; the
-  long press still explains each kind.
-- Builds: `make <goal> XML_LOG=1` makes a test desktop build that writes
-  every account's XML console to the file `ANOTHERIM_XML_LOG` names
-  (Sergei Poljanski's interop patches); released builds do not have it.
-- Chats: with messages from strangers off, someone not in your contacts
-  who writes to you is no longer lost without a trace: the chat list
-  shows "<name> wrote to you", with Add contact and Dismiss (#85).
-- Rooms: in Room details, "You in this room" keeps a long nick inside
-  the card: the nick ends in "…" and the role and affiliation chips,
-  whole, go to the line under it instead of past the pane's edge.
+  changes the password at the server; the Password field above it is
+  now "Stored password" (#94).
 - Sign-in: a refused first sign-in stays on the sign-in screen with its
-  error, instead of flashing the chats and coming back with no message.
-- Sign-in: the Provider screen's "Use this provider" comes back up when
-  Advanced settings fold or Connect goes back to Directly, instead of
-  staying where the open fields had pushed it (the Linux app's WebKit).
-- Media viewer: Full screen over a playing video in a chat goes on
-  from the same moment, and the bubble's player stops, instead of a
-  second playback from the start under the first (#87); closing the
-  viewer leaves the bubble's player paused where the viewer was.
-- Badges: a contact on another network (Telegram, Matrix, …) has their
-  presence dot back at the bottom right of their picture, as everyone
-  else, and the network's badge moves from that corner to the top left;
-  in the chat list, the pickers, the Contacts window and a room's members.
-  The Forward / Share / New chat picker, the Contacts window and a room's
-  members draw the chat list's own dot: idle, last-known and Telegram
-  contacts now read the same in all of them.
-- Telegram contacts: "Last seen …" is coloured by the presence the
-  gateway sends, away amber and extended away orange, in the chat list,
-  the chat header and on the contact's page, where it was always grey.
+  error (#89); the Provider screen's "Use this provider" comes back up
+  when the fields above it fold (#90).
+- Status: Extended away and Free to chat in their own colours on the
+  chat list's header dot, the line under your name, a chat's header and
+  a contact's info, as in Set status (#91).
+- Chats: reactions sit inside the bubble as chips, one per emoji with
+  its count, yours filled; a tap still adds or takes back yours.
+- Chats: with messages picked, a right click on the empty space opens
+  the Selected bar's actions (#93); "Clear history…" and "Delete
+  locally" take messages off this device alone, after asking; a
+  stranger's message dropped with messages from strangers off shows in
+  the chat list with Add contact and Dismiss (#85); a code block's
+  fence lines no longer show in the row's preview.
+- Media viewer: Full screen over a playing video goes on from the same
+  moment and the bubble's player stops, one playback (#87).
+- Badges: a contact on another network has the presence dot back at
+  the bottom right and the network's badge at the top left; Telegram's
+  "Last seen …" is coloured by presence.
+- Rooms: "You in this room" keeps a long nick inside its card; the
+  inactive "Start secret chat" says "Not available".
+- Settings: Expert settings' Log and Secret chats cards are one card,
+  Experimental: "Telegram secret chats" (on), "Matrix E2E encryption"
+  (off; arrives with libtacky 1.3), "Allow foreign E2EE in XMPP" (was
+  "Allow MTProto secret chats with XMPP contacts", off).
+- Linux: Copy image no longer freezes the app for seconds on a photo.
+- Builds: `make <goal> XML_LOG=1` makes a test desktop build with an
+  XML console log; released builds do not have it.
+- From libtacky 1.2.1: a bounced message clears its failure when the
+  peer's receipt comes (#20); rooms without a bookmark name take their
+  disco#info name (#21); in a chat on OMEMO, call invites and answers go
+  inside the OMEMO 2 envelope and meetings are refused where nothing can
+  read them; the interop issue's security and correctness fixes; a
+  Matrix send no longer goes twice after a catch-up, a message MongooseIM
+  archives twice shows once, and bookmark writes of a room land in order.
 
 ## 0.8.0-rc6 — 2026-11-07
 

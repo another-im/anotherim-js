@@ -42,6 +42,22 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc7" date="2026-11-08" type="development">
+      <description>
+        <p>
+          The seventh release candidate of another.im 0.8, built on libtacky
+          1.2.1. A switch for modern-only encryption per chat; Keep metadata
+          for legacy clients in Privacy; Who sees my profile; profile
+          pictures fitted to 72 KiB; the account's password changed at the
+          server; reactions as chips inside the bubble; status colours as in Set status; a menu for picked
+          messages; one playback for a full-screen video; local delete and
+          Clear history; one Experimental settings card; Copy image on
+          Linux without a freeze. From libtacky: OMEMO 2 call invites,
+          interop fixes, no Matrix or MongooseIM duplicates, ordered
+          bookmark writes.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc6" date="2026-11-07" type="development">
       <description>
         <p>
