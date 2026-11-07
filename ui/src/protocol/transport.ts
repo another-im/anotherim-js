@@ -135,7 +135,9 @@ export interface TransportFiles {
      * Put a picture, its bytes as they are and their type, on the host's
      * clipboard: the desktop shell's `clipboard_put_image`, which does it
      * on macOS (the bytes, a PNG and a TIFF), where the webview's own
-     * clipboard takes no picture, and rejects elsewhere.
+     * clipboard takes no picture, and on Linux (the bytes and a PNG), where
+     * the webview's holds the page while it re-encodes the picture; it
+     * rejects elsewhere.
      */
     putClipboardImage?(bytes: Uint8Array, mime: string): Promise<void>;
     /**
