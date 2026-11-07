@@ -289,7 +289,7 @@ export type CallsStatus = {
     /** media backends: name -> open, available or loadable. */
     backends: Record<string, string>;
     media: MediaStatus;
-    /** Since 1.2.0-beta4: calls share a screen here (set_video source screen): the in-process webrtc backend on desktop Linux, through xdg-desktop-portal and PipeWire. 0 on the page's backend (it shares its own), Android, Windows and macOS. */
+    /** Since 1.2.0: calls share a screen here (set_video source screen): the in-process webrtc backend on desktop Linux, through xdg-desktop-portal and PipeWire. 0 on the page's backend (it shares its own), Android, Windows and macOS. */
     screen?: boolean;
 };
 
@@ -331,7 +331,7 @@ export type CertificateTrust = {
     /** The exception has ended. */
     expired: boolean;
     host: string;
-    /** Since 1.2.0-rc3: the SHA-256 (AB:CD:...) of the one certificate the exception accepts, empty when there is none. An exception stored before 1.2.0-rc3 names none and reads as expired. */
+    /** Since 1.2.0: the SHA-256 (AB:CD:...) of the one certificate the exception accepts, empty when there is none. An exception stored before 1.2.0-rc3 names none and reads as expired. */
     ignore_sha256: string;
     /** The end of the exception, 0 when there is none. */
     ignore_until: TimestampS;
@@ -350,11 +350,11 @@ export type ChatEntry = {
     /** `subscribe` while our own request is unanswered. */
     ask?: string;
     autojoin: boolean;
-    /** Since 1.2.0-beta5. A 1:1 chat whose contact is a bot: its disco identity (through the XEP-0115 caps of a device online, or a disco#info answer of theirs) has category `client` type `bot`, on any server, a gateway's users among them. Learnt lazily and kept in the account's store, so a restart has it before any answer; a later answer that says otherwise changes it and the row is said again. False for a room, a room PM, a secret chat and a contact not (yet) known to be a bot. */
+    /** Since 1.2.0. A 1:1 chat whose contact is a bot: its disco identity (through the XEP-0115 caps of a device online, or a disco#info answer of theirs) has category `client` type `bot`, on any server, a gateway's users among them. Learnt lazily and kept in the account's store, so a restart has it before any answer; a later answer that says otherwise changes it and the row is said again. False for a room, a room PM, a secret chat and a contact not (yet) known to be a bot. */
     bot?: boolean;
     /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`tacky_caps`), or the chat is a Matrix user's through a gateway that carries calls (urn:tacky:matrix-e2e:0#calls, since 1.2.0). */
     callable?: boolean;
-    /** Since 1.2.0-beta5. A room (kind `muc`) that is a broadcast channel: its disco#info carries a `urn:tacky:room:1` form whose `kind` is `channel` (a gateway's Telegram channel). Learnt from the room's disco#info and kept in the account's store, so a restart has it before the room answers again; a later answer that says otherwise changes it and the row is said again. False for every other room (a group, supergroup, forum or gigagroup, and a plain XEP-0045 room) and for every 1:1 chat. */
+    /** Since 1.2.0. A room (kind `muc`) that is a broadcast channel: its disco#info carries a `urn:tacky:room:1` form whose `kind` is `channel` (a gateway's Telegram channel). Learnt from the room's disco#info and kept in the account's store, so a restart has it before the room answers again; a later answer that says otherwise changes it and the row is said again. False for every other room (a group, supergroup, forum or gigagroup, and a plain XEP-0045 room) and for every 1:1 chat. */
     channel?: boolean;
     /** Whether the user closed the chat (`chatlist close`): the row stays -- a contact is still a contact, a room's bookmark still there -- but a front end leaves it out of its conversations until a new message or `chatlist reopen` clears it. */
     closed?: boolean;
@@ -394,7 +394,7 @@ export type ChatEntry = {
     /** Since 1.2.0. A kind `mtproto` row: the user marked the key compared with the peer (`mtproto verify`); a new chat is unverified. */
     mtproto_verified?: boolean;
     muted_until?: string;
-    /** The room's bookmark name; for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
+    /** The room's bookmark name, else (since 1.2.1) the name the room's disco#info identity gives, kept across restarts (a bookmark `accept_invite` or `bookmarks join` wrote names none); for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
     name?: string;
     /** Since 1.1.3, for a person's row: what `name` comes from, `roster` (the user's own name for the contact), `pep` (the nick the person publishes) or `carried` (the nick a stranger's own message or subscribe carried, which nobody vouched for: show the address beside it); '' for a room's, a PM's or no name. A carried nick arrives with control and invisible format characters (bidi overrides, zero-width) taken out. */
     name_source?: string;
@@ -425,7 +425,7 @@ export type ChatEntry = {
     room?: Jid;
     /** Rooms only: the stanza error condition the join failed with (`registration-required`, `forbidden`, `conflict`, `not-authorized`, `service-unavailable`, `item-not-found`, `remote-server-not-found`, `remote-server-timeout` when the room never answered, `jid-malformed`, `gone`, ...), for a host that words the reason itself; "" unless room_state is `error` (since 1.0.1). */
     room_error?: string;
-    /** A MUC PM's (`pm`): the room's bookmark name, `""` for a room without one (a front end falls back to the room's address); absent on other rows. */
+    /** A MUC PM's (`pm`): the room's bookmark name, else (since 1.2.1) the name its disco#info identity gives, `""` for a room with neither (a front end falls back to the room's address); absent on other rows. */
     room_name?: string;
     /** Rooms only: room_error in English words, "" unless room_state is `error`. */
     room_reason?: string;
@@ -789,7 +789,7 @@ export type GroupcallState = {
 export type GroupcallStateParticipant = {
     /** Since 1.0.7. With `omemo`, the OMEMO device that sealed their fingerprint (calls <Security> device); null with `none`. */
     device?: number;
-    /** Since 1.0.7. The leg's verdict, as its calls <Encryption> and <Security> say it: `omemo` once their DTLS fingerprint came sealed with OMEMO and was opened (both of us announced a device in the call's presence), `failed` when the leg failed closed on its seal (a sealed fingerprint that would not open, or one sealed or plain against what was announced; with `leg` failed, and not dialled again), else `none`. Absent until the leg's <Security> (or <Encryption>) came, and with no leg. */
+    /** Since 1.0.7. The leg's verdict, as its calls <Encryption> and <Security> say it: `omemo` once their DTLS fingerprint came sealed with OMEMO and was opened (both of us announced a device in the call's presence), `failed` when the leg failed closed on its seal (a sealed fingerprint that would not open, or one sealed or plain against what was announced; with `leg` failed, and not dialled again; since 1.2.0 not for a seal only our own broken OMEMO session could not read, which heals: that leg is dialled again), else `none`. Absent until the leg's <Security> (or <Encryption>) came, and with no leg. */
     encryption?: string;
     /** Since 1.0.7. With `omemo`, that device's identity fingerprint, for the badge (calls <Security> fingerprint); `""` with `none`. */
     fingerprint?: string;
@@ -1152,7 +1152,7 @@ export type Mention = {
     occupant_id?: string;
     /** Since 1.0.5 (XEP-0513): for kind `role`, the room role named: `moderator`, `participant` or `visitor` (#moderators, #participants, #visitors). Affiliation, hat, space and server groups are not read. */
     role?: string;
-    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; for a group, the room's xmpp:room@service. On an explicit mention received it is the occupant the occupant id or JID names where that occupant is in the room, else the JID; "" when neither is known (an occupant id of someone not in the room). `message send` takes it required for a person, optional for a group. The uri is xmpp: and the JID as it is, a nick's spaces, '#', '%' and letters unencoded; since 1.2.0-beta3 a reference goes out percent-encoded as RFC 5122 says and one received is decoded (an undecodable one taken as it is; one decoding to a '?', which a JID here cannot hold, is left out). */
+    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; for a group, the room's xmpp:room@service. On an explicit mention received it is the occupant the occupant id or JID names where that occupant is in the room, else the JID; "" when neither is known (an occupant id of someone not in the room). `message send` takes it required for a person, optional for a group. The uri is xmpp: and the JID as it is, a nick's spaces, '#', '%' and letters unencoded; since 1.2.0 a reference goes out percent-encoded as RFC 5122 says and one received is decoded (an undecodable one taken as it is; one decoding to a '?', which a JID here cannot hold, is left out). */
     uri: string;
 };
 
@@ -1160,11 +1160,11 @@ export type Mention = {
 export type MentionKind = 'user' | 'everyone' | 'role';
 export const MentionKindValues = ['user', 'everyone', 'role'] as const;
 
-/** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Since 1.2.0-rc4 a row is named by its `id`: opaque, unique within the account, given when the row is stored and the same for as long as it lives. Its `timestamp` is when it was said and the chat's order, but not its identity: the store moves it a microsecond to keep two rows of a chat apart, a send of ours moves to the server's stamp when it is confirmed, and an archive copy settles onto the row it duplicates. Every method that names a message takes `-id` (the older `-timestamp` is deprecated and goes in 1.3), and every event that names one carries its `id`, so a host keys its rows by `id` and never has to follow a stamp. Other fields may arrive, as strings. */
+/** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Since 1.2.0 a row is named by its `id`: opaque, unique within the account, given when the row is stored and the same for as long as it lives. Its `timestamp` is when it was said and the chat's order, but not its identity: the store moves it a microsecond to keep two rows of a chat apart, a send of ours moves to the server's stamp when it is confirmed, and an archive copy settles onto the row it duplicates. Every method that names a message takes `-id` (the older `-timestamp` is deprecated and goes in 1.3), and every event that names one carries its `id`, so a host keys its rows by `id` and never has to follow a stamp. Other fields may arrive, as strings. */
 export type Message = {
     /** Since 1.1.7 (XEP-0439 Quick Responses): the actions the message offers, in the order sent (a bot keyboard's rows one after another), for buttons under it; any message's, not only the newest one's, may be pressed (`message select_action`). The fallback lines naming them (XEP-0428 for urn:xmpp:tmp:quick-response) are not in the body. A correction from the sender replaces them, one with none takes them away; one changing only these keeps no revision and leaves the row unmarked as edited. Absent when none, on a tombstone, and in a room's chat. */
     actions?: QuickAction[];
-    /** Since 1.2.0-rc4. Beside `caption_ts`: the id (Message.id) of the caption's own row, what `message edit -id` and `message retract -id` take to change or remove the caption. */
+    /** Since 1.2.0. Beside `caption_ts`: the id (Message.id) of the caption's own row, what `message edit -id` and `message retract -id` take to change or remove the caption. */
     caption_id?: string;
     /** Since 1.1.5. On a media row that has a caption attached (XEP-0367 <attach-to/> with the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, anotherim-desktop's and tacky's caption form): the stamp of the caption's own row, which is hidden from history, the chat list and unread counts and whose current text is this row's `content.caption` (and `body`). `message edit` or `message retract` of that row (`caption_id`), or `message set_caption` of this row, changes or removes the caption; reactions to the caption's id are folded into this row's. Absent when no caption is attached. */
     caption_ts?: TimestampUs;
@@ -1178,7 +1178,7 @@ export type Message = {
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518: a payment <InvoiceRequired> came with it and `payment pay` sends it again), since 1.2.0-rc4 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518: a payment <InvoiceRequired> came with it and `payment pay` sends it again), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original (the name the sender gave, else its JID; since 1.1.5 a name alone, from a XEP-0172 <nick/> on an inner message with no from: a gateway network's hidden author or a channel's signature), and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
@@ -1193,7 +1193,7 @@ export type Message = {
     from_jid?: Jid;
     /** Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept: `message revisions` lists them. Since 1.1.3 they are kept while the installation setting `preserve_history` is on (the default), so it is true on an edited or retracted row patched while it was on; absent otherwise, and on every row once the setting is turned off, which deletes what was kept. */
     has_history?: boolean;
-    /** Since 1.2.0-rc4. The row's own id, what every method naming a message takes as `-id`: opaque (do not parse it), unique within the account's store, never changed while the row lives, though `timestamp` may move. A store from before it gives every row one at its first open. Absent on a row of `schedule list`, which is no row of the chat yet. */
+    /** Since 1.2.0. The row's own id, what every method naming a message takes as `-id`: opaque (do not parse it), unique within the account's store, never changed while the row lives, though `timestamp` may move. A store from before it gives every row one at its first open. Absent on a row of `schedule list`, which is no row of the chat yet. */
     id?: string;
     is_outgoing: boolean;
     jid?: Jid;
@@ -1209,7 +1209,7 @@ export type Message = {
     mentions?: Mention[];
     /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
-    /** Set when the server echoed a pending send under a new stamp. Deprecated since 1.2.0-rc4, removed in 1.3: the row's `id` does not change. */
+    /** Set when the server echoed a pending send under a new stamp. Deprecated since 1.2.0, removed in 1.3: the row's `id` does not change. */
     newtimestamp?: TimestampUs;
     nick?: string;
     /** XEP-0421 occupant id, the stable key a nick change does not move. */
@@ -1230,7 +1230,7 @@ export type Message = {
     /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, since 1.1.5 `album` (two attachments or more that are all pictures or clips), or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
     reply_kind?: string;
     reply_to?: Jid;
-    /** Since 1.2.0-rc4. The id (Message.id) of the message this one answers (XEP-0461), when it is stored here; with `reply_to_ts`, its stamp. */
+    /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461), when it is stored here; with `reply_to_ts`, its stamp. */
     reply_to_id?: string;
     /** The stamp of the message this one answers (XEP-0461); `reply_to_id` is its id. */
     reply_to_ts: TimestampUs;
@@ -1262,7 +1262,7 @@ export type Message = {
     /** XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. A row whose thread has no root here (`thread_root_ts` absent) is on the timeline as well. */
     thread?: string;
     thread_parent?: string;
-    /** Since 1.2.0-rc4. Beside `thread_root_ts`: the id (Message.id) of the message the thread was opened from. */
+    /** Since 1.2.0. Beside `thread_root_ts`: the id (Message.id) of the message the thread was opened from. */
     thread_root_id?: string;
     /** Since 1.0.0-beta7. On a row in a thread: the stamp of the message the thread was opened from, the one of this chat whose stanza-id, origin-id or own id the thread id is. Absent when the chat holds no such message -- a thread another client started under an id of its own, as Cheogram does for every reply it sends in a room -- and such a row is then on the chat's timeline too (`message history -thread ""` pages it there, and `message <Tail>` names its scope `""`), since there is no row on the timeline to open its thread from. */
     thread_root_ts?: TimestampUs;
@@ -1270,7 +1270,7 @@ export type Message = {
     timestamp: TimestampUs;
     /** Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
-    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0-rc3 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. */
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. */
     unreadable?: string;
     /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). The sender is looked up by its prepared bare JID (since 1.2.0), so a message from the contact's JID in another spelling meets the contact's own rows and is flagged like theirs, never read as an unknown device's. */
     untrusted_sender?: boolean;
@@ -1924,7 +1924,7 @@ export type OmemoRoomStatus = {
     reasons: string[];
     /** The members the last send left out, or who stopped it when it reached no other member (as <MembersUnreachable> told); empty once a message has gone out to every member. */
     unreachable: OmemoUnreachableMember[];
-    /** Since 1.2.0-rc2. Whether the send `unreachable` names went to every other member (true: they alone did not get it, as <MembersUnreachable> -sent true told and the row's `omemo_left_out` says) or was not sent (false: they stopped it, the row failed with reason `encrypt`); false when `unreachable` is empty. */
+    /** Since 1.2.0. Whether the send `unreachable` names went to every other member (true: they alone did not get it, as <MembersUnreachable> -sent true told and the row's `omemo_left_out` says) or was not sent (false: they stopped it, the row failed with reason `encrypt`); false when `unreachable` is empty. */
     unreachable_sent: boolean;
 };
 
@@ -2102,7 +2102,7 @@ export type PinnedMessage = {
     at: TimestampS;
     /** The message's id as pinned: its server stanza-id, else its origin-id, else our send id. */
     id: string;
-    /** Since 1.2.0-rc4. The stored message's own id (Message.id) on this device, '' while the message is not stored here. */
+    /** Since 1.2.0. The stored message's own id (Message.id) on this device, '' while the message is not stored here. */
     message_id?: string;
     /** The stored message's timestamp on this device, 0 while the message is not stored here. */
     timestamp: TimestampUs;
@@ -2674,9 +2674,9 @@ export type Tag = {
 export type TagFilter = {
     /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
     accounts?: Jid[];
-    /** A selector like `kind`: only chats whose row's `bot` is true (true) or false (false); absent for both. With kind `chat`, true is a Bots folder and false a People one. Since 1.2.0-beta5; an older version keeps the key and ignores it. */
+    /** A selector like `kind`: only chats whose row's `bot` is true (true) or false (false); absent for both. With kind `chat`, true is a Bots folder and false a People one. Since 1.2.0; an older version keeps the key and ignores it. */
     bot?: boolean;
-    /** A selector like `kind`: only chats whose row's `channel` is true (true) or false (false); absent for both. With kind `muc`, true is a Channels folder and false a Groups one. Since 1.2.0-beta5; an older version keeps the key and ignores it. */
+    /** A selector like `kind`: only chats whose row's `channel` is true (true) or false (false); absent for both. With kind `muc`, true is a Channels folder and false a Groups one. Since 1.2.0; an older version keeps the key and ignores it. */
     channel?: boolean;
     /** Chats always shown, whatever the selectors say: bare JIDs, lowercased, a room without its `?join`. A tag with chats and no selector shows these alone. Since 1.2.0; an older version keeps the key and ignores it. */
     chats?: Jid[];
@@ -3039,7 +3039,7 @@ export type AccountIgnoreCertificateErrorsArgs = {
     acc: Jid;
     /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
     host: string;
-    /** Since 1.2.0-rc3: the fingerprint of the certificate the user is answering, as `<CertificateUntrusted>` gave it (hex, colons and case optional). It must be the one the last `<CertificateUntrusted>` for the host showed, else an error and nothing is stored (the user answered an older refusal, and another certificate has been presented since). Left out, the last refusal shown is taken. */
+    /** Since 1.2.0: the fingerprint of the certificate the user is answering, as `<CertificateUntrusted>` gave it (hex, colons and case optional). It must be the one the last `<CertificateUntrusted>` for the host showed, else an error and nothing is stored (the user answered an older refusal, and another certificate has been presented since). Left out, the last refusal shown is taken. */
     sha256?: string;
 };
 
@@ -3558,9 +3558,9 @@ export type CallsHideArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -3674,7 +3674,7 @@ export type CallsSetVideoArgs = {
     on: boolean | 0 | 1;
     /** The call. */
     sid: string;
-    /** Since 1.2.0-beta4, with on: `screen` sends a screen the user picks (the desktop portal) instead of the camera, on the same video content (added on an audio call); `camera` goes back; left out, the source stays. With on 0 the source is switched too, muted: on 0 source camera after a share lets the screen go (the portal session ends) and leaves the camera off. An error where the backend captures no screen (`calls status` screen 0) or is the page's. A screen that ends by itself mutes our video and says <ScreenShare> for us with enabled 0 and a <Warning>. Mark the content with set_screen_share. */
+    /** Since 1.2.0, with on: `screen` sends a screen the user picks (the desktop portal) instead of the camera, on the same video content (added on an audio call); `camera` goes back; left out, the source stays. With on 0 the source is switched too, muted: on 0 source camera after a share lets the screen go (the portal session ends) and leaves the camera off. An error where the backend captures no screen (`calls status` screen 0) or is the page's. A screen that ends by itself mutes our video and says <ScreenShare> for us with enabled 0 and a <Warning>. Mark the content with set_screen_share. */
     source?: string;
 };
 
@@ -3812,11 +3812,11 @@ export type ChatsMuteArgs = {
 export type ChatsPinMessageArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -3844,22 +3844,22 @@ export type ChatsUnmuteArgs = {
 export type ChatsUnpinMessageArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
 export type ChatsViewArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** The chat's JID: a contact's bare JID, or a room's with its ?join. */
     jid: Jid;
-    /** The newest message on screen, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The newest message on screen, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4102,9 +4102,9 @@ export type FileRequestDirectArgs = {
     acc: Jid;
     /** The chat of the offer's row. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The offer's row, as `message` events name it and `file <Update>` -message does. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The offer's row, as `message` events name it and `file <Update>` -message does. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4290,9 +4290,9 @@ export type GroupcallDeclineArgs = {
     acc: Jid;
     /** The chat holding the `call_invite` message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's timestamp. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's timestamp. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4330,9 +4330,9 @@ export type GroupcallJoinArgs = {
     id?: string;
     /** The call's room; not needed with `chat` and `timestamp`. */
     jid?: Jid;
-    /** Since 1.2.0-rc4. The `call_invite` message's id (Message.id) in `chat`, in place of its timestamp. */
+    /** Since 1.2.0. The `call_invite` message's id (Message.id) in `chat`, in place of its timestamp. */
     message_id?: string;
-    /** The `call_invite` message's timestamp in `chat`. Deprecated since 1.2.0-rc4, removed in 1.3: use `message_id`; given with it, the two must name the same message. */
+    /** The `call_invite` message's timestamp in `chat`. Deprecated since 1.2.0, removed in 1.3: use `message_id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
     /** Join with the camera on (default false). */
     video?: boolean | 0 | 1;
@@ -4819,9 +4819,9 @@ export type MessageClearReactionsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4841,9 +4841,9 @@ export type MessageEditArgs = {
     body: string;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4852,9 +4852,9 @@ export type MessageForwardArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
     /** The JID the call is addressed to. */
     to: Jid;
@@ -4916,9 +4916,9 @@ export type MessageMarkDisplayedArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4927,9 +4927,9 @@ export type MessageMarkOwnReadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -4958,11 +4958,11 @@ export type MessageModerateArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** A human-readable reason, sent along or shown. */
     reason?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5001,9 +5001,9 @@ export type MessageRawXmlArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5014,9 +5014,9 @@ export type MessageReactArgs = {
     chat: Jid;
     /** One emoji (XEP-0444): anything else -- text, two emoji -- is an error and nothing is sent. */
     emoji: string;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5025,9 +5025,9 @@ export type MessageReadersArgs = {
     acc: Jid;
     /** The room's chat JID (room@service?join). */
     chat: Jid;
-    /** Since 1.2.0-rc4. A message's id (Message.id): only the readers who read it. Absent (and no timestamp): every reader of the room. */
+    /** Since 1.2.0. A message's id (Message.id): only the readers who read it. Absent (and no timestamp): every reader of the room. */
     id?: string;
-    /** A message's stamp: only the readers who read it. 0 or absent: every reader of the room. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** A message's stamp: only the readers who read it. 0 or absent: every reader of the room. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5036,11 +5036,11 @@ export type MessageResendArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** 1 sends a failed OMEMO row again without encryption. */
     plaintext?: boolean | 0 | 1;
-    /** The row's stamp. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The row's stamp. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5049,9 +5049,9 @@ export type MessageRetractArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5060,9 +5060,9 @@ export type MessageRetryArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4 the message's id (Message.id). A number that is no row's id is taken as the row's stamp, the id the clients held before (deprecated, removed in 1.3). */
+    /** Since 1.2.0 the message's id (Message.id). A number that is no row's id is taken as the row's stamp, the id the clients held before (deprecated, removed in 1.3). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5071,9 +5071,9 @@ export type MessageRetryUploadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5082,9 +5082,9 @@ export type MessageRevisionsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5118,9 +5118,9 @@ export type MessageSelectActionArgs = {
     chat: Jid;
     /** The action's id, one of the message's QuickAction.id. */
     id: string;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     message_id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `message_id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `message_id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5137,9 +5137,9 @@ export type MessageSendArgs = {
     link_preview?: boolean | 0 | 1;
     /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
-    /** Since 1.2.0-rc4. The id (Message.id) of the message this one answers (XEP-0461). */
+    /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). */
     reply_to_id?: string;
-    /** The stamp of the message this one answers (XEP-0461). Deprecated since 1.2.0-rc4, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
+    /** The stamp of the message this one answers (XEP-0461). Deprecated since 1.2.0, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
@@ -5162,9 +5162,9 @@ export type MessageSendAlbumArgs = {
     files: AlbumFile[];
     /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: they ride on the caption message. Ignored without a caption. */
     mentions?: Mention[];
-    /** Since 1.2.0-rc4. The id (Message.id) of the message this one answers (XEP-0461). */
+    /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). */
     reply_to_id?: string;
-    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). Deprecated since 1.2.0-rc4, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
+    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). Deprecated since 1.2.0, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
@@ -5216,9 +5216,9 @@ export type MessageSendFileArgs = {
     name?: string;
     /** The file on the host running Tacky. */
     path?: string;
-    /** Since 1.2.0-rc4. The id (Message.id) of the message this one answers (XEP-0461). */
+    /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). */
     reply_to_id?: string;
-    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). Deprecated since 1.2.0-rc4, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
+    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). Deprecated since 1.2.0, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
@@ -5268,11 +5268,11 @@ export type MessageSetCaptionArgs = {
     caption: string;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: a new caption message carries them and a caption still waiting to go keeps them; a correction of a caption already sent carries none, as `message edit` sends none. */
     mentions?: Mention[];
-    /** The media row's stamp. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The media row's stamp. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5281,9 +5281,9 @@ export type MessageThreadIdArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The message's stamp in microseconds, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5312,9 +5312,9 @@ export type MessageUploadedArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The row <UploadNeeded> named. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The row <UploadNeeded> named. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
     /** The GET URL of the uploaded file. */
     url: string;
@@ -5761,9 +5761,9 @@ export type MucAcceptInviteArgs = {
     acc: Jid;
     /** The chat the invite is stored in: the inviter's bare JID for a direct invite, `room?join` for one the room relayed. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** The invite message's timestamp, its key within the chat. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The invite message's timestamp, its key within the chat. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5867,11 +5867,11 @@ export type MucDeclineInviteArgs = {
     acc: Jid;
     /** The chat the invite is stored in, as for accept_invite. */
     chat: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id). */
+    /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** Why, sent along with a relayed invite's decline. */
     reason?: string;
-    /** The invite message's timestamp. Deprecated since 1.2.0-rc4, removed in 1.3: use `id`; given with it, the two must name the same message. */
+    /** The invite message's timestamp. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
 };
 
@@ -5993,7 +5993,7 @@ export type MucIsJoinedArgs = {
 export type MucJoinArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** How much room history to ask for; the room's default when absent. */
+    /** How much room history to ask for; the room's default when absent, except for a room whose archive was read here (the store holds a row under the room's own id): while the room says it keeps an archive (urn:xmpp:mam:2 in its disco#info of this connection, or the last one kept) it is asked for none (maxstanzas 0), the catch-up reading the absence from the archive; else for the span since its newest stored row, five minutes more (seconds), since 1.2.0. */
     history?: MucHistory;
     /** The room's bare JID. */
     jid: Jid;
@@ -6799,7 +6799,7 @@ export type PresenceSetArgs = {
     acc: Jid;
     /** Since 1.0.0-beta8. Whether the status follows our mood (XEP-0107, the default): while on, the status sent is the mood's text (or its value in words); since 1.1.0-beta1, with no mood to show, the XEP-0108 activity's text (or its specific or general activity in words); empty with neither; it moves with the mood or activity set here or on another of our devices. Omitted, a `status` given turns it off (an explicit status) and otherwise it stays as it was. */
     follow_mood?: boolean | 0 | 1;
-    /** The priority. */
+    /** The priority, -128..127, 0 when never set. Since 1.2.1 a priority of 0 is left out of the presence sent (modern XMPP: every device gets every message; RFC 6121 makes an absent priority 0); any other is sent. */
     priority?: number;
     /** available, chat, away, xa or dnd. */
     show: string;
@@ -7320,7 +7320,7 @@ export type SettingGetManyArgs = {
 export type SettingIgnoreCertificateErrorsArgs = {
     /** The host the certificate was checked against, as `setting <CertificateUntrusted>` named it; ASCII case does not count. */
     host: string;
-    /** Since 1.2.0-rc3: the fingerprint of the certificate the user is answering, as `setting <CertificateUntrusted>` gave it (hex, colons and case optional). It must be the one the last `setting <CertificateUntrusted>` for the host showed, else an error and nothing is stored. Left out, the last refusal shown is taken. */
+    /** Since 1.2.0: the fingerprint of the certificate the user is answering, as `setting <CertificateUntrusted>` gave it (hex, colons and case optional). It must be the one the last `setting <CertificateUntrusted>` for the host showed, else an error and nothing is stored. Left out, the last refusal shown is taken. */
     sha256?: string;
 };
 
@@ -7909,6 +7909,18 @@ export type VcardSetNickArgs = {
     nick: string;
 };
 
+export type VcardSetVisibilityArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** contacts, basic or public. */
+    level: string;
+};
+
+export type VcardVisibilityArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type VideoEnumerateCamerasArgs = Record<string, never>;
 
 export type VideoGetPreferredCameraArgs = Record<string, never>;
@@ -7977,7 +7989,7 @@ export type AccountAddedEvent = {
 export type AccountCertificateUntrustedEvent = {
     /** The account the event is about; with `registration`, the domain the registration is dialling (the certificate comes before the form that names the user). */
     acc: Jid;
-    /** A pin for this host existed, or (since 1.2.0-rc3) an exception there that has not ended, and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly. */
+    /** A pin for this host existed, or (since 1.2.0) an exception there that has not ended, and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly. */
     changed: boolean;
     /** The TLS library's own words for the failure. */
     detail?: string;
@@ -8535,7 +8547,7 @@ export type ErrorBackgroundEvent = {
     message?: string;
 };
 
-/** A method failed and the request had no -onerror. */
+/** A method failed and the request had no -onerror: an error of the call itself, or a refusal that came later (a server's error answer) of a call made with a -command. */
 export type ErrorMethodErrorEvent = {
     acc?: Jid;
     errorinfo?: string;
@@ -8599,7 +8611,7 @@ export type FileUpdateEvent = {
     loaded?: number;
     localpath?: string;
     message?: number;
-    /** Since 1.2.0-rc4. On a direct transfer, the id (Message.id) of the message row it belongs to, the row `message` names by its stamp; '' for an HTTP transfer. */
+    /** Since 1.2.0. On a direct transfer, the id (Message.id) of the message row it belongs to, the row `message` names by its stamp; '' for an HTTP transfer. */
     message_id?: string;
     peer?: string;
     state?: string;
@@ -8661,7 +8673,7 @@ export type GroupcallInvitedEvent = {
     chat: Jid;
     /** The inviter's bare JID, `""` when the room hides it. */
     from: Jid;
-    /** Since 1.2.0-rc4. The invite message's id (Message.id) in `chat`, what `groupcall join -message_id` and `decline -id` take. */
+    /** Since 1.2.0. The invite message's id (Message.id) in `chat`, what `groupcall join -message_id` and `decline -id` take. */
     id?: string;
     /** The call's room. */
     jid: Jid;
@@ -8945,13 +8957,13 @@ export type MessageBlockedEvent = {
     reason?: string;
 };
 
-/** A chat's catch-up finished. With `jid` empty, the account's archive walk; since 1.1.9 also a call-tier client's (storage `call`), whose walk seals what it fetched for the main tier instead of filing it, `count` the messages it sealed, and the unlock tells each chat its sealed archive pages filed into with one of these. */
+/** A chat's catch-up finished. `reason` is `no-archive` (since 1.2.0) when the account, or the room, keeps no archive: its disco#info lists none, or the archive was refused as a service the server does not have (service-unavailable or feature-not-implemented, not of type wait); nothing was asked or bracketed, and the account's holes are taken back. With `jid` empty, the account's archive walk; since 1.1.9 also a call-tier client's (storage `call`), whose walk seals what it fetched for the main tier instead of filing it, `count` the messages it sealed, and the unlock tells each chat its sealed archive pages filed into with one of these. */
 export type MessageCatchupDoneEvent = {
     /** The account the event is about. */
     acc: Jid;
     count?: number;
     jid?: Jid;
-    /** Why the walk ended short of the server's `complete` (`repeating-last`, `page-cap`; a call-tier walk's own words, such as `page cap`, `full` or `archive refused: <condition>`); absent on a normal end. */
+    /** Why the walk ended short of the server's `complete` (`repeating-last`, `page-cap`; `no-archive` when the account, or the room, has no archive to walk -- the archive was refused as a service the server does not have, or its disco#info lists none -- and nothing was asked or bracketed, since 1.2.0; a call-tier walk's own words, such as `page cap`, `full` or `archive refused: <condition>`); absent on a normal end. */
     reason?: string;
 };
 
@@ -8985,7 +8997,7 @@ export type MessageClearedEvent = {
 export type MessageConfirmedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The confirmed row's id (Message.id): the same before and after, whatever the stamps; with it `newtimestamp` is not needed (deprecated, removed in 1.3). */
+    /** Since 1.2.0. The confirmed row's id (Message.id): the same before and after, whatever the stamps; with it `newtimestamp` is not needed (deprecated, removed in 1.3). */
     id?: string;
     jid?: Jid;
     newtimestamp?: number;
@@ -9019,7 +9031,7 @@ export type MessageExpiredEvent = {
     id?: string;
     /** The chat's bare JID. */
     jid?: Jid;
-    /** Since 1.2.0-rc4. The expired row's own id (Message.id); `id` is the message's wire id, as before. */
+    /** Since 1.2.0. The expired row's own id (Message.id); `id` is the message's wire id, as before. */
     message_id?: string;
     /** The expired row's stamp, its key within the chat (since 1.1.9). */
     timestamp?: TimestampUs;
@@ -9054,7 +9066,7 @@ export type MessageNewEvent = {
 export type MessageOwnReadEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The id (Message.id) of the message the read point is at, when one is stored there. */
+    /** Since 1.2.0. The id (Message.id) of the message the read point is at, when one is stored there. */
     id?: string;
     jid?: Jid;
     timestamp?: number;
@@ -9064,7 +9076,7 @@ export type MessageOwnReadEvent = {
 export type MessageReactionsEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
     reactions?: Record<string, Reaction>;
@@ -9075,7 +9087,7 @@ export type MessageReactionsEvent = {
 export type MessageReadersEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The id (Message.id) of the message they read up to, when it is stored here. */
+    /** Since 1.2.0. The id (Message.id) of the message they read up to, when it is stored here. */
     id?: string;
     /** The room's chat JID (room@service?join). */
     jid?: Jid;
@@ -9093,7 +9105,7 @@ export type MessageReadersEvent = {
 export type MessageRemovedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The id (Message.id) of the row that went. A row that moved (to the archive's stamp, a day's run growing) is told as `<Removed>` of its old stamp and `<New>` at its new one, both with its one id. */
+    /** Since 1.2.0. The id (Message.id) of the row that went. A row that moved (to the archive's stamp, a day's run growing) is told as `<Removed>` of its old stamp and `<New>` at its new one, both with its one id. */
     id?: string;
     /** The chat. */
     jid: Jid;
@@ -9105,7 +9117,7 @@ export type MessageRemovedEvent = {
 export type MessageRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
     /** For a room's moderation (XEP-0425), the moderator as the room names them (usually room@service/nick); "" otherwise, or when the room does not say. */
@@ -9124,14 +9136,16 @@ export type MessageStatusEvent = {
     error?: string;
     /** The row's new fail_reason (Message), when it changed: set when it fails, '' when an upload starts again. */
     fail_reason?: string;
-    /** Since 1.2.0-rc4. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
     /** Since 1.1.19. The row's new `omemo_left_out` (Message), with `omemo_profiles`, when a retry built it anew; empty when it now leaves out no one. */
     omemo_left_out?: Jid[];
     /** Since 1.0.0-beta2. The row's new `omemo_profiles` (Message), when a retry or a finished upload sent it in other OMEMO versions than were recorded. */
     omemo_profiles?: string[];
+    /** The row's new remote_status (Message), when a receipt or a marker moved it. A read marker covers every earlier send of ours except a failed one (since 1.2.1): a message that never left is not read because a later one was. */
     remote_status?: string;
+    /** The row's new server_status (Message), when it changed. Since 1.2.1 a receipt or a marker naming a failed row of ours (a bounce, yet the peer had it) clears the failure: `server_status` '' and `fail_reason` '' come with the `remote_status`; a bounce after the peer's receipt or marker fails nothing. */
     server_status?: string;
     timestamp?: number;
 };
@@ -9140,7 +9154,7 @@ export type MessageStatusEvent = {
 export type MessageTailEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The newest row's id (Message.id); absent when the chat has none. */
+    /** Since 1.2.0. The newest row's id (Message.id); absent when the chat has none. */
     id?: string;
     jid?: Jid;
     thread?: string;
@@ -9152,7 +9166,7 @@ export type MessageUploadNeededEvent = {
     /** The account the event is about. */
     acc: Jid;
     chat?: Jid;
-    /** Since 1.2.0-rc4. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
+    /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
     path?: string;
@@ -9650,7 +9664,7 @@ export type NotifyNotifyEvent = {
     id?: string;
     jid?: Jid;
     mention?: boolean;
-    /** Since 1.2.0-rc4. The stored message's own id (Message.id), for opening it; `id` stays the wire id push summaries are matched by. */
+    /** Since 1.2.0. The stored message's own id (Message.id), for opening it; `id` stays the wire id push summaries are matched by. */
     message_id?: string;
     nick?: string;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
@@ -9683,7 +9697,7 @@ export type NotifySealedEvent = {
     timestamp: TimestampUs;
 };
 
-/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon with a body, an encrypted payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it, live or found moved when the node is fetched at a fresh session (against the last fetch, or at the first one against what the full client knew as the main tier closed, so a read its stream never heard is told too; a point for a chat the node had none for counts as moved). The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, a room's echo of our own message or anyone else's stanza. */
+/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon with a body, an encrypted payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it, live or found moved when the node is fetched at a fresh session (against the last fetch, or at the first one against what the full client read of the node as the main tier closed, the items it did not apply included, so a read its stream never heard is told too; a point for a chat the node had none for counts as moved). The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, a room's echo of our own message or anyone else's stanza. */
 export type NotifySealedReadEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9960,7 +9974,7 @@ export type PaymentReceiptEvent = {
 export type PollsUpdatedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.2.0-rc4. The poll row's id (Message.id). */
+    /** Since 1.2.0. The poll row's id (Message.id). */
     id?: string;
     /** The chat's bare JID. */
     jid?: Jid;
@@ -10028,6 +10042,8 @@ export type RosterSubscribeEvent = {
     nick?: string;
     /** 1 when a subscribe was approved (and reciprocated) without asking the host: it carried one of our XEP-0379 tokens, came from an inviter whose invitation we accepted, or (since 1.1.0-rc3) from a user of a transport we are subscribed to (XEP-0100: its domain a bare domain JID in the roster at to or both; never a JID the account blocks), answered subscribed and, unless we have or asked for their presence, subscribe back. */
     preauth?: boolean;
+    /** Since 1.2.1. Why a subscribe came pre-approved (`preauth` 1): `expected`, an inviter whose invitation we accepted (`accept_invite`) asking back; `token`, someone presenting one of our XEP-0379 tokens; `transport`, a user of a transport we are subscribed to. "" when `preauth` is 0. */
+    reason?: string;
     status?: string;
     type?: string;
 };
@@ -10051,7 +10067,7 @@ export type SearchServicesEvent = {
 
 /** A request of no account (`http request`: the SSO broker; the directory lookup) refused the server's certificate; the request failed as before, and `setting trust_certificate` or `setting ignore_certificate_errors` is the user's answer. */
 export type SettingCertificateUntrustedEvent = {
-    /** A pin for this host existed, or (since 1.2.0-rc3) an exception there that has not ended, and this is another certificate: the UI warns strongly. */
+    /** A pin for this host existed, or (since 1.2.0) an exception there that has not ended, and this is another certificate: the UI warns strongly. */
     changed: boolean;
     /** The TLS library's own words for the failure. */
     detail?: string;
@@ -10104,9 +10120,9 @@ export type SmAckEvent = {
     stanzas?: string;
 };
 
-/** A stanza queued while no stream was ready that the next stream refused when it flushed, dropped unsent and never to be acknowledged (for the modules): message fails its row with fail_reason `too-large` when it is over that server's XEP-0478 limit. Since 1.2.0-rc4 also a stanza the server ended a stream over (a stream error naming what a stanza said: `invalid-from`, `policy-violation`, `not-well-formed`, ...; RFC 6120 4.9.3): the one written last before the error, or one still unacknowledged across two such errors, is taken off stream management's queue and not written again on the next stream; message fails its row with the condition as fail_reason. Not a `policy-violation` whose text names unacknowledged stanzas (ejabberd's "Too many unacked stanzas", its max_ack_queue): that is about the server's queue to us, not about anything we wrote, so nothing is refused and the whole queue is replayed. */
+/** A stanza queued while no stream was ready that the next stream refused when it flushed, dropped unsent and never to be acknowledged (for the modules): message fails its row with fail_reason `too-large` when it is over that server's XEP-0478 limit. Since 1.2.0 also a stanza the server ended a stream over (a stream error naming what a stanza said: `invalid-from`, `policy-violation`, `not-well-formed`, ...; RFC 6120 4.9.3): the one written last before the error, or one still unacknowledged across two such errors, is taken off stream management's queue and not written again on the next stream; message fails its row with the condition as fail_reason. Not a `policy-violation` whose text names unacknowledged stanzas (ejabberd's "Too many unacked stanzas", its max_ack_queue): that is about the server's queue to us, not about anything we wrote, so nothing is refused and the whole queue is replayed. */
 export type SmRefusedEvent = {
-    /** Since 1.2.0-rc4: the server's stream error condition when the stream was ended over the stanza, else ''. */
+    /** Since 1.2.0: the server's stream error condition when the stream was ended over the stanza, else ''. */
     condition?: string;
     /** The refusal, as `send` would have answered it. */
     error?: string;
@@ -10149,7 +10165,7 @@ export type StickersCreateProgressEvent = {
     total: number;
 };
 
-/** The account's sticker packs changed: one imported, added to, removed, or taken from or dropped by its own node (another device's change); stickers packs has the new list. Since 1.2.0-rc5 another device's change comes through the session's explicit subscription to the account's own node (no +notify any more): live as before, or at the next sign-in on a server that refuses PEP subscriptions. */
+/** The account's sticker packs changed: one imported, added to, removed, or taken from or dropped by its own node (another device's change); stickers packs has the new list. Since 1.2.0 another device's change comes through the session's explicit subscription to the account's own node (no +notify any more): live as before, or at the next sign-in on a server that refuses PEP subscriptions. */
 export type StickersPacksChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10552,7 +10568,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'get', args);
     }
 
-    /** Accept the certificate the last `<CertificateUntrusted>` for the host named, and no other, for seven days, answering the end (seconds since the epoch); an enabled account reconnects. Since 1.2.0-rc3 the exception is bound to that certificate (before, it accepted any certificate on the host): another one there is refused before anything of the stream or the transfer goes over it, and `<CertificateUntrusted>` comes with changed and previous_sha256 naming the accepted one. An error when no `<CertificateUntrusted>` for the host was emitted since the backend started. A pin held for the host stays, so a changed certificate is flagged again once the week is over. After the end the next connect fails and `<CertificateUntrusted>` comes again with exception_ended. The browser build cannot honour it. */
+    /** Accept the certificate the last `<CertificateUntrusted>` for the host named, and no other, for seven days, answering the end (seconds since the epoch); an enabled account reconnects. Since 1.2.0 the exception is bound to that certificate (before, it accepted any certificate on the host): another one there is refused before anything of the stream or the transfer goes over it, and `<CertificateUntrusted>` comes with changed and previous_sha256 naming the accepted one. An error when no `<CertificateUntrusted>` for the host was emitted since the backend started. A pin held for the host stays, so a changed certificate is flagged again once the week is over. After the end the next connect fails and `<CertificateUntrusted>` comes again with exception_ended. The browser build cannot honour it. */
     ignore_certificate_errors<T = TimestampS>(args: AccountIgnoreCertificateErrorsArgs): Promise<T> {
         return this.#backend.request<T>('account', 'ignore_certificate_errors', args);
     }
@@ -10772,7 +10788,7 @@ export class AvatarWire {
         return this.#backend.request<T>('avatar', 'metadata', args);
     }
 
-    /** Publish our avatar from image bytes (XEP-0084, and the vCard mirror where needed). Since 1.0.0-beta2 a type other than image/png without png is refused (XEP-0084); the data items are published first, the PNG first, then one metadata item whose id is the PNG's SHA-1 with an info per rendition. */
+    /** Publish our avatar from image bytes (XEP-0084, and the vCard mirror where needed). Since 1.2.1 each image, the PNG and the other rendition, may have at most 72 KiB (73,728 bytes), which keeps its stanza under 100 KiB as modern XMPP asks: a larger one is refused before anything is sent (errorcode {TACKY AVATAR TOO_LARGE}, a warning logged); scaling or compressing to fit is the host's. Since 1.0.0-beta2 a type other than image/png without png is refused (XEP-0084); the data items are published first, the PNG first, then one metadata item whose id is the PNG's SHA-1 with an info per rendition. */
     publish<T = string>(args: AvatarPublishArgs): Promise<T> {
         return this.#backend.request<T>('avatar', 'publish', args);
     }
@@ -10788,7 +10804,7 @@ export class AvatarWire {
     }
 }
 
-/** XEP-0191 blocking: the server-side block list. Support is read off the server's disco#info that caps asks for. A message the server refuses because we block its addressee (urn:xmpp:blocking:errors) fails with fail_reason blocked. */
+/** XEP-0191 blocking: the server-side block list. Support is read off the server's disco#info that caps asks for. A message the server refuses because we block its addressee (urn:xmpp:blocking:errors) fails with fail_reason blocked. Since 1.2.0 an archived message from a JID the list covers (bare, full or domain) is not stored by a catch-up or a first walk: the server keeps a blocked JID's messages from us live (XEP-0191 3.6), but its archive may hold some from before the block. */
 export class BlockingWire {
     readonly #backend: WireBackend;
 
@@ -10969,7 +10985,7 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'local_candidate', args);
     }
 
-    /** The page's local SDP description (the remote media backend). Mid-call, once the session stands, a new offer is a renegotiation (since 1.2.0-beta4): an m-section the session lacks goes to the peer in a content-add, one it rejects (port 0) in a content-remove, and the answer comes back as MediaRemote (type answer), the new m-sections rejected when the peer did not take them; an answer after a MediaRemote offer becomes a content-accept or content-reject. <Renegotiated> reports each. */
+    /** The page's local SDP description (the remote media backend). Mid-call, once the session stands, a new offer is a renegotiation (since 1.2.0): an m-section the session lacks goes to the peer in a content-add, one it rejects (port 0) in a content-remove, and the answer comes back as MediaRemote (type answer), the new m-sections rejected when the peer did not take them; an answer after a MediaRemote offer becomes a content-accept or content-reject. <Renegotiated> reports each. */
     local_description<T = string>(args: CallsLocalDescriptionArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'local_description', args);
     }
@@ -11009,7 +11025,7 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'set_screen_share', args);
     }
 
-    /** Turn the local camera on or off on a live call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. On an audio call whose media backend is in-process and renegotiates (webrtc, since 1.2.0-beta4), on adds a video content: the camera is added and offered in a Jingle content-add, and <Renegotiated> says how it ended (rejected, the call goes on as audio). The page (remote backend) adds video by its own offer instead (local_description). */
+    /** Turn the local camera on or off on a live call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. On an audio call whose media backend is in-process and renegotiates (webrtc, since 1.2.0), on adds a video content: the camera is added and offered in a Jingle content-add, and <Renegotiated> says how it ended (rejected, the call goes on as audio). The page (remote backend) adds video by its own offer instead (local_description). */
     set_video<T = string>(args: CallsSetVideoArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_video', args);
     }
@@ -11367,7 +11383,7 @@ export class FileWire {
         return this.#backend.request<T>('file', 'describe', args);
     }
 
-    /** Fetch a source to disk and answer the local path: "" for a file kept encrypted at rest (read it with `read`) and for an automatic download the policy held back. A failed download is an error reply with the reason, a cancelled one the error `cancelled` (both used to answer ""). */
+    /** Fetch a source to disk and answer the local path: "" for a file kept encrypted at rest (read it with `read`) and for an automatic download the policy held back. An automatic download of a Matrix file (mxc://) is made only for a Matrix chat's sender (since 1.2.0): the account's Matrix gateway fetches it, and an mxc:// in any other chat would have it fetch from a homeserver the sender chose. A failed download is an error reply with the reason, a cancelled one the error `cancelled` (both used to answer ""). */
     download<T = string>(args: FileDownloadArgs): Promise<T> {
         return this.#backend.request<T>('file', 'download', args);
     }
@@ -11755,7 +11771,7 @@ export class MamWire {
     }
 }
 
-/** Since 1.2.0. Matrix end-to-end encryption (Olm and Megolm, cross-signing, SAS emoji verification) for the chats with Matrix users and rooms through a gateway whose disco#info carries urn:tacky:matrix-e2e:0 and the identity gateway/matrix (docs/protocol/matrix-e2e-0.md). One Matrix device per installation, registered with the gateway at the first connect; every private key (the Olm account and sessions, the Megolm sessions, the cross-signing seeds) stays on the device, in the account's store; the gateway holds the public keys and relays ciphertext. A Matrix chat is an ordinary chat: `message send`, `edit` and `retract` go through Megolm when its room is encrypted (a new DM is created encrypted unless the installation setting `matrix_encrypt_dms` is 0), replies and edits name Matrix event ids, a redaction from either side retracts the row and keeps what it said as a revision (never a delete). Its rows carry Message.encryption `matrix` and sender_fp the sending device's Ed25519 key; a message whose room key has not come is a placeholder (Message.unreadable `matrix_key`) decrypted in place (message <Edited>) when it comes, or asked of our own verified devices (`request_keys`). Our own devices are cross-signed with one master key whose seeds are synced sealed among them (the OMEMO device link verifies them). Files go as Matrix's EncryptedFile (`send_file` and `send_album` on an encrypted Matrix chat: the file AES-256-CTR encrypted on the device, the ciphertext uploaded to the account's own store under an mxc the gateway mints, the key inside the Megolm event; a received file is a share whose `mxc://` url `file download` fetches through the gateway, checks against its SHA-256 and decrypts into the attachments store). Since 1.2.0 `react` and `clear_reactions` go as Matrix reactions (one m.reaction inside Megolm per emoji, taken back by redaction). Forwards, locations and key backup are not in this version: `forward` and a location into an encrypted Matrix chat are refused with errorcode {MATRIX REFUSED forward|location}, never sent in clear. With the installation setting `matrix_e2e_enabled` at 0 nothing is advertised or registered and the gateway is refused. The module is inert in a build without tacky::olm. */
+/** Since 1.2.0. Matrix end-to-end encryption (Olm and Megolm, cross-signing, SAS emoji verification) for the chats with Matrix users and rooms through a gateway whose disco#info carries urn:tacky:matrix-e2e:0 and the identity gateway/matrix (docs/protocol/matrix-e2e-0.md). One Matrix device per installation, registered with the gateway at the first connect; every private key (the Olm account and sessions, the Megolm sessions, the cross-signing seeds) stays on the device, in the account's store; the gateway holds the public keys and relays ciphertext. A Matrix chat is an ordinary chat: `message send`, `edit` and `retract` go through Megolm when its room is encrypted (a new DM is created encrypted unless the installation setting `matrix_encrypt_dms` is 0), replies and edits name Matrix event ids, a redaction from either side retracts the row and keeps what it said as a revision (never a delete). Its rows carry Message.encryption `matrix` and sender_fp the sending device's Ed25519 key; a message whose room key has not come is a placeholder (Message.unreadable `matrix_key`) decrypted in place (message <Edited>) when it comes, or asked of our own verified devices (`request_keys`). Our own devices are cross-signed with one master key whose seeds are synced sealed among them (the OMEMO device link verifies them). Files go as Matrix's EncryptedFile (`send_file` and `send_album` on an encrypted Matrix chat: the file AES-256-CTR encrypted on the device, the ciphertext uploaded to the account's own store under an mxc the gateway mints, the key inside the Megolm event; a received file is a share whose `mxc://` url `file download` fetches through the gateway, checks against its SHA-256 and decrypts into the attachments store). Since 1.2.0 `react` and `clear_reactions` go as Matrix reactions (one m.reaction inside Megolm per emoji, taken back by redaction). Forwards, locations and key backup are not in this version: `forward` and a location into an encrypted Matrix chat are refused with errorcode {MATRIX REFUSED forward|location}, never sent in clear. With the installation setting `matrix_e2e_enabled` at 0 nothing is advertised or registered and the gateway is refused; unset is 0 since 1.2.0: the Matrix gateway ships in 1.3, a host turns it on as an experimental setting. The module is inert in a build without tacky::olm. */
 export class MatrixWire {
     readonly #backend: WireBackend;
 
@@ -11945,7 +11961,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'clear_reactions', args);
     }
 
-    /** Delete messages from this device's history: one or any number of rows of a chat, each with the caption folded into it. They leave every read, search, media list and preview, and the chat's preview and unread count are the rows left's (chatlist <Item>). The read watermark stays where it is, even when a deleted row was the one it stood at: it is a point in time, so the rows below it stay read and none above it turns unread. A send of ours still on its way (uploading, pending, held, going direct) is stopped: its upload or transfer is cancelled and nothing of it is sent. With the installation setting `preserve_history` on (the default) nothing is lost: the rows move to the store's archive as `clear_history` moves them, their revisions, reactions and downloaded files kept. Off, they are deleted with their revisions, reactions and downloaded files. Unlike `clear_history`'s rows they do not come back: the ids they went by are kept, and the copy a catch-up, a page of history, a carbon or a room's reflection brings again is dropped, as is a late correction, reaction or poll vote naming one (a message with neither a stanza-id nor an origin-id, a bridge's, can return). The kept ids travel in the portable backup. Local only: nothing is retracted and the server's archive keeps them; the never-delete rule is the wire's, and this is the user's own store. Answers the count of rows that went; message <Deleted>. */
+    /** Delete messages from this device's history: one or any number of rows of a chat, each with the caption folded into it. They leave every read, search, media list and preview, and the chat's preview and unread count are the rows left's (chatlist <Item>). The read watermark stays where it is, even when a deleted row was the one it stood at: it is a point in time, so the rows below it stay read and none above it turns unread. A send of ours still on its way (uploading, pending, held, going direct) is stopped: its upload or transfer is cancelled and nothing of it is sent. With the installation setting `preserve_history` on (the default) nothing is lost: the rows move to the store's archive as `clear_history` moves them, their revisions, reactions and downloaded files kept. Off, they are deleted with their revisions, reactions and downloaded files. Unlike `clear_history`'s rows they do not come back: the ids they went by are kept, and the copy a catch-up, a page of history, a carbon or a room's reflection brings again is dropped (in a one-to-one chat the sender's copy from another resource too, when its text is the deleted one's: a fresh session replays a send from a new resource), as is a late correction, reaction or poll vote naming one (a message with neither a stanza-id nor an origin-id, a bridge's, can return). The kept ids travel in the portable backup. Local only: nothing is retracted and the server's archive keeps them; the never-delete rule is the wire's, and this is the user's own store. Answers the count of rows that went; message <Deleted>. */
     delete<T = string>(args: MessageDeleteArgs): Promise<T> {
         return this.#backend.request<T>('message', 'delete', args);
     }
@@ -11970,7 +11986,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'goto_reply', args);
     }
 
-    /** A page of a chat's history, before or after a stamp. */
+    /** A page of a chat's history, before or after a stamp. A page drawn while a catch-up covers the chat (between message <CatchupStarted> and <CatchupDone> for it, or for the account with an empty `jid`) may span stretches the walk has yet to fill: read the open chat again at that <CatchupDone>, as after a gateway's fill. */
     history<T = Message[]>(args: MessageHistoryArgs): Promise<T> {
         return this.#backend.request<T>('message', 'history', args);
     }
@@ -12025,7 +12041,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'raw_xml', args);
     }
 
-    /** Toggle one emoji in our reactions to a message (XEP-0444). Since 1.2.0, when the peer answers the send with an error (XEP-0444 3.3, a not-acceptable from a chat that restricts reactions), our reactions on the message go back to what they were before it, told as `message <Reactions>`; a newer reaction of ours made since stays. */
+    /** Toggle one emoji in our reactions to a message (XEP-0444). Since 1.2.0, when the peer, or the room, answers the send with an error (XEP-0444 3.3, a not-acceptable from a chat that restricts reactions), our reactions on the message go back to what they were before it, told as `message <Reactions>`; a newer reaction of ours made since stays. */
     react<T = string>(args: MessageReactArgs): Promise<T> {
         return this.#backend.request<T>('message', 'react', args);
     }
@@ -12515,7 +12531,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'is_joined', args);
     }
 
-    /** Join a room. Answers once the room has taken us in (its presence for us, status 110), or fails with the room's refusal as text, or when the room does not answer within 60 seconds (then an unavailable presence goes out and <Error> reports remote-server-timeout). */
+    /** Join a room. Answers once the room has taken us in (its presence for us, status 110), or fails with the room's refusal as text, or when the room does not answer within 60 seconds (then an unavailable presence goes out and <Error> reports remote-server-timeout). Without `history`, a room whose archive was read here is asked for no history while it says it keeps an archive (urn:xmpp:mam:2 in its disco#info, this connection's or the last kept), the catch-up reading the absence from the archive; one that says it keeps none, or never said, is asked for the time since its newest stored message and five minutes more (since 1.2.0; before, every room read from its archive was joined with no history, and one that stopped archiving lost each absence). Before the presence the room is asked for our reserved nick (XEP-0045 7.12, disco#info node x-roomuser-item, once a session); a join whose nick the room refuses (conflict, or not-acceptable from a room that locks nicks down) goes once more under that reserved nick when the room named another, and answers with the nick it entered under (since 1.2.0). A join still unanswered when the stream is bound afresh (-autoreconnect, no resume) is written again on the new stream, so the room's answer comes to this session and not the dead one (since 1.2.0). */
     join<T = MucJoined>(args: MucJoinArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join', args);
     }
@@ -12846,7 +12862,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0-rc6, a pull while the session's read of the account's trust list (urn:tacky:omemo-trust:0) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0, a pull while the session's read of the account's trust list (urn:tacky:omemo-trust:0) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }
@@ -13407,7 +13423,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `happy_eyeballs` (`1` on, unset or anything else off, since 1.2.0): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, read at each connect. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream of the session (no server known to the rigs does yet). `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, unset is `1`, since 1.2.0): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0-rc3): the same rule for a call propose (XEP-0353) alone, so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `happy_eyeballs` (`1` on, unset or anything else off, since 1.2.0): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, read at each connect. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream of the session (no server known to the rigs does yet). `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `0` since 1.2.0: the Matrix gateway ships in 1.3, a host turns it on as an experimental setting): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone, so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -13430,7 +13446,7 @@ export class SettingWire {
         return this.#backend.request<T>('setting', 'get_many', args);
     }
 
-    /** Accept the certificate the last `setting <CertificateUntrusted>` for the host named, and no other, for seven days in the requests of no account, answering the end (seconds since the epoch). As `account ignore_certificate_errors`: since 1.2.0-rc3 bound to that certificate, another one there refused and reported as changed, and an error when none was reported for the host. A pin held for the host stays. Nothing is retried: the host repeats the request it made. */
+    /** Accept the certificate the last `setting <CertificateUntrusted>` for the host named, and no other, for seven days in the requests of no account, answering the end (seconds since the epoch). As `account ignore_certificate_errors`: since 1.2.0 bound to that certificate, another one there refused and reported as changed, and an error when none was reported for the host. A pin held for the host stays. Nothing is retried: the host repeats the request it made. */
     ignore_certificate_errors<T = TimestampS>(args: SettingIgnoreCertificateErrorsArgs): Promise<T> {
         return this.#backend.request<T>('setting', 'ignore_certificate_errors', args);
     }
@@ -13568,7 +13584,7 @@ export class StatusWire {
     }
 }
 
-/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events; since 1.2.0-rc5 through an explicit subscription to that node, see Disco), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0; since 1.2.0-rc5 no longer its +notify, which had every contact's packs pushed at every sign-in (84 KB on one account) though none was read. The account's own devices still follow each other live: each session subscribes to the account's own node after <Ready> (on a server that refuses PEP subscriptions another device's change comes at the next sign-in). A contact's pack is fetched on demand, when fetch_pack asks for it; contacts' nodes are never subscribed to. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
+/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events; since 1.2.0 through an explicit subscription to that node, see Disco), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0; since 1.2.0 no longer its +notify, which had every contact's packs pushed at every sign-in (84 KB on one account) though none was read. The account's own devices still follow each other live: each session subscribes to the account's own node after <Ready> (on a server that refuses PEP subscriptions another device's change comes at the next sign-in). A contact's pack is fetched on demand, when fetch_pack asks for it; contacts' nodes are never subscribed to. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
 export class StickersWire {
     readonly #backend: WireBackend;
 
@@ -13596,7 +13612,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'create_pack', args);
     }
 
-    /** Preview a sticker pack: the pack at a URI import_pack takes (an xmpp: pubsub item URI such as a Message's sticker_pack_uri, or an https: document), fetched, read and checked as import_pack does, but neither kept nor published, and no sticker file fetched. `uri` is the URI asked, `held` whether the account holds a pack of that id. Errors as import_pack's. Since 1.2.0-rc5 a pack read is kept for the session: the same URI asked again is answered from it, until the next sign-in or an event of that JID's sticker node. */
+    /** Preview a sticker pack: the pack at a URI import_pack takes (an xmpp: pubsub item URI such as a Message's sticker_pack_uri, or an https: document), fetched, read and checked as import_pack does, but neither kept nor published, and no sticker file fetched. `uri` is the URI asked, `held` whether the account holds a pack of that id. Errors as import_pack's. Since 1.2.0 a pack read is kept for the session: the same URI asked again is answered from it, until the next sign-in or an event of that JID's sticker node. */
     fetch_pack<T = StickerPack>(args: StickersFetchPackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'fetch_pack', args);
     }
@@ -13894,6 +13910,16 @@ export class VcardWire {
     /** Set NICKNAME and republish our vCard. Since 1.1.7 `set` and `get` -jid speak both vCard4 and vcard-temp; this method stays vcard-temp's, and carries its change into our vCard4 item when there is one. */
     set_nick<T = string>(args: VcardSetNickArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'set_nick', args);
+    }
+
+    /** Choose who sees our profile, modern XMPP's three-way choice over XEP-0222 access models: `contacts` (everything for contacts only), `basic` (the picture and the nickname public, the rest for contacts) or `public` (everything public). The avatar's nodes (urn:xmpp:avatar:data and :metadata) and the nick's (XEP-0172) are configured to access_model open (basic, public) or presence (contacts), each that exists (one not there yet is skipped; from now on every avatar and nick publish carries the model), then the vCard4 item is published again at public or contacts with its vcard-temp mirror (`set` with `access`). Kept per account. "" once every node and the vCard took it. A server with no PEP keeps only the choice and the vcard-temp (where contacts fails as `set` does). Before a level is chosen, avatar and nick publishes carry no access model (the server's default, presence on Prosody and ejabberd). */
+    set_visibility<T = string>(args: VcardSetVisibilityArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'set_visibility', args);
+    }
+
+    /** Who sees our profile: contacts, basic or public (see `set_visibility`). Never chosen, it is the vCard4 item's access read off the node: public, else contacts. */
+    visibility<T = string>(args: VcardVisibilityArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'visibility', args);
     }
 }
 
@@ -16774,6 +16800,14 @@ export class VcardTell {
     set_nick(args: VcardSetNickArgs): void {
         this.#backend.notify('vcard', 'set_nick', args);
     }
+
+    set_visibility(args: VcardSetVisibilityArgs): void {
+        this.#backend.notify('vcard', 'set_visibility', args);
+    }
+
+    visibility(args: VcardVisibilityArgs): void {
+        this.#backend.notify('vcard', 'visibility', args);
+    }
 }
 
 /** `video` with every method sent as a notify (no token, no reply). */
@@ -17663,6 +17697,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'vcard.set_fields': 'request',
     'vcard.set_name': 'request',
     'vcard.set_nick': 'request',
+    'vcard.set_visibility': 'request',
+    'vcard.visibility': 'request',
     'video.enumerate_cameras': 'request',
     'video.get_preferred_camera': 'request',
     'video.set_preferred_camera': 'request',
