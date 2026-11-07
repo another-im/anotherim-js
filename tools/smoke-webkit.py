@@ -2494,7 +2494,7 @@ SCREENS = [
         "",
         f"{CI}.querySelector('.tile.more').click()",
         "",
-        ('the entry is there, inactive, with why under it', f"(() => {{ const b = {SECRET_START_ITEM}; return !!b && b.getAttribute('aria-disabled') === 'true' && b.querySelector('.line2').textContent === 'They can take no kind of secret chat'; }})()"),
+        ('the entry is there, inactive, with why under it', f"(() => {{ const b = {SECRET_START_ITEM}; return !!b && b.getAttribute('aria-disabled') === 'true' && b.querySelector('.line2').textContent === 'Not available'; }})()"),
         f"{SECRET_START_ITEM}.click()",
         "",
         ('a click starts nothing and leaves the menu', f"!!{SECRET_START_ITEM} && !{OVERLAYS}.querySelector('aim-secret-start')"),

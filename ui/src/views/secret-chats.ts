@@ -254,7 +254,7 @@ function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem
     return {
         label: t('Start secret chat'),
         icon: 'lock',
-        ...(preferred ? {} : { inactive: true, subtitle: t('They can take no kind of secret chat') }),
+        ...(preferred ? {} : { inactive: true, subtitle: t('Not available') }),
         run: () => {
             if (preferred) startKind(store, acc, chat.jid, preferred);
         },
