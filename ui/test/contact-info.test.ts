@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
+import type { JsonValue } from '../src/protocol/frames.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -942,5 +943,83 @@ describe('the chat header', () => {
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
         service.find((i) => i.label === 'Commands…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });
+    });
+});
+
+// The user, 2026-11-07: "Only devices with modern encryption", a chat's OMEMO mode as one switch.
+describe('<aim-contact-info> modern-only switch', () => {
+    const ON = { jid: 'reed@example.net', enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' };
+
+    /** Contact info on Reed with the account connected, the chat's state and mode answered. */
+    async function encrypted(state: Record<string, JsonValue> = ON, mode = 'auto') {
+        const m = await mounted(entry({ subscription: 'both' }));
+        m.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await m.redraw();
+        m.transport.answer('omemo', 'chat_state', state);
+        await m.redraw();
+        if (state.enabled) m.transport.answer('omemo', 'mode', mode);
+        await m.redraw();
+        return m;
+    }
+
+    it('is on the page while the chat is encrypted with OMEMO, off for auto, and sets modern then auto', async () => {
+        const { transport, q, el, redraw } = await encrypted();
+        const sw = q('.modern-only-card .switch.modern-only') as HTMLButtonElement;
+        expect(sw).not.toBeNull();
+        expect(q('.modern-only-card .title')!.textContent).toBe('Only devices with modern encryption');
+        expect(q('.modern-only-card .sub')!.textContent).toBe(
+            "Messages go only to devices with OMEMO 2. Their apps that have only the old OMEMO can't read them.",
+        );
+        expect(checked(sw)).toBe('false');
+        expect(sw.disabled).toBe(false);
+        sw.click();
+        await redraw();
+        expect(transport.calls('omemo', 'set_mode').at(-1)![0]).toEqual({ acc: ACC, jid: 'reed@example.net', mode: 'modern' });
+        expect(checked(q('.switch.modern-only'))).toBe('true');
+        transport.answer('omemo', 'set_mode', '');
+        await redraw();
+        q('.switch.modern-only')!.click();
+        await redraw();
+        expect(transport.calls('omemo', 'set_mode').at(-1)![0]).toEqual({ acc: ACC, jid: 'reed@example.net', mode: 'auto' });
+        expect(checked(q('.switch.modern-only'))).toBe('false');
+        el.remove();
+    });
+
+    it('reads a legacy mode set elsewhere as off, and never writes legacy', async () => {
+        const { transport, q, el, redraw } = await encrypted(ON, 'legacy');
+        expect(checked(q('.switch.modern-only'))).toBe('false');
+        q('.switch.modern-only')!.click();
+        await redraw();
+        expect(transport.calls('omemo', 'set_mode').map(([a]) => a.mode)).toEqual(['modern']);
+        el.remove();
+    });
+
+    it('is not there while the chat is not encrypted', async () => {
+        const { q, el } = await encrypted({ jid: 'reed@example.net', enabled: false, explicit: true, peer_supports: 'yes', reason: 'off_by_user' });
+        expect(q('.modern-only-card')).toBeNull();
+        el.remove();
+    });
+
+    it('is greyed while the account is offline', async () => {
+        const { transport, q, el, redraw } = await encrypted(ON, 'modern');
+        expect(checked(q('.switch.modern-only'))).toBe('true');
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        await redraw();
+        const sw = q('.switch.modern-only') as HTMLButtonElement;
+        expect(sw.disabled).toBe(true);
+        expect(q('.modern-only-card .row.toggle')!.classList.contains('disabled')).toBe(true);
+        el.remove();
+    });
+
+    it('says a refusal and puts the switch back', async () => {
+        const { transport, store, q, el, redraw } = await encrypted();
+        q('.switch.modern-only')!.click();
+        await redraw();
+        expect(checked(q('.switch.modern-only'))).toBe('true');
+        transport.fail('omemo', 'set_mode', 'not connected');
+        await redraw();
+        expect(checked(q('.switch.modern-only'))).toBe('false');
+        expect(store.ui.state.toast).toBe('Could not change the encryption: not connected');
+        el.remove();
     });
 });

@@ -424,6 +424,81 @@ describe('room details', () => {
     });
 });
 
+// The user, 2026-11-07: "Only devices with modern encryption", the room's OMEMO mode as one switch.
+describe("room details' modern-only switch", () => {
+    async function details(store: Store, room = ROOM) {
+        const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = room;
+        document.body.appendChild(el);
+        await settle();
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.encryption .switch.modern-only');
+        const redraw = async () => {
+            await settle();
+            await el.updateComplete;
+        };
+        return { el, sw, redraw };
+    }
+
+    it('is under the Encryption information row of an encrypted room, and sets modern then auto by the bare JID', async () => {
+        const { store, frames, done } = await page();
+        const { el, sw, redraw } = await details(store);
+        expect(sw()).not.toBeNull();
+        expect(sw()!.getAttribute('aria-checked')).toBe('false');
+        expect(sw()!.disabled).toBe(false);
+        const row = el.shadowRoot!.querySelector('.card.encryption .row.toggle')!;
+        expect(row.querySelector('.title')!.textContent).toBe('Only devices with modern encryption');
+        expect(row.querySelector('.sub')!.textContent).toBe(
+            "Messages go only to devices with OMEMO 2. Members whose apps have only the old OMEMO can't read them.",
+        );
+        sw()!.click();
+        await redraw();
+        expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: ROOM, mode: 'modern' });
+        expect(sw()!.getAttribute('aria-checked')).toBe('true');
+        expect(await store.api.omemoMode(ACC, ROOM)).toBe('modern');
+        sw()!.click();
+        await redraw();
+        expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: ROOM, mode: 'auto' });
+        expect(sw()!.getAttribute('aria-checked')).toBe('false');
+        el.remove();
+        await done();
+    });
+
+    it('reads legacy as off; not there for a room OMEMO cannot use, nor a gateway room', async () => {
+        const legacy = await page();
+        await legacy.store.api.omemoSetMode(ACC, ROOM, 'legacy');
+        const a = await details(legacy.store);
+        expect(a.sw()!.getAttribute('aria-checked')).toBe('false');
+        a.el.remove();
+        await legacy.done();
+        const open = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], offered: false }));
+        const b = await details(open.store);
+        expect(b.sw()).toBeNull();
+        b.el.remove();
+        await open.done();
+        const gw = await page(undefined, GATEWAY_ROOM);
+        await gw.redraw();
+        const c = await details(gw.store, GATEWAY_ROOM);
+        expect(c.sw()).toBeNull();
+        c.el.remove();
+        await gw.done();
+    });
+
+    it('says a refusal and puts the switch back', async () => {
+        const { store, done } = await page();
+        vi.spyOn(store.api, 'omemoSetMode').mockRejectedValue(new Error('item-not-found'));
+        const { el, sw, redraw } = await details(store);
+        sw()!.click();
+        await redraw();
+        expect(sw()!.getAttribute('aria-checked')).toBe('false');
+        expect(store.ui.state.toast).toBe('Could not change the encryption: item-not-found');
+        el.remove();
+        await done();
+    });
+});
+
 describe("the members' cards", () => {
     // Shown in the order the window opened with: the backend lists those
     // needing attention first, so trusting or refusing a member's keys moved

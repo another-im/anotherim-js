@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Encryption: a room's details and a contact's info have a new switch,
+  "Only devices with modern encryption", while the chat is encrypted
+  with OMEMO. On, messages go only to devices with OMEMO 2, and devices
+  with only the old OMEMO cannot read them; off, the chat speaks both as
+  before. It is greyed while the account is offline, and a refusal is
+  shown with the switch put back.
 - Account: "Change password…" in a new "Password on the server" card
   changes the account's password at the server, with the current
   password and the new one typed twice; the server's refusal is shown,

@@ -43,6 +43,7 @@ import { birthday, shortJid } from './format.js';
 import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
+import { modernOnlyRow } from './modern-only.js';
 import './avatar.js';
 import './qr-code.js';
 import './media-browser.js';
@@ -957,7 +958,7 @@ export class AimContactInfo extends LitElement {
         // A gateway's bot (a disco identity client/bot, state/bot-commands.ts): said under its name.
         const chips = botCommands(this.store).isBot(this.acc, this.jid) ? html`<div class="chips"><span class="chip bot">${t('Bot')}</span></div>` : undefined;
         return html`${this.#head(name, this.#peerLine(entry), { rename, address, chips })}
-            ${this.#tiles(tiles)}
+            ${this.#tiles(tiles)} ${!through && st.known && st.enabled ? this.#modernOnlyCard() : nothing}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
                     ${this.#addressFact(this.jid)} ${this.#nickFact(name, rosterName)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
@@ -1532,6 +1533,16 @@ export class AimContactInfo extends LitElement {
      * Matrix peer is told why there is nothing: the gateway grants no
      * presence either way (matrix.tcl).
      */
+    /**
+     * The chat's OMEMO mode as one switch, "Only devices with modern
+     * encryption" (views/modern-only.ts), under the tiles, the Encryption
+     * tile's, while the chat goes out encrypted with OMEMO; not through a gateway, which
+     * reads what it passes on, nor for a secret chat, whose page is its peer's.
+     */
+    #modernOnlyCard() {
+        return card({ title: t('Encryption'), cls: 'modern-only-card', bare: true }, [modernOnlyRow(this.store, this.acc, this.jid, false)]);
+    }
+
     #sharingCard(kind: 'contact' | 'stranger', entry: ChatEntry | null, matrix: string, rosterName: string) {
         if (!this.jid.includes('@')) return nothing;
         const title = kind === 'contact' ? t('In your contacts') : t('Not in your contacts');

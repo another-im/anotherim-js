@@ -6,6 +6,8 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
 import { omemoRooms } from '../state/omemo-room.js';
+import { omemoChats } from '../state/omemo-chat.js';
+import { accountsState } from '../state/accounts.js';
 import { matrixChats } from '../state/matrix.js';
 import { gatewayLine, matrixRoomLine } from '../state/gateway-chat.js';
 import {
@@ -44,6 +46,8 @@ import './room-gate.js';
 import './sheet.js';
 import './sheets/room-settings.js';
 import { openRoomEncryptionInfo } from './encryption-info.js';
+import { modernOnlyRow } from './modern-only.js';
+import { switchStyles } from './settings-rows.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -176,6 +180,7 @@ export class AimMucDetails extends LitElement {
         sharedStyles,
         formStyles,
         presenceDotStyles,
+        switchStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -595,6 +600,29 @@ export class AimMucDetails extends LitElement {
             .row-button > svg {
                 color: var(--text-dim);
             }
+
+            /* "Only devices with modern encryption" under the Encryption information row: its words, then the switch. */
+            .encryption .row.toggle {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 10px 0 4px;
+                margin-top: 6px;
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .encryption .row.toggle .text {
+                flex: 1 1 auto;
+                min-width: 0;
+                display: grid;
+                gap: 2px;
+            }
+
+            .encryption .row.toggle .sub {
+                font-size: var(--font-size-small);
+                line-height: 1.35;
+                color: var(--text-dim);
+            }
         `,
     ];
 
@@ -627,6 +655,9 @@ export class AimMucDetails extends LitElement {
         const update = () => this.requestUpdate();
         const offStore = this.store.subscribe(update);
         const offRooms = omemoRooms(this.store).subscribe(update);
+        // The modern-only switch: the room's mode, and whether the account is online to change it.
+        const offModes = omemoChats(this.store).subscribe(update);
+        const offAccounts = accountsState(this.store).subscribe(update);
         const offMatrix = matrixChats(this.store).subscribe(update);
         // Who is ignored follows the account's block list.
         const offBlocking = blocking(this.store).subscribe(update);
@@ -637,6 +668,8 @@ export class AimMucDetails extends LitElement {
         this.#offStore = () => {
             offStore();
             offRooms();
+            offModes();
+            offAccounts();
             offMatrix();
             offBlocking();
             offBadges();
@@ -678,7 +711,7 @@ export class AimMucDetails extends LitElement {
                 ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
             </button>
             ${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}
-            <section class="card encryption">${this.#encryptionRow()}</section>
+            <section class="card encryption">${this.#encryptionRow()} ${this.#modernOnly()}</section>
             ${this.#settingsRow(muc)}
         </aim-sheet>`;
     }
@@ -955,6 +988,19 @@ export class AimMucDetails extends LitElement {
             </span>
             ${icon('chevronRight', 18)}
         </button>`;
+    }
+
+    /**
+     * "Only devices with modern encryption" (views/modern-only.ts) under the
+     * Encryption information row, while the room goes out encrypted with
+     * OMEMO: not a Matrix room, not a gateway's, not one OMEMO cannot use.
+     * The mode is the room's, by its bare JID.
+     */
+    #modernOnly() {
+        if (matrixChats(this.store).entry(this.acc, this.jid)) return nothing;
+        const st = omemoRooms(this.store).get(this.acc, this.jid);
+        if (!st.known || !st.enabled || st.reasons.includes('gateway')) return nothing;
+        return modernOnlyRow(this.store, this.acc, this.#muc?.room ?? this.jid, true);
     }
 
     /**
