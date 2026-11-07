@@ -6,10 +6,12 @@ import { fakeBackend, flush } from './fake-transport.js';
 
 /*
  * Who counts as a contact for the `contacts` autofetch policy, as the store
- * answers it (the user: "messages from roster contacts in muc - file not
- * downloaded"). A room's sender is `room/nick`; it is judged by the real JID
- * the room gave for that nick. The files here are on a foreign host with
- * foreign hosts allowed, the one place the sender still decides.
+ * answers it. A room's sender is `room/nick`, and since 2026-11-08 no
+ * contact whoever the room says is behind the nick (the user: "'auto
+ * accept' accepts only from contacts"; libtacky 1.2.2 the same): only our
+ * own nick, by the real JID the room gave, counts. The files here are on a
+ * foreign host with foreign hosts allowed, the one place the sender still
+ * decides.
  */
 
 const ACC = 'ann@another.im';
@@ -97,32 +99,35 @@ function fromRoom(nick: string, url: string): Message {
 }
 
 describe('the contacts policy in a room', () => {
-    it("fetches a roster contact's file by the real JID the room gave, and not an anonymous occupant's", async () => {
+    it("fetches nothing of a room's occupant by itself, a roster contact's by the real JID neither; our own nick's file comes", async () => {
         const { transport, store } = await seeded();
         const occupants = [
             { nick: 'fr', jid: `${FRIEND}/phone`, caps: {} },
+            { nick: 'me', jid: `${ACC}/laptop`, caps: {} },
             { nick: 'masked', caps: {} },
         ];
-        const mine = fromRoom('fr', 'https://files.example.org/fr.png');
+        for (const nick of ['fr', 'masked']) {
+            const m = fromRoom(nick, `https://files.example.org/${nick}.png`);
+            store.fetchPreview(m, m.content!.attachments![0]!);
+            await flush();
+            const asked = transport.calls('muc', 'occupants');
+            expect(asked.at(-1)?.[0]).toEqual({ acc: ACC, jid: ROOM });
+            transport.answer('muc', 'occupants', occupants as never);
+            await flush();
+            expect(store.state.transfers[`https://files.example.org/${nick}.png`]?.state, nick).toBe('idle');
+        }
+        expect(opened).toEqual([]);
+
+        const mine = fromRoom('me', 'https://files.example.org/me.png');
         store.fetchPreview(mine, mine.content!.attachments![0]!);
         await flush();
-        const asked = transport.calls('muc', 'occupants');
-        expect(asked.at(-1)?.[0]).toEqual({ acc: ACC, jid: ROOM });
         transport.answer('muc', 'occupants', occupants as never);
         await flush();
         // Allowed: the store is asked for a thumbnail kept from an earlier
         // run first, and has none.
         transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
         await flush();
-        expect(opened).toEqual(['https://files.example.org/fr.png']);
-        expect(store.state.transfers['https://files.example.org/fr.png']?.state).toBe('active');
-
-        const masked = fromRoom('masked', 'https://files.example.org/masked.png');
-        store.fetchPreview(masked, masked.content!.attachments![0]!);
-        await flush();
-        transport.answer('muc', 'occupants', occupants as never);
-        await flush();
-        expect(opened).toEqual(['https://files.example.org/fr.png']);
-        expect(store.state.transfers['https://files.example.org/masked.png']?.state).toBe('idle');
+        expect(opened).toEqual(['https://files.example.org/me.png']);
+        expect(store.state.transfers['https://files.example.org/me.png']?.state).toBe('active');
     });
 });

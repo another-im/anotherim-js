@@ -1177,9 +1177,9 @@ export class Attachments {
      * Whether an automatic fetch of `url` sent by `from` is made, as
      * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise
      * (`contacts`, the only other the app has) the sender must be on the
-     * roster (or ourselves) -- in a room, the occupant's real JID when the
-     * room gives it, which the contact test may have to ask for; an
-     * anonymous room's occupant is a stranger -- wherever the file is (the user, 2026-10-27: strangers
+     * roster (or ourselves) -- a room's occupant is no contact (the user,
+     * 2026-11-08; libtacky since 1.2.2), ourselves excepted -- wherever the
+     * file is (the user, 2026-10-27: strangers
      * never auto-download, not even from our own server); and the file on
      * our own server (the account's domain or a subdomain: the upload
      * service, a gateway's media) unless the foreign-host setting, which

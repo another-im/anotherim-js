@@ -14,6 +14,9 @@ new words: the end-to-end tests find controls by their English labels.
   default; off, every sticker waits for a tap. A stored Everyone (or
   libtacky's `anyone`) is turned into Contacts when the app starts, for
   pictures and stickers alike.
+- A room's pictures and stickers, and those of a room's private
+  message, no longer download by themselves: a room's member is not a
+  contact for this, even one in your contacts.
 
 ## 0.8.0-rc7 — 2026-11-08
 
