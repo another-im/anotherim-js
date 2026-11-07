@@ -22,6 +22,10 @@ import {
     LOG_NATIVE,
     LOG_TO_FILE,
     SECRET_FOREIGN_MTPROTO,
+    MTPROTO_ENABLED,
+    MATRIX_E2E_ENABLED,
+    matrixE2eEnabled,
+    mtprotoEnabled,
     MESSAGE_STYLING,
     SHOW_STICKERS,
     USE_THREADS,
@@ -785,7 +789,7 @@ export class AimPreferences extends LitElement {
                 title: t('Expert settings'),
                 subtitle: TauriTransport.available() ? t('Version, commit, build date, log file, log level') : t('Version, commit, build date, log level'),
                 icon: 'terminal',
-                cards: () => [this.#versionCard(), this.#log(p), this.#secretChats(p)],
+                cards: () => [this.#versionCard(), this.#experimental(p)],
             },
         ];
     }
@@ -1489,29 +1493,54 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /** Expert settings' second card (Advanced's until 2026-11-04): the log's rows (`#logRows`). */
-    #log(p: Preferences) {
-        return card({ title: t('Log'), cls: 'log' }, this.#logRows(p));
-    }
-
     /**
-     * Secret chats in a protocol not the contact's own network's (the user,
-     * 2026-11-04: "allowance of starting foreign proto secret chat should be
-     * explicitly enabled in Expert settings"): one switch, off by default,
-     * for the Telegram-style (MTProto) chat with an XMPP contact whose
-     * client announces it (state/preferences.ts `SECRET_FOREIGN_MTPROTO`).
-     * Off, no menu offers one. Not in the browser, which has no MTProto.
+     * Expert settings' second card, Experimental (the user, 2026-11-07: one
+     * card for what is experimental, in place of the Secret chats card, and
+     * the log's rows under it, in place of the Log card): "Telegram secret
+     * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
+     * "Matrix E2E encryption", off by default (libtacky's
+     * `matrix_e2e_enabled`, unset is off since libtacky 1.2.0, the gateway
+     * arrives with 1.3); "Allow foreign E2EE in XMPP" ("Allow MTProto secret
+     * chats with XMPP contacts" until then; the user, 2026-11-04: "allowance
+     * of starting foreign proto secret chat should be explicitly enabled in
+     * Expert settings"), off by default, the Telegram-style (MTProto) chat
+     * with an XMPP contact whose client announces it
+     * (state/preferences.ts `SECRET_FOREIGN_MTPROTO`), there only while
+     * MTProto secret chats are on. The first two are installation settings
+     * libtacky applies as they are written. Not in the browser, which has no
+     * MTProto and no Matrix crypto. Then the log's rows (`#logRows`).
      */
-    #secretChats(p: Preferences) {
-        if (this.store.backend.browser) return nothing;
-        return card({ title: t('Secret chats'), cls: 'secret-chats' }, [
-            toggleRow({
-                title: t('Allow MTProto secret chats with XMPP contacts'),
-                subtitle: t('Experimental: Telegram-style secret chats between two another.im users.'),
-                checked: p.get(SECRET_FOREIGN_MTPROTO) === '1',
-                cls: 'secret-foreign-mtproto',
-                onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
-            }),
+    #experimental(p: Preferences) {
+        const native = !this.store.backend.browser;
+        return card({ title: t('Experimental'), cls: 'experimental' }, [
+            native
+                ? toggleRow({
+                      title: t('Telegram secret chats'),
+                      subtitle: t('Secret chats with Telegram contacts through the gateway, on this device only.'),
+                      checked: p.get(MTPROTO_ENABLED) !== '0',
+                      cls: 'mtproto-enabled',
+                      onChange: (on) => p.set(MTPROTO_ENABLED, on ? '1' : '0'),
+                  })
+                : nothing,
+            native
+                ? toggleRow({
+                      title: t('Matrix E2E encryption'),
+                      subtitle: t('Experimental: arrives with libtacky 1.3. Needs a Matrix gateway on your server.'),
+                      checked: matrixE2eEnabled(this.store.settings),
+                      cls: 'matrix-e2e-enabled',
+                      onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
+                  })
+                : nothing,
+            native && mtprotoEnabled(this.store.settings)
+                ? toggleRow({
+                      title: t('Allow foreign E2EE in XMPP'),
+                      subtitle: t('Experimental: Telegram-style secret chats between two another.im users.'),
+                      checked: p.get(SECRET_FOREIGN_MTPROTO) === '1',
+                      cls: 'secret-foreign-mtproto',
+                      onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
+                  })
+                : nothing,
+            ...this.#logRows(p),
         ]);
     }
 

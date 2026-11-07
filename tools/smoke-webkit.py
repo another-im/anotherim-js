@@ -2010,10 +2010,11 @@ SCREENS = [
         for w, phone in ((1100, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
     # The switch that lets the padlock offer MTProto to an XMPP contact:
-    # Expert settings, off by default.
+    # Expert settings' Experimental card, off by default, after Telegram
+    # secret chats (on) and Matrix E2E encryption (off; the user, 2026-11-07).
     *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        ('a Secret chats card with the switch, off', f"(() => {{ const c = {PREFS}.querySelector('.card.secret-chats'); const b = c?.querySelector('button.secret-foreign-mtproto'); return !!b && b.getAttribute('aria-checked') === 'false' && c.querySelector('.title').textContent.trim() === 'Allow MTProto secret chats with XMPP contacts'; }})()"),
+        ('an Experimental card: Telegram secret chats on, Matrix E2E encryption off, the foreign switch off', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 3).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption,Allow foreign E2EE in XMPP' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'false' && on('secret-foreign-mtproto') === 'false'; }})()"),
         f"{PREFS}.querySelector('button.secret-foreign-mtproto').scrollIntoView({{ block: 'center' }})",
         f"{PREFS}.querySelector('button.secret-foreign-mtproto').click()",
         "",
@@ -2354,7 +2355,7 @@ SCREENS = [
     # device picked, the key compared by its picture before it counts as
     # verified.
     ('tgstyle start', 1100, 720, [
-        # Expert settings' "Allow MTProto secret chats with XMPP contacts", off by default.
+        # Expert settings' "Allow foreign E2EE in XMPP", off by default.
         "anotherim.store.settings.set('secret_foreign_mtproto', '1')",
         OPEN_PAVEL,
         "",
@@ -2700,7 +2701,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('Privacy and security is the Privacy and Encryption cards, Attachments encryption held off on the plaintext store', f"[...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,Encryption' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
-        ('Expert settings is the Version information, Log and Secret chats cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Secret chats' && {PREFS}.querySelector('.log select[data-group=\"log-level\"]').value === 'warning'"),
+        ('Expert settings is the Version information and Experimental cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Experimental' && {PREFS}.querySelector('.experimental select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
@@ -2955,7 +2956,8 @@ SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'sto
 # Into this tab we should move version information -- can be like in
 # 0.7.5-beta: build version, date, commit id, libtacky version etc. Also in
 # 'Expert settings' should be moved logging"): the Version information card
-# with 0.7.5-beta1's lines and Copy all, then the Log card, on the desktop
+# with 0.7.5-beta1's lines and Copy all, then the Experimental card with the
+# log's rows (the user, 2026-11-07), on the desktop
 # dialog and at a phone's width.
 EXPERT_ROWS = "[...{p}.querySelectorAll('.card.version-info .rows > *')].map((r) => r.querySelector('.title').textContent.trim()).join()"
 for _theme in ('night', 'day'):
@@ -2963,10 +2965,10 @@ for _theme in ('night', 'day'):
         _phone = ' phone' if _w < 500 else ''
         SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
-            ('the page is Expert settings: Version information, Log, then Secret chats', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Secret chats'"),
+            ('the page is Expert settings: Version information, then Experimental', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Experimental'"),
             ("0.7.5-beta1's lines, then Copy all", f"{EXPERT_ROWS.format(p=PREFS)} === 'Version,Commit,libtacky,Built,Media engine,Runs in,Copy all'"),
             ('each line has its value, the browser named where it runs', f"(() => {{ const c = {PREFS}.querySelector('.card.version-info'); const v = (k) => c.querySelector(`.${{k}} .value`).textContent.trim(); return /^\\d+\\.\\d+/.test(v('version')) && v('commit') !== '' && v('tacky-version') !== '' && /^\\d{{4}}-\\d\\d-\\d\\d/.test(v('build-date')) && v('media-engine') !== '' && v('runs-in') === 'This browser'; }})()"),
-            ('the log level after it, with no log file in a browser', f"!!{PREFS}.querySelector('.card.log select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),
+            ('the log level after it, with no log file in a browser', f"!!{PREFS}.querySelector('.card.experimental select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),
             "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
             f"{PREFS}.querySelector('.copy-version').click()",
             ("Copy all: the app's and libtacky's version lines, then the commit, the build date, the engine, where it runs", "(() => { const l = window.__copied.split('\\n'); return /^anotherim-js \\S+ \\(browser\\)$/.test(l[0]) && /^libtacky /.test(l[1]) && l[2].startsWith('Commit: ') && l[3].startsWith('Built: ') && l[4].startsWith('Media engine: ') && l[5] === 'Runs in: browser'; })()"),
