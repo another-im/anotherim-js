@@ -107,10 +107,14 @@ describe('the line under the name (state/idle.ts personLine)', () => {
         const line = (show: string, status: string, idle = 0) => personLine(show, status, idle, NOW, false, gatewaySeen(store, ACC, TG_PEER, show, status, idle, NOW));
         // 1. A status of their own (not Telegram's "Last seen ...").
         expect(line('away', 'Gone fishing')).toEqual({ kind: 'status', text: 'Gone fishing', tone: 'busy', dot: true });
-        // 2. Telegram's last seen, in our words and zone, offline in colour.
-        expect(line('xa', 'Last seen within a week')).toEqual({ kind: 'seen', text: 'Last seen within a week', tone: '', dot: false });
-        expect(line('away', '', ago(10 * 60_000))).toEqual({ kind: 'seen', text: 'Last seen 10 minutes ago', tone: '', dot: false });
-        expect(line('away', '')).toEqual({ kind: 'seen', text: 'Last seen recently', tone: '', dot: false });
+        // 2. Telegram's last seen, in our words and zone, in the colour of the
+        // show it came with (the user, 2026-11-07: "Now 'Last seen 4 hours
+        // ago' seems to be offline"; offline grey before).
+        expect(line('xa', 'Last seen within a week')).toEqual({ kind: 'seen', text: 'Last seen within a week', tone: 'xa', dot: false });
+        expect(line('away', '', ago(10 * 60_000))).toEqual({ kind: 'seen', text: 'Last seen 10 minutes ago', tone: 'busy', dot: false });
+        expect(line('away', '', ago(4 * 3600_000))).toEqual({ kind: 'seen', text: 'Last seen 4 hours ago', tone: 'busy', dot: false });
+        expect(line('away', '')).toEqual({ kind: 'seen', text: 'Last seen recently', tone: 'busy', dot: false });
+        expect(line('offline', 'Last seen within a week')).toEqual({ kind: 'seen', text: 'Last seen within a week', tone: '', dot: false });
         // 3. Online by Telegram's word.
         expect(line('available', '')).toEqual({ kind: 'state', text: 'Online', tone: 'good', dot: false });
     });
@@ -239,7 +243,7 @@ describe('the chat header', () => {
         const { store } = await seededStore({ [ACC]: [] });
         gateways(store).apply(ACC, [TG] as never);
         const seen = await header(TG_PEER, { show: 'xa', status: 'Last seen within a week', deviceStatus: 'Last seen within a week' }, store);
-        expect([seen.text, seen.dot, seen.tone]).toEqual(['Last seen within a week', null, 'presence--off']);
+        expect([seen.text, seen.dot, seen.tone]).toEqual(['Last seen within a week', null, 'presence--xa']);
         seen.view.remove();
         const own = await header(TG_PEER, { show: 'away', status: 'Gone fishing', oneStatus: 'Gone fishing' }, store);
         expect([own.text, own.dot]).toEqual(['Gone fishing', 'dot--busy']);
@@ -397,7 +401,7 @@ describe('the contact page', () => {
         const p = await contactPage(chatRow({ jid: TG_PEER, subscription: 'both', presence: 'xa', status: 'Last seen within a week' }), (s) => gateways(s).apply(ACC, [TG] as never));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
-        expect(p.line()).toEqual({ text: 'Last seen within a week', dot: null, tone: '' });
+        expect(p.line()).toEqual({ text: 'Last seen within a week', dot: null, tone: 'tone-xa' });
     });
 
     it('"Devices": the name and when it was seen on one line, no status under it', async () => {

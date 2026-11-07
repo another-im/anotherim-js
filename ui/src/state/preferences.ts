@@ -451,9 +451,10 @@ export function useTags(store: Store | undefined | null): boolean {
 
 /**
  * Whether the pictures of contacts on another network wear its mark: the
- * network badge sits in the presence dot's place and goes with the same
- * switch, Show status dots and network badges (STATUS_DOTS; the user,
- * 2026-11-04: "in settings you should merge the net badge and status icon").
+ * network badge, at the picture's top left beside the presence dot, goes
+ * with the dot's switch, Show status dots and network badges (STATUS_DOTS;
+ * the user, 2026-11-04: "in settings you should merge the net badge and
+ * status icon").
  */
 export function showNetworkBadges(store: Store | undefined | null): boolean {
     return showStatusDots(store);

@@ -21,7 +21,6 @@ import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
 import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
-import { networkBadged } from '../state/network-badge.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -1277,12 +1276,11 @@ export class AimChatList extends LitElement {
         const idleSince = otr ? (c.idle_since ?? peerRow?.idle_since) : c.idle_since;
         // The last known presence while the session is not sure of it yet (state/last-presence.ts).
         const stale = otr ? c.presence === undefined && !!peerRow?.presence_stale : !!c.presence_stale;
-        // A gateway contact's picture wears their network's badge where the
-        // dot would sit, and no dot (the user, 2026-11-04: "Telegram contacts
-        // now appear offline ... use network badges instead of status"; the
-        // words under their name still say when they were last seen).
-        const badged = !c.groupchat && networkBadged(this.store, acc, peer);
-        const dot = c.groupchat || self || pm || badged || !showStatusDots(this.store) ? '' : presenceTone((this.store && !engaged ? gatewayShow(this.store, acc, peer, presence, idleSince) : undefined) ?? seenShow(presence, idleSince, Date.now(), engaged));
+        // Every contact's dot, a gateway's too, its network's badge on the
+        // picture's other corner (the user, 2026-11-07: "the presence dot
+        // back in its usual corner for every contact, Telegram ones
+        // included"; from 2026-11-04 the badge stood in for it).
+        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone((this.store && !engaged ? gatewayShow(this.store, acc, peer, presence, idleSince) : undefined) ?? seenShow(presence, idleSince, Date.now(), engaged));
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;

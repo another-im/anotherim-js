@@ -13,7 +13,7 @@ import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
 import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
 import { showStatusDots } from '../state/preferences.js';
-import { networkBadged, networkBadges } from '../state/network-badge.js';
+import { networkBadges } from '../state/network-badge.js';
 import { shareIn } from '../state/share-in.js';
 import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
 import { drafts } from '../state/drafts.js';
@@ -427,7 +427,7 @@ export class AimChatPicker extends LitElement {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
-        // A gateway's network learnt, or the dots and badges switched: whose row wears a dot.
+        // The dots and badges switched: whose row wears a dot.
         this.#offBadges = networkBadges(this.store).subscribe(() => this.requestUpdate());
         if (this.mode === 'invite') {
             this.#muc = new MucRoom(this.store, this.account, this.room);
@@ -954,13 +954,13 @@ export class AimChatPicker extends LitElement {
 
     /**
      * A person's presence dot on their picture, as the chat list draws it:
-     * none for one on another network, whose picture wears the network's
-     * badge in that corner instead (the user, 2026-11-06: "should be only
-     * 'telegram' badge like in the roster/chat list").
+     * for one on another network too, whose picture wears the network's
+     * badge at its top left (the user, 2026-11-07: "the presence dot back
+     * in its usual corner for every contact, Telegram ones included").
      */
     #dot(r: Row) {
         const tone = presenceTone(r.presence);
-        if (!tone || !showStatusDots(this.store) || networkBadged(this.store, r.acc, r.jid)) return nothing;
+        if (!tone || !showStatusDots(this.store)) return nothing;
         return html`<span class="dot dot--${tone}" data-presence=${r.presence}></span>`;
     }
 

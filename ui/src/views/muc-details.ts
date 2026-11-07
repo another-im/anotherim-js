@@ -25,7 +25,7 @@ import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
 import { showStatusDots } from '../state/preferences.js';
-import { networkBadged, networkBadges } from '../state/network-badge.js';
+import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -655,6 +655,7 @@ export class AimMucDetails extends LitElement {
         const offRooms = omemoRooms(this.store).subscribe(update);
         // Who is ignored follows the account's block list.
         const offBlocking = blocking(this.store).subscribe(update);
+        // The dots and badges switched: the members' dots come and go with it.
         const offBadges = networkBadges(this.store).subscribe(update);
         blocking(this.store).ensure(this.acc);
         watchTints(this);
@@ -882,8 +883,6 @@ export class AimMucDetails extends LitElement {
         // Anyone but oneself can be written to privately, so everyone else
         // has a menu; what moderation it offers is still the caps'.
         const menu = can || !self;
-        // Someone on another network wears its badge where the dot sits, as in the chat list.
-        const badged = networkBadged(this.store, this.acc, (o.jid ? bareJid(o.jid) : '') || muc.occupantJid(o.nick));
         return html`<div
             class="occupant ${menu ? 'can' : ''} ${ignored ? 'ignored' : ''} ${self ? 'self' : ''}"
             data-nick=${o.nick}
@@ -899,7 +898,7 @@ export class AimMucDetails extends LitElement {
         >
             <span class="pic">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .via=${o.jid ? bareJid(o.jid) : ''} .nick=${o.nick} .name=${o.nick}></aim-avatar>
-                ${showStatusDots(this.store) && !badged
+                ${showStatusDots(this.store)
                     ? html`<span
                           class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
                           style="--tone:${tone}"

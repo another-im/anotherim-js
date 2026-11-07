@@ -4,14 +4,18 @@ import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { STATUS_DOTS, showNetworkBadges } from './preferences.js';
 
 /**
- * The network a contact lives on when it is not XMPP: the small mark on
- * their picture where the presence dot sits, at its size, in the dot's
- * place (the user, 2026-10-25: "small telegram logo ... but not only
- * telegram - if this contact is from foreign network - show its network
- * logo. option, enabled by default"; 2026-11-04: "move the network badge
- * to the same place where the online indicator is, and it should be same
- * size", "use network badges instead of status" -- Telegram tells a
- * contact's online only when their privacy allows it, so most read offline).
+ * The network a contact lives on when it is not XMPP: the small mark at
+ * the top left of their picture, the presence dot's size, the dot kept at
+ * the bottom right as for anyone (the user, 2026-10-25: "small telegram
+ * logo ... but not only telegram - if this contact is from foreign network
+ * - show its network logo. option, enabled by default"; 2026-11-07: "the
+ * old style: the presence dot back in its usual corner for every contact,
+ * Telegram ones included, and the network badge in the top-left corner").
+ * From 2026-11-04 to then the badge sat in the dot's place and a badged
+ * contact had no dot ("move the network badge to the same place where the
+ * online indicator is", "use network badges instead of status"), while a
+ * Telegram contact's last seen read as offline; it reads as the away the
+ * gateway sends now (last-activity.ts gatewayShow).
  *
  * Told by the gateway the chat goes through (state/gateway-chat.ts): its
  * XEP-0030 `gateway` identity's type, as the registry and the bridges
@@ -148,16 +152,4 @@ export function networkBadges(store: Store): {
             };
         },
     };
-}
-
-/**
- * Whether a person's picture wears a network badge, which then stands in
- * for their presence dot: a row draws one or the other, never both on the
- * same corner (the user, 2026-11-04: "use network badges instead of
- * status"; 2026-11-06, of the picker: "should be only 'telegram' badge
- * like in the roster/chat list"). `jid` is the one the picture asks its
- * badge for: a room occupant's real JID where the room gives it.
- */
-export function networkBadged(store: Store | null | undefined, acc: string, jid: string): boolean {
-    return !!store && !!jid && !!networkBadges(store).badge(acc, jid, false);
 }

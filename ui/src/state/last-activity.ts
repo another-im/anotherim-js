@@ -95,9 +95,12 @@ function utcSeen(words: string): number {
 
 /**
  * A gateway contact's presence line when they are not online (#58): the
- * way Telegram says it, in the reader's words and time zone, and never in
- * a colour of its own -- Telegram has no "away", so an away or extended
- * away from the gateway is offline here. When they were last online comes
+ * way Telegram says it, in the reader's words and time zone, in the
+ * colour of the show the gateway sends with it -- away amber, extended
+ * away orange, offline grey (the user, 2026-11-07: "Now 'Last seen 4
+ * hours ago' seems to be offline with latest tackygram and anotherim-js",
+ * which ends #58's "never in a colour of its own", where an away or
+ * extended away from the gateway was offline here). When they were last online comes
  * from XEP-0319's idle time on their presence (tackygram sends it when
  * Telegram gives the time), from an older gateway's "Last seen
  * 2026-10-26 22:41 UTC", or from XEP-0012 (`roster last_activity`, asked
@@ -116,7 +119,7 @@ export function gatewaySeen(
     status: string,
     idleSinceUs: number,
     now = Date.now(),
-): { text: string; show: 'offline' | 'available' } | null {
+): { text: string; show: 'offline' | 'away' | 'xa' | 'available' } | null {
     const words = status.trim();
     if (show === 'available' || show === 'chat') {
         // Online by the gateway's word, which Telegram knows for sure: not
@@ -142,15 +145,17 @@ export function gatewaySeen(
         // an away with no words at all is Telegram's "recently".
         text = coarse || words || (show === 'away' || show === 'xa' ? t('Last seen recently') : '');
     }
-    return text ? { text, show: 'offline' } : null;
+    return text ? { text, show: show === 'away' || show === 'xa' ? show : 'offline' } : null;
 }
 
 /**
  * The show a gateway's contact is coloured by in the lists (#58), over
- * state/idle.ts seenShow: offline for a gateway's away or extended away,
- * which is Telegram's last seen and not a presence of its own, and online
- * for its available with no idle time, which Telegram knows for sure;
- * undefined for anyone else, and for any other show, to be read as usual.
+ * state/idle.ts seenShow: the gateway's away or extended away as it sends
+ * it, whatever idle time comes with it (the user, 2026-11-07: "Now 'Last
+ * seen 4 hours ago' seems to be offline"; until then both read offline),
+ * and online for its available with no idle time, which Telegram knows
+ * for sure; undefined for anyone else, and for any other show, to be read
+ * as usual.
  */
 export function gatewayShow(store: Store, acc: string, jid: string, show: string | undefined, idleSinceUs = 0): string | undefined {
     const away = show === 'away' || show === 'xa';
@@ -160,7 +165,7 @@ export function gatewayShow(store: Store, acc: string, jid: string, show: string
     // Telegram…") is its own, read as usual.
     if (online && isGateway(store, acc, jid)) return 'available';
     if (!gatewayFor(store, acc, jid)) return undefined;
-    return away ? 'offline' : 'available';
+    return away ? show : 'available';
 }
 
 /** Whether JID is a gateway itself (its bare domain), as far as is known now. */

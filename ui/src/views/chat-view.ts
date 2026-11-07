@@ -2579,7 +2579,8 @@ export class AimChatView extends LitElement {
         const idle = (p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0);
         const engaged = !!this.store && typing(this.store).engaged(this.acc, chat.jid);
         // A gateway's contact not online: last seen as Telegram says it, in
-        // our words and zone, and offline in colour (#58, last-activity.ts).
+        // our words and zone, in the colour of the show it comes with (#58,
+        // last-activity.ts; away amber since 2026-11-07, offline before).
         const gone = this.store && !engaged ? gatewaySeen(this.store, this.acc, chat.jid, show, p?.status ?? '', idle) : null;
         // Their status after the presence dot, else their last seen, else
         // the state alone (state/idle.ts personLine).
