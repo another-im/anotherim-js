@@ -993,6 +993,8 @@ export type MamPrefs = {
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type MamQueryReply = {
     complete?: boolean;
+    /** The archive's RSM <count/> for the query (XEP-0059 §2.6), '' when it gave none; since 1.2.1. */
+    count?: string;
     messages?: string[];
 };
 
@@ -1322,7 +1324,7 @@ export type MessageContent = {
     lat?: number;
     /** `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has. */
     live?: boolean;
-    /** `location` only (since 1.1.5): a live location that its sender stopped (or that ran out); absent while it runs and on a still one. */
+    /** `location` only (since 1.1.5): a live location that its sender stopped; absent while it runs, on a still one, and on one that ran out without a stop: past `live_until` a host shows it ended (docs/protocol/live-location-0.md §4). */
     live_stopped?: boolean;
     /** `location` only (since 1.1.5): on a live location (urn:tacky:live-location:0, docs/protocol/live-location-0.md), when it ends; its moves arrive as `message <Edited>` of the row, whose `edited_ts` says when it was last updated, without adding to its history. Absent on a still one. */
     live_until?: TimestampUs;
@@ -1346,7 +1348,7 @@ export type MessageContent = {
     room?: Jid;
     /** `call` only: the Jingle sid. */
     sid?: string;
-    /** `call`: how it ended. `invite`: `pending`, `joined` (the room is bookmarked with autojoin, through this invite or not) or `declined`. `call_invite`: `pending`, `joined` (we went into the call, here or by this invite), `declined` (we turned it down, here or on another device of ours), `missed` (the inviter took it back before anyone answered), `elsewhere` (another device of ours answered it) or `ended` (the call was over when we tried to join). A change arrives as `message <Edited>` with the whole row. */
+    /** `call`: how it ended. `invite`: `pending`, `joined` (the room is bookmarked with autojoin, through this invite or not) or `declined`. `call_invite`: `pending`, `joined` (we went into the call, here or by this invite; since 1.2.1 our own invite only while this device is in the call: another device's reads `elsewhere`, one sent while not in it `pending`), `declined` (we turned it down, here or on another device of ours), `missed` (the inviter took it back before anyone answered), `elsewhere` (another device of ours answered it) or `ended` (the call was over when we tried to join). A change arrives as `message <Edited>` with the whole row. */
     state?: string;
     /** `contact` only (since 1.1.5): the card's phone numbers as given, at most 8, possibly none. */
     tel?: string[];
@@ -1448,9 +1450,9 @@ export type MicroblogPost = {
     author_jid: Jid;
     /** The Atom <category term/> values. */
     categories?: string[];
-    /** The comments node's xmpp: URI (<link rel='replies' title='comments'/>), '' when comments are not open. */
+    /** The comments node's xmpp: URI (<link rel='replies' title='comments'/>), '' when comments are not open or (since 1.2.1) the link is no xmpp: item URI. */
     comments?: string;
-    /** The Atom <content/> as plain text, '' when none. */
+    /** The Atom <content/> as plain text, '' when none. Content of type='html' is the HTML source as text, the publisher's, scripts included: a host shows it as text or through a sanitiser of its own (said since 1.2.1). */
     content: string;
     /** Since 1.2.0. The media URLs (<link rel='enclosure'/>). */
     enclosures?: string[];
@@ -1466,7 +1468,7 @@ export type MicroblogPost = {
     published: TimestampS;
     /** Since 1.2.0. Who published the item, as the service stamps it (XEP-0060 §7.1.2.2), '' when the service names none. */
     publisher: string;
-    /** The entry it answers (<thr:in-reply-to href/>, RFC 4685), as an xmpp: URI; '' when none. */
+    /** The entry it answers (<thr:in-reply-to href/>, RFC 4685), as an xmpp: URI; '' when none or (since 1.2.1) when it names no xmpp: item URI. */
     reply_to?: string;
     /** The Atom <title/> as plain text: a post's text when it has no content (the XEP's short-post form). */
     title: string;
@@ -1478,7 +1480,7 @@ export type MicroblogPost = {
     verified: boolean;
     /** For a repost, the original's URI (<link rel='via'/>); '' when none. */
     via?: string;
-    /** The title or content as XHTML (type='xhtml'), '' when the entry has only text. */
+    /** The title or content as XHTML (type='xhtml'), '' when the entry has only text. It is the publisher's markup as it came, scripts, styles and links included: a host renders it only through a sanitiser of its own (said since 1.2.1). */
     xhtml?: string;
 };
 
@@ -1764,7 +1766,7 @@ export type MucRoomInfo = {
 export type MucSubscriber = {
     /** The event nodes, by their last part: presence, messages, affiliations, subscribers, config, subject, system. */
     events: string[];
-    /** The subscriber's bare JID. */
+    /** The subscriber's bare JID; since 1.2.1 "" in a room that names its subscribers by nick alone (a semi-anonymous room, to a non-moderator). */
     jid: Jid;
     /** The nick of the subscription. */
     nick: string;
@@ -1930,7 +1932,7 @@ export type OmemoRoomStatus = {
 
 /** One device of a peer with its trust. Identity, pin and trust are the device's, one each whichever OMEMO version it speaks: a device on both is verified once. Other fields may arrive, as strings. */
 export type OmemoTrust = {
-    /** Listed in one of the peer's device lists as last fetched. */
+    /** Listed in one of the peer's device lists as fetched on this connection (a list is read when a message goes to or comes from the peer, or its list event arrives); false for a device on no list read yet since the connection began, whatever an earlier one said. */
     active: boolean;
     /** The device id. */
     device: number;
@@ -2953,7 +2955,7 @@ export type AccountAddArgs = {
     acc: Jid;
     /** Accepted for old hosts and ignored: the domain is the JID's. */
     domain?: string;
-    /** A FAST token to store with the account. */
+    /** A FAST token to store with the account; it needs token-mechanism and user-agent-id beside it (the token is bound to both), as token does. */
     fast_token?: string;
     /** A host to dial in place of the domain (the certificate is still the domain's). */
     host?: string;
@@ -2977,7 +2979,7 @@ export type AccountAddArgs = {
     proxy?: string;
     /** `starttls` (the default) or `direct` (XEP-0368). */
     tls?: string;
-    /** The linked-device form: a FAST token in place of the password. On an existing account it replaces the account's token, and the old one's expiry, count and any invalidation asked for it are forgotten. */
+    /** The linked-device form: a FAST token in place of the password, with token-mechanism and user-agent-id beside it (the token is bound to both; without them it is an error). On an existing account it replaces the account's token, and the old one's expiry, count and any invalidation asked for it are forgotten. */
     token?: string;
     /** The HT-SHA-256-* mechanism the token was issued for. */
     'token-mechanism'?: string;
@@ -3435,7 +3437,7 @@ export type BookmarksItemArgs = {
     jid: Jid;
     /** The bookmark's name. */
     name?: string;
-    /** Our nick there. */
+    /** Our nick there. A new bookmark without one takes default_nick; an existing one without one (another device's) keeps none (since 1.2.1). */
     nick?: string;
     /** The room password. */
     password?: string;
@@ -5145,7 +5147,7 @@ export type MessageSendArgs = {
     silent?: boolean | 0 | 1;
     /** The XEP-0201 thread; empty for the timeline. */
     thread?: string;
-    /** The thread this one branched from. */
+    /** The thread this one branched from; the thread itself is refused (RFC 6121 §5.2.5, since 1.2.1). */
     thread_parent?: string;
 };
 
@@ -5170,7 +5172,7 @@ export type MessageSendAlbumArgs = {
     silent?: boolean | 0 | 1;
     /** The XEP-0201 thread. */
     thread?: string;
-    /** The thread this one branched from. */
+    /** The thread this one branched from; the thread itself is refused (RFC 6121 §5.2.5, since 1.2.1). */
     thread_parent?: string;
 };
 
@@ -5226,7 +5228,7 @@ export type MessageSendFileArgs = {
     size?: number | string;
     /** The XEP-0201 thread. */
     thread?: string;
-    /** The thread this one branched from. */
+    /** The thread this one branched from; the thread itself is refused (RFC 6121 §5.2.5, since 1.2.1). */
     thread_parent?: string;
     /** A `data:` URI of the XEP-0264 thumbnail the host made from the file, forwarded as given. */
     thumb?: string;
@@ -5408,7 +5410,7 @@ export type MicroblogPostsArgs = {
 export type MicroblogPublishArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Who may read the account's own microblog: presence (the roster's subscribers, the default), open, roster, authorize or whitelist; set by publish-options. Not used on another service's feed, whose owner configures it. */
+    /** Who may read the account's own microblog: presence (the roster's subscribers, the default), open, roster, authorize or whitelist; set by publish-options, and the post's attachments node is made with the same. On another service's feed the owner configures the feed; there (since 1.2.1) the attachments node takes the feed's access model from its disco#info meta-data unless access is given. */
     access?: string;
     /** Tags (<category term/>). */
     categories?: string[];
@@ -8807,7 +8809,7 @@ export type GroupcallWarningEvent = {
     acc: Jid;
     /** The call's room. */
     jid: Jid;
-    /** In words for the user: a participant whose JID the room hides (no session can be made with them), a camera that did not open, ... */
+    /** In words for the user: a participant whose JID the room hides (no session can be made with them), a camera that did not open, since 1.2.1 an answer to the call's chat withheld because nothing there can read it encrypted (`the contact's client cannot receive an encrypted call invite, ...`), ... */
     reason: string;
 };
 
@@ -9456,6 +9458,7 @@ export type MucInviteEvent = {
     continue?: string;
     from?: Jid;
     jid?: Jid;
+    /** The room's password the invitation carried, "" for none: the one place it reaches the host (the stored invite's content leaves it out; `accept_invite` joins with it). */
     password?: string;
     reason?: string;
     /** 1 for a mediated invitation from a room we neither know nor admit, passed only because it names a roster contact as `from` and the room's disco#info says it is a conference: `from` is the room's unchecked word, so show it as a request for the user to accept or decline, never join on it unasked. 0 otherwise. Before 1.0.0-beta2 such an invitation was dropped as a stranger's. */
@@ -9615,7 +9618,7 @@ export type MucsubSubscriberChangedEvent = {
     nick: string;
     /** True for a subscription, false for its end. */
     subscribed: boolean;
-    /** The subscriber's bare JID. */
+    /** The subscriber's bare JID; since 1.2.1 "" when the room names them by nick alone (a semi-anonymous room). */
     user_jid: Jid;
 };
 
@@ -10117,6 +10120,7 @@ export type SignalStateEvent = {
 
 /** The server acknowledged stanzas (for the modules). */
 export type SmAckEvent = {
+    /** The stanzas acknowledged, as the debug tap shows them (since 1.2.1): a <password/> (a password change's new one, a room's), a form's private field, a password attribute and an xmpp: URI's invitation token taken out. */
     stanzas?: string;
 };
 
@@ -10126,6 +10130,7 @@ export type SmRefusedEvent = {
     condition?: string;
     /** The refusal, as `send` would have answered it. */
     error?: string;
+    /** The stanza, its secrets taken out as in `<Ack>`. */
     stanzas?: string;
     /** 1 when the stanza is over the server's limit, else 0. */
     too_large?: string;
@@ -10691,7 +10696,7 @@ export class AdhocWire {
         return this.#backend.request<T>('adhoc', 'execute', args);
     }
 
-    /** The ad-hoc commands an entity offers. */
+    /** The ad-hoc commands an entity offers, each with the jid to run it at. A command the entity reports under another entity's JID is left out (XEP-0050 §5, since 1.2.1). */
     list<T = Dict[]>(args: AdhocListArgs): Promise<T> {
         return this.#backend.request<T>('adhoc', 'list', args);
     }
@@ -10881,7 +10886,7 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'get_notification', args);
     }
 
-    /** Add or update a bookmark; options left out keep their stored value. */
+    /** Add or update a bookmark; options left out keep their stored value. Since 1.2.1 one write of a room is on the wire at a time: an item or a remove of a room whose earlier write the server has not answered waits for that answer and goes then, with the room as it is by that time, and a write still waiting is superseded by a newer one of the same room, its caller answered "" (the newer write is what the room comes to). A publish still recovering a refused publish-options (MongooseIM's four round trips) stops at the step on the wire when another write of the room is asked, and answers "" too. */
     item<T = string>(args: BookmarksItemArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'item', args);
     }
@@ -10901,7 +10906,7 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'pin', args);
     }
 
-    /** Remove a bookmark, leaving the room first unless -leave 0. */
+    /** Remove a bookmark, leaving the room first unless -leave 0. The local row goes at once; the retract waits for a write of the room still on the wire and cuts a publish chain short (see `item`, since 1.2.1), so the publish cannot put the item back. An item of the room asked before the retract went supersedes it, and this call answers "". A retract the server answers item-not-found is the removal done and answers "" too (since 1.2.1). */
     remove<T = string>(args: BookmarksRemoveArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'remove', args);
     }
@@ -11532,7 +11537,7 @@ export class GeolocWire {
     }
 }
 
-/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. */
+/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. */
 export class GroupcallWire {
     readonly #backend: WireBackend;
 
@@ -11540,7 +11545,7 @@ export class GroupcallWire {
         this.#backend = backend;
     }
 
-    /** Turn down a stored call invite: the chat hears an XEP-0482 reject, the row reads `declined`. Does nothing for a row that is not a pending call invite. */
+    /** Turn down a stored call invite: the chat hears an XEP-0482 reject, the row reads `declined`. Does nothing for a row that is not a pending call invite. Since 1.2.1 the reject goes inside an OMEMO 2 envelope in a chat whose OMEMO is on; where nothing can read it sealed it is withheld, the row declined all the same and a groupcall <Warning> saying so. */
     decline<T = string>(args: GroupcallDeclineArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'decline', args);
     }
@@ -11555,17 +11560,17 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'in_call', args);
     }
 
-    /** Invite someone to a call (XEP-0482, a message to their bare JID; a courtesy, not a ring). For a hosted call they are first made a member of its room, which only works while we may (we started it). */
+    /** Invite someone to a call (XEP-0482, a message to their bare JID; a courtesy, not a ring). For a hosted call they are first made a member of its room, which only works while we may (we started it). Since 1.2.1, when OMEMO is on for the chat with them the invite goes inside an OMEMO 2 envelope to their OMEMO 2 devices alone; with none it is refused (errorcode {TACKY GROUPCALL ENCRYPTED}), never sent in the clear. */
     invite<T = string>(args: GroupcallInviteArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'invite', args);
     }
 
-    /** Join a group call: one held in a group chat we are in (`jid` the room), a hosted call's room (`jid`, entered hidden under a random nick of this device's), or the call a stored `call_invite` message points at (`chat` and `timestamp`, which also settle that row and answer the inviter's chat with an XEP-0482 accept). We announce <preparing/>, then the payload types the room agrees on, and set up one session with every participant: <Joined>, <PeerJoined> per participant. A failure is <Left> with the reason (not on the guest list, the call has ended, not connected, ...). An error when neither `jid` nor a call invite at `chat`/`timestamp` names a call, and (since 1.1.9) when `chat` is given and the room is on no service that chat's calls could use (as `start` judges: our own domain or a subdomain, a contact's domain or a subdomain for a 1:1 chat, the group chat's own service): the invite's sender chose it, and joining would send our presence and microphone there. Joining a call we are in or entering does nothing. */
+    /** Join a group call: one held in a group chat we are in (`jid` the room), a hosted call's room (`jid`, entered hidden under a random nick of this device's), or the call a stored `call_invite` message points at (`chat` and `timestamp`, which also settle that row and answer the inviter's chat with an XEP-0482 accept). We announce <preparing/>, then the payload types the room agrees on, and set up one session with every participant: <Joined>, <PeerJoined> per participant. A failure is <Left> with the reason (not on the guest list, the call has ended, not connected, ...). An error when neither `jid` nor a call invite at `chat`/`timestamp` names a call, and (since 1.1.9) when `chat` is given and the room is on no service that chat's calls could use (as `start` judges: our own domain or a subdomain, a contact's domain or a subdomain for a 1:1 chat, the group chat's own service): the invite's sender chose it, and joining would send our presence and microphone there. Joining a call we are in or entering does nothing. Since 1.2.1 the accept goes inside an OMEMO 2 envelope in a chat whose OMEMO is on; where nothing can read it sealed it is withheld with a <Warning>, and the join goes on. */
     join<T = string>(args: GroupcallJoinArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'join', args);
     }
 
-    /** Leave a call: our room presence loses its <muji/> first (XEP-0272 §4), then every leg is hung up; a hosted call's room is left and its chat told (XEP-0482 left, or retract for a call we started that nobody came to). <Left> reason `left`. Leaving while still entering stops there. */
+    /** Leave a call: our room presence loses its <muji/> first (XEP-0272 §4), then every leg is hung up; a hosted call's room is left and its chat told (XEP-0482 left, or retract for a call we started that nobody came to). <Left> reason `left`. Leaving while still entering stops there. Since 1.2.1 the left or retract goes inside an OMEMO 2 envelope in a chat whose OMEMO is on, or is withheld with a <Warning> where nothing can read it sealed. */
     leave<T = string>(args: GroupcallLeaveArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'leave', args);
     }
@@ -11585,7 +11590,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'set_video', args);
     }
 
-    /** Start a group call from a chat: a room of its own is made for it (members-only, real JIDs shown, not persistent, not public; on the chat's own MUC service, else ours), everyone in the chat is admitted as a member, an XEP-0482 invite is posted to the chat, and we join it as `join` does: <Started>, then <Joined>. The request fails at once when offline (the reply is the error `not connected`) or without a media backend; <StartFailed> is for what fails after the reply, such as no room anywhere to hold the call. If the chat's newest call invite points at a room that is still there (asked with disco#info), that call is joined instead, with no <Started>. */
+    /** Start a group call from a chat: a room of its own is made for it (members-only, real JIDs shown, not persistent, not public; on the chat's own MUC service, else ours), everyone in the chat is admitted as a member, an XEP-0482 invite is posted to the chat, and we join it as `join` does: <Started>, then <Joined>. The request fails at once when offline (the reply is the error `not connected`) or without a media backend; <StartFailed> is for what fails after the reply, such as no room anywhere to hold the call. If the chat's newest call invite points at a room that is still there (asked with disco#info), that call is joined instead, with no <Started>. Since 1.2.1, in a chat whose OMEMO is on the invite goes inside an OMEMO 2 envelope to the chat's OMEMO 2 devices; a chat with none (a contact whose devices speak OMEMO 0.3 alone) is refused with errorcode {TACKY GROUPCALL ENCRYPTED} and words a host can show (`the contact's client cannot receive an encrypted call invite, ...`), nothing made or sent. */
     start<T = string>(args: GroupcallStartArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'start', args);
     }
@@ -11727,7 +11732,7 @@ export class LogWire {
     }
 }
 
-/** XEP-0313 message archive queries and the archive's capabilities; XEP-0441 archiving preferences (`prefs`, `set_prefs`) are reserved since 1.1.6 and not implemented. */
+/** XEP-0313 message archive queries and the archive's capabilities; XEP-0441 archiving preferences (`prefs`, `set_prefs`, implemented since 1.1.9). */
 export class MamWire {
     readonly #backend: WireBackend;
 
@@ -11889,7 +11894,7 @@ export class MediaWire {
     }
 }
 
-/** XEP-0483 HTTP Online Meetings, since 1.2.0 (reserved at 1.1.6): a meeting on a web service (Jitsi, Galene, ...) requested from the account's server, and XEP-0482 invitations to it with the XEP-0066 and body fallbacks. Joining a meeting is the host's: it opens the URL. An invitation from someone else arriving live is <Invited> (its row is stored as before, the body fallback); answers to ours are <Answered>, a withdrawn one <Retracted>; a call invite to a Muji room stays groupcall's. We advertise urn:xmpp:http:online-meetings:invite:0. Missing: the server's disco#items providers are not walked; invitations are remembered in memory only. */
+/** XEP-0483 HTTP Online Meetings, since 1.2.0 (reserved at 1.1.6): a meeting on a web service (Jitsi, Galene, ...) requested from the account's server, and XEP-0482 invitations to it with the XEP-0066 and body fallbacks. Joining a meeting is the host's: it opens the URL. An invitation from someone else arriving live is <Invited> (its row is stored as before, the body fallback); answers to ours are <Answered>, a withdrawn one <Retracted>; a call invite to a Muji room stays groupcall's. We advertise urn:xmpp:http:online-meetings:invite:0. Since 1.2.1, in a chat whose OMEMO is on, invite, accept, reject, leave and retract refuse (error code MEETINGS ENCRYPTED) rather than put the meeting's URL, its bearer secret, in the clear. Missing: the server's disco#items providers are not walked; invitations are remembered in memory only; invitations in an OMEMO chat (no envelope for them). */
 export class MeetingsWire {
     readonly #backend: WireBackend;
 
@@ -11907,7 +11912,7 @@ export class MeetingsWire {
         return this.#backend.request<T>('meetings', 'create', args);
     }
 
-    /** Invite a contact or a room to a meeting: an XEP-0482 <invite/> with <external uri/> and <meeting/>, and a body and OOB link for clients without it. Answers the invitation's message id. The URL must be https or a web+ protocol handler. */
+    /** Invite a contact or a room to a meeting: an XEP-0482 <invite/> with <external uri/> and <meeting/>, and a body and OOB link for clients without it. Answers the invitation's message id. The URL must be https or a web+ protocol handler. Since 1.2.1 refused (MEETINGS ENCRYPTED) in a chat whose OMEMO is on. */
     invite<T = string>(args: MeetingsInviteArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'invite', args);
     }
@@ -11971,8 +11976,8 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'edit', args);
     }
 
-    /** Forward a message to another chat. */
-    forward<T = string>(args: MessageForwardArgs): Promise<T> {
+    /** Forward a message to another chat. Answers the forwarded row's timestamp in the target chat (the key its <New> carries), as send does; since 1.2.1, before which the answer meant nothing. */
+    forward<T = TimestampUs>(args: MessageForwardArgs): Promise<T> {
         return this.#backend.request<T>('message', 'forward', args);
     }
 
@@ -12411,7 +12416,7 @@ export class MucWire {
         this.#backend = backend;
     }
 
-    /** Accept the group chat invite stored as a message (content type `invite`), named by its chat and timestamp: the room is bookmarked with autojoin and the password the invite carried (which never reaches the host), so it is joined. Accepting one declined earlier takes the decline back. Every invite to the room then reads `joined` and comes again as `message <Edited>`. Does nothing for a row that is not an invite. */
+    /** Accept the group chat invite stored as a message (content type `invite`), named by its chat and timestamp: the room is bookmarked with autojoin and the password the invite carried, so it is joined. The password is kept with the stored invite and is not in its content (`message` rows); the muc `<Invite>` event of the same invitation carries it, for a host that joins by hand. Accepting one declined earlier takes the decline back. Every invite to the room then reads `joined` and comes again as `message <Edited>`. Since 1.2.1 a join the room refuses for good (not a wait-type or passing condition) takes the bookmark back to what it was, none when accepting made it, and the invites read `pending` again. Does nothing for a row that is not an invite. */
     accept_invite<T = string>(args: MucAcceptInviteArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'accept_invite', args);
     }
@@ -13015,7 +13020,7 @@ export class PaymentWire {
         return this.#backend.request<T>('payment', 'dismiss', args);
     }
 
-    /** Ask an entity for an invoice before anything is refused (<get-invoice service target/>, an IQ get to an entity advertising urn:xmpp:payment:0#invoice-request); the answer is held as the others are, and `pay` on it puts the payment on the next stanza sent to the target. An entity that does not do it answers an error, passed on with its text. */
+    /** Ask an entity for an invoice before anything is refused (<get-invoice service target/>, an IQ get to an entity advertising urn:xmpp:payment:0#invoice-request); the answer is held as the others are, and `pay` on it puts the payment on the next stanza sent to the target. Since 1.2.1 the entity's disco#info is asked first, and one that does not advertise the feature is an error ('the entity takes no invoice requests') with nothing sent; an entity that refuses the request answers an error, passed on with its text. */
     get_invoice<T = Invoice>(args: PaymentGetInvoiceArgs): Promise<T> {
         return this.#backend.request<T>('payment', 'get_invoice', args);
     }
@@ -13423,7 +13428,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `happy_eyeballs` (`1` on, unset or anything else off, since 1.2.0): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, read at each connect. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream of the session (no server known to the rigs does yet). `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `0` since 1.2.0: the Matrix gateway ships in 1.3, a host turns it on as an experimental setting): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone, so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `happy_eyeballs` (`1` on, unset or anything else off, since 1.2.0): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, read at each connect. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream of the session (no server known to the rigs does yet). `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `0` since 1.2.0: the Matrix gateway ships in 1.3, a host turns it on as an experimental setting): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `legacy_file_metadata` (`0` or `1`, unset is `1`, since 1.2.1): an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the name, the size and the type in the upload slot request whatever this says. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone, so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
