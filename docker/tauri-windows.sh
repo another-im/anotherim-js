@@ -151,7 +151,7 @@ cd "$app/src-tauri"
 # hooks that add the Default apps entry, the finish page's autostart box
 # and clean the autostart up at uninstall (src-tauri/windows/hooks.nsh,
 # src-tauri/src/url_scheme.rs), the template above, and the signing.
-cargo tauri build --ci --target $triple --features desktop \
+cargo tauri build --ci --target $triple --features "${TAURI_FEATURES:-desktop}" \
     --config '{"bundle":{"targets":["nsis"],"resources":'"$res"',"windows":{"nsis":{"installerHooks":"'"$app/src-tauri/windows/hooks.nsh"'","template":"'"$template"'"}'"$sign_conf"'}},"plugins":{"deep-link":{"desktop":{"schemes":["xmpp"]}}}}' -- --locked
 
 version=$(node -p "require('$app/src-tauri/tauri.conf.json').version")

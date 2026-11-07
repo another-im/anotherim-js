@@ -91,7 +91,10 @@ mod background;
 // `console_windows` below.
 #[cfg(feature = "desktop")]
 mod console_window;
-#[cfg(feature = "desktop")]
+// The XML log, in a build with the `xml-log` feature alone (`make ...
+// XML_LOG=1`): every account's XML console to the file ANOTHERIM_XML_LOG
+// names, over `xml_log_logic`, which is plain std (`make test-shell`).
+#[cfg(feature = "xml-log")]
 mod xml_log;
 pub mod xml_log_logic;
 // The page windows beside the main one (`window_open`) and their window

@@ -8,7 +8,7 @@
 //!
 //! An account's console goes on at the first backend event that names the
 //! account; the backlog setting (`xml_console_backlog`, set at the first
-//! frame of all) makes the session keep what came before that, which the
+//! frame of all and put back at a clean quit, `restore`) makes the session keep what came before that, which the
 //! turning on answers and which is written first. Lines are in arrival
 //! order; a backlog's and an early event's may cross, `ts` orders them.
 //! While the log is on, closing a console window leaves its console on
@@ -25,7 +25,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::{Mutex, Once, OnceLock};
 
-use crate::xml_log_logic::{BACKLOG, ENV, ENV_MAX, Room, console_line, event_account, header_line, max_from, path_from, room, truncated_line};
+use crate::xml_log_logic::{BACKLOG, BACKLOG_KEY, ENV, ENV_MAX, backlog_before, Room, console_line, event_account, header_line, max_from, path_from, room, truncated_line};
 
 /// The open file and how much of the cap it has used.
 struct Log {
@@ -41,6 +41,8 @@ static FILE: OnceLock<Option<Mutex<Log>>> = OnceLock::new();
 static ASKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// The backlog setting, asked once.
 static BACKLOG_SET: Once = Once::new();
+/// The backlog setting as it was before this run set it, once it is set.
+static BACKLOG_BEFORE: OnceLock<String> = OnceLock::new();
 
 fn now_ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
@@ -115,12 +117,7 @@ pub(crate) fn on_frame(frame: &str) {
         return;
     }
     BACKLOG_SET.call_once(|| {
-        std::thread::spawn(|| {
-            let args = serde_json::json!({ "key": "xml_console_backlog", "value": BACKLOG }).to_string();
-            if let Err(e) = crate::app::shell_request("setting", "set", &args) {
-                eprintln!("{ENV}: xml_console_backlog not set: {e}");
-            }
-        });
+        std::thread::spawn(set_backlog);
     });
     let Some(acc) = event_account(frame) else { return };
     {
@@ -131,6 +128,40 @@ pub(crate) fn on_frame(frame: &str) {
     }
     let acc = acc.to_owned();
     std::thread::spawn(move || turn_on(acc));
+}
+
+/// The backlog setting at [`BACKLOG`] for this run, what it was before kept
+/// in [`BACKLOG_BEFORE`] for [`restore`]. Left alone when it cannot be read,
+/// since it could not be put back.
+fn set_backlog() {
+    let args = serde_json::json!({ "key": BACKLOG_KEY }).to_string();
+    let before = match crate::app::shell_request("setting", "get", &args) {
+        Ok(v) => v.as_str().map(str::to_owned).unwrap_or_default(),
+        Err(e) => {
+            eprintln!("{ENV}: {BACKLOG_KEY} not read, left as it is: {e}");
+            return;
+        }
+    };
+    let args = serde_json::json!({ "key": BACKLOG_KEY, "value": BACKLOG }).to_string();
+    match crate::app::shell_request("setting", "set", &args) {
+        Ok(_) => {
+            let _ = BACKLOG_BEFORE.set(before);
+        }
+        Err(e) => eprintln!("{ENV}: {BACKLOG_KEY} not set: {e}"),
+    }
+}
+
+/// At a clean quit (app.rs, `RunEvent::Exit`, before the backend stops):
+/// the backlog setting back to what it was before this run set it, so one
+/// logged session does not leave every later one keeping a backlog. A
+/// crash leaves it at [`BACKLOG`]; the next logged run reads that as its
+/// own leftover and puts it back to unset (xml_log_logic.rs, `backlog_before`).
+pub(crate) fn restore() {
+    let Some(before) = BACKLOG_BEFORE.get() else { return };
+    let args = serde_json::json!({ "key": BACKLOG_KEY, "value": backlog_before(before) }).to_string();
+    if let Err(e) = crate::app::shell_request("setting", "set", &args) {
+        eprintln!("{ENV}: {BACKLOG_KEY} not put back: {e}");
+    }
 }
 
 /// `account xml_console -enabled 1` for the account, its backlog written

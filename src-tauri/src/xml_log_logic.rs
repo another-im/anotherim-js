@@ -26,6 +26,17 @@ const CONSOLE_EVENT: &str = r#"["event","account","XmlConsole","#;
 /// headers, SASL, Bind. Elements, at most 2 MiB of their text.
 pub const BACKLOG: u32 = 2000;
 
+/// The installation setting [`BACKLOG`] is written to.
+pub const BACKLOG_KEY: &str = "xml_console_backlog";
+
+/// What the backlog setting goes back to at a clean quit, from what it was
+/// before the run set it. [`BACKLOG`] itself is what a crashed logged run
+/// left behind (nothing else in the app sets the key), so it goes back to
+/// unset.
+pub fn backlog_before(before: &str) -> &str {
+    if before.trim() == BACKLOG.to_string() { "" } else { before }
+}
+
 /// The file the XML log goes to, from the environment variable's value.
 pub fn path_from(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|v| !v.is_empty())
@@ -101,6 +112,15 @@ mod tests {
         assert_eq!(path_from(Some("")), None);
         assert_eq!(path_from(Some("  ")), None);
         assert_eq!(path_from(Some(" /tmp/run/client.log ")), Some("/tmp/run/client.log"));
+    }
+
+    #[test]
+    fn backlog_goes_back_to_what_it_was() {
+        assert_eq!(backlog_before(""), "");
+        assert_eq!(backlog_before("0"), "0");
+        assert_eq!(backlog_before("500"), "500");
+        assert_eq!(backlog_before("2000"), "");
+        assert_eq!(backlog_before(" 2000 "), "");
     }
 
     #[test]

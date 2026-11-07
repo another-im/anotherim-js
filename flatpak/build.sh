@@ -59,7 +59,17 @@ version=$(sed -n 's/^ *"version": *"\([0-9][0-9A-Za-z.+-]*\)".*/\1/p' src-tauri/
 # every tree that has ever built a Flatpak -- which is what it did until
 # 2026-09-27, when the Qt client's ctest case for it was dropped. With no set
 # present that check passes, and the next build writes a fresh one anyway.
-trap 'rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz ui/build-info.json' EXIT
+trap 'rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz ui/build-info.json flatpak/im.another.messenger.features.yml' EXIT
+# Other cargo features than the manifest's `desktop` (`make bundle-flatpak
+# XML_LOG=1` hands TAURI_FEATURES in): a copy of the manifest beside it
+# that builds with them, removed with the rest.
+features=${TAURI_FEATURES:-desktop}
+if [ "$features" != desktop ]; then
+    grep -q -- '--features desktop$' "$manifest" || die "no --features desktop in $manifest"
+    sed "s/--features desktop\$/--features $features/" "$manifest" > flatpak/im.another.messenger.features.yml
+    manifest=flatpak/im.another.messenger.features.yml
+    printf '==> cargo features: %s\n' "$features" >&2
+fi
 ./flatpak/check-runtime-pin.sh
 
 # The commit date, matching ../docker/appimage-qt.sh. An explicit value in the

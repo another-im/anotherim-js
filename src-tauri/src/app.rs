@@ -289,7 +289,7 @@ pub(crate) fn shell_takes(frame: &str) -> bool {
     crate::native_calls::on_frame(frame);
     #[cfg(feature = "desktop")]
     crate::notify::on_frame(frame);
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "xml-log")]
     crate::xml_log::on_frame(frame);
     false
 }
@@ -1429,6 +1429,8 @@ pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
             #[cfg(target_os = "windows")]
             window_frame::win_place::save(app);
             notify::clear_all();
+            #[cfg(feature = "xml-log")]
+            crate::xml_log::restore();
             stop_backend(app);
         }
         #[cfg(target_os = "macos")]

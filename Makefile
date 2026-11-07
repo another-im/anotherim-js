@@ -144,6 +144,17 @@ ifneq ($(MODULES),)
 UIENV += VITE_MODULES=$(MODULES)
 endif
 TAURI_FEATURES := desktop
+# XML_LOG=1: a test build whose desktop shell has the XML log, every
+# account's XML console written to the file ANOTHERIM_XML_LOG names (the
+# cargo feature xml-log, src-tauri/src/xml_log.rs, docs/building.md). The
+# packaging goals hand TAURI_FEATURES to their scripts and the bundle-* ones
+# XML_LOG to the make in the image; a release is built without it.
+XML_LOG ?=
+ifeq ($(XML_LOG),1)
+TAURI_FEATURES := desktop,xml-log
+endif
+# For the bundle-* goals' make in an image.
+XML_LOG_VAR := $(if $(XML_LOG),XML_LOG=$(XML_LOG))
 # Where the UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist
 UIDIST := $(UI)/$(UIDIST_NAME)
@@ -782,7 +793,7 @@ docker-image:
 ## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
 ##   over this clone's backend (in an image: docker/appimage.sh)
 appimage: check-pins libtacky webrtc
-	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
+	TACKY_ROOT=$(BACKEND_ROOT) TAURI_FEATURES=$(TAURI_FEATURES) docker/appimage.sh
 
 # The release AppImage: `make appimage` in docker/appimage.Dockerfile (Rocky
 # Linux 9, glibc 2.34; it says why that and not the web image's Debian, whose
@@ -803,7 +814,7 @@ APPIMAGE_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' webrtc.mk)
 bundle-appimage: check-pins
 	WEBRTC_PREBUILT=/src/build/backend/webrtc/$(APPIMAGE_WEBRTC_RELEASE) \
 	ANOTHER_IM_APPIMAGE_TARGET_DIR=/src/src-tauri/target-appimage \
-	    docker/run.sh appimage make appimage BACKEND=build/backend-appimage
+	    docker/run.sh appimage make appimage BACKEND=build/backend-appimage $(XML_LOG_VAR)
 
 # The Flatpak: flatpak/build.sh in this clone's flatpak image
 # (docker/flatpak.Dockerfile: flatpak and flatpak-builder; docker/flatpak.sh
@@ -823,7 +834,7 @@ bundle-appimage: check-pins
 ##   webrtc backend and ui/node_modules from the web image first)
 bundle-flatpak: check-pins
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
-	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak docker/flatpak.sh
+	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak env TAURI_FEATURES=$(TAURI_FEATURES) docker/flatpak.sh
 
 # The source tarballs the Android and Windows passes share with the native
 # build's downloads; the $$ is expanded in the backend's make, against its pins.
@@ -1045,7 +1056,7 @@ webrtc-win: tacky-checkout
 ##   clone's backend, or a sibling libtacky's (in the windows image:
 ##   docker/tauri-windows.sh, docker/windows-portable.sh)
 windows-setup: check-pins $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
-	TACKY_ROOT=$(LINK_ROOT) docker/tauri-windows.sh
+	TACKY_ROOT=$(LINK_ROOT) TAURI_FEATURES=$(TAURI_FEATURES) docker/tauri-windows.sh
 
 ## windows-smoke: under wine, headless (in the windows image:
 ##   docker/smoke-windows.sh) -- the installer unpacked and its files checked,
@@ -1078,12 +1089,12 @@ docker-windows bundle-windows: PIN_OUTSIDE = $(WIN_TACKY_HOST)
 ##   sibling libtacky built it), the installer, and the smoke run under wine
 ##   (docker/in-image-windows.sh; ANOTHER_IM_WIN_SMOKE=0 skips the smoke)
 docker-windows: check-pins
-	$(WIN_RUN) docker/in-image-windows.sh
+	$(WIN_RUN) env $(XML_LOG_VAR) docker/in-image-windows.sh
 
 ## bundle-windows: the same without the smoke run: `make windows-setup` in the
 ##   windows image, dist/another-im-tauri-<version>-x86_64-setup.exe
 bundle-windows: check-pins
-	$(WIN_RUN) make windows-setup JOBS=$${JOBS:-$$(nproc)}
+	$(WIN_RUN) make windows-setup JOBS=$${JOBS:-$$(nproc)} $(XML_LOG_VAR)
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
 # something to cross-compile around. What is here is what that build needs and

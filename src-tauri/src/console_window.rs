@@ -118,9 +118,10 @@ pub async fn xml_console_detach(window: WebviewWindow) -> Result<(), String> {
 }
 
 /// `account xml_console -enabled 0`, off the calling thread: nobody waits
-/// for the answer. Not while the XML log (xml_log.rs) writes every console
-/// to its file.
+/// for the answer. Not while the XML log (xml_log.rs, a build with the
+/// `xml-log` feature) writes every console to its file.
 fn turn_off(acc: String) {
+    #[cfg(feature = "xml-log")]
     if crate::xml_log::active() {
         return;
     }

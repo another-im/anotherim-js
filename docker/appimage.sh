@@ -95,7 +95,7 @@ npm run build
 echo "==> the binary"
 export CARGO_TARGET_DIR=${ANOTHER_IM_APPIMAGE_TARGET_DIR:-$app/src-tauri/target-container}
 cd "$app/src-tauri"
-cargo tauri build --features desktop --no-bundle
+cargo tauri build --features "${TAURI_FEATURES:-desktop}" --no-bundle
 
 # The AppDir. Its identity comes out of tauri.conf.json rather than being
 # repeated here, because that file is what the app itself is built from; node is
