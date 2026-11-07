@@ -24,6 +24,9 @@ new words: the end-to-end tests find controls by their English labels.
   presence dot back at the bottom right of their picture, as everyone
   else, and the network's badge moves from that corner to the top left;
   in the chat list, the pickers, the Contacts window and a room's members.
+  The Forward / Share / New chat picker, the Contacts window and a room's
+  members draw the chat list's own dot: idle, last-known and Telegram
+  contacts now read the same in all of them.
 - Telegram contacts: "Last seen …" is coloured by the presence the
   gateway sends, away amber and extended away orange, in the chat list,
   the chat header and on the contact's page, where it was always grey.

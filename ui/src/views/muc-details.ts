@@ -24,7 +24,9 @@ import { blocking } from '../state/blocking.js';
 import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
-import { showStatusDots } from '../state/preferences.js';
+import { presenceDot } from '../state/presence-dot.js';
+import { presenceDotMark } from './presence-dot.js';
+import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -172,6 +174,7 @@ export class AimMucDetails extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        presenceDotStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -432,36 +435,6 @@ export class AimMucDetails extends LitElement {
                 position: relative;
                 flex: 0 0 auto;
                 --size: 32px;
-            }
-
-            /* The presence mark, punched out of the row: a ring the colour of
-               the page behind a filled -- or, for extended away, hollow --
-               dot. */
-            .dot {
-                position: absolute;
-                right: -2px;
-                bottom: -2px;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                background: var(--surface);
-                display: grid;
-                place-items: center;
-            }
-
-            .dot::after {
-                content: '';
-                display: block;
-                width: 8px;
-                height: 8px;
-                border-radius: 50%;
-                box-sizing: border-box;
-                background: var(--tone);
-            }
-
-            .dot--hollow::after {
-                background: transparent;
-                border: 2px solid var(--tone);
             }
 
             .nickline {
@@ -877,7 +850,11 @@ export class AimMucDetails extends LitElement {
         // Who they really are where the room says so, else what they said
         // about themselves, quoted because it is theirs and not ours.
         const second = (o.jid ? bareJid(o.jid) : '') || statusText(o.status ?? '');
-        const tone = showTone(o.show);
+        // Their dot as the chat list draws a contact's (state/presence-dot.ts),
+        // asked by the real JID where the room gives one: a room's presence
+        // has no idle time, so an occupant online reads as the list's
+        // "recent" one does.
+        const dot = presenceDot(this.store, this.acc, (o.jid ? bareJid(o.jid) : '') || muc.occupantJid(o.nick), { presence: o.show || 'available' });
         const mark = rankMark(o);
         const tint = nickStyle(tintOfNick(o.nick));
         // Anyone but oneself can be written to privately, so everyone else
@@ -896,17 +873,9 @@ export class AimMucDetails extends LitElement {
                 if (menu) this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self);
             }}
         >
-            <span class="pic">
+            <span class="pic face">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .via=${o.jid ? bareJid(o.jid) : ''} .nick=${o.nick} .name=${o.nick}></aim-avatar>
-                ${showStatusDots(this.store)
-                    ? html`<span
-                          class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
-                          style="--tone:${tone}"
-                          role="img"
-                          aria-label=${showLabel(o.show)}
-                          title=${showLabel(o.show)}
-                      ></span>`
-                    : nothing}
+                ${presenceDotMark(dot)}
             </span>
             <span class="two">
                 <span class="nickline">

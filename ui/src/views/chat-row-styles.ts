@@ -52,7 +52,11 @@ export const presenceTones = css`
     }
 `;
 
-export const chatRowStyles = css`
+/**
+ * The presence dot on a picture's corner (views/presence-dot.ts), the
+ * bottom right, whose opposite corner a network badge takes (avatar.ts).
+ */
+export const presenceDotStyles = css`
     /* A contact's presence, on the corner of their avatar. */
     .face .dot {
         position: absolute;
@@ -73,6 +77,10 @@ export const chatRowStyles = css`
     .face .dot--stale {
         opacity: 0.45;
     }
+`;
+
+export const chatRowStyles = css`
+    ${presenceDotStyles}
 
     /* The strip that names a run of rows in a list holding more than one
        kind: "Chats" over what a search matched by name, "Messages" over what

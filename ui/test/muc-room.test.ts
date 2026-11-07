@@ -342,8 +342,9 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('[data-nick=Bob] .rank svg')!.getAttribute('data-icon')).toBe('person');
         expect(root.querySelector('[data-nick=reed] .rank svg')!.getAttribute('data-icon')).toBe('eye');
         const reed = root.querySelector('[data-nick=reed]')!;
-        expect(reed.querySelector('.dot--hollow')).toBeTruthy();
-        expect(reed.querySelector('.dot')!.getAttribute('aria-label')).toBe('Away for a while');
+        // The chat list's dot (state/presence-dot.ts): extended away's ring, its words as the list's title.
+        expect(reed.querySelector('.face .dot.dot--xa')).toBeTruthy();
+        expect(reed.querySelector('.dot')!.getAttribute('title')).toBe('Extended away');
         expect(root.querySelector('[data-nick=Bob] .l2')!.textContent).toBe('bob@x');
         // Everyone but ourselves has a menu (a private message, at least).
         expect(root.querySelector('[data-nick=ann] .occupant-menu')).toBeNull();

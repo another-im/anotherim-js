@@ -4,15 +4,14 @@ import { t, tn } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { AddressResolver, gateways, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
-import { isActive, presenceTone } from '../state/chat-actions.js';
+import { isActive } from '../state/chat-actions.js';
 import { bookmarks, openRoom } from '../state/bookmarks.js';
 import { isPm } from '../state/muc-pm.js';
-import { seenShow } from '../state/idle.js';
-import { typing } from '../state/typing.js';
 import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
 import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
-import { showStatusDots } from '../state/preferences.js';
+import { presenceDot, type DotSource } from '../state/presence-dot.js';
+import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { shareIn } from '../state/share-in.js';
 import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
@@ -51,8 +50,8 @@ interface Row {
     section: Section;
     /** Not a target: a forward reaches only the message's own account. */
     disabled: boolean;
-    /** A person's show (CHATLIST.md §4), the dot on their avatar; "" for a room or offline. */
-    presence: string;
+    /** A person's presence as their chat row holds it, for the dot on their avatar (state/presence-dot.ts); null for a room or no row. */
+    presence: DotSource | null;
     /** A chat a gateway lists (section `gateway`): its network's kind, `telegram`. */
     network?: string;
 }
@@ -538,7 +537,7 @@ export class AimChatPicker extends LitElement {
                 self: true,
                 section: 'chats',
                 disabled: foreign,
-                presence: '',
+                presence: null,
             });
         }
         for (const c of rest) {
@@ -551,7 +550,7 @@ export class AimChatPicker extends LitElement {
                 self: false,
                 section: 'chats',
                 disabled: foreign,
-                presence: c.groupchat ? '' : this.#seen(acc, c),
+                presence: c.groupchat ? null : this.#seen(c),
             });
         }
         // The address book, by name: the chat list's own roster rows with no
@@ -560,10 +559,10 @@ export class AimChatPicker extends LitElement {
         // row for. A forward to one starts the chat as a new chat would.
         const listed = chats
             .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isMtproto(c) && !isSecret(c) && !isActive(c) && c.jid !== acc)
-            .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: this.#seen(acc, c) }));
+            .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: this.#seen(c) as DotSource | null }));
         const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
-            .map((r) => ({ jid: r.jid, name: r.name ?? '', presence: '' }));
+            .map((r) => ({ jid: r.jid, name: r.name ?? '', presence: null }));
         const contacts = [...listed, ...unlisted].sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
         for (const r of contacts) {
             out.push({
@@ -594,7 +593,7 @@ export class AimChatPicker extends LitElement {
         const byJid = new Map(chats.map((c) => [c.jid, c]));
         const person = (jid: string, name: string, section: Section): Row => {
             const c = byJid.get(jid);
-            return { acc, jid, name: name || shortJid(jid), sub: jid, groupchat: false, self: false, section, disabled: false, presence: c ? this.#seen(acc, c) : '' };
+            return { acc, jid, name: name || shortJid(jid), sub: jid, groupchat: false, self: false, section, disabled: false, presence: c ? this.#seen(c) : null };
         };
         const people = new Map<string, string>();
         for (const r of roster) if (r.jid !== acc) people.set(r.jid, r.name ?? '');
@@ -611,7 +610,7 @@ export class AimChatPicker extends LitElement {
             self: false,
             section: 'rooms',
             disabled: false,
-            presence: '',
+            presence: null,
         });
         for (const b of bookmarks(this.store).list(acc) ?? []) rooms.set(b.jid, room(b.jid, b.name));
         for (const c of chats) if (c.groupchat && !rooms.has(roomOf(c.jid))) rooms.set(roomOf(c.jid), room(roomOf(c.jid), c.name ?? ''));
@@ -633,7 +632,7 @@ export class AimChatPicker extends LitElement {
         const contacts = this.#newChatRows(acc).filter((r) => r.section === 'contacts' && !inside.has(r.jid));
         const extra = this.addresses
             .filter((a) => !contacts.some((r) => r.jid === a))
-            .map((a): Row => ({ acc, jid: a, name: a, sub: t('Not in your contacts'), groupchat: false, self: false, section: 'addresses', disabled: false, presence: '' }));
+            .map((a): Row => ({ acc, jid: a, name: a, sub: t('Not in your contacts'), groupchat: false, self: false, section: 'addresses', disabled: false, presence: null }));
         return [...contacts, ...extra];
     }
 
@@ -652,17 +651,15 @@ export class AimChatPicker extends LitElement {
     }
 
     /**
-     * A person's dot as the chat list draws it: the presence read through
-     * the idle time and what they are doing in the chat (state/idle.ts
-     * seenShow), so "online" is green only while it is confirmed and a
-     * contact idle for hours is not drawn as present. The picker took the
-     * bare <show> and so disagreed with the list for the same contact (the
-     * user: "in open chat dialog (and also forward) the statuses are
-     * totally incorrect").
+     * What a person's dot is read from: their chat row's presence, idle time
+     * and staleness, as the chat list reads them (state/presence-dot.ts).
+     * The picker took the bare <show> and so disagreed with the list for the
+     * same contact (the user: "in open chat dialog (and also forward) the
+     * statuses are totally incorrect"; 2026-11-07, of the forward sheet: "it
+     * should display same badge/status as chat list").
      */
-    #seen(acc: string, c: ChatEntry): string {
-        const engaged = !!this.store && typing(this.store).engaged(acc, c.jid);
-        return seenShow(c.presence, c.idle_since, Date.now(), engaged);
+    #seen(c: ChatEntry): DotSource {
+        return { presence: c.presence, idle_since: c.idle_since, presence_stale: c.presence_stale };
     }
 
     /** Under the name: the kind for a room, the address for a person. */
@@ -697,7 +694,7 @@ export class AimChatPicker extends LitElement {
                 self: false,
                 section: 'gateway',
                 disabled: false,
-                presence: '',
+                presence: null,
                 network: c.kind,
             }),
         );
@@ -953,15 +950,13 @@ export class AimChatPicker extends LitElement {
     }
 
     /**
-     * A person's presence dot on their picture, as the chat list draws it:
-     * for one on another network too, whose picture wears the network's
-     * badge at its top left (the user, 2026-11-07: "the presence dot back
-     * in its usual corner for every contact, Telegram ones included").
+     * A person's presence dot on their picture, the chat list's own: for one
+     * on another network too, whose picture wears the network's badge at its
+     * top left (the user, 2026-11-07: "the presence dot back in its usual
+     * corner for every contact, Telegram ones included").
      */
     #dot(r: Row) {
-        const tone = presenceTone(r.presence);
-        if (!tone || !showStatusDots(this.store)) return nothing;
-        return html`<span class="dot dot--${tone}" data-presence=${r.presence}></span>`;
+        return r.groupchat || r.self || !r.presence ? nothing : presenceDotMark(presenceDot(this.store, r.acc, r.jid, r.presence));
     }
 
     /** Invite: someone outside the roster, by an address asked for in a dialog. */

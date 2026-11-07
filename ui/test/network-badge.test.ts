@@ -411,6 +411,10 @@ describe('the badge beside the dot beyond the chat list', () => {
         const plain = await mount('team@conference.another.im', [occ('Tom', `${TG}/tg`), occ('Bob', `${BOB}/r`)]);
         expect(plain.occupant('Tom').querySelector('.dot')).not.toBeNull();
         expect(plain.occupant('Bob').querySelector('.dot')).not.toBeNull();
+        // The chat list's dot (state/presence-dot.ts): the gateway's online is
+        // online; an XMPP occupant with no idle time reads as the list's "recent".
+        expect(plain.occupant('Tom').querySelector('.face .dot')!.className).toContain('dot--good');
+        expect(plain.occupant('Bob').querySelector('.face .dot')!.className).toContain('dot--recent');
         plain.el.remove();
     });
 });

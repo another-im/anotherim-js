@@ -4,10 +4,9 @@ import { t, tn } from '../i18n/index.js';
 import { chatAcc, type ChatEntry, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { chatActions, presenceTone } from '../state/chat-actions.js';
-import { seenShow } from '../state/idle.js';
-import { typing } from '../state/typing.js';
-import { showStatusDots } from '../state/preferences.js';
+import { chatActions } from '../state/chat-actions.js';
+import { presenceDot } from '../state/presence-dot.js';
+import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
@@ -796,9 +795,8 @@ export class AimContactsSheet extends LitElement {
 
     #contact(r: RosterItem, group: string, chat: ChatEntry | undefined) {
         const name = r.name || shortJid(r.jid);
-        const engaged = typing(this.store).engaged(this.acc, r.jid);
-        const show = chat ? seenShow(chat.presence, chat.idle_since, Date.now(), engaged) : '';
-        const tone = presenceTone(show);
+        // The chat list's dot for the same row (state/presence-dot.ts).
+        const dot = chat ? presenceDot(this.store, this.acc, r.jid, chat) : null;
         const menu = (e: MouseEvent) => this.#contactMenu(e, r, chat);
         const on = this.#picked.has(r.jid);
         const tick = () => this.#toggle(this.#picked, r.jid);
@@ -814,7 +812,7 @@ export class AimContactsSheet extends LitElement {
             >
                 <span class="face">
                     <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
-                    ${tone && showStatusDots(this.store) ? html`<span class="dot dot--${tone}" data-presence=${show}></span>` : nothing}
+                    ${presenceDotMark(dot)}
                 </span>
                 <span class="who">
                     <span class="name">${name}</span>
