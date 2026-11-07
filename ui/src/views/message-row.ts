@@ -35,6 +35,7 @@ import { mtprotoFileName } from '../state/attachments.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 import { holdUntilLift } from './hold-until-lift.js';
+import type { PlayFrom } from './media-viewer.js';
 
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
@@ -90,6 +91,29 @@ function replay(e: Event): void {
 function giveUp(): void {
     intent = null;
     document.removeEventListener('pointerdown', tapElsewhere, true);
+}
+
+/**
+ * The bubble's own clip, as the full screen button over it opens the
+ * viewer: stopped, and where it stood handed to the viewer to go on from,
+ * the viewer's last moment handed back to it as the viewer closes (#87:
+ * "two playbacks, two sounds"). A clip never started (or played to its
+ * end) hands nothing over: the viewer plays it from the start, as before.
+ */
+function handOver(player: HTMLElement | null): PlayFrom | undefined {
+    const video = player?.querySelector<HTMLVideoElement>(':scope > video.clip');
+    if (!video || video.ended || (video.paused && !(video.currentTime > 0))) return undefined;
+    const playing = !video.paused;
+    video.pause();
+    return {
+        at: video.currentTime,
+        playing,
+        back: (at) => {
+            if (!video.isConnected || !Number.isFinite(at)) return;
+            video.pause();
+            video.currentTime = at;
+        },
+    };
 }
 
 /** A tap anywhere but on the same attachment drops the intent. */
@@ -2588,11 +2612,11 @@ export class AimMessageRow extends LitElement {
         this.#view(a, 'image');
     }
 
-    /** Open an attachment in the media viewer (`app-shell.ts` hears it). */
-    #view(a: Attachment, kind: 'image' | 'video' | 'audio') {
+    /** Open an attachment in the media viewer (`app-shell.ts` hears it); `from`: where a video goes on from. */
+    #view(a: Attachment, kind: 'image' | 'video' | 'audio', from?: PlayFrom) {
         this.dispatchEvent(
             new CustomEvent('open-attachment', {
-                detail: { url: a.url, mime: a.mime, kind },
+                detail: from ? { url: a.url, mime: a.mime, kind, from } : { url: a.url, mime: a.mime, kind },
                 bubbles: true,
                 composed: true,
             }),
@@ -2604,7 +2628,11 @@ export class AimMessageRow extends LitElement {
      * over its corner: a tap on the player itself is the player's own.
      */
     #expand(a: Attachment, kind: 'video' | 'audio') {
-        return html`<button class="expand" title=${t('Full screen')} @click=${() => (giveUp(), this.#view(a, kind))}>
+        return html`<button
+            class="expand"
+            title=${t('Full screen')}
+            @click=${(e: Event) => (giveUp(), this.#view(a, kind, handOver((e.currentTarget as HTMLElement).parentElement)))}
+        >
             ${icon('fullscreen', 18)}<span class="sr-only">${t('Full screen')}</span>
         </button>`;
     }

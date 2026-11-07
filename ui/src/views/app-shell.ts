@@ -46,7 +46,7 @@ import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
 import { openOrSave } from './chat-actions.js';
-import { viewAttachment } from './media-viewer.js';
+import { type PlayFrom, viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { backMayChange, onDismissLayer } from '../state/shell.js';
@@ -447,8 +447,8 @@ export class AimAppShell extends LitElement {
                     @load-attachment=${(e: CustomEvent<{ url: string; mime: string; size?: number }>) =>
                         this.store.loadAttachment(e.detail.url, e.detail.mime, e.detail.size)}
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
-                    @open-attachment=${(e: CustomEvent<{ url: string; mime: string; kind?: string }>) =>
-                        this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind)}
+                    @open-attachment=${(e: CustomEvent<{ url: string; mime: string; kind?: string; from?: PlayFrom }>) =>
+                        this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind, e.detail.from)}
                     @open-sticker=${(e: CustomEvent<Record<string, string>>) =>
                         this.store.ui.open('sticker-pack', { acc: s.activeAccount, ...e.detail })}
                 ></aim-chat-view>
@@ -797,8 +797,8 @@ export class AimAppShell extends LitElement {
      * viewer, among the chat's media (`media-viewer.ts`). Anything it does
      * not show goes where the bubble menu's Open sends it (`chat-actions.ts`).
      */
-    #openAttachment(url: string, mime: string, kind = '') {
-        if (!viewAttachment(this.store, url, mime, kind)) void openOrSave(this.store, { url, mime });
+    #openAttachment(url: string, mime: string, kind = '', from?: PlayFrom) {
+        if (!viewAttachment(this.store, url, mime, kind, from)) void openOrSave(this.store, { url, mime });
     }
 }
 
