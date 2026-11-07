@@ -60,6 +60,20 @@ export interface ViewerItem {
     source?: { acc: string; chat: string; message: Message };
 }
 
+/**
+ * Where a video the bubble was already playing stands, for the viewer to go
+ * on from (#87: the full screen button over a playing clip started it over
+ * in the viewer while the bubble's player kept going -- two playbacks, two
+ * sounds). `at`: seconds into it; `playing`: whether it was playing, and the
+ * viewer plays it only then; `back`: given the viewer's own last moment of
+ * it as the viewer closes, for the bubble's player to stand there, paused.
+ */
+export interface PlayFrom {
+    at: number;
+    playing: boolean;
+    back?: (at: number) => void;
+}
+
 /** What the viewer makes of an attachment, or null for a file it does not show. */
 export function viewerKind(a: Pick<Attachment, 'type' | 'mime' | 'kind'>): ViewerKind | null {
     const k = attachmentMediaKind(a);
@@ -108,10 +122,10 @@ export function viewerItemsOf(messages: readonly Message[], chat: string, acc = 
     return out;
 }
 
-/** Open the viewer on `items[index]`, in place of one already open. */
-export function openMediaViewer(store: Store, items: ViewerItem[], index: number): void {
+/** Open the viewer on `items[index]`, in place of one already open; `from`: where that video goes on from. */
+export function openMediaViewer(store: Store, items: ViewerItem[], index: number, from?: PlayFrom): void {
     store.ui.closeKind('media-viewer');
-    store.ui.open('media-viewer', { items, index });
+    store.ui.open('media-viewer', from ? { items, index, from } : { items, index });
 }
 
 /**
@@ -119,7 +133,7 @@ export function openMediaViewer(store: Store, items: ViewerItem[], index: number
  * chat's media. An attachment not among the chat's rows (a thread's reply,
  * say) is shown alone. False when it is not a kind the viewer shows.
  */
-export function viewAttachment(store: Store, url: string, mime = '', kind = ''): boolean {
+export function viewAttachment(store: Store, url: string, mime = '', kind = '', from?: PlayFrom): boolean {
     const items = viewerItemsOf(store.state.messages, store.state.openChat, store.state.activeAccount);
     let at = -1;
     for (let i = items.length - 1; i >= 0; i--) {
@@ -129,12 +143,12 @@ export function viewAttachment(store: Store, url: string, mime = '', kind = ''):
         }
     }
     if (at >= 0) {
-        openMediaViewer(store, items, at);
+        openMediaViewer(store, items, at, from);
         return true;
     }
     const k = viewerKind({ type: kind, mime, kind: '' });
     if (!k) return false;
-    openMediaViewer(store, [{ key: url, url, mime, name: '', kind: k, author: '', ts: 0, poster: '', duration: 0, size: 0 }], 0);
+    openMediaViewer(store, [{ key: url, url, mime, name: '', kind: k, author: '', ts: 0, poster: '', duration: 0, size: 0 }], 0, from);
     return true;
 }
 
@@ -566,6 +580,9 @@ export class AimMediaViewer extends LitElement {
     /** Where the viewer opens. */
     @property({ type: Number }) index = 0;
 
+    /** Where the video it opens on goes on from, the bubble's player having stopped there (#87). */
+    @property({ attribute: false }) from: PlayFrom | null = null;
+
     /** The item shown. */
     @state() private at = 0;
 
@@ -595,6 +612,10 @@ export class AimMediaViewer extends LitElement {
 
     #asked = new Set<string>();
     #alive = false;
+    /** `from` is spent: the video it was for has been put at its moment. */
+    #fromDone = false;
+    /** The last moment the video `from` was for stood at here, seconds, for `from.back`. */
+    #fromAt: number | null = null;
     #pointers = new Map<number, { x: number; y: number }>();
     #gesture: { x: number; y: number; t: number; zoom: number; tx: number; ty: number; dist: number } | null = null;
     #pinched = false;
@@ -677,6 +698,8 @@ export class AimMediaViewer extends LitElement {
         this.removeEventListener('keydown', this.#onKey);
         window.removeEventListener('keydown', this.#onWindowKey, true);
         document.removeEventListener('fullscreenchange', this.#onFullscreen);
+        if (this.#fromAt !== null) this.from?.back?.(this.#fromAt);
+        this.#fromAt = null;
         if (document.fullscreenElement && this.renderRoot.contains(document.fullscreenElement)) void document.exitFullscreen?.().catch(() => {});
         for (const src of Object.values(this.srcs)) this.store.closeAttachment(src);
         this.srcs = {};
@@ -878,6 +901,25 @@ export class AimMediaViewer extends LitElement {
         this.#resetZoom();
         this.#settle();
         this.#fade?.poke();
+    }
+
+    /** Whether `item` is the video `from` is for: the one the viewer opened on. */
+    #isFromItem(item: ViewerItem): boolean {
+        return !!this.from && item.kind === 'video' && this.items[this.index] === item;
+    }
+
+    /** `from`, while the video it is for has not yet been put at its moment. */
+    #fromFor(item: ViewerItem): PlayFrom | null {
+        return !this.#fromDone && this.#isFromItem(item) ? this.from : null;
+    }
+
+    /** The video the bubble stopped, at the moment it stopped, playing on only if it was playing. */
+    #goOn(video: HTMLVideoElement, from: PlayFrom) {
+        if (this.#fromDone) return;
+        this.#fromDone = true;
+        if (Number.isFinite(from.at) && from.at > 0) video.currentTime = from.at;
+        this.#fromAt = video.currentTime;
+        if (from.playing) void video.play?.()?.catch(() => {});
     }
 
     /** `back`: Escape's step back (sheet.ts), the button's and the backdrop's plain close otherwise. */
@@ -1368,18 +1410,23 @@ export class AimMediaViewer extends LitElement {
                     @load=${() => this.requestUpdate()}
                     @error=${(e: Event) => this.#undecodable(item, e)}
                 />`;
-            case 'video':
+            case 'video': {
+                // The video the bubble was playing goes on from where it stood, and plays only if it was playing (#87).
+                const from = this.#fromFor(item);
                 return html`<video
                     class="movie"
                     src=${src}
                     poster=${item.poster || nothing}
                     controls
                     playsinline
-                    autoplay
+                    ?autoplay=${!from}
                     preload="metadata"
                     controlslist=${androidShell() ? 'nofullscreen' : nothing}
+                    @loadedmetadata=${from ? (e: Event) => this.#goOn(e.target as HTMLVideoElement, from) : nothing}
+                    @timeupdate=${this.#isFromItem(item) ? (e: Event) => (this.#fromAt = (e.target as HTMLVideoElement).currentTime) : nothing}
                     @error=${(e: Event) => this.#undecodable(item, e)}
                 ></video>`;
+            }
             case 'audio': {
                 const length = item.duration || this.lengths[item.key] || 0;
                 return html`<div class="sound">
@@ -1419,7 +1466,8 @@ function spread(pts: Array<{ x: number; y: number }>): number {
 
 registerDialog('media-viewer', { surfaces: ['modal'] }, (props, { store }) => {
     const items = Array.isArray(props.items) ? (props.items as ViewerItem[]) : [];
-    return html`<aim-media-viewer .store=${store} .items=${items} .index=${Number(props.index ?? 0)}></aim-media-viewer>`;
+    const from = (props.from as PlayFrom | undefined) ?? null;
+    return html`<aim-media-viewer .store=${store} .items=${items} .index=${Number(props.index ?? 0)} .from=${from}></aim-media-viewer>`;
 });
 
 declare global {

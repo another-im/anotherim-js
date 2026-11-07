@@ -10,6 +10,7 @@ import type { Store } from '../src/state/store.js';
 import { Ui } from '../src/state/ui.js';
 import {
     type AimMediaViewer,
+    type PlayFrom,
     type ViewerItem,
     viewAttachment,
     viewable,
@@ -956,5 +957,113 @@ describe('the media viewer: Copy', () => {
         expect(menu.items.map((i) => i.label)).toEqual(['Copy image', 'Save']);
         menu.items[0]!.run();
         expect(store.copyImage).toHaveBeenCalledWith(expect.stringMatching(/^blob:/), 'image/jpeg');
+    });
+});
+
+describe('the media viewer: full screen over a playing video (#87)', () => {
+    const CLIP2 = withAttachment(5_000_000, { url: 'https://x/e.mp4', type: 'video', name: 'e.mp4', mime: 'video/mp4' });
+
+    async function clipRow() {
+        const row = document.createElement('aim-message-row');
+        row.message = CLIP;
+        row.transfers = { 'https://x/b.mp4': done('blob:row:clip') };
+        const asked: Array<{ url: string; mime: string; kind: string; from?: PlayFrom }> = [];
+        row.addEventListener('open-attachment', (e) => asked.push((e as CustomEvent).detail));
+        document.body.appendChild(row);
+        await row.updateComplete;
+        const video = row.shadowRoot!.querySelector<HTMLVideoElement>('video.clip')!;
+        const expand = row.shadowRoot!.querySelector<HTMLButtonElement>('.player .expand')!;
+        return { video, expand, asked };
+    }
+
+    it('the button stops the bubble and hands the viewer where it stood and that it was playing', async () => {
+        const { video, expand, asked } = await clipRow();
+        video.currentTime = 12.5;
+        await video.play();
+        expand.click();
+        // One playback: the bubble's stops as the viewer opens.
+        expect(video.paused).toBe(true);
+        expect(asked).toHaveLength(1);
+        expect(asked[0]).toMatchObject({ url: 'https://x/b.mp4', mime: 'video/mp4', kind: 'video', from: { at: 12.5, playing: true } });
+        // The viewer's last moment comes back: the bubble stands there, paused.
+        asked[0]!.from!.back!(31);
+        expect(video.currentTime).toBe(31);
+        expect(video.paused).toBe(true);
+    });
+
+    it('a clip paused part way is handed over as not playing; one never started hands nothing', async () => {
+        const { video, expand, asked } = await clipRow();
+        expand.click();
+        video.currentTime = 7;
+        expand.click();
+        expect(asked[0]).toEqual({ url: 'https://x/b.mp4', mime: 'video/mp4', kind: 'video' });
+        expect(asked[1]!.from).toMatchObject({ at: 7, playing: false });
+    });
+
+    it('carries the position through viewAttachment into the viewer sheet', () => {
+        const { store } = fakeStore([PHOTO, CLIP]);
+        const from: PlayFrom = { at: 4, playing: true };
+        expect(viewAttachment(store, 'https://x/b.mp4', 'video/mp4', 'video', from)).toBe(true);
+        expect(store.ui.state.sheets[0]!.props).toMatchObject({ index: 1, from });
+        // A plain open carries none.
+        viewAttachment(store, 'https://x/b.mp4', 'video/mp4', 'video');
+        expect('from' in store.ui.state.sheets[0]!.props).toBe(false);
+    });
+
+    async function mountFrom(from: PlayFrom, items = viewerItemsOf([PHOTO, CLIP, CLIP2], CHAT), index = 1) {
+        const { store } = fakeStore();
+        const el = document.createElement('aim-media-viewer');
+        el.store = store;
+        el.items = items;
+        el.index = index;
+        el.from = from;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        await settle();
+        await el.updateComplete;
+        return el;
+    }
+
+    it('seeks the video it opened on to that moment and plays it when the bubble was playing', async () => {
+        const back = vi.fn();
+        const el = await mountFrom({ at: 12.5, playing: true, back });
+        const video = el.shadowRoot!.querySelector<HTMLVideoElement>('video.movie')!;
+        // Not from the start on its own: it waits for its metadata, then goes on.
+        expect(video.hasAttribute('autoplay')).toBe(false);
+        expect(video.paused).toBe(true);
+        video.dispatchEvent(new Event('loadedmetadata'));
+        expect(video.currentTime).toBe(12.5);
+        expect(video.paused).toBe(false);
+        video.currentTime = 20;
+        video.dispatchEvent(new Event('timeupdate'));
+        // Closed: the bubble gets the viewer's last moment.
+        el.remove();
+        expect(back).toHaveBeenCalledWith(20);
+    });
+
+    it('seeks but does not play when the bubble was paused', async () => {
+        const back = vi.fn();
+        const el = await mountFrom({ at: 7, playing: false, back });
+        const video = el.shadowRoot!.querySelector<HTMLVideoElement>('video.movie')!;
+        video.dispatchEvent(new Event('loadedmetadata'));
+        expect(video.currentTime).toBe(7);
+        expect(video.paused).toBe(true);
+        el.remove();
+        expect(back).toHaveBeenCalledWith(7);
+    });
+
+    it('another video stepped to plays from its start as ever, and a close before the metadata hands nothing back', async () => {
+        const back = vi.fn();
+        const el = await mountFrom({ at: 3, playing: true, back });
+        el.go(2);
+        await settle();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('video.movie')!.hasAttribute('autoplay')).toBe(true);
+        el.remove();
+        expect(back).not.toHaveBeenCalled();
+        // And one opened without a position autoplays, as before.
+        const { store } = fakeStore();
+        const plain = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+        expect(plain.shadowRoot!.querySelector('video.movie')!.hasAttribute('autoplay')).toBe(true);
     });
 });
