@@ -1,10 +1,11 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { EMPTY_PROFILE, fieldsOf, localTime, vcardProfiles, type ProfileAccess, type ProfileFields } from '../state/vcard-profiles.js';
+import { EMPTY_PROFILE, fieldsOf, localTime, vcardProfiles, type ProfileFields } from '../state/vcard-profiles.js';
+import { profileVisibility, visibilityNote } from '../state/profile-visibility.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { card, choiceRow, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
+import { card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
 import { formatLocale, t } from '../i18n/index.js';
 import './sheet.js';
@@ -15,8 +16,10 @@ type ListKey = 'email' | 'tel' | 'url';
 /**
  * My profile's editor (sheet kind `profile-edit`, `{acc}`): every field of
  * our vCard a person can set -- names, pronouns, About, emails, phones,
- * websites, the work, the place, the birthday and the time zone -- and who
- * may see it, Contacts (the default) or Everyone. Save writes it with
+ * websites, the work, the place, the birthday and the time zone -- with a
+ * line saying who sees it: the profile visibility, chosen on the profile
+ * page (state/profile-visibility.ts), is the one choice, and Save leaves the
+ * vCard's access to it. Save writes it with
  * `vcard set` (state/vcard-profiles.ts), which publishes the vCard4 PEP
  * item (XEP-0292) and the vcard-temp copy (XEP-0054) together, so Gajim,
  * Conversations, Dino and Monal all show it. The picture is the avatar's
@@ -130,20 +133,29 @@ export class AimProfileEditor extends LitElement {
     /** What the fields hold; null until our card has been read. */
     @state() private fields: ProfileFields | null = null;
 
-    @state() private access: ProfileAccess = 'contacts';
-
     @state() private rev = 0;
 
     #off: (() => void) | undefined;
 
+    get #visibility() {
+        return profileVisibility(this.store, this.acc);
+    }
+
     override connectedCallback() {
         super.connectedCallback();
         const p = vcardProfiles(this.store);
-        this.#off = p.subscribe(() => {
+        const offCard = p.subscribe(() => {
             this.rev++;
             this.#fill();
         });
+        // Who sees it, in the line at the bottom.
+        const offVis = this.#visibility.subscribe(() => this.rev++);
+        this.#off = () => {
+            offCard();
+            offVis();
+        };
         p.ensure(this.acc, this.acc);
+        void this.#visibility.read();
         this.#fill();
     }
 
@@ -161,7 +173,6 @@ export class AimProfileEditor extends LitElement {
         if (!card && p.loading(this.acc, this.acc)) return;
         const c = card ?? { ...EMPTY_PROFILE, email: [], tel: [], url: [], impp: [] };
         this.fields = fieldsOf(c);
-        this.access = c.access;
     }
 
     #set(k: TextKey, value: string) {
@@ -193,7 +204,8 @@ export class AimProfileEditor extends LitElement {
     async #save() {
         const f = this.fields;
         if (!f) return;
-        if (await vcardProfiles(this.store).save(this.acc, f, this.access)) this.done();
+        // No access: libtacky keeps the profile visibility's (the one choice, on the profile page).
+        if (await vcardProfiles(this.store).save(this.acc, f)) this.done();
     }
 
     #text(k: TextKey, label: string, o: { autocomplete?: string; placeholder?: string; type?: string; hint?: string } = {}) {
@@ -332,22 +344,7 @@ export class AimProfileEditor extends LitElement {
                     this.#tzRow(),
                 ])}
                 ${card({ title: t('Who can see this'), cls: 'pf-access', bare: true }, [
-                    choiceRow<ProfileAccess>({
-                        title: t('Who can see this'),
-                        name: 'profile-access',
-                        options: [
-                            { label: t('Contacts'), value: 'contacts' },
-                            { label: t('Everyone'), value: 'public' },
-                        ],
-                        value: this.access,
-                        onPick: (v) => (this.access = v),
-                    }),
-                    noteRow(
-                        this.access === 'public'
-                            ? t('Anyone who knows your address can read your profile.')
-                            : t('Only your contacts can read your profile. Apps that read the older vCard format see your name and nickname alone.'),
-                        { cls: 'access-note' },
-                    ),
+                    noteRow(visibilityNote(this.#visibility.level) || t('Choose who sees your profile on your profile page.'), { cls: 'access-note' }),
                 ])}
                 ${p.error ? noteRow(p.error, { cls: 'save-error', error: true }) : nothing}
             </div>

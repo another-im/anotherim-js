@@ -165,6 +165,27 @@ mockHandler('vcard.set', (args, ctx) => {
     return profile({ jid: ctx.acc, source: 'vcard4', updated: Date.now(), ...next });
 });
 
+/**
+ * `vcard visibility`: the level chosen (libtacky 1.2.1), else the vCard's
+ * access read off the card, public or contacts.
+ */
+mockHandler('vcard.visibility', (_args, ctx) => {
+    const chosen = ctx.state.get(`visibility:${ctx.acc}`);
+    if (typeof chosen === 'string') return chosen;
+    return card(ctx)?.access === 'public' ? 'public' : 'contacts';
+});
+
+/** `vcard set_visibility`: kept, and the card published again at public, or contacts for the other two. */
+mockHandler('vcard.set_visibility', (args, ctx) => {
+    const level = String(args.level ?? '');
+    if (!['contacts', 'basic', 'public'].includes(level)) throw new Error(`level must be contacts, basic or public, not "${level}"`);
+    ctx.state.set(`visibility:${ctx.acc}`, level);
+    const c = card(ctx);
+    if (c) ctx.state.set(`vcard:${ctx.acc}`, { ...c, access: level === 'public' ? 'public' : 'contacts' });
+    ctx.later(() => ctx.emit('vcard', 'Changed', { acc: ctx.acc, jid: ctx.acc }), 10);
+    return '';
+});
+
 /** For a test or the console: `anotherim.backend.notify('mock', 'vcardChanged', { jid })`, as a contact's PEP notification would. */
 mockHandler('mock.vcardChanged', (args, ctx) => {
     ctx.emit('vcard', 'Changed', { acc: ctx.acc, jid: String(args.jid ?? ctx.acc) });

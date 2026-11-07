@@ -262,8 +262,13 @@ export const settingsStyles = css`
         hyphens: auto;
     }
 
-    .seg button:hover:not([aria-checked='true']) {
+    .seg button:hover:not([aria-checked='true']):not(:disabled) {
         color: var(--text-primary);
+    }
+
+    .seg button:disabled {
+        opacity: 0.55;
+        cursor: default;
     }
 
     .seg button[aria-checked='true'] {
@@ -502,17 +507,22 @@ export interface ChoiceRow<T extends string | number> {
     onPick: (value: T) => void;
     /** A segmented control fills a line under the title; a select sits on the right. */
     control?: 'segmented' | 'select';
+    /** Greyed and not pickable (offline, or a choice on its way). */
+    disabled?: boolean;
+    /** Classes on the row. */
+    cls?: string;
 }
 
 /** A pick among a few values. Segmented for up to four short labels, a select for more. */
 export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateResult {
     const control = o.control ?? (o.options.length <= 4 ? 'segmented' : 'select');
     if (control === 'select') {
-        return html`<label class="row choice">
+        return html`<label class="row choice ${o.cls ?? ''}">
             ${text(o.title, o.subtitle)}
             <span class="trail">
                 <select
                     data-group=${o.name}
+                    ?disabled=${o.disabled}
                     title=${o.options.find((x) => x.value === o.value)?.label ?? ''}
                     .value=${String(o.value)}
                     @change=${(e: Event) => {
@@ -528,7 +538,7 @@ export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateR
             </span>
         </label>`;
     }
-    return html`<div class="row choice stack">
+    return html`<div class="row choice stack ${o.cls ?? ''}">
         ${text(o.title, o.subtitle)}
         <div class="seg" role="radiogroup" data-group=${o.name} aria-label=${typeof o.title === 'string' ? o.title : nothing} @keydown=${groupKeys}>
             ${o.options.map(
@@ -537,6 +547,7 @@ export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateR
                     role="radio"
                     data-value=${String(x.value)}
                     aria-checked=${x.value === o.value ? 'true' : 'false'}
+                    ?disabled=${o.disabled}
                     @click=${() => o.onPick(x.value)}
                 >
                     ${x.label}

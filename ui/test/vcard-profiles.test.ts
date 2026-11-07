@@ -20,6 +20,8 @@ import type { AimProfileEditor } from '../src/views/profile-editor.js';
 import '../src/views/contact-info.js';
 import '../src/views/profile-editor.js';
 import { calls, overlaysFor, rig, sheetEl, type, until } from './views2-cov-helpers.js';
+import { accountsState } from '../src/state/accounts.js';
+import { profileVisibility } from '../src/state/profile-visibility.js';
 
 /*
  * Profile cards (state/vcard-profiles.ts): a reply read into a Profile, the
@@ -233,18 +235,61 @@ describe("a contact's page", () => {
 });
 
 describe('our own page', () => {
-    it('shows our card, who may see it, and Edit profile opens the editor', async () => {
+    it('shows our card and Edit profile opens the editor', async () => {
         const { r, el, q } = await page('');
         el.jid = r.acc;
         await el.updateComplete;
         await until(() => !!q('.profile-empty'));
         expect(q('.card.profile .edit-profile')).not.toBeNull();
-        await vcardProfiles(r.store).save(r.acc, fieldsOf(profileFrom({ fn: 'Ann Kask', locality: 'Tallinn' })), 'public');
+        await vcardProfiles(r.store).save(r.acc, fieldsOf(profileFrom({ fn: 'Ann Kask', locality: 'Tallinn' })));
         await el.updateComplete;
         expect(q('.card.profile .vcard-place .value')!.textContent).toBe('Tallinn');
-        expect(q('.profile-access')!.textContent!.trim()).toBe('Everyone can see your profile.');
         q<HTMLButtonElement>('.edit-profile')!.click();
         expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'profile-edit', props: { acc: r.acc } });
+        await r.stop();
+    });
+
+    it('reads who sees the profile on open, sends a choice at once, and keeps a refusal under it', async () => {
+        const { r, el, q, qa } = await page('');
+        el.jid = r.acc;
+        await el.updateComplete;
+        const picked = () => q('[data-group=profile-visibility] [aria-checked=true]')?.getAttribute('data-value');
+        await until(() => picked() === 'contacts');
+        expect(calls(r, 'vcard', 'visibility')[0]!.a).toEqual({ acc: r.acc });
+        expect(qa('[data-group=profile-visibility] button').map((b) => b.textContent!.trim())).toEqual([
+            'Contacts only',
+            'Picture and nickname public',
+            'Everyone',
+        ]);
+        expect(q('.profile-access')!.textContent).toContain('Only your contacts see your picture, nickname and profile.');
+        q<HTMLButtonElement>('[data-group=profile-visibility] [data-value=basic]')!.click();
+        await el.updateComplete;
+        expect(calls(r, 'vcard', 'set_visibility')[0]!.a).toEqual({ acc: r.acc, level: 'basic' });
+        const vis = profileVisibility(r.store, r.acc);
+        await until(() => !vis.busy);
+        await el.updateComplete;
+        expect(picked()).toBe('basic');
+        expect(q<HTMLButtonElement>('[data-group=profile-visibility] button')!.disabled).toBe(false);
+        expect(q('.profile-access')!.textContent).toContain('sees your picture and nickname; only your contacts see the rest');
+        // A refusal: the choice goes back, the reason under it.
+        r.answer('vcard', 'set_visibility', () => {
+            throw new Error('forbidden');
+        });
+        q<HTMLButtonElement>('[data-group=profile-visibility] [data-value=public]')!.click();
+        await until(() => !!q('.visibility-error'));
+        expect(q('.visibility-error')!.textContent).toContain('forbidden');
+        expect(picked()).toBe('basic');
+        await r.stop();
+    });
+
+    it('greys the choice while the account is offline', async () => {
+        const { r, el, q, qa } = await page('');
+        vi.spyOn(accountsState(r.store), 'connState').mockReturnValue('disconnected');
+        el.jid = r.acc;
+        await el.updateComplete;
+        await until(() => qa('[data-group=profile-visibility] button').length === 3);
+        expect(qa('[data-group=profile-visibility] button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+        expect(q('.profile-access')!.textContent).toContain('Connect the account to change who sees your profile.');
         await r.stop();
     });
 });
@@ -264,8 +309,9 @@ async function editor() {
 describe('the editor', () => {
     it('edits the fields, adds and removes entries, picks Everyone, and Save writes vcard set and closes', async () => {
         const { r, el, q, qa } = await editor();
-        expect(q('[data-group=profile-access] [aria-checked=true]')!.textContent!.trim()).toBe('Contacts');
-        expect(q('.access-note')!.textContent).toContain('Only your contacts');
+        // Who sees it is the profile page's one choice; here a line says it.
+        expect(q('[data-group=profile-access]')).toBeNull();
+        await until(() => q('.access-note')!.textContent!.includes('Only your contacts'));
         type(q('#pf-fn'), 'Ann Kask');
         type(q('#pf-pronouns'), 'she/her');
         type(q('#pf-note'), 'Hikes.');
@@ -284,9 +330,6 @@ describe('the editor', () => {
         type(q('#pf-tz'), '+02:00');
         await el.updateComplete;
         expect(q('.pf-tz .hint')!.textContent).toBe('So others see what time it is for you.');
-        qa<HTMLButtonElement>('[data-group=profile-access] button').find((b) => b.textContent!.trim() === 'Everyone')!.click();
-        await el.updateComplete;
-        expect(q('.access-note')!.textContent).toContain('Anyone');
         q<HTMLButtonElement>('button.save')!.click();
         await until(() => r.store.ui.state.sheets.length === 0);
         const sent = calls(r, 'vcard', 'set')[0]!.a;
@@ -300,9 +343,10 @@ describe('the editor', () => {
             urls: [],
             locality: 'Tallinn',
             tz: '+02:00',
-            access: 'public',
         });
-        expect(vcardProfiles(r.store).get(r.acc, r.acc)).toMatchObject({ fn: 'Ann Kask', access: 'public' });
+        // No access: libtacky keeps the profile visibility's.
+        expect('access' in sent).toBe(false);
+        expect(vcardProfiles(r.store).get(r.acc, r.acc)).toMatchObject({ fn: 'Ann Kask', access: 'contacts' });
         await r.stop();
     });
 
@@ -340,7 +384,7 @@ describe('the editor', () => {
         expect(q<HTMLInputElement>('#pf-url-0')!.value).toBe('https://ann.example.org');
         // A birthday with no year is not a date the picker takes: a text field keeps it.
         expect(q<HTMLInputElement>('#pf-bday')!.type).toBe('text');
-        expect(q('[data-group=profile-access] [aria-checked=true]')!.textContent!.trim()).toBe('Everyone');
+        await until(() => q('.access-note')!.textContent!.includes('Anyone who knows your address sees your picture, nickname and profile.'));
         await r.stop();
     });
 });

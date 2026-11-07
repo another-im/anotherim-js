@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- My profile: "Who sees my profile" is one choice of three, Contacts
+  only, Picture and nickname public, or Everyone, sent at once and
+  greyed while the account is offline. It replaces the profile editor's
+  "Who can see this" (Contacts, Everyone), where a line now says what
+  was chosen; saving the editor keeps the choice.
 - Profile picture: a picture is made small enough before it is
   published (libtacky 1.2.1 refuses one over 72 KiB): the PNG at a
   smaller size when it must be, and a large sign-in photo as a smaller

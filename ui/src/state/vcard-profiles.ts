@@ -211,8 +211,8 @@ export function localTime(tz: string, now = Date.now(), locale?: string): string
  * emptied one is dropped, but the other chat addresses (IMPP), which the
  * editor does not show, are not, so they stay as they are.
  */
-export function setArgs(acc: string, f: ProfileFields, access: ProfileAccess): VcardSetArgs {
-    const args: VcardSetArgs = { acc, access };
+export function setArgs(acc: string, f: ProfileFields, access?: ProfileAccess): VcardSetArgs {
+    const args: VcardSetArgs = access ? { acc, access } : { acc };
     for (const k of TEXT_FIELDS) if (k !== 'note') args[k] = f[k].trim();
     args.desc = f.note.trim();
     args.email = f.email.map((x) => x.trim()).filter((x) => x !== '');
@@ -308,10 +308,12 @@ export class VcardProfiles extends Observable {
 
     /**
      * Write our own card: `vcard set` with every field (an empty one drops
-     * it) and who may read it. True once the server has stored it; false,
-     * with `error` set, when it refused.
+     * it), and who may read it when given; left out, libtacky keeps the
+     * last choice (the profile visibility's, state/profile-visibility.ts).
+     * True once the server has stored it; false, with `error` set, when it
+     * refused.
      */
-    async save(acc: string, fields: ProfileFields, access: ProfileAccess): Promise<boolean> {
+    async save(acc: string, fields: ProfileFields, access?: ProfileAccess): Promise<boolean> {
         if (this.saving) return false;
         this.saving = true;
         this.error = '';
