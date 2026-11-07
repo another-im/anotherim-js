@@ -293,6 +293,29 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    it('keeps the you-card row inside the card: the nick ellipsises, the chips never shrink and wrap under it', async () => {
+        // The user, 2026-11-07: a long nick pushed the Moderator chip past
+        // the pane. happy-dom lays nothing out, so the rules that hold the
+        // row are checked here and the geometry in the WebKit smoke's
+        // "room details long nick" screens.
+        const { el, root } = await mounted();
+        const me = root.querySelector('.you-card .me')!;
+        expect([...me.children].map((c) => c.tagName.toLowerCase() + (c.className ? `.${c.className}` : ''))).toEqual(['aim-avatar', 'span.who']);
+        expect([...me.querySelector('.who')!.children].map((c) => c.className)).toEqual(['my-nick', 'chip my-role', 'chip chip--owner my-affiliation']);
+        const css = (customElements.get('aim-muc-details') as unknown as { styles: Array<{ cssText?: string }> }).styles
+            .flat(Infinity as 1)
+            .map((x) => (x as { cssText?: string }).cssText ?? '')
+            .join('\n')
+            .replace(/\s+/g, ' ');
+        const rule = (sel: string) => css.match(new RegExp(`(?:^|[}/] )${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+        expect(rule('.you-card')).toContain('grid-template-columns: minmax(0, 1fr)');
+        expect(rule('.me .who')).toMatch(/flex: 1 1 auto;.*min-width: 0;.*flex-wrap: wrap;/);
+        expect(rule('.me .my-nick')).toMatch(/min-width: 0;.*max-width: 100%;.*text-overflow: ellipsis;/);
+        expect(rule('.me .chip')).toContain('flex: 0 0 auto');
+        expect(rule('.me aim-avatar')).toContain('flex: 0 0 auto');
+        el.remove();
+    });
+
     it('draws the members in sections with their dots and marks on the people page, and no room cards', async () => {
         const { el, root } = await mounted(true);
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Members');

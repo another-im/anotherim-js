@@ -333,20 +333,50 @@ export class AimMucDetails extends LitElement {
                 white-space: pre-wrap;
             }
 
+            /* The card's one column no wider than the card, as the room
+               card's: else it takes the row's min-content -- the whole nick
+               and both chips -- and the row runs out of the pane (the user,
+               2026-11-07, a long nick with the Moderator chip cut off). */
+            .you-card {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
             .me {
                 display: flex;
                 align-items: center;
                 gap: 10px;
+                min-width: 0;
                 --size: 34px;
             }
 
-            .me strong {
-                flex: 1;
+            .me aim-avatar {
+                flex: 0 0 auto;
+            }
+
+            /* The nick and the chips: on one line while they fit; a nick too
+               long for the line ellipsises, and the chips, never squeezed,
+               go to the line under it. */
+            .me .who {
+                flex: 1 1 auto;
                 min-width: 0;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 4px 8px;
+            }
+
+            .me .my-nick {
+                flex: 0 1 auto;
+                min-width: 0;
+                max-width: 100%;
                 display: block;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            .me .chip {
+                flex: 0 0 auto;
             }
 
             /* A section's heading: its mark, the words in small capitals,
@@ -814,9 +844,11 @@ export class AimMucDetails extends LitElement {
             <h3>${t('You in this room')}</h3>
             <div class="me">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(r.myNick)} .nick=${r.myNick} .name=${r.myNick}></aim-avatar>
-                <strong class="my-nick">${r.myNick}</strong>
-                <span class="chip my-role">${roleLabel(me?.role)}</span>
-                ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
+                <span class="who">
+                    <strong class="my-nick">${r.myNick}</strong>
+                    <span class="chip my-role">${roleLabel(me?.role)}</span>
+                    ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
+                </span>
             </div>
             ${me?.role === 'visitor'
                 ? html`<p class="caption">${t('Visitors cannot speak here. Ask for voice from the room menu.')}</p>`
