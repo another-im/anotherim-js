@@ -11,6 +11,10 @@ new words: the end-to-end tests find controls by their English labels.
 - Rooms: in Room details, "You in this room" keeps a long nick inside
   the card: the nick ends in "…" and the role and affiliation chips,
   whole, go to the line under it instead of past the pane's edge.
+- Media viewer: Full screen over a playing video in a chat goes on
+  from the same moment, and the bubble's player stops, instead of a
+  second playback from the start under the first (#87); closing the
+  viewer leaves the bubble's player paused where the viewer was.
 
 ## 0.8.0-rc6 — 2026-11-07
 
