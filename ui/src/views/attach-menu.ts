@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isMtproto } from '../state/mtproto.js';
+import { matrixE2eEnabled } from '../state/preferences.js';
 import type { Store } from '../state/store.js';
 import { contribute, menuItems } from './menus.js';
 import { canLocate } from './sheets/send-location.js';
@@ -30,7 +31,7 @@ contribute('attach', 100, ({ pickFiles }) => [{ label: t('File'), icon: 'attachF
 
 contribute('attach', 200, ({ acc, chat }, store) => [
     rich(chat) &&
-        chat.matrix?.encrypted !== true &&
+        !(matrixE2eEnabled(store.settings) && chat.matrix?.encrypted === true) &&
         canLocate() && {
             label: t('Location'),
             icon: 'mapPin',

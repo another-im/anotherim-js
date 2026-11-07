@@ -348,8 +348,8 @@ export function gatewayExplanation(g: GatewayChat): string {
 
 /**
  * A Matrix chat's padlock line (`ChatEntry.matrix`): "Via Matrix, end-to-end
- * encrypted", else the gateway's own line, "No end-to-end encryption" (the
- * user, 2026-10-26, for every gateway chat that is not).
+ * encrypted", else the gateway's own line, "Not encrypted" (`gatewayLine`,
+ * every gateway chat that is not).
  */
 export function matrixLine(g: GatewayChat | null, encrypted: boolean): string {
     const network = g ? gatewayName(g) : 'Matrix';

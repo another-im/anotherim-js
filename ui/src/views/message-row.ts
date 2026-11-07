@@ -1434,6 +1434,8 @@ export class AimMessageRow extends LitElement {
      * view knows the chat's state): its bubble is red, with "Not encrypted".
      */
     @property({ type: Boolean }) exposed = false;
+    /** Whether Matrix end-to-end encryption is switched on (`matrix_e2e_enabled`): a Matrix row's shield is drawn only then. */
+    @property({ type: Boolean }) matrixUi = false;
 
     /** What has happened to each attachment, keyed by the url the row quotes. */
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
@@ -2833,7 +2835,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="meta">
             ${readHere ? this.#readEye(m) : nothing}
             ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
-            ${m.encryption === 'matrix' ? this.#matrixMark(m) : nothing}
+            ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
             ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
             ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
             ${m.silent ? silentMark() : nothing}
@@ -2964,7 +2966,7 @@ export class AimMessageRow extends LitElement {
     #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
         if (m.encryption === 'omemo') return m.is_outgoing ? '' : keyDanger(this.#senderDetail(m));
-        if (m.encryption === 'matrix') return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
+        if (m.encryption === 'matrix' && this.matrixUi) return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
 

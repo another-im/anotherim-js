@@ -4263,6 +4263,12 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # Matrix's menu (0.8's OMEMO keys window's pattern); the emoji
 # verification shows the seven emoji, and a request from Bob asks Accept or
 # Ignore; a room says it is encrypted on Matrix. In Night and Day.
+# Matrix end-to-end encryption is experimental and off by default (the
+# installation setting matrix_e2e_enabled; the user, 2026-11-07: "ship it
+# into app, test it and switch off by default"): these screens switch it on
+# first, and the "matrix off" ones check that, off, Bob's chat is an
+# ordinary gateway chat with nothing of Matrix's own encryption on it.
+MX_ON = "anotherim.store.settings.set('matrix_e2e_enabled', '1')"
 MX_ADD = "anotherim.backend.notify('mock', 'matrix', {})"
 MX_BOB = 'bob%matrix.org@matrix.another.im'
 MX_DAVE = 'dave%matrix.org@matrix.another.im'
@@ -4276,6 +4282,7 @@ MX_UTD = f"{CHAT}.querySelector('aim-matrix-utd-row')"
 def matrix_screens(theme):
     return [
         (f'matrix dm {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.openChat('{MX_BOB}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
@@ -4289,6 +4296,7 @@ def matrix_screens(theme):
             ('the call button is there', f"!!{CHAT}.querySelector('.tool.call')"),
         ], '', None, theme),
         (f'matrix key arrives {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.openChat('{MX_BOB}')",
             "",
@@ -4297,6 +4305,7 @@ def matrix_screens(theme):
             ('asked again, the key came and the pill is the message', f"!{MX_UTD} && {ROWS}.some((r) => r.message?.content?.body?.startsWith('The key came after all'))"),
         ], '', None, theme),
         (f'matrix encryption info {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
             "",
@@ -4310,6 +4319,7 @@ def matrix_screens(theme):
             ("the word opens Matrix's menu", "anotherim.store.ui.state.menu?.items.map((i) => i.label).join() === 'Verified,Not verified,Blocked'"),
         ], '', None, theme),
         (f'matrix verify {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.openChat('{MX_BOB}')",
             f"{MX}.verify('ann@another.im', '@bob:matrix.org')",
@@ -4319,6 +4329,7 @@ def matrix_screens(theme):
             ('with the numbers and They match', f"!!{MX_SAS}.querySelector('.decimal') && !!{MX_SAS}.querySelector('button.match')"),
         ], '', None, theme),
         (f'matrix verify phone {theme}', 380, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.openChat('{MX_BOB}')",
             f"{MX}.verify('ann@another.im', '@bob:matrix.org')",
@@ -4326,12 +4337,14 @@ def matrix_screens(theme):
             ('the seven emoji fit the phone, four and three', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l.every((x) => x.getBoundingClientRect().right <= innerWidth) && new Set(l.map((x) => Math.round(x.getBoundingClientRect().top))).size === 2; }})()"),
         ], '', None, theme),
         (f'matrix request {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             "anotherim.backend.notify('mock', 'matrixRequest', {})",
             "",
             ('Bob asks to verify: Accept or Ignore', f"{MX_SAS}.querySelector('aim-sheet').getAttribute('heading') === 'Verification request' && !!{MX_SAS}.querySelector('button.accept') && !!{MX_SAS}.querySelector('button.ignore')"),
         ], '', None, theme),
         (f'matrix room {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.openChat('{MX_ROOM}')",
             "",
@@ -4339,10 +4352,34 @@ def matrix_screens(theme):
             ('with the mixed shield (Carol verified, Bob not)', f"{LOCK}.querySelector('.matrix-shield')?.dataset.matrixTrust === 'mixed'"),
         ], '', None, theme),
         (f'matrix plain {theme}', 1100, 720, [
+            MX_ON,
             MX_ADD,
             f"anotherim.store.openChat('{MX_DAVE}')",
             "",
-            ('the padlock is open, offering to encrypt', f"!!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.querySelector('.sr-only').textContent.includes('No end-to-end encryption')"),
+            ('the padlock is open, offering to encrypt', f"!!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.querySelector('.sr-only').textContent.includes('Not encrypted')"),
+        ], '', None, theme),
+        (f'matrix off dm {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_BOB}')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            ('switched off by default', "anotherim.store.settings.get('matrix_e2e_enabled', '0') !== '1'"),
+            ('no Matrix shield on the padlock', f"!{LOCK}?.querySelector('.matrix-shield')"),
+            ('the padlock says nothing of Matrix', f"!({LOCK}?.textContent ?? '').includes('Matrix')"),
+            ("Bob's rows wear no Matrix shield", f"!{ROWS}.some((r) => r.shadowRoot.querySelector('.meta .omemo.matrix'))"),
+            ('no Matrix key pill', f"!{MX_UTD}"),
+        ], '', None, theme),
+        (f'matrix off keys {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
+            "",
+            ('the window is no Matrix keys window', f"{MX_EI}.querySelector('aim-sheet')?.getAttribute('heading') !== 'Matrix keys' && !{MX_EI}.querySelector('.matrix-member, .matrix-own, .status.matrix')"),
+        ], '', None, theme),
+        (f'matrix off request {theme}', 1100, 720, [
+            MX_ADD,
+            "anotherim.backend.notify('mock', 'matrixRequest', {})",
+            "",
+            ('a verification request is not taken in', f"!{MX_SAS}.querySelector('aim-sheet')"),
         ], '', None, theme),
     ]
 

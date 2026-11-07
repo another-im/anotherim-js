@@ -16,6 +16,7 @@ import '../src/views/attach-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatTrustOf, matrixChats, matrixRowTrust, matrixTrustWord, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
 import { unsupportedText } from '../src/state/schedule.js';
+import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from '../src/state/preferences.js';
 import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
 import { matrixShieldFill, matrixShieldTrust } from '../src/views/shield.js';
 import { registerSheet } from '../src/views/sheets/registry.js';
@@ -80,19 +81,25 @@ class Tapped implements Transport {
     }
 }
 
-async function world() {
+/**
+ * The mock's Matrix world. Matrix end-to-end encryption is experimental and
+ * off by default (`matrix_e2e_enabled`, state/preferences.ts): every test
+ * here switches it on but the "switched off" ones.
+ */
+async function world(on = true) {
     const transport = new Tapped(new MockTransport({ autoScript: false }));
     const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
+    if (on) store.settings.set(MATRIX_E2E_ENABLED, '1');
     backend.notify('mock', 'matrix', {});
     await until(() => store.state.chats.some((c) => c.jid === MATRIX_ROOM));
     return { transport, backend, store };
 }
 
-async function page(jid: string) {
-    const w = await world();
+async function page(jid: string, on = true) {
+    const w = await world(on);
     const { store } = w;
     await store.openChat(jid);
     const view = document.createElement('aim-chat-view') as AimChatView;
@@ -200,7 +207,7 @@ describe('the header', () => {
         const { root, store, transport, redraw } = await page(MATRIX_DAVE);
         const lock = () => root.querySelector<HTMLButtonElement>('.tool.lock')!;
         expect(lock().getAttribute('aria-pressed')).toBe('false');
-        expect(lock().getAttribute('title')).toBe('No end-to-end encryption');
+        expect(lock().getAttribute('title')).toBe('Not encrypted');
         expect(lock().querySelector('svg')!.dataset.icon).toBe('lockOpen');
         expect(root.querySelector('.plain-card .text')!.textContent).toBe('This Matrix chat is not end-to-end encrypted');
         lock().click();
@@ -473,7 +480,7 @@ describe('Encryption information for a Matrix chat', () => {
 
     it('offers Encrypt this chat for a plain one', async () => {
         const { root, transport } = await info(MATRIX_DAVE);
-        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('No end-to-end encryption');
+        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('Not encrypted');
         root.querySelector<HTMLButtonElement>('.status.matrix .encrypt')!.click();
         await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
     });
@@ -604,5 +611,74 @@ describe('a Matrix chat in 0.8: files, calls, the paperclip, secret chats', () =
         } finally {
             delete (navigator as unknown as Record<string, unknown>).geolocation;
         }
+    });
+});
+
+describe('switched off (matrix_e2e_enabled unset, the default)', () => {
+    it('is off by default', async () => {
+        const { store } = await world(false);
+        expect(matrixE2eEnabled(store.settings)).toBe(false);
+        expect(matrixChats(store).enabled).toBe(false);
+        expect(matrixChats(store).isMatrix(store.state.activeAccount, MATRIX_BOB)).toBe(false);
+        expect(matrixChats(store).entry(store.state.activeAccount, MATRIX_ROOM)).toBeNull();
+    });
+
+    it("draws a Matrix contact's chat as an ordinary gateway chat, and the pieces appear once switched on", async () => {
+        const { root, store, transport, redraw } = await page(MATRIX_BOB, false);
+        const lock = () => root.querySelector<HTMLButtonElement>('.tool.lock');
+        expect(lock()?.querySelector('.matrix-shield') ?? null).toBeNull();
+        expect(lock()?.getAttribute('title') ?? '').not.toContain('Matrix');
+        expect(root.querySelector('aim-matrix-utd-row')).toBeNull();
+        const rows = [...root.querySelectorAll<AimMessageRow>('aim-message-row')];
+        for (const r of rows) await r.updateComplete;
+        expect(rows.some((r) => !!r.shadowRoot!.querySelector('.omemo.matrix'))).toBe(false);
+        // No `matrix state` asked while off.
+        expect(transport.calls('matrix', 'state')).toHaveLength(0);
+        store.settings.set(MATRIX_E2E_ENABLED, '1');
+        await redraw();
+        await until(() => !!lock()?.querySelector('.matrix-shield'));
+        expect(lock()!.getAttribute('title')).toContain('Via Matrix, end-to-end encrypted');
+        expect(root.querySelector('aim-matrix-utd-row')).not.toBeNull();
+    });
+
+    it('opens no Matrix keys window, takes in no verification request, and keeps Location', async () => {
+        const { store, transport } = await world(false);
+        const acc = store.state.activeAccount;
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        el.store = store;
+        el.acc = acc;
+        el.jid = MATRIX_BOB;
+        document.body.append(el);
+        await el.updateComplete;
+        await settle();
+        expect(el.shadowRoot!.querySelector('.matrix-member, .matrix-own, .status.matrix')).toBeNull();
+        expect(el.shadowRoot!.textContent ?? '').not.toContain('Matrix keys');
+        const sas = document.createElement('aim-matrix-sas') as AimMatrixSas;
+        sas.store = store;
+        document.body.append(sas);
+        transport.event('matrix', 'Sas', { acc, txn: 'T9', mxid: '@bob:matrix.org', device: 'BOBPHONE01', stage: 'requested', emoji: [], decimal: [], reason: '' });
+        await settle();
+        await sas.updateComplete;
+        expect(sas.shadowRoot!.querySelector('aim-sheet')).toBeNull();
+        expect(matrixChats(store).sas).toBeNull();
+        Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: () => undefined }, configurable: true });
+        try {
+            const labels = menuItems('attach', { acc, chat: store.state.chats.find((c) => c.jid === MATRIX_BOB)!, pickFiles: () => undefined }, store).map((i) => i.label);
+            expect(labels).toEqual(['File', 'Location', 'Contact']);
+        } finally {
+            delete (navigator as unknown as Record<string, unknown>).geolocation;
+        }
+    });
+
+    it("draws no Matrix shield on a row, nor a blocked device's red, while off", async () => {
+        const row = document.createElement('aim-message-row') as AimMessageRow;
+        row.message = { timestamp: 1, encryption: 'matrix', is_outgoing: false, content: { type: 'text', body: 'hi' } } as unknown as Message;
+        row.senderTrust = 'blocked';
+        document.body.append(row);
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.omemo.matrix')).toBeNull();
+        row.matrixUi = true;
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.omemo.matrix')).not.toBeNull();
     });
 });

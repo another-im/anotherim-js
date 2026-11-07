@@ -2775,6 +2775,8 @@ export class AimChatView extends LitElement {
         const readKey = this.hist?.atTail === false || (store && !readers(store).counting) ? '' : newestRead(this.messages);
         const readRow = readKey ? byKey.get(readKey) : undefined;
         const read = readRow ? this.#readBy(chat, readRow.timestamp) : NO_READERS;
+        // Matrix end-to-end encryption switched on (experimental): its key pill and its shields.
+        const matrixOn = !!store && matrixChats(store).enabled;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2814,7 +2816,7 @@ export class AimChatView extends LitElement {
             // A Matrix message whose room key has not come yet: a pill that
             // waits for it, and turns into the message itself when the key
             // arrives (libtacky decrypts the row in place, an <Edited>).
-            if (m.unreadable === 'matrix_key') {
+            if (m.unreadable === 'matrix_key' && matrixOn) {
                 put(
                     `m:${m.timestamp}`,
                     html`<aim-matrix-utd-row
@@ -2942,6 +2944,7 @@ export class AimChatView extends LitElement {
                     .senderDevice=${this.#senderDevice(chat, m)}
                     .weakDevices=${this.#weakDevices(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo' && m.encryption !== 'matrix'}
+                    ?matrixUi=${matrixOn}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
                     ?readHere=${!!readKey && mk === readKey}
                     .readCount=${!!readKey && mk === readKey ? read.count : 0}

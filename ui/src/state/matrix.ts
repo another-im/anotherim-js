@@ -4,6 +4,7 @@ import { roomOf, type ChatEntry, type Message, type SasEmoji } from '../protocol
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
+import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 
 /*
  * Matrix end-to-end encryption in the app, the design's WP5
@@ -341,6 +342,22 @@ export class MatrixChats {
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}\n`)) this.#failed.delete(k);
         });
+        // The experimental switch moved: every Matrix piece is drawn again, or put away.
+        store.settings.subscribe((k) => {
+            if (k === MATRIX_E2E_ENABLED) this.#changed();
+        });
+    }
+
+    /**
+     * Whether the app shows Matrix end-to-end encryption at all: the
+     * installation setting `matrix_e2e_enabled` (experimental, off by
+     * default; state/preferences.ts). Off, no chat is a Matrix chat here
+     * (`entry` null, `isMatrix` false), nothing waits for the user and no
+     * emoji verification is drawn or taken in: a Matrix contact is an
+     * ordinary gateway contact.
+     */
+    get enabled(): boolean {
+        return matrixE2eEnabled(this.#store.settings);
     }
 
     subscribe(fn: () => void): () => void {
@@ -356,6 +373,7 @@ export class MatrixChats {
 
     /** The row's Matrix facts, with <State> laid over them; null for a chat that is no Matrix chat. */
     entry(acc: string, jid: string): MatrixChatEntry | null {
+        if (!this.enabled) return null;
         const k = key(acc, jid);
         const row = this.#row(acc, jid)?.matrix;
         const view = this.#views.get(k);
@@ -372,6 +390,7 @@ export class MatrixChats {
 
     /** The chat as known now, `matrix state` asked behind it once. */
     view(acc: string, jid: string): MatrixView {
+        if (!this.enabled) return NONE;
         const k = key(acc, jid);
         const v = this.#views.get(k);
         if (!v && !this.#asking.has(k) && !this.#failed.has(k) && this.#row(acc, jid)?.matrix) this.#read(acc, jid);
@@ -500,6 +519,7 @@ export class MatrixChats {
 
     /** The devices of the chat's members waiting for the user. */
     attention(acc: string, jid: string): MatrixAttention[] {
+        if (!this.enabled) return [];
         const v = this.#views.get(key(acc, jid));
         const direct = mxidOf(roomOf(jid));
         return this.#attention.filter((a) => a.acc === acc && (a.mxid === direct || (v?.members.some((m) => m.mxid === a.mxid) ?? false)));
@@ -509,6 +529,7 @@ export class MatrixChats {
 
     /** Why the chat's last unreadable message could not be read, if libtacky said. */
     failure(acc: string, jid: string): MatrixFailure | null {
+        if (!this.enabled) return null;
         return this.#failures.get(key(acc, jid)) ?? null;
     }
 
@@ -521,6 +542,7 @@ export class MatrixChats {
 
     /** This device's Matrix identity, asked once; null until it answers (or when it cannot). */
     ownKeys(acc: string): MatrixOwnKeys | null {
+        if (!this.enabled) return null;
         if (this.#own.has(acc)) return this.#own.get(acc) ?? null;
         this.#own.set(acc, null);
         try {
@@ -573,7 +595,8 @@ export class MatrixChats {
 
     #onSas(acc: string, a: Record<string, JsonValue>): void {
         const txn = str(a.txn);
-        if (!txn) return;
+        // Switched off: a request asked of us is not taken in (it expires on its own).
+        if (!txn || !this.enabled) return;
         const was = this.#sas.get(txn);
         const next = sasFrom(acc, a, was?.ours ?? false);
         // A request asked of us that the user ignored stays away; a later
@@ -590,12 +613,14 @@ export class MatrixChats {
 
     /** The verification the sheet shows: the newest one under way or just ended and not put away. */
     get sas(): MatrixSasView | null {
+        if (!this.enabled) return null;
         const all = [...this.#sas.values()];
         return all.length ? all[all.length - 1]! : null;
     }
 
     /** Every verification held, oldest first. */
     get verifications(): MatrixSasView[] {
+        if (!this.enabled) return [];
         return [...this.#sas.values()];
     }
 
