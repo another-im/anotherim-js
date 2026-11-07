@@ -41,8 +41,11 @@ export async function resetModes(store: Store, acc: string): Promise<number> {
     let changed = 0;
     try {
         for (const jid of jids) {
+            // A choice made with the details' switch meanwhile is the user's, not the old selector's.
+            if (chats.chosen(acc, jid)) continue;
             const mode = await store.api.omemoMode(acc, jid);
             if (mode !== 'legacy' && mode !== 'modern') continue;
+            if (chats.chosen(acc, jid)) continue;
             await chats.setMode(acc, jid, 'auto');
             changed++;
         }

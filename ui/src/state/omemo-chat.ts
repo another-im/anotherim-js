@@ -112,6 +112,12 @@ export class OmemoChats {
      */
     #modes = new Map<string, OmemoMode>();
     #modeReading = new Set<string>();
+    /**
+     * Chats whose mode the user chose this session (`choose`, the "Only
+     * devices with modern encryption" switch), kept across reconnects: the
+     * once-per-account reset (state/omemo-mode-reset.ts) leaves them alone.
+     */
+    #chosen = new Set<string>();
     /** Chats read for a room, whose keys are the room module's to fetch. */
     #rooms = new Set<string>();
     #listeners = new Set<() => void>();
@@ -296,6 +302,21 @@ export class OmemoChats {
             this.#changed();
             throw err;
         }
+    }
+
+    /**
+     * The user's choice of mode (the details' "Only devices with modern
+     * encryption" switch: `modern` on, `auto` off), as `setMode`, and
+     * remembered so the one-time reset never undoes it.
+     */
+    choose(acc: string, jid: string, mode: OmemoMode): Promise<void> {
+        this.#chosen.add(key(acc, jid));
+        return this.setMode(acc, jid, mode);
+    }
+
+    /** Whether the user chose the chat's mode this session (`choose`). */
+    chosen(acc: string, jid: string): boolean {
+        return this.#chosen.has(key(acc, jid));
     }
 
     /**

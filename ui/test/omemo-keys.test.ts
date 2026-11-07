@@ -248,6 +248,34 @@ describe('the chats left on one OMEMO version', () => {
         off();
     });
 
+    it("never undoes a choice made with the details' modern-only switch, before or during the walk", async () => {
+        const { transport, store } = await seeded();
+        // Chosen before the reset ran: Reed's modern is the user's, not the old selector's.
+        const chose = omemoChats(store).choose(ACC, 'reed@example.net', 'modern');
+        await flush();
+        transport.answer('omemo', 'set_mode', '');
+        await chose;
+        transport.sent = [];
+        const run = resetModes(store, ACC);
+        await flush();
+        answerSetting(transport, modeResetKey(ACC), '');
+        await flush();
+        // Max's mode is asked; the user chooses for Max meanwhile.
+        expect(transport.calls('omemo', 'mode').map(([a]) => a.jid)).toEqual(['max@example.net']);
+        void omemoChats(store).choose(ACC, 'max@example.net', 'modern');
+        await answerModes(transport, { 'max@example.net': 'modern', 'tea@rooms.example.net': 'legacy' });
+        expect(await run).toBe(1);
+        expect(transport.calls('omemo', 'mode').map(([a]) => a.jid)).toEqual(['max@example.net', 'tea@rooms.example.net']);
+        expect(transport.calls('omemo', 'set_mode').map(([a]) => a)).toEqual([
+            { acc: ACC, jid: 'max@example.net', mode: 'modern' },
+            { acc: ACC, jid: 'tea@rooms.example.net', mode: 'auto' },
+        ]);
+        expect(omemoChats(store).mode(ACC, 'reed@example.net')).toBe('modern');
+        expect(omemoChats(store).mode(ACC, 'max@example.net')).toBe('modern');
+        // Done all the same.
+        expect(transport.calls('setting', 'set').map(([a]) => a)).toEqual([{ key: modeResetKey(ACC), value: '1' }]);
+    });
+
     it('does nothing for an account already done', async () => {
         const { transport, store } = await seeded();
         const off = installOmemoModeReset(store);
