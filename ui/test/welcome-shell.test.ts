@@ -13,14 +13,16 @@ import type { AimAddAccount } from '../src/views/add-account.js';
 import { WAIT } from './timing.js';
 
 /** The client booted as `main.ts` boots it, over a mock with these accounts. */
-async function boot(options: { accounts?: string[]; storageStatus?: StorageStatus } = {}) {
+async function boot(options: { accounts?: string[]; storageStatus?: StorageStatus } = {}, heard: (frame: InboundFrame) => boolean = () => true) {
     const transport = new MockTransport({ autoScript: false, ...options });
     // A way to put an event on the rail that the mock would not send by itself.
     let deliver: ((frame: InboundFrame) => void) | null = null;
     const start = transport.start.bind(transport);
     transport.start = (onFrame: (frame: InboundFrame) => void) => {
         deliver = onFrame;
-        return start(onFrame);
+        return start((frame) => {
+            if (heard(frame)) onFrame(frame);
+        });
     };
     const event = (module: string, name: string, args: Record<string, JsonValue>) => deliver?.(['event', module, name, args]);
     const backend = new Backend(transport, { timeoutMs: 2000 });
@@ -117,6 +119,110 @@ describe('the welcome screen in the shell', () => {
         sheetCard.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
         await shell.updateComplete;
         expect(sheetOf(shell)).toBeNull();
+        await backend.stop();
+    });
+
+    /** The first run's card on its password form; `submit` signs in under a name with a wrong password. */
+    async function firstRunForm(shell: AimAppShell) {
+        const welcome = welcomeOf(shell)!;
+        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.have')!.click();
+        await welcome.updateComplete;
+        const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.use-password')?.click();
+        await card.updateComplete;
+        const set = async (sel: string, value: string) => {
+            const input = card.shadowRoot!.querySelector<HTMLInputElement>(sel)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await card.updateComplete;
+        };
+        const submit = async (name: string) => {
+            await set('#address', name);
+            await set('#pw', 'wrong');
+            card.shadowRoot!.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        };
+        const banner = () => card.shadowRoot!.querySelector('.banner')?.textContent;
+        return { welcome, submit, banner };
+    }
+
+    const REFUSED = 'The server did not accept the username or the password.';
+
+    /** The mock connects every account it is told to enable; a server that refuses one does not. */
+    const notConnected = (frame: InboundFrame) => {
+        const [kind, module, name, args] = frame;
+        return !(kind === 'event' && module === 'conn' && name === 'State' && (args as { state?: string }).state === 'connected');
+    };
+
+    it('keeps each refused first sign-in on the screen, its error over the form', async () => {
+        const { shell, store, backend, event } = await boot({ accounts: [] }, notConnected);
+        const { welcome, submit, banner } = await firstRunForm(shell);
+        for (const acc of ['me@another.im', 'me@another.im', 'other@another.im']) {
+            // Refused as soon as the account is listed.
+            let refused = false;
+            const off = store.subscribe((s) => {
+                if (!s.accounts.includes(acc)) return;
+                off();
+                refused = true;
+                event('conn', 'AuthError', { acc, reason: 'not-authorized' });
+            });
+            await submit(acc.slice(0, acc.indexOf('@')));
+            await until(shell, () => expect(refused).toBe(true));
+            // The account is on its way out, and the chats must not come up over it.
+            expect(welcomeOf(shell)).toBe(welcome);
+            await until(shell, () => expect(store.state.accounts).toEqual([]));
+            expect(welcomeOf(shell)).toBe(welcome);
+            expect(banner()).toBe(REFUSED);
+        }
+        await backend.stop();
+    });
+
+    it('keeps a refusal heard before the list names the account on the screen too', async () => {
+        const { shell, store, backend, event } = await boot({ accounts: [] }, notConnected);
+        const { welcome, submit, banner } = await firstRunForm(shell);
+        const acc = 'me@another.im';
+        // On a near server the refusal overtakes the answer to the list <Added> asks for.
+        const off = backend.on('account', 'Added', () => {
+            off();
+            event('conn', 'AuthError', { acc, reason: 'not-authorized' });
+        });
+        let listed = false;
+        store.subscribe((s) => {
+            listed ||= s.accounts.includes(acc);
+        });
+        await submit('me');
+        await until(shell, () => {
+            expect(listed).toBe(true);
+            expect(store.state.accounts).toEqual([]);
+        });
+        expect(welcomeOf(shell)).toBe(welcome);
+        expect(banner()).toBe(REFUSED);
+        await backend.stop();
+    });
+
+    it('lets a refused address in by another way, a code from another device, say', async () => {
+        let refusing = true;
+        const { shell, store, backend, event } = await boot({ accounts: [] }, (frame) => !refusing || notConnected(frame));
+        const { welcome, submit } = await firstRunForm(shell);
+        const acc = 'me@another.im';
+        let refused = false;
+        const off = store.subscribe((s) => {
+            if (!s.accounts.includes(acc)) return;
+            off();
+            refused = true;
+            event('conn', 'AuthError', { acc, reason: 'not-authorized' });
+        });
+        await submit('me');
+        await until(shell, () => {
+            expect(refused).toBe(true);
+            expect(store.state.accounts).toEqual([]);
+        });
+        expect(welcomeOf(shell)).toBe(welcome);
+        // No sign-in of the card's: the account connecting is what says it is one.
+        refusing = false;
+        store.signIn(acc, 'right');
+        await until(shell, () => expect(welcomeOf(shell)).toBeNull());
+        expect(store.state.accounts).toEqual([acc]);
         await backend.stop();
     });
 

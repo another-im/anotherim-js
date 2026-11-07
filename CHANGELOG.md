@@ -11,6 +11,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Rooms: in Room details, "You in this room" keeps a long nick inside
   the card: the nick ends in "…" and the role and affiliation chips,
   whole, go to the line under it instead of past the pane's edge.
+- Sign-in: a refused first sign-in stays on the sign-in screen with its
+  error, instead of flashing the chats and coming back with no message.
 
 ## 0.8.0-rc6 — 2026-11-07
 

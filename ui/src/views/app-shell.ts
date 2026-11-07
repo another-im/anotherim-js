@@ -182,6 +182,14 @@ export class AimAppShell extends LitElement {
      * `sign-in-failed`), so the person sees it where they typed.
      */
     @state() private pendingSignIn = '';
+    /**
+     * A sign-in the card reported refused. Its account is on its way out, but
+     * the list may still name it, or name it only now: on a near server the
+     * refusal overtakes the list's answer. So it is no account to the count,
+     * which would take the screen down with the card's error, until the next
+     * sign-in, or until it connects by another way in.
+     */
+    @state() private refusedSignIn = '';
     @state() private rev = 0;
 
     #unsubscribe: (() => void) | undefined;
@@ -268,6 +276,7 @@ export class AimAppShell extends LitElement {
         this.#backup = backupControl(this.store);
         this.#offBackup = this.#backup.subscribe(() => this.rev++);
         this.#offConnected = this.store.onConnected((acc) => {
+            if (acc === this.refusedSignIn) this.refusedSignIn = '';
             this.#acceptPendingInvite(acc);
             this.#followDeepLink(acc);
         });
@@ -502,7 +511,8 @@ export class AimAppShell extends LitElement {
         // while the backend boots, the sign-in card while there is no
         // account, and kept up while a sign-in the card sent is watched.
         const phase = welcomePhase(s);
-        return phase === 'done' && this.pendingSignIn && s.accountsKnown && !s.storageBlocked && !s.fatal ? 'signin' : phase;
+        const held = this.pendingSignIn || s.accounts.every((acc) => acc === this.refusedSignIn);
+        return phase === 'done' && held && s.accountsKnown && !s.storageBlocked && !s.fatal ? 'signin' : phase;
     }
 
     override updated() {
@@ -522,9 +532,15 @@ export class AimAppShell extends LitElement {
             .phase=${phase}
             ?busy=${backup?.busy ?? false}
             .restoreError=${backup?.error ?? ''}
-            @sign-in-pending=${(e: CustomEvent<{ acc: string }>) => (this.pendingSignIn = e.detail.acc)}
+            @sign-in-pending=${(e: CustomEvent<{ acc: string }>) => {
+                this.refusedSignIn = '';
+                this.pendingSignIn = e.detail.acc;
+            }}
             @signed-in=${() => (this.pendingSignIn = '')}
-            @sign-in-failed=${() => (this.pendingSignIn = '')}
+            @sign-in-failed=${(e: CustomEvent<{ acc: string }>) => {
+                this.refusedSignIn = e.detail.acc;
+                this.pendingSignIn = '';
+            }}
             @invite=${(e: CustomEvent<{ uri: string }>) => this.#keepInvite(e.detail.uri)}
             @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
                 void this.#restore(e.detail.file, e.detail.passphrase)}
