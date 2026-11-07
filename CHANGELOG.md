@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: in Room details, "You in this room" keeps a long nick inside
+  the card: the nick ends in "…" and the role and affiliation chips,
+  whole, go to the line under it instead of past the pane's edge.
+
 ## 0.8.0-rc6 — 2026-11-07
 
 Built on libtacky 1.2.0-rc5; pairs with tackygram 0.4.0-rc3.

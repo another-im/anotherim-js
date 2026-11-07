@@ -566,6 +566,22 @@ TG_OPEN_MIRA = ("anotherim.backend.request('mtproto', 'start', { acc: 'ann@anoth
 TG_ROW = f"{LIST}.querySelector(`li[data-jid^='mira@example.org/mtproto-']`)"
 MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
                   ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
+# The user's own nick in a room, long (2026-11-07: "специальная мирная
+# операция" pushed the Moderator chip out of the pane): the text of the
+# you-card's nick, or of an occupant row's, swapped in place.
+LONG_NICK = 'специальная мирная операция за мир во всём мире и дружбу народов навсегда'
+def LONG_NICK_IN(sel):
+    return (f"(() => {{ const n = {sheet('aim-muc-details')}.querySelector('{sel}'); "
+            f"const t = [...n.childNodes].find((c) => c.nodeType === 3 && c.data.trim()); t.data = '{LONG_NICK}'; }})()")
+# The you-card holds its row: nothing past the card's edge, the nick cut
+# with an ellipsis, both chips whole and inside the card.
+YOU_CARD_FITS = (f"(() => {{ const r = {sheet('aim-muc-details')}; const c = r.querySelector('.you-card'); const cr = c.getBoundingClientRect(); "
+                 "const n = r.querySelector('.my-nick'); const chips = [...c.querySelectorAll('.chip')]; "
+                 "return c.scrollWidth <= c.clientWidth + 1 && n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow === 'ellipsis' "
+                 "&& chips.length === 2 && chips.every((x) => { const b = x.getBoundingClientRect(); return x.scrollWidth <= x.clientWidth + 1 && b.left >= cr.left && b.right <= cr.right; }); })()")
+SIDEWAYS_NOT = (f"(() => {{ const b = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); "
+                "return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; })()")
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -1324,6 +1340,21 @@ SCREENS = [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
+    ]),
+    ('room details long nick', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        LONG_NICK_IN('.my-nick'),
+        "",
+        ('a long nick ellipsises, both chips whole inside the card (the user, 2026-11-07)', YOU_CARD_FITS),
+        ('the chips go under the nick, not beside it', f"(() => {{ const r = {sheet('aim-muc-details')}; return r.querySelector('.my-role').getBoundingClientRect().top >= r.querySelector('.my-nick').getBoundingClientRect().bottom - 1; }})()"),
+        ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
+    ]),
+    ('room people long nick', 1100, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        LONG_NICK_IN('[data-nick=ann] .nickline strong'),
+        "",
+        ('the long nick ellipsises, (you) and the crown stay inside the row', f"(() => {{ const r = {sheet('aim-muc-details')}; const o = r.querySelector('[data-nick=ann]').getBoundingClientRect(); const n = r.querySelector('[data-nick=ann] .nickline strong'); const k = r.querySelector('[data-nick=ann] .rank').getBoundingClientRect(); const y = r.querySelector('[data-nick=ann] .you').getBoundingClientRect(); return n.scrollWidth > n.clientWidth && k.width > 0 && k.right <= o.right && y.right <= o.right; }})()"),
+        ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
     ]),
     ('room people', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -2101,6 +2132,13 @@ SCREENS = [
     ('phone room details', 380, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the sheet takes the whole window', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
+    ]),
+    ('phone room details long nick', 360, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        LONG_NICK_IN('.my-nick'),
+        "",
+        ('a long nick ellipsises, both chips whole inside the card (the user, 2026-11-07)', YOU_CARD_FITS),
+        ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
     ]),
     # A phone's room header: the subject under the name, cut to one line,
     # the People button bare; its sheet's heading says how many are in (the
