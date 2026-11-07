@@ -426,7 +426,7 @@ describe('room details', () => {
 
 // The user, 2026-11-07: "Only devices with modern encryption", the room's OMEMO mode as one switch.
 describe("room details' modern-only switch", () => {
-    async function details(store: Store, room = ROOM) {
+    async function details(store: Store, room = ROOM, ready = room === ROOM) {
         const el = document.createElement('aim-muc-details') as AimMucDetails;
         el.store = store;
         el.acc = ACC;
@@ -439,6 +439,11 @@ describe("room details' modern-only switch", () => {
             await settle();
             await el.updateComplete;
         };
+        // The room's status, the mode and the connection come in their own time; a loaded run takes longer than one settle.
+        if (ready) await vi.waitFor(async () => {
+            await el.updateComplete;
+            if (!sw() || sw()!.disabled) throw new Error('switch not ready');
+        }, { timeout: 3000, interval: 20 });
         return { el, sw, redraw };
     }
 
@@ -474,7 +479,9 @@ describe("room details' modern-only switch", () => {
         a.el.remove();
         await legacy.done();
         const open = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], offered: false }));
-        const b = await details(open.store);
+        const b = await details(open.store, ROOM, false);
+        // Known by now (the row says why), and still no switch.
+        await vi.waitFor(() => expect(b.el.shadowRoot!.querySelector('.encryption-state')!.textContent).not.toBe('Checking…'));
         expect(b.sw()).toBeNull();
         b.el.remove();
         await open.done();
