@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings: Expert settings' Log and Secret chats cards are one card,
+  Experimental: "Telegram secret chats" (on by default; off, no secret
+  chat is offered to a Telegram contact and libtacky takes none, at once),
+  "Matrix E2E encryption" (off by default; it arrives with libtacky 1.3
+  and needs a Matrix gateway on your server), "Allow foreign E2EE in
+  XMPP" (was "Allow MTProto secret chats with XMPP contacts", off by
+  default), then the log's rows as they were.
 - Chats: "Clear history…" on a chat's row menu and its header menu, and
   "Delete locally" on a message's menu and on the bar of selected
   messages, take messages off this device alone, after asking: with

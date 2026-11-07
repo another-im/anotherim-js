@@ -18,7 +18,7 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimSecretBar, AimSecretGate } from '../src/views/secret-bar.js';
 import type { AimSecretStart, AimSecretVerify } from '../src/views/secret-chats.js';
 import { padlockStarters, showsSecretStart } from '../src/views/secret-chats.js';
-import { SECRET_FOREIGN_MTPROTO } from '../src/state/preferences.js';
+import { MTPROTO_ENABLED, SECRET_FOREIGN_MTPROTO } from '../src/state/preferences.js';
 import { secretListLine, secretStatusLine } from '../src/views/secret-words.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-actions.js';
@@ -636,7 +636,7 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
     const open = (label: string, subtitle = '', checked = false) => ({ label, disabled: false, checked, subtitle });
     const shut = (label: string, subtitle: string) => ({ label, disabled: true, checked: false, subtitle });
 
-    /** A world with Expert settings' "Allow MTProto secret chats with XMPP contacts" on, as these tests had it before the switch. */
+    /** A world with Expert settings' "Allow foreign E2EE in XMPP" on, as these tests had it before the switch. */
     async function allowed(rows: ChatEntry[]) {
         const w = await world(rows);
         w.store.settings.set(SECRET_FOREIGN_MTPROTO, '1');
@@ -755,6 +755,25 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         const row = store.state.chats.find((c) => c.jid === PEER)!;
         expect(start(store, row)).toMatchObject({ inactive: true });
         expect(kinds(store, row)).toEqual([shut(OTR, 'No device of theirs announces it'), shut(TELEGRAM, 'Only with Telegram contacts')]);
+    });
+
+    it('offers no MTProto kind once Expert settings turn Telegram secret chats off, without a restart (mtproto_enabled 0)', async () => {
+        const { store } = await allowed([
+            chatRow({ jid: PEER, name: 'Romeo', presence: 'available', otr_capable: true, mtproto_direct_capable: true }),
+            chatRow({ jid: TG_PEER, name: 'Mari', presence: 'available', mtproto_capable: true }),
+        ]);
+        const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
+        expect(kinds(store, row(TG_PEER)).map((k) => k.label)).toContain(TELEGRAM);
+        store.settings.set(MTPROTO_ENABLED, '0');
+        // The rows still say capable; the switch alone takes the kinds away.
+        expect(row(TG_PEER).mtproto_capable).toBe(true);
+        expect(kinds(store, row(PEER))).toEqual([open(OTR, '', true)]);
+        expect(padlockStarters(store, ACC, row(PEER)).map((i) => i.label)).toEqual(['Start secret chat (OTR)…']);
+        // A Telegram contact, whom OTR does not reach: no entry at all, no padlock starter.
+        expect(menuItems('chat-header', { acc: ACC, chat: row(TG_PEER) }, store).find((i) => i.label === START)).toBeUndefined();
+        expect(padlockStarters(store, ACC, row(TG_PEER))).toEqual([]);
+        store.settings.set(MTPROTO_ENABLED, '1');
+        expect(kinds(store, row(TG_PEER))).toEqual([shut(OTR, 'Not through a gateway'), shut(DIRECT, 'Not through a gateway'), open(TELEGRAM, '', true)]);
     });
 });
 

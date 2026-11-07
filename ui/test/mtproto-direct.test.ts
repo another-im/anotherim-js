@@ -59,7 +59,7 @@ const contact = (over: Partial<ChatEntry> = {}) => chatRow({ jid: PEER, name: 'R
 
 async function world(rows: ChatEntry[] = [contact(), direct(CHAT, 'ready'), direct(OFFER, 'offered')]) {
     const w = await seededStore({ [ACC]: rows });
-    // Expert settings' "Allow MTProto secret chats with XMPP contacts", off by default (secret-chats.test.ts has it off).
+    // Expert settings' "Allow foreign E2EE in XMPP", off by default (secret-chats.test.ts has it off).
     w.store.settings.set(SECRET_FOREIGN_MTPROTO, '1');
     return w;
 }

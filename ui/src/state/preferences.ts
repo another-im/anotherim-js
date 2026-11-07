@@ -235,8 +235,8 @@ export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
 
 /**
- * Expert settings' "Allow MTProto secret chats with XMPP contacts" (the
- * user, 2026-11-04: "allowance of starting foreign proto secret chat should
+ * Expert settings' "Allow foreign E2EE in XMPP" ("Allow MTProto secret
+ * chats with XMPP contacts" until 2026-11-07; the user, 2026-11-04: "allowance of starting foreign proto secret chat should
  * be explicitly enabled in Expert settings"): `1` lets this app start a
  * Telegram-style (MTProto) secret chat with an XMPP contact whose client
  * announces urn:tacky:mtproto-direct:0 (ChatEntry.mtproto_direct_capable);
@@ -250,7 +250,41 @@ export const SECRET_FOREIGN_MTPROTO = 'secret_foreign_mtproto';
 
 /** Whether a Telegram-style secret chat may be started with an XMPP contact. */
 export function foreignMtprotoAllowed(settings: { get(key: string, dflt?: string): string }): boolean {
-    return settings.get(SECRET_FOREIGN_MTPROTO, '0') === '1';
+    return mtprotoEnabled(settings) && settings.get(SECRET_FOREIGN_MTPROTO, '0') === '1';
+}
+
+/**
+ * The installation setting `matrix_e2e_enabled` (libtacky's matrix module):
+ * `1` lets libtacky register its Matrix devices and advertise Matrix
+ * end-to-end encryption to a gateway that carries it; unset or `0` -- the
+ * default since libtacky 1.2.0, the Matrix gateway arriving with 1.3 --
+ * leaves it off (the user, 2026-11-07: "matrix_e2e_enabled defaults to 0
+ * and goes to experimental settings"). The app draws none of its Matrix
+ * end-to-end pieces while it is off (state/matrix.ts `MatrixChats.enabled`):
+ * a Matrix contact is then an ordinary gateway contact with its badge.
+ */
+export const MATRIX_E2E_ENABLED = 'matrix_e2e_enabled';
+
+/** Whether Matrix end-to-end encryption through a gateway is switched on (experimental, off by default). */
+export function matrixE2eEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(MATRIX_E2E_ENABLED, '0') === '1';
+}
+
+/**
+ * Expert settings' Experimental card, "Telegram secret chats" (the user,
+ * 2026-11-07: "telegram secret chats should also be switchable in
+ * experimental settings and by default should be enabled"): libtacky's
+ * installation setting, `0` or `1`, unset is `1`. At `0` libtacky
+ * advertises and accepts nothing of MTProto secret chats, through a
+ * gateway or direct, from the moment it is written (mtproto.tcl
+ * OnSetting); the app offers no secret chat of either MTProto kind then
+ * (`mtprotoEnabled`), without waiting for the chat rows to be redrawn.
+ */
+export const MTPROTO_ENABLED = 'mtproto_enabled';
+
+/** Whether MTProto secret chats are on in libtacky (unset is on). */
+export function mtprotoEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(MTPROTO_ENABLED, '1') !== '0';
 }
 
 /** tacky's own defaults, in force until a stored value replaces them. */
@@ -285,6 +319,8 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
     [SECRET_FOREIGN_MTPROTO]: '0',
+    [MATRIX_E2E_ENABLED]: '0',
+    [MTPROTO_ENABLED]: '1',
 };
 
 const KEYS = Object.keys(DEFAULTS);

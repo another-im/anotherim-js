@@ -3,7 +3,7 @@ import type { MtprotoChatInfo, MtprotoDevice, MtprotoKey } from '../protocol/gen
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
 import { Observable } from './observable.js';
-import { preservesHistory } from './preferences.js';
+import { mtprotoEnabled, preservesHistory } from './preferences.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 import { typing } from './typing.js';
@@ -303,8 +303,13 @@ export class Mtproto extends Observable {
         };
     }
 
-    /** Whether a Telegram secret chat can be started with this contact: their gateway relays them. */
+    /**
+     * Whether a Telegram secret chat can be started with this contact: their
+     * gateway relays them, and Expert settings' "Telegram secret chats" is on
+     * (`mtproto_enabled`; the rows' word is only redrawn with the row).
+     */
     capable(acc: string, jid: string): boolean {
+        if (!mtprotoEnabled(this.#store.settings)) return false;
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
         return !!row && !isMtproto(row) && !row.groupchat && row.mtproto_capable === true;
     }
@@ -312,9 +317,11 @@ export class Mtproto extends Observable {
     /**
      * Whether a Telegram-style secret chat can be started with this contact:
      * an ordinary contact (no gateway's user) with a device online that
-     * speaks the direct mode, as libtacky's row says.
+     * speaks the direct mode, as libtacky's row says, while MTProto secret
+     * chats are on (`mtproto_enabled`).
      */
     directCapable(acc: string, jid: string): boolean {
+        if (!mtprotoEnabled(this.#store.settings)) return false;
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
         return !!row && !isMtproto(row) && !row.groupchat && row.mtproto_direct_capable === true;
     }

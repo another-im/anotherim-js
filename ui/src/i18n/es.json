@@ -95,7 +95,6 @@
     "Affiliation change": "Cambio de afiliación",
     "Album": "Álbum",
     "All stickers": "Todos los stickers",
-    "Allow MTProto secret chats with XMPP contacts": "Permitir chats secretos MTProto con contactos XMPP",
     "Allow calls over the lock screen": "Permitir llamadas sobre la pantalla de bloqueo",
     "Allow notifications": "Permitir notificaciones",
     "Allow notifications and messages reach this browser through push while the tab is closed.": "Permite las notificaciones y los mensajes llegarán a este navegador por push mientras la pestaña esté cerrada.",
@@ -2583,7 +2582,6 @@
     "Secret chat, not verified": "Chat secreto, sin verificar",
     "Secret chat, verified by fingerprint": "Chat secreto, verificado por huella digital",
     "Secret chat, verified by question (SMP)": "Chat secreto, verificado con una pregunta (SMP)",
-    "Secret chats": "Chats secretos",
     "Secret chats are not available with this version of the backend.": "Los chats secretos no están disponibles con esta versión del backend.",
     "Secret chats are turned off on this device.": "Los chats secretos están desactivados en este dispositivo.",
     "Secret message": "Mensaje secreto",
@@ -2755,5 +2753,10 @@
     "The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.": "El mensaje se elimina de este dispositivo junto con sus archivos. No se elimina nada en el servidor ni para la otra parte.",
     "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.": "El mensaje sale de este chat y se queda en el archivo de este dispositivo. No se elimina nada en el servidor ni para la otra parte.",
     "The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.": "Los mensajes se eliminan de este dispositivo junto con sus archivos. No se elimina nada en el servidor ni para la otra parte.",
-    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Los mensajes salen de este chat y se quedan en el archivo de este dispositivo. No se elimina nada en el servidor ni para la otra parte."
+    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Los mensajes salen de este chat y se quedan en el archivo de este dispositivo. No se elimina nada en el servidor ni para la otra parte.",
+    "Telegram secret chats": "Chats secretos de Telegram",
+    "Secret chats with Telegram contacts through the gateway, on this device only.": "Chats secretos con contactos de Telegram a través de la pasarela, solo en este dispositivo.",
+    "Matrix E2E encryption": "Cifrado de extremo a extremo de Matrix",
+    "Experimental: arrives with libtacky 1.3. Needs a Matrix gateway on your server.": "Experimental: llega con libtacky 1.3. Necesita una pasarela de Matrix en tu servidor.",
+    "Allow foreign E2EE in XMPP": "Permitir cifrado de extremo a extremo ajeno en XMPP"
 }

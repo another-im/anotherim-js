@@ -8,7 +8,7 @@ import { refusal, secretChats } from '../state/otr.js';
 import { bareJid, isSecret, isVerified, otrGroups, resourceOf, secretName, secretRow } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { gatewayFor } from '../state/gateway-chat.js';
-import { foreignMtprotoAllowed } from '../state/preferences.js';
+import { foreignMtprotoAllowed, mtprotoEnabled } from '../state/preferences.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -144,15 +144,19 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * (`mtproto_capable`). Nothing announced, nothing is preferred: the entry
  * is inactive. The browser build has no `mtproto` module, so neither
  * MTProto kind is there. The Telegram-style kind is not there either while
- * Expert settings' "Allow MTProto secret chats with XMPP contacts" is off
+ * Expert settings' "Allow foreign E2EE in XMPP" is off
  * (`foreignMtprotoAllowed`, off by default; the user, 2026-11-04): not
- * offered, not preferred, not listed.
+ * offered, not preferred, not listed. With Expert settings' "Telegram
+ * secret chats" off (`mtprotoEnabled`, on by default; the user,
+ * 2026-11-07) neither MTProto kind is listed, and a contact through a
+ * gateway, whom OTR does not reach, has no kind at all: no entry.
  */
 export function secretOptions(store: Store, acc: string, chat: ChatEntry): { options: SecretOption[]; preferred: SecretKind | null } {
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
     const relayed = mtproto(store).capable(acc, chat.jid);
-    // libtacky's mtproto_capable already says the contact is a gateway's user.
-    const gateway = gatewayFor(store, acc, chat.jid) ?? (relayed ? { kind: 'telegram' } : null);
+    // libtacky's mtproto_capable already says the contact is a gateway's
+    // user, the row's word too while MTProto secret chats are switched off.
+    const gateway = gatewayFor(store, acc, chat.jid) ?? (relayed || row?.mtproto_capable === true ? { kind: 'telegram' } : null);
     const browser = store.backend.browser;
     const notHere = t('Not available in the browser');
     const throughGateway = t('Not through a gateway');
@@ -172,10 +176,12 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
           : gateway?.kind.toLowerCase() === 'telegram'
             ? t('Their gateway does not relay them')
             : t('Only with Telegram contacts');
+    const mtprotoOn = mtprotoEnabled(store.settings);
+    if (gateway && !mtprotoOn) return { options: [], preferred: null };
     const options: SecretOption[] = [
         { kind: 'otr', available: !otr, reason: otr },
         ...(foreignMtprotoAllowed(store.settings) ? [{ kind: 'mtproto' as const, available: !direct, reason: direct }] : []),
-        { kind: 'telegram', available: !telegram, reason: telegram },
+        ...(mtprotoOn ? [{ kind: 'telegram' as const, available: !telegram, reason: telegram }] : []),
     ];
     return { options, preferred: options.find((o) => o.available)?.kind ?? null };
 }
@@ -202,7 +208,7 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  *   chat (OTR)…", greyed while no device of theirs is online;
  * - an XMPP contact with a device online announcing the direct mode
  *   (urn:tacky:mtproto-direct:0, `mtproto_direct_capable`), and only with
- *   Expert settings' switch on: "Start secret chat (MTProto)…". A Matrix
+ *   Expert settings' "Allow foreign E2EE in XMPP" on: "Start secret chat (MTProto)…". A Matrix
  *   one would follow here, under a switch of its own.
  *
  * Nothing for a room, a private message, our own chat, a secret chat, or
@@ -224,7 +230,8 @@ export function padlockStarters(store: Store, acc: string, chat: ChatEntry): Men
     const gateway = gatewayFor(store, acc, chat.jid);
     if (gateway || mtproto(store).capable(acc, chat.jid)) {
         const telegram = !gateway || gateway.kind.toLowerCase() === 'telegram';
-        return telegram ? [item('telegram', t('Start secret chat…'))] : [];
+        // Not with Expert settings' "Telegram secret chats" off.
+        return telegram && option('telegram') ? [item('telegram', t('Start secret chat…'))] : [];
     }
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
     const items: MenuItem[] = [];
@@ -251,6 +258,8 @@ function kindLabel(kind: SecretKind): string {
 function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem | null {
     if (!chat || !showsSecretStart(acc, chat)) return null;
     const { options, preferred } = secretOptions(store, acc, chat);
+    // A gateway's contact with MTProto secret chats off: no kind reaches them.
+    if (options.length === 0) return null;
     return {
         label: t('Start secret chat'),
         icon: 'lock',

@@ -93,7 +93,6 @@
     "Affiliation change": "Kuuluvuse muutus",
     "Album": "Album",
     "All stickers": "Kõik kleepsud",
-    "Allow MTProto secret chats with XMPP contacts": "Luba MTProto salavestlused XMPP kontaktidega",
     "Allow calls over the lock screen": "Luba kõned lukustuskuva peal",
     "Allow notifications": "Luba teavitused",
     "Allow notifications and messages reach this browser through push while the tab is closed.": "Luba teavitused ja sõnumid jõuavad sellesse brauserisse tõuketeavitustena ka siis, kui kaart on suletud.",
@@ -2500,7 +2499,6 @@
     "Secret chat, not verified": "Salavestlus, kinnitamata",
     "Secret chat, verified by fingerprint": "Salavestlus, kinnitatud sõrmejäljega",
     "Secret chat, verified by question (SMP)": "Salavestlus, kinnitatud küsimusega (SMP)",
-    "Secret chats": "Salavestlused",
     "Secret chats are not available with this version of the backend.": "Salavestlused pole selle taustaprogrammi versiooniga saadaval.",
     "Secret chats are turned off on this device.": "Salavestlused on selles seadmes välja lülitatud.",
     "Secret message": "Salajane sõnum",
@@ -2671,5 +2669,10 @@
     "The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.": "Sõnum kustutatakse sellest seadmest koos selle failidega. Serverist ja teiselt poolelt ei kustutata midagi.",
     "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.": "Sõnum lahkub vestlusest ja jääb selle seadme arhiivi. Serverist ja teiselt poolelt ei kustutata midagi.",
     "The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.": "Sõnumid kustutatakse sellest seadmest koos nende failidega. Serverist ja teiselt poolelt ei kustutata midagi.",
-    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Sõnumid lahkuvad vestlusest ja jäävad selle seadme arhiivi. Serverist ja teiselt poolelt ei kustutata midagi."
+    "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.": "Sõnumid lahkuvad vestlusest ja jäävad selle seadme arhiivi. Serverist ja teiselt poolelt ei kustutata midagi.",
+    "Telegram secret chats": "Telegrami salavestlused",
+    "Secret chats with Telegram contacts through the gateway, on this device only.": "Salavestlused Telegrami kontaktidega lüüsi kaudu, ainult selles seadmes.",
+    "Matrix E2E encryption": "Matrixi otspunktkrüpteerimine",
+    "Experimental: arrives with libtacky 1.3. Needs a Matrix gateway on your server.": "Katseline: tuleb koos libtacky 1.3-ga. Vajab sinu serveris Matrixi lüüsi.",
+    "Allow foreign E2EE in XMPP": "Luba XMPP-s võõrast otspunktkrüpteerimist"
 }

@@ -275,7 +275,7 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'expert');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
-        expect(root.querySelector('.log select[data-group="log-level"]')).toBeTruthy();
+        expect(root.querySelector('.experimental select[data-group="log-level"]')).toBeTruthy();
         // The mock's get_native_level errors, which is what says there are none.
         expect(preferences(store).nativeLogs).toBe(false);
         expect(root.querySelector('.log-native')).toBeFalsy();
@@ -320,7 +320,7 @@ describe('the preferences sheet', () => {
         await go(el, 'storage');
         expect(labels()).toEqual(['Network', 'Backup']);
         await go(el, 'expert');
-        expect(labels()).toEqual(['Version information', 'Log', 'Secret chats']);
+        expect(labels()).toEqual(['Version information', 'Experimental']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1239,21 +1239,49 @@ describe('Data and storage', () => {
         g.__TAURI_INTERNALS__ = {};
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log', 'Secret chats']);
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Experimental']);
         // 0.7.5-beta1's About lines (the user, 2026-11-04), then Copy all.
         expect(rows('version-info')).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in', 'Copy all']);
         expect(root.querySelector('.version-info .version .value')?.textContent?.trim()).toBe(__APP_VERSION__);
         expect(root.querySelector('.version-info .build-date .value')?.textContent?.trim()).toBe(__BUILD_DATE__);
         expect(root.querySelector('.version-info .runs-in .value')?.textContent?.trim()).toMatch(/^The desktop app/);
-        // The log off: its switch alone.
-        expect(rows('log')).toEqual(['Write a log file']);
+        // The experimental switches, then the log off: its switch alone.
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Write a log file']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('log').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log…']);
-            expect(root.querySelector('.log .log-warning')).toBeTruthy();
+            expect(rows('experimental').slice(3, 6)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(root.querySelector('.experimental .log-warning')).toBeTruthy();
         }, WAIT);
+        await backend.stop();
+    });
+
+    it('Experimental: Telegram secret chats on while mtproto_enabled is unset, Matrix E2E off while matrix_e2e_enabled is; each writes its installation setting', async () => {
+        const { backend, store, el, root, rows } = await page({}, 'expert');
+        const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.experimental .switch.${cls}`)!;
+        expect(await store.api.settingGet('mtproto_enabled')).toBe('');
+        expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('');
+        expect(rows('experimental').slice(0, 3)).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP']);
+        expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('true');
+        expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('false');
+        expect(sw('secret-foreign-mtproto').getAttribute('aria-checked')).toBe('false');
+        sw('matrix-e2e-enabled').click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('1'), WAIT);
+        await el.updateComplete;
+        expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
+        sw('matrix-e2e-enabled').click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('0'), WAIT);
+        // Telegram secret chats off: written "0", and the foreign switch, MTProto too, goes with it.
+        sw('mtproto-enabled').click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('0'), WAIT);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('false');
+            expect(root.querySelector('.switch.secret-foreign-mtproto')).toBeNull();
+        }, WAIT);
+        sw('mtproto-enabled').click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('1'), WAIT);
         await backend.stop();
     });
 
@@ -1531,8 +1559,8 @@ describe('the settings categories', () => {
             await el.updateComplete;
             const card = root.querySelector('.card.version-info')!;
             expect(card).toBeTruthy();
-            // First on the page, the log after it.
-            expect(card.nextElementSibling?.classList.contains('log')).toBe(true);
+            // First on the page, the Experimental card with the log after it.
+            expect(card.nextElementSibling?.classList.contains('experimental')).toBe(true);
             const value = (cls: string) => card.querySelector(`.${cls} .value`)!.textContent!.trim();
             expect(value('version')).toBe(__APP_VERSION__);
             expect(value('commit')).toBe(describeLabel(__APP_COMMIT__));
