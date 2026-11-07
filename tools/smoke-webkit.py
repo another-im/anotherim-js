@@ -5590,6 +5590,19 @@ SCREENS += [
         f"(() => {{ const i = {CARD}.querySelector('#server-name'); i.value = 'jabber.example'; i.dispatchEvent(new Event('input')); }})()",
         ('typing a server picks it', f"{CARD}.querySelector('.pick-other').checked && {CARD}.querySelector('.provider-go').textContent.trim() === 'Use jabber.example'"),
     ], '', None, 'night'),
+    # WebKit only: a min-height in percent on the form took the height its row
+    # had grown to, so the form never shrank and Use stayed low after folding.
+    ('signin provider folded', 380, 760, [
+        FORGET_ACCOUNT,
+        "anotherim.store.ui.closeAll()",
+        f"{WELCOME}.querySelector('.have').click()",
+        f"{CARD}.querySelector('.change-provider').click()",
+        f"window.__useTop = {CARD}.querySelector('.provider-go').offsetTop",
+        f"{CARD}.querySelector('.advanced').click()",
+        ('the open fields push Use down', f"{CARD}.querySelector('.provider-go').offsetTop > window.__useTop"),
+        f"{CARD}.querySelector('.advanced').click()",
+        ('folded again, Use comes back up', f"{CARD}.querySelector('.provider-go').offsetTop === window.__useTop"),
+    ], '', None, 'night'),
     ('signin provider day', 380, 760, [
         FORGET_ACCOUNT,
         "anotherim.store.ui.closeAll()",

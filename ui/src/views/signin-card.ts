@@ -307,7 +307,6 @@ export class AimSignInCard extends LitElement {
                 display: flex;
                 flex-direction: column;
                 gap: 10px;
-                min-height: 100%;
             }
 
             .provider .grow {

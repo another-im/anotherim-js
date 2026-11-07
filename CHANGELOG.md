@@ -47,6 +47,9 @@ new words: the end-to-end tests find controls by their English labels.
   whole, go to the line under it instead of past the pane's edge.
 - Sign-in: a refused first sign-in stays on the sign-in screen with its
   error, instead of flashing the chats and coming back with no message.
+- Sign-in: the Provider screen's "Use this provider" comes back up when
+  Advanced settings fold or Connect goes back to Directly, instead of
+  staying where the open fields had pushed it (the Linux app's WebKit).
 - Media viewer: Full screen over a playing video in a chat goes on
   from the same moment, and the bubble's player stops, instead of a
   second playback from the start under the first (#87); closing the
