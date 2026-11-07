@@ -26,6 +26,7 @@ import { shellShortcutSync } from './state/shell-shortcuts.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
+import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
 import { watchInviteRefusals } from './state/muc-room.js';
 import { pushOf } from './views/notifications-sheet.js';
@@ -179,6 +180,8 @@ export async function main(): Promise<void> {
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
+    // A stranger's dropped messages (state/blocked-strangers.ts), likewise.
+    blockedStrangers(store);
     // A room's CAPTCHA on our join (state/captcha.ts), from the start too;
     // its dialog in the main window alone, which hears the same events.
     captchas(store).prompts = !beside;

@@ -30,6 +30,7 @@ import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
+import './blocked-strangers-card.js';
 import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
@@ -1177,6 +1178,7 @@ export class AimChatList extends LitElement {
             <div class="scroll" @scroll=${this.#onScroll}>
                 ${this.store ? html`<aim-delivery-banner .store=${this.store}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
+                ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
                 ${rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>

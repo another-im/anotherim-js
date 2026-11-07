@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: with messages from strangers off, someone not in your contacts
+  who writes to you is no longer lost without a trace: the chat list
+  shows "<name> wrote to you", with Add contact and Dismiss (#85).
 - Rooms: in Room details, "You in this room" keeps a long nick inside
   the card: the nick ends in "…" and the role and affiliation chips,
   whole, go to the line under it instead of past the pane's edge.
