@@ -23,6 +23,8 @@ import {
     LOG_TO_FILE,
     SECRET_FOREIGN_MTPROTO,
     MTPROTO_ENABLED,
+    LEGACY_FILE_METADATA,
+    legacyFileMetadata,
     MATRIX_E2E_ENABLED,
     matrixE2eEnabled,
     mtprotoEnabled,
@@ -1700,6 +1702,20 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * libtacky's legacy_file_metadata (unset is on): a file's name and type
+     * for devices with only the old OMEMO, sent unencrypted, which servers may read.
+     */
+    #legacyFileMetadataRow() {
+        return toggleRow({
+            title: t('Keep metadata for legacy clients'),
+            subtitle: t('For devices with only the old OMEMO, file names, sizes and types are sent unencrypted, and servers may read them. Off: files arrive unnamed on those devices.'),
+            checked: legacyFileMetadata(this.store.settings),
+            cls: 'legacy-file-metadata',
+            onChange: (on) => this.store.settings.set(LEGACY_FILE_METADATA, on ? '1' : '0'),
+        });
+    }
+
     /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
     #idleRow() {
         return toggleRow({
@@ -1772,6 +1788,7 @@ export class AimPreferences extends LitElement {
             this.#readReceiptsRow(),
             this.#idleRow(),
             this.#linkPreviewsRow(),
+            this.#legacyFileMetadataRow(),
             this.#preserveHistory(),
             this.#serverHistoryRow(),
             this.#screenRow(),

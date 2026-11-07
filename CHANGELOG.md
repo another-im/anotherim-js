@@ -14,6 +14,19 @@ new words: the end-to-end tests find controls by their English labels.
   with only the old OMEMO cannot read them; off, the chat speaks both as
   before. It is greyed while the account is offline, and a refusal is
   shown with the switch put back.
+- Privacy: "Keep metadata for legacy clients", on by default: for
+  devices with only the old OMEMO, a file's name, size and type are sent
+  unencrypted, and servers may read them; off, files arrive unnamed on
+  those devices (libtacky 1.2.1's legacy_file_metadata).
+- My profile: "Who sees my profile" is one choice of three, Contacts
+  only, Picture and nickname public, or Everyone, sent at once and
+  greyed while the account is offline. It replaces the profile editor's
+  "Who can see this" (Contacts, Everyone), where a line now says what
+  was chosen; saving the editor keeps the choice.
+- Profile picture: a picture is made small enough before it is
+  published (libtacky 1.2.1 refuses one over 72 KiB): the PNG at a
+  smaller size when it must be, and a large sign-in photo as a smaller
+  JPEG. If it still cannot fit, "The picture is too large to publish".
 - Account: "Change password…" in a new "Password on the server" card
   changes the account's password at the server, with the current
   password and the new one typed twice; the server's refusal is shown,

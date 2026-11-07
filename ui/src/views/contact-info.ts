@@ -25,6 +25,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
+import { profileVisibility, visibilityNote, visibilityOptions, type Visibility } from '../state/profile-visibility.js';
 import { hasProfile, jobLine, localTime, mailHref, orgLine, placeLine, telHref, vcardProfiles, webHref, type Profile } from '../state/vcard-profiles.js';
 import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
@@ -35,7 +36,7 @@ import { below, contribute, menuItems } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
 import { CONTACT_INFO_META } from '../state/details.js';
 import { sharedStyles } from './shared-styles.js';
-import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
+import { settingsStyles, actionRow, card, choiceRow, noteRow, toggleRow } from './settings-rows.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
@@ -724,6 +725,7 @@ export class AimContactInfo extends LitElement {
                 void this.#readDevices();
                 this.#readVCard(true);
                 void this.#readNick();
+                if (this.kind === 'self') void profileVisibility(this.store, acc).read();
             }),
             // Their PEP nick moved (we advertise +notify, so contacts' come in): read the cache again.
             this.store.backend.on('nick', 'Changed', (args) => {
@@ -757,8 +759,10 @@ export class AimContactInfo extends LitElement {
                 directoryListing(this.store, this.acc).subscribe(bump),
                 // Whether there is a directory to be listed in (#44).
                 directories(this.store).subscribe(bump),
+                profileVisibility(this.store, this.acc).subscribe(bump),
             );
             directories(this.store).ensure(this.acc);
+            void profileVisibility(this.store, this.acc).read();
             s.refresh();
             // Where we are signed in is aim-own-sessions' (own-sessions.ts), which reads it itself.
             this.#readVCard();
@@ -1015,9 +1019,7 @@ export class AimContactInfo extends LitElement {
                     ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
                     : facts}
                 ${empty ? noteRow(t('Add an email, a phone, your work, where you are and more.'), { cls: 'profile-empty' }) : nothing}
-                ${v && hasProfile(v)
-                    ? noteRow(v.access === 'public' ? t('Everyone can see your profile.') : t('Your contacts can see your profile.'), { cls: 'profile-access' })
-                    : nothing}
+                ${this.#visibilityRows()}
                 ${actionRow({
                     title: t('Edit profile'),
                     cls: 'edit-profile',
@@ -1026,6 +1028,31 @@ export class AimContactInfo extends LitElement {
                 })}
             </div>
         </section>`;
+    }
+
+    /**
+     * Who sees our profile (state/profile-visibility.ts): Contacts only,
+     * Picture and nickname public, or Everyone, sent at once; greyed while
+     * the account is offline or a choice is on its way, a refusal under it.
+     * The one choice: the editor's vCard access follows it.
+     */
+    #visibilityRows() {
+        const vis = profileVisibility(this.store, this.acc);
+        const online = accountsState(this.store).connState(this.acc) === 'connected';
+        const note = online ? visibilityNote(vis.level) : t('Connect the account to change who sees your profile.');
+        return html`${choiceRow<Visibility | ''>({
+            title: t('Who sees my profile'),
+            name: 'profile-visibility',
+            cls: 'profile-visibility',
+            options: visibilityOptions(),
+            value: vis.level,
+            disabled: !online || vis.busy,
+            onPick: (level) => {
+                if (level) void vis.set(level);
+            },
+        })}
+        ${note ? noteRow(note, { cls: 'profile-access' }) : nothing}
+        ${vis.error ? noteRow(vis.error, { cls: 'visibility-error', error: true }) : nothing}`;
     }
 
     /**

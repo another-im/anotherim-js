@@ -139,6 +139,45 @@ describe('ProfileSetup', () => {
         expect(pngOf).toEqual([]);
     });
 
+    it('makes a broker picture over 72 KiB fit before it is published, its PNG made of the fitted one', async () => {
+        const { transport, backend } = await fakeBackend();
+        const big = btoa('x'.repeat(80_000));
+        const fitted: Array<[string, string]> = [];
+        const profile = new ProfileSetup(
+            new Store(backend),
+            async (data, type) => `png-of-${data}-${type}`,
+            async (data, type) => {
+                fitted.push([data, type]);
+                return { data: 'c21hbGw=', type: 'image/jpeg' };
+            },
+        );
+        const going = profile.begin(ACC, { ...MARI, photo: { type: 'image/jpeg', data: big } });
+        transport.answer('setting', 'get', '');
+        transport.answer('vcard', 'get', { fetched: true, fn: '' } as never);
+        await going;
+        profile.save();
+        await flush();
+        expect(fitted).toEqual([[big, 'image/jpeg']]);
+        expect(transport.calls('avatar', 'publish')[0]![0]).toEqual({
+            acc: ACC,
+            data: 'c21hbGw=',
+            type: 'image/jpeg',
+            png: 'png-of-c21hbGw=-image/jpeg',
+        });
+    });
+
+    it('shows libtacky’s refusal of a picture too large', async () => {
+        const { profile, transport } = await begun();
+        profile.save();
+        await flush();
+        transport.answer('vcard', 'clear_name', {});
+        transport.answer('nick', 'publish', null);
+        transport.fail('avatar', 'publish', 'avatar publish: the image/png is 80000 bytes, over the 72 KiB an avatar may have; scale or compress it first');
+        await flush();
+        expect(profile.done).toBe(false);
+        expect(profile.error).toContain('over the 72 KiB an avatar may have');
+    });
+
     it('publishes no picture and says why when the broker’s cannot be made a PNG', async () => {
         const { transport, backend } = await fakeBackend();
         const profile = new ProfileSetup(new Store(backend), () => Promise.reject(new Error('Unsupported image format')));
