@@ -325,7 +325,7 @@ describe('an inactive item', () => {
         const { store, open, buttons } = await mounted();
         let ran = 0;
         const kinds: MenuItem[] = [{ label: 'OTR secret chat', disabled: true, subtitle: 'No device of theirs announces it', run: () => ran++ }];
-        await open([{ label: 'Start secret chat', icon: 'lock', inactive: true, subtitle: 'They can take no kind of secret chat', context: kinds, run: () => ran++ }]);
+        await open([{ label: 'Start secret chat', icon: 'lock', inactive: true, subtitle: 'Not available', context: kinds, run: () => ran++ }]);
         const item = buttons()[0]!;
         expect([item.disabled, item.getAttribute('aria-disabled'), item.classList.contains('inactive')]).toEqual([false, 'true', true]);
         item.click();

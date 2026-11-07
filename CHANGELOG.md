@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Contact menu: the inactive "Start secret chat" entry says "Not available"
+  under its name instead of a sentence about what they cannot take; the
+  long press still explains each kind.
 - Chats: with messages from strangers off, someone not in your contacts
   who writes to you is no longer lost without a trace: the chat list
   shows "<name> wrote to you", with Add contact and Dismiss (#85).

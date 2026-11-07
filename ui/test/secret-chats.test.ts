@@ -681,7 +681,7 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         expect(await tapAsks({})).toBe('nothing');
         const { store } = await allowed([chatRow({ jid: PEER, name: 'Romeo', presence: 'available' })]);
         const row = store.state.chats.find((c) => c.jid === PEER)!;
-        expect(start(store, row)).toMatchObject({ inactive: true, subtitle: 'They can take no kind of secret chat' });
+        expect(start(store, row)).toMatchObject({ inactive: true, subtitle: 'Not available' });
         expect(kinds(store, row)).toEqual([
             shut(OTR, 'No device of theirs announces it'),
             shut(DIRECT, 'No device of theirs takes it'),
