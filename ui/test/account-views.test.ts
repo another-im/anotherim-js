@@ -450,9 +450,9 @@ describe('the account page', () => {
         expect(root.querySelector('.account-jid')!.textContent).toBe(ACCOUNT);
         const push = root.querySelector('aim-account-fields > aim-account-push');
         expect(push).not.toBeNull();
-        // The slot sits right after the Account card, ahead of Blocked contacts.
+        // The slot sits right after the Account card and its server password (#94), ahead of Blocked contacts.
         const order = [...fields.querySelector('.settings')!.children].map((c) => (c.tagName === 'SLOT' ? 'slot' : c.getAttribute('aria-label')));
-        expect(order.slice(0, 3)).toEqual(['Account', 'slot', 'Blocked contacts']);
+        expect(order.slice(0, 4)).toEqual(['Account', 'Password on the server', 'slot', 'Blocked contacts']);
         await backend.stop();
     });
 
@@ -637,6 +637,7 @@ describe('My profile and the account page', () => {
         // No Certificates card with none accepted (the review of 2026-10-27).
         expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
             'Account',
+            'Password on the server',
             'Blocked contacts',
             'Link a device',
             'Danger zone',

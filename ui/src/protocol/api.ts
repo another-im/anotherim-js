@@ -200,6 +200,15 @@ export class TackyApi {
     }
 
     /**
+     * The account's password changed at the server (XEP-0077, libtacky's
+     * `account change_password`), which stores the new one on success.
+     * `oldPassword` goes to a server whose password form asks for it.
+     */
+    accountChangePassword(acc: string, password: string, oldPassword = ''): Promise<string> {
+        return this.wire.account.change_password<string>(oldPassword ? { acc, password, old_password: oldPassword } : { acc, password });
+    }
+
+    /**
      * A notify: no reply comes, and a bad password is reported as `conn AuthError`.
      * `websocket_url` is the account's RFC 7395 endpoint and `host`, `port`
      * and `tls` its hand-named TCP one (see `AccountInfo`); leave each out to

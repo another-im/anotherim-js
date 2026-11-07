@@ -138,6 +138,58 @@ export class AccountSettings extends Observable {
         return this.#avatarBusy;
     }
 
+    #pwBusy = false;
+    #pwStatus = '';
+    #pwError = false;
+
+    /** The password change at the server (`changePassword`): out, and its last word. */
+    get passwordChange(): { busy: boolean; status: string; error: boolean } {
+        return { busy: this.#pwBusy, status: this.#pwStatus, error: this.#pwError };
+    }
+
+    /**
+     * Change the password at the server (#94: the Password field only ever
+     * changed what the app keeps). `current` must be the stored password
+     * when one is stored -- what the account signs in with -- so a device
+     * left open does not change it for someone who does not know it; an
+     * account signed in by a token stores none, and the server's form
+     * judges it, when it asks. On success libtacky stores the new one, and
+     * the field follows. True when it went through.
+     */
+    async changePassword(current: string, next: string): Promise<boolean> {
+        if (this.#pwBusy) return false;
+        if (this.#password !== '' && current !== this.#password) {
+            this.#setPasswordStatus(t('The current password is not right.'), true);
+            return false;
+        }
+        this.#pwBusy = true;
+        this.#setPasswordStatus(t('Changing the password…'), false);
+        try {
+            await this.#store.api.accountChangePassword(this.acc, next, current);
+        } catch (err) {
+            this.#pwBusy = false;
+            this.#setPasswordStatus(errorText(err), true);
+            return false;
+        }
+        this.#pwBusy = false;
+        this.#password = next;
+        this.#passwordAt = ++this.#gen;
+        this.#setPasswordStatus(t('Password changed. This app keeps the new one.'), false);
+        return true;
+    }
+
+    /** The password change's word put away (its fields closed). */
+    clearPasswordStatus(): void {
+        if (this.#pwBusy || !this.#pwStatus) return;
+        this.#setPasswordStatus('', false);
+    }
+
+    #setPasswordStatus(text: string, error: boolean): void {
+        this.#pwStatus = text;
+        this.#pwError = error;
+        this.changed();
+    }
+
     /** Run `fn` when a save has gone through -- which is when the Qt page closes. */
     onSaved(fn: () => void): () => void {
         this.#savedFns.add(fn);

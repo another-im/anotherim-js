@@ -24,10 +24,11 @@ export { certificateSummary };
  * (account-page.ts; under Settings, Accounts from 2026-10-12 until
  * 2026-10-27, when everything of an account left Settings for the account
  * menu). What the page adds of its own (the account's push) is slotted in
- * after the Account card. The picture, the name and the keys are the account's
+ * after the Account card and its Password on the server. The picture, the name and the keys are the account's
  * profile (contact info about oneself); these are the cards only an
  * account has, in the settings rows (`settings-rows.ts`): Account
- * (password and the server, with Save under them), Certificates, Link a
+ * (the stored password and the server, with Save under them), Password on
+ * the server (the password changed at the server, #94), Certificates, Link a
  * device, Blocked contacts and the danger zone (disable, remove).
  * The stored credential and the endpoint are edited and then saved; the
  * danger zone's verbs act at once.
@@ -142,6 +143,13 @@ export class AimAccountFields extends LitElement {
     @state() private route: Route | null = null;
     /** The WebSocket URL sits under a fold; it opens by itself for an account that has one. */
     @state() private advanced = false;
+    /** The server password change's fields: open, and what is typed in them. */
+    @state() private pwOpen = false;
+    @state() private pwCurrent = '';
+    @state() private pwNext = '';
+    @state() private pwRepeat = '';
+    /** A word of the form's own, before anything is sent: the new ones differ, or none. */
+    @state() private pwProblem = '';
     @state() private rev = 0;
 
     /** The device-link code on show, if any; `state/device-link.ts` owns the request. */
@@ -183,6 +191,7 @@ export class AimAccountFields extends LitElement {
         this.directTls = null;
         this.route = null;
         this.advanced = false;
+        this.#closePassword();
         const code = new DeviceLinkCode(this.store.backend, this.acc);
         this.#linkCode = code;
         this.link = code.state;
@@ -293,7 +302,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -309,8 +318,11 @@ export class AimAccountFields extends LitElement {
             },
             [
                 fieldRow({
-                    label: t('Password'),
+                    // What the app signs in with; the server's own is the
+                    // next card's to change (#94).
+                    label: t('Stored password'),
                     htmlFor: 'password',
+                    hint: t('The password this app signs in with. Changing it here does not change it on the server.'),
                     control: html`<input
                         id="password"
                         type="password"
@@ -327,6 +339,108 @@ export class AimAccountFields extends LitElement {
                 this.#connectionDirty || s.status ? this.#saveRow(s) : nothing,
             ],
         );
+    }
+
+    /**
+     * The password at the server (#94): libtacky's `account change_password`
+     * with the current password and the new one, typed twice; its refusal in
+     * full under the fields, and on success the stored password the new one
+     * (libtacky stores it) and the fields folded. Only while the account is
+     * connected: the request goes over its stream.
+     */
+    #passwordCard(s: AccountSettings) {
+        const pc = s.passwordChange;
+        if (!this.pwOpen) {
+            return card({ title: t('Password on the server'), cls: 'change-password' }, [
+                actionRow({
+                    id: 'change-password',
+                    title: t('Change password…'),
+                    subtitle: t('Changes the password on the server; this app keeps the new one.'),
+                    onClick: () => {
+                        s.clearPasswordStatus();
+                        this.pwOpen = true;
+                    },
+                }),
+                pc.status && !pc.error ? noteRow(pc.status, { cls: 'password-status' }) : nothing,
+            ]);
+        }
+        const online = this.#accounts?.connState(this.acc) === 'connected';
+        const problem = this.pwProblem || (pc.error ? pc.status : '');
+        const field = (id: string, label: string, value: string, set: (v: string) => void, autocomplete: string) =>
+            fieldRow({
+                label,
+                htmlFor: id,
+                control: html`<input
+                    id=${id}
+                    type="password"
+                    autocomplete=${autocomplete}
+                    .value=${value}
+                    @input=${(e: Event) => {
+                        set((e.target as HTMLInputElement).value);
+                        this.pwProblem = '';
+                        s.clearPasswordStatus();
+                    }}
+                />`,
+            });
+        return card(
+            {
+                title: t('Password on the server'),
+                cls: 'change-password',
+                onSubmit: (e: Event) => {
+                    e.preventDefault();
+                    void this.#changePassword(s);
+                },
+                tail: html`<button type="submit" hidden></button>`,
+            },
+            [
+                field('password-current', t('Current password'), this.pwCurrent, (v) => (this.pwCurrent = v), 'current-password'),
+                field('password-new', t('New password'), this.pwNext, (v) => (this.pwNext = v), 'new-password'),
+                field('password-repeat', t('Repeat password'), this.pwRepeat, (v) => (this.pwRepeat = v), 'new-password'),
+                online ? nothing : noteRow(t('Connect the account to change its password.'), { cls: 'password-offline' }),
+                problem ? noteRow(problem, { cls: 'password-error', error: true }) : nothing,
+                blockRow(
+                    html`<div class="save-row">
+                        <span class="status" role="status">${pc.busy ? pc.status : ''}</span>
+                        <button type="button" class="btn btn--quiet cancel" @click=${() => this.#closePassword()}>${t('Cancel')}</button>
+                        <button type="button" class="btn change" ?disabled=${pc.busy || !online} @click=${() => void this.#changePassword(s)}>
+                            ${t('Change password')}
+                        </button>
+                    </div>`,
+                    'password-bar',
+                ),
+            ],
+        );
+    }
+
+    /** Check the form, then ask the server; folded on success. */
+    async #changePassword(s: AccountSettings) {
+        if (s.passwordChange.busy || this.#accounts?.connState(this.acc) !== 'connected') return;
+        if (!this.pwNext) {
+            this.pwProblem = t('Type the new password.');
+            return;
+        }
+        if (this.pwNext !== this.pwRepeat) {
+            this.pwProblem = t('The passwords do not match.');
+            return;
+        }
+        this.pwProblem = '';
+        const acc = this.acc;
+        const ok = await s.changePassword(this.pwCurrent, this.pwNext);
+        if (ok && acc === this.acc) {
+            // The field follows the stored password again: the new one.
+            this.password = null;
+            this.#closePassword(false);
+        }
+    }
+
+    /** Fold the change's fields and drop what was typed; `clear` its last word too. */
+    #closePassword(clear = true) {
+        this.pwOpen = false;
+        this.pwCurrent = '';
+        this.pwNext = '';
+        this.pwRepeat = '';
+        this.pwProblem = '';
+        if (clear) this.#settings?.clearPasswordStatus();
     }
 
     /**

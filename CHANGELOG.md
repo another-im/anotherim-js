@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Account: "Change password…" in a new "Password on the server" card
+  changes the account's password at the server, with the current
+  password and the new one typed twice; the server's refusal is shown,
+  and on success the app keeps the new password. The Password field
+  above it is now "Stored password", with a line saying it only changes
+  what the app signs in with (#94).
 - Chats: with messages picked, a right click on the empty space between
   them opens a menu with the Selected bar's actions: Copy, Forward…,
   the rest as the bar has them, and Clear selection (#93).
