@@ -1708,8 +1708,8 @@ export class AimPreferences extends LitElement {
      */
     #legacyFileMetadataRow() {
         return toggleRow({
-            title: t('Show file names to older encrypted clients'),
-            subtitle: t('Devices with only the old OMEMO see file names and types; their server can read them. Off: files arrive unnamed there.'),
+            title: t('Keep unencrypted metadata for legacy clients'),
+            subtitle: t('Devices with only the old OMEMO get file names, sizes and types unencrypted, so their server can read them. Off: files arrive unnamed there.'),
             checked: legacyFileMetadata(this.store.settings),
             cls: 'legacy-file-metadata',
             onChange: (on) => this.store.settings.set(LEGACY_FILE_METADATA, on ? '1' : '0'),
