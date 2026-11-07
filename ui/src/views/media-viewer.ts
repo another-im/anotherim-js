@@ -1231,7 +1231,8 @@ export class AimMediaViewer extends LitElement {
 
     /**
      * Copy: a picture shown, onto the clipboard (`Store.copyImage`: on the Mac
-     * as it is, PNG and TIFF; a PNG on the async clipboard elsewhere). Not a
+     * as it is, PNG and TIFF; on Linux as it is and PNG; a PNG on the async
+     * clipboard elsewhere). Not a
      * video or a sound: a clipboard takes no such file from a page.
      */
     #canCopy(item: ViewerItem): boolean {

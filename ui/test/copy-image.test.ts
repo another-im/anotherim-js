@@ -14,6 +14,19 @@ describe('copyImage', () => {
         expect(host.mock.calls[0]![1]).toBe('image/jpeg');
     });
 
+    it('takes the host first and leaves the async clipboard alone when the host puts it there (Linux, macOS)', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob([new Uint8Array([0x89, 0x50])], { type: 'image/png' }))));
+        const write = vi.fn(async () => undefined);
+        vi.stubGlobal('navigator', { clipboard: { write } });
+        vi.stubGlobal('ClipboardItem', class {});
+        const order: string[] = [];
+        const host = vi.fn(async () => void order.push('host'));
+        write.mockImplementation(async () => void order.push('write'));
+        expect(await copyImage('blob:x', 'image/png', host)).toBe(true);
+        expect(order).toEqual(['host']);
+        expect(write).not.toHaveBeenCalled();
+    });
+
     it('falls back to a PNG on the async clipboard when the host refuses, and says when that fails too', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob([new Uint8Array([1])], { type: 'image/gif' }))));
         const items: Array<Record<string, unknown>> = [];

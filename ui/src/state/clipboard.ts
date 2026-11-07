@@ -25,9 +25,12 @@ export async function copyText(text: string): Promise<boolean> {
 
 /**
  * The picture at `src` (an object URL the page holds) to the clipboard:
- * true when it got there. `host` is the desktop shell's own door (macOS,
- * where WKWebView's clipboard takes no picture): it gets the bytes as they
- * are and offers them in several types. Without it, or when it refuses,
+ * true when it got there. `host` is the desktop shell's own door, tried
+ * first: it gets the bytes as they are and offers them in several types --
+ * on macOS, where WKWebView's clipboard takes no picture, and on Linux,
+ * where WebKitGTK's takes one only by encoding and re-encoding a PNG on
+ * the page's own thread, which froze the app for seconds on a photo
+ * (src-tauri/src/clipboard.rs). Without it, or when it refuses (Windows),
  * the async clipboard, which takes a PNG only: the picture is drawn on a
  * canvas and given as a promise, so the press that asked still counts as
  * the gesture.
@@ -39,7 +42,7 @@ export async function copyImage(src: string, mime = '', host?: (bytes: Uint8Arra
             await host(new Uint8Array(await blob.arrayBuffer()), mime || blob.type);
             return true;
         } catch {
-            // Not this host's (Linux, Windows): the page's own clipboard below.
+            // Not this host's (Windows), or it failed: the page's own clipboard below.
         }
     }
     try {

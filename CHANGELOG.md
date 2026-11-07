@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: Copy image (on a message's menu and in the picture viewer) no
+  longer freezes the app for seconds on a photo. The picture goes onto
+  the clipboard through the app itself, as on macOS: as it is (a JPEG
+  stays a JPEG, a GIF keeps its frames) and as a PNG, made in the
+  background.
 - Chats: "Clear history…" on a chat's row menu and its header menu, and
   "Delete locally" on a message's menu and on the bar of selected
   messages, take messages off this device alone, after asking: with
