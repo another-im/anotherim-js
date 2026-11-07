@@ -28,7 +28,7 @@ const COMMANDS = 'http://jabber.org/protocol/commands';
 const GATEWAY = 'jabber:iq:gateway';
 const REGISTER = 'jabber:iq:register';
 
-interface MockService {
+export interface MockService {
     jid: string;
     name: string;
     category: string;
@@ -72,6 +72,30 @@ const SERVICES: MockService[] = [
         identities: [{ category: 'gateway', type: 'sip', name: 'Telephone' }],
     },
 ];
+
+/**
+ * The Matrix gateway, mod_matrix_gw as the fork serves it: no
+ * jabber:iq:gateway (the client translates Matrix ids itself), Matrix's
+ * end-to-end encryption to the device. Listed only once the Matrix world is
+ * added (mock/matrix.ts), so the fixture's services stay what the tests count.
+ */
+export const MATRIX_SERVICE: MockService = {
+    jid: `matrix.${DOMAIN}`,
+    name: 'Matrix',
+    category: 'gateway',
+    type: 'matrix',
+    features: ['http://jabber.org/protocol/disco#info', 'urn:tacky:matrix-e2e:0', 'urn:tacky:matrix-e2e:0#calls'],
+    identities: [{ category: 'gateway', type: 'matrix', name: '' }],
+};
+
+/** A service the domain lists from now on (before the telephone gateway, as the server orders them); the whole list back. */
+export function addMockService(s: MockService): MockService[] {
+    if (!SERVICES.some((x) => x.jid === s.jid)) {
+        const sip = SERVICES.findIndex((x) => x.jid === SIP);
+        SERVICES.splice(sip < 0 ? SERVICES.length : sip, 0, s);
+    }
+    return SERVICES;
+}
 
 mockHandler('search.services', () => SERVICES as unknown as JsonValue);
 

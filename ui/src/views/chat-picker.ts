@@ -1,3 +1,4 @@
+import { matrixE2eEnabled } from '../state/preferences.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
@@ -524,7 +525,9 @@ export class AimChatPicker extends LitElement {
         // forwarded or shared into a secret chat, OTR's or Telegram's: both
         // carry text only and refuse a forward or a file (audit 2026-11-02 UI3-3).
         const textOnly = forward || this.mode === 'share';
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c))) && (isActive(c) || c.groupchat));
+        // An encrypted Matrix chat refuses forwards, while Matrix end-to-end encryption is switched on at all.
+        const matrixOn = matrixE2eEnabled(this.store.settings);
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c))) && !(forward && matrixOn && c.matrix?.encrypted === true) && (isActive(c) || c.groupchat));
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {

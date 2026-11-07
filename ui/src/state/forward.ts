@@ -21,9 +21,9 @@ import type { Store } from './store.js';
  * once for everything being forwarded.
  */
 
-/** Whether a message's file went encrypted: an `aesgcm://` share. */
+/** Whether a message's file went encrypted: an `aesgcm://` share, or a Matrix one (`mxc://`, its key in the fragment too). */
 export function carriesEncryptedFile(m: Message): boolean {
-    return messageAttachments(m).some((a) => !!a.url && isAesgcmUrl(a.url));
+    return messageAttachments(m).some((a) => !!a.url && (isAesgcmUrl(a.url) || /^mxc:\/\//i.test(a.url)));
 }
 
 /** A chat the picker may send to: its address, its name, whether a room. */

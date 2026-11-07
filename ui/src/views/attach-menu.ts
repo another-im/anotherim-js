@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isMtproto } from '../state/mtproto.js';
+import { matrixE2eEnabled } from '../state/preferences.js';
 import type { Store } from '../state/store.js';
 import { contribute, menuItems } from './menus.js';
 import { canLocate } from './sheets/send-location.js';
@@ -15,7 +16,9 @@ import './sheets/send-location.js';
  * one fix sent as a place, where the platform can locate (a browser tab, and
  * the Android app through its shell's own location call; WebKitGTK is given
  * none); Contact, a card of someone in the roster. A Telegram secret chat
- * carries files alone. Polls are drawn, voted on and closed where they
+ * carries files alone, and an encrypted Matrix chat takes no location
+ * (libtacky 1.2 refuses one there rather than send it in the clear, {MATRIX
+ * REFUSED location}). Polls are drawn, voted on and closed where they
  * arrive, but not started here.
  */
 
@@ -28,6 +31,7 @@ contribute('attach', 100, ({ pickFiles }) => [{ label: t('File'), icon: 'attachF
 
 contribute('attach', 200, ({ acc, chat }, store) => [
     rich(chat) &&
+        !(matrixE2eEnabled(store.settings) && chat.matrix?.encrypted === true) &&
         canLocate() && {
             label: t('Location'),
             icon: 'mapPin',
