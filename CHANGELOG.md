@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chat list: a message that starts a code block no longer shows its ```
+  line in the row's preview; the code's own words do.
 - Contact menu: the inactive "Start secret chat" entry says "Not available"
   under its name instead of a sentence about what they cannot take; the
   long press still explains each kind.
