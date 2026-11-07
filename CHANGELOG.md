@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: with messages picked, a right click on the empty space between
+  them opens a menu with the Selected bar's actions: Copy, Forward…,
+  the rest as the bar has them, and Clear selection (#93).
 - Status: your own dot on the chat list's header is coloured for
   Extended away (the orange ring) and Free to chat (the lighter green) as
   in Set status, instead of grey; the line under your name, a chat's

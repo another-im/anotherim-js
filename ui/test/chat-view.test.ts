@@ -923,6 +923,58 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    it('opens the selection\'s menu on a right click on the feed\'s empty space while messages are picked (#93)', async () => {
+        const { store, view, rowOf, done } = await page();
+        const scroll = view.shadowRoot!.querySelector<HTMLElement>('.scroll')!;
+        const emptyClick = () => {
+            const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 70, clientY: 80 });
+            // The desktop shell has cancelled it in the capture phase by now (empty-space.ts).
+            e.preventDefault();
+            scroll.dispatchEvent(e);
+        };
+        // Nothing picked: the empty space still opens nothing.
+        emptyClick();
+        expect(store.ui.state.menu).toBeFalsy();
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+        const [a, b] = HISTORY[PAVEL]!;
+        selection(store).toggle(a!);
+        selection(store).toggle(b!);
+        await view.updateComplete;
+        emptyClick();
+        const menu = store.ui.state.menu!;
+        expect(menu).toBeTruthy();
+        expect([menu.x, menu.y]).toEqual([70, 80]);
+        const labels = menu.items.map((i) => i.label);
+        expect(labels.slice(0, 2)).toEqual(['Copy', 'Forward…']);
+        expect(labels.at(-1)).toBe('Clear selection');
+        // The bar's own actions, no more and no fewer.
+        const bar = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button.tool')].map((x) => x.title);
+        expect([...labels].sort()).toEqual([...bar].sort());
+        expect(menu.items.find((i) => i.label === 'Clear selection')!.separator).toBe(true);
+        menu.items.find((i) => i.label === 'Copy')!.run();
+        expect(copied).toHaveLength(1);
+        expect(selection(store).count).toBe(0);
+        // One picked: the one-message actions too; Clear selection ends it.
+        store.ui.closeMenu();
+        selection(store).toggle(a!);
+        await view.updateComplete;
+        emptyClick();
+        const one = store.ui.state.menu!.items.map((i) => i.label);
+        expect(one.slice(0, 2)).toEqual(['Copy', 'Forward…']);
+        expect(one).toContain('View XML');
+        expect(one.at(-1)).toBe('Clear selection');
+        store.ui.state.menu!.items.at(-1)!.run();
+        expect(selection(store).count).toBe(0);
+        // A right click on a bubble is still the message's own menu.
+        store.ui.closeMenu();
+        selection(store).toggle(a!);
+        await view.updateComplete;
+        rightClick(rowOf(a!.timestamp));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Select');
+        await done();
+    });
+
     // The user, 2026-11-01: the two gestures swapped -- a tap is the OMEMO keys window, a right click or a
     // long press the selector.
     it('draws the padlock once the chat\'s state is known; a tap opens the OMEMO keys window, no menu', async () => {

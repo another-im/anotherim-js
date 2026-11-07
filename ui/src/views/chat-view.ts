@@ -201,6 +201,9 @@ export function revealIn(feed: HTMLElement, row: HTMLElement, block: ScrollLogic
     }
 }
 
+/** One of the picked messages' actions: the selection bar's button, and an item of its menu (#93). */
+type SelectionAction = { id: string; label: string; icon: Parameters<typeof icon>[0]; run: () => void };
+
 @customElement('aim-chat-view')
 export class AimChatView extends LitElement {
     /*
@@ -2242,6 +2245,7 @@ export class AimChatView extends LitElement {
                     data-quiet-taps
                     @click=${this.#refocus}
                     @scroll=${this.#scrollListener}
+                    @contextmenu=${this.#onFeedContextMenu}
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.history.gotoReply(e.detail.key)}
@@ -2618,6 +2622,20 @@ export class AimChatView extends LitElement {
      */
     #selectionHeader(store: Store) {
         const sel = selection(store);
+        const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
+            html`<button class="tool" title=${label} @click=${run}>${icon(name, 18)}<span class="sr-only">${label}</span></button>`;
+        return html`${button(t('Clear selection'), 'close', () => sel.clear())}
+            <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
+            ${this.#selectionActions(store).map((a) => button(a.label, a.icon, a.run))}`;
+    }
+
+    /**
+     * What the picked messages offer, in the bar's order (`#selectionHeader`)
+     * and on a right click on the feed's empty space while messages are
+     * picked (`#onFeedContextMenu`, #93).
+     */
+    #selectionActions(store: Store): SelectionAction[] {
+        const sel = selection(store);
         const lone = sel.lone;
         const chat = this.chat!;
         const act = (fn: (m: Message) => void) => () => {
@@ -2625,49 +2643,76 @@ export class AimChatView extends LitElement {
             sel.clear();
             if (m) fn(m);
         };
-        const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
-            html`<button class="tool" title=${label} @click=${run}>${icon(name, 18)}<span class="sr-only">${label}</span></button>`;
-        return html`${button(t('Clear selection'), 'close', () => sel.clear())}
-            <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
-            ${lone && !lone.retracted
-                ? button(t('Reply'), 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
-                : nothing}
-            ${lone && canEdit(lone) ? button(t('Edit'), 'edit', act((m) => drafts(store).edit(this.acc, chat.jid, m))) : nothing}
-            ${lone && canDelete(lone, chat)
-                ? button(t('Delete'), 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
-                : nothing}
-            ${sel.rows.some(deletableLocally)
-                ? button(t('Delete locally'), 'trash', () => {
-                      const picks = sel.rows.map((message) => ({ chat: chat.jid, message }));
-                      sel.clear();
-                      void deleteLocally(store, this.acc, picks);
-                  })
-                : nothing}
-            ${lone && canRetry(lone) && !uploadGone(this.goneFiles, lone) ? button(t('Retry'), 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
-            ${lone && canResendPlain(lone)
-                ? button(
-                      t('Send without encryption'),
-                      'lockOpen',
-                      act((m) => store.api.messageResend(this.acc, chat.jid, keyOf(m), true)),
-                  )
-                : nothing}
-            ${lone ? button(t('View XML'), 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
-            ${this.#forwardable(sel.rows).length
-                ? button(t('Forward…'), 'send', () => {
-                      const rows = this.#forwardable(sel.rows);
-                      sel.clear();
-                      store.ui.open('forward', {
-                          acc: this.acc,
-                          chat: chat.jid,
-                          messageKey: keyOf(rows[0]),
-                          keys: rows.map((m) => keyOf(m)),
-                          encryptedFiles: rows.filter(carriesEncryptedFile).length,
-                          preview: forwardPreview(store, this.acc, chat.jid, rows),
-                      });
-                  })
-                : nothing}
-            ${button(t('Copy'), 'contentCopy', () => void sel.copy())}`;
+        const out: SelectionAction[] = [];
+        if (lone && !lone.retracted) out.push({ id: 'reply', label: t('Reply'), icon: 'reply', run: act((m) => drafts(store).replyTo(this.acc, chat.jid, m)) });
+        if (lone && canEdit(lone)) out.push({ id: 'edit', label: t('Edit'), icon: 'edit', run: act((m) => drafts(store).edit(this.acc, chat.jid, m)) });
+        if (lone && canDelete(lone, chat)) out.push({ id: 'delete', label: t('Delete'), icon: 'trash', run: act((m) => void confirmDelete(store, this.acc, chat.jid, m)) });
+        if (sel.rows.some(deletableLocally)) {
+            out.push({
+                id: 'delete-locally',
+                label: t('Delete locally'),
+                icon: 'trash',
+                run: () => {
+                    const picks = sel.rows.map((message) => ({ chat: chat.jid, message }));
+                    sel.clear();
+                    void deleteLocally(store, this.acc, picks);
+                },
+            });
+        }
+        if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
+        if (lone && canResendPlain(lone)) {
+            out.push({
+                id: 'plain',
+                label: t('Send without encryption'),
+                icon: 'lockOpen',
+                run: act((m) => store.api.messageResend(this.acc, chat.jid, keyOf(m), true)),
+            });
+        }
+        if (lone) out.push({ id: 'xml', label: t('View XML'), icon: 'code', run: act((m) => viewXml(store, this.acc, chat.jid, m)) });
+        if (this.#forwardable(sel.rows).length) {
+            out.push({
+                id: 'forward',
+                label: t('Forward…'),
+                icon: 'send',
+                run: () => {
+                    const rows = this.#forwardable(sel.rows);
+                    sel.clear();
+                    store.ui.open('forward', {
+                        acc: this.acc,
+                        chat: chat.jid,
+                        messageKey: keyOf(rows[0]),
+                        keys: rows.map((m) => keyOf(m)),
+                        encryptedFiles: rows.filter(carriesEncryptedFile).length,
+                        preview: forwardPreview(store, this.acc, chat.jid, rows),
+                    });
+                },
+            });
+        }
+        out.push({ id: 'copy', label: t('Copy'), icon: 'contentCopy', run: () => void sel.copy() });
+        return out;
     }
+
+    /**
+     * A right click on the feed's empty space while messages are picked
+     * (#93: it opened nothing; the actions were only on the bar): the bar's
+     * actions as a menu, Copy and Forward first, then Clear selection. A
+     * right click on a bubble is the message's own menu (message-row.ts).
+     * Not `defaultPrevented`: the desktop shell cancels every contextmenu
+     * in the capture phase, before this hears it (empty-space.ts).
+     */
+    #onFeedContextMenu = (e: MouseEvent) => {
+        const store = this.store;
+        if (!store || !this.chat || !selection(store).count) return;
+        if (e.composedPath().some((n) => n instanceof Element && n.getAttribute('data-testid') === 'message-bubble')) return;
+        e.preventDefault();
+        const actions = this.#selectionActions(store);
+        const first = ['copy', 'forward'];
+        const items: MenuItem[] = [...first.flatMap((id) => actions.filter((a) => a.id === id)), ...actions.filter((a) => !first.includes(a.id))].map(
+            (a) => ({ label: a.label, icon: a.icon, run: a.run }),
+        );
+        items.push({ label: t('Clear selection'), icon: 'close', separator: true, run: () => selection(store).clear() });
+        store.ui.menu({ x: e.clientX, y: e.clientY, items });
+    };
 
     /** Back to a forward's original: its chat opened (when another) and the row landed on. */
     async #gotoForwarded(chat: string, ts: number) {
