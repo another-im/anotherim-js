@@ -1270,9 +1270,9 @@ export type Message = {
     timestamp: TimestampUs;
     /** Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
-    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0-rc3 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when the walk ends without opening it. */
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0-rc3 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. */
     unreadable?: string;
-    /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). */
+    /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). The sender is looked up by its prepared bare JID (since 1.2.0), so a message from the contact's JID in another spelling meets the contact's own rows and is flagged like theirs, never read as an unknown device's. */
     untrusted_sender?: boolean;
 };
 
@@ -1310,7 +1310,7 @@ export type MessageContent = {
     heading?: number;
     /** `call_invite`: the XEP-0482 invite id the answers to it name. */
     id?: string;
-    /** `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides). For a relayed (XEP-0045) invite it is only the room's word. */
+    /** `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides; since 1.2.0 also a relayed invite naming its inviter by occupant JID, which before read as the room's own bare JID). For a relayed (XEP-0045) invite it is only the room's word. */
     inviter?: Jid;
     /** `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). */
     jid?: Jid;
@@ -4830,7 +4830,7 @@ export type MessageDeleteArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** The messages' ids (Message.id), 1 to 1000 of them; a repeated id counts once. Each must name a message of the chat, or the call fails and nothing is deleted. */
+    /** The messages' ids (Message.id), one or more, as many as are chosen (one transaction, one <Deleted>); a repeated id counts once. Each must name a message of the chat, or the call fails and nothing is deleted. */
     ids: string[];
 };
 
@@ -8367,7 +8367,7 @@ export type CapsServerFeaturesEvent = {
     identities?: string;
 };
 
-/** Someone asks us to solve a CAPTCHA. Only a message whose form is FORM_TYPE urn:xmpp:captcha and whose challenge field repeats the message's id is one; a carbon is not. A proof of work from our server, or from a room we are joining, is not told (the library answers it) unless its label or prefix is refused, it is not found within 90 seconds or the challenger refuses the answer (since 1.1.16). */
+/** Someone asks us to solve a CAPTCHA. Only a message whose form is FORM_TYPE urn:xmpp:captcha and whose challenge field repeats the message's id is one; a carbon is not. A proof of work from our own server (a stanza from our server's bare domain or our own bare JID; a user whose name begins with our domain is nobody's server) or from a room we are joining is not told (the library answers it) unless its label or prefix is refused, it is not found within 90 seconds or the challenger refuses the answer (since 1.1.16). */
 export type CaptchaChallengeEvent = {
     /** The form's from field: the entity our held stanza was addressed to (the room joined), empty when absent. */
     about: string;
@@ -9799,7 +9799,7 @@ export type OmemoMembersUnreachableEvent = {
     sent?: boolean;
 };
 
-/** A device appeared that waits for the user's word: a contact's new device, or a new device of our own account, whose identity key has come in (a bundle that verified, or a key exchange from a listed device), whose trust is `undecided`, and which blind trust does not take on its own (blind trust is off, or a device of that JID is verified, so the device is not encrypted to until the user decides). Sent once per device, when its key first comes in (or when a device list first names a device whose key came before the list), never for a list fetched again; `pull` with event NewDevice tells every device still waiting, for a host that was not there to ask. The host asks the user: trust (trust with state trusted: verified), trust blind (state trusted with blind 1) or decline (state untrusted). Pullable. */
+/** A device appeared that waits for the user's word: a contact's new device, or a new device of our own account, whose identity key has come in (a bundle that verified, or a key exchange from a listed device), whose trust is `undecided`, and which blind trust does not take on its own (blind trust is off, or a device of that JID is verified, so the device is not encrypted to until the user decides). Sent once per device, when its key first comes in (or when a device list first names a device whose key came before the list), never for a list fetched again; `pull` with event NewDevice tells every device still waiting, for a host that was not there to ask (at a start, once the account's trust list is read: see `pull`). A device whose key comes in after our other device's decision about it is decided at once and not told. The host asks the user: trust (trust with state trusted: verified), trust blind (state trusted with blind 1) or decline (state untrusted). Pullable. */
 export type OmemoNewDeviceEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10104,7 +10104,7 @@ export type SmAckEvent = {
     stanzas?: string;
 };
 
-/** A stanza queued while no stream was ready that the next stream refused when it flushed, dropped unsent and never to be acknowledged (for the modules): message fails its row with fail_reason `too-large` when it is over that server's XEP-0478 limit. Since 1.2.0-rc4 also a stanza the server ended a stream over (a stream error naming what a stanza said: `invalid-from`, `policy-violation`, `not-well-formed`, ...; RFC 6120 4.9.3): the one written last before the error, or one still unacknowledged across two such errors, is taken off stream management's queue and not written again on the next stream; message fails its row with the condition as fail_reason. */
+/** A stanza queued while no stream was ready that the next stream refused when it flushed, dropped unsent and never to be acknowledged (for the modules): message fails its row with fail_reason `too-large` when it is over that server's XEP-0478 limit. Since 1.2.0-rc4 also a stanza the server ended a stream over (a stream error naming what a stanza said: `invalid-from`, `policy-violation`, `not-well-formed`, ...; RFC 6120 4.9.3): the one written last before the error, or one still unacknowledged across two such errors, is taken off stream management's queue and not written again on the next stream; message fails its row with the condition as fail_reason. Not a `policy-violation` whose text names unacknowledged stanzas (ejabberd's "Too many unacked stanzas", its max_ack_queue): that is about the server's queue to us, not about anything we wrote, so nothing is refused and the whole queue is replayed. */
 export type SmRefusedEvent = {
     /** Since 1.2.0-rc4: the server's stream error condition when the stream was ended over the stanza, else ''. */
     condition?: string;
@@ -10612,7 +10612,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'trust_certificate', args);
     }
 
-    /** Remove the account at the server (XEP-0077 3.2, a <remove/> with no `to`). Answers "" on the server's result, from whichever of the server, the bare JID or this session's full JID sends it, or when the server ends the stream while the removal is out (a stream error or its footer, as 3.2 says a server SHOULD, ejabberd's <conflict/> "User removed" among them). The account is disabled before that answer (`<Disabled>`) and dials no more until it is enabled again; its row and data stay until `remove`. A refusal is an error reply with the server's words; a link that drops meanwhile is no answer. */
+    /** Remove the account at the server (XEP-0077 3.2, a <remove/> with no `to`). Answers "" on the server's result, from whichever of the server, the bare JID or this session's full JID sends it, or when the server ends the stream while the removal is out as 3.2 says it SHOULD: with <conflict/> (ejabberd, "User removed") or <not-authorized/> (Prosody), with its footer once it has acknowledged the <remove/> (XEP-0198, or the ping that stands in for it), or by refusing the next dial's sign-in as not-authorized. Any other stream error (a restart, a timeout, a redirect), a footer or WebSocket close the ack has not preceded, and a link that drops are no answer: the request waits. The account is disabled before the answer (`<Disabled>`) and dials no more until it is enabled again; its row and data stay until `remove`. A refusal is an error reply with the server's words, and so is a request made with the link down that its deadline answers; that request is then withdrawn, the server never gets it. */
     unregister<T = string>(args: AccountUnregisterArgs): Promise<T> {
         return this.#backend.request<T>('account', 'unregister', args);
     }
@@ -11945,7 +11945,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'clear_reactions', args);
     }
 
-    /** Delete messages from this device's history: one or several rows of a chat, each with the caption folded into it. They leave every read, search, media list and preview, and the chat's preview and unread count are the rows left's (chatlist <Item>); the read watermark stays where it is. With the installation setting `preserve_history` on (the default) nothing is lost: the rows move to the store's archive as `clear_history` moves them, their revisions, reactions and downloaded files kept. Off, they are deleted with their revisions, reactions and downloaded files. Unlike `clear_history`'s rows they do not come back: the ids they went by are kept, and the copy a catch-up, a page of history, a carbon or a room's reflection brings again is dropped (a message with neither a stanza-id nor an origin-id, a bridge's, can return). Local only: nothing is retracted and the server's archive keeps them; the never-delete rule is the wire's, and this is the user's own store. Answers the count of rows that went; message <Deleted>. */
+    /** Delete messages from this device's history: one or any number of rows of a chat, each with the caption folded into it. They leave every read, search, media list and preview, and the chat's preview and unread count are the rows left's (chatlist <Item>). The read watermark stays where it is, even when a deleted row was the one it stood at: it is a point in time, so the rows below it stay read and none above it turns unread. A send of ours still on its way (uploading, pending, held, going direct) is stopped: its upload or transfer is cancelled and nothing of it is sent. With the installation setting `preserve_history` on (the default) nothing is lost: the rows move to the store's archive as `clear_history` moves them, their revisions, reactions and downloaded files kept. Off, they are deleted with their revisions, reactions and downloaded files. Unlike `clear_history`'s rows they do not come back: the ids they went by are kept, and the copy a catch-up, a page of history, a carbon or a room's reflection brings again is dropped, as is a late correction, reaction or poll vote naming one (a message with neither a stanza-id nor an origin-id, a bridge's, can return). The kept ids travel in the portable backup. Local only: nothing is retracted and the server's archive keeps them; the never-delete rule is the wire's, and this is the user's own store. Answers the count of rows that went; message <Deleted>. */
     delete<T = string>(args: MessageDeleteArgs): Promise<T> {
         return this.#backend.request<T>('message', 'delete', args);
     }
@@ -12025,7 +12025,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'raw_xml', args);
     }
 
-    /** Toggle one emoji in our reactions to a message (XEP-0444). */
+    /** Toggle one emoji in our reactions to a message (XEP-0444). Since 1.2.0, when the peer answers the send with an error (XEP-0444 3.3, a not-acceptable from a chat that restricts reactions), our reactions on the message go back to what they were before it, told as `message <Reactions>`; a newer reaction of ours made since stays. */
     react<T = string>(args: MessageReactArgs): Promise<T> {
         return this.#backend.request<T>('message', 'react', args);
     }
@@ -12445,7 +12445,7 @@ export class MucWire {
         this.#backend.notify('muc', 'decline', args);
     }
 
-    /** Turn down the group chat invite stored as a message, named by its chat and timestamp. A relayed (XEP-0045) invite sends its inviter a decline through the room; a direct (XEP-0249) one has no decline to send and is only marked. The row reads `declined` (`message <Edited>`), unless that leaves a room's `room?join` chat holding nothing but declined invites -- a room never joined -- which is dropped whole (`chatlist <Remove>`). Does nothing for a row that is not an invite. */
+    /** Turn down the group chat invite stored as a message, named by its chat and timestamp. A relayed (XEP-0045) invite sends its inviter a decline through the room, addressed to the inviter as the room named it (since 1.2.0 an occupant JID is kept whole: before, its bare JID, the room's own, had the decline go to the room and reach nobody); a direct (XEP-0249) one has no decline to send and is only marked. The row reads `declined` (`message <Edited>`), unless that leaves a room's `room?join` chat holding nothing but declined invites -- a room never joined -- which is dropped whole (`chatlist <Remove>`). Does nothing for a row that is not an invite. */
     decline_invite<T = string>(args: MucDeclineInviteArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'decline_invite', args);
     }
@@ -12846,7 +12846,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0-rc6, a pull while the session's read of the account's trust list (urn:tacky:omemo-trust:0) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }

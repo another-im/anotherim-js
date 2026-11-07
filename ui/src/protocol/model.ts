@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, LinkMetadata, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, LinkMetadata, MatrixChatEntry, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -94,7 +94,9 @@ export interface Message {
      * who sent it) on a placeholder row (one such message that came live,
      * drawn as a bubble with tacky's notice); `run` on the chat's run row for a day, whose
      * `content` is of type `unreadable` with the counts. Neither is ever a
-     * chat list preview. Absent on every other row.
+     * chat list preview. `matrix_key` on a Matrix placeholder waiting for
+     * its room key (views/unreadable-row.ts' `aim-matrix-utd-row`), which
+     * libtacky decrypts in place when the key comes. Absent on every other row.
      */
     unreadable?: string;
     /**
@@ -1350,6 +1352,14 @@ export interface ChatEntry {
      * in (state/last-presence.ts). Drawn dimmed.
      */
     presence_stale?: boolean;
+    /**
+     * A Matrix chat -- a 1:1 or a room through a gateway that carries
+     * Matrix end-to-end encryption (urn:tacky:matrix-e2e:0) --: whether its
+     * room is encrypted and how far its members' devices are verified, in a
+     * word (`verified`, `unverified`, `mixed`, `none`). Absent on every other
+     * row, and from a gateway without the feature (state/matrix.ts).
+     */
+    matrix?: MatrixChatEntry;
     /**
      * The account the row is of. The list shows every account's chats at
      * once, so a chat is (account, JID), never the JID alone; the store

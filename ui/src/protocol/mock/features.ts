@@ -29,5 +29,6 @@ import './sessions.js';
 import './group-calls.js';
 import './catchup.js';
 import './tags.js';
+import './matrix.js';
 
 import 'virtual:optional-mocks';
