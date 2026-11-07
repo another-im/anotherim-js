@@ -18,8 +18,23 @@
 //! user, 2026-10-10: "its impossible in mac copy image in a viewer"), so on
 //! macOS the page hands the picture's bytes here and they go onto the
 //! general pasteboard as they are, as PNG and as TIFF ("in clipboard maybe
-//! not only png?"). Elsewhere this refuses, and the page puts a PNG on the
-//! async clipboard (`state/clipboard.ts` `copyImage`).
+//! not only png?").
+//!
+//! On Linux too (the user, 2026-11-07: "'copy image' often hangs
+//! application in linux desktop"). The page's own way there,
+//! `navigator.clipboard.write` with a PNG drawn on a canvas, holds the web
+//! process's main thread -- the whole page -- for seconds on a photo: the
+//! canvas's PNG is encoded there, and WebKitGTK then decodes that PNG and
+//! encodes it once more, synchronously, before the clipboard sees it
+//! (WebCore `ClipboardItemTypeLoader::sanitizeDataIfNeeded`, 2.54.0); 4.7 s
+//! for a 12 MP picture, 9.4 s for 24 MP, measured under WebKitGTK 2.54. So
+//! the shell takes the bytes, makes the PNG on a blocking thread (a PNG is
+//! taken as it is), and puts them on the GTK clipboard from the main thread
+//! with `gtk_clipboard_set_with_data`, which only claims the selection: the
+//! bytes are handed out when another app asks, and nothing waits for a
+//! clipboard manager (no `gtk_clipboard_store`). Windows and Android
+//! refuse, and the page puts a PNG on the async clipboard
+//! (`state/clipboard.ts` `copyImage`).
 
 use tauri::ipc::{Request, Response};
 use tauri::AppHandle;
@@ -103,6 +118,7 @@ fn read_png(_app: &AppHandle) -> Result<Vec<u8>, String> {
 /// Put the request's picture on the clipboard: its bytes as they are, with
 /// their type in `x-mime`. Sync, so on the main thread, where AppKit wants
 /// the pasteboard touched.
+#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
 #[tauri::command]
 pub fn clipboard_put_image(request: Request<'_>) -> Result<(), String> {
     let bytes = crate::files::body(&request)?;
@@ -155,9 +171,106 @@ fn put_image(bytes: &[u8], mime: &str) -> Result<(), String> {
     if put { Ok(()) } else { Err("the pasteboard refused the picture".into()) }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", all(unix, not(target_os = "android")))))]
 fn put_image(_bytes: &[u8], _mime: &str) -> Result<(), String> {
     Err("unsupported".into())
+}
+
+/// Linux: the request's picture on the GTK clipboard, its bytes with
+/// their type in `x-mime`. Async: the PNG is made on a blocking thread, and only the
+/// claim on the selection runs on the main thread, which nothing then
+/// holds.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+#[tauri::command]
+pub async fn clipboard_put_image(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    let bytes = crate::files::body(&request)?;
+    let mime = request.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    // This copy's turn: one asked for after it may be ready first, and the
+    // later one keeps the clipboard.
+    let turn = PUT_TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    let offers = tauri::async_runtime::spawn_blocking(move || offers(bytes, &mime)).await.map_err(|e| e.to_string())??;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(if PUT_TURN.load(Ordering::SeqCst) == turn { offer(offers) } else { Ok(()) });
+    })
+    .map_err(|e| e.to_string())?;
+    rx.await.map_err(|e| e.to_string())?
+}
+
+/// The last copy asked for (`clipboard_put_image`).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+static PUT_TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// What a copied picture is offered as, target and bytes, best first
+/// (`clipboard_pick::put_targets`): a PNG as it is; anything else its own
+/// bytes beside a PNG made of them. Off the main thread.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn offers(bytes: Vec<u8>, mime: &str) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
+    use crate::clipboard_pick::{is_png, put_targets, PNG};
+    if bytes.is_empty() {
+        return Err("no picture".into());
+    }
+    let png = is_png(&bytes);
+    let targets = put_targets(mime, png);
+    if png {
+        return Ok(vec![(PNG, bytes)]);
+    }
+    let made = to_png(&bytes)?;
+    Ok(match targets[..] {
+        [own, _] => vec![(own, bytes), (PNG, made)],
+        _ => vec![(PNG, made)],
+    })
+}
+
+/// `bytes` (a JPEG, a GIF's first frame, a WebP) as a PNG, upright as the
+/// page shows it (the EXIF orientation applied); the size is read from the
+/// header and bounded before a pixel is decoded.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn to_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    use crate::clipboard_pick::{PUT_MAX_ALLOC, PUT_MAX_SIDE};
+    use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+    use std::io::Cursor;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(PUT_MAX_SIDE);
+    limits.max_image_height = Some(PUT_MAX_SIDE);
+    limits.max_alloc = Some(PUT_MAX_ALLOC);
+    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let orientation = decoder.orientation().ok();
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    if let Some(o) = orientation {
+        img.apply_orientation(o);
+    }
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
+/// The offers on the clipboard, on the main thread: GTK claims the
+/// selection and hands each app the bytes of the target it asks for, when
+/// it asks. Like WebKitGTK's own copy, the clipboard may be stored by a
+/// clipboard manager when the app quits (`gtk_clipboard_set_can_store`);
+/// nothing stores it now.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn offer(offers: Vec<(&'static str, Vec<u8>)>) -> Result<(), String> {
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::{TargetEntry, TargetFlags};
+    let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+    let targets: Vec<TargetEntry> = offers.iter().enumerate().map(|(i, (t, _))| TargetEntry::new(t, TargetFlags::empty(), i as u32)).collect();
+    let set = clipboard.set_with_data(&targets, move |_, selection, info| {
+        if let Some((target, bytes)) = offers.get(info as usize) {
+            selection.set(&gtk::gdk::Atom::intern(target), 8, bytes);
+        }
+    });
+    if !set {
+        return Err("the clipboard refused the picture".into());
+    }
+    // SAFETY: the clipboard is GTK's own, alive for the display's life; no
+    // targets means all of them.
+    unsafe { gtk::ffi::gtk_clipboard_set_can_store(clipboard.to_glib_none().0, std::ptr::null(), 0) };
+    Ok(())
 }
 
 #[cfg(test)]

@@ -358,3 +358,52 @@ export function shieldTitle(who: string, word: string, profiles: readonly string
     const what = version ? t('{trust} ({version})', { trust: word, version }) : word;
     return who ? t('{device} · {trust}', { device: who, trust: what }) : what;
 }
+
+/*
+ * Matrix (matrix-e2ee-design.md §3.4, §5): the same shield in the same
+ * colours, by a Matrix device's trust -- `verified` the check on the
+ * accent, `unverified` (keys shared to it and its messages read, Element's
+ * grey shield) the uncoloured "!" of a key trusted without checking,
+ * `blocked` the refused "x". There is one Matrix version, so the fill
+ * says the trust's strength instead: solid for verified, an outline
+ * otherwise; a chat's `mixed` (some devices verified, some not) is the
+ * outline "!".
+ */
+
+/** A Matrix device's or chat's trust (`MatrixTrust`, `MatrixChatTrust`) as the shield's mark. */
+export function matrixShieldTrust(trust: string): ShieldTrust {
+    switch (trust) {
+        case 'verified':
+            return 'verified';
+        case 'blocked':
+        case 'untrusted':
+            return 'refused';
+        default:
+            return 'unchecked';
+    }
+}
+
+/** Solid for verified, an outline for the rest. */
+export function matrixShieldFill(trust: string): ShieldFill {
+    return trust === 'verified' ? 'solid' : 'outline';
+}
+
+/** A Matrix chat's trust spelled out, for the padlock's title: "Matrix · every device verified". */
+export function matrixShieldLabel(trust: string): string {
+    switch (trust) {
+        case 'verified':
+            return t('Matrix · every device verified');
+        case 'mixed':
+            return t('Matrix · some devices not verified');
+        case 'blocked':
+            return t('Matrix · a device you blocked');
+        default:
+            return t('Matrix · devices not verified');
+    }
+}
+
+/** A Matrix row's shield in one line: "Bob's phone · Not verified (Matrix)". */
+export function matrixShieldTitle(who: string, word: string): string {
+    const what = t('{trust} ({version})', { trust: word, version: 'Matrix' });
+    return who ? t('{device} · {trust}', { device: who, trust: what }) : what;
+}

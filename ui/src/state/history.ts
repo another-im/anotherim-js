@@ -813,7 +813,7 @@ export class ChatHistory {
                 // the policy as a new row's is (`onInserted`).
                 if (sourceCame(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
-                messages = insert(messages, withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true));
+                messages = insert(messages, decryptedInPlace(withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true), m));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -848,7 +848,7 @@ export class ChatHistory {
                 return m;
             }
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
-            return withSenderFlag(merged(old, m), m.untrusted_sender === true);
+            return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
         });
         for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m))) messages.push(m);
         this.#synced = top;
@@ -942,6 +942,17 @@ function withSenderFlag(m: Message, flag: boolean): Message {
     if (flag) return m.untrusted_sender === true ? m : { ...m, untrusted_sender: true };
     if (!('untrusted_sender' in m)) return m;
     const { untrusted_sender: _gone, ...rest } = m;
+    return rest;
+}
+
+/**
+ * A Matrix placeholder (`unreadable: matrix_key`) that libtacky decrypted in
+ * place once its room key came: the whole row is served again without
+ * `unreadable`, so the merged row loses it too and is drawn as the message.
+ */
+function decryptedInPlace(row: Message, served: Message): Message {
+    if (row.unreadable !== 'matrix_key' || 'unreadable' in served) return row;
+    const { unreadable: _gone, ...rest } = row;
     return rest;
 }
 
