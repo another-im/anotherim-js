@@ -39,8 +39,18 @@ interface Got {
 /** The defaults of the two settings taco keeps for automatic fetches (`state/preferences.ts`). */
 const AUTOFETCH_DEFAULT = 'contacts';
 const AUTOFETCH_MAX_DEFAULT = 5_242_880;
-/** Stickers' own policy (`attachment_autofetch_stickers`): everyone's by default. */
-const STICKERS_DEFAULT = 'everyone';
+/** Stickers' own policy (`attachment_autofetch_stickers`): contacts' by default, as pictures. */
+const STICKERS_DEFAULT = 'contacts';
+
+/**
+ * The two auto-download policies as the app has them (the user,
+ * 2026-11-08: "'auto accept' accepts only from contacts"): `never`, or
+ * `contacts` for anything else -- unset, an older build's `everyone`,
+ * libtacky's permissive `anyone` (which the app never offers), a typo.
+ */
+export function autofetchMode(value: string): 'contacts' | 'never' {
+    return value === 'never' ? 'never' : 'contacts';
+}
 /** The most an automatic sticker fetch takes, as libtacky's `http download -sticker` caps it. */
 export const STICKER_MAX = 512 * 1024;
 
@@ -368,19 +378,27 @@ export class Attachments {
         /*
          * "Auto-download from contacts" is one switch since 0.7.5 (the user,
          * 2026-10-27): a contact's files from any server, or nothing;
-         * strangers' never. A store that still says `everyone` (the old
-         * "Fetch images from") becomes `contacts`, and the foreign-host
-         * setting follows the switch (the old "Auto-download from other
-         * servers" row is gone), libtacky's gate included.
+         * strangers' never. Stickers the same since 2026-11-08 (the user:
+         * "There should not be an option which allows accepting stickers
+         * and images from strangers"). A store that says anything else
+         * than `contacts` or `never` for either -- an older build's
+         * `everyone`, libtacky's permissive `anyone` -- is written back as
+         * `contacts` here, at start, so nothing permissive stays stored;
+         * and the foreign-host setting follows the switch (the old
+         * "Auto-download from other servers" row is gone), libtacky's gate
+         * included.
          */
         let mode = stored;
         // A key followed since the reads went out (Preferences' write, a
         // `<Changed>`) keeps what it was told: these answers are older.
         const fresh = (key: string) => (this.#followed.get(key) ?? 0) < gen;
         if (!fresh(AUTOFETCH)) mode = this.#autofetch;
-        else if (mode === 'everyone') {
+        else if (mode !== '' && mode !== autofetchMode(mode)) {
             mode = 'contacts';
             this.#api.settingSet(AUTOFETCH, mode);
+        }
+        if (fresh(AUTOFETCH_STICKERS) && stickers !== '' && stickers !== autofetchMode(stickers)) {
+            this.#api.settingSet(AUTOFETCH_STICKERS, 'contacts');
         }
         const follows = mode === 'never' ? '0' : '1';
         if (fresh(AUTOFETCH_FOREIGN)) {
@@ -409,7 +427,7 @@ export class Attachments {
 
     #apply(key: string, value: string): void {
         if (key === AUTOFETCH) {
-            this.#autofetch = value || AUTOFETCH_DEFAULT;
+            this.#autofetch = value ? autofetchMode(value) : AUTOFETCH_DEFAULT;
         } else if (key === AUTOFETCH_MAX) {
             const n = Number(value);
             // `0` is a real value here: no cap at all.
@@ -419,7 +437,7 @@ export class Attachments {
         } else if (key === AUTOFETCH_METERED) {
             this.#onMetered = value === '1';
         } else if (key === AUTOFETCH_STICKERS) {
-            this.#stickers = value === 'contacts' || value === 'never' ? value : STICKERS_DEFAULT;
+            this.#stickers = value ? autofetchMode(value) : STICKERS_DEFAULT;
         } else if (key === KEEP_DECRYPTED) {
             const on = value === '1';
             if (!on && this.#keepDecrypted) void this.#dropPlain();
@@ -1157,11 +1175,11 @@ export class Attachments {
 
     /**
      * Whether an automatic fetch of `url` sent by `from` is made, as
-     * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise,
-     * under `contacts`, the sender must be on the roster (or ourselves) --
-     * in a room, the occupant's real JID when the room gives it, which the
-     * contact test may have to ask for; an anonymous room's occupant is a
-     * stranger -- wherever the file is (the user, 2026-10-27: strangers
+     * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise
+     * (`contacts`, the only other the app has) the sender must be on the
+     * roster (or ourselves) -- a room's occupant is no contact (the user,
+     * 2026-11-08; libtacky since 1.2.2), ourselves excepted -- wherever the
+     * file is (the user, 2026-10-27: strangers
      * never auto-download, not even from our own server); and the file on
      * our own server (the account's domain or a subdomain: the upload
      * service, a gateway's media) unless the foreign-host setting, which
@@ -1175,16 +1193,16 @@ export class Attachments {
         if (this.#autofetch === 'never') return false;
         if (!this.#onMetered && this.#metered()) return false;
         if (!this.#ownHost(url) && !this.#foreign) return false;
-        if (this.#autofetch !== 'contacts') return true;
         return from !== '' && this.#isContact(from);
     }
 
     /**
      * Whether an automatic sticker fetch of `url` sent by `from` is made, as
      * libtacky's `StickerRefusal` has it (the user, 2026-10-27: stickers get
-     * an auto-download choice of their own, Everyone by default):
-     * `never` refuses all, `contacts` takes our own server's files and a
-     * contact's, `everyone` anyone's. Whatever it says, only over https (an
+     * an auto-download choice of their own; 2026-11-08: contacts only, as
+     * pictures): `never` refuses all, `contacts` takes a contact's (or our
+     * own) wherever the file is -- a stranger's sticker on our own server
+     * waits for a tap too, as libtacky has refused it since 1.1.9. Whatever it says, only over https (an
      * encrypted share by its `https://` form), and never to `localhost` or
      * an address literal of this device or the user's own network; a name
      * is judged where it resolves, by the backend.
@@ -1193,7 +1211,6 @@ export class Attachments {
         if (this.#stickers === 'never') return false;
         const https = parseAesgcmUrl(url)?.url ?? url;
         if (!/^https:\/\//i.test(https) || localHost(https)) return false;
-        if (this.#stickers !== 'contacts' || this.#ownHost(url)) return true;
         return from !== '' && this.#isContact(from);
     }
 

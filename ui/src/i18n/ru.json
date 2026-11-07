@@ -149,7 +149,6 @@
     "Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.": "В режиме «Авто» цвет берётся из картинки на обоях чата, а пока её нет — из самой темы.",
     "Auto-download": "Автозагрузка",
     "Auto-download from contacts": "Автозагрузка от контактов",
-    "Auto-download stickers": "Автозагрузка стикеров",
     "Auto-download, backup": "Автозагрузка, резервная копия",
     "Auto-download, cache": "Автозагрузка, кэш",
     "Auto-download, cache, backup": "Автозагрузка, кэш, резервная копия",
@@ -888,7 +887,6 @@
     "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Настройки» › «Уведомления». До тех пор закрытие окна завершает программу.",
     "Neither of you can see the other's status.": "Никто из вас не видит статус другого.",
     "Network": "Сеть",
-    "Never": "Никогда",
     "New chat": "Новый чат",
     "New chat…": "Новый чат…",
     "New code": "Новый код",
@@ -1957,7 +1955,6 @@
     "While this page is closed": "Пока эта страница закрыта",
     "Who can see this": "Кто это видит",
     "Who sees my profile": "Кто видит мой профиль",
-    "Whose stickers show by themselves. The rest wait for a tap.": "Чьи стикеры показываются сами. Остальные ждут нажатия.",
     "Will messages reach you?": "Дойдут ли до вас сообщения?",
     "Windows Hello may ask twice the first time: once to make the key, once to use it.": "Windows Hello может спросить дважды в первый раз: чтобы создать ключ и чтобы им воспользоваться.",
     "With your passphrase.": "С вашей парольной фразой.",
@@ -2933,5 +2930,7 @@
     "The other app doesn't support this kind of verification.": "Другое приложение не поддерживает такой способ проверки.",
     "Matrix keys": "Ключи Matrix",
     "Matrix keys…": "Ключи Matrix…",
-    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; нажмите для шифрования, удерживайте для ключей Matrix"
+    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; нажмите для шифрования, удерживайте для ключей Matrix",
+    "Auto-download stickers from contacts": "Автозагрузка стикеров от контактов",
+    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Стикеры от ваших контактов показываются сами. Если выключено, каждый стикер ждёт нажатия."
 }

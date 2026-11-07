@@ -90,6 +90,37 @@ async function go(el: Prefs, id: string) {
 describe('the preferences sheet', () => {
     afterEach(() => forgetTheme());
 
+    it('Auto-download stickers from contacts is one switch, on by default; a stored everyone or anyone shows on and is written back as contacts at start', async () => {
+        for (const stored of ['', 'everyone', 'anyone']) {
+            const { backend, store, overlays } = await opened(stored ? { settings: { attachment_autofetch_stickers: stored } } : {});
+            await quiet(store);
+            // Written back before Settings opens (attachments.ts at start).
+            expect(await store.api.settingGet('attachment_autofetch_stickers'), stored).toBe(stored ? 'contacts' : '');
+            appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+            const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+            const root = el.shadowRoot!;
+            await go(el, 'chats');
+            const row = () => root.querySelector<HTMLButtonElement>('.autofetch-stickers')!;
+            expect(row().getAttribute('role')).toBe('switch');
+            expect(row().getAttribute('aria-checked'), stored).toBe('true');
+            // No choice of whose: no segmented control, no Everyone anywhere.
+            expect(root.querySelector('[data-group="autofetch-stickers"], [data-value="everyone"], [data-value="anyone"]')).toBeNull();
+            row().click();
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(row().getAttribute('aria-checked')).toBe('false');
+                expect(await store.api.settingGet('attachment_autofetch_stickers')).toBe('never');
+            }, WAIT);
+            row().click();
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(row().getAttribute('aria-checked')).toBe('true');
+                expect(await store.api.settingGet('attachment_autofetch_stickers')).toBe('contacts');
+            }, WAIT);
+            await backend.stop();
+        }
+    });
+
     it('opens from the app menu, and each option writes its setting at once', async () => {
         // An encrypted store: on a plaintext one Attachments encryption is held off.
         const { backend, store, overlays } = await opened({ storageStatus: 'unlocked' });
@@ -1414,7 +1445,7 @@ describe('the settings categories', () => {
             '[data-group="language"]': 'appearance',
             'message-styling': 'chats',
             'show-stickers': 'chats',
-            '[data-group="autofetch-stickers"]': 'chats',
+            'autofetch-stickers': 'chats',
             'chat-avatars': 'chats',
             'status-dots': 'chats',
             'use-threads': 'chats',

@@ -858,7 +858,7 @@ describe('others\u2019 sticker pictures under stickers\u2019 own auto-download (
         expect(auto.mock.calls.map((c) => [c[0], c[1]])).toEqual([['https://tracker.example/c.png', 'pubsub.another.im']]);
     });
 
-    it('the policy itself: Never, Contacts for a stranger, and a local address leave a sticker idle, with no request', async () => {
+    it('the policy itself: Never, Contacts for a stranger (an older Everyone is Contacts), and a local address leave a sticker idle, with no request', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         const fetched = vi.spyOn(globalThis, 'fetch');
@@ -867,10 +867,11 @@ describe('others\u2019 sticker pictures under stickers\u2019 own auto-download (
         store.settings.set('attachment_autofetch_stickers', 'contacts');
         store.autoloadSticker('https://tracker.example/2.webp', 'stranger@evil.example', 'image/webp', 1000);
         store.settings.set('attachment_autofetch_stickers', 'everyone');
+        store.autoloadSticker('https://tracker.example/5.webp', 'stranger@evil.example', 'image/webp', 1000);
         store.autoloadSticker('https://192.168.1.7/3.webp', 'stranger@evil.example', 'image/webp', 1000);
         store.autoloadSticker('http://tracker.example/4.webp', 'stranger@evil.example', 'image/webp', 1000);
         await flush();
-        for (const n of [1, 2]) expect(store.state.transfers[`https://tracker.example/${n}.webp`]?.state).toBe('idle');
+        for (const n of [1, 2, 5]) expect(store.state.transfers[`https://tracker.example/${n}.webp`]?.state).toBe('idle');
         expect(store.state.transfers['https://192.168.1.7/3.webp']?.state).toBe('idle');
         expect(store.state.transfers['http://tracker.example/4.webp']?.state).toBe('idle');
         expect(fetched).not.toHaveBeenCalled();

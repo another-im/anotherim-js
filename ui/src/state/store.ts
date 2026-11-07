@@ -988,9 +988,11 @@ export class Store {
     /**
      * The `contacts` autofetch policy's test: a sender with a subscription
      * either way. In a room the sender is `room/nick`, never a roster item,
-     * so it is judged by the occupant's real JID, which the backend holds
-     * when the room gave it (a non-anonymous room) and the nick is there;
-     * an anonymous occupant is nobody we know.
+     * and no contact whoever is behind the nick (the user, 2026-11-08: a
+     * room's pictures and stickers are not downloaded by themselves, as
+     * libtacky has it since 1.2.2): only our own nick, by the real JID the
+     * backend holds when the room gave it, counts. A room's private
+     * message comes from the same `room/nick`.
      */
     #isSubscribed(from: string): boolean | Promise<boolean> {
         // Ourselves too (another device of ours, a carbon; ourselves in a
@@ -1003,13 +1005,14 @@ export class Store {
             );
         const slash = from.indexOf('/');
         const bareJid = slash < 0 ? from : from.slice(0, slash);
-        if (subscribed(bareJid)) return true;
         const nick = slash < 0 ? '' : from.slice(slash + 1);
         const acc = this.#state.activeAccount;
-        if (!nick || !acc || !this.#state.chats.some((c) => sameChat(c, acc, bareJid) && c.groupchat)) return false;
+        const room = acc !== '' && this.#state.chats.some((c) => sameChat(c, acc, bareJid) && c.groupchat);
+        if (!room) return subscribed(bareJid);
+        if (!nick) return false;
         return this.api.mucOccupants(acc, bareJid).then((occupants) => {
             const real = occupants.find((o) => o.nick === nick)?.jid ?? '';
-            return real !== '' && subscribed(real.split('/')[0]!.toLowerCase());
+            return self !== '' && real.split('/')[0]!.toLowerCase() === self;
         });
     }
 
@@ -1321,7 +1324,7 @@ export class Store {
      * stickers' own auto-download choice, https only, 512 KiB at most, an
      * image, and the hash its pack names (the audit of 2026-10-26, finding
      * 7, kept: nothing of a stranger's pack is fetched unpoliced; the user,
-     * 2026-10-27: stickers have their own Everyone / Contacts / Never). One
+     * 2026-10-27: stickers have their own choice; 2026-11-08: from contacts or off). One
      * the policy declines stays `idle`, for a tap (`loadAttachment`).
      */
     autoloadSticker(url: string, from: string, mime = '', size?: number, hash = ''): void {
@@ -1811,7 +1814,7 @@ export class Store {
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
                 // A sticker's picture under stickers' own choice (Settings,
-                // Chats, "Auto-download stickers").
+                // Chats, "Auto-download stickers from contacts").
                 sticker: m.sticker === true && a.type === 'image',
                 // Our own picture too is drawn from its kept thumbnail, not
                 // read and decoded again on every open (`want`'s `draw`).

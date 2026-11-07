@@ -67,7 +67,7 @@ function pump(store: Store): void {
  * stickers (the picker, a held pack), loaded as the reader's ask. Else the
  * JID whose files they are (a pack's publisher, the catalogue's service):
  * fetched as the client's own decision, under stickers' own auto-download
- * choice (Everyone, Contacts or Never), https only, 512 KiB each, checked
+ * choice (from contacts, or off), https only, 512 KiB each, checked
  * against the hash the pack names, a few at a time (the audit of
  * 2026-10-26, finding 7: a pack opened once fetched every URL it named,
  * uncapped, from anybody's host).

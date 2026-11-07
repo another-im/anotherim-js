@@ -271,20 +271,25 @@ describe('http through the backend (the Tauri shell)', () => {
 
         /*
          * A sticker that comes by itself (the user, 2026-10-27: stickers'
-         * own auto-download, Everyone by default) goes as `sticker`: the
+         * own auto-download; from contacts since 2026-11-08) goes as `sticker`: the
          * backend judges it by attachment_autofetch_stickers, keeps it to
          * the public internet and 512 KiB, and checks its hash.
          */
-        it("passes sticker and the sticker cap for a stranger's sticker on another server", async () => {
-            const attachments = new Attachments({} as TackyApi, () => {});
+        it("passes sticker and the sticker cap for a contact's sticker on another server, and asks nothing for a stranger's", async () => {
+            const states: string[] = [];
+            const attachments = new Attachments({} as TackyApi, (_url, t) => states.push(t.state));
             attachments.useOwnDomain(() => 'example.com');
             attachments.useAccount(() => 'me@example.com');
-            attachments.want('https://stickers.other.example/a.webp', { auto: true, sticker: true, from: 'stranger@other.example', mime: 'image/webp' });
+            attachments.useContactTest((jid) => jid === 'friend@other.example');
+            attachments.want('https://stickers.other.example/s.webp', { auto: true, sticker: true, from: 'stranger@other.example', mime: 'image/webp' });
+            await waitUntil(() => states.at(-1) === 'idle');
+            expect(calls.some((c) => c.verb === 'download')).toBe(false);
+            attachments.want('https://stickers.other.example/a.webp', { auto: true, sticker: true, from: 'friend@other.example', mime: 'image/webp' });
             await waitUntil(() => calls.some((c) => c.verb === 'download'));
             expect(calls.find((c) => c.verb === 'download')!.args).toMatchObject({
                 auto: true,
                 sticker: true,
-                from: 'stranger@other.example',
+                from: 'friend@other.example',
                 max_bytes: 524_288,
             });
         });
@@ -296,6 +301,7 @@ describe('http through the backend (the Tauri shell)', () => {
             const states: string[] = [];
             const attachments = new Attachments({} as TackyApi, (_url, t) => states.push(t.state));
             attachments.useAccount(() => 'me@example.com');
+            attachments.useContactTest((jid) => jid === 'friend@other.example');
             attachments.want('https://stickers.lan/a.webp', { auto: true, sticker: true, from: 'friend@other.example', mime: 'image/webp' });
             await waitUntil(() => states.at(-1) === 'idle' || states.at(-1) === 'failed');
             expect(states.at(-1)).toBe('idle');

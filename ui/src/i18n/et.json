@@ -143,7 +143,6 @@
     "Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.": "Automaatne võtab värvi vestluse taustapildist; kuni seda pole, kasutatakse teema enda värvi.",
     "Auto-download": "Automaatne allalaadimine",
     "Auto-download from contacts": "Laadi kontaktidelt automaatselt alla",
-    "Auto-download stickers": "Laadi kleepsud automaatselt alla",
     "Auto-download, backup": "Automaatne allalaadimine, varukoopia",
     "Auto-download, cache": "Automaatne allalaadimine, vahemälu",
     "Auto-download, cache, backup": "Automaatne allalaadimine, vahemälu, varukoopia",
@@ -860,7 +859,6 @@
     "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Vajab süsteemisalve ikooni: lülita sisse „Näita ikooni süsteemisalves” jaotises Seaded, Teavitused. Seni lõpetab akna sulgemine rakenduse töö.",
     "Neither of you can see the other's status.": "Kumbki teist ei näe teise olekut.",
     "Network": "Võrk",
-    "Never": "Mitte kunagi",
     "New chat": "Uus vestlus",
     "New chat…": "Uus vestlus…",
     "New code": "Uus kood",
@@ -1903,7 +1901,6 @@
     "While this page is closed": "Kui see leht on suletud",
     "Who can see this": "Kes seda näeb",
     "Who sees my profile": "Kes näeb minu profiili",
-    "Whose stickers show by themselves. The rest wait for a tap.": "Kelle kleepsud ilmuvad ise. Ülejäänud ootavad puudutust.",
     "Will messages reach you?": "Kas sõnumid jõuavad sinuni?",
     "Windows Hello may ask twice the first time: once to make the key, once to use it.": "Windows Hello võib esimesel korral küsida kaks korda: kord võtme loomiseks ja kord selle kasutamiseks.",
     "With your passphrase.": "Sinu paroolifraasiga.",
@@ -2763,5 +2760,7 @@
     "The other app doesn't support this kind of verification.": "Teine rakendus ei toeta seda kontrolliviisi.",
     "Matrix keys": "Matrixi võtmed",
     "Matrix keys…": "Matrixi võtmed…",
-    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; puuduta krüpteerimise jaoks, hoia all Matrixi võtmete jaoks"
+    "{what}; tap for the encryption, hold for the Matrix keys": "{what}; puuduta krüpteerimise jaoks, hoia all Matrixi võtmete jaoks",
+    "Auto-download stickers from contacts": "Kontaktide kleebiste automaatne allalaadimine",
+    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Kontaktide saadetud kleebised ilmuvad ise. Väljas: iga kleebis ootab puudutust."
 }
