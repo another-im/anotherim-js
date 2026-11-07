@@ -3287,7 +3287,7 @@ def account_screens(theme):
             "anotherim.store.ui.open('preferences', { section: 'accounts' })",
             f"{ACCT_ROW('ann@another.im')}.click()",
             "",
-            ("the account's page from Settings, Accounts: its address, Account first, then push, blocked contacts, the danger zone last", f"(() => {{ const p = {ACCT}; const f = p.querySelector('aim-account-fields').shadowRoot; const k = [...f.querySelectorAll('.settings > .card, .settings > slot')].map((c) => c.tagName === 'SLOT' ? 'slot' : c.classList[1]); return p.querySelector('.account-jid').textContent === 'ann@another.im' && k[0] === 'account' && k[1] === 'slot' && k[2] === 'blocked' && k.at(-1) === 'danger' && !!p.querySelector('aim-account-fields > aim-account-push'); }})()"),
+            ("the account's page from Settings, Accounts: its address, Account first, then Password on the server, push, blocked contacts, the danger zone last", f"(() => {{ const p = {ACCT}; const f = p.querySelector('aim-account-fields').shadowRoot; const k = [...f.querySelectorAll('.settings > .card, .settings > slot')].map((c) => c.tagName === 'SLOT' ? 'slot' : c.classList[1]); return p.querySelector('.account-jid').textContent === 'ann@another.im' && k[0] === 'account' && k[1] === 'change-password' && k[2] === 'slot' && k[3] === 'blocked' && k.at(-1) === 'danger' && !!p.querySelector('aim-account-fields > aim-account-push'); }})()"),
             ('a sheet no wider than its 640px, in the window', f"(() => {{ const c = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width <= 641 && c.left >= 0 && c.right <= innerWidth; }})()"),
         ], '&tray', None, theme),
         # A right-click on an account in the switcher: no menu of its own where
@@ -4201,6 +4201,16 @@ def network_badge_screens(theme, width=1100):
             ('a 1px ring of one colour on the dot, the badge and our own dot, lighter than the surface on Night and darker on Day',
              f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar')), {LIST}.querySelector('.me .state')]; if (els.some((e) => !e)) return false; const cs = els.map((e) => getComputedStyle(e)); const lum = (c) => c.match(/\\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0); const ring = cs[0].borderTopColor; const surface = getComputedStyle({SHELL}.querySelector('aim-chat-list')).backgroundColor; return cs.every((c) => c.borderTopWidth === '1px' && c.borderTopStyle === 'solid' && c.borderTopColor === ring) && ring !== surface && ({json.dumps(theme == 'night')} ? lum(ring) > lum(surface) : lum(ring) < lum(surface)); }})()"),
             ("the dot and the badge are one box, mirrored corners", f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const d0 = f.querySelector('.dot').getBoundingClientRect(); const r0 = f.querySelector('aim-avatar').getBoundingClientRect(); const d = [d0.width, d0.height, r0.right - d0.right, r0.bottom - d0.bottom]; const ta = ({TG_FACE}).querySelector('aim-avatar'); const n0 = ({NET})(ta).getBoundingClientRect(); const r1 = ta.getBoundingClientRect(); const n = [n0.width, n0.height, n0.left - r1.left, n0.top - r1.top]; return d.every((v, i) => Math.abs(v - n[i]) <= 0.5); }})()"),
+        ], '', None, theme),
+        # #91: our own dot and line in Extended away's and Free to chat's colours, as Set status draws them, not grey and red.
+        (f'own status colours {theme}{phone}', width, 720, [
+            "void anotherim.store.api.presenceSet('ann@another.im', 'xa')",
+            ('Extended away: our dot the orange ring and the line under our name in the same orange, not red',
+             f"(() => {{ const l = {LIST}; const d = l.querySelector('.me .state'); const w = l.querySelector('.heading .presence'); if (!d || !w || !d.classList.contains('dot--xa')) return false; const p = document.createElement('span'); p.style.color = 'var(--negative)'; l.appendChild(p); const red = getComputedStyle(p).color; p.remove(); const c = getComputedStyle(w).color; return getComputedStyle(d).boxShadow.includes(c) && c !== red; }})()"),
+            "void anotherim.store.api.presenceSet('ann@another.im', 'chat')",
+            ('Free to chat: our dot and the line in its lighter green, not grey',
+             f"(() => {{ const l = {LIST}; const d = l.querySelector('.me .state'); const w = l.querySelector('.heading .presence'); if (!d || !w || !d.classList.contains('dot--free')) return false; const p = document.createElement('span'); p.style.color = 'var(--text-dim)'; l.appendChild(p); const dim = getComputedStyle(p).color; p.remove(); const bg = getComputedStyle(d).backgroundColor; return bg === getComputedStyle(w).color && bg !== dim; }})()"),
+            "void anotherim.store.api.presenceSet('ann@another.im', 'available')",
         ], '', None, theme),
     ]
     if phone:
