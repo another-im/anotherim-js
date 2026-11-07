@@ -4,7 +4,7 @@ import { appMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { Preferences, preferences } from '../src/state/preferences.js';
+import { LEGACY_FILE_METADATA, Preferences, legacyFileMetadata, preferences } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_CUSTOM_KEY, ACCENT_KEY, accentPick, chooseAccent, contrast, setPixelSampler, startAccent } from '../src/state/accent.js';
@@ -420,6 +420,28 @@ describe('the preferences sheet', () => {
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
         expect(again.shadowRoot!.querySelector('.nav-item[aria-current="page"]')?.getAttribute('data-section')).toBe('privacy');
         await backend.stop();
+    });
+
+    it('offers "Show file names to older encrypted clients" on the Privacy page: unset reads as on, and the switch writes 0 and 1', async () => {
+        const { store, overlays } = await opened();
+        expect(legacyFileMetadata({ get: (_k, d) => d ?? '' })).toBe(true);
+        expect(legacyFileMetadata({ get: () => '0' })).toBe(false);
+        expect(legacyFileMetadata({ get: () => '1' })).toBe(true);
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy button.switch.legacy-file-metadata')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(sw().closest('.row')!.textContent).toContain('Show file names to older encrypted clients');
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('0'), WAIT);
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('1'), WAIT);
     });
 
     it('offers "Preserve complete history" on the Privacy page, on by default, and asks for a typed phrase before turning it off', async () => {
@@ -1401,6 +1423,7 @@ describe('the settings categories', () => {
             'contacts-first': 'privacy',
             'server-mute-lists': 'notifications',
             'preserve-history': 'privacy',
+            'legacy-file-metadata': 'privacy',
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
             'camera-test': 'calls',

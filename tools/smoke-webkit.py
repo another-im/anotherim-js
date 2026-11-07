@@ -2891,6 +2891,25 @@ SCREENS = [
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
+    # Privacy's "Show file names to older encrypted clients" (libtacky
+    # 1.2.1's legacy_file_metadata, unset is on).
+    ('settings legacy file names', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .legacy-file-metadata').scrollIntoView()",
+        ('on while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Show file names to older encrypted clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('their server can read them')"),
+        f"{PREFS}.querySelector('.privacy .legacy-file-metadata').click()",
+        "",
+        ('off writes 0', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('legacy_file_metadata') === '0'"),
+        f"{PREFS}.querySelector('.privacy .legacy-file-metadata').click()",
+        "",
+        ('on again writes 1', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('legacy_file_metadata') === '1'"),
+    ]),
+    ('settings legacy file names phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .legacy-file-metadata').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{DB_SWITCH}.click()",

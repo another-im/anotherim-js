@@ -287,6 +287,20 @@ export function mtprotoEnabled(settings: { get(key: string, dflt?: string): stri
     return settings.get(MTPROTO_ENABLED, '1') !== '0';
 }
 
+/**
+ * Privacy's "Show file names to older encrypted clients" (libtacky 1.2.1's
+ * installation setting, `1` or `0`, unset is `1`): on, a file sent with
+ * OMEMO also carries its name and type where a device with only the old
+ * OMEMO (0.3) reads them, which its server can read too; off, files reach
+ * such a device unnamed.
+ */
+export const LEGACY_FILE_METADATA = 'legacy_file_metadata';
+
+/** Whether file names and types go to old-OMEMO devices (unset is on). */
+export function legacyFileMetadata(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(LEGACY_FILE_METADATA, '1') !== '0';
+}
+
 /** tacky's own defaults, in force until a stored value replaces them. */
 export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
@@ -321,6 +335,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [SECRET_FOREIGN_MTPROTO]: '0',
     [MATRIX_E2E_ENABLED]: '0',
     [MTPROTO_ENABLED]: '1',
+    [LEGACY_FILE_METADATA]: '1',
 };
 
 const KEYS = Object.keys(DEFAULTS);
