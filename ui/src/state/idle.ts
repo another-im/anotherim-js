@@ -86,7 +86,8 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
  * - `state`: neither, the state alone (`stateWord`), no dot.
  *
  * The tone, for the words' and the dot's colour, is `seenShow`'s as it
- * always was (a gateway's is its own: online or offline), whichever line.
+ * always was (a gateway's is the show it sends: online, away, extended
+ * away or offline), whichever line.
  */
 export interface PersonLine {
     kind: 'status' | 'seen' | 'state';
@@ -186,12 +187,13 @@ export function deviceSeen(
 
 /**
  * A gateway's device (#58, last-activity.ts gatewaySeen) in `deviceSeen`'s
- * shape: online, or offline with Telegram's last seen as its time.
+ * shape: online, or away, extended away or offline as the gateway says,
+ * with Telegram's last seen as its time.
  */
 export function gatewayDeviceSeen(gone: { text: string; show: string }): { tone: string; text: string; state: string; status: string; time: string; seen: string } {
     if (gone.show === 'available') return { tone: 'good', text: gone.text, state: gone.text, status: '', time: '', seen: '' };
-    const state = showText('offline');
-    return { tone: 'off', text: `${state} · ${gone.text}`, state, status: '', time: gone.text, seen: gone.text };
+    const state = showText(gone.show);
+    return { tone: presenceTone(gone.show) || 'off', text: `${state} · ${gone.text}`, state, status: '', time: gone.text, seen: gone.text };
 }
 
 /** A device's last interaction, `ms` ago: "active 3 minutes ago", "active 2 hours ago", "active 3 Oct, 14:20" past a day. */

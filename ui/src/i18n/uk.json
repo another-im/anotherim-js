@@ -2775,7 +2775,7 @@
     "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.": "Відомості про контакт, учасники кімнати, контакти, дзвінки тощо. «Авто» показує їх поруч із чатом у широкому вікні. У вузькому вікні вони завжди поверх чату.",
     "Reactions": "Реакції",
     "Show status dots and network badges": "Показувати крапки статусу та значки мереж",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, wears that network's badge in its place.": "Крапка на фото контакту в списку чатів, у вікнах вибору та серед учасників кімнати, а також після імені в шапці чату й на його сторінці показує, чи він у мережі. У контакту з Telegram, Matrix або іншої мережі, через шлюз, на її місці значок цієї мережі.",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, also wears that network's badge at the top left of their picture.": "Крапка на фото контакту в списку чатів, у вікнах вибору та серед учасників кімнати, а також після імені в шапці чату й на його сторінці показує, чи він у мережі. У контакту з Telegram, Matrix або іншої мережі, через шлюз, ще й значок цієї мережі в лівому верхньому куті фото.",
     "Share screen": "Показати екран",
     "Sharing their screen": "Показує екран",
     "The screen could not be shared.": "Не вдалося показати екран.",

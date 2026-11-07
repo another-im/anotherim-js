@@ -15,7 +15,10 @@ import { answerLists, chatRow, seededStore } from './seeded-store.js';
  * user, 2026-10-25: "we need small telegram logo in top left corner (in
  * oppose to status circle) - but not only telegram - if this contact is
  * from foreign network - show its network logo. option, enabled by
- * default. nearby status circle in settings").
+ * default. nearby status circle in settings"; 2026-11-07, after two days
+ * of it in the dot's place: "the old style: the presence dot back in its
+ * usual corner for every contact, Telegram ones included, and the network
+ * badge in the top-left corner").
  */
 
 const ACC = 'ann@another.im';
@@ -113,18 +116,17 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
-    it("sits where the presence dot sits, at its size: the bottom right, 12px, in the dot's ring", () => {
-        // The user, 2026-11-04: "move the network badge to the same place where
-        // the online indicator is, and it should be same size"; 2026-11-05:
-        // "unificate the status and network circles ... reduce the status
-        // border by 1px, make it not #000 but a bit lighter ... and then add
-        // same to the badge".
+    it("sits at the top left, opposite the presence dot, at its size: 12px, in the dot's ring", () => {
+        // The user, 2026-11-07: "the network badge in the top-left corner";
+        // the size and the ring stay 2026-11-04/05's ("it should be same
+        // size", "unificate the status and network circles ... and then add
+        // same to the badge").
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(rule).toMatch(/position: absolute/);
-        expect(rule).toMatch(/right: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
-        expect(rule).toMatch(/bottom: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
-        expect(rule).not.toMatch(/\bleft:|\btop:/);
+        expect(rule).toMatch(/left: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
+        expect(rule).toMatch(/top: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
+        expect(rule).not.toMatch(/\bright:|\bbottom:/);
         expect(rule).toMatch(/--nb: var\(--badge-size, clamp\(12px, calc\(var\(--size, var\(--avatar\)\) \* 0\.3\), 24px\)\)/);
         expect(rule).toMatch(/border: var\(--ring-width\) solid var\(--ring\)/);
         expect(rule).not.toMatch(/box-shadow/);
@@ -229,7 +231,7 @@ describe('Show status dots and network badges', () => {
         el.remove();
     });
 
-    it("badges a Telegram contact's row in the chat list in the presence dot's place, and no dot", async () => {
+    it("badges a Telegram contact's row in the chat list and keeps its presence dot", async () => {
         const { store } = await withGateways([
             chatRow({ jid: TG, name: 'Tom', presence: 'available', last_activity: 2 }),
             chatRow({ jid: 'bob@another.im', name: 'Bob', presence: 'available', last_activity: 1 }),
@@ -252,10 +254,10 @@ describe('Show status dots and network badges', () => {
         await tom!.updateComplete;
         await bob!.updateComplete;
         expect(badgeOf(tom!)!.getAttribute('aria-label')).toBe('Telegram contact');
-        // Tom is online, yet his row shows the badge instead of a dot (the
-        // user, 2026-11-04: "use network badges instead of status"); Bob's
-        // row keeps its dot.
-        expect(faces[0]!.querySelector('.dot')).toBeNull();
+        // Tom is online: his row wears the badge and the online dot both (the
+        // user, 2026-11-07: "the presence dot back in its usual corner for
+        // every contact, Telegram ones included"), as Bob's wears its dot.
+        expect(faces[0]!.querySelector('.dot.dot--good')).not.toBeNull();
         expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         expect(badgeOf(bob!)).toBeNull();
         // One switch for both (the user, 2026-11-04): off, no dot and no badge.
@@ -269,7 +271,7 @@ describe('Show status dots and network badges', () => {
         await list.updateComplete;
         await tom!.updateComplete;
         expect(badgeOf(tom!)).not.toBeNull();
-        expect(faces[0]!.querySelector('.dot')).toBeNull();
+        expect(faces[0]!.querySelector('.dot')).not.toBeNull();
         expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         list.remove();
     });
@@ -296,18 +298,19 @@ describe('Show status dots and network badges', () => {
 
 /*
  * Every other row that draws a presence dot beside a picture does as the
- * chat list does: a person whose picture wears a network badge has no dot
- * in that corner (the user, 2026-11-06, of the Forward picker: "i guess
- * should be only 'telegram' badge like in the roster/chat list").
+ * chat list does: a person whose picture wears a network badge keeps their
+ * dot too, the badge on the other corner (the user, 2026-11-07, over
+ * 2026-11-06's "should be only 'telegram' badge like in the roster/chat
+ * list").
  */
-describe('the badge in place of the dot beyond the chat list', () => {
+describe('the badge beside the dot beyond the chat list', () => {
     const BOB = 'bob@another.im';
     const ROWS = [
         chatRow({ jid: TG, name: 'Tom', presence: 'available', last_activity: 2 }),
         chatRow({ jid: BOB, name: 'Bob', presence: 'available', last_activity: 1 }),
     ];
 
-    it('draws no dot on an online Telegram contact in the Forward and New chat picker, and keeps an XMPP one', async () => {
+    it('draws the dot on an online Telegram contact in the Forward and New chat picker, as on an XMPP one', async () => {
         await import('../src/views/chat-picker.js');
         const { store } = await withGateways(ROWS);
         const el = document.createElement('aim-chat-picker');
@@ -315,7 +318,7 @@ describe('the badge in place of the dot beyond the chat list', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const row = (jid: string) => el.shadowRoot!.querySelector<HTMLElement>(`.picker-row[data-jid="${jid}"]`)!;
-        expect(row(TG).querySelector('.dot')).toBeNull();
+        expect(row(TG).querySelector('.dot')).not.toBeNull();
         expect(row(BOB).querySelector('.dot')).not.toBeNull();
         const tom = row(TG).querySelector('aim-avatar') as AimAvatar;
         await tom.updateComplete;
@@ -327,12 +330,12 @@ describe('the badge in place of the dot beyond the chat list', () => {
         expect(row(BOB).querySelector('.dot')).toBeNull();
         store.settings.set(STATUS_DOTS, '1');
         await el.updateComplete;
-        expect(row(TG).querySelector('.dot')).toBeNull();
+        expect(row(TG).querySelector('.dot')).not.toBeNull();
         expect(row(BOB).querySelector('.dot')).not.toBeNull();
         el.remove();
     });
 
-    it('draws the dot once the gateway turns out to be no network of ours, and drops it when it is one', async () => {
+    it('keeps the dot when the gateway turns out to be a network of ours, the badge coming beside it', async () => {
         await import('../src/views/chat-picker.js');
         const { store } = await seededStore({ [ACC]: ROWS });
         const el = document.createElement('aim-chat-picker');
@@ -346,11 +349,14 @@ describe('the badge in place of the dot beyond the chat list', () => {
         gateways(store).apply(ACC, LISTED);
         await flush();
         await el.updateComplete;
-        expect(row(TG).querySelector('.dot')).toBeNull();
+        expect(row(TG).querySelector('.dot')).not.toBeNull();
+        const tom = row(TG).querySelector('aim-avatar') as AimAvatar;
+        await tom.updateComplete;
+        expect(badgeOf(tom)!.getAttribute('aria-label')).toBe('Telegram contact');
         el.remove();
     });
 
-    it('draws no dot on an online Telegram contact in the Contacts window', async () => {
+    it('draws the dot on an online Telegram contact in the Contacts window', async () => {
         await import('../src/views/contacts-sheet.js');
         const { store } = await withGateways(ROWS);
         const roster = [
@@ -364,12 +370,15 @@ describe('the badge in place of the dot beyond the chat list', () => {
         for (let i = 0; i < 3; i++) await flush();
         await el.updateComplete;
         const face = (jid: string) => el.shadowRoot!.querySelector<HTMLElement>(`.entry.contact[data-jid="${jid}"] .face`)!;
-        expect(face(TG).querySelector('.dot')).toBeNull();
+        expect(face(TG).querySelector('.dot')).not.toBeNull();
         expect(face(BOB).querySelector('.dot')).not.toBeNull();
+        const tom = face(TG).querySelector('aim-avatar') as AimAvatar;
+        await tom.updateComplete;
+        expect(badgeOf(tom)).not.toBeNull();
         el.remove();
     });
 
-    it('draws no dot on a room occupant the room says is a Telegram contact, in a bridged group or any room', async () => {
+    it('draws the dot on a room occupant the room says is a Telegram contact, in a bridged group or any room', async () => {
         await import('../src/views/muc-details.js');
         const { store, transport } = await withGateways(ROWS);
         const GROUP = '-100123@telegram.another.im';
@@ -390,15 +399,22 @@ describe('the badge in place of the dot beyond the chat list', () => {
             const occupant = (nick: string) => el.shadowRoot!.querySelector<HTMLElement>(`.occupant[data-nick="${nick}"]`)!;
             return { el, occupant };
         };
-        // A bridged group's occupant known by the real JID the room gives wears the badge, no dot;
-        // one known only by a nick wears no badge (avatar.ts asks by a bare JID), so keeps the dot.
+        // A bridged group's occupant known by the real JID the room gives wears the badge and the dot;
+        // one known only by a nick wears no badge (avatar.ts asks by a bare JID), and the dot.
         const tg = await mount(GROUP, [occ('Tom', `${TG}/tg`), occ('Nick')]);
-        expect(tg.occupant('Tom').querySelector('.dot')).toBeNull();
+        expect(tg.occupant('Tom').querySelector('.dot')).not.toBeNull();
+        const tom = tg.occupant('Tom').querySelector('aim-avatar') as AimAvatar;
+        await tom.updateComplete;
+        expect(badgeOf(tom)).not.toBeNull();
         expect(tg.occupant('Nick').querySelector('.dot')).not.toBeNull();
         tg.el.remove();
         const plain = await mount('team@conference.another.im', [occ('Tom', `${TG}/tg`), occ('Bob', `${BOB}/r`)]);
-        expect(plain.occupant('Tom').querySelector('.dot')).toBeNull();
+        expect(plain.occupant('Tom').querySelector('.dot')).not.toBeNull();
         expect(plain.occupant('Bob').querySelector('.dot')).not.toBeNull();
+        // The chat list's dot (state/presence-dot.ts): the gateway's online is
+        // online; an XMPP occupant with no idle time reads as the list's "recent".
+        expect(plain.occupant('Tom').querySelector('.face .dot')!.className).toContain('dot--good');
+        expect(plain.occupant('Bob').querySelector('.face .dot')!.className).toContain('dot--recent');
         plain.el.remove();
     });
 });

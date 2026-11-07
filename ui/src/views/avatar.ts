@@ -122,22 +122,24 @@ export class AimAvatar extends LitElement {
             }
 
             /* The network a contact lives on, through a gateway: its mark on
-               a disc of its colour where the presence dot sits and at its
-               size, the bottom right, 12px on the chat list's 40px faces,
-               in the dot's own thin light ring (the user: "move the network
-               badge to the same place where the online indicator is, and it
-               should be same size", then "unificate the status and network
-               circles"; a gateway contact's row wears it instead of the
-               dot; this supersedes the top-left corner). Bigger faces scale
-               it up to 24px; centred on the round picture's edge at 45
-               degrees (0.1464 of the picture in from the corner) less the
-               ring's pixel, which puts it exactly at the dot's -1px on a
-               small face. */
+               a disc of its colour at the top left, opposite the presence
+               dot at the bottom right, which every contact keeps beside it
+               (the user, 2026-11-07: "the old style: the presence dot back
+               in its usual corner for every contact, Telegram ones included,
+               and the network badge in the top-left corner"; this supersedes
+               2026-11-04's "move the network badge to the same place where
+               the online indicator is", which hid the dot). It keeps the
+               dot's size and its thin light ring ("unificate the status and
+               network circles"): 12px on the chat list's 40px faces, bigger
+               faces scaling it up to 24px; centred on the round picture's
+               edge at 45 degrees (0.1464 of the picture in from the corner)
+               less the ring's pixel, which puts it at the dot's -1px, mirrored,
+               on a small face. */
             .net {
                 --nb: var(--badge-size, clamp(12px, calc(var(--size, var(--avatar)) * 0.3), 24px));
                 position: absolute;
-                right: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
-                bottom: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
+                left: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
+                top: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
                 width: var(--nb);
                 height: var(--nb);
                 border-radius: 50%;

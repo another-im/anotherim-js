@@ -20,8 +20,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
-import { networkBadged } from '../state/network-badge.js';
+import { STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -34,8 +33,8 @@ import './blocked-strangers-card.js';
 import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
-import { seenShow } from '../state/idle.js';
-import { gatewayShow } from '../state/last-activity.js';
+import { presenceDot } from '../state/presence-dot.js';
+import { presenceDotMark } from './presence-dot.js';
 import { unreadTotal } from '../state/unread.js';
 import { tags } from '../state/tags.js';
 import './tag-bar.js';
@@ -1277,12 +1276,12 @@ export class AimChatList extends LitElement {
         const idleSince = otr ? (c.idle_since ?? peerRow?.idle_since) : c.idle_since;
         // The last known presence while the session is not sure of it yet (state/last-presence.ts).
         const stale = otr ? c.presence === undefined && !!peerRow?.presence_stale : !!c.presence_stale;
-        // A gateway contact's picture wears their network's badge where the
-        // dot would sit, and no dot (the user, 2026-11-04: "Telegram contacts
-        // now appear offline ... use network badges instead of status"; the
-        // words under their name still say when they were last seen).
-        const badged = !c.groupchat && networkBadged(this.store, acc, peer);
-        const dot = c.groupchat || self || pm || badged || !showStatusDots(this.store) ? '' : presenceTone((this.store && !engaged ? gatewayShow(this.store, acc, peer, presence, idleSince) : undefined) ?? seenShow(presence, idleSince, Date.now(), engaged));
+        // Every contact's dot, a gateway's too, its network's badge on the
+        // picture's other corner (the user, 2026-11-07: "the presence dot
+        // back in its usual corner for every contact, Telegram ones
+        // included"; from 2026-11-04 the badge stood in for it), read as
+        // every other row with a picture reads it (state/presence-dot.ts).
+        const dot = c.groupchat || self || pm ? null : presenceDot(this.store, acc, peer, { presence, idle_since: idleSince, presence_stale: stale }, engaged);
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
@@ -1361,7 +1360,7 @@ export class AimChatList extends LitElement {
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
                     ></aim-avatar>
-                    ${dot ? html`<span class="dot dot--${dot} ${stale ? 'dot--stale' : ''}" data-presence=${presence ?? ''} ?data-stale=${stale} title=${showText(presence)}></span>` : nothing}
+                    ${presenceDotMark(dot)}
                 </span>
                 <span class="who">
                     <span class="line">
