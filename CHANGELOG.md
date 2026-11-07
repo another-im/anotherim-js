@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: reactions are drawn inside the bubble, under the words, the
+  picture or the caption, as Telegram draws them: each emoji on a round
+  pill of its own with how many reacted, yours filled with the accent.
+  The pills wrap onto more rows, and the time sits at the bubble's
+  bottom corner on their last row when there is room. A tap on a pill
+  still adds or takes back your reaction.
 - Encryption: a room's details and a contact's info have a new switch,
   "Only devices with modern encryption", while the chat is encrypted
   with OMEMO. On, messages go only to devices with OMEMO 2, and devices

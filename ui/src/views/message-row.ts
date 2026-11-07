@@ -776,68 +776,111 @@ export class AimMessageRow extends LitElement {
                 background: color-mix(in srgb, currentColor 16%, transparent);
             }
 
-            /* Reactions as Signal draws them (the user, 2026-11-04): one
-               small pill hanging off the bubble's bottom edge on its inner
-               side, the emojis side by side and one count after them when
-               more than one person reacted; a ring of the page's colour
-               cuts it out of the bubble. The bubble leaves room under
-               itself for it. */
+            /* Reactions as Telegram draws them (the user, 2026-11-08:
+               "change the reactions style to telegram-like"), in our own
+               tokens: inside the bubble under its words, media or caption,
+               each emoji with its count on a pill of its own, full radius,
+               on a light wash of the accent with the count in the accent as
+               words; our own the accent filled, the count on it. The pills
+               wrap, and the time line ends the last of their rows at the
+               bubble's bottom corner where it fits, else under them on a
+               line of its own (\`.reaction-foot\`). */
             .bubble {
                 position: relative;
             }
 
-            .bubble.has-reactions {
-                margin-bottom: 13px;
+            .reaction-foot {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: flex-end;
+                gap: 6px;
+                margin-top: 6px;
             }
 
+            /* The group is a name for a screen reader; its pills are the
+               foot's own items, so the time can share their last row. */
             .reactions {
-                position: absolute;
-                right: 8px;
-                bottom: -12px;
-                display: inline-flex;
-                align-items: center;
-                gap: 1px;
-                padding: 1px 6px;
-                border-radius: 999px;
-                background: color-mix(in srgb, var(--bubble-in) 80%, var(--text-primary) 20%);
-                border: 2px solid var(--background);
-                color: var(--text-primary);
-                font-size: var(--font-size-small);
-                line-height: 16px;
-                white-space: nowrap;
-                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+                display: contents;
             }
 
-            .row--own .reactions {
-                right: auto;
-                left: 8px;
+            .reaction-foot .meta {
+                margin-top: 0;
+                margin-inline-start: auto;
             }
 
             .reaction {
-                padding: 0 2px;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                height: 26px;
+                padding: 0 9px 0 7px;
                 border: 0;
                 border-radius: 999px;
-                background: none;
-                color: inherit;
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                color: var(--accent-strong);
                 font: inherit;
-                line-height: inherit;
+                font-size: var(--font-size-small);
+                line-height: 1;
+                white-space: nowrap;
                 cursor: pointer;
             }
 
-            .reaction:hover {
-                background: color-mix(in srgb, currentColor 16%, transparent);
+            .reaction .emoji {
+                font-size: 16px;
             }
 
-            /* Our own reaction: a wash of the accent behind it. */
-            .reaction--mine {
-                background: color-mix(in srgb, var(--accent-fill) 45%, transparent);
-            }
-
-            .reactions .count {
-                margin-left: 2px;
-                font-size: var(--font-size-tiny);
+            .reaction .count {
                 font-weight: 600;
                 font-variant-numeric: tabular-nums;
+            }
+
+            .reaction:hover {
+                background: color-mix(in srgb, var(--accent) 24%, transparent);
+            }
+
+            .reaction:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+
+            /* Our own reaction: the accent filled, the count on it. */
+            .reaction.reaction--mine {
+                background: var(--accent-fill);
+                color: var(--text-on-accent);
+            }
+
+            .reaction.reaction--mine:hover {
+                background: color-mix(in srgb, var(--accent-fill) 88%, var(--text-on-accent));
+            }
+
+            .reaction.reaction--mine:focus-visible {
+                outline-color: var(--accent-strong);
+            }
+
+            /* Our own bubble and a red one re-point the accent to their
+               words and what sits on the accent to their ground: the filled
+               pill is their words' colour, the count in the bubble's. */
+            .row--own .bubble:not(.bubble--sticker) .reaction.reaction--mine,
+            .bubble--danger .reaction.reaction--mine {
+                background: var(--accent);
+            }
+
+            .row--own .bubble:not(.bubble--sticker) .reaction.reaction--mine:hover,
+            .bubble--danger .reaction.reaction--mine:hover {
+                background: color-mix(in srgb, var(--accent) 88%, var(--text-on-accent));
+            }
+
+            /* A sticker has no bubble: its pills stand on the chat's ground
+               on a bubble's colour, and the time pill under the picture
+               beside them, shown, not over the picture on a hover. */
+            .bubble--sticker .reaction:not(.reaction--mine) {
+                background: color-mix(in srgb, var(--accent) 14%, var(--bubble-in));
+            }
+
+            .bubble--sticker .reaction-foot .meta {
+                position: static;
+                opacity: 1;
+                pointer-events: auto;
             }
 
             .attachment {
@@ -1645,6 +1688,11 @@ export class AimMessageRow extends LitElement {
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
         const readHere = own && this.readHere && (m.server_status ?? '') === '' && m.remote_status === 'read';
+        const reactions = this.#reactions();
+        const thread = modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.threadFooter : null;
+        // The time line ends the pills' last row when nothing stands between
+        // them: not under a thread's footer, nor beside a red bubble's warning.
+        const shared = !!reactions && !thread && !danger;
         return html`<div
             class="row ${own ? 'row--own' : ''}"
             style="--pull:${this.#swipe?.pull ?? 0}"
@@ -1655,7 +1703,7 @@ export class AimMessageRow extends LitElement {
             ${own ? nothing : gutter}
             <div
                 data-testid="message-bubble"
-                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''} ${Object.keys(m.reactions ?? {}).length ? 'has-reactions' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -1669,14 +1717,16 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
-                ${this.#reactions()}
-                ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
-                ${danger
-                    ? html`<div class="foot">
-                          <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
-                          ${this.#meta(m, own, readHere)}
-                      </div>`
-                    : this.#meta(m, own, readHere)}
+                ${shared ? html`<div class="reaction-foot">${reactions}${this.#meta(m, own, readHere)}</div>` : reactions ? html`<div class="reaction-foot">${reactions}</div>` : nothing}
+                ${thread ? this.#threadFooter(thread) : nothing}
+                ${shared
+                    ? nothing
+                    : danger
+                      ? html`<div class="foot">
+                            <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
+                            ${this.#meta(m, own, readHere)}
+                        </div>`
+                      : this.#meta(m, own, readHere)}
                 ${own ? this.#failedLine(m) : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
@@ -2801,14 +2851,13 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The reactions pill: each emoji a button that toggles ours of that
-     * kind, named by who reacted, and after them how many reacted in all,
-     * written only past one (Signal's "💯", "👍❤️ 3").
+     * The reactions, one pill each (Telegram's look, 2026-11-08): the emoji
+     * and how many reacted with it, a button that toggles ours of that kind,
+     * named by who reacted; null for a row with none.
      */
     #reactions() {
         const entries = Object.entries(this.message?.reactions ?? {});
-        if (!entries.length) return nothing;
-        const total = entries.reduce((n, [, r]) => n + r.reactors.length, 0);
+        if (!entries.length) return null;
         return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>
             ${entries.map(
                 ([emoji, r]) => html`<button
@@ -2817,9 +2866,8 @@ export class AimMessageRow extends LitElement {
                     aria-label=${`${emoji} ${r.reactors.join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
                     @click=${(e: Event) => this.#react(e, emoji)}
-                >${emoji}</button>`,
+                ><span class="emoji">${emoji}</span><span class="count">${r.reactors.length}</span></button>`,
             )}
-            ${total > 1 ? html`<span class="count">${total}</span>` : nothing}
         </div>`;
     }
 

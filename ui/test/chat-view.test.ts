@@ -429,29 +429,66 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.forwarded')?.getAttribute('title')).toMatch(/^Forwarded from mira@example.org, /);
     });
 
-    it('draws the reactions as one pill hanging off the bubble: the emojis, and a count only past one', async () => {
-        // Signal's look (the user, 2026-11-04): "💯" alone, "👍❤️ 3" with the count after.
+    it('draws the reactions inside the bubble, a pill each with its count, the time ending their row', async () => {
+        // Telegram's look (the user, 2026-11-08): under the words, emoji and
+        // count on a pill of their own, ours filled, the time on the last row.
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{1f4af}': { reactors: ['a@b'], mine: false } } });
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.bubble')!.classList.contains('has-reactions')).toBe(true);
-        expect(root.querySelector('.bubble > .reactions')).not.toBeNull();
-        expect([...root.querySelectorAll('.reaction')].map((b) => b.textContent!.trim())).toEqual(['\u{1f4af}']);
-        expect(root.querySelector('.reactions .count')).toBeNull();
+        const foot = root.querySelector('.bubble > .reaction-foot')!;
+        expect(foot).not.toBeNull();
+        expect(foot.previousElementSibling!.classList.contains('body')).toBe(true);
+        expect(foot.querySelector(':scope > .reactions[role=group]')).not.toBeNull();
+        const pills = () => [...root.querySelectorAll('.reaction')].map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')!.textContent]);
+        expect(pills()).toEqual([['\u{1f4af}', '1']]);
+        // The time line is the foot's last item, not a line of the bubble's own.
+        expect(foot.lastElementChild!.classList.contains('meta')).toBe(true);
+        expect(root.querySelector('.bubble > .meta')).toBeNull();
         el.message = row({
             timestamp: 5,
             reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true }, '\u{2764}': { reactors: ['e@f'], mine: false } },
         });
         await el.updateComplete;
-        expect([...root.querySelectorAll('.reaction')].map((b) => b.textContent!.trim())).toEqual(['\u{1f44d}', '\u{2764}']);
-        expect(root.querySelector('.reactions .count')!.textContent).toBe('3');
-        expect(root.querySelector('.reaction--mine')!.textContent!.trim()).toBe('\u{1f44d}');
-        expect(root.querySelector('.reaction--mine')!.getAttribute('title')).toBe('a@b, c@d');
+        expect(pills()).toEqual([
+            ['\u{1f44d}', '2'],
+            ['\u{2764}', '1'],
+        ]);
+        const mine = root.querySelector('.reaction--mine')!;
+        expect(mine.querySelector('.emoji')!.textContent).toBe('\u{1f44d}');
+        expect(mine.getAttribute('aria-pressed')).toBe('true');
+        expect(mine.getAttribute('title')).toBe('a@b, c@d');
+        expect(root.querySelectorAll('.reaction--mine').length).toBe(1);
         el.message = row({ timestamp: 5, reactions: {} });
         await el.updateComplete;
-        expect(root.querySelector('.bubble')!.classList.contains('has-reactions')).toBe(false);
+        expect(root.querySelector('.reaction-foot')).toBeNull();
         expect(root.querySelector('.reactions')).toBeNull();
+        expect(root.querySelector('.bubble > .meta')).not.toBeNull();
+    });
+
+    it('keeps the pills inside a media bubble under its caption, and a red bubble\'s time beside its warning', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({
+            timestamp: 6,
+            reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } },
+            content: {
+                type: 'media',
+                caption: 'the harbour',
+                attachments: [{ type: 'file', url: 'https://x.example/f.pdf', name: 'f.pdf', mime: 'application/pdf', size: 9, path: '' }],
+            } as Message['content'],
+        });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const foot = root.querySelector('.bubble > .reaction-foot')!;
+        expect(foot.previousElementSibling!.classList.contains('body--caption')).toBe(true);
+        expect(foot.lastElementChild!.classList.contains('meta')).toBe(true);
+        // A red bubble: the pills on their own row, the time stays with the warning.
+        el.message = row({ timestamp: 7, is_outgoing: true, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
+        el.exposed = true;
+        await el.updateComplete;
+        expect(root.querySelector('.bubble--danger > .reaction-foot > .meta')).toBeNull();
+        expect(root.querySelector('.bubble--danger > .reaction-foot .reaction')).not.toBeNull();
+        expect(root.querySelector('.bubble--danger > .foot > .meta')).not.toBeNull();
     });
 
     it('toggles a reaction from its chip and asks for the menu on a right-click', async () => {
