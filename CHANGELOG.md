@@ -13,6 +13,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Contact menu: the inactive "Start secret chat" entry says "Not available"
   under its name instead of a sentence about what they cannot take; the
   long press still explains each kind.
+- Builds: `make <goal> XML_LOG=1` makes a test desktop build that writes
+  every account's XML console to the file `ANOTHERIM_XML_LOG` names
+  (Sergei Poljanski's interop patches); released builds do not have it.
 - Chats: with messages from strangers off, someone not in your contacts
   who writes to you is no longer lost without a trace: the chat list
   shows "<name> wrote to you", with Add contact and Dismiss (#85).

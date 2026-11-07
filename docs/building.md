@@ -60,6 +60,10 @@ Everyday targets:
 Build knobs: `AUTH_SOURCES` (`xmpp`, `sso`) picks the welcome screen's
 ways in, `SSO_BROKER_URL` names the broker, `MODULES` (`calls`,
 `transports`, `threads`, `backup`) leaves optional areas out of the bundle.
+`XML_LOG=1` (`make app XML_LOG=1`, `make bundle-appimage XML_LOG=1`, the
+Flatpak and Windows goals alike) builds a test shell with the XML log
+below; a build without it has none of that code, and the released builds
+are made without it.
 
 ## Running
 
@@ -73,6 +77,20 @@ Command-line options: `--config-dir`, `--data-dir`, `--cache-dir`,
 `ANOTHERIM_DEBUG_FILE`). On the desktop `--profile NAME` (or
 `ANOTHER_IM_PROFILE`) runs a separate profile, so several instances can run
 at once.
+
+`ANOTHERIM_XML_LOG=FILE` (desktop, a build with `XML_LOG=1`) writes every
+account's XML console to FILE, one JSON object per element (`acc`, `dir`,
+`ts`, `bytes`, `xml`; the backlog from before an account's console went on
+carries `"backlog":1`), redacted as in the console window. For test sessions that keep the stanzas
+as proof; it sets `xml_console_backlog` to 2000 so a session's start is
+kept, and puts the earlier value back at a clean quit. A crash leaves it at
+2000 (every later session keeping a backlog in memory); the next start with
+the variable puts it back to unset when it quits.
+The file is made readable by its owner only (it holds unencrypted message
+bodies), its first line names the build (`{"xml_log":1,"version":...}`), the
+shell log notes that it is on, and it stops at `ANOTHERIM_XML_LOG_MAX` bytes
+(512 MiB unless set, 0 for no cap) with a last line saying so. In the
+Flatpak: `flatpak run --env=ANOTHERIM_XML_LOG=FILE --filesystem=DIR`.
 
 The app ID is `im.another.messenger`. It was `im.another.desktop` up to
 0.4.6. The desktop moves the old data on first start. On Android the new ID
