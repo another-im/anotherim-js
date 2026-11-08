@@ -7,7 +7,8 @@
  *
  * - a touchscreen's pinch: `touch-action: pan-x pan-y` on the root
  *   (styles/app.css), so a finger pans and never zooms; the media viewer's
- *   stage has `touch-action: none` and does its own pinch;
+ *   stage has `touch-action: none` and does its own pinch (WebKitGTK, which
+ *   ignores `touch-action`, below);
  * - Android's WebView and a phone's browser: the viewport's
  *   `user-scalable=no` (index.html);
  * - a touchpad's pinch in Chromium and WebView2 (the Windows shell) is a
@@ -17,7 +18,15 @@
  * - Safari's and WKWebView's `gesturestart`/`gesturechange`: cancelled;
  * - WebKitGTK (the Linux shell) zooms on a touchpad pinch natively, out of
  *   the page's reach: the shell keeps those gestures from the webview
- *   (src-tauri/src/app.rs, `no_pinch_zoom`).
+ *   (src-tauri/src/app.rs, `no_pinch_zoom`). On a touchscreen it ignores
+ *   `touch-action` and zooms on two fingers with its own GtkGestureZoom
+ *   (the user, 0.8.0-rc7 Flatpak), unless the page took the touches: one
+ *   cancelled `touchstart` or `touchmove` denies the gesture for the rest of
+ *   the sequence (WebKitWebViewBase.cpp, `pageGrabbedTouch`). So a touch of
+ *   two fingers or more is cancelled here, the media viewer's stage too:
+ *   its pinch is pointer events, which a cancelled touch leaves alone,
+ *   while an uncancelled one would zoom the page under the picture. One
+ *   finger is left be, or WebKitGTK would make no click of a tap.
  *
  * Ctrl with + and - is not touched here: in a browser tab it is the browser's
  * own zoom, and the shells have none (Tauri's zoomHotkeysEnabled is off).
@@ -30,6 +39,15 @@ export function installNoZoom(win: Window = window): void {
         },
         { passive: false, capture: true },
     );
+    for (const type of ['touchstart', 'touchmove']) {
+        win.addEventListener(
+            type,
+            (e) => {
+                if ((e as TouchEvent).touches.length > 1 && e.cancelable) e.preventDefault();
+            },
+            { passive: false, capture: true },
+        );
+    }
     for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
         win.addEventListener(type, (e) => e.preventDefault(), { passive: false, capture: true });
     }
