@@ -18,6 +18,11 @@
 //!   404  not a frame stream's name, or the stream is gone
 //! ```
 //!
+//! Only the backend's own streams are ever connected to: on Windows a pipe
+//! `\\.\pipe\tv-<hex>`, elsewhere a `tv-<hex>.sock` directly in the
+//! backend's frame directory (`<cache>/frames`, `Streams::under`), never a
+//! socket of that name anywhere else on the disk (review 2026-11-08 N3).
+//!
 //! One reader thread per stream, started by the first request for it: the
 //! stream serves one reader at a time and skips a slow one to its newest
 //! frame, and so does this, keeping only the newest. The thread ends when
@@ -193,13 +198,44 @@ fn connect(name: &str) -> std::io::Result<impl Read + Send + 'static> {
     std::fs::OpenOptions::new().read(true).open(name)
 }
 
+/// Whether the stream `name` is the backend's own: on Windows the pipe
+/// form; elsewhere a socket whose directory is `dir`, the backend's frame
+/// directory, as the file system resolves both (a link to it counts, a
+/// directory of the same name elsewhere does not). Nothing without `dir`.
+pub fn in_frame_dir(name: &str, dir: Option<&std::path::Path>) -> bool {
+    if !valid_stream_name(name) {
+        return false;
+    }
+    let pipe = name.starts_with(r"\\.\pipe\");
+    if cfg!(windows) {
+        return pipe;
+    }
+    if pipe {
+        return false;
+    }
+    let (Some(dir), Some(parent)) = (dir, std::path::Path::new(name).parent()) else {
+        return false;
+    };
+    match (dir.canonicalize(), parent.canonicalize()) {
+        (Ok(dir), Ok(parent)) => dir == parent,
+        _ => false,
+    }
+}
+
 /// Every stream the page is reading, by name.
 #[derive(Default)]
 pub struct Streams {
     map: Mutex<HashMap<String, Shared>>,
+    /// The backend's frame directory; none takes no socket at all.
+    dir: Option<std::path::PathBuf>,
 }
 
 impl Streams {
+    /// The streams of a backend whose frame directory is `dir`.
+    pub fn under(dir: Option<std::path::PathBuf>) -> Self {
+        Streams { map: Mutex::default(), dir }
+    }
+
     /// The reader for `name`, started now if there is none (or the last one ended).
     /// Every ended stream is swept from the map first: a call's streams are
     /// never asked for again by name once it is over.
@@ -220,7 +256,7 @@ impl Streams {
     /// The newest frame of `name` newer than `after`, waiting up to `wait`
     /// for one; `Ok(None)` when none came, `Err` when there is no such stream.
     pub fn newer(&self, name: &str, after: u64, wait: Duration) -> Result<Option<Frame>, ()> {
-        if !valid_stream_name(name) {
+        if !in_frame_dir(name, self.dir.as_deref()) {
             return Err(());
         }
         let shared = self.slot(name).ok_or(())?;
@@ -322,7 +358,7 @@ mod tests {
         });
         let encoded = path.to_str().unwrap().replace('/', "%2F");
         let started = Instant::now();
-        assert_eq!(respond(&Streams::default(), &format!("/{encoded}"), None, Duration::from_secs(5)).0, 404);
+        assert_eq!(respond(&Streams::under(Some(dir.clone())), &format!("/{encoded}"), None, Duration::from_secs(5)).0, 404);
         assert!(started.elapsed() < Duration::from_secs(4), "answered as the stream ended, not at the wait's end");
         writer.join().unwrap();
         let _ = std::fs::remove_file(&path);
@@ -375,6 +411,41 @@ mod tests {
         assert!(!valid_stream_name("/tmp/../etc/tv-aa.sock"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_stream_outside_the_backends_frame_directory_is_never_dialled() {
+        use std::os::unix::net::UnixListener;
+        let base = std::env::temp_dir().join(format!("tackyvideo-dir-{}", std::process::id()));
+        let frames = base.join("frames");
+        let planted = base.join("elsewhere");
+        std::fs::create_dir_all(&frames).unwrap();
+        std::fs::create_dir_all(&planted).unwrap();
+        let path = planted.join("tv-0bad.sock");
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let encoded = path.to_str().unwrap().replace('/', "%2F");
+        // Another directory, a walk out of the frame directory, no frame
+        // directory known, the Windows pipe's spelling on Unix.
+        assert_eq!(respond(&Streams::under(Some(frames.clone())), &format!("/{encoded}"), None, WAIT).0, 404);
+        let walk = format!("{}/../elsewhere/tv-0bad.sock", frames.display()).replace('/', "%2F");
+        assert_eq!(respond(&Streams::under(Some(frames.clone())), &format!("/{walk}"), None, WAIT).0, 404);
+        assert_eq!(respond(&Streams::default(), &format!("/{encoded}"), None, WAIT).0, 404);
+        assert!(!in_frame_dir(r"\\.\pipe\tv-0a1b", Some(&frames)));
+        assert!(listener.accept().is_err(), "nothing connected to the planted socket");
+        // The frame directory itself, also through a link to it.
+        let own = frames.join("tv-0a.sock");
+        assert!(!in_frame_dir(own.to_str().unwrap(), None));
+        assert!(in_frame_dir(own.to_str().unwrap(), Some(&frames)));
+        let link = base.join("link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&frames, &link).unwrap();
+        assert!(in_frame_dir(own.to_str().unwrap(), Some(&link)));
+        assert!(!in_frame_dir(planted.join("frames").join("tv-0a.sock").to_str().unwrap(), Some(&frames)));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn decodes_the_path() {
         assert_eq!(percent_decode("%2Ftmp%2Ftv-ab.sock").unwrap(), "/tmp/tv-ab.sock");
@@ -407,7 +478,7 @@ mod tests {
                 conn.write_all(&chunk).unwrap();
             }
         });
-        let streams = Streams::default();
+        let streams = Streams::under(Some(dir.clone()));
         let name = path.to_str().unwrap().to_owned();
         let encoded = name.replace('/', "%2F");
         // Nothing yet: 204 after the wait.

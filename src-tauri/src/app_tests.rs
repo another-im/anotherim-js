@@ -2173,6 +2173,9 @@ fn the_page(cx: &Ctx) {
     until("the page's probe", || sent().iter().any(|f| f.starts_with(r#"["probe","page""#)));
     let probe: Value = serde_json::from_str(sent().iter().find(|f| f.starts_with(r#"["probe","page""#)).unwrap()).unwrap();
     assert_eq!(probe[2][0], json!(404), "{probe}");
+    // The page reads the answer's headers across schemes: its own origin
+    // is let read, not every one (review 2026-11-08 N3).
+    assert_eq!(probe[2][1], json!("0"), "the frame's number readable by the app's page: {probe}");
     assert_eq!(probe[2][2], json!("media"), "the app's own page may record: {probe}");
     assert_eq!(probe[2][3], json!("denied"), "any other permission is left to WebKit, which refuses it: {probe}");
 

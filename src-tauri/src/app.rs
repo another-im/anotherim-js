@@ -1022,6 +1022,22 @@ fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn
     Ok(())
 }
 
+/// The backend's frame directory (video_frames.rs): `<cache>/frames`, the
+/// cache directory the backend was given, as libtacky's client makes it
+/// (tacky/xmpp/client/client.tcl, `-frame-dir`). On Android the one
+/// `store_dirs` names; elsewhere the command line's, the profile's or
+/// taco's own (profile.rs).
+fn frame_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "android")]
+    let cache = app.path().app_cache_dir().ok().map(|c| c.join(crate::args::PRODUCT_SEGMENT));
+    #[cfg(not(target_os = "android"))]
+    let cache = {
+        let _ = app;
+        crate::profile::cache_dir()
+    };
+    cache.map(|c| c.join("frames"))
+}
+
 /// How the D-Bus service file (dbus/) starts the app for a push.
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
@@ -1525,24 +1541,29 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     builder
         // The native engine's video for the page (video_frames.rs): each
         // request on a thread of its own, since it may wait for a frame.
-        .register_asynchronous_uri_scheme_protocol("tackyvideo", |_ctx, request, responder| {
+        // Only the backend's own streams, in its frame directory, are
+        // dialled; only the app's own page may read the answer (review
+        // 2026-11-08 N3).
+        .register_asynchronous_uri_scheme_protocol("tackyvideo", |ctx, request, responder| {
             let path = request.uri().path().to_owned();
             let query = request.uri().query().map(str::to_owned);
+            let origin = request.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_owned);
+            let app = ctx.app_handle().clone();
             std::thread::spawn(move || {
                 static STREAMS: std::sync::OnceLock<crate::video_frames::Streams> = std::sync::OnceLock::new();
-                let streams = STREAMS.get_or_init(Default::default);
+                let streams = STREAMS.get_or_init(|| crate::video_frames::Streams::under(frame_dir(&app)));
                 let (status, body, seq) =
                     crate::video_frames::respond(streams, &path, query.as_deref(), crate::video_frames::WAIT);
-                let response = tauri::http::Response::builder()
+                let mut response = tauri::http::Response::builder()
                     .status(status)
                     .header("Content-Type", "application/octet-stream")
                     .header("Cache-Control", "no-store")
-                    .header("Access-Control-Allow-Origin", "*")
-                    .header("Access-Control-Expose-Headers", "X-Frame-Seq")
-                    .header("X-Frame-Seq", seq.to_string())
-                    .body(body)
-                    .unwrap_or_default();
-                responder.respond(response);
+                    .header("Vary", "Origin")
+                    .header("X-Frame-Seq", seq.to_string());
+                if let Some(own) = crate::navigation::cors_origin(origin.as_deref()) {
+                    response = response.header("Access-Control-Allow-Origin", own).header("Access-Control-Expose-Headers", "X-Frame-Seq");
+                }
+                responder.respond(response.body(body).unwrap_or_default());
             });
         })
         .manage(Backend(Mutex::new(None)))
