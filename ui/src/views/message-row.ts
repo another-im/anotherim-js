@@ -18,7 +18,7 @@ import { styled, styledSpans, styledStyles, type StyledMention } from './styled.
 import './rows/location-card.js';
 import './rows/contact-card.js';
 import './rows/poll-card.js';
-import { shownPreviews } from './rows/link-card.js';
+import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
 import { rowActions } from '../state/quick-responses.js';
@@ -1695,7 +1695,6 @@ export class AimMessageRow extends LitElement {
         const shared = !!reactions && !thread && !danger;
         return html`<div
             class="row ${own ? 'row--own' : ''}"
-            style="--pull:${this.#swipe?.pull ?? 0}"
             data-testid="message"
             data-direction=${own ? 'out' : 'in'}
             data-status=${own ? deliveryStatus(m) : nothing}
@@ -1768,9 +1767,19 @@ export class AimMessageRow extends LitElement {
      */
     #linkCards(m: Message) {
         if (this.noLinkPreviews || !m.link_metadata?.length || isCard(m)) return nothing;
-        const shown = shownPreviews(messageBody(m), m.link_metadata);
+        const body = messageBody(m);
+        const list = m.link_metadata;
+        // Kept while the words and the sender's list stay the same, so each
+        // card keeps the very preview object it was given and a parent's
+        // render (a transfer's tick, a receipt) does not redraw it (review
+        // 2026-11-08 J6).
+        const kept = this.#previews;
+        const shown = kept && kept.body === body && kept.list === list ? kept.shown : shownPreviews(body, list);
+        this.#previews = { body, list, shown };
         return shown.map((p) => html`<aim-link-card .preview=${p}></aim-link-card>`);
     }
+
+    #previews: { body: string; list: Message['link_metadata']; shown: ShownPreview[] } | null = null;
 
     /** A card row's card, or null for a row drawn otherwise (its words). */
     #card(m: Message) {
@@ -2007,7 +2016,10 @@ export class AimMessageRow extends LitElement {
             }
             if (this.#swipe?.decided) {
                 sw.pull = Math.max(0, Math.min(-dx, REPLY_PULL_MAX_PX));
-                this.requestUpdate();
+                // Only the offset moves with the finger: written straight to
+                // the row, not a render of the whole bubble per pointermove
+                // (review 2026-11-08 J6).
+                this.#pullTo(sw.pull);
                 return;
             }
         }
@@ -2032,9 +2044,15 @@ export class AimMessageRow extends LitElement {
         this.#endSwipe();
     };
 
+    /** The row's swipe offset, as `--pull` on it; the CSS turns it into the transform. */
+    #pullTo(px: number) {
+        this.renderRoot?.querySelector<HTMLElement>('.row')?.style.setProperty('--pull', String(px));
+    }
+
     #endSwipe() {
         const pulled = (this.#swipe?.pull ?? 0) > 0;
         this.#swipe = null;
+        this.#pullTo(0);
         this.swiping = false;
         if (pulled) {
             this.settling = true;
