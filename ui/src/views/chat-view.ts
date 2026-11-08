@@ -9,6 +9,7 @@ import { isNotice, isService, messageAttachments, messageBody, messageCall, omem
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
+import { rowTransfers } from '../state/attachments.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
@@ -2952,7 +2953,7 @@ export class AimChatView extends LitElement {
                     data-key=${keyOf(m)}
                     data-ts=${m.timestamp}
                     .message=${m}
-                    .transfers=${this.transfers}
+                    .transfers=${this.#transfersOf(m)}
                     .direct=${transferOf(this.direct, m) ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}
                     ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
@@ -3035,6 +3036,21 @@ export class AimChatView extends LitElement {
         const jid = m.forward_from;
         if (jid === this.acc) return t('You');
         return names[jid] || jid;
+    }
+
+    /** What each row was last handed of `transfers`, by message (`rowTransfers`). */
+    #rowTransfers = new WeakMap<object, Record<string, Transfer>>();
+
+    /**
+     * A row's own files' transfers, the same record while they do not move:
+     * a tick of one download redraws its row, not the feed (review
+     * 2026-11-08, J1). The url is the row's `#urlOf`: its own, or the one a
+     * finished direct transfer named.
+     */
+    #transfersOf(m: Message): Record<string, Transfer> {
+        const files = messageAttachments(m);
+        const direct = files.length ? transferOf(this.direct, m)?.url ?? '' : '';
+        return rowTransfers(this.#rowTransfers, m, files.map((a) => a.url || direct), this.transfers);
     }
 
     /** "You" for our own words, else the name tacky resolved, else the JID. */
