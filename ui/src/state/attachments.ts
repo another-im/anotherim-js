@@ -1193,7 +1193,7 @@ export class Attachments {
         if (this.#autofetch === 'never') return false;
         if (!this.#onMetered && this.#metered()) return false;
         if (!this.#ownHost(url) && !this.#foreign) return false;
-        return from !== '' && this.#isContact(from);
+        return this.#fromContact(from);
     }
 
     /**
@@ -1201,8 +1201,9 @@ export class Attachments {
      * libtacky's `StickerRefusal` has it (the user, 2026-10-27: stickers get
      * an auto-download choice of their own; 2026-11-08: contacts only, as
      * pictures): `never` refuses all, `contacts` takes a contact's (or our
-     * own) wherever the file is -- a stranger's sticker on our own server
-     * waits for a tap too, as libtacky has refused it since 1.1.9. Whatever it says, only over https (an
+     * own, or our own server's service's: the catalogue) wherever the file
+     * is -- a stranger's sticker on our own server waits for a tap too, as
+     * libtacky has refused it since 1.1.9. Whatever it says, only over https (an
      * encrypted share by its `https://` form), and never to `localhost` or
      * an address literal of this device or the user's own network; a name
      * is judged where it resolves, by the backend.
@@ -1211,7 +1212,20 @@ export class Attachments {
         if (this.#stickers === 'never') return false;
         const https = parseAesgcmUrl(url)?.url ?? url;
         if (!/^https:\/\//i.test(https) || localHost(https)) return false;
-        return from !== '' && this.#isContact(from);
+        return this.#fromContact(from);
+    }
+
+    /**
+     * Whether `from` counts as a contact for an automatic fetch: on the
+     * roster (or ourselves, as the store's test has it), or a service of
+     * our own server (`ownService`: the sticker catalogue's pubsub service
+     * and the pack sheets it serves; the user, 2026-11-08), as libtacky's
+     * SenderIsContact has it since 1.2.2.
+     */
+    #fromContact(from: string): boolean | Promise<boolean> {
+        if (from === '') return false;
+        if (ownService(from, this.#ownDomain())) return true;
+        return this.#isContact(from);
     }
 
     /**
@@ -1431,6 +1445,20 @@ export function isOwnHost(url: string, domain: string): boolean {
     } catch {
         return false;
     }
+    return host === own || host.endsWith(`.${own}`);
+}
+
+/**
+ * Whether a JID is a service of our own server, which counts as a contact
+ * for auto-download (the user, 2026-11-08: the sticker catalogue's pubsub
+ * service and a pack sheet served from there): no localpart, no resource,
+ * and the domain the account's or a subdomain of it (`pubsub.<domain>`).
+ * Another server's service, and a user of ours not on the roster, are not.
+ */
+export function ownService(jid: string, domain: string): boolean {
+    const own = domain.trim().toLowerCase().replace(/\.$/, '');
+    const host = jid.trim().toLowerCase().replace(/\.$/, '');
+    if (!own || !host || host.includes('@') || host.includes('/')) return false;
     return host === own || host.endsWith(`.${own}`);
 }
 
