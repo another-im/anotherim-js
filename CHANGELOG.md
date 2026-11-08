@@ -8,25 +8,35 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.0-rc8 — 2026-11-08
+
+Built on libtacky 1.2.2.
+
+- Auto-download: pictures and stickers download by themselves only
+  from contacts. Settings, Chats' "Auto-download stickers" (Everyone,
+  Contacts, Never) is now one switch, "Auto-download stickers from
+  contacts", on by default; off, every sticker waits for a tap. A
+  stored Everyone (or libtacky's `anyone`) becomes Contacts when the
+  app starts. A room's member is not a contact for this, even one in
+  your contacts, so a room's pictures and stickers, and those of its
+  private messages, wait for a tap. Your own server's services count
+  as contacts: the sticker catalogue (pubsub.<your server>) and the
+  packs it serves show their stickers by themselves; another server's
+  services, and people on your server who are not your contacts, wait
+  for a tap.
 - Rooms: a destroyed room says so. "This room was destroyed" under its
-  name in the header and in the row menu, its name struck through in the
-  list, and over the composer Remove (the bookmark removed, the chat
-  closed) and, when the owner named a new room, "Go to the new room", in
-  place of Join, which would make the room again. With libtacky 1.2.2
-  a room found gone at sign-in says so too, and is not made again.
-- Your own server's services count as contacts for auto-download: the
-  sticker catalogue (pubsub.<your server>) and the packs it serves show
-  their stickers by themselves again. Another server's services, and
-  people on your server who are not your contacts, still wait for a tap.
-- Stickers and pictures download by themselves only from contacts:
-  Settings, Chats' "Auto-download stickers" (Everyone, Contacts, Never)
-  is now one switch, "Auto-download stickers from contacts", on by
-  default; off, every sticker waits for a tap. A stored Everyone (or
-  libtacky's `anyone`) is turned into Contacts when the app starts, for
-  pictures and stickers alike.
-- A room's pictures and stickers, and those of a room's private
-  message, no longer download by themselves: a room's member is not a
-  contact for this, even one in your contacts.
+  name in the header and in the row menu, its name struck through in
+  the list, and over the composer Remove (the bookmark removed, the
+  chat closed) and, when the owner named a new room, "Go to the new
+  room", in place of Join, which would make the room again. A room
+  found gone at sign-in says so too, and is not made again.
+- Chats: clicking the chat that is already open no longer reloads it.
+- From libtacky 1.2.2: auto-download from contacts only in the library
+  too (a room's occupant no contact, your server's services counted);
+  a destroyed room is no longer made again empty at sign-in; a room
+  joined while the link was down waits for it instead of giving up;
+  the room with the newest message still catches up first; a draft
+  holding a character XML cannot carry is published without it.
 
 ## 0.8.0-rc7 — 2026-11-08
 

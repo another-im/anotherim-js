@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc8" date="2026-11-08" type="development">
+      <description>
+        <p>
+          The eighth release candidate of another.im 0.8, built on libtacky
+          1.2.2. Pictures and stickers download by themselves only from
+          contacts and your own server's services; a destroyed room says
+          so and offers Remove or its new room in place of Join; the open
+          chat clicked again is not reloaded.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc7" date="2026-11-08" type="development">
       <description>
         <p>
