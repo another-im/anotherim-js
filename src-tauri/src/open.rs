@@ -60,7 +60,9 @@ pub const NOT_OPENED: &str = "not opened";
 /// (with the old binary formats, RTF, Office XML, web queries and
 /// OneNote); certificates, which install as trusted; web pages, web
 /// archives and SVG, which run script in a
-/// browser tab; disk images, which mount and may autorun.
+/// browser tab; disk images, which mount and may autorun; scripts of the
+/// interpreters a user may have installed (Tcl, Lua, AutoHotkey, AutoIt)
+/// and Windows provisioning packages.
 const NEVER_OPENED: &[&str] = &[
     // Windows
     "exe", "com", "scr", "pif", "msi", "msp", "mst", "msix", "msixbundle", "appx", "appxbundle", "appinstaller",
@@ -90,6 +92,10 @@ const NEVER_OPENED: &[&str] = &[
     // anywhere
     "jar", "jnlp", "py", "pyc", "pyo", "pyw", "pyz", "pyzw", "pl", "rb", "php", "apk", "xapk", "aab", "html", "htm", "xhtml", "xht",
     "shtml", "mht", "mhtml", "webarchive", "svg", "svgz",
+    // The interpreters a Windows or Mac user may have installed, which run
+    // a script opened (Tcl/Tk, Lua, AutoHotkey, AutoIt), and Windows
+    // provisioning packages, applied with one consent (review 2026-11-08 N2)
+    "tcl", "tk", "lua", "ahk", "au3", "ppkg",
 ];
 
 /// Whether "Open" takes a file called `name`: it has an extension, and its
@@ -515,7 +521,10 @@ mod tests {
             // bytecode, Outlook profiles, Safari archives.
             "root.cer", "ca.CRT", "a.der", "chain.p7b", "chain.p7c", "id.pfx", "id.p12", "db.accdr", "f.mam", "q.maq",
             "s.mas", "t.mat", "v.maw", "printers.printerexport", "m.vsmacros", "x.xnk", "outlook.prf", "old.pyo",
-            "share.afploc", "share.ftploc", "share.smbloc", "page.webarchive"] {
+            "share.afploc", "share.ftploc", "share.smbloc", "page.webarchive",
+            // The review of 2026-11-08 (N2): scripts of interpreters a user
+            // may have installed, and provisioning packages.
+            "notes.tcl", "ui.TK", "x.lua", "macro.ahk", "x.au3", "setup.ppkg"] {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
             let err = saved_file(file.to_str().unwrap(), &dir, &none()).unwrap_err();

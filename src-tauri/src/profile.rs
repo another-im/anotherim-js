@@ -529,6 +529,35 @@ pub fn data_dir() -> Option<PathBuf> {
     store().map(|s| s.data)
 }
 
+/// This process's backend's cache directory, as [`data_dir`] its data
+/// directory: the command line's `-cache-dir`, else the profile's, else
+/// taco's own; none on Android, whose is `app.rs`'s `store_dirs`.
+pub fn cache_dir() -> Option<PathBuf> {
+    if cfg!(target_os = "android") {
+        return None;
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    dir_for(Which::Cache, &args, current().as_deref(), Os::this(), APP_NAME, |k| std::env::var(k).ok())
+}
+
+/// This process's backend's config and data directories, and taco's own
+/// for the product (every profile's are under them): where the store and
+/// its keys are, which no file dropped on a window is read from
+/// (dropped.rs). None on Android.
+pub fn backend_dirs() -> Vec<PathBuf> {
+    if cfg!(target_os = "android") {
+        return Vec::new();
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let var = |k: &str| std::env::var(k).ok();
+    let mut dirs = Vec::new();
+    for which in [Which::Config, Which::Data] {
+        dirs.extend(dir_for(which, &args, current().as_deref(), Os::this(), APP_NAME, var));
+        dirs.extend(taco_dir(which, Os::this(), APP_NAME, var));
+    }
+    dirs
+}
+
 /// [`store_scoped_for`] this process's store: the name its keys are kept under.
 pub fn store_scoped(base: &str) -> String {
     store_scoped_for(base, store().as_ref(), current().as_deref(), Os::this())

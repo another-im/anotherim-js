@@ -19,7 +19,7 @@ import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js'
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { t } from '../i18n/index.js';
-import { Attachments } from './attachments.js';
+import { Attachments, tickSchedule } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
@@ -273,6 +273,14 @@ export class Store {
     #opening: { acc: string; jid: string; done: Promise<void> } | null = null;
     #features = new Map<string, unknown>();
     #uploadAborts = new Map<string, AbortController>();
+    /**
+     * An upload's newest progress, told at most every 100 ms (`tickSchedule`):
+     * XHR reports every 50 ms, and each one told redrew the chat (review
+     * 2026-11-08, J1). The end of the upload takes its entry out first.
+     */
+    #uploadTicks = new Batcher<string, { loaded: number; total: number }>((batch) => {
+        for (const [id, p] of batch) this.#patchUpload(id, (u) => ({ ...u, loaded: p.loaded, total: p.total || u.size }));
+    }, tickSchedule());
     /** The file behind each upload row, so a failed one can go again. */
     #uploadFiles = new Map<string, File>();
     #uploadSeq = 0;
@@ -993,8 +1001,9 @@ export class Store {
             try {
                 const up = await uploadOnly(this.api, acc, chat, file, {
                     signal: abort.signal,
-                    onProgress: ({ loaded, total }) => this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
+                    onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
                 });
+                this.#uploadTicks.delete(id);
                 this.#patchUpload(id, (u) => ({ ...u, url: up.url, loaded: u.total }));
                 detach(this.#attachments.adopt(up.url, file, up.sent), 'attachment.adopt');
                 return {
@@ -1010,6 +1019,7 @@ export class Store {
                 };
             } finally {
                 this.#uploadAborts.delete(id);
+                this.#uploadTicks.delete(id);
             }
         } catch (err) {
             if (held) this.#releaseKept(held);
@@ -1752,11 +1762,11 @@ export class Store {
             // goes on the page's row before `send_file` is called, so the
             // backend's answer is recognised however soon it comes.
             onUploaded: (url, sent) => {
+                this.#uploadTicks.delete(id);
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
                 detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt');
             },
-            onProgress: ({ loaded, total }) =>
-                this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
+            onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
         })
             .then((url) => {
                 /*
@@ -1787,7 +1797,10 @@ export class Store {
                 // it, so the row stays until they dismiss it.
                 this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             })
-            .finally(() => this.#uploadAborts.delete(id));
+            .finally(() => {
+                this.#uploadAborts.delete(id);
+                this.#uploadTicks.delete(id);
+            });
     }
 
     /**

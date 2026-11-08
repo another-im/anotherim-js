@@ -132,6 +132,12 @@ export class ChatHistory {
     #heldTicks = new Map<MsgKey, string>();
     /** This chat's own `<CatchupDone>` came since the last bracket opened (see `#onMessage`). */
     #chatDone = false;
+    /**
+     * What the catch-ups behind the newest page read again (`#refresh`)
+     * stored for this chat: the page must hold that many rows the window
+     * lacks before the rows it holds below the page may stay (`#swapIn`).
+     */
+    #freshStored = 0;
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
     #trustSoon: ReturnType<typeof setTimeout> | undefined;
     #fade: ReturnType<typeof setTimeout> | undefined;
@@ -180,6 +186,7 @@ export class ChatHistory {
         this.#unreachable = null;
         this.#heldTicks.clear();
         this.#chatDone = false;
+        this.#freshStored = 0;
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
         if (!acc || !chat) return Promise.resolve();
         // Re-fires `conn <State>`, so a window opened after the account came
@@ -222,7 +229,8 @@ export class ChatHistory {
      * chat until the page came back -- under a catch-up, as late as its end
      * (the user, 2026-10-21: "its in every chat").
      */
-    #refresh(): void {
+    #refresh(stored = 0): void {
+        this.#freshStored = Math.max(this.#freshStored, stored);
         for (const dir of ['init', 'old', 'new', 'catchup', 'fresh'] as const) this.#cancel(dir);
         this.#syncLoading();
         void this.#issue('fresh');
@@ -479,7 +487,14 @@ export class ChatHistory {
                 return;
             }
             if (jid !== '') this.#chatDone = true;
-            this.#reconcile(num(args.count));
+            // The close's count is every chat's. libtacky tells each chat
+            // it stored rows for before it (message.tcl SettleCatchup, the
+            // peek's and a short run's alike), so one never told stored
+            // none here: taking the total for this chat's read the newest
+            // page again for other chats' rows, and swapped a window paged
+            // back for hundreds of rows down to that page (review
+            // 2026-11-08 J2).
+            this.#reconcile(jid === '' ? 0 : num(args.count));
             return;
         }
 
@@ -765,7 +780,7 @@ export class ChatHistory {
         // anything reads the newest page again -- with the rows left on
         // screen until it lands.
         if (stored > 0 && this.#state.messages.length) {
-            this.#refresh();
+            this.#refresh(stored);
             return;
         }
         if (this.#inflight.has('new') || this.#inflight.has('catchup') || this.#inflight.has('fresh')) return;
@@ -828,10 +843,14 @@ export class ChatHistory {
     /**
      * The newest page read again (`#refresh`) takes the window's place in one
      * redraw. A row newer than the page stays: it landed live while the page
-     * was out. A row older than the page goes, as a row the page no longer
-     * reaches may have a gap after it; paging back brings it again. An empty
-     * page (a store with nothing, which a window with rows contradicts)
-     * leaves the window alone.
+     * was out. The rows older than the page stay when the page starts at a
+     * row the window holds and brought every row the catch-up stored for
+     * this chat: nothing new can sit among them, so a reader paged back
+     * keeps what they read (review 2026-11-08 J2). Otherwise they go, as a
+     * row the page no longer reaches may have a gap after it, or a stored
+     * row beneath it; paging back brings them again. An empty page (a store
+     * with nothing, which a window with rows contradicts) leaves the window
+     * alone.
      */
     #swapIn(page: Message[]): void {
         const rows = page.filter((m) => m && m.timestamp).sort((a, b) => a.timestamp - b.timestamp);
@@ -851,8 +870,12 @@ export class ChatHistory {
             return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
         });
         for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m))) messages.push(m);
+        const joint = was.findIndex((m) => keyOf(m) === keyOf(rows[0]!));
+        const keep = joint > 0 && fresh.length >= this.#freshStored;
+        this.#freshStored = 0;
+        if (keep) messages.unshift(...was.slice(0, joint).filter((m) => !inPage.has(keyOf(m))));
         this.#synced = top;
-        const dropped = was.length > 0 && was[0]!.timestamp < rows[0]!.timestamp;
+        const dropped = !keep && was.length > 0 && was[0]!.timestamp < rows[0]!.timestamp;
         this.#patch({ messages, atTail: true, ...(dropped ? { olderExhausted: false } : {}) }, true);
         if (fresh.length) this.#hooks.onInserted?.(fresh);
     }

@@ -771,6 +771,41 @@ describe('fetching an attachment', () => {
     });
 
     /*
+     * A burst of progress events is told as its newest one, once a batch
+     * (the review of 2026-11-08, J1): each one told is a new `transfers`
+     * record and a redraw of the chat. The start and the end are told as
+     * they come.
+     */
+    it('tells a burst of progress ticks once, with the newest numbers', async () => {
+        let tick!: (loaded: number) => void;
+        let end!: () => void;
+        answer = (x) => {
+            tick = (loaded) => x.progress(loaded, 1000);
+            end = () => x.finish(200, body('the bytes'));
+        };
+        const told: Transfer[] = [];
+        const attachments = new Attachments(await apiOn(new StubTransport()), (_u, t) => told.push(t));
+        await attachments.loadPolicy();
+        attachments.want('https://h/slow.bin', {});
+        await waitUntil(() => typeof tick === 'function');
+        tick(10);
+        for (let n = 1; n <= 50; n++) tick(n * 20);
+        await Promise.resolve();
+        await Promise.resolve();
+        // The start, then the first tick's and the burst's newest, not 51.
+        expect(told.map((t) => [t.state, t.loaded])).toEqual([
+            ['active', 0],
+            ['active', 1000],
+        ]);
+        tick(1000);
+        end();
+        await waitUntil(() => told.at(-1)?.state === 'done');
+        // The tick that the end came after is not told after it.
+        expect(told.filter((t) => t.state === 'active').length).toBeLessThanOrEqual(3);
+        expect(told.at(-1)?.state).toBe('done');
+    });
+
+    /*
      * The receiving half of `encrypts when the backend says so`: the fetch
      * goes to the https:// form (a browser cannot follow aesgcm://), and what
      * comes back is decrypted before anything sees it.
@@ -1126,9 +1161,16 @@ describe('attaching a file to a chat', () => {
             // row can be seen rather than inferred.
             let finish = () => {};
             answer = (x) => {
+                x.progress(1, 4, true);
                 x.progress(2, 4, true);
                 finish = () => x.finish(201);
             };
+            // A burst of progress is told as its newest (review 2026-11-08, J1).
+            const told: number[] = [];
+            store.subscribe((s) => {
+                const l = s.uploads[0]?.loaded ?? 0;
+                if (l && l !== told.at(-1)) told.push(l);
+            });
 
             store.sendFile([file('duck.png', 'image/png', 'quack')]);
             // The row exists from the moment the file is chosen; waiting for
@@ -1141,6 +1183,7 @@ describe('attaching a file to a chat', () => {
             // An image draws itself while it goes up, from the page's own copy.
             expect(pending!.preview).toBe('blob:up-0');
             expect(pending!.loaded).toBe(2);
+            expect(told).toEqual([2]);
 
             finish();
             await settle(() => store.state.uploads.length === 0);

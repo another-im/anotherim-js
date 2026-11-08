@@ -192,7 +192,7 @@ class RelockTest {
     assertTrue(Relock.closedForLock)
     assertTrue(Relock.held())
     assertTrue(s.bridge.deviceRelockPending())
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock', 1)"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"relock\", 1)"), s.page.calls("__anotherDeviceLocked"))
     // the screen off again before an unlock: closed once
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     quiet()
@@ -380,7 +380,7 @@ class RelockTest {
     s.bridge.lockNow()
     Shell.waitFor("the close") { closes() == 1 }
     Shell.waitFor("the drop") { !Relock.held() }
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('', 1)"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"\", 1)"), s.page.calls("__anotherDeviceLocked"))
     nextLockAsksForTheFingerprint(s, 1)
   }
 
@@ -461,7 +461,7 @@ class RelockTest {
     assertEquals("call", status)
     assertFalse(Relock.held())
     assertFalse(Relock.closedForLock)
-    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint', 2)", s.page.calls("__anotherDeviceLocked").last())
+    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"fingerprint\", 2)", s.page.calls("__anotherDeviceLocked").last())
     unlock()
     quiet()
     assertEquals(1, unlocks().size)
@@ -487,7 +487,7 @@ class RelockTest {
     assertEquals("call", status)
     assertTrue(Relock.held())
     assertTrue(Relock.closedForLock)
-    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('relock', 2)", s.page.calls("__anotherDeviceLocked").last())
+    assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"relock\", 2)", s.page.calls("__anotherDeviceLocked").last())
     unlock()
     Shell.waitFor("the second reopen") { unlocks().size == 2 }
     assertEquals("unlocked", status)
@@ -503,7 +503,7 @@ class RelockTest {
     DeviceLock.opened(app)
     Shell.waitFor("the close") { closes() == 1 }
     assertEquals("call", status)
-    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked('fingerprint', 1)"), s.page.calls("__anotherDeviceLocked"))
+    assertEquals(listOf("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"fingerprint\", 1)"), s.page.calls("__anotherDeviceLocked"))
     // in sight and unlocked, an open closes nothing
     keyguard.setKeyguardLocked(false)
     FakeAndroidKeyStore.deviceLocked = false
@@ -710,7 +710,7 @@ class RelockTest {
         Shell.idle()
         s.page.calls("__anotherDeviceLocked").size == 1
       }
-      assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('', 1)", s.page.calls("__anotherDeviceLocked").last())
+      assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"\", 1)", s.page.calls("__anotherDeviceLocked").last())
       s.bridge.deviceLockFlushed(1)
       Shell.waitFor("the first close") { closes() == 1 }
       status = "unlocked"
@@ -719,7 +719,7 @@ class RelockTest {
         Shell.idle()
         s.page.calls("__anotherDeviceLocked").size == 2
       }
-      assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked('', 2)", s.page.calls("__anotherDeviceLocked").last())
+      assertEquals("window.__anotherDeviceLocked && window.__anotherDeviceLocked(\"\", 2)", s.page.calls("__anotherDeviceLocked").last())
       // the first close's answer, late
       s.bridge.deviceLockFlushed(1)
       Thread.sleep(150)

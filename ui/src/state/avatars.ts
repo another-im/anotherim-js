@@ -21,7 +21,14 @@ type Listener = (changed?: (acc: string, jid: string) => boolean) => void;
  * The bytes are content-addressed by hash, so they are fetched once per hash
  * and kept as a `data:` URL. Not a `blob:` URL: the desktop shell's WebKitGTK
  * and the page's CSP both take `data:` without ceremony, and an avatar is a
- * few kilobytes that live as long as the page does.
+ * few kilobytes.
+ *
+ * The bytes kept are bounded (review 2026-11-08 J4): at most CACHE_CHARS of
+ * data URLs, the picture drawn least recently going first. A long session
+ * scrolling a gateway's thousands of contacts kept every picture it ever
+ * drew. A picture gone from the cache is fetched again by the next `src`
+ * that wants it, from the backend's own store, and the rows on screen are
+ * the ones drawn last, so they keep theirs.
  *
  * `visible` is never withdrawn, for the reason the Qt side gives: a mark left
  * standing only means tacky keeps that JID's avatar current.
@@ -30,8 +37,19 @@ export class Avatars {
     #api: TackyApi;
     /** "acc\njid" -> hash */
     #hash = new Map<string, string>();
-    /** hash -> data URL, or a promise while the bytes are on their way */
+    /** hash -> data URL, or a promise while the bytes are on their way; least recently drawn first */
     #bytes = new Map<string, string | Promise<string>>();
+    /** The characters of the data URLs in `#bytes` (the promises count none). */
+    #chars = 0;
+    /** The hash `#bytes` holds last, so a repaint of one picture costs no reordering. */
+    #lastBytes = '';
+    #cacheChars: number;
+    /**
+     * The hashes the bound pushed out of `#bytes`, which `src` fetches again;
+     * not one whose fetch failed or came back empty, which would be asked for
+     * at every draw. A short hash string per picture pushed out.
+     */
+    #evicted = new Set<string>();
     #visible = new Set<string>();
     #listeners = new Set<Listener>();
     /**
@@ -43,8 +61,9 @@ export class Avatars {
     /** The key `#drawn` holds last, so a repaint of one picture costs no reordering. */
     #lastDrawn = '';
 
-    constructor(backend: Backend, api: TackyApi) {
+    constructor(backend: Backend, api: TackyApi, cacheChars = CACHE_CHARS) {
         this.#api = api;
+        this.#cacheChars = cacheChars;
         backend.on('avatar', 'Update', (args) => {
             const a = args as { acc?: string; jid?: string; hash?: string };
             if (!a.jid) return;
@@ -73,9 +92,50 @@ export class Avatars {
         const hash = this.#hash.get(k);
         if (!hash) return '';
         const got = this.#bytes.get(hash);
+        if (got === undefined) {
+            // Pushed out of the cache: ask again, once.
+            if (this.#evicted.delete(hash)) void this.#fetch(acc, hash);
+            return '';
+        }
         if (typeof got !== 'string') return '';
+        this.#touch(hash, got);
         this.#noteDrawn(k, hash);
         return got;
+    }
+
+    /** `hash` the most recently drawn of the cache. */
+    #touch(hash: string, url: string): void {
+        if (this.#lastBytes === hash) return;
+        this.#bytes.delete(hash);
+        this.#bytes.set(hash, url);
+        this.#lastBytes = hash;
+    }
+
+    /** Keep `url` as `hash`'s, the most recent, and forget the least recently drawn past CACHE_CHARS. */
+    #put(hash: string, url: string): void {
+        const old = this.#bytes.get(hash);
+        if (typeof old === 'string') this.#chars -= old.length;
+        this.#bytes.delete(hash);
+        this.#bytes.set(hash, url);
+        this.#evicted.delete(hash);
+        this.#lastBytes = hash;
+        this.#chars += url.length;
+        for (const [h, v] of this.#bytes) {
+            if (this.#chars <= this.#cacheChars) break;
+            // The one just kept stays, even alone over the bound: dropping it
+            // would only fetch it again at the next draw.
+            if (h === hash || typeof v !== 'string') continue;
+            this.#bytes.delete(h);
+            this.#chars -= v.length;
+            this.#evicted.add(h);
+        }
+    }
+
+    #drop(hash: string): void {
+        const old = this.#bytes.get(hash);
+        if (typeof old === 'string') this.#chars -= old.length;
+        this.#bytes.delete(hash);
+        if (this.#lastBytes === hash) this.#lastBytes = '';
     }
 
     #noteDrawn(k: string, hash: string): void {
@@ -123,7 +183,7 @@ export class Avatars {
             const url = kept.bytes[hash];
             if (this.#hash.has(k) || !url) continue;
             this.#hash.set(k, hash);
-            if (!this.#bytes.has(hash)) this.#bytes.set(hash, url);
+            if (!this.#bytes.has(hash)) this.#put(hash, url);
             any = true;
         }
         if (any) this.#changed(() => true);
@@ -169,10 +229,10 @@ export class Avatars {
             const url = await pending;
             // "" means the avatar went away mid-fetch, and the <Update> saying
             // so is already on its way; do not cache the absence by hash.
-            if (url) this.#bytes.set(hash, url);
-            else this.#bytes.delete(hash);
+            if (url) this.#put(hash, url);
+            else this.#drop(hash);
         } catch {
-            this.#bytes.delete(hash);
+            this.#drop(hash);
         }
         // Every JID showing this hash, not only the one that asked: two
         // rooms' bookmarks, a contact and their secret chat.
@@ -198,6 +258,13 @@ export class Avatars {
         }
     }
 }
+
+/**
+ * The most characters of data URLs the page keeps (review 2026-11-08 J4):
+ * a few hundred pictures at the 5-50 KB tacky's avatars weigh, base64 as
+ * one-byte characters, well over a screen's worth and a chat's senders.
+ */
+export const CACHE_CHARS = 8 * 1024 * 1024;
 
 /** The most pictures remembered as drawn (`keep`): a few screens of rows, the chat's senders. */
 export const KEEP_DRAWN = 200;

@@ -14,6 +14,7 @@ import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, AUTOFETCH_METERED, AUTOFET
 import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
+import { batchSchedule, Coalesced, frameTimer, type Schedule, steadyTimer } from './batch.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -1427,8 +1428,75 @@ export class Attachments {
         if (old?.src && old.src !== t.src) URL.revokeObjectURL(old.src);
         if (old?.poster && old.poster !== t.poster) URL.revokeObjectURL(old.poster);
         this.#state.set(url, t);
+        /*
+         * A progress tick -- active before and after -- is told at most
+         * every `TICK_MS`, with the newest numbers: a download reports a
+         * few times a second, XHR every 50 ms, several files at once in a
+         * catch-up, and each one told is a new `transfers` record and a
+         * redraw of the chat (the review of 2026-11-08, J1). Anything else -- the start, done, failed, idle
+         * -- is told at once, and stands in for a tick still waiting.
+         */
+        if (old?.state === 'active' && t.state === 'active') {
+            this.#ticks.add(url);
+            this.#tickRun.request();
+            return;
+        }
+        this.#ticks.delete(url);
         this.#onChange(url, t);
     }
+
+    /** The urls whose newest progress tick is still to be told (`#set`). */
+    #ticks = new Set<string>();
+    #tickRun = new Coalesced(
+        () => {
+            const urls = [...this.#ticks];
+            this.#ticks.clear();
+            for (const url of urls) {
+                const t = this.#state.get(url);
+                if (t?.state === 'active') this.#onChange(url, t);
+            }
+        },
+        tickSchedule(),
+    );
+}
+
+/** How often a running transfer's progress is told at most: ten times a second. */
+const TICK_MS = 100;
+
+/**
+ * What progress ticks are told on (`#set` here, the store's uploads): in
+ * the app a lane of its own, every file's newest numbers in one run at most
+ * every `TICK_MS`; under test the schedule in force, as it is.
+ */
+export function tickSchedule(): Schedule {
+    return batchSchedule() === frameTimer ? steadyTimer(TICK_MS) : batchSchedule();
+}
+
+const NO_TRANSFERS: Record<string, Transfer> = Object.freeze({}) as Record<string, Transfer>;
+
+/**
+ * What one message row is handed of the chat's `transfers`: the entries
+ * for its own `urls`, as the same record for as long as those entries are
+ * the same objects, so another file's progress is no changed property on
+ * this row and it does not draw again (the review of 2026-11-08, J1). A row
+ * with no file, or none of whose files has a transfer, gets one shared
+ * empty record. `seen` holds the last record per row, by `key` (its
+ * message object, so it goes with the message).
+ */
+export function rowTransfers(
+    seen: WeakMap<object, Record<string, Transfer>>,
+    key: object,
+    urls: readonly string[],
+    all: Record<string, Transfer>,
+): Record<string, Transfer> {
+    const own = urls.length < 2 ? urls.filter((u) => u && all[u]) : [...new Set(urls)].filter((u) => u && all[u]);
+    if (own.length === 0) return NO_TRANSFERS;
+    const prev = seen.get(key);
+    if (prev && Object.keys(prev).length === own.length && own.every((u) => prev[u] === all[u])) return prev;
+    const mine: Record<string, Transfer> = {};
+    for (const u of own) mine[u] = all[u]!;
+    seen.set(key, mine);
+    return mine;
 }
 
 /**

@@ -223,8 +223,10 @@ describe('ChatHistory live events', () => {
         transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 400 });
         const before = transport.calls('message', 'history').length;
         // The reconnect's sync stores the replies the server held, under
-        // their archive stamps, beneath our row.
+        // their archive stamps, beneath our row, and tells this chat so
+        // before the account's close.
         transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 2 });
         transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 2 });
         const calls = transport.calls('message', 'history');
         expect(calls).toHaveLength(before + 1);
@@ -254,11 +256,12 @@ describe('ChatHistory live events', () => {
         // A row that lands live while the page is out stays too.
         transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 600, message: row(600) as unknown as JsonValue });
         expect(ts(history)).toEqual([100, 200, 300, 400, 600]);
-        // The newest page has what the sync stored beneath our rows; the
-        // rows above it (100) could have a gap after them, so they go.
+        // The newest page has both rows the sync stored, beneath our rows,
+        // and starts at a row the window holds: the row below it (100)
+        // stays, nothing can sit between it and the page.
         transport.answer('message', 'history', json([row(200), row(300), row(350), row(380), row(400)]));
         await flush();
-        expect(ts(history)).toEqual([200, 300, 350, 380, 400, 600]);
+        expect(ts(history)).toEqual([100, 200, 300, 350, 380, 400, 600]);
         expect(history.state.atTail).toBe(true);
         expect(history.state.olderExhausted).toBe(false);
         // The rows that window holds were read from the store: the next
@@ -294,6 +297,7 @@ describe('ChatHistory live events', () => {
     it('keeps the window when the page read again after a sync fails, and reads it again on reconnect', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 1 });
         transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 1 });
         const n = transport.calls('message', 'history').length;
         transport.fail('message', 'history', 'storage busy');
@@ -333,7 +337,8 @@ describe('ChatHistory live events', () => {
         expect(init).not.toHaveProperty('before');
         transport.answer('message', 'history', json([row(300), row(400), row(900)]));
         await flush();
-        expect(ts(history)).toEqual([300, 400, 900]);
+        // The page starts at 300, which the window holds: the rows below it stay.
+        expect(ts(history)).toEqual([100, 200, 300, 400, 900]);
         expect(history.state.atTail).toBe(true);
         transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 1000 });
         transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
@@ -341,7 +346,72 @@ describe('ChatHistory live events', () => {
         expect(transport.calls('message', 'history')[3]![0]).toMatchObject({ after: 900, tag: `${CHAT}/catchup` });
         transport.answer('message', 'history', json([row(950), row(1000)]));
         await flush();
-        expect(ts(history)).toEqual([300, 400, 900, 950, 1000]);
+        expect(ts(history)).toEqual([100, 200, 300, 400, 900, 950, 1000]);
+    });
+
+    // Review 2026-11-08 J2: a reader paged back hundreds of rows lost them
+    // to every reconnect whose catch-up stored a row for any chat.
+    async function pagedBack() {
+        const page1 = Array.from({ length: 5 }, (_, i) => row(1000 + i * 100));
+        const opened_ = await opened(false, page1);
+        const { transport, history } = opened_;
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 1400 });
+        history.loadOlder();
+        transport.answer('message', 'history', json([row(500), row(600), row(700), row(800), row(900)]));
+        await flush();
+        history.loadOlder();
+        transport.answer('message', 'history', json([]));
+        await flush();
+        expect(ts(history)).toEqual([500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400]);
+        expect(history.state.olderExhausted).toBe(true);
+        expect(history.state.atTail).toBe(true);
+        return opened_;
+    }
+
+    it("leaves a paged-back window alone when the account's catch-up stored rows only for other chats", async () => {
+        const { transport, history } = await pagedBack();
+        const before = transport.calls('message', 'history').length;
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: 'other@another.im', count: 7 });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 7 });
+        // Nothing read again: the tail is where the window ends.
+        expect(transport.calls('message', 'history')).toHaveLength(before);
+        expect(ts(history)).toEqual([500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400]);
+        expect(history.state.olderExhausted).toBe(true);
+    });
+
+    it('keeps the rows a reader paged back to when the page read again holds all this chat stored', async () => {
+        const { transport, history } = await pagedBack();
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 2 });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 9 });
+        expect(transport.calls('message', 'history').at(-1)![0]).not.toHaveProperty('before');
+        transport.answer('message', 'history', json([row(1100), row(1200), row(1300), row(1350), row(1400), row(1500)]));
+        await flush();
+        expect(ts(history)).toEqual([500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1350, 1400, 1500]);
+        expect(history.state.olderExhausted).toBe(true);
+        expect(history.state.atTail).toBe(true);
+    });
+
+    it('drops the rows below the page read again when a stored row may sit beneath it', async () => {
+        const { transport, history } = await pagedBack();
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        // Three stored, two on the page: the third is older than the page.
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 3 });
+        transport.answer('message', 'history', json([row(1100), row(1200), row(1300), row(1350), row(1400), row(1500)]));
+        await flush();
+        expect(ts(history)).toEqual([1100, 1200, 1300, 1350, 1400, 1500]);
+        expect(history.state.olderExhausted).toBe(false);
+    });
+
+    it('drops the rows below the page read again when the page does not reach them', async () => {
+        const { transport, history } = await pagedBack();
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 2 });
+        transport.answer('message', 'history', json([row(1450), row(1500)]));
+        await flush();
+        expect(ts(history)).toEqual([1450, 1500]);
+        expect(history.state.olderExhausted).toBe(false);
     });
 
     it('ignores the account-wide bracket in a room', async () => {

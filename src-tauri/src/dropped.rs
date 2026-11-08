@@ -32,9 +32,21 @@
 //! notes the files it gives (`portal_offered`); a drop on that window then
 //! takes those in place of the host's (`through_portal`).
 //!
+//! A drag that starts in the page itself is no file drop (review
+//! 2026-11-08 N1): GTK hands the view's drag destination every drag over
+//! it, its own included, and WebKit offers as `text/uri-list` whatever the
+//! page put in its `dataTransfer`, so a page with script in it could drag
+//! `file:///home/ann/.ssh/id_ed25519` over itself and read the file back
+//! as one dropped. `app.rs`'s `own_drags` tells a drag whose source is a
+//! widget of this process (`own_drag`); a drop of it notes nothing
+//! (`own_drag_ends`). And whatever the drag, nothing under the user's
+//! `.ssh` or `.gnupg`, the app's own directories or the backend's store
+//! is noted (`refuse_under`).
+//!
 //! Plain `std`, tested alone under `make test-shell`.
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -65,9 +77,57 @@ struct Offer {
 pub struct Dropped {
     noted: Mutex<Vec<Entry>>,
     portal: Mutex<Vec<Offer>>,
+    /// The windows whose drag now over them started in this process.
+    own: Mutex<HashSet<String>>,
+    /// Directories no drop is read from, as given and as resolved.
+    refused: Mutex<Vec<PathBuf>>,
+}
+
+/// The directories no dropped file is read from: the user's `.ssh` and
+/// `.gnupg` under `home`, and `own` (the app's and the backend's).
+pub fn sensitive_dirs(home: Option<&Path>, own: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = home.into_iter().flat_map(|h| [h.join(".ssh"), h.join(".gnupg")]).collect();
+    dirs.extend(own);
+    dirs
 }
 
 impl Dropped {
+    /// What a motion or drop of a drag over `window` tells: whether its
+    /// source is a widget of this process, the page's own drag.
+    pub fn own_drag(&self, window: &str, own: bool) {
+        let mut set = self.own.lock().unwrap_or_else(|e| e.into_inner());
+        if own {
+            set.insert(window.to_owned());
+        } else {
+            set.remove(window);
+        }
+    }
+
+    /// A drop on `window`: whether its drag was the page's own, which then
+    /// notes nothing; forgotten either way.
+    pub fn own_drag_ends(&self, window: &str) -> bool {
+        self.own.lock().unwrap_or_else(|e| e.into_inner()).remove(window)
+    }
+
+    /// No file under any of `dirs` is noted from now on (a link to one
+    /// neither): each kept as given and as the file system resolves it.
+    pub fn refuse_under(&self, dirs: Vec<PathBuf>) {
+        let mut refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
+        for dir in dirs {
+            if let Ok(real) = dir.canonicalize() {
+                refused.push(real);
+            }
+            refused.push(dir);
+        }
+    }
+
+    /// Whether `path` is under a refused directory, as named or resolved.
+    fn refused(&self, path: &Path) -> bool {
+        let refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
+        let real = path.canonicalize().ok();
+        refused.iter().any(|d| path.starts_with(d) || real.as_ref().is_some_and(|r| r.starts_with(d)))
+    }
+
     /// Whether the files of the transfer `key` are held for `window` (given
     /// within `KEEP`): the same drag back over the window after it left,
     /// whose key the portal would not trade a second time, since it stops a
@@ -109,14 +169,15 @@ impl Dropped {
 
     /// Note the files of a drop on `window` at `now`; the paths noted, in
     /// the drop's order, as the page is to name them. A folder, a link to
-    /// nothing, a relative path or one that is not UTF-8 is left out.
+    /// nothing, a relative path, one that is not UTF-8 or one under a
+    /// refused directory (`refuse_under`) is left out.
     pub fn note(&self, window: &str, paths: &[PathBuf], now: Instant) -> Vec<String> {
         let mut entries = self.noted.lock().unwrap_or_else(|e| e.into_inner());
         entries.retain(|e| now.duration_since(e.at) < KEEP);
         let mut noted = Vec::new();
         for path in paths {
             let Some(text) = path.to_str() else { continue };
-            if !path.is_absolute() || !path.is_file() || noted.iter().any(|n| n == text) {
+            if !path.is_absolute() || !path.is_file() || noted.iter().any(|n| n == text) || self.refused(path) {
                 continue;
             }
             entries.retain(|e| !(e.window == window && e.path == *path));
@@ -341,6 +402,60 @@ mod tests {
         ask.leave();
         ask.leave();
         assert!(ask.motion(), "and so does the third");
+    }
+
+    #[test]
+    fn a_drag_the_page_started_itself_notes_nothing() {
+        let set = Dropped::default();
+        // A motion of the page's own drag over the window, then its drop.
+        set.own_drag("main", true);
+        assert!(!set.own_drag_ends("main-2"), "another window's drop is not this drag's");
+        assert!(set.own_drag_ends("main"));
+        // Forgotten once dropped: the next drop, from outside, is a drop.
+        assert!(!set.own_drag_ends("main"));
+        // An outside drag's motion after an own one that left without a drop.
+        set.own_drag("main", true);
+        set.own_drag("main", false);
+        assert!(!set.own_drag_ends("main"));
+        let poisoned = Dropped::default();
+        poison(&poisoned.own);
+        poisoned.own_drag("main", true);
+        assert!(poisoned.own_drag_ends("main"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_under_the_keys_or_the_apps_own_directories_is_noted() {
+        let (dir, file, _) = desktop("refused");
+        let home = dir.join("home");
+        let ssh = home.join(".ssh");
+        let gpg = home.join(".gnupg");
+        let store = dir.join("store");
+        for d in [&ssh, &gpg, &store] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let key = ssh.join("id_ed25519");
+        let ring = gpg.join("secring.gpg");
+        let db = store.join("accounts.db");
+        for f in [&key, &ring, &db] {
+            std::fs::write(f, b"secret").unwrap();
+        }
+        // A link from the desktop to the key, and a walk into the store.
+        let link = dir.join("innocent.pdf");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&key, &link).unwrap();
+        let walk = dir.join("sub").join("..").join("store").join("accounts.db");
+        let dirs = sensitive_dirs(Some(&home), [store.clone()]);
+        assert_eq!(dirs, vec![ssh.clone(), gpg.clone(), store.clone()]);
+        let set = Dropped::default();
+        set.refuse_under(dirs);
+        let now = Instant::now();
+        let noted = set.note("main", &[key.clone(), ring.clone(), db.clone(), link.clone(), walk, file.clone()], now);
+        assert_eq!(noted, vec![file.to_str().unwrap().to_owned()], "only the file on the desktop");
+        assert!(set.take("main", key.to_str().unwrap(), now).is_err());
+        // Without the refusal the same key would have been noted.
+        assert_eq!(Dropped::default().note("main", std::slice::from_ref(&key), now).len(), 1);
+        assert!(sensitive_dirs(None, []).is_empty());
     }
 
     #[test]

@@ -41,6 +41,19 @@ pub fn may_load(uri: &str) -> bool {
     }
 }
 
+/// The `Access-Control-Allow-Origin` the shell's own schemes answer a
+/// request with (`app.rs`'s `tackyvideo`): the request's `Origin` when it
+/// is one of the app's own, so the page (`tauri://localhost`, another
+/// scheme than `tackyvideo://localhost`, or `http://tauri.localhost` beside
+/// `http://tackyvideo.localhost`) may read the answer and its headers;
+/// nothing for any other origin, and nothing for a request without one,
+/// which no browser makes across origins (review 2026-11-08 N3, in place
+/// of `*`).
+pub fn cors_origin(origin: Option<&str>) -> Option<&str> {
+    let origin = origin?;
+    OWN_ORIGINS.iter().any(|own| origin.eq_ignore_ascii_case(own)).then_some(origin)
+}
+
 /// `scheme://authority` of a URI, without the path, query or fragment.
 fn origin(uri: &str) -> Option<&str> {
     let at = uri.find("://")?;
@@ -52,6 +65,17 @@ fn origin(uri: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_apps_own_origin_may_read_the_shells_schemes() {
+        assert_eq!(cors_origin(Some("tauri://localhost")), Some("tauri://localhost"));
+        assert_eq!(cors_origin(Some("http://tauri.localhost")), Some("http://tauri.localhost"));
+        assert_eq!(cors_origin(Some("https://tauri.localhost")), Some("https://tauri.localhost"));
+        for other in ["null", "", "https://example.org", "tauri://localhost.example.org", "http://tauri.localhost:8080", "tackyvideo://localhost", "file://"] {
+            assert_eq!(cors_origin(Some(other)), None, "{other}");
+        }
+        assert_eq!(cors_origin(None), None);
+    }
 
     #[test]
     fn the_apps_own_pages_load() {

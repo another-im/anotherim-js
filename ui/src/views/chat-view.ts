@@ -9,6 +9,7 @@ import { isNotice, isService, messageAttachments, messageBody, messageCall, omem
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
+import { rowTransfers } from '../state/attachments.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
@@ -1136,7 +1137,7 @@ export class AimChatView extends LitElement {
     #wasAtTail = true;
 
     /** The row at the top of the viewport before this update, and how far down it sat. */
-    #anchor: { key: string; offset: number } | null = null;
+    #anchor: { key: string; ts: number; offset: number } | null = null;
 
     /** The chat the last render drew, so a switch can jump rather than glide. */
     #drawnJid = '';
@@ -2116,7 +2117,11 @@ export class AimChatView extends LitElement {
             // the bottom, not to the row that was at the top.
             el.scrollTop = el.scrollHeight;
         } else if (this.#anchor) {
-            const row = el.querySelector<HTMLElement>(`[data-key="${this.#anchor.key}"]`);
+            // The row at the top went (a window read again, a retraction
+            // from the store): the nearest row by time takes its place, so
+            // the reader is not left wherever the shrunk content clamps
+            // `scrollTop` (review 2026-11-08 J2).
+            const row = el.querySelector<HTMLElement>(`[data-key="${this.#anchor.key}"]`) ?? nearestRow(el, this.#anchor.ts);
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
         }
         this.#onScroll();
@@ -2952,7 +2957,7 @@ export class AimChatView extends LitElement {
                     data-key=${keyOf(m)}
                     data-ts=${m.timestamp}
                     .message=${m}
-                    .transfers=${this.transfers}
+                    .transfers=${this.#transfersOf(m)}
                     .direct=${transferOf(this.direct, m) ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}
                     ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
@@ -3035,6 +3040,21 @@ export class AimChatView extends LitElement {
         const jid = m.forward_from;
         if (jid === this.acc) return t('You');
         return names[jid] || jid;
+    }
+
+    /** What each row was last handed of `transfers`, by message (`rowTransfers`). */
+    #rowTransfers = new WeakMap<object, Record<string, Transfer>>();
+
+    /**
+     * A row's own files' transfers, the same record while they do not move:
+     * a tick of one download redraws its row, not the feed (review
+     * 2026-11-08, J1). The url is the row's `#urlOf`: its own, or the one a
+     * finished direct transfer named.
+     */
+    #transfersOf(m: Message): Record<string, Transfer> {
+        const files = messageAttachments(m);
+        const direct = files.length ? transferOf(this.direct, m)?.url ?? '' : '';
+        return rowTransfers(this.#rowTransfers, m, files.map((a) => a.url || direct), this.transfers);
     }
 
     /** "You" for our own words, else the name tacky resolved, else the JID. */
@@ -4779,7 +4799,7 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
  * feed held to the bottom -- and a catch-up redraws the feed it is
  * growing time after time.
  */
-function topRow(el: HTMLElement): { key: string; offset: number } | null {
+function topRow(el: HTMLElement): { key: string; ts: number; offset: number } | null {
     const top = el.scrollTop;
     const rows = el.querySelectorAll<HTMLElement>('[data-key]');
     let lo = 0;
@@ -4791,7 +4811,15 @@ function topRow(el: HTMLElement): { key: string; offset: number } | null {
         else lo = mid + 1;
     }
     const row = rows[lo];
-    return row ? { key: row.dataset.key ?? '', offset: row.offsetTop - top } : null;
+    return row ? { key: row.dataset.key ?? '', ts: Number(row.dataset.ts) || 0, offset: row.offsetTop - top } : null;
+}
+
+/** The first row drawn at or after `ts`, else the newest; null for a stamp no row carries. */
+function nearestRow(el: HTMLElement, ts: number): HTMLElement | null {
+    if (!ts) return null;
+    const rows = el.querySelectorAll<HTMLElement>('[data-key][data-ts]');
+    for (const row of rows) if (Number(row.dataset.ts) >= ts) return row;
+    return rows[rows.length - 1] ?? null;
 }
 
 /**

@@ -370,6 +370,9 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         no_pinch_zoom(window);
         no_native_menu(window);
         no_empty_paste(window);
+        if crate::files::NATIVE_DROPS {
+            own_drags(window);
+        }
         if crate::files::NATIVE_DROPS && in_flatpak() {
             portal_drops(window);
         }
@@ -621,6 +624,35 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
 /// (app_tests.rs, `portal_drop`; broadway's drags list no targets).
 #[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "android")))]
 pub(crate) static PORTAL_ASKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// A drag that starts in the page itself is no file drop (review
+/// 2026-11-08 N1). GTK hands the view's drag destination every drag over
+/// it, its own included, and WebKitGTK offers as `text/uri-list` whatever
+/// the page set in its `dataTransfer`, which wry reads as dropped paths; so
+/// a page with script in it could name any file and read it back with
+/// `file_dropped`. At each motion the drag's source is looked at: a widget
+/// of this process (gtk_drag_get_source_widget) is the page's own drag, and
+/// `files.rs`'s drop notes nothing for it (`Dropped::own_drag`); a drag
+/// from another program has no source widget here. Every drop comes after
+/// motions of its own drag (wry drops only the paths WebKit asked for
+/// during them), and each motion says again whose drag it is.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn own_drags(window: &tauri::WebviewWindow) {
+    use tauri::Manager;
+    let label = window.label().to_owned();
+    let app = window.app_handle().clone();
+    let done = window.with_webview(move |wv| {
+        use gtk::prelude::*;
+        let view = wv.inner();
+        view.connect_drag_motion(move |_, drag, _, _, _| {
+            app.state::<crate::dropped::Dropped>().own_drag(&label, drag.drag_get_source_widget().is_some());
+            false
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: a drag started in the page could not be told from a file drop, the webview was not reached: {err}");
+    }
+}
 
 /// Files dragged into the Flatpak from outside it come through the document
 /// portal (the user, 2026-10-21, Fedora 44, GNOME on Wayland, files from
@@ -1020,6 +1052,22 @@ pub(crate) fn headless_args(app_data: &std::path::Path, app_cache: &std::path::P
 #[cfg(not(target_os = "android"))]
 fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
+}
+
+/// The backend's frame directory (video_frames.rs): `<cache>/frames`, the
+/// cache directory the backend was given, as libtacky's client makes it
+/// (tacky/xmpp/client/client.tcl, `-frame-dir`). On Android the one
+/// `store_dirs` names; elsewhere the command line's, the profile's or
+/// taco's own (profile.rs).
+fn frame_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "android")]
+    let cache = app.path().app_cache_dir().ok().map(|c| c.join(crate::args::PRODUCT_SEGMENT));
+    #[cfg(not(target_os = "android"))]
+    let cache = {
+        let _ = app;
+        crate::profile::cache_dir()
+    };
+    cache.map(|c| c.join("frames"))
 }
 
 /// How the D-Bus service file (dbus/) starts the app for a push.
@@ -1525,24 +1573,29 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     builder
         // The native engine's video for the page (video_frames.rs): each
         // request on a thread of its own, since it may wait for a frame.
-        .register_asynchronous_uri_scheme_protocol("tackyvideo", |_ctx, request, responder| {
+        // Only the backend's own streams, in its frame directory, are
+        // dialled; only the app's own page may read the answer (review
+        // 2026-11-08 N3).
+        .register_asynchronous_uri_scheme_protocol("tackyvideo", |ctx, request, responder| {
             let path = request.uri().path().to_owned();
             let query = request.uri().query().map(str::to_owned);
+            let origin = request.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_owned);
+            let app = ctx.app_handle().clone();
             std::thread::spawn(move || {
                 static STREAMS: std::sync::OnceLock<crate::video_frames::Streams> = std::sync::OnceLock::new();
-                let streams = STREAMS.get_or_init(Default::default);
+                let streams = STREAMS.get_or_init(|| crate::video_frames::Streams::under(frame_dir(&app)));
                 let (status, body, seq) =
                     crate::video_frames::respond(streams, &path, query.as_deref(), crate::video_frames::WAIT);
-                let response = tauri::http::Response::builder()
+                let mut response = tauri::http::Response::builder()
                     .status(status)
                     .header("Content-Type", "application/octet-stream")
                     .header("Cache-Control", "no-store")
-                    .header("Access-Control-Allow-Origin", "*")
-                    .header("Access-Control-Expose-Headers", "X-Frame-Seq")
-                    .header("X-Frame-Seq", seq.to_string())
-                    .body(body)
-                    .unwrap_or_default();
-                responder.respond(response);
+                    .header("Vary", "Origin")
+                    .header("X-Frame-Seq", seq.to_string());
+                if let Some(own) = crate::navigation::cors_origin(origin.as_deref()) {
+                    response = response.header("Access-Control-Allow-Origin", own).header("Access-Control-Expose-Headers", "X-Frame-Seq");
+                }
+                responder.respond(response.body(body).unwrap_or_default());
             });
         })
         .manage(Backend(Mutex::new(None)))
@@ -1588,6 +1641,14 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
+            // No file dropped on a window is read from the user's keys or
+            // the app's own store (dropped.rs, review 2026-11-08 N1).
+            if crate::files::NATIVE_DROPS {
+                let paths = app.path();
+                let own = [paths.app_config_dir(), paths.app_data_dir(), paths.app_local_data_dir()].into_iter().filter_map(Result::ok).chain(crate::profile::backend_dirs());
+                let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+                app.state::<crate::dropped::Dropped>().refuse_under(crate::dropped::sensitive_dirs(home.as_deref(), own));
+            }
             // Started for a link (`anotherim xmpp:...`): the page takes it once up.
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
