@@ -42,6 +42,27 @@ describe('pins and closed chats', () => {
         await expect(rig.refused('chatlist', 'pin', { acc, jid: 'x@y' })).resolves.toBe('no such chat: x@y');
     });
 
+    it('moves a pinned chat up, down and to the clamped ends, re-emitting the rows whose place changed, and refuses one not pinned', async () => {
+        await rig.call('chatlist', 'pin', { acc, jid: PAVEL });
+        await rig.call('chatlist', 'pin', { acc, jid: NADIA });
+        await rig.call('chatlist', 'pin', { acc, jid: ROOM });
+        const before = items().length;
+        await expect(rig.call('chatlist', 'move', { acc, jid: ROOM, place: 1 })).resolves.toEqual([ROOM, PAVEL, NADIA]);
+        expect(items().slice(before).map((i) => [i.jid, i.pinned]).sort()).toEqual([
+            [NADIA, 3],
+            [PAVEL, 2],
+            [ROOM, 1],
+        ]);
+        await expect(rig.call('chatlist', 'move', { acc, jid: ROOM, place: 9 })).resolves.toEqual([PAVEL, NADIA, ROOM]);
+        await expect(rig.call('chatlist', 'move', { acc, jid: NADIA, place: 0 })).resolves.toEqual([NADIA, PAVEL, ROOM]);
+        const still = items().length;
+        await expect(rig.call('chatlist', 'move', { acc, jid: NADIA, place: 1 })).resolves.toEqual([NADIA, PAVEL, ROOM]);
+        expect(items()).toHaveLength(still);
+        await rig.call('chatlist', 'unpin', { acc, jid: PAVEL });
+        await expect(rig.refused('chatlist', 'move', { acc, jid: PAVEL, place: 1 })).resolves.toBe(`not pinned: ${PAVEL}`);
+        await expect(rig.refused('chatlist', 'move', { acc, jid: 'x@y', place: 1 })).resolves.toBe('no such chat: x@y');
+    });
+
     it('closes a chat once and reopens it, and refuses to close one it does not have', async () => {
         await rig.call('chatlist', 'close', { acc, jid: PAVEL });
         await rig.call('chatlist', 'close', { acc, jid: PAVEL });

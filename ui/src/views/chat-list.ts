@@ -57,6 +57,7 @@ import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
 import { RowSwipe, type RowTarget } from './row-swipe.js';
+import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -548,6 +549,32 @@ export class AimChatList extends LitElement {
                 overflow: hidden;
             }
 
+            /* A pinned row Ctrl+dragged to another place (pin-drag.ts): it
+               dims, and a line between the pinned rows says where it lands. */
+            ul.chats li.pin-dragging {
+                opacity: 0.55;
+            }
+
+            ul.chats li.pin-drop-before::before,
+            ul.chats li.pin-drop-after::after {
+                content: '';
+                position: absolute;
+                inset-inline: var(--list-gutter);
+                height: 2px;
+                border-radius: 1px;
+                background: var(--accent);
+                pointer-events: none;
+                z-index: 1;
+            }
+
+            ul.chats li.pin-drop-before::before {
+                top: -1px;
+            }
+
+            ul.chats li.pin-drop-after::after {
+                bottom: -1px;
+            }
+
             li.swiping button.row,
             li.swiping .secret-offer {
                 position: relative;
@@ -750,6 +777,25 @@ export class AimChatList extends LitElement {
     /** The row being dragged to the left (row-swipe.ts), by its key: its "Close" stripe is drawn. */
     @state() private swipeKey = '';
 
+    /** The pinned row being Ctrl+dragged to another place (pin-drag.ts), by its key, and where its line is. */
+    @state() private pinDragKey = '';
+    @state() private pinDrop: PinDrop | null = null;
+
+    /** The Ctrl+drag (Cmd on macOS) that puts the pinned rows in another order. */
+    #pinDrag = new PinDrag({
+        // The phone's layout as chat-view.ts's phoneLayout() has it: no Ctrl there.
+        desktop: () => !androidShell() && window.innerWidth >= 600,
+        mac: onMac,
+        rows: (acc) => this.#pinRows(acc),
+        show: (key, drop) => {
+            this.pinDragKey = key;
+            this.pinDrop = drop;
+        },
+        move: (acc, jid, place) => {
+            if (this.store) chatActions(this.store).move(acc, jid, place);
+        },
+    });
+
     /** The touch drag that closes a row's chat. */
     #rowSwipe = new RowSwipe(
         {
@@ -890,6 +936,7 @@ export class AimChatList extends LitElement {
         this.#offRootLayer?.();
         this.#offRootLayer = undefined;
         this.#rowSwipe.cancel();
+        this.#pinDrag.cancel();
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
         this.#offAccounts?.();
@@ -1279,8 +1326,13 @@ export class AimChatList extends LitElement {
         // before it (state/stranger-name.ts).
         const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
+        // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
+        const place = closable && c.pinned ? c.pinned : 0;
+        const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
-            class=${this.swipeKey === key ? 'swiping' : ''}
+            class="${this.swipeKey === key ? 'swiping' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            data-place=${place || nothing}
+            data-acc=${place ? acc : nothing}
             aria-current=${open ? 'true' : 'false'}
             aria-posinset=${pos ? pos[0] : nothing}
             aria-setsize=${pos ? pos[1] : nothing}
@@ -1296,6 +1348,7 @@ export class AimChatList extends LitElement {
             <button
                 class="row"
                 @click=${(e: MouseEvent) => {
+                    if (this.#pinDrag.swallows(e)) return;
                     if (this.#rowSwipe.swallows(e)) return;
                     if (this.#swallowClick) {
                         this.#swallowClick = false;
@@ -1309,20 +1362,27 @@ export class AimChatList extends LitElement {
                     this.#menu(c, e.clientX, e.clientY);
                 }}
                 @pointerdown=${(e: PointerEvent) => {
+                    if (this.store && this.#pinDrag.down(e, { acc, jid: c.jid, key, pinned: place }, e.currentTarget as Element)) return;
                     this.#pressStart(c, e);
                     this.#rowSwipe.down(e, swipe);
                 }}
                 @pointermove=${(e: PointerEvent) => {
+                    this.#pinDrag.move(e);
                     this.#pressMove(e);
                     this.#rowSwipe.move(e);
                 }}
                 @pointerup=${(e: PointerEvent) => {
+                    this.#pinDrag.up(e);
                     this.#cancelPress();
                     this.#rowSwipe.up(e);
                 }}
                 @pointercancel=${(e: PointerEvent) => {
+                    this.#pinDrag.cancel();
                     this.#cancelPress();
                     this.#rowSwipe.up(e);
+                }}
+                @dragstart=${(e: DragEvent) => {
+                    if (this.#pinDrag.pressed) e.preventDefault();
                 }}
                 @touchmove=${this.#rowSwipe.touchmove}
             >
@@ -1515,6 +1575,18 @@ export class AimChatList extends LitElement {
             writeSearchBar(false);
         }
     };
+
+    /** The pinned rows of `acc` as drawn, in list order: where a Ctrl+drag may land (pin-drag.ts). */
+    #pinRows(acc: string): PinRow[] {
+        const out: PinRow[] = [];
+        for (const li of this.renderRoot.querySelectorAll<HTMLElement>('ul.chats > li[data-place]')) {
+            if (li.dataset.acc !== acc) continue;
+            const jid = li.dataset.jid ?? '';
+            const r = li.getBoundingClientRect();
+            out.push({ key: chatKey(acc, jid), jid, pinned: Number(li.dataset.place), top: r.top, bottom: r.bottom });
+        }
+        return out;
+    }
 
     /** A row's close for its swipe: none for the self chat; a room we are in asks first. */
     #swipeTarget(acc: string, c: ChatEntry, key: string): RowTarget | null {

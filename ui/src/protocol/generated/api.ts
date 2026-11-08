@@ -3746,6 +3746,15 @@ export type ChatlistGetArgs = {
     acc: Jid;
 };
 
+export type ChatlistMoveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid: Jid;
+    /** The 1-based place the chat goes to. */
+    place: number;
+};
+
 export type ChatlistPinArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -11123,6 +11132,11 @@ export class ChatlistWire {
         return this.#backend.request<T>('chatlist', 'get', args);
     }
 
+    /** Move a pinned chat to another place in the pinned run, the chats between shifting by one: a place before the first is the first, one past the foot the foot. Places count as ChatEntry.pinned does, a chat pinned on another device that has no row here among them. Every row whose place changed is re-emitted, and the new order is synced as `pin`'s is; a secret chat's pin stays on this device wherever it moves. A move to the place the chat has changes nothing. Fails on a chat the list has no row for and on one that is not pinned ("not pinned: J"). Answers the pin list. */
+    move<T = string>(args: ChatlistMoveArgs): Promise<T> {
+        return this.#backend.request<T>('chatlist', 'move', args);
+    }
+
     /** Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for. */
     pin<T = string>(args: ChatlistPinArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'pin', args);
@@ -14483,6 +14497,10 @@ export class ChatlistTell {
         this.#backend.notify('chatlist', 'get', args);
     }
 
+    move(args: ChatlistMoveArgs): void {
+        this.#backend.notify('chatlist', 'move', args);
+    }
+
     pin(args: ChatlistPinArgs): void {
         this.#backend.notify('chatlist', 'pin', args);
     }
@@ -17242,6 +17260,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'captcha.cancel': 'notify',
     'chatlist.close': 'request',
     'chatlist.get': 'request',
+    'chatlist.move': 'request',
     'chatlist.pin': 'request',
     'chatlist.reopen': 'request',
     'chatlist.unpin': 'request',

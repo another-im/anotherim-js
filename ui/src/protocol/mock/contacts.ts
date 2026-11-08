@@ -81,6 +81,23 @@ mockHandler('chatlist.unpin', (args, ctx) => {
 });
 
 /*
+ * A pinned chat moved to a place in the pin list (`chatlist move`): below 1
+ * is the head, past the end the foot; the rows whose place changed are
+ * re-emitted, and the place it already has changes nothing.
+ */
+mockHandler('chatlist.move', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    if (!ctx.chats.some((c) => c.jid === jid)) throw new Error(`no such chat: ${jid}`);
+    const now = pins(ctx);
+    const from = now.indexOf(jid);
+    if (from < 0) throw new Error(`not pinned: ${jid}`);
+    const rest = now.filter((j) => j !== jid);
+    const at = Math.min(Math.max(Math.trunc(Number(args.place) || 0), 1), now.length) - 1;
+    if (at !== from) setPins(ctx, [...rest.slice(0, at), jid, ...rest.slice(at)]);
+    return pins(ctx);
+});
+
+/*
  * Closed chats, as tacky's chatlist module keeps them: the row stays, with
  * `closed` set, until it is reopened or a message arrives in it (the
  * history writers clear the flag).

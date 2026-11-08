@@ -224,6 +224,17 @@ export class ChatActions {
     }
 
     /**
+     * A pinned chat to `place` in the account's pin list, as `pinned`
+     * numbers it (the list's Ctrl+drag, `views/pin-drag.ts`): the rows come
+     * back re-emitted in their new places; no bookmark changes, a room's
+     * pin stays a pin.
+     */
+    move(acc: string, jid: string, place: number): void {
+        if (place < 1) return;
+        this.#edit('chatlist', 'move', acc, { jid, place });
+    }
+
+    /**
      * Close a chat: it leaves the list, its history, roster item or
      * bookmark, pin and mute all kept (`chatlist close`), until a new
      * message arrives in it or it is opened again (`Store.openChat`, which
